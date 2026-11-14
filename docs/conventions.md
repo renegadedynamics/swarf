@@ -196,7 +196,8 @@ and in the browser a `<canvas>` of the viewer's own, hosted by Avalonia's `Nativ
 through a thin WebGL2 layer in JavaScript. Shaders, camera, picking and scene are shared; a 19-call drawing interface
 has the two implementations. Both heads drew a 1.2 million-triangle Kerf scene with its edges at 60 fps on an RTX
 5060 Ti, and the browser did on integrated AMD graphics too (the desktop managed 32 fps there). Candidate B wasn't
-built, as A2 met every measure. Hosting in a VS Code webview is still to be run.
+built, as A2 met every measure. The same browser build ran in a VS Code webview at 60 fps; webviews aren't
+cross-origin isolated, so the viewer there must be single-threaded.
 
 ## Sketches
 

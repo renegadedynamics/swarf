@@ -22,6 +22,8 @@ so that one control draws on the desktop and in the browser. Candidate B was a T
   scene are shared; only a small drawing interface (`IGl`, 19 calls) has two implementations.
 - **Both heads draw a 1.2 million-triangle Kerf scene with its edges at the display's 60 Hz** on an RTX 5060 Ti, and
   the browser does on the integrated AMD GPU too. Picking on the CPU (C18) takes microseconds.
+- **The same browser build runs in a VS Code webview,** at 60 fps on the big scene, so A2 also covers the VS Code
+  viewer.
 - **What A2 costs:** anything drawn over the view must be drawn by the viewer (the canvas covers Avalonia: "airspace");
   the browser head needs the `wasm-tools` workload; building the picking tree is 12× slower in the browser; and on a
   weak GPU the desktop path has less headroom than Chrome's.
@@ -141,15 +143,24 @@ the pole, and that zooming never passes the point it zooms to.
 
 ## Hosting elsewhere
 
-**VS Code.** VS Code would load the viewer's browser build in a webview. An extension that does that is in
-`spikes/B/vscode-host`. The browser build needed two small changes for it: taking its base address from
-`document.baseURI` (so a `<base>` tag points it at the extension's files), and sending reports through the webview's
-message channel. **It could not be run:** VS Code had an update waiting, and a new VS Code instance refuses to start
-until the update is installed ("Code is currently being updated"). That needs a restart of VS Code, which ends the
-session doing the work. What's known: A2's browser build is single-threaded and needs no `SharedArrayBuffer`, which
-matters because reports say VS Code webviews aren't cross-origin isolated. Whether .NET's WebAssembly, the import map
-and the WebGL2 canvas all run in a webview is still to be seen: rerun `spikes/B/vscode-host/run-vscode.ps1` after
-VS Code restarts.
+**VS Code: it works.** A small extension (`spikes/B/vscode-host`, plain JavaScript) opens the viewer's published
+browser build, unchanged apart from the points below, in a webview. In VS Code 1.146 (Electron 43, Chromium 150) on the
+RTX 5060 Ti, both scenes ran at **60 fps** (frame interval p95 16.9 ms on the big one), with a WebGL2 context of 24-bit
+depth, 8-bit stencil and 4× multisampling, GPU time 1.2 ms a frame on the big scene, no GL errors, picks agreeing with
+brute force, and the same picture as Chrome and the desktop. Building the tree took 8.8 s, as in Chrome. What hosting
+needed:
+
+- **A `<base>` tag** pointing at the extension's files (`asWebviewUri`), so the import map, `_framework/` and `scenes/`
+  resolve there, and the files under the webview's `localResourceRoots`.
+- **Fetching files from JavaScript, not .NET.** Webview files come from `https://file%2B.vscode-resource.vscode-cdn.net/…`,
+  and .NET's `Uri` rejects that host name (`net_uri_BadHostName`), so `HttpClient` can't be used; the browser head reads
+  scenes with `fetch` and copies the bytes into .NET in one call.
+- **Messages instead of a server:** reports and the screenshot go to the extension through `acquireVsCodeApi()`.
+- **No cross-origin isolation, as reported:** timers in the webview are coarse (100 µs steps, so its pick timings are
+  too coarse to quote) and there's no `SharedArrayBuffer`. A2's single-threaded build doesn't need it, but a
+  multithreaded one (spike A) couldn't run in a webview.
+- **For automation:** a terminal inside VS Code inherits the extension host's `VSCODE_*` variables, and a VS Code
+  started with them exits at once; and a VS Code with an update waiting refuses to start a second instance.
 
 **Bento.** Bento is Avalonia on the desktop, so the desktop viewer is one control (`DesktopViewer` with its
 `ViewerSession`) once Bento moves from Avalonia 11.2.3 to 12 (C4). The control has no dependence on Swarf's sheet, as
@@ -172,7 +183,7 @@ without the `NativeControlHost`; this wasn't tried.
 - Candidate B (not needed).
 - Firefox and Safari; Linux and macOS desktops; a laptop that draws on one GPU and shows on another.
 - Section planes, hidden lines and thick edges: WebGL draws lines one pixel wide, so thick edges will need triangles.
-- The VS Code run (above), and a frame rate with the browser's interpreter replaced by AOT.
+- A frame rate with the browser's interpreter replaced by AOT; VS Code on the integrated GPU.
 
 ## Reproducing it
 
