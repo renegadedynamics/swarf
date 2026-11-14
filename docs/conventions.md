@@ -168,11 +168,12 @@ licence), unless the owner prefers another.
 - **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
 - **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
 - The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
-- *Proposed, from spike B:* the viewer draws its own overlays (view cube, pivot marker, highlights, the toolbar near
-  the selection), because in the browser its canvas covers anything Avalonia draws on top of it, and the two heads
-  should behave the same.
+- **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
+  heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
+  canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
 
-**C18. Picking on the CPU.** *Proposed.* The point under the cursor and the stack of everything along the line of sight
+**C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
+point under the cursor and the stack of everything along the line of sight
 come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
 and in any renderer. The GPU may add a depth read for speed, but never instead of it.
 
@@ -180,8 +181,9 @@ and in any renderer. The GPU may add a depth read for speed, but never instead o
 browser, with occasional 1–2 ms spikes there. Building the tree took 0.71 s on the desktop but 8.6 s in the
 browser's interpreted WebAssembly, so a big model's tree must be built off the UI thread, per item, or more cheaply.
 
-**C19. How the viewer draws.** *Open; spike B decides.* The owner prefers C# on Avalonia, but hasn't ruled out
-TypeScript.
+**C19. How the viewer draws.** *Settled: candidate A2* (owner, 14 November 2026, after spike B; it was *open*, for
+spike B to decide). The decision and its caveats are at the end of this item; the candidates as first written follow.
+The owner preferred C# on Avalonia, but hadn't ruled out TypeScript.
 
 - **Candidate A:** an Avalonia OpenGL control, using only the part of OpenGL ES 3.0 that matches WebGL2, so the same
   code draws on the desktop and in the browser. VS Code would then load the viewer's WebAssembly build in a webview.
@@ -198,6 +200,22 @@ has the two implementations. Both heads drew a 1.2 million-triangle Kerf scene w
 5060 Ti, and the browser did on integrated AMD graphics too (the desktop managed 32 fps there). Candidate B wasn't
 built, as A2 met every measure. The same browser build ran in a VS Code webview at 60 fps; webviews aren't
 cross-origin isolated, so the viewer there must be single-threaded.
+
+**The decision: A2.** The viewer is C# on Avalonia, with one small drawing interface and two implementations:
+OpenGL ES (WebGL2's subset) through `OpenGlControlBase` on the desktop, into a framebuffer of the viewer's own with a
+stencil; and WebGL2 through a thin JavaScript layer on a canvas of the viewer's own in the browser and in VS Code.
+Everything else (shaders in GLSL ES 3.00, camera, picking, scene) is shared. Why: it met every measure in spike B,
+keeps one language, and needs no browser control on the desktop or in Bento, which candidate B would; B's advantage,
+running natively in VS Code, went once A2 ran there too. Caveats, none of which changes the decision:
+
+- **Weak GPUs on the desktop.** On integrated AMD graphics the desktop drew 1.2 million triangles at 32 fps where
+  Chrome managed 60; the cost is the extra framebuffer and copy on top of Avalonia's compositing. A typical maker's
+  part was unaffected (57.5 fps). Look at it when the real viewer is built (roadmap step 5).
+- **Airspace:** the viewer draws its own overlays (C17).
+- **Not yet tried:** Firefox, Safari, Linux and macOS, and a laptop that draws on one GPU and shows on another.
+  Continuous integration and step 5 cover them, not another spike.
+- **If Avalonia's browser platform gains OpenGL controls,** the browser could use the desktop's path and the
+  JavaScript layer could go; nothing in A2 stands in the way.
 
 ## Sketches
 

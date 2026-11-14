@@ -170,6 +170,7 @@ without the `NativeControlHost`; this wasn't tried.
 ## What it means for the conventions
 
 - **C19** stays open for the owner. The evidence favours A2: C# throughout, both heads proven, B unnecessary.
+  *(Since settled as A2, with C17's overlay rule and C18: see [conventions.md](../conventions.md).)*
 - **C17**: overlays drawn by the viewer itself, because of airspace in the browser.
 - **C18** is supported: CPU picking is quick in both heads; the tree's build in the browser needs care (finding 6).
 - **C4**: the browser head needs the `wasm-tools` workload, which continuous integration must install. ANGLE, not

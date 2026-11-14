@@ -28,7 +28,7 @@ Measure and write up:
 
 ## Step 2. Spike B: the viewer's drawing
 
-*Done, 14 November 2026: see [the write-up](spikes/b-viewer-drawing.md).*
+*Done, 14 November 2026: see [the write-up](spikes/b-viewer-drawing.md). C19 is settled as candidate A2.*
 
 **The question:** C19, candidate A or candidate B.
 
