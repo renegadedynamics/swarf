@@ -1,0 +1,183 @@
+# Swarf's conventions
+
+*Written 14 November 2026. These are the choices that are expensive to change once code depends on them. Each has a
+number, so code, commits and later documents can cite it (for example "C7"), and a status:*
+
+- ***Settled:** the owner has agreed to it.*
+- ***Proposed:** it follows from what is settled, but the owner hasn't confirmed it yet. Ask before relying on it heavily.*
+- ***Open:** a spike or the owner decides it. Don't build on it until then.*
+
+*To change one, record the change and why here. Don't edit history away.*
+
+## The project
+
+**C1. Open source, independent of Bento.** *Settled.* Swarf is open source. It may depend on Kerf and on
+Schematiq.Collections (MIT, on nuget.org), but on no Bento package. Bento may depend on Swarf's packages.
+
+**C2. Licence: Apache 2.0.** *Proposed.* This matches Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
+CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
+separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
+binary, which may not. Spike A (roadmap) checks whether the interpreted, non-AOT build keeps them separate. Get the
+owner's view before shipping an AOT build.
+
+**C3. Names.** *Proposed.* NuGet packages and namespaces start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the
+`Kerf.*` prefix on nuget.org if it isn't already reserved). The app is just "Swarf". Documents use British English, as
+Kerf's do.
+
+**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day. *Proposed:* .NET 10, the
+latest stable Avalonia, nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
+uses). Avalonia's headless platform for UI tests and screenshots.
+
+**C5. Kerf from NuGet.** *Proposed.* Swarf references the `Kerf.Modeling` package (0.6.0 now), not Kerf's source. When
+Swarf needs something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here.
+If co-development gets heavy, a local package feed is the fallback, not project references.
+
+## Projects
+
+**C6. Layers, with UI kept out of the core.** *Proposed.*
+
+| Project | What it holds | May reference |
+|---|---|---|
+| `Kerf.Swarf.Core` | The sheet, values, the operation registry, the evaluator, saving and loading, C# export | Kerf.Modeling, Schematiq.Collections |
+| `Kerf.Swarf.Scene` | A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology; a bounding-volume tree for picking on the CPU | Kerf.Modeling |
+| `Kerf.Swarf.Viewer` | The view: drawing, camera, picking events. Knows nothing of the sheet | Scene, Avalonia |
+| `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, the app state | everything above |
+| `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads | App |
+| Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
+
+- **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
+  .NET's multithreaded WebAssembly. It does use tasks (C12). Where it schedules them is pluggable, so the browser can
+  have fewer threads, or one, without changing the evaluator.
+- **Viewer and Scene are the parts other hosts reuse** (Bento, VS Code). They must not depend on Core.
+
+## The sheet
+
+**C7. The sheet is a structured program, and the source of truth.** *Settled* in substance (the three columns, rows
+working on the row above, names for reuse, export to C#, control flow later). *Proposed* in detail:
+
+- A sheet is an ordered list of **rows**. A row has a stable **id** (a short random string, never shown and never
+  reused), an optional **name**, an **operation** with its **arguments**, and, for control flow, child **blocks** of
+  rows.
+- **Each argument is one of these:** a literal (a number with its unit, text, a vector), a **reference to a row by id**
+  (shown by the row's name, so renaming is safe), **"the row above"**, or a nested expression such as an inline
+  selector.
+- **"The row above" is part of the structure.** If a row is inserted between, a row that takes the row above now takes
+  the new one. This is deliberate, because it's how a recipe reads and how build123d's builders work. A row that must
+  keep its input names that input.
+- **Scope follows C#.** A name can be used after its row, in the same block or one nested in it. Names are unique where
+  they are visible.
+- **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
+- **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
+
+**C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal, *proposed* in detail; built later
+(roadmap step 8), but the model allows for it from the start:
+
+- **Settings constants (parameters):** rows flagged as parameters. They are shown together for quick changes, and
+  become the parameters of the exported method.
+- **if/else and switch:** blocks; the result is the result of the branch taken.
+- **for, while and until:** blocks with a loop variable. The result is the last iteration's or a list of every
+  iteration's, as the row says. *Open:* the exact semantics. A while loop has an iteration limit, so a mistake can't
+  hang the app.
+- **Functions:** a block with named inputs and one output. It appears in the toolbox as an operation, and is exported
+  as a C# method.
+- **Errors are values** (C10). An "is error" condition can branch on one.
+
+**C9. Export to C# is one-way and readable.** *Proposed.* One row is one statement (`var topEdges = …;`), one block is
+one C# block, one function is one method. Names become C# identifiers. It must compile, and must give the same result
+as the sheet; tests check both. Importing C# into a sheet isn't a goal.
+
+**C10. Values.** *Proposed.* Values are immutable and typed: number (with a dimension: length, angle, none), boolean,
+text, vector, point, plane, location, axis, the shape types (`Part`, `Sketch`, `Curve`, and the kernel's `Shape`, `Face`
+and so on), selections (`ShapeList`), lists, and **errors**. An error carries the kernel's diagnostics (Kerf's
+`Result`). A row given an error doesn't run; it shows "not run: input failed", unless its operation handles errors.
+
+**C11. One registry describes every operation.** *Proposed.* Each operation has:
+
+- A stable **id** (`part.box`, `op.fillet`) and a **version**, so old files can be migrated.
+- A display name, category, icon and documentation.
+- Typed inputs (and which one takes "the row above" by default).
+- Parameters, each with a unit, default and range.
+- Its evaluation.
+- Its C# for export.
+
+The toolbox, the inspector, saving and loading, C# export and help are all generated from the registry; none of them
+lists operations of its own. A function defined in a sheet registers like any other operation.
+
+**C12. Evaluation.** *Proposed.*
+
+- Pure, and **cached by inputs:** the key is the operation, its version, and its argument values (by identity for
+  shapes, by value for the rest). Kerf's immutability makes this sound.
+- **Every row's result is kept** (vision: the model at any row).
+- **Parallel and cancellable.** *Settled.* Rows on independent paths through the graph run at the same time, as
+  tasks. Nothing runs on the UI thread. Every run takes a `CancellationToken`. A new edit cancels the rows it makes
+  stale, and the user can cancel a long operation. Results show as they arrive.
+- **Cancelling inside Kerf.** Kerf.Modeling's operations don't take a `CancellationToken` today; only its readers and
+  writers do. Until they do, a cancelled row's operation runs on in the background and its result is thrown away (the
+  UI moves on at once). Ask Kerf for cancellation in long operations (Booleans, fillets, offsets, meshing), probably
+  through the kernel's progress mechanism.
+- Kerf's caveat applies: meshing the same shape from two threads at once must be serialised.
+
+**C13. The file.** *Proposed.* `.swarf`, JSON, UTF-8, readable and friendly to version control. It holds a format
+version, the rows with their ids, operation ids and versions, literals with their units, and references by id. Results
+are never saved; they are recalculated. A loader for each older format version is kept, with tests.
+
+## Selectors
+
+**C14. Selectors, never indices.** *Settled.* An operation that works on part of a shape stores a selector in
+Kerf.Modeling's selector language, so it exports to C# directly. A selector can be its own row (named, reused) or
+written inline in an argument.
+
+- **Suggestions from a pick:** *Settled.* Candidates are generated and checked against the current geometry. Only
+  those that select exactly the picked set are offered, simplest first.
+- **A wizard:** *Settled.* It builds a selector step by step, with a live count and highlight.
+- **The fingerprint:** *Proposed.* A selector also stores what it selected when it was made: count, type, and the
+  geometry's rough position and size. After an upstream change, a large difference is a warning on the row (loud, not
+  wrong); the user accepts it or fixes the selector.
+
+## The app
+
+**C15. One immutable app state.** *Settled.*
+
+- The whole state (the sheet, the selection, view options) is one immutable record.
+- **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
+  sheets.
+- The camera and hover aren't in the undo history.
+- **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
+  *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0).
+
+**C16. Look and feel.** *Proposed.* Avalonia's Fluent theme, restyled through a small set of design tokens (colours,
+spacing, radii, type). Light and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC
+licence), unless the owner prefers another.
+
+## The viewer
+
+**C17. The viewer stands alone, behind a contract.** *Settled* in principle.
+
+- **Inputs:** a scene from `Kerf.Swarf.Scene`. Each item has an id the host chose (Swarf uses row id plus path). Within
+  an item, faces, edges and vertices are numbered as the kernel numbers the subshapes of that result. That numbering is
+  stable for one immutable value, which is all the viewer needs.
+- **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
+- **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
+- The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
+
+**C18. Picking on the CPU.** *Proposed.* The point under the cursor and the stack of everything along the line of sight
+come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
+and in any renderer. The GPU may add a depth read for speed, but never instead of it.
+
+**C19. How the viewer draws.** *Open; spike B decides.* The owner prefers C# on Avalonia, but hasn't ruled out
+TypeScript.
+
+- **Candidate A:** an Avalonia OpenGL control, using only the part of OpenGL ES 3.0 that matches WebGL2, so the same
+  code draws on the desktop and in the browser. VS Code would then load the viewer's WebAssembly build in a webview.
+- **Candidate B:** a TypeScript viewer over WebGL2 (possibly three.js). It runs natively in VS Code and the browser, but
+  needs a browser control on the desktop.
+- Section caps need a stencil buffer; both candidates have one.
+
+## Sketches
+
+**C20. Construction first, constraints later, one sketch type.** *Settled* in order. Sketches start build123d-style
+(construction from lines, arcs and 2D Booleans). The constraint solver follows. A constrained sketch should still be a
+value that construction operations accept.
+
+*Open:* whether to write the solver or port one. Check every candidate's licence: FreeCAD's planegcs is LGPL, and
+SolveSpace's solver is GPL, which wouldn't suit an Apache-licensed app.

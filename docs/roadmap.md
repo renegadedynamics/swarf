@@ -1,0 +1,115 @@
+# Swarf's roadmap
+
+*Written 14 November 2026. Swarf is built one step at a time. Each step ends working and tested, and updates
+[conventions.md](conventions.md) where it settles something. Steps 1 and 2 are spikes: throwaway code on `spike/…`
+branches, whose product is a write-up in `docs/spikes/`, not code to keep.*
+
+## Step 1. Spike A: Kerf in the browser
+
+**The question:** can Kerf do real work inside an Avalonia browser app, and at what cost?
+
+Build the smallest Avalonia app with a desktop head and a browser head (`net10.0-browser`). It makes
+`Box(10, 10, 10)`, fillets its edges by 1 mm, cuts a cylinder from it, meshes it, and reports triangle counts and
+timings. It also builds a small collection with Schematiq.Collections. No 3D drawing yet; text output is enough.
+
+Measure and write up:
+
+- **Does it run at all?** Kerf.Kernel uses threads or tasks in about 46 source files, and Swarf's evaluator runs
+  independent rows in parallel (C12). Find what works with .NET's multithreaded WebAssembly mode, what works in a web
+  worker, and what breaks on a single thread.
+- **Parallel speed on the desktop:** two independent Booleans run at once against one after the other, to confirm the
+  gain and find any shared state in Kerf that serialises them.
+- **Speed:** the first operation (cold) and steady state, for the browser (interpreted, and AOT if it builds) against
+  the desktop.
+- **Download size:** untrimmed, trimmed, and AOT. Check which of Kerf's types trimming breaks (reflection).
+- **Memory.**
+- **Licence (C2):** whether Kerf's assemblies stay separate files in the interpreted build.
+- **Running Core in a web worker:** whether it's practical, so the UI stays responsive during a long Boolean.
+
+## Step 2. Spike B: the viewer's drawing
+
+**The question:** C19, candidate A or candidate B.
+
+Candidate A, first: an Avalonia OpenGL control (OpenGL ES 3.0, WebGL2's subset only) drawing a meshed Kerf part with
+its edges, in the desktop head and then the browser head. Add orbit about the point under the cursor, using a CPU ray
+cast against a simple bounding-volume tree (C18).
+
+Measure and write up:
+
+- Does Avalonia's OpenGL control work in the browser head, with depth and stencil buffers?
+- Frame rate with about 1 million triangles, on desktop and browser.
+- How smooth the orbit is, and how quickly the ray cast runs.
+- What hosting it in VS Code would take: the viewer's WebAssembly build in a webview.
+- What hosting it in Bento would take: Bento is Avalonia too, so probably just the control.
+
+If candidate A fails in the browser, try candidate B far enough to compare: a TypeScript viewer in the browser head,
+and how the desktop would host it. Then the owner decides.
+
+## Step 3. Settle the conventions
+
+Go through every *Proposed* and *Open* item in conventions.md with the owner, in the light of the spikes. Then set up
+the solution:
+
+- The projects (C6), the build settings (C4) and the analyzers.
+- Continuous integration on GitHub Actions: build and test on Windows, Linux and macOS, plus the browser head's build.
+- The licence file (C2).
+
+## Step 4. Core, with no UI
+
+`Kerf.Swarf.Core`:
+
+- The sheet (C7), values (C10), the registry (C11), the caching evaluator (C12), the `.swarf` file (C13) and C# export
+  (C9).
+- About a dozen operations: number, box, cylinder, sphere, move/rotate, union, cut, intersect, fillet, chamfer, extrude
+  (from a face), and edges/faces selectors.
+- Tests for every operation, the evaluator's caching and cancellation, saving and loading, and export. Export tests
+  compile the C# and compare its result with the sheet's.
+
+## Step 5. Scene and viewer, first version
+
+- `Kerf.Swarf.Scene`: meshes, edges, vertices, ids and the bounding-volume tree.
+- `Kerf.Swarf.Viewer`:
+  - The camera from vision.md: orbit about the cursor, turntable, zoom to the cursor, view cube, fit.
+  - Hover and pick events.
+  - Highlighting.
+- A tiny test app showing a scene, and an attempt to use the viewer inside Bento, from Bento's side.
+
+## Step 6. The app shell
+
+- `Kerf.Swarf.App` with the immutable state and its commands (C15), and the design tokens (C16).
+- The sheet panel: three columns, highlighting what a row uses and what uses it.
+- The inspector.
+- The command palette and the toolbar near the selection.
+- Undo and redo.
+- Showing the model at any row.
+- Errors in the output column.
+- Opening and saving files.
+- Headless UI tests and screenshots.
+
+At the end, a first version someone can use.
+
+## Step 7. Selectors from picks
+
+Suggestions from a pick, the selector wizard, the fingerprint and its warnings (C14), and "select similar".
+
+## Step 8. Picking and seeing
+
+- The list of everything under the cursor, selection filters and box selection.
+- Focus and ghosting, section planes with filled and hatched caps, hidden edges dashed.
+- Peeling and isolating, exploded views.
+
+## Step 9. The sheet as a program
+
+Parameters, if/else and switch, loops, functions and "is error" (C8), each with its C# export.
+
+## Step 10. Sketches
+
+Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20).
+
+## Later
+
+- The browser head as a published web app.
+- The VS Code extension and `Kerf.Swarf.Show`.
+- Exporting STL, 3MF and STEP from the app.
+- A 3D mouse.
+- Assemblies.
