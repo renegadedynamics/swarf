@@ -24,9 +24,11 @@ owner's view before shipping an AOT build.
 `Kerf.*` prefix on nuget.org if it isn't already reserved). The app is just "Swarf". Documents use British English, as
 Kerf's do.
 
-**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day. *Proposed:* .NET 10, the
-latest stable Avalonia, nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
-uses). Avalonia's headless platform for UI tests and screenshots.
+**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
+(12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
+doesn't hold back for it (owner, 14 November 2026). *Proposed:* .NET 10, nullable enabled, warnings as errors,
+analyzers on (as in Kerf), and xUnit for tests (as Kerf uses). Avalonia's headless platform for UI tests and
+screenshots.
 
 **C5. Kerf from NuGet.** *Proposed.* Swarf references the `Kerf.Modeling` package (0.6.0 now), not Kerf's source. When
 Swarf needs something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here.
@@ -70,7 +72,7 @@ working on the row above, names for reuse, export to C#, control flow later). *P
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal, *proposed* in detail; built later
-(roadmap step 8), but the model allows for it from the start:
+(roadmap step 9), but the model allows for it from the start:
 
 - **Settings constants (parameters):** rows flagged as parameters. They are shown together for quick changes, and
   become the parameters of the exported method.
@@ -115,7 +117,9 @@ lists operations of its own. A function defined in a sheet registers like any ot
   writers do. Until they do, a cancelled row's operation runs on in the background and its result is thrown away (the
   UI moves on at once). Ask Kerf for cancellation in long operations (Booleans, fillets, offsets, meshing), probably
   through the kernel's progress mechanism.
-- Kerf's caveat applies: meshing the same shape from two threads at once must be serialised.
+- Kerf's caveat applies: meshing the same shape from two threads at once must be serialised. *Check in spike A:*
+  Kerf.Modeling 0.6.0's `ShapeMesh` says meshing now works in an overlay and is safe from any thread, which would
+  remove this caveat.
 
 **C13. The file.** *Proposed.* `.swarf`, JSON, UTF-8, readable and friendly to version control. It holds a format
 version, the rows with their ids, operation ids and versions, literals with their units, and references by id. Results

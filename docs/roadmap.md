@@ -30,6 +30,10 @@ Measure and write up:
 
 **The question:** C19, candidate A or candidate B.
 
+**First, before spike A** (owner, 14 November 2026): an hour's check of whether Avalonia's OpenGL control gets a
+context in the browser head at all, and with what depth and stencil bits. It is candidate A's largest unknown and cheap
+to answer.
+
 Candidate A, first: an Avalonia OpenGL control (OpenGL ES 3.0, WebGL2's subset only) drawing a meshed Kerf part with
 its edges, in the desktop head and then the browser head. Add orbit about the point under the cursor, using a CPU ray
 cast against a simple bounding-volume tree (C18).
@@ -40,7 +44,8 @@ Measure and write up:
 - Frame rate with about 1 million triangles, on desktop and browser.
 - How smooth the orbit is, and how quickly the ray cast runs.
 - What hosting it in VS Code would take: the viewer's WebAssembly build in a webview.
-- What hosting it in Bento would take: Bento is Avalonia too, so probably just the control.
+- What hosting it in Bento would take: Bento is Avalonia too, so probably just the control, once Bento moves from
+  Avalonia 11.2.3 to Swarf's version (the owner will update it, C4).
 
 If candidate A fails in the browser, try candidate B far enough to compare: a TypeScript viewer in the browser head,
 and how the desktop would host it. Then the owner decides.
