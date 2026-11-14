@@ -6,6 +6,8 @@ branches, whose product is a write-up in `docs/spikes/`, not code to keep.*
 
 ## Step 1. Spike A: Kerf in the browser
 
+*Done, 14 November 2026: see [the write-up](spikes/a-kerf-in-the-browser.md). Two requests for Kerf came of it.*
+
 **The question:** can Kerf do real work inside an Avalonia browser app, and at what cost?
 
 Build the smallest Avalonia app with a desktop head and a browser head (`net10.0-browser`). It makes
