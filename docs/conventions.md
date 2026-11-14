@@ -30,6 +30,11 @@ doesn't hold back for it (owner, 14 November 2026). *Proposed:* .NET 10, nullabl
 analyzers on (as in Kerf), and xUnit for tests (as Kerf uses). Avalonia's headless platform for UI tests and
 screenshots.
 
+*Found in spike B* ([write-up](spikes/b-viewer-drawing.md)): the browser head needs the .NET `wasm-tools` workload,
+because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
+Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
+presented at about 40 fps where ANGLE reached 60.
+
 **C5. Kerf from NuGet.** *Proposed.* Swarf references the `Kerf.Modeling` package (0.6.0 now), not Kerf's source. When
 Swarf needs something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here.
 If co-development gets heavy, a local package feed is the fallback, not project references.
@@ -163,10 +168,17 @@ licence), unless the owner prefers another.
 - **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
 - **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
 - The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
+- *Proposed, from spike B:* the viewer draws its own overlays (view cube, pivot marker, highlights, the toolbar near
+  the selection), because in the browser its canvas covers anything Avalonia draws on top of it, and the two heads
+  should behave the same.
 
 **C18. Picking on the CPU.** *Proposed.* The point under the cursor and the stack of everything along the line of sight
 come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
 and in any renderer. The GPU may add a depth read for speed, but never instead of it.
+
+*Spike B's evidence:* over 1.2 million triangles a hover pick took 7 µs (median) on the desktop and 30–40 µs in the
+browser, with occasional 1–2 ms spikes there. Building the tree took 0.71 s on the desktop but 8.6 s in the
+browser's interpreted WebAssembly, so a big model's tree must be built off the UI thread, per item, or more cheaply.
 
 **C19. How the viewer draws.** *Open; spike B decides.* The owner prefers C# on Avalonia, but hasn't ruled out
 TypeScript.
@@ -176,6 +188,15 @@ TypeScript.
 - **Candidate B:** a TypeScript viewer over WebGL2 (possibly three.js). It runs natively in VS Code and the browser, but
   needs a browser control on the desktop.
 - Section caps need a stencil buffer; both candidates have one.
+
+*Spike B's evidence* ([write-up](spikes/b-viewer-drawing.md)), for the owner to decide: candidate A as written
+**fails** in the browser, because Avalonia 12.1.6's browser platform can't give an OpenGL control a context. A variant,
+**A2**, works: `OpenGlControlBase` on the desktop (drawing into a framebuffer of its own, as Avalonia's has no stencil),
+and in the browser a `<canvas>` of the viewer's own, hosted by Avalonia's `NativeControlHost` and driven from C#
+through a thin WebGL2 layer in JavaScript. Shaders, camera, picking and scene are shared; a 19-call drawing interface
+has the two implementations. Both heads drew a 1.2 million-triangle Kerf scene with its edges at 60 fps on an RTX
+5060 Ti, and the browser did on integrated AMD graphics too (the desktop managed 32 fps there). Candidate B wasn't
+built, as A2 met every measure. Hosting in a VS Code webview is still to be run.
 
 ## Sketches
 
