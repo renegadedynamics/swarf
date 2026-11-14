@@ -20,6 +20,13 @@ separate files, so that holds. In the browser, ahead-of-time (AOT) compilation m
 binary, which may not. Spike A (roadmap) checks whether the interpreted, non-AOT build keeps them separate. Get the
 owner's view before shipping an AOT build.
 
+*Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)), for the owner: in the interpreted build each Kerf
+assembly is its own file, loaded by name and checked against a SHA-256 hash in the runtime's manifest. A swapped file
+loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are updated, but in a trimmed build the
+replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
+had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
+be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
+
 **C3. Names.** *Proposed.* NuGet packages and namespaces start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the
 `Kerf.*` prefix on nuget.org if it isn't already reserved). The app is just "Swarf". Documents use British English, as
 Kerf's do.
@@ -34,6 +41,14 @@ screenshots.
 because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
 Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
 presented at about 40 fps where ANGLE reached 60.
+
+*Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
+WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
+a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
+`WasmEnableThreads` over a previous build's `obj/` gave a runtime that failed at start-up. Trimmed, the interpreted
+build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet. On the desktop, Kerf's recommended runtime
+settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
+Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Proposed.* Swarf references the `Kerf.Modeling` package (0.6.0 now), not Kerf's source. When
 Swarf needs something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here.
@@ -54,7 +69,9 @@ If co-development gets heavy, a local package feed is the fallback, not project 
 
 - **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
   .NET's multithreaded WebAssembly. It does use tasks (C12). Where it schedules them is pluggable, so the browser can
-  have fewer threads, or one, without changing the evaluator.
+  have fewer threads, or one, without changing the evaluator. *Confirmed by spike A:* multithreaded WebAssembly works
+  with Avalonia 12 and keeps the page responsive while Kerf works in `Task.Run`; a VS Code webview needs the
+  single-threaded build, where the page freezes while an operation runs. The web-worker alternative wasn't needed.
 - **Viewer and Scene are the parts other hosts reuse** (Bento, VS Code). They must not depend on Core.
 
 ## The sheet
@@ -121,10 +138,16 @@ lists operations of its own. A function defined in a sheet registers like any ot
 - **Cancelling inside Kerf.** Kerf.Modeling's operations don't take a `CancellationToken` today; only its readers and
   writers do. Until they do, a cancelled row's operation runs on in the background and its result is thrown away (the
   UI moves on at once). Ask Kerf for cancellation in long operations (Booleans, fillets, offsets, meshing), probably
-  through the kernel's progress mechanism.
+  through the kernel's progress mechanism. *Obsolete, found in spike A:* Kerf 0.6.0 has `Cancellation.Use(token)`,
+  which cancels every Kerf operation on its flow of control, token or not; a running Boolean stopped within 2 ms of
+  its token on the desktop and in multithreaded WebAssembly. On one thread nothing can cancel a running operation.
 - Kerf's caveat applies: meshing the same shape from two threads at once must be serialised. *Check in spike A:*
   Kerf.Modeling 0.6.0's `ShapeMesh` says meshing now works in an overlay and is safe from any thread, which would
-  remove this caveat.
+  remove this caveat. *Obsolete, found in spike A:* four tasks meshing one shape at once each got the serial mesh,
+  bit for bit, on the desktop and in the browser.
+- *Found in spike A:* independent rows gained 1.3–1.8× for two at once on the desktop (depending on the collector),
+  1.5–1.9× in multithreaded WebAssembly, and nothing on one thread. Kerf's own parallel loops run serially in any
+  browser. Warnings stay with their row when rows run at once.
 
 **C13. The file.** *Proposed.* `.swarf`, JSON, UTF-8, readable and friendly to version control. It holds a format
 version, the rows with their ids, operation ids and versions, literals with their units, and references by id. Results
@@ -152,7 +175,8 @@ written inline in an argument.
   sheets.
 - The camera and hover aren't in the undo history.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
-  *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0).
+  *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
+  without warnings and works in WebAssembly, at about half its desktop speed (spike A).
 
 **C16. Look and feel.** *Proposed.* Avalonia's Fluent theme, restyled through a small set of design tokens (colours,
 spacing, radii, type). Light and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC
