@@ -41,7 +41,7 @@ public sealed class AssistantToolsTests
         Assert.Equal("fillet1", w.State.Sheet.Rows[1].Name); // named when referred to by place (C7)
 
         var shown = await tools.Show(Token);
-        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: edges › parallel to Z, 6 mm", shown);
+        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: shape: the row above, edges › parallel to Z, 6 mm", shown);
         Assert.Contains("4 rows are marked as yours", shown);
     }
 
@@ -137,6 +137,43 @@ public sealed class AssistantToolsTests
         Assert.Contains("No errors or warnings", called);
         // The peg is centred as the box is: 5 mm of it stands out above, and 5 mm below.
         Assert.Equal(9000 + Math.PI * 16 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_cut_that_misses_and_a_union_of_separate_solids_warn_but_touching_parts_join_quietly()
+    {
+        // Found by a trial run: a cut of the wrong row passed without a word (wrong must be loud).
+        var (_, tools) = Empty();
+        await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "above"), ("offset", "(50, 0, 0)")), cancellationToken: Token);
+        var cut = await tools.Add("Cut", Args(("shape", "@block"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("WARNING The tool doesn't touch the shape: nothing was cut", cut);
+        var union = await tools.Add("Union", Args(("shape", "@block"), ("tool", "@3")), cancellationToken: Token);
+        Assert.Contains("2 separate solids", union);
+
+        // Two plates meeting on a face, as a bracket's base and upright: one solid, no warning.
+        var (_, joined) = Empty();
+        await joined.Add("Box", Args(("length", "60"), ("width", "40"), ("height", "5")), name: "base", cancellationToken: Token);
+        await joined.Add("Box", Args(("length", "60"), ("width", "5"), ("height", "35")), cancellationToken: Token);
+        await joined.Add("op.move", Args(("offset", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
+        var bracket = await joined.Add("Union", Args(("shape", "@base"), ("tool", "@upright")), cancellationToken: Token);
+        Assert.Contains("No errors or warnings", bracket);
+    }
+
+    [Fact]
+    public async Task A_bare_number_where_a_unit_is_usual_and_a_row_named_by_reference_are_noted()
+    {
+        var (_, tools) = Empty();
+        var number = await tools.Add("value.number", Args(("value", "100")), name: "length", cancellationToken: Token);
+        Assert.Contains("Note: value=100 is a plain number. For a length or an angle, write the unit, as 100 mm.", number);
+        var mm = await tools.Set("length", Args(("value", "100 mm")), Token);
+        Assert.DoesNotContain("Note:", mm);
+
+        await tools.Add("Box", cancellationToken: Token);
+        await tools.Add("Sphere", cancellationToken: Token);
+        var cut = await tools.Add("Cut", Args(("shape", "@2"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("Note: row 2 was named box1, so 4 can refer to it.", cut);
     }
 
     [Fact]

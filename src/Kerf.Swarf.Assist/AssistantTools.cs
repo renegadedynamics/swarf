@@ -16,6 +16,10 @@ namespace Kerf.Swarf.Assist;
 /// </summary>
 public sealed class AssistantTools(IWorkspace workspace)
 {
+    // Things worth saying about the last edit, said with its report: a row named so it could be referred to, a number
+    // given no unit where one is usual.
+    private readonly List<string> _notes = [];
+
     private Sheet Sheet => workspace.State.Sheet;
     private Registry Registry => workspace.Registry;
 
@@ -65,7 +69,7 @@ public sealed class AssistantTools(IWorkspace workspace)
     private string Line(Row row)
     {
         var flags = (row.IsParameter ? " [parameter]" : "") + (row.ByAssistant ? " [yours, not yet looked over]" : "");
-        return $"{Addresses.Of(Sheet, row.Id)}{(row.Name is { } n ? $" {n}" : "")}{flags}: {RowText.Describe(Sheet, Registry, row)} -> {Result(workspace.State.ResultOf(row.Id))}";
+        return $"{Addresses.Of(Sheet, row.Id)}{(row.Name is { } n ? $" {n}" : "")}{flags}: {RowText.Describe(Sheet, Registry, row, showAbove: true)} -> {Result(workspace.State.ResultOf(row.Id))}";
     }
 
     private static string Result(Value? value) => value switch
@@ -437,13 +441,25 @@ public sealed class AssistantTools(IWorkspace workspace)
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
                     ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
             var given = ArgumentText.Parse(s.Sheet, p, text);
+            if (given.Argument is Literal { Value: NumberValue { Dimension: Dimension.None } n } && p.Dimension is null &&
+                p.Default is NumberValue { Dimension: not Dimension.None } usual)
+            {
+                _notes.Add($"Note: {p.Name}={text.Trim()} is a plain number. For a length or an angle, write the unit, as {NumberValue.Format(n.Number)} {(usual.Dimension == Dimension.Length ? "mm" : "°")}.");
+            }
+
             if (given.Target is { } target)
             {
+                var unnamed = s.Sheet[target].Name is null;
                 var before = s;
                 s = Commands.Reference(s, Registry, id, p.Name, target, given.Path);
                 if (ReferenceEquals(before, s) && !Equals(s.Sheet[id].Arguments.GetValueOrDefault(p.Name), Expected(target, given.Path)))
                 {
                     throw new AssistException($"Row {Addresses.Of(s.Sheet, id)} can't refer to {text}: a row can use only rows above it, in its block or the blocks around it (C7).");
+                }
+
+                if (unnamed && s.Sheet[target].Name is { } named)
+                {
+                    _notes.Add($"Note: row {Addresses.Of(s.Sheet, target)} was named {named}, so {Addresses.Of(s.Sheet, id)} can refer to it.");
                 }
             }
             else
@@ -493,6 +509,7 @@ public sealed class AssistantTools(IWorkspace workspace)
     private void Edit(Func<AppState, AppState> command, string? mustChange = null)
     {
         var changed = false;
+        _notes.Clear();
         workspace.Apply(s =>
         {
             var a = command(s);
@@ -520,7 +537,8 @@ public sealed class AssistantTools(IWorkspace workspace)
     private async Task<string> Report(string did, RowId id, CancellationToken cancellationToken)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
-        return $"{did} {Line(Sheet[id])}\n{Summary()}";
+        var notes = string.Concat(_notes.Select(n => n + "\n"));
+        return $"{did} {Line(Sheet[id])}\n{notes}{Summary()}";
     }
 
     // ----- Seeing

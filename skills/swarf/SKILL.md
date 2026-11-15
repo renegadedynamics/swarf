@@ -23,6 +23,9 @@ wrong in words, and keeps the file one Swarf will open.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
 
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right row).
+Watch the volumes too: a cut whose tool misses the shape warns, but a cut of the wrong shape (a cylinder instead of the
+plate) is only visible as a volume that's suddenly far too small. `swarf show` says "the row above" wherever a row uses
+it, so check each row works on what you meant.
 
 ## The sheet
 
@@ -39,7 +42,7 @@ An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet
 
 | Write | Means |
 |---|---|
-| `40 mm`, `40` | a length (a bare number takes the parameter's unit) |
+| `40 mm`, `40` | a length (a bare number takes the parameter's unit, where it has one) |
 | `90°` | an angle |
 | `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
 | `yes`, `no` | yes or no |
@@ -52,6 +55,10 @@ An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet
 | `edges(.GroupBy(Axis.Z).Last())` | a selector of the row above's edges |
 | `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
 | `default` | the parameter's default |
+
+**Write the unit for a Number row** (`value.number value="100 mm"`) and for `math.calculate`: they take any kind of
+number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
+when it happens.
 
 Quote values with spaces for the shell: `length="80 mm"`, `'edges=edges(.ParallelTo(Axis.Z))'`.
 
@@ -70,11 +77,16 @@ about it.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
-  `sketch.place` (on XY, XZ or YZ) or `sketch.on-face`, and `op.extrude-sketch` or `op.revolve`.
+  `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
+  or `sketch.on-face` only when it belongs on another plane or on a face.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE ROW on` makes it a parameter of the
   sheet), `math.calculate`, `math.compare`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.object`, `value.list`. Add rows into a block with `--into 6.body`.
+- **Loops in practice:** the row above the loop is what the first pass starts from. Inside the body, the loop's own
+  name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
+  `pass(@drilled)` counts the passes from 0. The loop's result is its body's last row, so while the body is half built
+  the sheet's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
 - **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its rows with
   `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
   its rows that use an input with no default say "no default to preview with": that's expected, and goes once a call

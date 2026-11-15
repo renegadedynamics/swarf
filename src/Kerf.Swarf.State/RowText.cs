@@ -89,7 +89,12 @@ public sealed class Dependencies
 /// a chain is the usual case and needs no wiring (vision.md).</summary>
 public static class RowText
 {
-    public static string Describe(Sheet sheet, Registry registry, Row row)
+    /// <param name="sheet">The sheet the row is in.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="showAbove">Say "the row above" where an argument is the row above, rather than leaving it out as the
+    /// sheet does: for the assistant tools (C21), where an unseen default once hid a cut with the wrong tool.</param>
+    public static string Describe(Sheet sheet, Registry registry, Row row, bool showAbove = false)
     {
         var op = Commands.OperationOf(sheet, registry, row.Operation);
         if (op is null)
@@ -147,7 +152,27 @@ public static class RowText
         var parts = new List<string>();
         foreach (var p in op.Parameters)
         {
-            if (row.Arguments.TryGetValue(p.Name, out var a) && Argument(sheet, registry, a) is { Length: > 0 } text)
+            if (!row.Arguments.TryGetValue(p.Name, out var a))
+            {
+                continue;
+            }
+
+            if (a is Literal { Value: BooleanValue b } && op.Parameters.Count > 1)
+            {
+                // A yes-or-no reads as its name when yes ("both ways"), and not at all when no.
+                if (b.Boolean)
+                {
+                    parts.Add(p.DisplayName.ToLowerInvariant());
+                }
+
+                continue;
+            }
+
+            if (a is Above && showAbove)
+            {
+                parts.Add(p.Kind is ValueKind.Part or ValueKind.Sketch ? $"{p.DisplayName.ToLowerInvariant()}: the row above" : "the row above");
+            }
+            else if (Argument(sheet, registry, a) is { Length: > 0 } text)
             {
                 parts.Add(text);
             }
