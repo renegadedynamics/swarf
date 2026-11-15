@@ -269,7 +269,20 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Sketches", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters = [SketchInput("sketch", "Sketch", above: true), SketchInput("tool", "Tool", above: false)],
         Output = ValueKind.Sketch,
-        Evaluate = i => From(apply(i.Sketch("sketch"), i.Sketch("tool"))),
+        Evaluate = i =>
+        {
+            // As for solids: a cut that removed nothing, or an intersection with nothing in common, is worth a look.
+            var result = From(apply(i.Sketch("sketch"), i.Sketch("tool")));
+            static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+            var warning = (id, result) switch
+            {
+                ("sketch.cut", SketchValue k) when Same(k.Sketch.Area, i.Sketch("sketch").Area) =>
+                    "The tool doesn't touch the sketch: nothing was cut. Is the tool the right row, in the right place?",
+                ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) => "The sketch and the tool have nothing in common: the result is empty.",
+                _ => null,
+            };
+            return warning is null ? result : result with { Warnings = [warning] };
+        },
         Export = e => $"{e["sketch"]}.{method}({e["tool"]}).Value",
     };
 

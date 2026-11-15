@@ -1,7 +1,7 @@
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>Example sheets, to open from the palette and to test and take screenshots with.</summary>
 public static class Examples

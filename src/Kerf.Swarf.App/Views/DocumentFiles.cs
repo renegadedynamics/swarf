@@ -22,6 +22,10 @@ public interface IDocumentFiles
     /// <summary>Opens a file by its path (one given on the desktop's command line, as a double-click on a .swarf file
     /// gives); null if there's no such file.</summary>
     Task<(string Name, byte[] Data)?> OpenPathAsync(string path);
+
+    /// <summary>Where the current file is on disk, if it is on a disk (not in the browser): watched for changes made
+    /// outside Swarf, such as by the swarf command line (C21).</summary>
+    string? CurrentPath { get; }
 }
 
 /// <summary>Avalonia's storage provider: file dialogs on the desktop, the browser's file pickers in the browser.</summary>
@@ -82,6 +86,8 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
     }
 
     public void Forget() => _current = null;
+
+    public string? CurrentPath => _current?.TryGetLocalPath();
 
     public async Task<(string Name, byte[] Data)?> OpenPathAsync(string path)
     {

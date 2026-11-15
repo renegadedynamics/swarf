@@ -17,9 +17,7 @@ concurrency:
 jobs:
   build-test:
     name: Build and test (${{ matrix.os }})
-    # Kerf.Modeling 0.6.0's assemblies are win-x64 ReadyToRun images, which .NET on Linux and macOS rejects
-    # (BadImageFormatException on first use). Those jobs still run, to show it, but don't fail the build until Kerf
-    # ships portable packages (requested of Kerf's owner, 15 November 2026). Remove this line then.
+    # Every platform must pass: Kerf's packages are portable since 0.7.0 (Swarf's request 1).
     strategy:
       fail-fast: false
       matrix:
@@ -37,11 +35,14 @@ jobs:
         run: |
           dotnet build tests/Kerf.Swarf.Core.Tests -c Release
           dotnet build tests/Kerf.Swarf.App.Tests -c Release
+          dotnet build tests/Kerf.Swarf.Assist.Tests -c Release
       # Avalonia's headless platform: no display needed (C4).
       - name: Test Core
         run: dotnet test tests/Kerf.Swarf.Core.Tests -c Release --no-build
       - name: Test App
         run: dotnet test tests/Kerf.Swarf.App.Tests -c Release --no-build
+      - name: Test the assistant tools and the command line
+        run: dotnet test tests/Kerf.Swarf.Assist.Tests -c Release --no-build
 
   browser:
     name: Browser head (${{ matrix.build }})

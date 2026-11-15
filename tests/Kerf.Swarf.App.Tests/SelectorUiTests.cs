@@ -4,7 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;

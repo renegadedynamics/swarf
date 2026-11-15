@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The `swarf` command line (C21): the assistant tools on .swarf files, for Claude Code (with the Swarf skill) or a
+       maker at a terminal. Published as a self-contained single file per platform, so no .NET is needed (owner, 15
+       November 2026); see docs/assistants.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>swarf</AssemblyName>
+    <!-- Kerf's runtime settings for a host (C12), as the desktop's. -->
+    <TieredPGO>false</TieredPGO>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- A single-file publish is compressed: half the size (about 60 MB on Windows x64), starting in half a second. -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
+  </ItemGroup>
+</Project>

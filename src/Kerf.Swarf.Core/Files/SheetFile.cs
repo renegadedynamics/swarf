@@ -99,6 +99,11 @@ public static class SheetFile
                 w.WriteBoolean("parameter", true);
             }
 
+            if (row.ByAssistant)
+            {
+                w.WriteBoolean("assistant", true); // optional: an older Swarf ignores it (C21)
+            }
+
             w.WriteString("operation", row.Operation);
             w.WriteNumber("version", row.Version);
             WriteArguments(w, row.Operation, row.Arguments, registry);
@@ -350,6 +355,7 @@ public static class SheetFile
             {
                 Blocks = blocks.ToSchematiqList(),
                 IsParameter = r.TryGetProperty("parameter", out var p) && p.ValueKind == JsonValueKind.True,
+                ByAssistant = r.TryGetProperty("assistant", out var by) && by.ValueKind == JsonValueKind.True,
             };
             try
             {

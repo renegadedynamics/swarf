@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app's state and commands (C15), with no UI: the immutable state, the commands, the store that evaluates, and
+       the questions views and assistants ask of a sheet. The app's views use it, and so do the assistant tools and the
+       command line (C21), which mustn't need Avalonia. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
+  </ItemGroup>
+</Project>

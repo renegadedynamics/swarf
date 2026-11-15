@@ -1,0 +1,212 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+
+namespace Kerf.Swarf.Assist;
+
+/// <summary>What an argument's text means: an argument to set, a row to refer to (named first if need be, C7), or the
+/// parameter's default.</summary>
+public sealed record Given(Argument? Argument, RowId? Target = null, IReadOnlyList<PathStep>? Path = null)
+{
+    public static Given Default { get; } = new((Argument?)null);
+
+    public bool IsDefault => Argument is null && Target is null;
+}
+
+/// <summary>
+/// Arguments written as text, as the sheet shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
+/// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
+/// row above; <c>@plate</c> for a row by name or <c>@6.body.2</c> by place, with a path into an object or a list
+/// (<c>@design.plate.length</c>, <c>@radii[1]</c>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
+/// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
+/// selector (of the row above unless a solid is named); and <c>default</c> (or nothing) for the parameter's default.
+/// </summary>
+public static partial class ArgumentText
+{
+    public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, pass(@loop), " +
+                                   "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
+
+    public static Given Parse(Sheet sheet, Parameter p, string text)
+    {
+        var t = text.Trim();
+        if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            return Given.Default;
+        }
+
+        if (t.Equals("above", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Given(Above.Instance);
+        }
+
+        if (t.StartsWith('@'))
+        {
+            return Reference(sheet, t[1..]);
+        }
+
+        if (Call().Match(t) is { Success: true } call)
+        {
+            var (what, inside) = (call.Groups[1].Value.ToLowerInvariant(), call.Groups[2].Value.Trim());
+            switch (what)
+            {
+                case "pass":
+                    var loop = Addresses.Find(sheet, inside);
+                    return sheet[loop].Operation is Flow.For or Flow.While or Flow.Until
+                        ? new Given(new LoopVariable(loop))
+                        : throw new AssistException($"pass({inside}): row {Addresses.Of(sheet, loop)} isn't a loop (repeat, while or until).");
+                case "input":
+                    return new Given(new Input(inside));
+                case "edges" or "faces":
+                    return Selector(sheet, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p);
+            }
+        }
+
+        return p.Kind switch
+        {
+            ValueKind.Number => new Given(new Literal(Number(t, p))),
+            ValueKind.Vector => new Given(new Literal(Vector(t, p))),
+            ValueKind.Boolean => new Given(new Literal(Boolean(t, p))),
+            ValueKind.Choice => new Given(new Literal(Choice(t, p))),
+            ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
+            ValueKind.Any => new Given(new Literal(TryNumber(t, null) ?? (Value)new TextValue(Unquote(t)))),
+            ValueKind.Edges or ValueKind.Faces => throw new AssistException(
+                $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(.GroupBy(Axis.Z).Last()), or a selector row, as @edges1; not \"{t}\"."),
+            _ => throw new AssistException(
+                $"{p.DisplayName} takes {Describe(p)} from another row: above, or @name (a row's name or place, such as @3); not \"{t}\"."),
+        };
+    }
+
+    private static string Describe(Parameter p) => string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
+
+    // ----- References: @name, @3, @6.body.2, @design.plate.length, @radii[1]
+
+    private static Given Reference(Sheet sheet, string text)
+    {
+        var segments = Segment().Matches(text).Select(m => m.Groups[1].Success ? (Name: m.Groups[1].Value, Index: (int?)null)
+            : (Name: (string?)null, Index: int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))).ToList();
+        // The longest start that is a row (by name, or by place, which has dots of its own); the rest is a path into it.
+        for (var k = segments.Count; k >= 1; k--)
+        {
+            if (segments.Take(k).Any(s => s.Name is null))
+            {
+                continue;
+            }
+
+            RowId row;
+            try
+            {
+                row = Addresses.Find(sheet, string.Join('.', segments.Take(k).Select(s => s.Name)));
+            }
+            catch (AssistException) when (k > 1)
+            {
+                continue;
+            }
+
+            var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+            return new Given(null, row, path.Count > 0 ? path : null);
+        }
+
+        throw new AssistException($"@{text} isn't a row: give a row's name, or its place (3, 6.body.2, hole:1).");
+    }
+
+    // ----- Selectors: edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), edges() for all
+
+    private static Given Selector(Sheet sheet, SelectorOf of, string inside, Parameter p)
+    {
+        var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
+        if (p.Kind != wanted)
+        {
+            throw new AssistException($"{p.DisplayName} takes {Describe(p)}, not {of.ToString().ToLowerInvariant()}.");
+        }
+
+        Argument shape = Above.Instance;
+        var steps = inside;
+        if (inside.StartsWith('@') && inside.IndexOf(':', StringComparison.Ordinal) is var colon and > 0)
+        {
+            var target = Reference(sheet, inside[1..colon].Trim());
+            shape = new RowReference(target.Target!.Value);
+            steps = inside[(colon + 1)..].Trim();
+        }
+
+        SelectorSteps parsed;
+        try
+        {
+            parsed = SelectorSteps.Parse(steps);
+        }
+        catch (SelectorException e)
+        {
+            throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
+        }
+
+        return new Given(Selectors.Inline(of, parsed, shape));
+    }
+
+    // ----- Values
+
+    private static NumberValue Number(string text, Parameter p) =>
+        TryNumber(text, p) ?? throw new AssistException(
+            $"{p.DisplayName} takes {(p.Dimension switch { Dimension.Length => "a length, such as 40 mm", Dimension.Angle => "an angle, such as 90°", Dimension.None => "a plain number, such as 4", _ => "a number, such as 40 mm" })}; not \"{text}\".");
+
+    private static NumberValue? TryNumber(string text, Parameter? p)
+    {
+        var m = NumberPattern().Match(text);
+        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x))
+        {
+            return null;
+        }
+
+        Dimension? unit = m.Groups[2].Value.ToLowerInvariant() switch
+        {
+            "mm" => Dimension.Length,
+            "°" or "deg" or "degrees" => Dimension.Angle,
+            _ => null,
+        };
+        if (p?.Dimension is { } wanted && unit is { } given && given != wanted)
+        {
+            throw new AssistException($"{p.DisplayName} takes {Parameter.Describe(wanted)}, not {Parameter.Describe(given)}: \"{text}\".");
+        }
+
+        return new NumberValue(x, unit ?? p?.Dimension ?? Dimension.None);
+    }
+
+    private static VectorValue Vector(string text, Parameter p)
+    {
+        var parts = text.Trim('(', ')', ' ').Split(',', StringSplitOptions.TrimEntries);
+        var numbers = parts.Select(s => double.TryParse(s.Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : (double?)null).ToList();
+        if (numbers.Count is < 2 or > 3 || numbers.Any(n => n is null))
+        {
+            throw new AssistException($"{p.DisplayName} takes a point or offset in millimetres, such as (10, 0, 5), or (10, 0) in the sketch's plane; not \"{text}\".");
+        }
+
+        return new VectorValue(numbers[0]!.Value, numbers[1]!.Value, numbers.Count == 3 ? numbers[2]!.Value : 0);
+    }
+
+    private static BooleanValue Boolean(string text, Parameter p) => text.ToLowerInvariant() switch
+    {
+        "yes" or "true" or "on" => new BooleanValue(true),
+        "no" or "false" or "off" => new BooleanValue(false),
+        _ => throw new AssistException($"{p.DisplayName} takes yes or no; not \"{text}\"."),
+    };
+
+    private static ChoiceValue Choice(string text, Parameter p)
+    {
+        var choices = p.Choices ?? [];
+        var match = choices.FirstOrDefault(c => string.Equals(c, Unquote(text), StringComparison.OrdinalIgnoreCase));
+        return match is not null ? new ChoiceValue(match) : throw new AssistException($"{p.DisplayName} is one of {string.Join(", ", choices)}; not \"{text}\".");
+    }
+
+    private static string Unquote(string text) => text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;
+
+    [GeneratedRegex(@"^([A-Za-z]+)\((.*)\)$", RegexOptions.Singleline)]
+    private static partial Regex Call();
+
+    [GeneratedRegex(@"([^.\[\]]+)|\[(\d+)\]")]
+    private static partial Regex Segment();
+
+    [GeneratedRegex(@"^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(mm|°|deg|degrees)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberPattern();
+}

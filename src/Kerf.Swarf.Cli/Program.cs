@@ -1,0 +1,230 @@
+using System.Text;
+using Kerf.Swarf.Assist;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Sheets;
+
+namespace Kerf.Swarf.Cli;
+
+/// <summary>
+/// The <c>swarf</c> command line (C21): each command opens a .swarf file, runs one assistant tool, prints what the tool
+/// says, and saves the file if it changed. A mistake changes nothing, goes to standard error, and exits with 1, so an
+/// assistant always knows. Rows the commands add or change are marked as the assistant's until the maker looks them over
+/// in Swarf.
+/// </summary>
+public static class Program
+{
+    public const string Usage = """
+        swarf: build and edit Swarf sheets (.swarf) from the command line, for Claude Code or a maker at a terminal.
+
+        Reading
+          swarf show FILE                      every row, with its place, name, operation and result
+          swarf describe FILE ROW              one row in full: parameters, result, what it can refer to
+          swarf ops [WORDS...]                 the operations there are, with their parameters
+          swarf check FILE                     every error and warning, and the sheet's result
+
+        Editing (each is one undo step in Swarf, and marked as the assistant's)
+          swarf new FILE                       an empty sheet
+          swarf add FILE OPERATION [PARAM=VALUE...] [--after ROW | --into BLOCK] [--name NAME]
+          swarf set FILE ROW PARAM=VALUE...
+          swarf name FILE ROW [NAME]
+          swarf delete FILE ROW
+          swarf move FILE ROW up|down|in|out
+          swarf parameter FILE ROW on|off
+          swarf case FILE ROW KEY              a case for a switch
+          swarf function FILE NAME [INPUT:KIND=DEFAULT...]
+
+        Seeing and exporting
+          swarf render FILE [ROW] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
+          swarf export FILE csharp|stl|3mf|step --out PATH
+
+        Rows are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
+        Values: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, pass(@loop), input(radius),
+        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
+        """;
+
+    public static async Task<int> Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        try
+        {
+            Console.WriteLine(await Run(args).ConfigureAwait(false));
+            return 0;
+        }
+        catch (Exception e) when (e is AssistException or SheetFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
+        {
+            await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    /// <summary>Runs one command and gives what it says. Throws, saying why, when it can't.</summary>
+    public static async Task<string> Run(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
+        {
+            return Usage;
+        }
+
+        var command = args[0].ToLowerInvariant();
+        var (positional, options) = Split(args.Skip(1));
+        if (command == "ops")
+        {
+            return new AssistantTools(new FileWorkspace(Sheet.Empty)).Operations(string.Join(' ', positional));
+        }
+
+        if (positional.Count == 0)
+        {
+            throw new UsageException($"swarf {command} needs a file.\n\n{Usage}");
+        }
+
+        var path = Path.GetFullPath(positional[0]);
+        var rest = positional.Skip(1).ToList();
+        if (command == "new")
+        {
+            if (File.Exists(path))
+            {
+                throw new UsageException($"{path} already exists; swarf new won't overwrite it.");
+            }
+
+            await Save(path, Sheet.Empty).ConfigureAwait(false);
+            return $"Made an empty sheet, {path}.";
+        }
+
+        var workspace = new FileWorkspace(await Load(path).ConfigureAwait(false), Path.GetFileName(path));
+        var tools = new AssistantTools(workspace);
+        var before = workspace.State.Sheet;
+        var said = command switch
+        {
+            "show" => await tools.Show().ConfigureAwait(false),
+            "describe" => await tools.Describe(Need(rest, 0, "a row")).ConfigureAwait(false),
+            "check" => await tools.Check().ConfigureAwait(false),
+            "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
+                                     options.GetValueOrDefault("name")).ConfigureAwait(false),
+            "set" => await tools.Set(Need(rest, 0, "a row"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "name" => await tools.Name(Need(rest, 0, "a row"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
+            "delete" => await tools.Delete(Need(rest, 0, "a row")).ConfigureAwait(false),
+            "move" => await tools.Move(Need(rest, 0, "a row"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
+            "parameter" => await tools.MakeParameter(Need(rest, 0, "a row"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "case" => await tools.AddCase(Need(rest, 0, "a row"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
+            "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
+            "render" => await Render(tools, rest, options).ConfigureAwait(false),
+            "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
+            _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
+        };
+
+        if (!ReferenceEquals(before, workspace.State.Sheet))
+        {
+            await Save(path, workspace.State.Sheet).ConfigureAwait(false);
+        }
+
+        return said.TrimEnd();
+    }
+
+    private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
+    {
+        var output = options.GetValueOrDefault("out") ?? throw new UsageException("swarf render needs --out PICTURE.png.");
+        var (width, height) = (800, 600);
+        if (options.GetValueOrDefault("size") is { } size)
+        {
+            var parts = size.ToLowerInvariant().Split('x');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out width) || !int.TryParse(parts[1], out height) || width is < 16 or > 4096 || height is < 16 or > 4096)
+            {
+                throw new UsageException($"--size is WIDTHxHEIGHT, from 16 to 4096, such as 800x600; not \"{size}\".");
+            }
+        }
+
+        var row = rest.Count > 0 ? rest[0] : null;
+        var png = await tools.Picture(row, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
+        var full = Path.GetFullPath(output);
+        await File.WriteAllBytesAsync(full, png).ConfigureAwait(false);
+        return $"Drew {(row is null ? "the sheet's result" : $"row {row}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
+    }
+
+    private static async Task<string> Export(FileWorkspace workspace, string format, Dictionary<string, string> options)
+    {
+        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH."));
+        await workspace.Settle().ConfigureAwait(false);
+        var s = workspace.State;
+        if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
+        {
+            var stem = Path.GetFileNameWithoutExtension(output);
+            await File.WriteAllTextAsync(output, CSharpExport.Export(s.Sheet, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the sheet as C# to {output}.";
+        }
+
+        var shape = format.ToLowerInvariant() switch
+        {
+            "stl" => ShapeFormat.Stl,
+            "3mf" => ShapeFormat.ThreeMf,
+            "step" or "stp" => ShapeFormat.Step,
+            _ => throw new UsageException($"Export as csharp, stl, 3mf or step; not \"{format}\"."),
+        };
+        var file = ShapeExport.Write(s.Sheet, s.Results, shape);
+        await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
+        return $"Wrote the sheet's result ({Addresses.Of(s.Sheet, file.Row)}) as {ShapeExport.TypeName(shape)} to {output}." +
+               (file.Warnings.Count > 0 ? $"\nWARNING {string.Join(" ", file.Warnings)}" : "");
+    }
+
+    private static async Task<Sheet> Load(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"There is no file {path}. Make one with: swarf new {path}");
+        }
+
+        return SheetFile.Read(await File.ReadAllBytesAsync(path).ConfigureAwait(false));
+    }
+
+    // Written beside the file and moved over it, so a failure halfway never leaves half a sheet.
+    private static async Task Save(string path, Sheet sheet)
+    {
+        var temporary = path + ".saving";
+        await File.WriteAllTextAsync(temporary, SheetFile.Write(sheet)).ConfigureAwait(false);
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    private static string Need(List<string> args, int index, string what) =>
+        index < args.Count ? args[index] : throw new UsageException($"This command needs {what}.\n\n{Usage}");
+
+    private static Dictionary<string, string> Pairs(IEnumerable<string> args)
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var arg in args)
+        {
+            var equals = arg.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0)
+            {
+                throw new UsageException($"\"{arg}\" isn't PARAM=VALUE, such as radius=\"6 mm\".");
+            }
+
+            pairs[arg[..equals].Trim()] = arg[(equals + 1)..];
+        }
+
+        return pairs;
+    }
+
+    private static (List<string> Positional, Dictionary<string, string> Options) Split(IEnumerable<string> args)
+    {
+        var positional = new List<string>();
+        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var e = args.GetEnumerator();
+        while (e.MoveNext())
+        {
+            if (e.Current.StartsWith("--", StringComparison.Ordinal))
+            {
+                var name = e.Current[2..];
+                options[name] = e.MoveNext() ? e.Current : throw new UsageException($"--{name} needs a value.");
+            }
+            else
+            {
+                positional.Add(e.Current);
+            }
+        }
+
+        return (positional, options);
+    }
+}
+
+/// <summary>The command line was used wrongly; the message says how to use it.</summary>
+public sealed class UsageException(string message) : Exception(message);

@@ -130,9 +130,35 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters = [Solid("shape", "Shape", above: true), Solid("tool", "Tool", above: false)],
         Output = ValueKind.Part,
-        Evaluate = i => Results.From(apply(i.Part("shape"), i.Part("tool"))),
+        Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool")))),
         Export = e => $"{e["shape"]}.{method}({e["tool"]}).Value",
     };
+
+    /// <summary>
+    /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
+    /// nothing, an intersection with nothing in common, a union of solids that don't touch. Often the tool is the
+    /// wrong row, or in the wrong place.
+    /// </summary>
+    private static Value Checked(string id, Part shape, Part tool, Value result)
+    {
+        if (result is not PartValue { Part: var part })
+        {
+            return result;
+        }
+
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+        var warning = id switch
+        {
+            "op.cut" when Same(part.Volume, shape.Volume) =>
+                "The tool doesn't touch the shape: nothing was cut. Is the tool the right row, in the right place?",
+            "op.intersect" when Same(part.Volume, 0) =>
+                "The shape and the tool have nothing in common: the result is empty.",
+            "op.union" when part.Solids().Count > Math.Max(shape.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
+                $"The tool doesn't touch the shape: the result is {part.Solids().Count} separate solids.",
+            _ => null,
+        };
+        return warning is null ? result : result with { Warnings = [warning] };
+    }
 
     private static Operation Union() => Boolean("op.union", "Union", "squares-unite", "union",
         "Joins the tool to the shape.", (a, b) => a.Add(b), "Add");

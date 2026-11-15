@@ -4,6 +4,9 @@
     <Project Path="src/Kerf.Swarf.Scene/Kerf.Swarf.Scene.csproj" />
     <Project Path="src/Kerf.Swarf.Viewer/Kerf.Swarf.Viewer.csproj" />
     <Project Path="src/Kerf.Swarf.Viewer.Web/Kerf.Swarf.Viewer.Web.csproj" />
+    <Project Path="src/Kerf.Swarf.State/Kerf.Swarf.State.csproj" />
+    <Project Path="src/Kerf.Swarf.Assist/Kerf.Swarf.Assist.csproj" />
+    <Project Path="src/Kerf.Swarf.Cli/Kerf.Swarf.Cli.csproj" />
     <Project Path="src/Kerf.Swarf.App/Kerf.Swarf.App.csproj" />
     <Project Path="src/Kerf.Swarf.Desktop/Kerf.Swarf.Desktop.csproj" />
     <Project Path="src/Kerf.Swarf.Browser/Kerf.Swarf.Browser.csproj" />
@@ -13,5 +16,6 @@
     <Project Path="tests/Kerf.Swarf.Scene.Tests/Kerf.Swarf.Scene.Tests.csproj" />
     <Project Path="tests/Kerf.Swarf.Viewer.Tests/Kerf.Swarf.Viewer.Tests.csproj" />
     <Project Path="tests/Kerf.Swarf.App.Tests/Kerf.Swarf.App.Tests.csproj" />
+    <Project Path="tests/Kerf.Swarf.Assist.Tests/Kerf.Swarf.Assist.Tests.csproj" />
   </Folder>
 </Solution>

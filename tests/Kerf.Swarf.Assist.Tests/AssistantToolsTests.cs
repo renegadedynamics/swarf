@@ -1,0 +1,197 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.Assist.Tests;
+
+/// <summary>The assistant tools (C21): building and editing a sheet through the app's commands, as text; marks; one undo
+/// step a call; loud refusals that change nothing; pictures.</summary>
+public sealed class AssistantToolsTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Dictionary<string, string> Args(params (string Name, string Text)[] args) => args.ToDictionary(a => a.Name, a => a.Text);
+
+    private static (FileWorkspace Workspace, AssistantTools Tools) Empty()
+    {
+        var w = new FileWorkspace(Sheet.Empty);
+        return (w, new AssistantTools(w));
+    }
+
+    [Fact]
+    public async Task An_assistant_builds_a_plate_with_rounded_corners_and_a_hole()
+    {
+        var (w, tools) = Empty();
+        var said = await tools.Add("Box", Args(("length", "80 mm"), ("width", "50"), ("height", "8mm")), name: "plate", cancellationToken: Token);
+        Assert.Contains("Added 1 plate", said);
+        Assert.Contains("solid, 32000 mm³", said);
+
+        await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "6 mm")), cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("radius", "7"), ("height", "60")), name: "bore", cancellationToken: Token);
+        var cut = await tools.Add("op.cut", Args(("shape", "@2"), ("tool", "@bore")), cancellationToken: Token);
+        Assert.Contains("No errors or warnings", cut);
+
+        // 80 × 50 × 8, less four vertical corners of radius 6 (each 36 − 9π mm² across), less a bore of radius 7.
+        var expected = (4000 - 4 * (36 - 9 * Math.PI) - Math.PI * 49) * 8;
+        var result = Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part;
+        Assert.Equal(expected, result.Volume, 6);
+        Assert.Equal("fillet1", w.State.Sheet.Rows[1].Name); // named when referred to by place (C7)
+
+        var shown = await tools.Show(Token);
+        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: shape: the row above, edges › parallel to Z, 6 mm", shown);
+        Assert.Contains("4 rows are marked as yours", shown);
+    }
+
+    [Fact]
+    public async Task Each_call_is_one_undo_step_and_the_maker_touching_a_row_clears_its_mark()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
+        var box = w.State.Sheet.Rows[0];
+        Assert.True(box.ByAssistant);
+
+        await tools.Set("block", Args(("length", "40")), Token);
+        w.Apply(Commands.Undo); // the Set, whole
+        Assert.Equal(new Literal(new NumberValue(30, Dimension.Length)), w.State.Sheet.Rows[0].Arguments["length"]);
+        w.Apply(Commands.Undo); // the Add, with its arguments and name
+        Assert.Empty(w.State.Sheet.Rows);
+        w.Apply(Commands.Redo);
+
+        // The maker edits the row: it's theirs now.
+        w.Apply(s => Commands.SetArgument(s, box.Id, "height", new Literal(new NumberValue(12, Dimension.Length))));
+        Assert.False(w.State.Sheet.Rows[0].ByAssistant);
+
+        await tools.Set("block", Args(("width", "25")), Token);
+        Assert.True(w.State.Sheet.Rows[0].ByAssistant);
+        w.Apply(Commands.AcceptAll);
+        Assert.False(w.State.Sheet.Rows[0].ByAssistant);
+    }
+
+    [Fact]
+    public async Task A_mistake_changes_nothing_and_says_what_would_work()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", cancellationToken: Token);
+        var before = w.State.Sheet;
+
+        var bad = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Cylinder", Args(("radius", "5 mm"), ("height", "tall")), cancellationToken: Token));
+        Assert.Contains("a length, such as 40 mm", bad.Message);
+        Assert.Same(before, w.State.Sheet); // the cylinder wasn't added half-made
+
+        var unknown = await Assert.ThrowsAsync<AssistException>(() => tools.Set("1", Args(("depth", "5")), Token));
+        Assert.Contains("its parameters are length, width, height", unknown.Message);
+        var angle = await Assert.ThrowsAsync<AssistException>(() => tools.Set("1", Args(("length", "90°")), Token));
+        Assert.Contains("a length, not an angle", angle.Message);
+        var op = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Torus", cancellationToken: Token));
+        Assert.Contains("no operation", op.Message);
+
+        // A row can't use one below it (C7).
+        await tools.Add("Sphere", name: "ball", cancellationToken: Token);
+        var below = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.cut", Args(("shape", "@1"), ("tool", "@ball")), after: "1", cancellationToken: Token));
+        Assert.Contains("can't refer to @ball", below.Message);
+    }
+
+    [Fact]
+    public async Task Failures_are_reported_loudly_with_the_row()
+    {
+        var (_, tools) = Empty();
+        await tools.Add("Box", Args(("length", "10"), ("width", "10"), ("height", "10")), cancellationToken: Token);
+        var said = await tools.Add("op.fillet", Args(("radius", "50")), cancellationToken: Token);
+        Assert.Contains("ERROR", said);
+        Assert.Contains("1 error", said);
+        var check = await tools.Check(Token);
+        Assert.StartsWith("ERROR at 2", check);
+    }
+
+    [Fact]
+    public async Task Rows_are_found_by_name_or_by_place_in_blocks_and_functions()
+    {
+        var w = new FileWorkspace(Examples.HolePlate());
+        var tools = new AssistantTools(w);
+        var sheet = w.State.Sheet;
+        Assert.Equal(sheet.Rows[^1].Block("body")!.Rows[1].Id, Addresses.Find(sheet, "6.body.2"));
+        Assert.Equal("6.body.2", Addresses.Of(sheet, sheet.Rows[^1].Block("body")!.Rows[1].Id));
+        Assert.Equal(sheet.Function("fn.hole")!.Body[0].Id, Addresses.Find(sheet, "hole:1"));
+        Assert.Equal(sheet.Rows[0].Id, Addresses.Find(sheet, "length"));
+        var missing = Assert.Throws<AssistException>(() => Addresses.Find(sheet, "6.lid.1"));
+        Assert.Contains("its blocks are body", missing.Message);
+
+        var described = await tools.Describe("6.body.5", Token);
+        Assert.Contains("Operation fn.hole (Hole)", described);
+        Assert.Contains("@drilled (the loop's running result)", described);
+    }
+
+    [Fact]
+    public async Task A_function_is_made_filled_and_called()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "30"), ("height", "10")), cancellationToken: Token);
+        var made = tools.NewFunction("Peg", ["shape:solid", "radius:length=3"]);
+        Assert.Contains("inputs shape (a solid, no default), radius (a number, a length, default 3 mm)", made);
+        await tools.Add("Cylinder", Args(("radius", "input(radius)"), ("height", "20")), into: "peg:", cancellationToken: Token);
+        await tools.Add("Union", Args(("shape", "input(shape)"), ("tool", "above")), into: "peg:", cancellationToken: Token);
+        var called = await tools.Add("Peg", Args(("radius", "4 mm")), cancellationToken: Token);
+        Assert.Contains("No errors or warnings", called);
+        // The peg is centred as the box is: 5 mm of it stands out above, and 5 mm below.
+        Assert.Equal(9000 + Math.PI * 16 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_cut_that_misses_and_a_union_of_separate_solids_warn_but_touching_parts_join_quietly()
+    {
+        // Found by a trial run: a cut of the wrong row passed without a word (wrong must be loud).
+        var (_, tools) = Empty();
+        await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "above"), ("offset", "(50, 0, 0)")), cancellationToken: Token);
+        var cut = await tools.Add("Cut", Args(("shape", "@block"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("WARNING The tool doesn't touch the shape: nothing was cut", cut);
+        var union = await tools.Add("Union", Args(("shape", "@block"), ("tool", "@3")), cancellationToken: Token);
+        Assert.Contains("2 separate solids", union);
+
+        // Two plates meeting on a face, as a bracket's base and upright: one solid, no warning.
+        var (_, joined) = Empty();
+        await joined.Add("Box", Args(("length", "60"), ("width", "40"), ("height", "5")), name: "base", cancellationToken: Token);
+        await joined.Add("Box", Args(("length", "60"), ("width", "5"), ("height", "35")), cancellationToken: Token);
+        await joined.Add("op.move", Args(("offset", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
+        var bracket = await joined.Add("Union", Args(("shape", "@base"), ("tool", "@upright")), cancellationToken: Token);
+        Assert.Contains("No errors or warnings", bracket);
+    }
+
+    [Fact]
+    public async Task A_bare_number_where_a_unit_is_usual_and_a_row_named_by_reference_are_noted()
+    {
+        var (_, tools) = Empty();
+        var number = await tools.Add("value.number", Args(("value", "100")), name: "length", cancellationToken: Token);
+        Assert.Contains("Note: value=100 is a plain number. For a length or an angle, write the unit, as 100 mm.", number);
+        var mm = await tools.Set("length", Args(("value", "100 mm")), Token);
+        Assert.DoesNotContain("Note:", mm);
+
+        await tools.Add("Box", cancellationToken: Token);
+        await tools.Add("Sphere", cancellationToken: Token);
+        var cut = await tools.Add("Cut", Args(("shape", "@2"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("Note: row 2 was named box1, so 4 can refer to it.", cut);
+    }
+
+    [Fact]
+    public async Task A_picture_of_the_result_is_a_PNG()
+    {
+        var w = new FileWorkspace(Examples.Bracket());
+        var png = await new AssistantTools(w).Picture(view: "iso", width: 320, height: 240, cancellationToken: Token);
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], png[..4]);
+        await Assert.ThrowsAsync<AssistException>(() => new AssistantTools(w).Picture(view: "underneath", cancellationToken: Token));
+    }
+
+    [Fact]
+    public async Task The_mark_survives_the_file()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", cancellationToken: Token);
+        var read = SheetFile.Read(SheetFile.Write(w.State.Sheet));
+        Assert.True(read.Rows[0].ByAssistant);
+        Assert.DoesNotContain("assistant", Core.Export.CSharpExport.Export(read), StringComparison.OrdinalIgnoreCase);
+    }
+}

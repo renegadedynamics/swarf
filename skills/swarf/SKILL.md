@@ -1,0 +1,110 @@
+---
+name: swarf
+description: Build and edit Swarf CAD sheets (.swarf files) with the swarf command line, so a maker can open them in Swarf and carry on by hand. Use when asked to design or change a part, plate, bracket, enclosure or other model in Swarf, or to work on a .swarf file.
+---
+
+# Swarf
+
+Swarf is a CAD application for makers, over Kerf (the C# port of build123d). A design is a **sheet**: rows, each one
+operation (a box, a fillet, a cut, a sketch, a loop) with its arguments and its result. You build and edit sheets with
+the `swarf` command line; the maker opens the same file in Swarf, sees your rows marked as yours, and edits on.
+
+**Never edit a .swarf file's JSON by hand.** Use `swarf`: it checks every value, works out every row, says what went
+wrong in words, and keeps the file one Swarf will open.
+
+## The habit
+
+1. `swarf show FILE` to see the sheet (or `swarf new FILE` to start one).
+2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
+3. Add or change a few rows (`add`, `set`, `name`, `move`, `delete`). Each command prints the row's result, and the
+   sheet's errors and warnings.
+4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
+   Check sizes and volumes with `swarf describe FILE ROW`. Fix anything wrong before going on.
+5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
+
+An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right row).
+Watch the volumes too: a cut whose tool misses the shape warns, but a cut of the wrong shape (a cylinder instead of the
+plate) is only visible as a volume that's suddenly far too small. `swarf show` says "the row above" wherever a row uses
+it, so check each row works on what you meant.
+
+## The sheet
+
+- **Rows run top to bottom.** Most operations take **the row above** as their shape by default: a box, then a fillet,
+  then a cut is a chain. So add rows in the order you'd build the part.
+- **Names** let rows use each other: `--name plate` when adding, then `@plate` in another row's argument. Name the rows
+  a maker would look for (plate, boss, bore, slot). Referring to an unnamed row by place (`@3`) names it for you.
+- **A row can use only rows above it** (in its block, or the blocks around it).
+- **Rows are named by name or place**: `3`, `6.body.2` (row 2 of row 6's block "body"), `hole:1` (row 1 of the
+  function hole). `swarf show` prints each row's place first.
+- **Shapes are centred on the origin**, Z up, in millimetres. Move them with `op.move` (solids) or `sketch.move`.
+
+## Values
+
+| Write | Means |
+|---|---|
+| `40 mm`, `40` | a length (a bare number takes the parameter's unit, where it has one) |
+| `90°` | an angle |
+| `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
+| `yes`, `no` | yes or no |
+| `Z` | a choice, by name (`swarf ops` lists them) |
+| `above` | the row above |
+| `@plate`, `@3` | another row, by name or place |
+| `@design.plate.length`, `@radii[1]` | a property of an object, an item of a list (from 0) |
+| `pass(@drilled)` | a loop's pass, counting from 0 |
+| `input(radius)` | a function's input, inside its body |
+| `edges(.GroupBy(Axis.Z).Last())` | a selector of the row above's edges |
+| `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
+| `default` | the parameter's default |
+
+**Write the unit for a Number row** (`value.number value="100 mm"`) and for `math.calculate`: they take any kind of
+number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
+when it happens.
+
+Quote values with spaces for the shell: `length="80 mm"`, `'edges=edges(.ParallelTo(Axis.Z))'`.
+
+## Selectors, not numbers
+
+Fillets, chamfers and face extrusions take **selectors**, Kerf's steps: `.GroupBy(Axis.Z).Last()` (the top edges or
+faces), `.GroupBy(Axis.Z).First()` (the bottom), `.ParallelTo(Axis.Z)` (vertical edges), `.Where(GeomType.Circle)`,
+`.Where(GeomType.Plane)`, `.GroupBy(ShapeKey.Radius).Last()` (the largest radius), chained left to right. They keep
+selecting the right edges when sizes change. Picking by number (`.Numbered(3, 7)`) is the last resort, and Swarf warns
+about it.
+
+## Building blocks
+
+- **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
+  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance).
+- **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.circle`, `sketch.polygon`; outlines drawn a
+  segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
+  `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
+  `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
+  or `sketch.on-face` only when it belongs on another plane or on a face.
+- **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE ROW on` makes it a parameter of the
+  sheet), `math.calculate`, `math.compare`.
+- **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
+  `flow.while`, `flow.until`, `value.object`, `value.list`. Add rows into a block with `--into 6.body`.
+- **Loops in practice:** the row above the loop is what the first pass starts from. Inside the body, the loop's own
+  name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
+  `pass(@drilled)` counts the passes from 0. The loop's result is its body's last row, so while the body is half built
+  the sheet's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
+- **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its rows with
+  `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
+  its rows that use an input with no default say "no default to preview with": that's expected, and goes once a call
+  gives them values (Swarf previews a function with its first call's inputs).
+
+## Example: a plate with rounded corners and a hole
+
+```
+swarf new plate.swarf
+swarf add plate.swarf Box length="80 mm" width=50 height=8 --name plate
+swarf add plate.swarf op.fillet 'edges=edges(.ParallelTo(Axis.Z))' radius=6
+swarf add plate.swarf Cylinder radius=7 height=60 --name bore
+swarf add plate.swarf Cut shape=@2 tool=@bore
+swarf render plate.swarf --out plate.png
+swarf check plate.swarf
+```
+
+## Handing over
+
+Tell the maker what you built, the rows that matter (by name), and anything Swarf warned about. Your rows show in Swarf
+with a mark until the maker edits or accepts them; if the file is open in Swarf, it offers to reload it.

@@ -9,7 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Files;
@@ -44,6 +44,8 @@ internal sealed class FakeFiles : IDocumentFiles
     }
 
     public Task<(string Name, byte[] Data)?> OpenPathAsync(string path) => Task.FromResult(ToOpen);
+
+    public string? CurrentPath { get; set; }
 }
 
 /// <summary>The app through its controls, on Avalonia's headless platform (no window on screen, C4).</summary>
@@ -239,6 +241,60 @@ public sealed class UiTests
         _files.ToOpen = null;
         await view.OpenPathAsync(@"C:\models\gone.swarf");
         Assert.Contains("no file at", Find<TextBlock>(view, "BannerText").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_changed_on_disk_is_offered_for_reloading_with_its_marks()
+    {
+        // As when the swarf command line adds a row to the file open in Swarf (C21).
+        var folder = Directory.CreateTempSubdirectory("swarf-reload-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "bracket.swarf");
+            var text = SheetFile.Write(Examples.Bracket());
+            await File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
+            var (_, view) = Open();
+            _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(text));
+            _files.CurrentPath = path;
+            await view.OpenAsync();
+            await Settle(view);
+
+            await view.CheckDiskAsync(); // unchanged: nothing to say
+            Assert.False(Find<Border>(view, "Banner").IsVisible);
+
+            var added = Core.Sheets.Row.Create("part.sphere", 1) with { ByAssistant = true };
+            await File.WriteAllTextAsync(path, SheetFile.Write(Examples.Bracket().Append(added)), TestContext.Current.CancellationToken);
+            await view.CheckDiskAsync();
+            Assert.Contains("has changed on disk", Find<TextBlock>(view, "BannerText").Text);
+            Click(Find<Button>(view, "Reload"));
+            await Settle(view);
+            Assert.Equal(12, view.Store.State.Sheet.Rows.Count);
+            Assert.True(view.Store.State.Sheet.Rows[^1].ByAssistant); // the assistant's row stays marked
+            Assert.False(view.Store.State.Dirty); // it is what's on disk
+
+            view.Store.Dispatch(Commands.Undo); // reloading is one undo step
+            Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task An_assistants_row_is_marked_until_the_maker_accepts_it()
+    {
+        var (_, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        // As the assistant tools do: the rows a command changed are marked as the assistant's (C21).
+        view.Store.Dispatch(s => s with { Sheet = Marks.Set(s.Sheet, [s.Sheet.Rows[0].Id], byAssistant: true) });
+        await Settle(view);
+        Assert.NotNull(Find<Control>(view, "Assistant1"));
+
+        Click(Find<Button>(view, "Accept"));
+        await Settle(view);
+        Assert.False(view.Store.State.Sheet.Rows[0].ByAssistant);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Control>(), c => c.Name == "Assistant1");
     }
 
     [AvaloniaFact]
