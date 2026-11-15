@@ -10,6 +10,10 @@ namespace Kerf.Swarf.Core.Evaluation;
 /// <summary>A row's result as it arrives (C12): the value, whether it came from the cache, and how long it took.</summary>
 public sealed record RowResult(RowId Row, Value Value, bool FromCache, TimeSpan Time);
 
+/// <summary>The inputs a call of one of the sheet's functions was given (C8), for previewing the function with them. A
+/// call in a loop gives its last pass's.</summary>
+public sealed record CallInputs(RowId Row, string Function, IReadOnlyDictionary<string, Value> Inputs);
+
 /// <summary>
 /// Where the evaluator runs an operation (C6): on the thread pool by default; one thread in a single-threaded browser
 /// build. The evaluator doesn't change with it.
@@ -73,9 +77,9 @@ public sealed class Evaluator
     /// cancelled run throws <see cref="OperationCanceledException"/>; computations other runs still need carry on.
     /// </summary>
     public async Task<IReadOnlyDictionary<RowId, Value>> Evaluate(Sheet sheet, CancellationToken cancellationToken = default,
-                                                                   Action<RowResult>? onResult = null)
+                                                                   Action<RowResult>? onResult = null, Action<CallInputs>? onCall = null)
     {
-        var run = new Run(this, sheet, cancellationToken, onResult);
+        var run = new Run(this, sheet, cancellationToken, onResult) { OnCall = onCall };
         await run.Block(new Scope { Rows = sheet.Rows }).ConfigureAwait(false);
         return new Dictionary<RowId, Value>(run.Results);
     }
@@ -84,11 +88,19 @@ public sealed class Evaluator
     /// A preview of a function's body with its inputs' defaults, so its rows show results while it is edited (C8). An
     /// input with no default has no value to preview with: the rows using it say so.
     /// </summary>
-    public async Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, CancellationToken cancellationToken = default,
-                                                                  Action<RowResult>? onResult = null)
+    public Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, CancellationToken cancellationToken = default,
+                                                            Action<RowResult>? onResult = null) =>
+        Preview(sheet, function, null, cancellationToken, onResult);
+
+    /// <summary>
+    /// A preview of a function's body with given inputs (a call's, from <see cref="CallInputs"/>), and the defaults for
+    /// any not given.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, IReadOnlyDictionary<string, Value>? given,
+                                                                  CancellationToken cancellationToken = default, Action<RowResult>? onResult = null)
     {
-        var inputs = function.Inputs.ToDictionary(i => i.Name, i => i.Default ?? new ErrorValue("swarf.no-preview",
-            $"The input \"{i.Name}\" has no default to preview with; give it one, or see the function's results where it is called."), StringComparer.Ordinal);
+        var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.Default ?? new ErrorValue("swarf.no-preview",
+            $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
         var run = new Run(this, sheet, cancellationToken, onResult);
         await run.Block(new Scope { Rows = function.Body, Inputs = inputs }).ConfigureAwait(false);
         return new Dictionary<RowId, Value>(run.Results);
@@ -123,6 +135,9 @@ public sealed class Evaluator
 
         // Every row's latest result: for a row in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<RowId, Value> Results { get; } = new();
+
+        /// <summary>Told each call's inputs, for calls whose results are the sheet's (not ones inside a function).</summary>
+        public Action<CallInputs>? OnCall { get; init; }
 
         /// <summary>Evaluates a block's rows, each as a task, and gives the block's result: its last row's, or what it
         /// started from if it has no rows (an empty branch passes the row above through).</summary>
@@ -410,6 +425,11 @@ public sealed class Evaluator
             for (var i = 0; i < values.Length; i++)
             {
                 inputs[operation.Parameters[i].Name] = values[i];
+            }
+
+            if (scope.Reported)
+            {
+                OnCall?.Invoke(new CallInputs(row.Id, function.Id, inputs));
             }
 
             // A function's body sees its inputs, not the sheet's rows: what it uses comes in through its inputs.

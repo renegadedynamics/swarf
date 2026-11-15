@@ -48,14 +48,21 @@ public sealed class AppStore
         {
             after = Commands.WithResults(after, after.Sheet, new Dictionary<RowId, Value>(), evaluating: true);
             State = after;
-            Evaluate(after.Sheet);
+            Evaluate(after.Sheet, after.Editing, after.PreviewWith, null);
+        }
+        else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
+        {
+            // The same sheet, previewed another way: the sheet's results stay while the previews are worked out again.
+            after = Commands.WithResults(after, after.Sheet, after.Results, evaluating: true);
+            State = after;
+            Evaluate(after.Sheet, after.Editing, after.PreviewWith, after.Results);
         }
 
         State = after;
         Changed?.Invoke(before, after);
     }
 
-    private void Evaluate(Sheet sheet)
+    private void Evaluate(Sheet sheet, string? editing, RowId? previewWith, IReadOnlyDictionary<RowId, Value>? start)
     {
         _run?.Cancel();
         var run = new CancellationTokenSource();
@@ -66,7 +73,7 @@ public sealed class AppStore
         }
 
         var idle = _idle;
-        var results = new Dictionary<RowId, Value>();
+        var results = start is null ? new Dictionary<RowId, Value>() : new Dictionary<RowId, Value>(start);
         var gate = new object();
         void Publish(bool finished)
         {
@@ -104,10 +111,18 @@ public sealed class AppStore
                     Publish(finished: false);
                 }
 
-                // The sheet, and a preview of each function's body with its inputs' defaults (C8), so a function's rows
-                // show results while it is edited. Row ids are unique across the sheet, so the results merge.
-                var runs = sheet.Functions.Select(f => _evaluator.Preview(sheet, f, run.Token, OnResult)).Prepend(_evaluator.Evaluate(sheet, run.Token, OnResult));
-                var all = (await Task.WhenAll(runs).ConfigureAwait(false)).SelectMany(d => d);
+                // The sheet first, noting each call's inputs; then a preview of each function's body (C8), so its rows
+                // show results while it is edited: with the chosen call's inputs, or the first call's, or the defaults.
+                // Row ids are unique across the sheet, so the results merge.
+                var calls = new System.Collections.Concurrent.ConcurrentDictionary<RowId, CallInputs>();
+                var sheetResults = await _evaluator.Evaluate(sheet, run.Token, OnResult, c => calls[c.Row] = c).ConfigureAwait(false);
+                var previews = sheet.Functions.Select(f =>
+                {
+                    var call = Tree.PreviewCall(sheet, f.Id, f.Id == editing ? previewWith : null);
+                    var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
+                    return _evaluator.Preview(sheet, f, given, run.Token, OnResult);
+                });
+                var all = sheetResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)
                 {
                     foreach (var (id, value) in all)

@@ -68,6 +68,27 @@ public sealed class ProgramStateTests
     }
 
     [Fact]
+    public void A_row_moves_into_the_block_above_and_out_again()
+    {
+        var (s, box, loop) = Loop();
+        s = Commands.Select(s, loop.Id);
+        s = Commands.AddRow(s, Registry, "op.move"); // after the loop, at the top level
+        var moved = s.Selected!.Value;
+        Assert.Same(s, Commands.MoveOut(s, moved)); // not in a block
+
+        s = Commands.MoveIn(s, moved);
+        Assert.Equal(["part.cylinder", "op.cut", "op.move"], s.Sheet[loop.Id].Block("body")!.Rows.Select(r => r.Operation));
+        Assert.Equal(moved, s.Selected);
+        Assert.Equal("row 2, body 3", Tree.Label(s.Sheet, moved));
+
+        s = Commands.MoveOut(s, moved);
+        Assert.Equal([box.Id, loop.Id, moved], s.Sheet.Rows.Select(r => r.Id));
+        var onBox = Commands.Select(s, box.Id);
+        Assert.Same(onBox, Commands.MoveIn(onBox, box.Id)); // nothing above it with blocks
+        Assert.Equal(3, Commands.Undo(s).Sheet[loop.Id].Block("body")!.Rows.Count); // each move is one undo step
+    }
+
+    [Fact]
     public void Moving_through_the_rows_goes_into_blocks()
     {
         var (s, box, loop) = Loop();

@@ -108,6 +108,25 @@ public static class Tree
         return place.Function is { } f ? $"{f.Name}, {label}" : label;
     }
 
+    /// <summary>The choice of previewing a function with its inputs' defaults, not a call's inputs.</summary>
+    public static RowId Defaults { get; } = new("(defaults)");
+
+    /// <summary>The sheet's calls of a function, in reading order (not those inside other functions).</summary>
+    public static IReadOnlyList<Row> CallsOf(Sheet sheet, string function) => [.. Flatten(sheet.Rows).Where(r => r.Operation == function)];
+
+    /// <summary>The call a function is previewed with: the one chosen if it still exists, else the first; null for the
+    /// defaults (chosen, or no calls).</summary>
+    public static RowId? PreviewCall(Sheet sheet, string function, RowId? choice)
+    {
+        if (choice == Defaults)
+        {
+            return null;
+        }
+
+        var calls = CallsOf(sheet, function);
+        return calls.FirstOrDefault(c => c.Id == choice)?.Id ?? (calls.Count > 0 ? calls[0].Id : null);
+    }
+
     /// <summary>Every row being edited, in reading order (each before its blocks' rows), for moving up and down.</summary>
     public static IReadOnlyList<Row> Flat(AppState s) => [.. Flatten(Rows(s))];
 

@@ -70,6 +70,10 @@ public sealed record AppState
     /// <summary>The function whose body is being edited (C8), or null for the sheet itself.</summary>
     public string? Editing { get; init; }
 
+    /// <summary>What the function being edited is previewed with (C8): a call of it, <see cref="Tree.Defaults"/> for its
+    /// inputs' defaults, or null for its first call (the defaults if it has none).</summary>
+    public RowId? PreviewWith { get; init; }
+
     /// <summary>The results of <see cref="ResultsOf"/>'s sheet; rows not in it are still being worked out.</summary>
     public IReadOnlyDictionary<RowId, Value> Results { get; init; } = new Dictionary<RowId, Value>();
 

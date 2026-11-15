@@ -143,6 +143,32 @@ public static class Commands
         return Edit(s, s.Sheet.Move(id, by), id);
     }
 
+    /// <summary>Moves a row out of its block, to just after the block's owner (Alt+Left). References keep pointing at
+    /// the same rows, so one that can no longer be seen shows loudly, as the evaluator's error.</summary>
+    public static AppState MoveOut(AppState s, RowId id)
+    {
+        if (s.Sheet.Find(id) is not { Owners.Count: > 0 } place)
+        {
+            return s;
+        }
+
+        var owner = place.Owners[^1].Owner.Id;
+        return Edit(s, s.Sheet.Remove(id).InsertAfter(owner, place.Row), id);
+    }
+
+    /// <summary>Moves a row into the block shown just above it (Alt+Right): the last block of the row before it, at its
+    /// end. Nothing if the row before has no blocks.</summary>
+    public static AppState MoveIn(AppState s, RowId id)
+    {
+        if (s.Sheet.Find(id) is not { Index: > 0 } place || place.Rows[place.Index - 1] is not { Blocks.Count: > 0 } above)
+        {
+            return s;
+        }
+
+        var block = above.Blocks[^1];
+        return Edit(s, s.Sheet.Remove(id).InsertInto(above.Id, block.Name, block.Rows.Count, place.Row), id);
+    }
+
     /// <summary>Why a row can't have a name, or null if it can. Names are optional, unique and not blank.</summary>
     public static string? CheckName(Sheet sheet, RowId id, string? name)
     {
@@ -250,9 +276,14 @@ public static class Commands
         return Edit(s, s.Sheet.WithFunction(function)) with { Editing = id, Selected = null };
     }
 
-    /// <summary>Edits a function's body (or the sheet again, with null).</summary>
+    /// <summary>Edits a function's body (or the sheet again, with null), previewed with its first call.</summary>
     public static AppState EditFunction(AppState s, string? id) =>
-        s.Editing == id || (id is not null && s.Sheet.Function(id) is null) ? s : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>() };
+        s.Editing == id || (id is not null && s.Sheet.Function(id) is null)
+            ? s
+            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), PreviewWith = null };
+
+    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
+    public static AppState PreviewWith(AppState s, RowId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
 
     /// <summary>Renames a function, or changes its inputs.</summary>
     public static AppState SetFunction(AppState s, Function function) =>

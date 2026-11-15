@@ -206,6 +206,46 @@ public sealed class ProgramUiTests
         Assert.Equal(expected, drilled.Volume, 3);
     }
 
+    [AvaloniaFact]
+    public async Task A_function_is_previewed_with_its_first_call_or_another_choice()
+    {
+        var (_, view) = Open();
+        await view.OpenExampleAsync(Examples.HolePlate(), "Hole plate example");
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.EditFunction(s, "fn.hole"));
+        await Settle(view);
+
+        // The call in the loop gives the shape (its last pass's running result), so the cut previews as a solid.
+        var cut = view.Store.State.Sheet.Function("fn.hole")!.Body[^1];
+        var withCall = Assert.IsType<PartValue>(view.Store.State.ResultOf(cut.Id)).Part.Volume;
+        Assert.Equal(90 * 24 * 6 - 5 * Math.PI * 9 * 6, withCall, 3);
+        Assert.Equal(1, Find<ComboBox>(view, "PreviewWith").SelectedIndex); // the call, not the defaults
+
+        // With the defaults, the shape has none: the rows that use it say so.
+        Find<ComboBox>(view, "PreviewWith").SelectedIndex = 0;
+        await Settle(view);
+        Assert.Equal("swarf.no-preview", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(cut.Id)).Code);
+        Assert.Equal(Tree.Defaults, view.Store.State.PreviewWith);
+    }
+
+    [AvaloniaFact]
+    public async Task A_call_that_didnt_run_says_so_and_the_preview_uses_the_defaults()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.NewFunction(s, "Peg"));
+        var id = view.Store.State.Editing!;
+        view.Store.Dispatch(s => Commands.EditFunction(s, null));
+        // A call in an if's else branch, which isn't taken.
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "flow.if"));
+        var test = view.Store.State.Sheet.Rows[1].Id;
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, id, test, "else"));
+        view.Store.Dispatch(s => Commands.EditFunction(s, id));
+        await Settle(view);
+        Assert.Contains("didn't run", Find<TextBlock>(view, "PreviewNote").Text);
+    }
+
     /// <summary>Screenshots of a program in both themes: the hole plate with its loop selected, then its function being
     /// edited (they land in the test output's screenshots folder).</summary>
     [AvaloniaTheory]
