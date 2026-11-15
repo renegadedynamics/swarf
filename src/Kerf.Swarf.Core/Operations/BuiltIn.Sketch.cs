@@ -177,15 +177,25 @@ public static partial class BuiltIn
             var segments = i.Outline("outline").Segments;
             var (end, start) = (segments[^1].PositionAt(1), segments[0].PositionAt(0));
             var closed = end.IsEqual(start, ClosedTolerance) ? segments : segments.Add(new Line(end, start));
+            Sketch face;
             try
             {
-                return new SketchValue(MakeFace(closed));
+                face = MakeFace(closed);
             }
             catch (ArgumentException e)
             {
                 // Kerf's message ("Face can only be created with closed wires") is about wires; say it as a maker would.
                 return new ErrorValue("swarf.not-a-face", $"The outline doesn't make a face: its segments don't join into one closed loop ({e.Message}).");
             }
+
+            // Kerf's MakeFace quietly leaves out segments that aren't in its loop, such as a tail after the outline comes
+            // back to its start (Kerf request 8). A face missing some of the outline would be wrong, so say so.
+            var used = face.Edges().Count;
+            return used == closed.Count
+                ? new SketchValue(face)
+                : new ErrorValue("swarf.segments-left-out",
+                    $"The outline doesn't make one loop: {closed.Count - used} of its {closed.Count} segments would be left out of the face " +
+                    "(a tail, or a part that doubles back). Regions, which choose among the areas curves enclose, are planned.");
         },
         Export = e =>
         {

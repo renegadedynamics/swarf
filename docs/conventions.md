@@ -355,4 +355,5 @@ The candidates, with a recommendation, are in [constraint-solver-options.md](con
   a plane runs along the plane's normal, and XZ's normal is −Y, as Kerf has it.
 - **Extrude both ways:** goes the distance each way, as build123d does.
 - **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
-  whole number of sides.
+  whole number of sides. An outline whose face would leave segments out (a tail, say) is an error, since Kerf's
+  `MakeFace` drops them quietly (Kerf request 8).
