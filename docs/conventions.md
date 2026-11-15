@@ -354,7 +354,10 @@ value that construction operations accept.
 
 *Open:* whether to write the solver or port one. Check every candidate's licence: FreeCAD's planegcs is LGPL, and
 SolveSpace's solver is GPL, which wouldn't suit an Apache-licensed app.
-The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md).
+The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md). *Proposed* (Claude, 15 November 2026, at
+the owner's question): the solver is Kerf's, asked for as request 10, with the requirements in
+[kerf-solver-requirements.md](kerf-solver-requirements.md). Swarf keeps how constraints appear in the sheet and the
+view, dragging, and inferring constraints while drawing.
 
 *As built (roadmap step 10, construction):*
 

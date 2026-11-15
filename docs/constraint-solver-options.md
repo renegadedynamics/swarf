@@ -3,6 +3,10 @@
 *For C20's open question: write the solver, or port one. Written 15 November 2026, at the start of roadmap step 10. For
 the owner to decide; nothing here is built on yet.*
 
+*Update, 15 November 2026: asked whether the solver belongs in Kerf, Claude recommended it does (option 4 below):
+it's geometry, build123d has none, and Kerf's diagnostics, determinism and browser support are what a solver needs.
+It's Kerf request 10, with the requirements in [kerf-solver-requirements.md](kerf-solver-requirements.md).*
+
 ## What Swarf needs from it
 
 - **2D, on a plane:** points, lines, arcs and circles; constraints such as coincident, horizontal, vertical, parallel,
