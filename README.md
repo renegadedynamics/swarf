@@ -20,8 +20,7 @@ and for the browser head the `wasm-tools` workload: `dotnet workload install was
 
 ```
 dotnet build Swarf.slnx -c Release
-dotnet test tests/Kerf.Swarf.Core.Tests -c Release
-dotnet test tests/Kerf.Swarf.App.Tests -c Release
+dotnet test Swarf.slnx -c Release
 dotnet run --project src/Kerf.Swarf.Desktop -c Release
 ```
 
@@ -34,6 +33,10 @@ The browser head has two builds (conventions C4). Build each in a clean folder: 
   `dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/browser-threads -p:WasmEnableThreads=true`.
   Serve it with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, without
   which it won't start.
+
+To see what the browser build draws without a window on screen, `node tools/browser-screenshots.mjs
+<publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, hovers, clicks,
+uses the view cube and orbits, and saves a screenshot after each.
 
 ## Building with a changed Kerf
 
