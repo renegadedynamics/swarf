@@ -235,6 +235,14 @@ public sealed class SheetPanel : UserControl
                 var panel = new DockPanel { Children = { icon, Ui.Text(e.Message, Tokens.TextSmall, notRun ? Tokens.Muted : Tokens.Error) } };
                 ToolTip.SetTip(panel, $"{e.Message}\n({e.Code})");
                 return panel;
+            case { Warnings.Count: > 0 }:
+                // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector.
+                var mark = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
+                mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
+                DockPanel.SetDock(mark, Dock.Left);
+                var warned = new DockPanel { Children = { mark, Ui.Text(RowText.Output(value), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
+                ToolTip.SetTip(warned, string.Join('\n', value.Warnings));
+                return warned;
             default:
                 var text = Ui.Text(RowText.Output(value), Tokens.TextSmall, Tokens.Muted);
                 ToolTip.SetTip(text, value.Summary);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -9,6 +10,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.App.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
@@ -34,13 +36,15 @@ public sealed class Inspector : UserControl
             {
                 Margin = new Thickness(Tokens.SpaceM),
                 Spacing = Tokens.SpaceL,
-                Children = { _parameters, _properties },
+                Children = { new PicksPanel(store), _parameters, _properties },
             },
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
         store.Changed += (before, after) =>
         {
-            if (!ReferenceEquals(before.Sheet, after.Sheet) || before.Selected != after.Selected)
+            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above.
+            if (!ReferenceEquals(before.Sheet, after.Sheet) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
+                (before.Evaluating && !after.Evaluating))
             {
                 BuildParameters();
             }
@@ -94,9 +98,22 @@ public sealed class Inspector : UserControl
         }
 
         _parameters.Children.Add(Field("Name", NameEditor(row), null));
+        var selectorRow = Selectors.OfOperation(op.Id);
         foreach (var p in op.Parameters)
         {
-            _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(row, p), p.Documentation));
+            if (selectorRow is { } of && p.Name == "steps")
+            {
+                var input = row.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, S.Sheet.IndexOf(row.Id), shape) : null;
+                _parameters.Children.Add(Field("Steps", StepsEditor(row, null, row.Arguments, of, input), p.Documentation));
+            }
+            else if (selectorRow is not null && p.Name == "fingerprint")
+            {
+                continue; // kept by the steps editor and the "remember" button, not typed
+            }
+            else
+            {
+                _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(row, p), p.Documentation));
+            }
         }
 
         if (focused is not null && this.FindDescendantOfType<Control>(c => c.Name == focused) is { } again)
@@ -339,81 +356,245 @@ public sealed class Inspector : UserControl
         return grid;
     }
 
-    /// <summary>An inline selector's own inputs: which solid it selects from and its steps (C14: Kerf's selector language).</summary>
+    /// <summary>An inline selector's own inputs (C14): which solid it selects from, and its steps.</summary>
     private Control SelectorEditor(Row row, Parameter p, Call call)
     {
-        var op = Registry.Find(call.Operation);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceXs, 0, 0) };
-        if (op is null)
+        if (Selectors.OfOperation(call.Operation) is not { } of)
         {
             panel.Children.Add(Ui.Text($"Unknown selector \"{call.Operation}\".", Tokens.TextSmall, Tokens.Error));
             return panel;
         }
 
-        void Set(string name, Argument value) =>
-            _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, call with { Arguments = call.Arguments.SetItem(name, value) }));
-
         var index = S.Sheet.IndexOf(row.Id);
-        foreach (var sp in op.Parameters)
+        var options = new List<Source>();
+        if (index > 0)
         {
-            var current = call.Arguments.TryGetValue(sp.Name, out var a) ? a : null;
-            if (sp.Kind == ValueKind.Choice)
+            options.Add(new Source("The row above", () => Above.Instance, null));
+        }
+
+        for (var i = 0; i < index; i++)
+        {
+            var r = S.Sheet.Rows[i];
+            if (Registry.Find(r.Operation)?.Output == ValueKind.Part)
             {
-                panel.Children.Add(Field(sp.DisplayName, ChoiceEditor(sp, current, v => Set(sp.Name, v), $"Edit.{p.Name}.{sp.Name}"), sp.Documentation));
-            }
-            else if (sp.Kind == ValueKind.Part)
-            {
-                var options = new List<Source>();
-                if (index > 0)
-                {
-                    options.Add(new Source("The row above", () => Above.Instance, null));
-                }
-
-                for (var i = 0; i < index; i++)
-                {
-                    var r = S.Sheet.Rows[i];
-                    if (Registry.Find(r.Operation)?.Output == ValueKind.Part)
-                    {
-                        options.Add(new Source($"{r.Name ?? RowText.Describe(S.Sheet, Registry, r)} (row {i + 1})", null, r.Id));
-                    }
-                }
-
-                var selected = current switch
-                {
-                    Above => options.FirstOrDefault(o => o.Make is not null),
-                    RowReference rr => options.FirstOrDefault(o => o.Row == rr.Row),
-                    _ => null,
-                };
-                var combo = new ComboBox { ItemsSource = options, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Source.{p.Name}.{sp.Name}" };
-                combo.SelectionChanged += (_, _) =>
-                {
-                    if (combo.SelectedItem is not Source chosen || chosen == selected)
-                    {
-                        return;
-                    }
-
-                    if (chosen.Row is { } target)
-                    {
-                        // Name the row first (C7), then point the selector at it, as one undo step.
-                        var stem = Registry.Find(S.Sheet[target].Operation)?.NameStem ?? "row";
-                        _store.Dispatch(s =>
-                        {
-                            var named = s.Sheet.EnsureNamed(target, stem);
-                            var changed = named[row.Id].WithArgument(p.Name, call with { Arguments = call.Arguments.SetItem(sp.Name, new RowReference(target)) });
-                            return Commands.Edit(s, named.Replace(changed));
-                        });
-                    }
-                    else
-                    {
-                        Set(sp.Name, chosen.Make!()!);
-                    }
-                };
-                panel.Children.Add(Field("Of", combo, sp.Documentation));
+                options.Add(new Source($"{r.Name ?? RowText.Describe(S.Sheet, Registry, r)} (row {i + 1})", null, r.Id));
             }
         }
 
+        var current = call.Arguments.TryGetValue("shape", out var a) ? a : null;
+        var selected = current switch
+        {
+            Above => options.FirstOrDefault(o => o.Make is not null),
+            RowReference rr => options.FirstOrDefault(o => o.Row == rr.Row),
+            _ => null,
+        };
+        var combo = new ComboBox { ItemsSource = options, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Source.{p.Name}.shape" };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is not Source chosen || chosen == selected)
+            {
+                return;
+            }
+
+            // Name a row first if it needs a name (C7), then point the selector at it, as one undo step.
+            _store.Dispatch(s =>
+            {
+                var sheet = chosen.Row is { } target ? s.Sheet.EnsureNamed(target, Registry.Find(s.Sheet[target].Operation)?.NameStem ?? "row") : s.Sheet;
+                Argument shape = chosen.Row is { } t ? new RowReference(t) : chosen.Make!()!;
+                var changed = sheet[row.Id].WithArgument(p.Name, call with { Arguments = call.Arguments.SetItem("shape", shape) });
+                return Commands.Edit(s, sheet.Replace(changed));
+            });
+        };
+        panel.Children.Add(Field("Of", combo, "The solid it selects from."));
+
+        var input = current is null ? null : Shown.SolidOf(S, index, current);
+        panel.Children.Add(StepsEditor(row, p.Name, call.Arguments, of, input));
+
+        var inspecting = S.Inspecting == p.Name;
+        var show = new ToggleButton
+        {
+            IsChecked = inspecting, Name = $"Show.{p.Name}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+                Children = { Icons.Create(Icons.Search, 14), Ui.Text(inspecting ? "Showing what it selects" : "Show what it selects") },
+            },
+        };
+        show.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Inspect(s, show.IsChecked == true ? p.Name : null));
+        panel.Children.Add(show);
+
         var border = new Border { Child = panel, BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(Tokens.SpaceS, 0, 0, 0) };
         return border.Token(Border.BorderBrushProperty, Tokens.Border);
+    }
+
+    /// <summary>
+    /// A selector's steps, edited step by step with a live count (C14: the wizard): each step in words with a button
+    /// to remove it, a list of steps to add, each with what it would leave, and the steps' text for typing them.
+    /// Every edit re-remembers the fingerprint, since the user meant the new selection.
+    /// </summary>
+    private Control StepsEditor(Row row, string? parameter, IReadOnlyDictionary<string, Argument> arguments, SelectorOf of, (RowId Row, Part Part)? input)
+    {
+        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        var name = parameter ?? "steps";
+        var steps = Selectors.StepsOf(arguments);
+        var text = arguments.TryGetValue("steps", out var a) && a is Literal { Value: TextValue t } ? t.Text : "";
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs };
+
+        void Set(SelectorSteps changed) => _store.Dispatch(s =>
+            Commands.SetSteps(s, row.Id, parameter, changed, input is { } i ? Selectors.FingerprintOf(i.Part, of, changed) : ""));
+
+        int? Count(SelectorSteps candidate)
+        {
+            if (input is not { } i)
+            {
+                return null;
+            }
+
+            try
+            {
+                return SelectorSearch.Selected(i.Part, of, candidate).Length;
+            }
+            catch (SelectorException)
+            {
+                return null;
+            }
+        }
+
+        // The live count.
+        string summary;
+        var colour = Tokens.Text;
+        if (steps is null)
+        {
+            (summary, colour) = ("These steps can't be read; see the text below.", Tokens.Error);
+        }
+        else if (input is null)
+        {
+            (summary, colour) = ("The solid it selects from isn't worked out yet.", Tokens.Muted);
+        }
+        else
+        {
+            (summary, colour) = Count(steps) switch
+            {
+                null => ("These steps can't be applied to the solid.", Tokens.Error),
+                0 => ($"Selects no {what}.", Tokens.Error),
+                1 => ($"Selects 1 {what[..^1]}.", Tokens.Text),
+                var n => ($"Selects {n} {what}.", Tokens.Text),
+            };
+        }
+
+        var count = Ui.Text(summary, Tokens.TextBody, colour, FontWeight.SemiBold);
+        count.Name = $"Count.{name}";
+        panel.Children.Add(count);
+
+        // The steps, each removable.
+        if (steps is { Numbers: { } numbers })
+        {
+            var by = Ui.Text($"By number: {what} {string.Join(", ", numbers)}. After a change above, the numbers can mean other {what}.", Tokens.TextSmall, Tokens.Warning);
+            by.TextWrapping = TextWrapping.Wrap;
+            panel.Children.Add(by);
+        }
+        else if (steps is not null)
+        {
+            if (steps.Steps.Count == 0)
+            {
+                panel.Children.Add(Ui.Text($"No steps: all {what}.", Tokens.TextSmall, Tokens.Muted));
+            }
+
+            for (var i = 0; i < steps.Steps.Count; i++)
+            {
+                var at = i;
+                var line = new DockPanel();
+                var remove = Ui.IconButton(Icons.X, "Remove this step", () => Set(SelectorSteps.Of(steps.Steps.Where((_, j) => j != at))), $"Remove.{name}.{i + 1}");
+                DockPanel.SetDock(remove, Dock.Right);
+                line.Children.Add(remove);
+                line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(steps.Steps[i])}"));
+                ToolTip.SetTip(line, steps.Steps[i].ToString());
+                panel.Children.Add(line);
+            }
+
+            // Steps to add, with how many each would leave; none that would leave nothing.
+            var candidates = Candidates(of).Select(c => new StepChoice(c, Count(steps.Then(c)))).Where(c => c.Count is null or > 0).ToList();
+            var add = new ComboBox
+            {
+                ItemsSource = candidates, PlaceholderText = "Add a step…", HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"AddStep.{name}",
+            };
+            add.SelectionChanged += (_, _) =>
+            {
+                if (add.SelectedItem is StepChoice chosen)
+                {
+                    Set(steps.Then(chosen.Step));
+                }
+            };
+            panel.Children.Add(add);
+        }
+
+        // The steps' text: Kerf's selector language, as the C# reads.
+        var box = new TextBox
+        {
+            Text = text, FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = Tokens.TextSmall, Name = $"StepsText.{name}",
+            PlaceholderText = $"(all {what})",
+        };
+        var problem = Ui.Text("", Tokens.TextSmall, Tokens.Error);
+        problem.TextWrapping = TextWrapping.Wrap;
+        problem.IsVisible = false;
+        OnCommit(box, () =>
+        {
+            try
+            {
+                var parsed = SelectorSteps.Parse(box.Text);
+                problem.IsVisible = false;
+                if (parsed.ToString() != text)
+                {
+                    Set(parsed);
+                }
+            }
+            catch (SelectorException e)
+            {
+                problem.Text = e.Message;
+                problem.IsVisible = true;
+            }
+        });
+        panel.Children.Add(box);
+        panel.Children.Add(problem);
+        return panel;
+    }
+
+    /// <summary>A step the wizard offers, with how many it would leave.</summary>
+    private sealed record StepChoice(Selector.Step Step, int? Count)
+    {
+        public override string ToString() => Count is { } n ? $"{Selectors.Describe(Step)}  (→ {n})" : Selectors.Describe(Step);
+    }
+
+    private static IEnumerable<Selector.Step> Candidates(SelectorOf of)
+    {
+        if (of == SelectorOf.Edges)
+        {
+            yield return new Selector.OfGeomType(GeomType.Line);
+            yield return new Selector.OfGeomType(GeomType.Circle);
+        }
+        else
+        {
+            yield return new Selector.OfGeomType(GeomType.Plane);
+            yield return new Selector.OfGeomType(GeomType.Cylinder);
+        }
+
+        foreach (var axis in new[] { Axis.Z, Axis.X, Axis.Y })
+        {
+            yield return new Selector.ParallelTo(axis);
+        }
+
+        foreach (var axis in new[] { Axis.Z, Axis.X, Axis.Y })
+        {
+            yield return new Selector.GroupByAxis(axis, -1);
+            yield return new Selector.GroupByAxis(axis, 0);
+        }
+
+        var size = of == SelectorOf.Edges ? ShapeKey.Length : ShapeKey.Area;
+        yield return new Selector.GroupByKey(size, -1);
+        yield return new Selector.GroupByKey(size, 0);
+        yield return new Selector.GroupByKey(ShapeKey.Radius, -1);
+        yield return new Selector.GroupByKey(ShapeKey.Radius, 0);
     }
 
     // ----- Properties of the result
@@ -449,11 +630,67 @@ public sealed class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
+                Warnings(row, part);
                 break;
             case var value:
                 _properties.Children.Add(Property(value.Kind.ToString(), value.Summary));
+                Warnings(row, value);
                 break;
         }
+    }
+
+    /// <summary>The result's warnings (loud, not wrong), and for a selection that has changed, a way to accept it.</summary>
+    private void Warnings(Row row, Value value)
+    {
+        foreach (var warning in value.Warnings)
+        {
+            var text = Ui.Text(warning, Tokens.TextBody, Tokens.Warning);
+            text.TextWrapping = TextWrapping.Wrap;
+            text.Name = "Result.warning";
+            var icon = Icons.Create(Icons.CircleAlert, 16, Tokens.Warning);
+            icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
+            DockPanel.SetDock(icon, Dock.Left);
+            _properties.Children.Add(new DockPanel { Children = { icon, text } });
+        }
+
+        if (value.Warnings.Any(w => w.Contains("unlike when it was made", StringComparison.Ordinal)))
+        {
+            var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, row.Id)));
+            remember.Name = "Remember";
+            ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
+            _properties.Children.Add(remember);
+        }
+    }
+
+    /// <summary>Re-remembers the fingerprints of a row's selectors (its own, or those in its parameters), as one step.</summary>
+    private AppState Remember(AppState s, RowId id)
+    {
+        if (s.Sheet.IndexOf(id) < 0)
+        {
+            return s;
+        }
+
+        var row = s.Sheet[id];
+        var index = s.Sheet.IndexOf(id);
+        string Print(IReadOnlyDictionary<string, Argument> arguments, SelectorOf of) =>
+            arguments.TryGetValue("shape", out var shape) && Shown.SolidOf(s, index, shape) is { } input && Selectors.StepsOf(arguments) is { } steps
+                ? Selectors.FingerprintOf(input.Part, of, steps)
+                : "";
+        var changed = row;
+        if (Selectors.OfOperation(row.Operation) is { } own)
+        {
+            changed = changed.WithArgument("fingerprint", new Literal(new TextValue(Print(row.Arguments, own))));
+        }
+
+        foreach (var (name, argument) in row.Arguments)
+        {
+            if (argument is Call call && Selectors.OfOperation(call.Operation) is { } of)
+            {
+                changed = changed.WithArgument(name, call with { Arguments = call.Arguments.SetItem("fingerprint", new Literal(new TextValue(Print(call.Arguments, of)))) });
+            }
+        }
+
+        return Commands.Edit(s, s.Sheet.Replace(changed));
     }
 
     private void PartProperties(Part part)

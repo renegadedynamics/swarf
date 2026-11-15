@@ -27,6 +27,7 @@ public static class Tokens
     public const string Accent = "Swarf.Accent";
     public const string AccentText = "Swarf.AccentText";     // text on the accent
     public const string Error = "Swarf.Error";
+    public const string Warning = "Swarf.Warning";           // might be wrong, though not an error
     public const string Uses = "Swarf.Uses";                 // rows the highlighted row uses
     public const string UsedBy = "Swarf.UsedBy";             // rows that use it
 
@@ -48,6 +49,7 @@ public static class Tokens
         [Accent] = (Rgb(0xE8690F), Rgb(0xFF8A3D)),
         [AccentText] = (Rgb(0xFFFFFF), Rgb(0x1A1206)),
         [Error] = (Rgb(0xC9252D), Rgb(0xFF6B6B)),
+        [Warning] = (Rgb(0xA86A00), Rgb(0xE8B341)),
         [Uses] = (Rgb(0x2F7DD1), Rgb(0x5AA2F0)),
         [UsedBy] = (Rgb(0x2E9E6B), Rgb(0x4CC38A)),
     };

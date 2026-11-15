@@ -49,6 +49,13 @@ public sealed class ModelView : UserControl
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.Picked += (pick, modifiers) => _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+        Session.ToolbarClicked += id =>
+        {
+            if (PicksPanel.Read(_store.State).Picks is { } picks)
+            {
+                PicksPanel.Act(_store, picks, id);
+            }
+        };
         store.Changed += (_, _) => Update();
         ActualThemeVariantChanged += (_, _) => Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
         Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
@@ -87,7 +94,30 @@ public sealed class ModelView : UserControl
         }
 
         Highlight();
+        UpdateToolbar();
         ShowStatus();
+    }
+
+    /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
+    private void UpdateToolbar()
+    {
+        if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.Source.Value)
+        {
+            Session.SetToolbar([], null);
+            return;
+        }
+
+        var kind = picks.Of == Core.Selection.SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
+        var bounds = Scene.Bounds.Empty;
+        foreach (var n in picks.Numbers.Where(n => n < _item.Count(kind)))
+        {
+            bounds = bounds.Union(_item.BoundsOf(kind, n));
+        }
+
+        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.SelectorOf.Edges
+            ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
+            : [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")];
+        Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Centre);
     }
 
     /// <summary>Meshes the solid off the UI thread (C18) and shows it, unless something newer has been asked for.</summary>
@@ -104,6 +134,7 @@ public sealed class ModelView : UserControl
 
             _item = item;
             Session.Scene = new SceneModel([item]);
+            UpdateToolbar();
             if (_fitPending && shown.Note is null)
             {
                 // The row the document opened at, not a solid shown while it was still being worked out.
@@ -161,7 +192,16 @@ public sealed class ModelView : UserControl
         if (_shown is { } shown)
         {
             var index = s.Sheet.IndexOf(shown.Row);
-            parts.Add(shown.Note ?? $"Row {index + 1}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
+            if (shown.Inspecting is { } parameter && s.SelectedRow is { } selected)
+            {
+                var op = _store.Registry.Find(selected.Operation);
+                var display = op?.Parameter(parameter)?.DisplayName ?? parameter;
+                parts.Add($"What row {s.Sheet.IndexOf(selected.Id) + 1}'s {display} selects, on row {index + 1}");
+            }
+            else
+            {
+                parts.Add(shown.Note ?? $"Row {index + 1}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
+            }
             if (shown.Edges.Count > 0)
             {
                 parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by row {s.Sheet.IndexOf(s.Selected ?? shown.Row) + 1}");

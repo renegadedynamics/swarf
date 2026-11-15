@@ -1,0 +1,247 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Kerf.Modeling;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Scene;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// What was picked in the view, and what to do with it (C14: selectors, not indices). It offers the selectors that
+/// select exactly the picks, simplest first, each proved against the solid; the user chooses one, then an action:
+/// fillet or chamfer edges, extrude faces, make a selector row, or use them for the selected row's input. Where no
+/// selector fits, it picks by number, which the row warns about (the owner's last resort).
+/// </summary>
+public sealed class PicksPanel : UserControl
+{
+    private readonly AppStore _store;
+    private readonly StackPanel _panel = new() { Spacing = Tokens.SpaceS };
+    private IReadOnlySet<ElementRef>? _shownFor;
+    private int _version;
+
+    public PicksPanel(AppStore store)
+    {
+        _store = store;
+        Content = new Border
+        {
+            Child = _panel, Padding = new Thickness(Tokens.SpaceM), CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1),
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
+        store.Changed += (before, after) =>
+        {
+            if (!ReferenceEquals(before.Picked, after.Picked) || before.Selected != after.Selected || !ReferenceEquals(before.Results, after.Results))
+            {
+                Update();
+            }
+        };
+        Update();
+    }
+
+    /// <summary>The picks, made sense of: on which row's solid, edges or faces, and their numbers.</summary>
+    public sealed record Picks(RowId Source, Part Part, SelectorOf Of, int[] Numbers);
+
+    /// <summary>The picks as a selection, or why they can't be one.</summary>
+    public static (Picks? Picks, string? Problem) Read(AppState s)
+    {
+        if (s.Picked.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var items = s.Picked.Select(p => p.Item).Distinct().ToList();
+        if (items.Count != 1 || s.Sheet.IndexOf(new RowId(items[0])) < 0 || s.ResultOf(new RowId(items[0])) is not Core.Values.PartValue part)
+        {
+            return (null, "The picks aren't all on one solid in the sheet.");
+        }
+
+        var kinds = s.Picked.Select(p => p.Kind).Distinct().ToList();
+        if (kinds is not [ElementKind.Edge] and not [ElementKind.Face])
+        {
+            return (null, kinds.Contains(ElementKind.Vertex)
+                ? "Vertices can't be selected yet; pick edges or faces."
+                : "Pick only edges or only faces: a selector selects one kind.");
+        }
+
+        var of = kinds[0] == ElementKind.Edge ? SelectorOf.Edges : SelectorOf.Faces;
+        return (new Picks(new RowId(items[0]), part.Part, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
+    }
+
+    private void Update()
+    {
+        var s = _store.State;
+        IsVisible = s.Picked.Count > 0;
+        if (ReferenceEquals(_shownFor, s.Picked) && _panel.Children.Count > 0)
+        {
+            return;
+        }
+
+        _shownFor = s.Picked;
+        _panel.Children.Clear();
+        var (picks, problem) = Read(s);
+        if (picks is null)
+        {
+            if (problem is not null)
+            {
+                _panel.Children.Add(Wrapped(problem, Tokens.Muted));
+            }
+
+            return;
+        }
+
+        var what = picks.Of == SelectorOf.Edges ? "edge" : "face";
+        var row = s.Sheet.IndexOf(picks.Source) + 1;
+        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on row {row}", Tokens.TextBody, weight: FontWeight.SemiBold));
+        var choices = new StackPanel { Spacing = 2, Name = "Suggestions" };
+        choices.Children.Add(Ui.Text("Finding selectors…", Tokens.TextSmall, Tokens.Muted));
+        _panel.Children.Add(choices);
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+        _panel.Children.Add(actions);
+        var version = ++_version;
+        _ = Suggest(picks, choices, actions, version);
+    }
+
+    /// <summary>Works out the suggestions off the UI thread (the search applies selectors to the solid), then shows
+    /// them, unless the picks have changed meanwhile.</summary>
+    private async Task Suggest(Picks picks, StackPanel choices, WrapPanel actions, int version)
+    {
+        IReadOnlyList<SelectorSteps> found;
+        try
+        {
+            found = await Task.Run(() => SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers));
+        }
+        catch (Exception e) when (e is SelectorException or ArgumentException or InvalidOperationException)
+        {
+            found = [];
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (version != _version)
+            {
+                return;
+            }
+
+            Show(picks, found, choices, actions);
+        });
+    }
+
+    private void Show(Picks picks, IReadOnlyList<SelectorSteps> found, StackPanel choices, WrapPanel actions)
+    {
+        choices.Children.Clear();
+        var options = found.Count > 0 ? found : [SelectorSteps.Numbered(picks.Numbers)];
+        if (found.Count == 0)
+        {
+            choices.Children.Add(Wrapped("No selector selects exactly these. They can be picked by number, which the row will warn about: " +
+                                         "after a change above, the numbers can mean other edges or faces.", Tokens.Warning));
+        }
+
+        var chosen = options[0];
+        var buttons = new List<RadioButton>();
+        foreach (var option in options)
+        {
+            var radio = new RadioButton
+            {
+                Content = Selectors.Describe(option, picks.Of), GroupName = $"picks{_version}", IsChecked = option == chosen,
+                FontSize = Tokens.TextBody, Name = $"Suggestion{buttons.Count + 1}",
+            };
+            ToolTip.SetTip(radio, option.CSharp("shape", picks.Of)); // the C# it writes
+            radio.IsCheckedChanged += (_, _) =>
+            {
+                if (radio.IsChecked == true)
+                {
+                    chosen = option;
+                }
+            };
+            buttons.Add(radio);
+            choices.Children.Add(radio);
+        }
+
+        var registry = _store.Registry;
+        string Fingerprint() => Selectors.FingerprintOf(picks.Part, picks.Of, chosen);
+        void Add(string operation) =>
+            _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Fingerprint(), picks.Source));
+
+        if (picks.Of == SelectorOf.Edges)
+        {
+            actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
+            actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
+        }
+        else
+        {
+            actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
+        }
+
+        actions.Children.Add(Action("Selector row", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
+
+        // The selected row's own input of this kind, if it is below the picked solid and so can use it (C7).
+        var s = _store.State;
+        if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && s.Sheet.IndexOf(selected.Id) > s.Sheet.IndexOf(picks.Source))
+        {
+            var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
+            foreach (var p in op.Parameters.Where(p => p.Kind == kind))
+            {
+                actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
+                    _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Fingerprint(), picks.Source))));
+            }
+        }
+
+        actions.Children.Add(Action("Select similar", "search", () => SelectSimilar(_store, picks)));
+        actions.Children.Add(Action("Clear", "x", () => _store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef>()))));
+    }
+
+    /// <summary>
+    /// Does one of the toolbar's actions with the simplest selector of the picks, or by number if none fits (which
+    /// warns): "fillet", "chamfer", "extrude", "selector" or "similar". The panel offers the other selectors.
+    /// </summary>
+    public static void Act(AppStore store, Picks picks, string action)
+    {
+        if (action == "similar")
+        {
+            SelectSimilar(store, picks);
+            return;
+        }
+
+        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
+        var operation = action switch
+        {
+            "fillet" => "op.fillet",
+            "chamfer" => "op.chamfer",
+            "extrude" => "op.extrude",
+            _ => Selectors.OperationOf(picks.Of),
+        };
+        var fingerprint = Selectors.FingerprintOf(picks.Part, picks.Of, steps);
+        store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, fingerprint, picks.Source));
+    }
+
+    /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>
+    public static void SelectSimilar(AppStore store, Picks picks)
+    {
+        var similar = SelectorSearch.Similar(picks.Part, picks.Of, picks.Numbers);
+        var kind = picks.Of == SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
+        store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.Source.Value, kind, i)).ToHashSet()));
+    }
+
+    private static Button Action(string text, string icon, Action run)
+    {
+        var button = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(icon, 14), Ui.Text(text) } },
+            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{text}",
+        };
+        button.Click += (_, _) => run();
+        return button;
+    }
+
+    private static TextBlock Wrapped(string text, string colour)
+    {
+        var t = Ui.Text(text, Tokens.TextSmall, colour);
+        t.TextWrapping = TextWrapping.Wrap;
+        return t;
+    }
+}

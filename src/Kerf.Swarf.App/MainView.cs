@@ -169,6 +169,13 @@ public sealed class MainView : UserControl
             new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
+            new("Select similar", "Select", Icons.Search, () =>
+            {
+                if (PicksPanel.Read(Store.State).Picks is { } picks)
+                {
+                    PicksPanel.SelectSimilar(Store, picks);
+                }
+            }),
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light)),
             new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark)),
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default)),
