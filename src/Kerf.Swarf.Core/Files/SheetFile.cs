@@ -20,8 +20,9 @@ public static class SheetFile
 {
     public const string Format = "swarf";
 
-    /// <summary>The version this Swarf writes.</summary>
-    public const int Version = 1;
+    /// <summary>The version this Swarf writes. 2 added blocks, parameters, functions, loop variables and function
+    /// inputs (C8); a Swarf that reads only 1 refuses a 2 rather than quietly dropping its blocks.</summary>
+    public const int Version = 2;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -41,8 +42,50 @@ public static class SheetFile
         w.WriteStartObject();
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
-        w.WriteStartArray("rows");
-        foreach (var row in sheet.Rows)
+        WriteRows(w, "rows", sheet.Rows, registry);
+        if (sheet.Functions.Count > 0)
+        {
+            w.WriteStartArray("functions");
+            foreach (var f in sheet.Functions)
+            {
+                w.WriteStartObject();
+                w.WriteString("id", f.Id);
+                w.WriteString("name", f.Name);
+                w.WriteStartArray("inputs");
+                foreach (var input in f.Inputs)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", input.Name);
+                    w.WriteString("kind", input.Kind.ToString().ToLowerInvariant());
+                    if (input.Dimension is { } d)
+                    {
+                        w.WriteString("unit", Unit(d));
+                    }
+
+                    if (input.Default is { } value)
+                    {
+                        w.WritePropertyName("default");
+                        WriteLiteral(w, value);
+                    }
+
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                WriteRows(w, "rows", f.Body, registry);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
+        w.WriteEndObject();
+    }
+
+    private static void WriteRows(Utf8JsonWriter w, string property, IEnumerable<Row> rows, Registry registry)
+    {
+        w.WriteStartArray(property);
+        foreach (var row in rows)
         {
             w.WriteStartObject();
             w.WriteString("id", row.Id.Value);
@@ -51,14 +94,32 @@ public static class SheetFile
                 w.WriteString("name", row.Name);
             }
 
+            if (row.IsParameter)
+            {
+                w.WriteBoolean("parameter", true);
+            }
+
             w.WriteString("operation", row.Operation);
             w.WriteNumber("version", row.Version);
             WriteArguments(w, row.Operation, row.Arguments, registry);
+            if (row.Blocks.Count > 0)
+            {
+                w.WriteStartArray("blocks");
+                foreach (var block in row.Blocks)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", block.Name);
+                    WriteRows(w, "rows", block.Rows, registry);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
         }
 
         w.WriteEndArray();
-        w.WriteEndObject();
     }
 
     // Arguments in the parameters' order where the operation is known, else by name, so files diff well.
@@ -86,6 +147,39 @@ public static class SheetFile
             case RowReference r:
                 w.WriteStartObject();
                 w.WriteString("row", r.Row.Value);
+                w.WriteEndObject();
+                break;
+            case LoopVariable v:
+                w.WriteStartObject();
+                w.WriteString("loop", v.Loop.Value);
+                w.WriteEndObject();
+                break;
+            case Input input:
+                w.WriteStartObject();
+                w.WriteString("input", input.Name);
+                w.WriteEndObject();
+                break;
+            case PathReference path:
+                // {"path": {"root": …, "steps": ["holes", 4, "radius"]}}: names are properties, numbers indices.
+                w.WriteStartObject();
+                w.WriteStartObject("path");
+                w.WritePropertyName("root");
+                WriteArgument(w, path.Root, registry);
+                w.WriteStartArray("steps");
+                foreach (var step in path.Steps)
+                {
+                    if (step is PropertyStep p)
+                    {
+                        w.WriteStringValue(p.Name);
+                    }
+                    else
+                    {
+                        w.WriteNumberValue(((IndexStep)step).Position);
+                    }
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
                 w.WriteEndObject();
                 break;
             case Call c:
@@ -178,7 +272,7 @@ public static class SheetFile
             var version = Int(root, "version", "the file");
             return version switch
             {
-                1 => ReadVersion1(root),
+                1 or 2 => ReadVersion1(root), // 2 only adds to 1, so one reader serves both
                 > Version => throw new SheetFileException($"This file is format version {version}, newer than this Swarf reads ({Version}). Update Swarf to open it."),
                 _ => throw new SheetFileException($"Unknown format version {version}."),
             };
@@ -187,33 +281,87 @@ public static class SheetFile
 
     private static Sheet ReadVersion1(JsonElement root)
     {
-        var rows = new List<Row>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var rows = ReadRows(Property(root, "rows", "the file", JsonValueKind.Array), "row ", ids);
+        var functions = new List<Function>();
+        if (root.TryGetProperty("functions", out var fs))
+        {
+            var n = 0;
+            foreach (var f in fs.EnumerateArray())
+            {
+                n++;
+                var where = $"function {n}";
+                var inputs = new List<FunctionInput>();
+                foreach (var input in Property(f, "inputs", where, JsonValueKind.Array).EnumerateArray())
+                {
+                    var name = String(input, "name", where);
+                    var kindText = String(input, "kind", where);
+                    if (!Enum.TryParse<ValueKind>(kindText, ignoreCase: true, out var kind))
+                    {
+                        throw new SheetFileException($"{where}, input \"{name}\": unknown kind \"{kindText}\".");
+                    }
+
+                    var dimension = input.TryGetProperty("unit", out var unit) ? ParseUnit(unit.GetString() ?? "", where) : (Dimension?)null;
+                    var value = input.TryGetProperty("default", out var d) && ReadArgument(d, $"{where}, input \"{name}\"") is Literal l ? l.Value : null;
+                    inputs.Add(new FunctionInput(name, kind, dimension, value));
+                }
+
+                var id = String(f, "id", where);
+                if (!id.StartsWith(Function.Prefix, StringComparison.Ordinal))
+                {
+                    throw new SheetFileException($"{where}: its id \"{id}\" doesn't start with \"{Function.Prefix}\".");
+                }
+
+                functions.Add(new Function(id, String(f, "name", where), inputs.ToSchematiqList(),
+                                           ReadRows(Property(f, "rows", where, JsonValueKind.Array), $"{where}, row ", ids)));
+            }
+        }
+
+        return new Sheet(rows) { Functions = functions.ToSchematiqList() };
+    }
+
+    private static ISchematiqList<Row> ReadRows(JsonElement array, string where, HashSet<string> ids)
+    {
+        var rows = new List<Row>();
         var n = 0;
-        foreach (var r in Property(root, "rows", "the file", JsonValueKind.Array).EnumerateArray())
+        foreach (var r in array.EnumerateArray())
         {
             n++;
-            var where = $"row {n}";
-            var id = String(r, "id", where);
+            var here = $"{where}{n}";
+            var id = String(r, "id", here);
             if (!ids.Add(id))
             {
-                throw new SheetFileException($"{where}: the id \"{id}\" is used by an earlier row too.");
+                throw new SheetFileException($"{here}: the id \"{id}\" is used by an earlier row too.");
             }
 
             var name = r.TryGetProperty("name", out var nm) ? nm.GetString() : null;
+            var blocks = new List<Block>();
+            if (r.TryGetProperty("blocks", out var bs))
+            {
+                foreach (var b in bs.EnumerateArray())
+                {
+                    var blockName = String(b, "name", here);
+                    blocks.Add(new Block(blockName, ReadRows(Property(b, "rows", here, JsonValueKind.Array), $"{here}, {blockName} row ", ids)));
+                }
+            }
+
             // Rows of an older operation version are brought up to date as they are read (C11, C13).
-            var row = new Row(new RowId(id), name, String(r, "operation", where), Int(r, "version", where), ReadArguments(r, where));
+            var row = new Row(new RowId(id), name, String(r, "operation", here), Int(r, "version", here), ReadArguments(r, here))
+            {
+                Blocks = blocks.ToSchematiqList(),
+                IsParameter = r.TryGetProperty("parameter", out var p) && p.ValueKind == JsonValueKind.True,
+            };
             try
             {
                 rows.Add(Migrations.Upgrade(row));
             }
             catch (SheetFileException e)
             {
-                throw new SheetFileException($"{where}: {e.Message}");
+                throw new SheetFileException($"{here}: {e.Message}");
             }
         }
 
-        return new Sheet(rows.ToSchematiqList());
+        return rows.ToSchematiqList();
     }
 
     private static ISchematiqDictionary<string, Argument> ReadArguments(JsonElement owner, string where)
@@ -237,6 +385,33 @@ public static class SheetFile
         if (e.ValueKind != JsonValueKind.Object)
         {
             throw new SheetFileException($"{where}: expected \"above\" or an object.");
+        }
+
+        if (e.TryGetProperty("path", out var path))
+        {
+            var steps = new List<PathStep>();
+            foreach (var step in Property(path, "steps", where, JsonValueKind.Array).EnumerateArray())
+            {
+                steps.Add(step.ValueKind switch
+                {
+                    JsonValueKind.String => new PropertyStep(step.GetString()!),
+                    JsonValueKind.Number when step.TryGetInt32(out var i) && i >= 0 => new IndexStep(i),
+                    _ => throw new SheetFileException($"{where}: a path's step is a property's name or an index from 0."),
+                });
+            }
+
+            var root = path.TryGetProperty("root", out var r) ? ReadArgument(r, $"{where}, the path's root") : throw new SheetFileException($"{where}: a path needs a root.");
+            return new PathReference(root, steps.ToSchematiqList());
+        }
+
+        if (e.TryGetProperty("loop", out var loop))
+        {
+            return new LoopVariable(new RowId(loop.GetString() ?? throw new SheetFileException($"{where}: \"loop\" must be text.")));
+        }
+
+        if (e.TryGetProperty("input", out var input))
+        {
+            return new Input(input.GetString() ?? throw new SheetFileException($"{where}: \"input\" must be text."));
         }
 
         if (e.TryGetProperty("row", out var row))

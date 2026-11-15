@@ -107,16 +107,32 @@ working on the row above, names for reuse, export to C#, control flow later). Th
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 
-**C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal, and in the detail below except loop
-semantics, which stay *open* until roadmap step 9 (owner, 15 November 2026, in roadmap step 3; the detail was
-*proposed*). Built later (roadmap step 9), but the model allows for it from the start:
+**C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
+November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:
 
 - **Settings constants (parameters):** rows flagged as parameters. They are shown together for quick changes, and
   become the parameters of the exported method.
 - **if/else and switch:** blocks; the result is the result of the branch taken.
-- **for, while and until:** blocks with a loop variable. The result is the last iteration's or a list of every
-  iteration's, as the row says. *Open:* the exact semantics. A while loop has an iteration limit, so a mistake can't
-  hang the app.
+- **for, while and until:** blocks with a loop variable. *Settled* (owner, 15 November 2026, at the start of roadmap
+  step 9; it was *open*):
+  - **A running result.** On the first pass, "the row above" for the block's first row is the row above the loop; on
+    each later pass, the previous pass's result. The loop's result is the last pass's. A list is made the same way, by
+    pushing onto a running list (lists are a value kind, below).
+  - **for counts:** its variable runs from 0 to count − 1, a plain number the block's rows can use by name. No
+    from/to/step ranges for now: a count is always exact.
+  - **while and until** test a condition on the running result before (while) or after (until) each pass, and stop
+    after a limit (1,000 passes unless the row says otherwise). Reaching it is an error value saying so, never a quiet
+    stop.
+  - **A failed pass stops the loop;** the loop's result is that error, saying which pass (C10).
+  - **Scope and nesting follow C7;** each pass is cached by its values like any row (C12).
+- **Objects and lists are nested sheets** (C10). *Settled* (owner, 15 November 2026, at the start of roadmap step 9).
+  An **object** is a row with a block of rows, a dependency graph like the sheet's own: its named rows are its
+  properties, reached from outside with a dot (`bracket.width`). A **list** is the same, except every row is an item,
+  reached by an indexer from 0 (`holes[4]`). They nest as deep as you like (`design.holes[1].radius`). The rows inside
+  see out as any block's do (C7), but nothing outside sees in except through a path. A failed property or item fails
+  the object or list, saying which. A loop can also grow a list as its running result, by pushing onto it (push gives
+  a new list). Both are immutable, made with Schematiq.Collections (C1), and export as immutable dictionaries and
+  lists reached by indexers.
 - **Functions:** a block with named inputs and one output. It appears in the toolbox as an operation, and is exported
   as a C# method.
 - **Errors are values** (C10). An "is error" condition can branch on one.

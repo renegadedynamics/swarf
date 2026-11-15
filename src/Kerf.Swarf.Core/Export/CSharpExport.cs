@@ -10,9 +10,12 @@ namespace Kerf.Swarf.Core.Export;
 public sealed class ExportException(string message) : Exception(message);
 
 /// <summary>
-/// Exports a sheet as readable C# over Kerf.Modeling (C9): one row is one statement (<c>var topEdges = …;</c>), named
-/// as the row is, and the sheet one static method returning the last row's result. It compiles and gives the sheet's
-/// result; the tests check both. One-way: importing C# isn't a goal.
+/// Exports a sheet as readable C# over Kerf.Modeling (C9): one row is one statement (<c>Part topEdges = …;</c>), named
+/// as the row is, the sheet one static method returning the last row's result. Control flow maps one to one (C8): an
+/// if is an if, a switch a switch, a loop a for loop over a running variable, a function a static method, parameters
+/// the method's parameters with their values as defaults; objects and lists are immutable dictionaries and lists,
+/// reached by indexers. It compiles and gives the sheet's result; the tests check both. One-way: importing C# isn't a
+/// goal.
 /// </summary>
 public static class CSharpExport
 {
@@ -24,20 +27,18 @@ public static class CSharpExport
             throw new ExportException("An empty sheet has nothing to export.");
         }
 
-        var identifiers = Identifiers(sheet, registry);
-        var body = new StringBuilder();
-        string? lastType = null;
-        for (var i = 0; i < sheet.Rows.Count; i++)
+        var writer = new Writer(sheet, registry);
+        var methods = new StringBuilder();
+        foreach (var function in sheet.Functions)
         {
-            var row = sheet.Rows[i];
-            var operation = registry.Find(row.Operation) ?? throw new ExportException($"Row {i + 1}: there is no operation \"{row.Operation}\".");
-            var expression = Expression(operation, row.Arguments, i, sheet, identifiers, registry, $"Row {i + 1}");
-            lastType = TypeOf(operation.Output);
-            body.Append("        ").Append(lastType).Append(' ').Append(identifiers[row.Id]).Append(" = ").Append(expression).AppendLine(";");
+            methods.Append(writer.Method(function));
         }
 
+        var build = writer.Build();
         var code = new StringBuilder();
         code.AppendLine("// Exported from a Swarf sheet: one statement a row, in the sheet's order.");
+        code.AppendLine("using System;");
+        code.AppendLine("using System.Collections.Immutable;");
         code.AppendLine("using System.Linq;");
         code.AppendLine("using Kerf;");
         code.AppendLine("using Kerf.Geometry;");
@@ -47,56 +48,576 @@ public static class CSharpExport
         code.AppendLine();
         code.Append("public static class ").AppendLine(Identifier(className, "Model", pascal: true));
         code.AppendLine("{");
-        code.Append("    public static ").Append(lastType).AppendLine(" Build()");
-        code.AppendLine("    {");
-        code.Append(body);
-        code.Append("        return ").Append(identifiers[sheet.Rows[^1].Id]).AppendLine(";");
-        code.AppendLine("    }");
+        code.Append(build);
+        code.Append(methods);
+        if (writer.UsesAttempt)
+        {
+            code.Append(AttemptCode);
+        }
+
         code.AppendLine("}");
         return code.ToString();
     }
 
-    private static string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, int index, Sheet sheet,
-                                     Dictionary<RowId, string> identifiers, Registry registry, string where)
-    {
-        if (arguments.Keys.FirstOrDefault(k => operation.Parameter(k) is null) is { } unknown)
-        {
-            throw new ExportException($"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
-        }
+    // A row an "is error" row tests can't simply throw where it is computed, as C# would; it is kept as an attempt,
+    // whose Value rethrows Kerf's own failure for the rows that use it, and whose Failed the test reads (C8, C10).
+    private const string AttemptCode = """
 
-        var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
-        var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
-        foreach (var parameter in operation.Parameters)
-        {
-            // A default is written out, so the code says everything the sheet means.
-            var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                           (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
-            if (argument is Literal literal)
+            /// <summary>A value that may have failed: <c>Failed</c> says whether; <c>Value</c> rethrows the failure.</summary>
+            public readonly struct Attempt<T>
             {
-                literals[parameter.Name] = literal.Value;
+                private readonly T _value;
+                private readonly Exception? _error;
+
+                public Attempt(T value, Exception? error) => (_value, _error) = (value, error);
+
+                public bool Failed => _error is not null;
+
+                public T Value
+                {
+                    get
+                    {
+                        if (_error is not null)
+                        {
+                            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_error);
+                        }
+
+                        return _value;
+                    }
+                }
             }
 
-            expressions[parameter.Name] = argument switch
+            private static Attempt<T> Try<T>(Func<T> make)
             {
-                Literal l => Literal(l.Value, where),
-                Above when index == 0 => throw new ExportException($"{where}: {parameter.DisplayName} takes the row above, but this is the first row."),
-                Above => identifiers[sheet.Rows[index - 1].Id],
-                RowReference r => Reference(r, index, sheet, identifiers, where),
-                Call c => Expression(registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\"."),
-                                     c.Arguments, index, sheet, identifiers, registry, where),
-                _ => throw new ExportException($"{where}: an argument of an unknown kind."),
-            };
-        }
+                try
+                {
+                    return new Attempt<T>(make(), null);
+                }
+                catch (Exception e)
+                {
+                    return new Attempt<T>(default!, e);
+                }
+            }
 
-        return operation.Export(new ExportInputs(expressions, literals));
+        """;
+
+    /// <summary>What a value is, as far as the exporter can tell before running: its kind, and for an object its
+    /// properties' and for a list its items', so a path's result can be cast to its C# type.</summary>
+    private sealed record Shape(ValueKind Kind, IReadOnlyDictionary<string, Shape>? Properties = null, Shape? Item = null)
+    {
+        public static Shape Unknown { get; } = new(ValueKind.Any);
     }
 
-    private static string Reference(RowReference r, int index, Sheet sheet, Dictionary<RowId, string> identifiers, string where)
+    /// <summary>What "the row above", a loop's variable, a block's owner and an input mean where a block's rows are
+    /// written.</summary>
+    private sealed record Context(string? Seed, Shape? SeedShape, IReadOnlyDictionary<RowId, string> Loops,
+                                  IReadOnlyDictionary<RowId, (string Expression, Shape Shape)> Owners,
+                                  IReadOnlyDictionary<string, (string Name, Shape Shape)>? Inputs, string Where);
+
+    private sealed class Writer
     {
-        var target = sheet.IndexOf(r.Row);
-        return target >= 0 && target < index
-            ? identifiers[r.Row]
-            : throw new ExportException($"{where}: refers to a row that isn't above it.");
+        private readonly Sheet _sheet;
+        private readonly Registry _registry;
+        private readonly Dictionary<RowId, string> _ids = [];
+        private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+        private readonly HashSet<RowId> _attempts = [];
+        private readonly Dictionary<RowId, Shape> _shapes = [];
+
+        public Writer(Sheet sheet, Registry registry)
+        {
+            (_sheet, _registry) = (sheet, registry);
+            Name(sheet.AllRows());
+            FindAttempts(sheet.Rows);
+        }
+
+        public bool UsesAttempt { get; private set; }
+
+        // ----- Names: every row's identifier, unique across a method, as C# needs for locals in nested blocks.
+
+        private void Name(IEnumerable<Row> rows)
+        {
+            var all = rows.ToList();
+            foreach (var row in all.Where(r => r.Name is not null))
+            {
+                _ids[row.Id] = Unique(Identifier(row.Name!, "row"), numberFirst: false);
+            }
+
+            foreach (var row in all.Where(r => r.Name is null))
+            {
+                _ids[row.Id] = Unique(Identifier(Operation(row)?.NameStem ?? "row", "row"), numberFirst: true);
+            }
+        }
+
+        private string Unique(string stem, bool numberFirst)
+        {
+            var candidate = numberFirst ? stem + "1" : stem;
+            for (var n = 2; !_taken.Add(candidate); n++)
+            {
+                candidate = stem + n.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return candidate;
+        }
+
+        private Operation? Operation(Row row) =>
+            row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && _sheet.Function(row.Operation) is { } f
+                ? Functions.AsOperation(f)
+                : _registry.Find(row.Operation);
+
+        // The rows "is error" rows test, which are kept as attempts.
+        private void FindAttempts(IEnumerable<Row> rows)
+        {
+            var list = rows.ToList();
+            for (var i = 0; i < list.Count; i++)
+            {
+                var row = list[i];
+                if (row.Operation == "value.is-error" && row.Arguments.TryGetValue("value", out var a))
+                {
+                    if (a is RowReference r)
+                    {
+                        _attempts.Add(r.Row);
+                    }
+                    else if (a is Above && i > 0)
+                    {
+                        _attempts.Add(list[i - 1].Id);
+                    }
+                    else
+                    {
+                        throw new ExportException($"{Describe(row)}: \"is error\" can be exported only of a row in the sheet.");
+                    }
+                }
+
+                foreach (var block in row.Blocks)
+                {
+                    FindAttempts(block.Rows);
+                }
+            }
+        }
+
+        private string Describe(Row row) => row.Name is { } n ? $"\"{n}\"" : $"A {Operation(row)?.DisplayName ?? row.Operation} row";
+
+        // ----- The build method and functions' methods
+
+        public string Build()
+        {
+            var signature = new List<string>();
+            foreach (var p in _sheet.Rows.Where(r => r.IsParameter))
+            {
+                if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n })
+                {
+                    throw new ExportException($"{Describe(p)}: only a number written in its row can be a parameter.");
+                }
+
+                signature.Add($"double {_ids[p.Id]} = {Results.CSharp(n.Number)}");
+                _shapes[p.Id] = new Shape(ValueKind.Number);
+            }
+
+            var body = new StringBuilder();
+            var context = new Context(null, null, new Dictionary<RowId, string>(), new Dictionary<RowId, (string, Shape)>(), null, "Row");
+            var last = Rows(_sheet.Rows, context, body, "        ");
+            var s = new StringBuilder();
+            s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
+            s.AppendLine("    {");
+            s.Append(body);
+            s.Append("        return ").Append(last.Expression).AppendLine(";");
+            s.AppendLine("    }");
+            return s.ToString();
+        }
+
+        /// <summary>A function as a static method: its inputs the parameters, its body's last row returned.</summary>
+        public string Method(Function function)
+        {
+            if (function.Body.Count == 0)
+            {
+                throw new ExportException($"The function \"{function.Name}\" has no rows.");
+            }
+
+            Name(new Sheet(function.Body).AllRows());
+            FindAttempts(function.Body);
+            var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), new Shape(i.Kind)), StringComparer.Ordinal);
+            var body = new StringBuilder();
+            var context = new Context(null, null, new Dictionary<RowId, string>(), new Dictionary<RowId, (string, Shape)>(), inputs, $"In {function.Name}, row");
+            var last = Rows(function.Body, context, body, "        ");
+            var signature = function.Inputs.Select(i =>
+                $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is { } d ? $" = {Literal(d, function.Name)}" : ""));
+            var s = new StringBuilder();
+            s.AppendLine();
+            s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
+             .Append('(').Append(string.Join(", ", signature)).AppendLine(")");
+            s.AppendLine("    {");
+            s.Append(body);
+            s.Append("        return ").Append(last.Expression).AppendLine(";");
+            s.AppendLine("    }");
+            return s.ToString();
+        }
+
+        // ----- Rows and blocks
+
+        /// <summary>Writes a block's rows; gives its result: its last row's, or what it started from if it has none.</summary>
+        private (string Expression, Shape Shape) Rows(IReadOnlyList<Row> rows, Context context, StringBuilder s, string indent)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                Row(rows, i, context, s, indent);
+            }
+
+            if (rows.Count > 0)
+            {
+                return (Use(rows[^1].Id), _shapes[rows[^1].Id]);
+            }
+
+            return context.Seed is { } seed
+                ? (seed, context.SeedShape ?? Shape.Unknown)
+                : throw new ExportException($"{context.Where}s: an empty block with nothing above it has no result.");
+        }
+
+        private string Use(RowId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
+
+        private Shape ShapeOf(RowId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
+
+        private void Row(IReadOnlyList<Row> rows, int index, Context context, StringBuilder s, string indent)
+        {
+            var row = rows[index];
+            var where = $"{context.Where} \"{row.Name ?? Operation(row)?.DisplayName ?? row.Operation}\"";
+            var operation = Operation(row) ?? throw new ExportException($"{where}: there is no operation \"{row.Operation}\".");
+            var (above, aboveShape) = index > 0 ? (Use(rows[index - 1].Id), ShapeOf(rows[index - 1].Id)) : (context.Seed, context.SeedShape);
+            var id = _ids[row.Id];
+            if (row.IsParameter && context.Inputs is null)
+            {
+                return; // a parameter of the build method, declared in its signature
+            }
+
+            if (Flow.HasBlocks(operation))
+            {
+                Blocks(row, operation, rows, index, context with { Seed = above, SeedShape = aboveShape }, s, indent);
+                return;
+            }
+
+            var inner = context with { Seed = above, SeedShape = aboveShape };
+            var expression = row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
+                ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, row.Arguments, inner, rows, index, where).Expression))})"
+                : Expression(operation, row.Arguments, inner, rows, index, where);
+            var shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
+            _shapes[row.Id] = shape;
+            if (_attempts.Contains(row.Id))
+            {
+                UsesAttempt = true;
+                s.Append(indent).Append("var ").Append(id).Append(" = Try(() => ").Append(expression).AppendLine(");");
+            }
+            else
+            {
+                s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id).Append(" = ").Append(expression).AppendLine(";");
+            }
+        }
+
+        /// <summary>
+        /// A row with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
+        /// a loop, the running result, which the block's rows see as the row above and as the loop's own name. An
+        /// object or list: its rows, then the dictionary or list made of them.
+        /// </summary>
+        private void Blocks(Row row, Operation operation, IReadOnlyList<Row> rows, int index, Context context, StringBuilder s, string indent)
+        {
+            var id = _ids[row.Id];
+            var where = $"{context.Where} \"{row.Name ?? operation.DisplayName}\"";
+            string Arg(string name) => Argument(operation, operation.Parameter(name)!, row.Arguments, context, rows, index, where).Expression;
+            var inner = indent + "    ";
+            var ownerAsSeed = With(context.Owners, row.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
+
+            if (operation.Id is Operations.Flow.Object or Operations.Flow.List)
+            {
+                // The rows are written in place (their names are unique in the method, so no braces are needed); the
+                // structure is made from them.
+                var block = row.Block(operation.Id == Operations.Flow.Object ? "properties" : "items")?.Rows ?? [];
+                for (var i = 0; i < block.Count; i++)
+                {
+                    Row(block, i, context with { Owners = ownerAsSeed }, s, indent); // an empty object or list is fine
+                }
+
+                if (operation.Id == Operations.Flow.Object)
+                {
+                    var named = block.Where(r => r.Name is not null).ToList();
+                    var properties = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
+                    _shapes[row.Id] = new Shape(ValueKind.Object, properties);
+                    var make = new StringBuilder("ImmutableDictionary<string, object>.Empty");
+                    foreach (var r in named)
+                    {
+                        make.Append($".SetItem({StringLiteral(r.Name!)}, {Use(r.Id)})");
+                    }
+
+                    s.Append(indent).Append(TypeOf(ValueKind.Object)).Append(' ').Append(id).Append(" = ").Append(make).AppendLine(";");
+                }
+                else
+                {
+                    var shapes = block.Select(r => ShapeOf(r.Id)).Distinct().ToList();
+                    _shapes[row.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
+                    s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
+                     .Append(string.Join(", ", block.Select(r => Use(r.Id)))).AppendLine(");");
+                }
+
+                return;
+            }
+
+            var body = new StringBuilder();
+            Shape shape;
+            switch (operation.Id)
+            {
+                case Operations.Flow.If:
+                {
+                    var then = new StringBuilder();
+                    var a = Rows(row.Block("then")?.Rows ?? [], context with { Owners = ownerAsSeed }, then, inner);
+                    var other = new StringBuilder();
+                    var b = Rows(row.Block("else")?.Rows ?? [], context with { Owners = ownerAsSeed }, other, inner);
+                    shape = Unify(a.Shape, b.Shape, where);
+                    body.Append(indent).Append("if (").Append(Arg("condition")).AppendLine(")");
+                    body.Append(indent).AppendLine("{").Append(then).Append(inner).Append(id).Append(" = ").Append(a.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("}").Append(indent).AppendLine("else");
+                    body.Append(indent).AppendLine("{").Append(other).Append(inner).Append(id).Append(" = ").Append(b.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("}");
+                    break;
+                }
+
+                case Operations.Flow.Switch:
+                {
+                    var value = row.Arguments.TryGetValue("value", out var v) && v is Literal { Value: var literal } ? CaseLiteral(literal) : Arg("value");
+                    body.Append(indent).Append("switch (").Append(value).AppendLine(")");
+                    body.Append(indent).AppendLine("{");
+                    shape = Shape.Unknown;
+                    var first = true;
+                    foreach (var block in row.Blocks)
+                    {
+                        var label = block.Name == Operations.Flow.Default
+                            ? "default:"
+                            : block.Name.StartsWith(Operations.Flow.CasePrefix, StringComparison.Ordinal)
+                                ? $"case {CaseKeyLiteral(block.Name[Operations.Flow.CasePrefix.Length..])}:"
+                                : throw new ExportException($"{where}: a switch's block \"{block.Name}\" is neither a case nor default.");
+                        var caseBody = new StringBuilder();
+                        var r = Rows(block.Rows, context with { Owners = ownerAsSeed }, caseBody, inner + "    ");
+                        shape = first ? r.Shape : Unify(shape, r.Shape, where);
+                        first = false;
+                        body.Append(inner).AppendLine(label).Append(inner).AppendLine("{").Append(caseBody);
+                        body.Append(inner).Append("    ").Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
+                        body.Append(inner).AppendLine("    break;").Append(inner).AppendLine("}");
+                    }
+
+                    if (row.Block(Operations.Flow.Default) is null)
+                    {
+                        body.Append(inner).AppendLine("default:");
+                        body.Append(inner).AppendLine("    throw new InvalidOperationException(\"No case matches, and there is no default.\");");
+                    }
+
+                    body.Append(indent).AppendLine("}");
+                    break;
+                }
+
+                case Operations.Flow.For:
+                {
+                    var pass = PassName(context);
+                    var seedShape = context.SeedShape ?? Shape.Unknown;
+                    var loopContext = context with
+                    {
+                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, row.Id, pass), Owners = With(context.Owners, row.Id, (id, seedShape)),
+                    };
+                    var loopBody = new StringBuilder();
+                    var r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
+                    shape = Unify(seedShape, r.Shape, where);
+                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(Arg("count")).Append("; ").Append(pass).AppendLine("++)");
+                    body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("}");
+                    break;
+                }
+
+                case Operations.Flow.While or Operations.Flow.Until:
+                {
+                    var pass = PassName(context);
+                    var seedShape = context.SeedShape ?? Shape.Unknown;
+                    var loopContext = context with
+                    {
+                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, row.Id, pass), Owners = With(context.Owners, row.Id, (id, seedShape)),
+                    };
+                    var condition = new StringBuilder();
+                    var loopBody = new StringBuilder();
+                    var c = default((string Expression, Shape Shape));
+                    var r = default((string Expression, Shape Shape));
+                    if (operation.Id == Operations.Flow.While)
+                    {
+                        c = Rows(row.Block("condition")?.Rows ?? [], loopContext, condition, inner);
+                        r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
+                    }
+                    else
+                    {
+                        r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
+                        c = Rows(row.Block("condition")?.Rows ?? [], loopContext, condition, inner);
+                    }
+
+                    shape = Unify(seedShape, r.Shape, where);
+                    var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new InvalidOperationException(\"The loop reached its limit of passes.\");\n{inner}}}\n";
+                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ; ").Append(pass).AppendLine("++)");
+                    body.Append(indent).AppendLine("{");
+                    if (operation.Id == Operations.Flow.While)
+                    {
+                        body.Append(condition).Append(inner).Append("if (!").Append(c.Expression).AppendLine(")");
+                        body.Append(inner).AppendLine("{").Append(inner).AppendLine("    break;").Append(inner).AppendLine("}");
+                        body.Append(limit).Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
+                    }
+                    else
+                    {
+                        body.Append(limit).Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
+                        body.Append(condition).Append(inner).Append("if (").Append(c.Expression).AppendLine(")");
+                        body.Append(inner).AppendLine("{").Append(inner).AppendLine("    break;").Append(inner).AppendLine("}");
+                    }
+
+                    body.Append(indent).AppendLine("}");
+                    break;
+                }
+
+                default:
+                    throw new ExportException($"{where}: Swarf can't export {operation.DisplayName} yet.");
+            }
+
+            // A loop starts from the row above; an if or switch is assigned in every branch.
+            var isLoop = operation.Id is Operations.Flow.For or Operations.Flow.While or Operations.Flow.Until;
+            _shapes[row.Id] = shape;
+            s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id);
+            if (isLoop)
+            {
+                s.Append(" = ").Append(context.Seed ?? throw new ExportException($"{where}: a loop needs a row above to start from."));
+            }
+
+            s.AppendLine(";").Append(body);
+        }
+
+        private static IReadOnlyDictionary<RowId, (string, Shape)> With(IReadOnlyDictionary<RowId, (string Expression, Shape Shape)> map, RowId key, (string, Shape) value) =>
+            new Dictionary<RowId, (string, Shape)>(map) { [key] = value };
+
+        private static IReadOnlyDictionary<RowId, string> WithLoop(IReadOnlyDictionary<RowId, string> map, RowId key, string value) =>
+            new Dictionary<RowId, string>(map) { [key] = value };
+
+        private static string PassName(Context context) => context.Loops.Count switch { 0 => "i", 1 => "j", 2 => "k", var n => $"i{n}" };
+
+        private static Shape Unify(Shape a, Shape b, string where) =>
+            a.Kind == b.Kind ? a : b.Kind == ValueKind.Any ? a : a.Kind == ValueKind.Any ? b
+                : throw new ExportException($"{where}: its branches give different kinds of result ({a.Kind} and {b.Kind}).");
+
+        private static string CaseLiteral(Value value) => value switch
+        {
+            NumberValue n => Results.CSharp(n.Number),
+            TextValue t => StringLiteral(t.Text),
+            ChoiceValue c => StringLiteral(c.Choice),
+            BooleanValue b => b.Boolean ? "true" : "false",
+            _ => throw new ExportException($"A switch can't switch on {value.Summary}."),
+        };
+
+        private static string CaseKeyLiteral(string key) =>
+            double.TryParse(key, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? Results.CSharp(n) : StringLiteral(key);
+
+        // ----- Expressions
+
+        private string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Row> rows, int index, string where)
+        {
+            if (arguments.Keys.FirstOrDefault(k => operation.Parameter(k) is null) is { } unknown)
+            {
+                throw new ExportException($"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
+            }
+
+            var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
+            var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
+            foreach (var parameter in operation.Parameters)
+            {
+                var argument = arguments.GetValueOrDefault(parameter.Name) ??
+                               (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
+                if (argument is Literal literal)
+                {
+                    literals[parameter.Name] = literal.Value;
+                }
+
+                expressions[parameter.Name] = Argument(operation, parameter, arguments, context, rows, index, where).Expression;
+            }
+
+            return operation.Export(new ExportInputs(expressions, literals));
+        }
+
+        private (string Expression, Shape Shape) Argument(Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments,
+                                                          Context context, IReadOnlyList<Row> rows, int index, string where)
+        {
+            var argument = arguments.GetValueOrDefault(parameter.Name) ??
+                           (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
+            return Value(argument, operation.Id == "value.is-error", context, rows, index, where);
+        }
+
+        // An argument as C#, and what it is. "Is error" reads an attempt's Failed, not its Value (raw).
+        private (string Expression, Shape Shape) Value(Argument argument, bool raw, Context context, IReadOnlyList<Row> rows, int index, string where)
+        {
+            switch (argument)
+            {
+                case Literal l:
+                    return (Literal(l.Value, where), new Shape(l.Value.Kind));
+                case Above when context.Seed is null && index == 0:
+                    throw new ExportException($"{where}: takes the row above, but this is the first row.");
+                case Above when index > 0:
+                    return (raw ? _ids[rows[index - 1].Id] : Use(rows[index - 1].Id), ShapeOf(rows[index - 1].Id));
+                case Above:
+                    return (context.Seed!, context.SeedShape ?? Shape.Unknown);
+                case RowReference r:
+                    return Reference(r.Row, context, rows, index, where, raw);
+                case LoopVariable v:
+                    return context.Loops.TryGetValue(v.Loop, out var pass)
+                        ? ($"(double){pass}", new Shape(ValueKind.Number))
+                        : throw new ExportException($"{where}: takes a loop's variable outside its loop.");
+                case Input i:
+                    return context.Inputs?.TryGetValue(i.Name, out var input) == true
+                        ? input
+                        : throw new ExportException($"{where}: takes the input \"{i.Name}\" outside a function that has it.");
+                case PathReference p:
+                {
+                    var (expression, shape) = Value(p.Root, false, context, rows, index, where);
+                    foreach (var step in p.Steps)
+                    {
+                        // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
+                        var (key, next) = step switch
+                        {
+                            PropertyStep property => (StringLiteral(property.Name), shape.Properties?.GetValueOrDefault(property.Name) ?? Shape.Unknown),
+                            IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown),
+                            _ => throw new ExportException($"{where}: a path step of an unknown kind."),
+                        };
+                        var container = shape.Kind is ValueKind.Object or ValueKind.List ? expression : $"((dynamic){expression})";
+                        expression = $"(({TypeOf(next.Kind)}){container}[{key}])";
+                        shape = next;
+                    }
+
+                    return (expression, shape);
+                }
+
+                case Call c:
+                {
+                    var op = _registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\".");
+                    return (Expression(op, c.Arguments, context, rows, index, where), new Shape(op.Output));
+                }
+
+                default:
+                    throw new ExportException($"{where}: an argument of an unknown kind.");
+            }
+        }
+
+        private (string, Shape) Reference(RowId id, Context context, IReadOnlyList<Row> rows, int index, string where, bool raw)
+        {
+            if (context.Owners.TryGetValue(id, out var owner))
+            {
+                return owner; // the block's owner: a loop's running variable, or the row above an if
+            }
+
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Id == id)
+                {
+                    return i < index ? (raw ? _ids[id] : Use(id), ShapeOf(id)) : throw new ExportException($"{where}: refers to a row that isn't above it.");
+                }
+            }
+
+            // A row above an enclosing block: already written, and visible in C# as in the sheet (C7).
+            return _shapes.ContainsKey(id)
+                ? (raw ? _ids[id] : Use(id), ShapeOf(id))
+                : throw new ExportException($"{where}: refers to a row that isn't above it.");
+        }
     }
 
     // Choices are written bare (the operation turns "Z" into Axis.Z); the rest as C# literals.
@@ -119,38 +640,10 @@ public static class CSharpExport
         ValueKind.Part => "Part",
         ValueKind.Edges => "ShapeList<Edge>",
         ValueKind.Faces => "ShapeList<Face>",
-        _ => "var",
+        ValueKind.List => "ImmutableList<object>",
+        ValueKind.Object => "ImmutableDictionary<string, object>",
+        _ => "dynamic",
     };
-
-    // Every row's identifier: its name made a C# identifier, or its operation's stem and a number; all different.
-    private static Dictionary<RowId, string> Identifiers(Sheet sheet, Registry registry)
-    {
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        var result = new Dictionary<RowId, string>();
-        foreach (var row in sheet.Rows.Where(r => r.Name is not null))
-        {
-            result[row.Id] = Unique(Identifier(row.Name!, "row"), taken, numberFirst: false);
-        }
-
-        foreach (var row in sheet.Rows.Where(r => r.Name is null))
-        {
-            var stem = registry.Find(row.Operation)?.NameStem ?? "row";
-            result[row.Id] = Unique(Identifier(stem, "row"), taken, numberFirst: true);
-        }
-
-        return result;
-    }
-
-    private static string Unique(string stem, HashSet<string> taken, bool numberFirst)
-    {
-        var candidate = numberFirst ? stem + "1" : stem;
-        for (var n = numberFirst ? 2 : 2; !taken.Add(candidate); n++)
-        {
-            candidate = stem + n.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return candidate;
-    }
 
     /// <summary>
     /// A name as a C# identifier: words joined in camel case (<c>top edges</c> → <c>topEdges</c>), or Pascal case for a

@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// fillet, chamfer, extruding faces, and selecting edges and faces. Each evaluates with Kerf.Modeling and exports as
 /// the same Kerf.Modeling call (C9), so the C# gives the sheet's result.
 /// </summary>
-public static class BuiltIn
+public static partial class BuiltIn
 {
     // Before All: static fields are set in the order written, and All's operations use these.
     private static readonly string[] Axes = ["X", "Y", "Z"];
@@ -20,7 +20,7 @@ public static class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Edges(), Faces(),
+        Extrude(), Edges(), Faces(), .. Program(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
