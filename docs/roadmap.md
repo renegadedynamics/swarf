@@ -182,6 +182,9 @@ Swarf moves to .NET 11 too, as one change:
 - Then run everything again: every test, headless and browser screenshots, and the desktop in a window. Repeat spike
   A's browser timings, to see whether .NET 11 narrows the browser's slowdown. Try the AOT build again (Kerf request 2).
 - Update C4 and CLAUDE.md, which say .NET 10, in the same change.
+- *Tried ahead (spike C, docs/spikes/c-dotnet-11.md):* the desktop and every test run on .NET 11 already. The browser
+  head waits for Avalonia to move to SkiaSharp 4, whose WebAssembly builds suit .NET 11's Emscripten 6. Either wait and
+  move together, or move the desktop first with two targets: the owner's choice.
 
 **Regions: extruding what curves enclose, as in Fusion.** *Proposed, 15 November 2026; waits for Kerf requests 8
 and 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
