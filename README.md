@@ -1,3 +1,5 @@
+<img src="assets/logo/swarf-128.png" width="96" alt="Swarf's logo: a curl of swarf in an S, on orange" align="right" />
+
 # Swarf
 
 A CAD application for makers, built on [Kerf](https://github.com/renegadedynamics/kerf), the pure managed C# CAD

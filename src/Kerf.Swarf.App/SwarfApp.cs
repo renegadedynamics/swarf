@@ -23,7 +23,7 @@ public sealed class SwarfApp : Application
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                desktop.MainWindow = MainWindow();
+                desktop.MainWindow = MainWindow(desktop.Args?.FirstOrDefault(a => a.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase)));
                 break;
             case ISingleViewApplicationLifetime single:
                 single.MainView = new MainView();
@@ -33,11 +33,29 @@ public sealed class SwarfApp : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>The desktop's window. Closing it with unsaved changes asks first.</summary>
-    public static Window MainWindow()
+    /// <summary>What the desktop head adds to the window (registering .swarf files on Windows), set before it starts.</summary>
+    public static Action<MainView>? Desktop { get; set; }
+
+    /// <summary>Swarf's icon (assets/logo, made by tools/logo.py), for the window.</summary>
+    public static WindowIcon Icon()
+    {
+        using var stream = typeof(SwarfApp).Assembly.GetManifestResourceStream("Swarf.Icon.png")
+            ?? throw new InvalidOperationException("Swarf's icon isn't embedded.");
+        return new WindowIcon(stream);
+    }
+
+    /// <summary>The desktop's window, opening a sheet given on the command line. Closing it with unsaved changes asks
+    /// first.</summary>
+    public static Window MainWindow(string? open = null)
     {
         var view = new MainView();
-        var window = new Window { Title = "Swarf", Width = 1440, Height = 900, Content = view };
+        Desktop?.Invoke(view);
+        var window = new Window { Title = "Swarf", Width = 1440, Height = 900, Content = view, Icon = Icon() };
+        if (open is not null)
+        {
+            window.Opened += (_, _) => _ = view.OpenPathAsync(open);
+        }
+
         var confirmed = false;
         window.Closing += async (_, e) =>
         {

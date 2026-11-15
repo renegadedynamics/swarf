@@ -42,6 +42,8 @@ internal sealed class FakeFiles : IDocumentFiles
     public void Forget()
     {
     }
+
+    public Task<(string Name, byte[] Data)?> OpenPathAsync(string path) => Task.FromResult(ToOpen);
 }
 
 /// <summary>The app through its controls, on Avalonia's headless platform (no window on screen, C4).</summary>
@@ -221,6 +223,31 @@ public sealed class UiTests
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_given_by_its_path_opens_and_a_missing_one_says_so()
+    {
+        // As a double-click on a .swarf file does: the desktop passes its path on the command line.
+        var (_, view) = Open();
+        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        await view.OpenPathAsync(@"C:\models\bracket.swarf");
+        await Settle(view);
+        Assert.Equal("bracket.swarf", view.Store.State.FileName);
+        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+
+        _files.ToOpen = null;
+        await view.OpenPathAsync(@"C:\models\gone.swarf");
+        Assert.Contains("no file at", Find<TextBlock>(view, "BannerText").Text);
+    }
+
+    [AvaloniaFact]
+    public void The_window_has_Swarfs_icon()
+    {
+        var icon = SwarfApp.Icon();
+        Assert.NotNull(icon);
+        var window = SwarfApp.MainWindow();
+        Assert.NotNull(window.Icon);
     }
 
     [AvaloniaFact]

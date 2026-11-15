@@ -263,6 +263,10 @@ prefers another.
   the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
   the same tokens. The theme follows the system's, and the palette can set light or dark. Lucide's icons are
   generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
+- *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
+  a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
+  the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
+  .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
 
 ## The viewer
 
