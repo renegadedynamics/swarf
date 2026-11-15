@@ -8,8 +8,9 @@ on the row above unless it names another, so a model reads top to bottom like a 
 it to. Because Kerf's values never change, every row's result is kept: you can look at the model as it was at any row,
 and editing a row recalculates only what depends on it. A sheet can be exported as readable C# using Kerf.Modeling.
 
-**Status:** the solution is set up and builds on Windows, Linux and macOS; the app itself is a placeholder until
-roadmap step 6. Start with [docs/vision.md](docs/vision.md), then [docs/conventions.md](docs/conventions.md) and
+**Status:** the solution is set up; the app itself is a placeholder until roadmap step 6. It runs on Windows and in the
+browser. **Not yet on Linux or macOS:** Kerf.Modeling 0.6.0's assemblies are precompiled for Windows x64, and .NET
+there rejects them; it waits on a fixed Kerf package. Start with [docs/vision.md](docs/vision.md), then [docs/conventions.md](docs/conventions.md) and
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Building
