@@ -4,6 +4,28 @@
 wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
+## Taking Kerf 0.7.0
+
+*A checklist, written 15 November 2026 while 0.7.0 is being made, so taking it is quick. Tick off each request as it
+lands, moving it to Done with the version.*
+
+1. Set `Kerf.Modeling` to 0.7.0 in `Directory.Packages.props`. Build with warnings as errors, and run every test.
+2. **Request 1 (portable packages):** if it's fixed, remove `continue-on-error` from the Linux and macOS jobs in
+   `.github/workflows/ci.yml`, and see them pass.
+3. **Requests 4 and 5 (chamfer):** re-run request 4's example. The chamfer should give a failed `Result` (or succeed),
+   not "Chamfer failed: Sequence contains no elements".
+4. **Requests 6 and 7 (`Selector.For`):** replace the search inside `Kerf.Swarf.Core.Selection.SelectorSearch` with
+   Kerf's, keeping its signatures. The selection tests should pass unchanged, since the interim search was written to
+   give Kerf's answers.
+5. **Request 8 (`MakeFace` dropping curves):** check that Kerf now refuses a tail. Keep Close's own check
+   (`swarf.segments-left-out`) unless Kerf's error says as much.
+6. **Request 9 (regions):** add the Regions row (`sketch.regions`): curves and outlines in, a sketch of the regions
+   out, Kerf's warnings about curves enclosing nothing shown on the row, exported as `MakeRegions(…).Value`. Then
+   finish roadmap step 10's Regions section.
+7. **.NET 11:** if 0.7.0 carries .NET 11 builds, act on spike C (`docs/spikes/c-dotnet-11.md`) as the owner decides.
+8. Publish the browser head and run `tools/browser-screenshots.mjs`, then publish a fresh Release build of the desktop
+   app to `artifacts/swarf-desktop` for the owner.
+
 ## Open
 
 ### 1. Packages that run on every platform
