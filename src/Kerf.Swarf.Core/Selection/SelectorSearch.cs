@@ -23,7 +23,7 @@ public static class SelectorSearch
 
     /// <summary>Up to <paramref name="count"/> selectors of up to <paramref name="maxSteps"/> steps that select
     /// exactly <paramref name="picked"/>; empty if none does (the caller may then pick by number, with a warning).</summary>
-    public static IReadOnlyList<SelectorSteps> Suggest(Part part, SelectorOf of, IEnumerable<int> picked, int count = 5, int maxSteps = 3)
+    public static IReadOnlyList<SelectorSteps> Suggest(ModelShape part, SelectorOf of, IEnumerable<int> picked, int count = 5, int maxSteps = 3)
     {
         var all = All(part, of);
         var target = picked.Distinct().Order().ToArray();
@@ -51,7 +51,7 @@ public static class SelectorSearch
     }
 
     /// <summary>The numbers (in the solid's list) of what some steps select.</summary>
-    public static int[] Selected(Part part, SelectorOf of, SelectorSteps steps, ShapeList<Shape>? all = null)
+    public static int[] Selected(ModelShape part, SelectorOf of, SelectorSteps steps, ShapeList<Shape>? all = null)
     {
         all ??= All(part, of);
         var selection = of == SelectorOf.Edges ? steps.Edges(part).Upcast() : steps.Faces(part).Upcast();
@@ -63,7 +63,7 @@ public static class SelectorSearch
     /// and cylinders of the same radius, planes facing the same way (either side); anything else, the same geometry
     /// type and length or area. The result is a pick, so it feeds <see cref="Suggest"/>.
     /// </summary>
-    public static int[] Similar(Part part, SelectorOf of, IEnumerable<int> picked)
+    public static int[] Similar(ModelShape part, SelectorOf of, IEnumerable<int> picked)
     {
         var all = All(part, of);
         var types = all.Select(TypeOf).ToArray();
@@ -171,7 +171,7 @@ public static class SelectorSearch
         }
     }
 
-    private static ShapeList<Shape> All(Part part, SelectorOf of) => of == SelectorOf.Edges ? part.Edges().Upcast() : part.Faces().Upcast();
+    private static ShapeList<Shape> All(ModelShape part, SelectorOf of) => of == SelectorOf.Edges ? part.Edges().Upcast() : part.Faces().Upcast();
 
     private static int IndexOf(ShapeList<Shape> all, Shape s)
     {

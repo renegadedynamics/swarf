@@ -135,18 +135,18 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     // ----- Applying
 
     /// <summary>What these steps select from a solid, in Kerf's numbering; a number past the end is an error.</summary>
-    public ShapeList<Edge> Edges(Part part) => Apply(part, SelectorOf.Edges, part.Edges()).OfType<Edge>();
+    public ShapeList<Edge> Edges(ModelShape part) => Apply(part, SelectorOf.Edges, part.Edges()).OfType<Edge>();
 
-    public ShapeList<Face> Faces(Part part) => Apply(part, SelectorOf.Faces, part.Faces()).OfType<Face>();
+    public ShapeList<Face> Faces(ModelShape part) => Apply(part, SelectorOf.Faces, part.Faces()).OfType<Face>();
 
-    private ShapeList<Shape> Apply<T>(Part part, SelectorOf of, ShapeList<T> all) where T : IShape
+    private ShapeList<Shape> Apply<T>(ModelShape part, SelectorOf of, ShapeList<T> all) where T : IShape
     {
         if (Numbers is { } numbers)
         {
             var past = numbers.FirstOrDefault(n => n >= all.Count, -1);
             if (past >= 0)
             {
-                throw new SelectorException($"There is no {(of == SelectorOf.Edges ? "edge" : "face")} {past}: the solid has {all.Count}, numbered from 0.");
+                throw new SelectorException($"There is no {(of == SelectorOf.Edges ? "edge" : "face")} {past}: the {(part is Sketch ? "sketch" : "solid")} has {all.Count}, numbered from 0.");
             }
 
             return new ShapeList<Shape>(numbers.Select(n => all[n].AsShape()));
@@ -159,7 +159,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
             // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error saying so.
-            throw new SelectorException($"Kerf can't apply these steps to the solid's {of.ToString().ToLowerInvariant()}: {e.Message}.");
+            throw new SelectorException($"Kerf can't apply these steps to the {(part is Sketch ? "sketch" : "solid")}'s {of.ToString().ToLowerInvariant()}: {e.Message}.");
         }
     }
 

@@ -34,6 +34,12 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
 
     public string Documentation { get; init; } = "";
 
+    /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
+    public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
+
+    /// <summary>Whether a value of a kind can be given for it.</summary>
+    public bool Accepts(ValueKind kind) => Kind == ValueKind.Any ? kind != ValueKind.Error : kind == Kind || AlsoAccepts.Contains(kind);
+
     /// <summary>Why a value doesn't suit this parameter, or null if it does.</summary>
     public string? Check(Value value)
     {
@@ -47,9 +53,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
         }
 
-        if (value.Kind != Kind)
+        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind))
         {
-            return $"{DisplayName} needs {Describe(Kind)}, not {Describe(value.Kind)}.";
+            var wanted = string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe));
+            return $"{DisplayName} needs {wanted}, not {Describe(value.Kind)}.";
         }
 
         switch (value)
@@ -157,6 +164,14 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
     public string Choice(string name) => ((ChoiceValue)this[name]).Choice;
     public Part Part(string name) => ((PartValue)this[name]).Part;
     public Sketch Sketch(string name) => ((SketchValue)this[name]).Sketch;
+
+    /// <summary>A solid or a sketch, for what works on either (selectors).</summary>
+    public ModelShape Shape(string name) => this[name] switch
+    {
+        PartValue p => p.Part,
+        SketchValue s => s.Sketch,
+        var v => throw new InvalidCastException($"{name} is {v.Kind}, not a shape."),
+    };
     public OutlineValue Outline(string name) => (OutlineValue)this[name];
     public VectorValue Vector(string name) => (VectorValue)this[name];
     public EdgesValue Edges(string name) => (EdgesValue)this[name];

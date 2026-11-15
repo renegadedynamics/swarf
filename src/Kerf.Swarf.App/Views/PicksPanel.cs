@@ -42,8 +42,8 @@ public sealed class PicksPanel : UserControl
         Update();
     }
 
-    /// <summary>The picks, made sense of: on which row's solid, edges or faces, and their numbers.</summary>
-    public sealed record Picks(RowId Source, Part Part, SelectorOf Of, int[] Numbers);
+    /// <summary>The picks, made sense of: on which row's solid or sketch, edges or faces, and their numbers.</summary>
+    public sealed record Picks(RowId Source, ModelShape Part, SelectorOf Of, int[] Numbers);
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
@@ -54,9 +54,11 @@ public sealed class PicksPanel : UserControl
         }
 
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
-        if (items.Count != 1 || s.Sheet.Find(new RowId(items[0])) is null || s.ResultOf(new RowId(items[0])) is not Core.Values.PartValue part)
+        // A solid's or a sketch's (C20: a sketch's regions are picked to extrude them); an outline has no faces.
+        var shape = items.Count == 1 && s.Sheet.Find(new RowId(items[0])) is not null ? Shown.ShapeOf(s.ResultOf(new RowId(items[0]))) : null;
+        if (shape is not (Part or Sketch))
         {
-            return (null, "The picks aren't all on one solid in the sheet.");
+            return (null, "The picks aren't all on one solid or sketch in the sheet.");
         }
 
         var kinds = s.Picked.Select(p => p.Kind).Distinct().ToList();
@@ -68,7 +70,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var of = kinds[0] == ElementKind.Edge ? SelectorOf.Edges : SelectorOf.Faces;
-        return (new Picks(new RowId(items[0]), part.Part, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
+        return (new Picks(new RowId(items[0]), shape, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
     }
 
     private void Update()
@@ -165,12 +167,13 @@ public sealed class PicksPanel : UserControl
         void Add(string operation) =>
             _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Fingerprint(), picks.Source));
 
-        if (picks.Of == SelectorOf.Edges)
+        // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
+        if (picks.Of == SelectorOf.Edges && picks.Part is not Sketch)
         {
             actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
             actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
         }
-        else
+        else if (picks.Of == SelectorOf.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
         }
