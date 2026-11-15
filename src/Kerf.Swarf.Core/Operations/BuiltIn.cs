@@ -1,6 +1,7 @@
 using Kerf;
 using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
@@ -15,7 +16,6 @@ public static class BuiltIn
 {
     // Before All: static fields are set in the order written, and All's operations use these.
     private static readonly string[] Axes = ["X", "Y", "Z"];
-    private static readonly string[] AxesOrNone = ["none", "X", "Y", "Z"];
 
     public static IReadOnlyList<Operation> All { get; } =
     [
@@ -175,79 +175,87 @@ public static class BuiltIn
         Export = e => $"Extrude({e["faces"]}, {e["distance"]}).Value",
     };
 
-    // ----- Selectors (C14): Kerf.Modeling's selector language, so they export as written
+    // ----- Selectors (C14): Kerf.Modeling's selector language, kept as its own text, so they export as written
 
-    private static Operation Edges() => Selector("select.edges", "Edges", "edges", ValueKind.Edges, "Edges",
-        ["any", "line", "circle"], (p, type, parallel, group, pick) =>
-        {
-            var s = p.Edges();
-            if (type != "any") s = s.Where(GeomTypeOf(type));
-            if (parallel != "none") s = s.ParallelTo(AxisOf(parallel));
-            s = Pick(s, group, pick);
-            return s.Count == 0 ? new ErrorValue("swarf.selects-nothing", "These edges are none: the selector selects nothing.") : new EdgesValue(s);
-        });
+    /// <summary>The selectors' version: 2 keeps the steps as Kerf's text; version 1 had four fixed choices
+    /// (<see cref="Files.Migrations"/> upgrades it).</summary>
+    public const int SelectorVersion = 2;
 
-    private static Operation Faces() => Selector("select.faces", "Faces", "faces", ValueKind.Faces, "Faces",
-        ["any", "plane", "cylinder"], (p, type, parallel, group, pick) =>
-        {
-            var s = p.Faces();
-            if (type != "any") s = s.Where(GeomTypeOf(type));
-            if (parallel != "none") s = s.ParallelTo(AxisOf(parallel));
-            s = Pick(s, group, pick);
-            return s.Count == 0 ? new ErrorValue("swarf.selects-nothing", "These faces are none: the selector selects nothing.") : new FacesValue(s);
-        });
+    private static Operation Edges() => Selector("select.edges", "Edges", "edges", SelectorOf.Edges, ValueKind.Edges);
 
-    private static ShapeList<T> Pick<T>(ShapeList<T> s, string group, string pick) where T : IShape
+    private static Operation Faces() => Selector("select.faces", "Faces", "faces", SelectorOf.Faces, ValueKind.Faces);
+
+    private static Operation Selector(string id, string display, string stem, SelectorOf of, ValueKind output) => new()
     {
-        if (group == "none")
-        {
-            return s;
-        }
-
-        var groups = s.GroupBy(AxisOf(group));
-        return pick == "first" ? groups.First() : groups.Last();
-    }
-
-    private static GeomType GeomTypeOf(string name) => name switch
-    {
-        "line" => GeomType.Line,
-        "circle" => GeomType.Circle,
-        "plane" => GeomType.Plane,
-        "cylinder" => GeomType.Cylinder,
-        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a geometry type."),
-    };
-
-    private static Operation Selector(string id, string display, string stem, ValueKind output, string method, string[] types,
-                                      Func<Part, string, string, string, string, Value> select) => new()
-    {
-        Id = id, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
-        Documentation = $"Selects {display.ToLowerInvariant()} of a solid by type, by the axis they are parallel to, and by " +
-                        "grouping along an axis and taking the first or last group.",
+        Id = id, Version = SelectorVersion, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
+        Documentation = $"Selects {display.ToLowerInvariant()} of a solid, step by step: by geometry type, by the axis they are " +
+                        "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
         Parameters =
         [
             Solid("shape", "Shape", above: true),
-            ChoiceOf("type", "Type", types, "any"),
-            ChoiceOf("parallel", "Parallel to", AxesOrNone, "none"),
-            ChoiceOf("group", "Group along", AxesOrNone, "none"),
-            ChoiceOf("pick", "Group to take", ["first", "last"], "last"),
+            new Parameter("steps", "Steps", ValueKind.Text) { Default = new TextValue(""), Documentation = "Kerf's selector steps, as C# writes them." },
+            new Parameter("fingerprint", "Fingerprint", ValueKind.Text)
+            {
+                Default = new TextValue(""),
+                Documentation = "What it selected when it was made; a large difference later is a warning (C14).",
+            },
         ],
         Output = output,
-        Evaluate = i => select(i.Part("shape"), i.Choice("type"), i.Choice("parallel"), i.Choice("group"), i.Choice("pick")),
-        Export = e =>
-        {
-            var s = $"{e["shape"]}.{method}()";
-            if (e["type"] != "any") s += $".Where(GeomType.{Capitalise(e["type"])})";
-            if (e["parallel"] != "none") s += $".ParallelTo(Axis.{e["parallel"]})";
-            if (e["group"] != "none") s += $".GroupBy(Axis.{e["group"]}).{(e["pick"] == "first" ? "First" : "Last")}()";
-            return s;
-        },
+        Evaluate = i => Select(i.Part("shape"), i.Text("steps"), i.Text("fingerprint"), of),
+        Export = e => e.Literal("steps") is TextValue steps
+            ? SelectorSteps.Parse(steps.Text).CSharp(e["shape"], of)
+            : throw new InvalidOperationException("A selector's steps must be written in the row."),
     };
 
-    private static string Unquote(string s) => s.Trim('"');
-
-    private static string Capitalise(string quoted)
+    private static Value Select(Part part, string text, string fingerprint, SelectorOf of)
     {
-        var s = Unquote(quoted);
-        return char.ToUpperInvariant(s[0]) + s[1..];
+        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        SelectorSteps steps;
+        try
+        {
+            steps = SelectorSteps.Parse(text);
+        }
+        catch (SelectorException e)
+        {
+            return new ErrorValue("swarf.bad-selector", e.Message);
+        }
+
+        try
+        {
+            Value value;
+            Fingerprint now;
+            if (of == SelectorOf.Edges)
+            {
+                var edges = steps.Edges(part);
+                (value, now) = (new EdgesValue(edges), Fingerprint.Of(edges));
+            }
+            else
+            {
+                var faces = steps.Faces(part);
+                (value, now) = (new FacesValue(faces), Fingerprint.Of(faces));
+            }
+
+            if (now.Count == 0)
+            {
+                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.");
+            }
+
+            var warnings = new List<string>();
+            if (steps.Numbers is { } numbers)
+            {
+                warnings.Add($"Picked by number ({what[..^1]} {string.Join(", ", numbers)}): after a change above, the numbers can mean other {what}. A selector is safer.");
+            }
+
+            if (Fingerprint.Parse(fingerprint) is { } then && then.Differences(now, what) is { } difference)
+            {
+                warnings.Add(difference);
+            }
+
+            return value with { Warnings = warnings };
+        }
+        catch (SelectorException e)
+        {
+            return new ErrorValue("swarf.bad-selector", e.Message);
+        }
     }
 }

@@ -22,6 +22,9 @@ public sealed record ViewerColours
     public Vector3 CubeText { get; init; } = new(0.25f, 0.28f, 0.33f);
 }
 
+/// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
+public sealed record ToolbarFrame(IReadOnlyList<ToolbarItem> Items, PixelRect Bar, PixelRect[] Buttons, int? Hovered);
+
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
     SceneModel Scene,
@@ -34,7 +37,10 @@ public sealed record FrameState(
     IReadOnlySet<string> Hidden,
     Vector3? Pivot,
     Vector3? CubeHover,
-    ViewerColours Colours);
+    ViewerColours Colours)
+{
+    public ToolbarFrame? Toolbar { get; init; }
+}
 
 /// <summary>
 /// Draws frames through <see cref="IGl"/>: shaded faces, edges over them, the hovered and highlighted elements, the
@@ -189,6 +195,44 @@ public sealed class Renderer
         }
         """;
 
+    // Flat rounded rectangles in pixels, optionally with a label from a texture: the toolbar's bar and buttons.
+    private const string OverlayVs = """
+        #version 300 es
+        layout(location = 0) in vec2 corner;
+        uniform vec4 rect;      // x, y, width, height in pixels, origin top left
+        uniform vec4 uvRect;    // the label's cell in the texture
+        uniform vec2 viewport;
+        out vec2 uv;
+        out vec2 local;
+        void main() {
+            vec2 p = rect.xy + corner * rect.zw;
+            local = corner * rect.zw;
+            uv = mix(uvRect.xy, uvRect.zw, corner);
+            gl_Position = vec4(p.x / viewport.x * 2.0 - 1.0, 1.0 - p.y / viewport.y * 2.0, 0.0, 1.0);
+        }
+        """;
+
+    private const string OverlayFs = """
+        #version 300 es
+        precision highp float;   // "rect" is shared with the vertex shader, and WebGL insists the precisions match
+        in vec2 uv;
+        in vec2 local;
+        uniform vec4 rect;
+        uniform float radius;
+        uniform vec3 colour;
+        uniform vec3 text;
+        uniform float textured;
+        uniform sampler2D labels;
+        out vec4 o;
+        void main() {
+            vec2 half_ = rect.zw * 0.5;
+            vec2 q = abs(local - half_) - (half_ - vec2(radius));
+            if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius > 0.0) discard;   // outside the rounded corners
+            float a = textured > 0.5 ? texture(labels, uv).a : 0.0;
+            o = vec4(mix(colour, text, a), 1.0);
+        }
+        """;
+
     /// <summary>Floats a vertex in a thick-line buffer: a, b, corner, colour.</summary>
     private const int ThickStride = 11;
 
@@ -204,6 +248,9 @@ public sealed class Renderer
     private int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
     private int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
     private int _marker;
+    private int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText, _uOverlayTextured, _quad;
+    private readonly LabelArtist? _labelArtist;
+    private readonly Dictionary<string, int> _toolbarLabels = [];
 
     // The hovered and highlighted edges and vertices, rebuilt when what they show changes.
     private int _overlayLines, _overlayLineCount, _overlayPoints, _overlayPointCount;
@@ -236,7 +283,7 @@ public sealed class Renderer
         _cubeOutlineCount = outline.Length / 3;
         if (labels is not null)
         {
-            var (rgba, width, height) = labels(ViewCube.Faces.Select(f => f.Name).ToArray(), 128);
+            var (rgba, width, height) = labels(ViewCube.Faces.Select(f => f.Name).ToArray(), 128, 128);
             _labels = gl.Texture(rgba, width, height);
         }
 
@@ -248,6 +295,13 @@ public sealed class Renderer
         }
 
         _marker = gl.VertexArray(Bytes([.. marker]), [], [3, 3, 2, 3]);
+
+        _overlay = gl.Program(OverlayVs, OverlayFs);
+        (_uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius) =
+            (gl.Uniform(_overlay, "rect"), gl.Uniform(_overlay, "uvRect"), gl.Uniform(_overlay, "viewport"), gl.Uniform(_overlay, "radius"));
+        (_uOverlayColour, _uOverlayText, _uOverlayTextured) = (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"));
+        _quad = gl.VertexArray(Bytes([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), [], [2]);
+        _labelArtist = labels;
         Check("setting up");
     }
 
@@ -375,6 +429,11 @@ public sealed class Renderer
         }
 
         DrawCube(s, view);
+        if (s.Toolbar is { } toolbar)
+        {
+            DrawToolbar(s, toolbar);
+        }
+
         _gl.BindVertexArray(0);
     }
 
@@ -410,6 +469,61 @@ public sealed class Renderer
         _gl.BindVertexArray(_cubeOutline);
         _gl.DrawArrays(Gl.Lines, 0, _cubeOutlineCount);
         _gl.Viewport(0, 0, s.Width, s.Height);
+    }
+
+    private void DrawToolbar(FrameState s, ToolbarFrame toolbar)
+    {
+        var c = s.Colours;
+        var labels = ToolbarLabels(toolbar.Items);
+        _gl.Disable(Gl.DepthTest);
+        _gl.UseProgram(_overlay);
+        _gl.Uniform2f(_uOverlayViewport, s.Width, s.Height);
+        _gl.BindVertexArray(_quad);
+        _gl.BindTexture(labels);
+        var radius = (float)(Viewer.Toolbar.Radius * s.Scale);
+
+        void Rect(PixelRect r, Vector3 colour, int cell)
+        {
+            _gl.Uniform4f(_uOverlayRect, r.X, r.Y, r.Width, r.Height);
+            _gl.Uniform1f(_uOverlayRadius, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
+            Colour3(_uOverlayColour, colour);
+            Colour3(_uOverlayText, c.CubeText);
+            _gl.Uniform1f(_uOverlayTextured, cell >= 0 && labels != 0 ? 1 : 0);
+            var n = toolbar.Items.Count;
+            _gl.Uniform4f(_uOverlayUv, cell < 0 ? 0 : (float)cell / n, 0, cell < 0 ? 0 : (float)(cell + 1) / n, 1);
+            _gl.DrawArrays(Gl.Triangles, 0, 6);
+        }
+
+        // A one-pixel edge, the bar, then the buttons.
+        var bar = toolbar.Bar;
+        var px = (float)s.Scale;
+        Rect(bar with { X = bar.X - px, Y = bar.Y - px, Width = bar.Width + 2 * px, Height = bar.Height + 2 * px }, Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f), -1);
+        Rect(bar, c.CubeFace, -1);
+        for (var i = 0; i < toolbar.Buttons.Length; i++)
+        {
+            Rect(toolbar.Buttons[i], toolbar.Hovered == i ? c.Hover : Vector3.Lerp(c.CubeFace, Vector3.One, 0.5f), i);
+        }
+
+        _gl.Enable(Gl.DepthTest);
+    }
+
+    /// <summary>The toolbar's labels as a texture, one cell a button, made once for each set of labels.</summary>
+    private int ToolbarLabels(IReadOnlyList<ToolbarItem> items)
+    {
+        if (_labelArtist is null)
+        {
+            return 0;
+        }
+
+        var key = string.Join("\u0001", items.Select(i => i.Label));
+        if (!_toolbarLabels.TryGetValue(key, out var texture))
+        {
+            var (rgba, width, height) = _labelArtist(items.Select(i => i.Label).ToArray(), 256, 72);
+            texture = _gl.Texture(rgba, width, height);
+            _toolbarLabels[key] = texture;
+        }
+
+        return texture;
     }
 
     /// <summary>The highlighted elements of a kind in the accent, then the hovered one (unless it is highlighted).</summary>
@@ -518,6 +632,6 @@ public sealed class Renderer
     }
 }
 
-/// <summary>Draws text labels into one RGBA image, one square cell each, side by side: the bytes (top row first, the
-/// text in the alpha channel), and the image's width and height.</summary>
-public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellSize);
+/// <summary>Draws text labels into one RGBA image, one cell each, side by side: the bytes (top row first, the text in
+/// the alpha channel), and the image's width and height.</summary>
+public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellWidth, int cellHeight);

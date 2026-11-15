@@ -19,7 +19,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class ExportTests
 {
-    public static TheoryData<string> Sheets => new() { "primitives and Booleans", "features and selectors", "placing", "everything named" };
+    public static TheoryData<string> Sheets => new() { "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number" };
 
     private static Sheet Build(string name)
     {
@@ -36,8 +36,8 @@ public sealed class ExportTests
             case "features and selectors":
                 return Sheet.Of(Box(30, 20, 10),
                     Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2))),
-                    Row("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("group", Choice("Z")), ("pick", Choice("first")))), ("length", Mm(1))),
-                    Row("select.faces", ("shape", Up), ("type", Choice("plane")), ("group", Choice("Z")), ("pick", Choice("first"))),
+                    Row("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).First()")))), ("length", Mm(1))),
+                    Row("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Plane).GroupBy(Axis.Z).First()"))),
                     Row("op.extrude", ("faces", Up), ("distance", Mm(4))));
 
             case "placing":
@@ -48,10 +48,14 @@ public sealed class ExportTests
             {
                 var width = Row("value.number", ("value", Mm(40))).Named("width");
                 var box = Row("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("base plate");
-                var edges = Row("select.edges", ("shape", Up), ("group", Choice("Z")), ("pick", Choice("last"))).Named("top edges");
+                var edges = Row("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()"))).Named("top edges");
                 var fillet = Row("op.fillet", ("shape", Ref(box)), ("edges", Ref(edges)), ("radius", Mm(2))).Named("class");
                 return Sheet.Of(width, box, edges, fillet);
             }
+
+            case "picked by number":
+                return Sheet.Of(Box(30, 20, 10),
+                    Row("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0, 5)")))), ("length", Mm(1))));
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));

@@ -69,8 +69,7 @@ public sealed class CommandsTests
         Assert.IsType<Above>(fillet.Arguments["shape"]);
         var edges = Assert.IsType<Call>(fillet.Arguments["edges"]); // the top edges of the row above
         Assert.Equal("select.edges", edges.Operation);
-        Assert.Equal(new Literal(new ChoiceValue("Z")), edges.Arguments["group"]);
-        Assert.Equal(new Literal(new ChoiceValue("last")), edges.Arguments["pick"]);
+        Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
 
         var union = Commands.AddRow(s, Registry, "op.union").Sheet.Rows[2];
         Assert.IsType<Above>(union.Arguments["shape"]);
@@ -249,8 +248,7 @@ public sealed class ShownTests
         // Add a selector of the plate's vertical edges after the plate: the view shows the plate, four edges marked.
         p.Dispatch(s => Commands.AddRow(s, Registry.Default, "select.edges"));
         var selector = p.State.Selected!.Value;
-        p.Dispatch(s => Commands.SetArgument(s, selector, "parallel", new Literal(new ChoiceValue("Z"))));
-        p.Dispatch(s => Commands.SetArgument(s, selector, "group", new Literal(new ChoiceValue("none"))));
+        p.Dispatch(s => Commands.SetSteps(s, selector, null, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"), ""));
         await p.Settle();
         var edges = Shown.For(p.State)!;
         Assert.NotNull(edges);

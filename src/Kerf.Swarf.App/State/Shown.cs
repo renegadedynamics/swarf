@@ -23,6 +23,11 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
 
         var target = s.SelectedRow ?? sheet.Rows[^1];
         var index = sheet.IndexOf(target.Id);
+        if (s.Inspecting is { } parameter && s.SelectedRow is { } selected && Inspected(s, selected, parameter) is { } inspected)
+        {
+            return inspected;
+        }
+
         var value = s.ResultOf(target.Id);
         switch (value)
         {
@@ -53,15 +58,14 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
     }
 
     /// <summary>The solid a selector row selects from: its "shape" argument's result.</summary>
-    private static (RowId Row, Part Part)? Source(AppState s, Row row)
-    {
-        if (!row.Arguments.TryGetValue("shape", out var shape))
-        {
-            return null;
-        }
+    private static (RowId Row, Part Part)? Source(AppState s, Row row) =>
+        row.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, s.Sheet.IndexOf(row.Id), shape) : null;
 
-        var index = s.Sheet.IndexOf(row.Id);
-        RowId? from = shape switch
+    /// <summary>The solid an argument means, seen from the row at <paramref name="index"/>, and the row that made it;
+    /// null if it isn't a solid (yet).</summary>
+    public static (RowId Row, Part Part)? SolidOf(AppState s, int index, Argument argument)
+    {
+        RowId? from = argument switch
         {
             Above when index > 0 => s.Sheet.Rows[index - 1].Id,
             RowReference r => r.Row,
@@ -69,6 +73,32 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
         };
         return from is { } id && s.Sheet.IndexOf(id) >= 0 && s.ResultOf(id) is PartValue p ? (id, p.Part) : null;
     }
+
+    /// <summary>What an inline selector in one of a row's parameters selects, on the solid it selects from.</summary>
+    private static Shown? Inspected(AppState s, Row row, string parameter)
+    {
+        if (!row.Arguments.TryGetValue(parameter, out var a) || a is not Call call || Selectors.OfOperation(call.Operation) is not { } of ||
+            !call.Arguments.TryGetValue("shape", out var shape) || SolidOf(s, s.Sheet.IndexOf(row.Id), shape) is not { } source ||
+            Selectors.StepsOf(call.Arguments) is not { } steps)
+        {
+            return null;
+        }
+
+        try
+        {
+            var indices = Core.Selection.SelectorSearch.Selected(source.Part, of, steps);
+            return of == Core.Selection.SelectorOf.Edges
+                ? new Shown(source.Row, source.Part, indices, [], null) { Inspecting = parameter }
+                : new Shown(source.Row, source.Part, [], indices, null) { Inspecting = parameter };
+        }
+        catch (Core.Selection.SelectorException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The parameter whose inline selector this shows, if it shows one.</summary>
+    public string? Inspecting { get; init; }
 
     /// <summary>Where each selected subshape is in the solid's list (the same subshape, whatever its orientation).</summary>
     private static int[] IndicesOf<T>(ShapeList<T> selected, ShapeList<T> all) where T : IShape

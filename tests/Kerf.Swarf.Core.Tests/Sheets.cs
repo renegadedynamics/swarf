@@ -14,15 +14,21 @@ internal static class S
     public static Above Up => Above.Instance;
     public static RowReference Ref(Row row) => new(row.Id);
 
-    public static Row Row(string operation, params (string, Argument)[] arguments) => Sheets.Row.Create(operation, 1, arguments);
+    // At the operation's current version (selectors are at 2), or 1 for a test's own operations.
+    private static int VersionOf(string operation) => Operations.Registry.Default.Find(operation)?.Version ?? 1;
+
+    public static Row Row(string operation, params (string, Argument)[] arguments) => Sheets.Row.Create(operation, VersionOf(operation), arguments);
+
+    /// <summary>A selector's steps, in Kerf's text.</summary>
+    public static Literal Steps(string text) => new(new TextValue(text));
 
     public static Row Named(this Row row, string name) => row.WithName(name);
 
-    public static Call Call(string operation, params (string, Argument)[] arguments) => new(operation, 1, Sheets.Row.Args(arguments));
+    public static Call Call(string operation, params (string, Argument)[] arguments) => new(operation, VersionOf(operation), Sheets.Row.Args(arguments));
 
     public static Row Box(double l, double w, double h) => Row("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)));
 
     /// <summary>An inline selector of the shape above: edges or faces grouped along Z, the last group.</summary>
     public static Call TopOf(string selector, Argument shape) =>
-        Call(selector, ("shape", shape), ("group", Choice("Z")), ("pick", Choice("last")));
+        Call(selector, ("shape", shape), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
 }

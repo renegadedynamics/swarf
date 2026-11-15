@@ -113,27 +113,12 @@ public static class RowText
         _ => "?",
     };
 
-    /// <summary>An inline selector: "top edges" for its usual case, else its steps.</summary>
+    /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
+    /// from unless that is the row above.</summary>
     public static string Selector(Sheet sheet, Registry registry, Call call)
     {
-        string Choice(string name, string fallback) => call.Arguments.TryGetValue(name, out var a) && a is Literal { Value: ChoiceValue c } ? c.Choice : fallback;
-        var what = call.Operation == "select.faces" ? "faces" : "edges";
-        var (type, parallel, group, pick) = (Choice("type", "any"), Choice("parallel", "none"), Choice("group", "none"), Choice("pick", "last"));
-        var of = call.Arguments.TryGetValue("shape", out var shape) && Argument(sheet, registry, shape) is { Length: > 0 } s ? $" of {s}" : "";
-        if (type == "any" && parallel == "none" && group == "Z")
-        {
-            return $"{(pick == "last" ? "top" : "bottom")} {what}{of}";
-        }
-
-        if (type == "any" && parallel == "none" && group == "none")
-        {
-            return $"all {what}{of}";
-        }
-
-        var steps = new List<string> { what + of };
-        if (type != "any") steps.Add(type == "line" ? "straight" : type);
-        if (parallel != "none") steps.Add($"parallel to {parallel}");
-        if (group != "none") steps.Add($"group by {group} › {pick}");
-        return string.Join(" › ", steps);
+        var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
+        var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
+        return call.Arguments.TryGetValue("shape", out var shape) && Argument(sheet, registry, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
     }
 }

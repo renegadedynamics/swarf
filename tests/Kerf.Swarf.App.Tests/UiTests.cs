@@ -243,7 +243,7 @@ public sealed class UiTests
             // A selector row after it, in the inspector.
             view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "select.edges"));
             await Settle(view);
-            Assert.Equal("none", Find<ComboBox>(view, "Edit.parallel").SelectedItem);
+            Assert.Equal("Selects 34 edges.", Find<TextBlock>(view, "Count.steps").Text);
             using var selector = window.CaptureRenderedFrame()!;
             selector.Save(Path.Combine(folder, $"app-{theme}-selector.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }

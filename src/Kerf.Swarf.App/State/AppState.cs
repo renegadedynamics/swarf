@@ -27,6 +27,10 @@ public sealed record AppState
     /// <summary>Elements picked in the view, by the shown row's id (C17). Cleared when the sheet changes.</summary>
     public IReadOnlySet<ElementRef> Picked { get; init; } = new HashSet<ElementRef>();
 
+    /// <summary>The selected row's parameter whose inline selector the view shows (what it selects, on the solid it
+    /// selects from), or null to show the row's result. Not undone; cleared when the row changes.</summary>
+    public string? Inspecting { get; init; }
+
     /// <summary>The results of <see cref="ResultsOf"/>'s sheet; rows not in it are still being worked out.</summary>
     public IReadOnlyDictionary<RowId, Value> Results { get; init; } = new Dictionary<RowId, Value>();
 

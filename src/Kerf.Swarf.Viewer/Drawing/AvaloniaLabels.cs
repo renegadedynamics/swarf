@@ -12,23 +12,23 @@ namespace Kerf.Swarf.Viewer.Drawing;
 /// </summary>
 public static class AvaloniaLabels
 {
-    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellSize)
+    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight)
     {
         var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
         FormattedText Text(string s, double size) =>
             new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);
-        var size = cellSize * 0.24;
+        var size = Math.Min(cellHeight * 0.55, cellWidth * 0.24);
         var widest = labels.Max(l => Text(l, size).Width);
-        size *= Math.Min(1, cellSize * 0.86 / Math.Max(widest, 1));
+        size *= Math.Min(1, cellWidth * 0.86 / Math.Max(widest, 1));
 
-        var (width, height) = (cellSize * labels.Count, cellSize);
+        var (width, height) = (cellWidth * labels.Count, cellHeight);
         using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
         using (var context = bitmap.CreateDrawingContext())
         {
             for (var i = 0; i < labels.Count; i++)
             {
                 var text = Text(labels[i], size);
-                context.DrawText(text, new Point(i * cellSize + (cellSize - text.Width) / 2, (cellSize - text.Height) / 2));
+                context.DrawText(text, new Point(i * cellWidth + (cellWidth - text.Width) / 2, (cellHeight - text.Height) / 2));
             }
         }
 
@@ -36,7 +36,7 @@ public static class AvaloniaLabels
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try
         {
-            bitmap.CopyPixels(new PixelRect(0, 0, width, height), handle.AddrOfPinnedObject(), pixels.Length, width * 4);
+            bitmap.CopyPixels(new Avalonia.PixelRect(0, 0, width, height), handle.AddrOfPinnedObject(), pixels.Length, width * 4);
         }
         finally
         {

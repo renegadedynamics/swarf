@@ -222,6 +222,50 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_click_on_the_toolbar_is_for_the_toolbar_not_the_model()
+    {
+        var clicked = new List<string>();
+        var picks = 0;
+        _session.ToolbarClicked += clicked.Add;
+        _session.Picked += (_, _) => picks++;
+        var before = _session.Camera.Pose;
+        _session.SetToolbar([new("fillet", "Fillet"), new("chamfer", "Chamfer")], new Vector3(2, 3, 5));
+        var layout = Assert.NotNull(_session.ToolbarLayout());
+        var button = layout.Buttons[1];
+        var (x, y) = (button.X + 5, button.Y + 5);
+
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerMove(x + 2, y + 1); // a wobble doesn't orbit
+        _session.PointerUp(x + 2, y + 1, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["chamfer"], clicked);
+        Assert.Equal(0, picks);
+        Assert.Equal(before, _session.Camera.Pose);
+
+        // Pressed on one button and released off it: nothing.
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerUp(layout.Bar.X - 20, layout.Bar.Y - 20, PointerButton.Left, Modifiers.None);
+        Assert.Single(clicked);
+    }
+
+    [Fact]
+    public void The_toolbar_sits_beside_its_point_inside_the_view_and_is_drawn()
+    {
+        var anchor = new Vector3(2, 3, 5);
+        _session.SetToolbar([new("a", "A"), new("b", "B"), new("c", "C")], anchor);
+        var layout = Assert.NotNull(_session.ToolbarLayout());
+        var at = At(anchor);
+        Assert.True(layout.Bar.X >= at.X && layout.Bar.Y >= at.Y);           // below and right of the point
+        Assert.True(layout.Bar.X + layout.Bar.Width <= W && layout.Bar.Y + layout.Bar.Height <= H);
+
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.Equal(5, _gl.Calls.Count(c => c == "DrawArrays 4 0 6" )); // the edge, the bar, three buttons
+
+        _session.SetToolbar([], null);
+        Assert.Null(_session.ToolbarLayout());
+    }
+
+    [Fact]
     public void A_shader_that_wont_compile_is_a_failure_not_a_blank_view()
     {
         var gl = new RecordingGl { BadShader = "gl_PointCoord" };

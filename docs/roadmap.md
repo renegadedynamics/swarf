@@ -122,6 +122,13 @@ At the end, a first version someone can use.
 
 ## Step 7. Selectors from picks
 
+*Done, 15 November 2026: selectors became Kerf's own steps (version 2, with the first file migration), with
+suggestions from any set of picks, each proved against the solid; the actions on picks (fillet, chamfer, extrude, a
+selector row, or use for the selected row's input), also on the toolbar near the selection, which the viewer draws;
+the wizard, a step editor with a live count, and showing an inline selector's selection in the view; "select
+similar"; fingerprints and their warnings; and picking by number with a warning where no selector fits (C14). Two
+requests for Kerf came of it (docs/kerf-requests.md, 6 and 7).*
+
 Suggestions from a pick, the selector wizard, the fingerprint and its warnings (C14), and "select similar". The
 toolbar near the selection (moved here from step 6), offering what can be done to what is picked.
 

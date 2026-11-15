@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
@@ -70,10 +71,7 @@ public static class Commands
             case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when hasAbove:
-                // The top ones: grouped along Z, the last group. A maker's usual first choice, and easy to change.
-                var selector = p.Kind == ValueKind.Edges ? "select.edges" : "select.faces";
-                return new Call(selector, 1, Row.Args(("shape", Above.Instance), ("group", new Literal(new ChoiceValue("Z"))),
-                                                      ("pick", new Literal(new ChoiceValue("last")))));
+                return Selectors.Inline(Selectors.Of(p.Kind), Selectors.Top, Above.Instance);
             default:
                 return p.Default is { } d ? new Literal(d) : null;
         }
@@ -206,7 +204,110 @@ public static class Commands
     // ----- Selection
 
     public static AppState Select(AppState s, RowId? id) =>
-        s.Selected == id || (id is { } i && s.Sheet.IndexOf(i) < 0) ? s : s with { Selected = id, Picked = new HashSet<ElementRef>() };
+        s.Selected == id || (id is { } i && s.Sheet.IndexOf(i) < 0) ? s : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null };
+
+    /// <summary>Shows what one of the selected row's inline selectors selects (null: the row's result again).</summary>
+    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
+
+    // ----- Selectors from picks (C14)
+
+    /// <summary>The argument for a solid, seen from a row at <paramref name="index"/>: the row above if it is that,
+    /// else a reference (naming the solid's row, C7).</summary>
+    private static (Sheet Sheet, Argument Argument) SolidFrom(Sheet sheet, Registry registry, RowId source, int index)
+    {
+        if (index > 0 && sheet.Rows[index - 1].Id == source)
+        {
+            return (sheet, Above.Instance);
+        }
+
+        var named = sheet.EnsureNamed(source, registry.Find(sheet[source].Operation)?.NameStem ?? "row");
+        return (named, new RowReference(source));
+    }
+
+    /// <summary>
+    /// Adds a row of an operation that works on a selection (a fillet, a chamfer, an extrusion, or a selector row
+    /// itself) straight after the row whose solid the picks were made on, selecting with these steps. Inserted there,
+    /// it takes that row's solid as the row above, and the rows that worked on it work on the new row's result, as
+    /// inserting a step in a chain should.
+    /// </summary>
+    public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, string fingerprint, RowId source)
+    {
+        var op = registry.Find(operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
+        var index = s.Sheet.IndexOf(source);
+        if (index < 0)
+        {
+            return s;
+        }
+
+        Row row;
+        if (Selectors.OfOperation(operation) is not null)
+        {
+            row = Row.Create(op.Id, op.Version, ("shape", Above.Instance), ("steps", new Literal(new TextValue(steps.ToString()))),
+                             ("fingerprint", new Literal(new TextValue(fingerprint))));
+        }
+        else
+        {
+            var arguments = new List<(string, Argument)>();
+            foreach (var p in op.Parameters)
+            {
+                if (p.Kind == (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
+                {
+                    arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
+                }
+                else if (p.Kind == ValueKind.Part && p.TakesAbove)
+                {
+                    arguments.Add((p.Name, Above.Instance));
+                }
+                else if (p.Default is { } d)
+                {
+                    arguments.Add((p.Name, new Literal(d)));
+                }
+            }
+
+            row = Row.Create(op.Id, op.Version, [.. arguments]);
+        }
+
+        return Edit(s, s.Sheet.Insert(index + 1, row), row.Id);
+    }
+
+    /// <summary>Uses a selection for one of a row's parameters: an inline selector of the solid the picks were made on.</summary>
+    public static AppState UseSelection(AppState s, Registry registry, RowId row, string parameter, SelectorOf of, SelectorSteps steps, string fingerprint, RowId source)
+    {
+        var index = s.Sheet.IndexOf(row);
+        if (index < 0 || s.Sheet.IndexOf(source) < 0 || s.Sheet.IndexOf(source) >= index)
+        {
+            return s; // a row can only use a solid above it (C7)
+        }
+
+        var (sheet, shape) = SolidFrom(s.Sheet, registry, source, index);
+        var changed = sheet[row].WithArgument(parameter, Selectors.Inline(of, steps, shape, fingerprint));
+        return Edit(s, sheet.Replace(changed));
+    }
+
+    /// <summary>Gives a selector (a selector row's, or an inline one in a parameter) new steps and fingerprint.</summary>
+    public static AppState SetSteps(AppState s, RowId row, string? parameter, SelectorSteps steps, string fingerprint)
+    {
+        if (s.Sheet.IndexOf(row) < 0)
+        {
+            return s;
+        }
+
+        var r = s.Sheet[row];
+        var stepsArgument = new Literal(new TextValue(steps.ToString()));
+        var fingerprintArgument = new Literal(new TextValue(fingerprint));
+        if (parameter is null)
+        {
+            return Edit(s, s.Sheet.Replace(r.WithArgument("steps", stepsArgument).WithArgument("fingerprint", fingerprintArgument)));
+        }
+
+        if (!r.Arguments.TryGetValue(parameter, out var a) || a is not Call call)
+        {
+            return s;
+        }
+
+        var updated = call with { Arguments = call.Arguments.SetItem("steps", stepsArgument).SetItem("fingerprint", fingerprintArgument) };
+        return Equals(updated, call) ? s : Edit(s, s.Sheet.Replace(r.WithArgument(parameter, updated)));
+    }
 
     /// <summary>Selects the row a number of places away from the selected one (the first or last if none is).</summary>
     public static AppState SelectBy(AppState s, int by)

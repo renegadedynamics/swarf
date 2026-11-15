@@ -128,20 +128,26 @@ try {
   await mouse('mouseMoved', view[0], view[1]);
   await shoot('3-row-8-hover');
 
+  // Click what is under the cursor: the picks panel offers selectors, and the toolbar appears beside the pick.
+  await click(view[0], view[1]);
+  await sleep(2500);
+  await shoot('4-picked');
+  await key('Escape', 'Escape', 27);
+
   // A selector after it: the view keeps row 8's solid and marks the edges the new row selects.
   await click(240, 600);
   await palette('edges');
   await sleep(2500);
-  await shoot('4-selector');
+  await shoot('5-selector');
 
   // Orbit, then the view cube's top.
   await mouse('mousePressed', view[0], view[1], { button: 'left', buttons: 1, clickCount: 1 });
   for (let i = 1; i <= 10; i++) await mouse('mouseMoved', view[0] - i * 12, view[1] + i * 6, { button: 'left', buttons: 1 });
   await mouse('mouseReleased', view[0] - 120, view[1] + 60, { button: 'left', buttons: 0, clickCount: 1 });
-  await shoot('5-orbited');
+  await shoot('6-orbited');
   await click(width - 12 - 55, 12 + 30);
   await sleep(600);
-  await shoot('6-top');
+  await shoot('7-top');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);
