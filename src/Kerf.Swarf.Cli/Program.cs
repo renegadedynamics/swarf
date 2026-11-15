@@ -1,8 +1,10 @@
+using System.IO.Pipes;
 using System.Text;
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Sheets;
+using ModelContextProtocol.Server;
 
 namespace Kerf.Swarf.Cli;
 
@@ -34,6 +36,9 @@ public static class Program
           swarf case FILE ROW KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
+        For Claude Desktop, Claude Code and other MCP clients
+          swarf mcp                            an MCP server: the sheet open in Swarf if it's running, else .swarf files
+
         Seeing and exporting
           swarf render FILE [ROW] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
           swarf export FILE csharp|stl|3mf|step --out PATH
@@ -45,6 +50,13 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["mcp", ..])
+        {
+            // Standard output carries MCP's messages: nothing else may be written there.
+            await Mcp().ConfigureAwait(false);
+            return 0;
+        }
+
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
@@ -56,6 +68,37 @@ public static class Program
             await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// <c>swarf mcp</c> (C21): if Swarf is running, passes MCP's messages between standard input and output and
+    /// Swarf's pipe, so the assistant works on the open sheet, live; if not, serves the same tools itself, on files.
+    /// </summary>
+    public static async Task Mcp()
+    {
+        await using var pipe = new NamedPipeClientStream(".", AssistHost.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        bool connected;
+        try
+        {
+            await pipe.ConnectAsync(500).ConfigureAwait(false);
+            connected = true;
+        }
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            connected = false;
+        }
+
+        if (connected)
+        {
+            await using var input = Console.OpenStandardInput();
+            await using var output = Console.OpenStandardOutput();
+            // Whichever side closes first ends it: the assistant's app, or Swarf (closed, or the maker disconnected it).
+            await Task.WhenAny(input.CopyToAsync(pipe), pipe.CopyToAsync(output)).ConfigureAwait(false);
+            return;
+        }
+
+        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null));
+        await server.RunAsync().ConfigureAwait(false);
     }
 
     /// <summary>Runs one command and gives what it says. Throws, saying why, when it can't.</summary>
@@ -87,11 +130,11 @@ public static class Program
                 throw new UsageException($"{path} already exists; swarf new won't overwrite it.");
             }
 
-            await Save(path, Sheet.Empty).ConfigureAwait(false);
+            await SheetFiles.Save(path, Sheet.Empty).ConfigureAwait(false);
             return $"Made an empty sheet, {path}.";
         }
 
-        var workspace = new FileWorkspace(await Load(path).ConfigureAwait(false), Path.GetFileName(path));
+        var workspace = new FileWorkspace(await SheetFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
         var tools = new AssistantTools(workspace);
         var before = workspace.State.Sheet;
         var said = command switch
@@ -115,7 +158,7 @@ public static class Program
 
         if (!ReferenceEquals(before, workspace.State.Sheet))
         {
-            await Save(path, workspace.State.Sheet).ConfigureAwait(false);
+            await SheetFiles.Save(path, workspace.State.Sheet).ConfigureAwait(false);
         }
 
         return said.TrimEnd();
@@ -164,24 +207,6 @@ public static class Program
         await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
         return $"Wrote the sheet's result ({Addresses.Of(s.Sheet, file.Row)}) as {ShapeExport.TypeName(shape)} to {output}." +
                (file.Warnings.Count > 0 ? $"\nWARNING {string.Join(" ", file.Warnings)}" : "");
-    }
-
-    private static async Task<Sheet> Load(string path)
-    {
-        if (!File.Exists(path))
-        {
-            throw new FileNotFoundException($"There is no file {path}. Make one with: swarf new {path}");
-        }
-
-        return SheetFile.Read(await File.ReadAllBytesAsync(path).ConfigureAwait(false));
-    }
-
-    // Written beside the file and moved over it, so a failure halfway never leaves half a sheet.
-    private static async Task Save(string path, Sheet sheet)
-    {
-        var temporary = path + ".saving";
-        await File.WriteAllTextAsync(temporary, SheetFile.Write(sheet)).ConfigureAwait(false);
-        File.Move(temporary, path, overwrite: true);
     }
 
     private static string Need(List<string> args, int index, string what) =>

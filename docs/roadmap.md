@@ -214,7 +214,9 @@ another or leave tails, with the enclosed areas ("profiles") to choose from.
 
 *Approved, 15 November 2026 (C21, docs/assistants.md). Parts 1 and 2 done the same day: the assistant tools (with the
 app state moved into its own project, free of UI), the marks in the sheet, the `swarf` command line, the Swarf skill,
-reloading a file changed on disk, and a release workflow for the self-contained command line.* Claude designs
+reloading a file changed on disk, and a release workflow for the self-contained command line. Part 3 done too: the
+desktop app as an MCP server on a local pipe, `swarf mcp` for Claude Desktop and Claude Code, the assistant's banner,
+and setting up Claude's apps from the palette.* Claude designs
 well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai plan, with the result editable by hand.
 
 1. **The assistant tools** (`Kerf.Swarf.Assist`): reading the sheet as text, the operations from the registry,

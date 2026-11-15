@@ -5,6 +5,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>swarf</AssemblyName>
+    <!-- Not "swarf": NuGet's names ignore case, and the desktop app is "Swarf". -->
+    <PackageId>Kerf.Swarf.Cli</PackageId>
     <!-- Kerf's runtime settings for a host (C12), as the desktop's. -->
     <TieredPGO>false</TieredPGO>
     <InvariantGlobalization>true</InvariantGlobalization>

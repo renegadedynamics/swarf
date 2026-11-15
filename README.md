@@ -45,11 +45,20 @@ To see what the browser build draws without a window on screen, `node tools/brow
 selects a row, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
 headless screenshots of the app in both themes in their output folder's `screenshots`.
 
-## Designing with Claude Code
+## Designing with Claude
 
-Claude Code can build and edit sheets with the `swarf` command line and the Swarf skill (C21,
-[docs/assistants.md](docs/assistants.md)); you open the result in Swarf and carry on. The rows Claude adds or changes
-are marked until you edit or accept them, and if the file is open in Swarf, Swarf offers to reload it.
+Claude can work on the sheet open in Swarf, live, through MCP (C21, [docs/assistants.md](docs/assistants.md)): its
+edits appear as it makes them, each one undoable, marked until you edit or accept them, with a banner while it's
+connected.
+
+- **Claude Desktop:** in Swarf, open the palette (Ctrl+K) and run **Add Swarf to Claude Desktop**; restart Claude
+  Desktop; then ask Claude to work on the sheet open in Swarf.
+- **Claude Code:** run **Use Swarf in Claude Code** in the palette for the exact command, which is
+  `claude mcp add swarf -- <Swarf's folder>/cli/swarf mcp`.
+
+When Swarf isn't running, the same tools work on .swarf files. Claude Code can also use the `swarf` command line with
+the Swarf skill, without MCP; you open the result in Swarf and carry on (Swarf offers to reload a file open in it when
+it changes on disk).
 
 1. **Get `swarf`:** download the file for your platform from a [release](https://github.com/renegadedynamics/swarf/releases)
    (it needs no .NET), put it on your PATH, and check it with `swarf ops box`. Or build it:

@@ -25,6 +25,7 @@ public sealed class MainView : UserControl
     private readonly SheetPanel _sheet;
     private readonly TextBlock _title;
     private readonly Border _banner;
+    private readonly Border _assistants;
     private readonly Button _undo, _redo;
 
     public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
@@ -72,6 +73,12 @@ public sealed class MainView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
 
+        _assistants = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Assistants",
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent);
+
         // The sheet and the inspector share the sidebar's height, with a splitter between; the palette's results
         // drop down over the sheet.
         var panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
@@ -90,7 +97,7 @@ public sealed class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _banner })
+        foreach (var c in new Control[] { top, paletteBox, _banner, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -206,19 +213,7 @@ public sealed class MainView : UserControl
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.ThreeMf)),
             new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Step)),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
-            .. RegisterFileType is { } register
-                ? [new PaletteItem("Open .swarf files with this Swarf", "File", Icons.FolderOpen, () =>
-                {
-                    try
-                    {
-                        ShowMessage(register(), error: false);
-                    }
-                    catch (Exception e)
-                    {
-                        ShowMessage($".swarf files couldn't be registered: {e.Message}");
-                    }
-                })]
-                : Array.Empty<PaletteItem>(),
+            .. HeadCommands,
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
@@ -493,9 +488,57 @@ public sealed class MainView : UserControl
         }
     }
 
-    /// <summary>Set by the desktop head where it can register .swarf files with this Swarf (Windows): the palette then
-    /// offers it.</summary>
-    public Func<string>? RegisterFileType { get; set; }
+    /// <summary>Commands a head adds to the palette: the desktop's registering of .swarf files and setting up Claude.</summary>
+    public List<PaletteItem> HeadCommands { get; } = [];
+
+    /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
+    public Task<bool> AskAsync(string question, string yes)
+    {
+        var answer = new TaskCompletionSource<bool>();
+        void Answer(bool said)
+        {
+            _banner.IsVisible = false;
+            answer.TrySetResult(said);
+        }
+
+        var text = Ui.Text(question);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "BannerText";
+        var ok = Ui.Button(yes, () => Answer(true), accent: true);
+        ok.Name = "BannerYes";
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button("Cancel", () => Answer(false)) } } },
+        };
+        _banner.IsVisible = true;
+        return answer.Task;
+    }
+
+    /// <summary>Shows whether assistants are connected to this sheet (C21), with a button to disconnect them.</summary>
+    public void ShowAssistants(int connected, Action disconnect)
+    {
+        _assistants.IsVisible = connected > 0;
+        if (connected == 0)
+        {
+            return;
+        }
+
+        var text = Ui.Text(connected == 1
+            ? "An assistant is connected: its edits show here as it makes them, each one undoable, marked until you accept them."
+            : $"{connected} assistants are connected: their edits show here as they make them, each one undoable, marked until you accept them.",
+            Tokens.TextSmall);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.Name = "AssistantsText";
+        var off = Ui.Button("Disconnect", disconnect);
+        off.Name = "Disconnect";
+        DockPanel.SetDock(off, Dock.Right);
+        var mark = Icons.Create(Icons.Sparkles, 14, Tokens.Accent);
+        mark.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
+        DockPanel.SetDock(mark, Dock.Left);
+        _assistants.Child = new DockPanel { Children = { off, mark, text } };
+    }
 
     public Task OpenExampleAsync() => OpenExampleAsync(Examples.Bracket(), "Bracket example");
 

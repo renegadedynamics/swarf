@@ -11,5 +11,6 @@
     <!-- Real drawing (Skia) on the headless platform, so tests can capture frames -->
     <PackageReference Include="Avalonia.Skia" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
   </ItemGroup>
 </Project>
