@@ -638,6 +638,8 @@ public static class CSharpExport
         ValueKind.Text => "string",
         ValueKind.Vector => "Vector3D",
         ValueKind.Part => "Part",
+        ValueKind.Sketch => "Sketch",
+        ValueKind.Outline => "ImmutableList<Curve>",
         ValueKind.Edges => "ShapeList<Edge>",
         ValueKind.Faces => "ShapeList<Face>",
         ValueKind.List => "ImmutableList<object>",

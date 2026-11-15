@@ -1,0 +1,179 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>Sketches, construction first (C20, roadmap step 10): each sheet's result by number, its C# compiled and run
+/// to the same solid (C9), and its file read back (C13).</summary>
+public sealed class SketchTests
+{
+    private static Literal Bool(bool b) => new(new BooleanValue(b));
+
+    public static TheoryData<string> Sheets => new()
+    {
+        "a plate with a hole", "an outline of lines and arcs", "an open outline closed", "offset and rounded", "on a plane, revolved",
+        "on a face", "a polygon, both ways", "sketch Booleans",
+    };
+
+    /// <summary>A sheet, and the volume its last row's solid should have, worked out by hand.</summary>
+    private static (Sheet Sheet, double Volume) Build(string name)
+    {
+        switch (name)
+        {
+            case "a plate with a hole":
+            {
+                var plate = Row("sketch.rectangle", ("width", Mm(50)), ("height", Mm(20)));
+                var hole = Row("sketch.circle", ("radius", Mm(4)));
+                var moved = Row("sketch.move", ("sketch", Up), ("offset", Vector(15, 0, 0)));
+                var cut = Row("sketch.cut", ("sketch", Ref(plate)), ("tool", Up));
+                var solid = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(8)));
+                return (Sheet.Of(plate, hole, moved, cut, solid), (50 * 20 - Math.PI * 16) * 8);
+            }
+
+            case "an outline of lines and arcs":
+            {
+                // A 30 × 20 rectangle whose top right corner is a quarter circle of radius 10, tangent to both sides.
+                var start = Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(30, 0, 0)));
+                var up = Row("outline.line-to", ("outline", Up), ("to", Vector(30, 10, 0)));
+                var corner = Row("outline.tangent-arc-to", ("outline", Up), ("to", Vector(20, 20, 0)));
+                var back = Row("outline.line-to", ("outline", Up), ("to", Vector(0, 20, 0)));
+                var down = Row("outline.line-to", ("outline", Up), ("to", Vector(0, 0, 0)));
+                var face = Row("outline.close", ("outline", Up));
+                var solid = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)));
+                return (Sheet.Of(start, up, corner, back, down, face, solid), (30 * 20 - 100 + Math.PI * 25) * 5);
+            }
+
+            case "an open outline closed":
+            {
+                // A half disc, already closed by its arc; and a radius arc closed by Close's line back to its start, which
+                // lies inside the half disc, so their union is the half disc.
+                var line = Row("outline.line", ("from", Vector(-10, 0, 0)), ("to", Vector(10, 0, 0)));
+                var arc = Row("outline.arc-to", ("outline", Up), ("through", Vector(0, 10, 0)), ("to", Vector(-10, 0, 0)));
+                var radius = Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(10, 0, 0)));
+                var round = Row("outline.radius-arc-to", ("outline", Up), ("to", Vector(0, 10, 0)), ("radius", Mm(10)));
+                var face = Row("outline.close", ("outline", Up)); // adds the line from (0, 10) back to the origin
+                var a = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)));
+                var halfFace = Row("outline.close", ("outline", Ref(arc)));
+                var b = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)));
+                var both = Row("op.union", ("shape", Ref(a)), ("tool", Up));
+                return (Sheet.Of(line, arc, radius, round, face, a, halfFace, b, both), Math.PI * 100 / 2 * 2);
+            }
+
+            case "offset and rounded":
+            {
+                var square = Row("sketch.rectangle", ("width", Mm(20)), ("height", Mm(20)));
+                var grown = Row("sketch.offset", ("sketch", Up), ("distance", Mm(2)));
+                var shrunk = Row("sketch.offset", ("sketch", Ref(square)), ("distance", Mm(-2)));
+                var rounded = Row("sketch.round-corners", ("sketch", Up), ("radius", Mm(3)));
+                var grownSolid = Row("op.extrude-sketch", ("sketch", Ref(grown)), ("distance", Mm(1)));
+                var roundedSolid = Row("op.extrude-sketch", ("sketch", Ref(rounded)), ("distance", Mm(1)));
+                var both = Row("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
+                var union = Row("op.union", ("shape", Ref(grownSolid)), ("tool", Up));
+                var grownArea = 400 + 4 * 20 * 2 + Math.PI * 4;
+                var roundedArea = 256 - 4 * (9 - Math.PI * 9 / 4);
+                return (Sheet.Of(square, grown, shrunk, rounded, grownSolid, roundedSolid, both, union), grownArea + roundedArea);
+            }
+
+            case "on a plane, revolved":
+            {
+                // A ring: a 4 × 6 rectangle from x = 8 to 12, drawn as an outline, placed on the XZ plane, turned about Z.
+                var start = Row("outline.line", ("from", Vector(8, -3, 0)), ("to", Vector(12, -3, 0)));
+                var a = Row("outline.line-to", ("outline", Up), ("to", Vector(12, 3, 0)));
+                var b = Row("outline.line-to", ("outline", Up), ("to", Vector(8, 3, 0)));
+                var face = Row("outline.close", ("outline", Up));
+                var onXz = Row("sketch.place", ("sketch", Up), ("plane", Choice("XZ")), ("offset", Mm(0)));
+                var turned = Row("op.revolve", ("sketch", Up), ("axis", Choice("Z")), ("angle", Deg(360)));
+                return (Sheet.Of(start, a, b, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
+            }
+
+            case "on a face":
+            {
+                // A boss on a box's top: a circle placed on the top face, extruded and joined.
+                var box = Box(30, 30, 10);
+                var top = Row("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")), ("fingerprint", Steps("")));
+                var circle = Row("sketch.circle", ("radius", Mm(5)));
+                var placed = Row("sketch.on-face", ("sketch", Up), ("face", Ref(top)));
+                var boss = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
+                var joined = Row("op.union", ("shape", Ref(box)), ("tool", Up));
+                return (Sheet.Of(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);
+            }
+
+            case "a polygon, both ways":
+            {
+                var hexagon = Row("sketch.polygon", ("radius", Mm(10)), ("sides", Plain(6)));
+                var solid = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)), ("both", Bool(true)));
+                return (Sheet.Of(hexagon, solid), 3 * Math.Sqrt(3) / 2 * 100 * 4 * 2); // the distance each way, as build123d
+            }
+
+            case "sketch Booleans":
+            {
+                var a = Row("sketch.rectangle", ("width", Mm(20)), ("height", Mm(10)));
+                var b = Row("sketch.circle", ("radius", Mm(5)));
+                var joined = Row("sketch.union", ("sketch", Ref(a)), ("tool", Ref(b)));
+                var common = Row("sketch.intersect", ("sketch", Ref(a)), ("tool", Ref(b)));
+                var solid = Row("op.extrude-sketch", ("sketch", Ref(joined)), ("distance", Mm(1)));
+                var other = Row("op.extrude-sketch", ("sketch", Ref(common)), ("distance", Mm(1)));
+                var moved = Row("op.move", ("shape", Up), ("offset", Vector(0, 0, 3)));
+                var both = Row("op.union", ("shape", Ref(solid)), ("tool", Up));
+                return (Sheet.Of(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
+            }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(name));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Sheets))]
+    public async Task A_sketch_sheet_gives_the_solid_worked_out_by_hand_and_its_CSharp_the_same(string name)
+    {
+        var (sheet, volume) = Build(name);
+        var results = await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken);
+        var last = results[sheet.Rows[^1].Id];
+        var part = Assert.IsType<PartValue>(last, exactMatch: false).Part;
+        Assert.Equal(volume, part.Volume, 6);
+
+        var code = CSharpExport.Export(sheet);
+        object actual;
+        try
+        {
+            actual = ExportTests.Run(code);
+        }
+        catch (Exception e) when (e is not Xunit.Sdk.XunitException)
+        {
+            throw new Xunit.Sdk.XunitException($"{name}: the exported code threw {e}\n{code}");
+        }
+
+        Assert.True(Math.Abs(volume - Assert.IsAssignableFrom<Part>(actual).Volume) < 1e-6 * volume, $"{name}\n{code}");
+        var read = SheetFile.Read(SheetFile.Write(sheet));
+        Assert.Equal(SheetFile.Write(sheet), SheetFile.Write(read));
+    }
+
+    [Fact]
+    public async Task What_cant_be_a_sketch_says_so()
+    {
+        var crossed = Sheet.Of(
+            Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(10, 10, 0))),
+            Row("outline.line-to", ("outline", Up), ("to", Vector(10, 0, 0))),
+            Row("outline.line-to", ("outline", Up), ("to", Vector(0, 10, 0))),
+            Row("outline.close", ("outline", Up)));
+        var halfSides = Sheet.Of(Row("sketch.polygon", ("radius", Mm(5)), ("sides", Plain(5.5))));
+        var tooSmall = Sheet.Of(
+            Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(10, 0, 0))),
+            Row("outline.radius-arc-to", ("outline", Up), ("to", Vector(30, 0, 0)), ("radius", Mm(5))));
+        var token = TestContext.Current.CancellationToken;
+
+        var bowtie = (await new Evaluator().Evaluate(crossed, token))[crossed.Rows[^1].Id];
+        // A crossed outline is one closed loop, but Kerf refuses its face as unorientable: an error, not a wrong sketch.
+        Assert.IsType<ErrorValue>(bowtie);
+
+        Assert.Equal("swarf.sides", Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(halfSides, token))[halfSides.Rows[0].Id]).Code);
+        Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(tooSmall, token))[tooSmall.Rows[^1].Id]);
+    }
+}
