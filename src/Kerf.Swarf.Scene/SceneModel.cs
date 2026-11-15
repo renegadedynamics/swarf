@@ -68,8 +68,12 @@ public sealed class SceneModel
     /// <param name="tolerance">How near the ray an edge or vertex must pass, by distance along it.</param>
     /// <param name="kinds">The selection filter.</param>
     /// <param name="include">Which items to consider (by default all), so hidden items can't be picked.</param>
-    public PickResult Pick(Ray ray, PickTolerance tolerance, ElementKinds kinds = ElementKinds.All, Func<string, bool>? include = null)
+    /// <param name="keep">Which hits count, by element and point (by default all): what a section plane cuts away or
+    /// a peeled face neither hides nor can be picked. A face counts where the ray first meets a kept part of it.</param>
+    public PickResult Pick(Ray ray, PickTolerance tolerance, ElementKinds kinds = ElementKinds.All, Func<string, bool>? include = null,
+                           Func<ElementRef, Vector3, bool>? keep = null)
     {
+        keep ??= static (_, _) => true;
         var hits = new List<Hit>();
         foreach (var item in Items)
         {
@@ -84,15 +88,15 @@ public sealed class SceneModel
                 continue;
             }
 
-            PickFaces(item, ray, hits);
+            PickFaces(item, ray, hits, keep);
             if (kinds.HasFlag(ElementKinds.Edges))
             {
-                PickEdges(item, ray, tolerance, hits);
+                PickEdges(item, ray, tolerance, hits, keep);
             }
 
             if (kinds.HasFlag(ElementKinds.Vertices))
             {
-                PickVertices(item, ray, tolerance, hits);
+                PickVertices(item, ray, tolerance, hits, keep);
             }
         }
 
@@ -136,13 +140,18 @@ public sealed class SceneModel
 
     private static float Far(Bounds b, Vector3 from) => b.IsEmpty ? 0 : b.Corners().Max(c => Vector3.Distance(c, from));
 
-    private static void PickFaces(SceneItem item, Ray ray, List<Hit> hits)
+    private static void PickFaces(SceneItem item, Ray ray, List<Hit> hits, Func<ElementRef, Vector3, bool> keep)
     {
-        // Each face once, where the ray first meets it (a cylinder's face can be crossed twice).
+        // Each face once, where the ray first meets a kept part of it (a cylinder's face can be crossed twice).
         var nearest = new Dictionary<int, float>();
         item.Tree.All(ray, (triangle, distance) =>
         {
             var f = item.FaceOf(triangle);
+            if (!keep(new ElementRef(item.Id, ElementKind.Face, f), ray.At(distance)))
+            {
+                return;
+            }
+
             if (!nearest.TryGetValue(f, out var d) || distance < d)
             {
                 nearest[f] = distance;
@@ -154,7 +163,7 @@ public sealed class SceneModel
         }
     }
 
-    private static void PickEdges(SceneItem item, Ray ray, PickTolerance tolerance, List<Hit> hits)
+    private static void PickEdges(SceneItem item, Ray ray, PickTolerance tolerance, List<Hit> hits, Func<ElementRef, Vector3, bool> keep)
     {
         for (var e = 0; e < item.EdgeCount; e++)
         {
@@ -169,9 +178,10 @@ public sealed class SceneModel
             {
                 var (t, point, gap) = Closest(ray, item.EdgePoint(2 * s), item.EdgePoint(2 * s + 1));
                 var radius = tolerance.Radius(t);
-                if (t > 0 && gap <= radius && (best is null || gap / radius < best.Value.Offset))
+                var element = new ElementRef(item.Id, ElementKind.Edge, e);
+                if (t > 0 && gap <= radius && (best is null || gap / radius < best.Value.Offset) && keep(element, point))
                 {
-                    best = new Hit(new ElementRef(item.Id, ElementKind.Edge, e), point, t, gap / radius, false);
+                    best = new Hit(element, point, t, gap / radius, false);
                 }
             }
 
@@ -182,7 +192,7 @@ public sealed class SceneModel
         }
     }
 
-    private static void PickVertices(SceneItem item, Ray ray, PickTolerance tolerance, List<Hit> hits)
+    private static void PickVertices(SceneItem item, Ray ray, PickTolerance tolerance, List<Hit> hits, Func<ElementRef, Vector3, bool> keep)
     {
         for (var v = 0; v < item.VertexCount; v++)
         {
@@ -190,9 +200,10 @@ public sealed class SceneModel
             var t = Vector3.Dot(p - ray.Origin, ray.Direction);
             var gap = Vector3.Distance(ray.At(t), p);
             var radius = tolerance.Radius(t);
-            if (t > 0 && gap <= radius)
+            var element = new ElementRef(item.Id, ElementKind.Vertex, v);
+            if (t > 0 && gap <= radius && keep(element, p))
             {
-                hits.Add(new Hit(new ElementRef(item.Id, ElementKind.Vertex, v), p, t, gap / radius, false));
+                hits.Add(new Hit(element, p, t, gap / radius, false));
             }
         }
     }

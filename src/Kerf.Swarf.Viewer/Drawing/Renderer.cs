@@ -20,10 +20,25 @@ public sealed record ViewerColours
     public Vector3 Pivot { get; init; } = new(0.85f, 0.15f, 0.1f);
     public Vector3 CubeFace { get; init; } = new(0.88f, 0.9f, 0.93f);
     public Vector3 CubeText { get; init; } = new(0.25f, 0.28f, 0.33f);
+
+    /// <summary>A section plane's caps, and their hatching.</summary>
+    public Vector3 Cap { get; init; } = new(0.78f, 0.62f, 0.55f);
+    public Vector3 Hatch { get; init; } = new(0.45f, 0.3f, 0.25f);
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
 public sealed record ToolbarFrame(IReadOnlyList<ToolbarItem> Items, PixelRect Bar, PixelRect[] Buttons, int? Hovered);
+
+/// <summary>The list of everything under the cursor, as one frame draws it: the entries' labels and rows, and which
+/// is hovered.</summary>
+public sealed record StackFrame(IReadOnlyList<string> Labels, PixelRect Panel, PixelRect[] Rows, int? Hovered);
+
+/// <summary>A selection box being dragged: its rectangle, and whether it selects what is wholly inside (dragged left to
+/// right) or what it crosses.</summary>
+public sealed record BoxFrame(PixelRect Rect, bool Inside);
+
+/// <summary>A section plane's handle: where it is on screen, the world points of its shaft, and whether it is held.</summary>
+public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool Active);
 
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
@@ -40,15 +55,31 @@ public sealed record FrameState(
     ViewerColours Colours)
 {
     public ToolbarFrame? Toolbar { get; init; }
+    public StackFrame? Stack { get; init; }
+    public BoxFrame? Box { get; init; }
+    public HandleFrame? Handle { get; init; }
+
+    /// <summary>Items drawn translucent in a tint (not picked), such as a Boolean's tool.</summary>
+    public IReadOnlyDictionary<string, Vector3> Ghosts { get; init; } = new Dictionary<string, Vector3>();
+
+    /// <summary>Faces not drawn (peeled), so what is behind them shows.</summary>
+    public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
+
+    public SectionPlane? Section { get; init; }
+
+    /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
+    public bool HiddenEdges { get; init; }
 }
 
 /// <summary>
-/// Draws frames through <see cref="IGl"/>: shaded faces, edges over them, the hovered and highlighted elements, the
-/// orbit's pivot and the view cube. GLSL ES 3.00 only, so the same shaders run on the desktop (OpenGL ES through ANGLE)
-/// and in the browser (WebGL2). Keeps each scene item on the GPU until it leaves the scene.
+/// Draws frames through <see cref="IGl"/>: shaded faces cut by any section plane, its caps filled and hatched, edges
+/// over them (and hidden ones dashed), the hovered and highlighted elements, ghosted items, the orbit's pivot, the view
+/// cube and the viewer's own overlays (C17). GLSL ES 3.00 only, so the same shaders run on the desktop (OpenGL ES
+/// through ANGLE) and in the browser (WebGL2). Keeps each scene item on the GPU until it leaves the scene.
 /// </summary>
 public sealed class Renderer
 {
+    // Every shader in world space cuts at the section plane: "clip" is its equation, (0, 0, 0, -1) when there is none.
     private const string MeshVs = """
         #version 300 es
         layout(location = 0) in vec3 position;
@@ -56,23 +87,29 @@ public sealed class Renderer
         uniform mat4 mvp;
         uniform mat4 view;
         out vec3 n;
+        out vec3 world;
         void main() {
             gl_Position = mvp * vec4(position, 1.0);
             n = mat3(view) * normal;
+            world = position;
         }
         """;
 
     private const string MeshFs = """
         #version 300 es
-        precision mediump float;
+        precision highp float;
         in vec3 n;
+        in vec3 world;
         uniform vec3 colour;
+        uniform vec4 clip;
+        uniform float alpha;
         out vec4 o;
         void main() {
+            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
             // A light over the viewer's shoulder, in view space; both sides lit, so an open shell still reads.
             vec3 l = normalize(vec3(0.3, 0.5, 1.0));
             float d = abs(dot(normalize(n), l));
-            o = vec4(colour * (0.35 + 0.65 * d), 1.0);
+            o = vec4(colour * (0.35 + 0.65 * d), alpha);
         }
         """;
 
@@ -80,15 +117,23 @@ public sealed class Renderer
         #version 300 es
         layout(location = 0) in vec3 position;
         uniform mat4 mvp;
-        void main() { gl_Position = mvp * vec4(position, 1.0); }
+        out vec3 world;
+        void main() { gl_Position = mvp * vec4(position, 1.0); world = position; }
         """;
 
     private const string LineFs = """
         #version 300 es
-        precision mediump float;
+        precision highp float;
+        in vec3 world;
         uniform vec4 colour;
+        uniform vec4 clip;
+        uniform float dashed;
         out vec4 o;
-        void main() { o = colour; }
+        void main() {
+            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            if (dashed > 0.5 && mod(gl_FragCoord.x + gl_FragCoord.y, 10.0) < 5.0) discard;   // dashes across the screen
+            o = colour;
+        }
         """;
 
     // Lines of any width: WebGL draws GL lines one pixel wide, so each segment is a quad, widened across the screen.
@@ -99,10 +144,12 @@ public sealed class Renderer
         layout(location = 2) in vec2 corner;   // x: 0 at a, 1 at b; y: which side, -1 or 1
         layout(location = 3) in vec3 colour;
         uniform mat4 mvp;
+        uniform mat4 model;
         uniform vec2 viewport;
         uniform float width;
         uniform vec3 tint;
         out vec3 c;
+        out vec3 world;
         void main() {
             vec4 ca = mvp * vec4(a, 1.0);
             vec4 cb = mvp * vec4(b, 1.0);
@@ -117,15 +164,21 @@ public sealed class Renderer
             p.z -= 0.002 * p.w;   // in front of the faces the edge lies on, and of its own thin line
             gl_Position = p;
             c = colour * tint;
+            world = (model * vec4(corner.x < 0.5 ? a : b, 1.0)).xyz;
         }
         """;
 
     private const string ColourFs = """
         #version 300 es
-        precision mediump float;
+        precision highp float;
         in vec3 c;
+        in vec3 world;
+        uniform vec4 clip;
         out vec4 o;
-        void main() { o = vec4(c, 1.0); }
+        void main() {
+            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            o = vec4(c, 1.0);
+        }
         """;
 
     private const string PointVs = """
@@ -135,23 +188,56 @@ public sealed class Renderer
         uniform mat4 mvp;
         uniform float size;
         out vec3 c;
+        out vec3 world;
         void main() {
             vec4 p = mvp * vec4(position, 1.0);
             p.z -= 0.001 * p.w;
             gl_Position = p;
             gl_PointSize = size;
             c = colour;
+            world = position;
         }
         """;
 
     private const string PointFs = """
         #version 300 es
-        precision mediump float;
+        precision highp float;
         in vec3 c;
+        in vec3 world;
+        uniform vec4 clip;
         out vec4 o;
         void main() {
+            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
             if (length(gl_PointCoord - vec2(0.5)) > 0.5) discard;   // round dots
             o = vec4(c, 1.0);
+        }
+        """;
+
+    // A section plane's cap: a square on the plane, drawn only where the stencil says the plane is inside a solid.
+    private const string CapVs = """
+        #version 300 es
+        layout(location = 0) in vec2 corner;
+        uniform mat4 mvp;
+        uniform vec3 centre;
+        uniform vec3 u;
+        uniform vec3 v;
+        out vec3 world;
+        void main() {
+            world = centre + (corner.x * 2.0 - 1.0) * u + (corner.y * 2.0 - 1.0) * v;
+            gl_Position = mvp * vec4(world, 1.0);
+        }
+        """;
+
+    private const string CapFs = """
+        #version 300 es
+        precision highp float;
+        in vec3 world;
+        uniform vec3 colour;
+        uniform vec3 hatch;
+        uniform vec3 across;   // the hatching's direction across its lines, in the plane, divided by their spacing
+        out vec4 o;
+        void main() {
+            o = vec4(fract(dot(world, across)) < 0.2 ? hatch : colour, 1.0);
         }
         """;
 
@@ -195,7 +281,8 @@ public sealed class Renderer
         }
         """;
 
-    // Flat rounded rectangles in pixels, optionally with a label from a texture: the toolbar's bar and buttons.
+    // Flat rounded rectangles in pixels, optionally with a label from a texture, optionally translucent or dashed: the
+    // toolbar, the list under the cursor, the selection box and the section handle.
     private const string OverlayVs = """
         #version 300 es
         layout(location = 0) in vec2 corner;
@@ -222,58 +309,78 @@ public sealed class Renderer
         uniform vec3 colour;
         uniform vec3 text;
         uniform float textured;
+        uniform float alpha;
+        uniform float dashed;
         uniform sampler2D labels;
         out vec4 o;
         void main() {
             vec2 half_ = rect.zw * 0.5;
             vec2 q = abs(local - half_) - (half_ - vec2(radius));
             if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius > 0.0) discard;   // outside the rounded corners
+            if (dashed > 0.5 && mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) < 6.0) discard;
             float a = textured > 0.5 ? texture(labels, uv).a : 0.0;
-            o = vec4(mix(colour, text, a), 1.0);
+            o = vec4(mix(colour, text, a), alpha);
         }
         """;
 
     /// <summary>Floats a vertex in a thick-line buffer: a, b, corner, colour.</summary>
     private const int ThickStride = 11;
 
+    private static readonly Vector4 NoClip = new(0, 0, 0, -1);
+
     private sealed record GpuItem(SceneItem Item, int Faces, int Edges);
 
     private readonly IGl _gl;
     private readonly Dictionary<SceneItem, GpuItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly float[] _m = new float[16];
-    private int _mesh, _uMeshMvp, _uMeshView, _uMeshColour;
-    private int _line, _uLineMvp, _uLineColour;
-    private int _thick, _uThickMvp, _uThickViewport, _uThickWidth, _uThickTint;
-    private int _point, _uPointMvp, _uPointSize;
-    private int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
-    private int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
-    private int _marker;
-    private int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText, _uOverlayTextured, _quad;
+    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshClip, _uMeshAlpha;
+    private readonly int _line, _uLineMvp, _uLineColour, _uLineClip, _uLineDashed;
+    private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickClip;
+    private readonly int _point, _uPointMvp, _uPointSize, _uPointClip;
+    private readonly int _cap, _uCapMvp, _uCapCentre, _uCapU, _uCapV, _uCapColour, _uCapHatch, _uCapAcross;
+    private readonly int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
+    private readonly int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
+    private readonly int _marker, _shaft;
+    private readonly int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText;
+    private readonly int _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed, _quad;
     private readonly LabelArtist? _labelArtist;
-    private readonly Dictionary<string, int> _toolbarLabels = [];
+    private readonly Dictionary<string, int> _labelTextures = [];
 
     // The hovered and highlighted edges and vertices, rebuilt when what they show changes.
     private int _overlayLines, _overlayLineCount, _overlayPoints, _overlayPointCount;
     private object? _overlayKey;
 
     /// <summary>Compiles the shaders and makes the fixed geometry. <paramref name="labels"/> draws the view cube's
-    /// names (none: an unlabelled cube).</summary>
+    /// names and the overlays' labels (none: unlabelled).</summary>
     public Renderer(IGl gl, LabelArtist? labels)
     {
         _gl = gl;
+        _labelArtist = labels;
         _mesh = gl.Program(MeshVs, MeshFs);
-        (_uMeshMvp, _uMeshView, _uMeshColour) = (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"));
+        (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshClip, _uMeshAlpha) =
+            (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "clip"), gl.Uniform(_mesh, "alpha"));
         _line = gl.Program(LineVs, LineFs);
-        (_uLineMvp, _uLineColour) = (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"));
+        (_uLineMvp, _uLineColour, _uLineClip, _uLineDashed) =
+            (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "clip"), gl.Uniform(_line, "dashed"));
         _thick = gl.Program(ThickVs, ColourFs);
-        (_uThickMvp, _uThickViewport, _uThickWidth, _uThickTint) =
-            (gl.Uniform(_thick, "mvp"), gl.Uniform(_thick, "viewport"), gl.Uniform(_thick, "width"), gl.Uniform(_thick, "tint"));
+        (_uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickClip) =
+            (gl.Uniform(_thick, "mvp"), gl.Uniform(_thick, "model"), gl.Uniform(_thick, "viewport"), gl.Uniform(_thick, "width"),
+             gl.Uniform(_thick, "tint"), gl.Uniform(_thick, "clip"));
         _point = gl.Program(PointVs, PointFs);
-        (_uPointMvp, _uPointSize) = (gl.Uniform(_point, "mvp"), gl.Uniform(_point, "size"));
+        (_uPointMvp, _uPointSize, _uPointClip) = (gl.Uniform(_point, "mvp"), gl.Uniform(_point, "size"), gl.Uniform(_point, "clip"));
+        _cap = gl.Program(CapVs, CapFs);
+        (_uCapMvp, _uCapCentre, _uCapU, _uCapV) = (gl.Uniform(_cap, "mvp"), gl.Uniform(_cap, "centre"), gl.Uniform(_cap, "u"), gl.Uniform(_cap, "v"));
+        (_uCapColour, _uCapHatch, _uCapAcross) = (gl.Uniform(_cap, "colour"), gl.Uniform(_cap, "hatch"), gl.Uniform(_cap, "across"));
         _cube = gl.Program(CubeVs, CubeFs);
         (_uCubeMvp, _uCubeView, _uCubeHovered) = (gl.Uniform(_cube, "mvp"), gl.Uniform(_cube, "view"), gl.Uniform(_cube, "hovered"));
         (_uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText) =
             (gl.Uniform(_cube, "labelled"), gl.Uniform(_cube, "face"), gl.Uniform(_cube, "accent"), gl.Uniform(_cube, "text"));
+        _overlay = gl.Program(OverlayVs, OverlayFs);
+        (_uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius) =
+            (gl.Uniform(_overlay, "rect"), gl.Uniform(_overlay, "uvRect"), gl.Uniform(_overlay, "viewport"), gl.Uniform(_overlay, "radius"));
+        (_uOverlayColour, _uOverlayText, _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed) =
+            (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"), gl.Uniform(_overlay, "alpha"),
+             gl.Uniform(_overlay, "dashed"));
 
         var cube = ViewCube.Mesh();
         _cubeMesh = gl.VertexArray(Bytes(cube), [], [3, 3, 1, 2]);
@@ -287,7 +394,8 @@ public sealed class Renderer
             _labels = gl.Texture(rgba, width, height);
         }
 
-        // The pivot marker: three unit axis lines through the origin, white, then placed, sized and tinted each frame.
+        // The pivot marker: three unit axis lines through the origin, white, then placed, sized and tinted each frame;
+        // and the section handle's shaft, a unit segment along X, turned to the plane's normal.
         var marker = new List<float>();
         foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
         {
@@ -295,13 +403,10 @@ public sealed class Renderer
         }
 
         _marker = gl.VertexArray(Bytes([.. marker]), [], [3, 3, 2, 3]);
-
-        _overlay = gl.Program(OverlayVs, OverlayFs);
-        (_uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius) =
-            (gl.Uniform(_overlay, "rect"), gl.Uniform(_overlay, "uvRect"), gl.Uniform(_overlay, "viewport"), gl.Uniform(_overlay, "radius"));
-        (_uOverlayColour, _uOverlayText, _uOverlayTextured) = (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"));
+        var shaft = new List<float>();
+        AddThick(shaft, Vector3.Zero, Vector3.UnitX, Vector3.One);
+        _shaft = gl.VertexArray(Bytes([.. shaft]), [], [3, 3, 2, 3]);
         _quad = gl.VertexArray(Bytes([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), [], [2]);
-        _labelArtist = labels;
         Check("setting up");
     }
 
@@ -352,7 +457,9 @@ public sealed class Renderer
 
         var view = s.Camera.View();
         var mvp = view * s.Camera.Projection((float)s.Width / s.Height, s.Scene.Bounds);
-        var shown = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        var clip = s.Section is { } section ? section.Equation : NoClip;
+        var visible = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        var solid = visible.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
 
         // Faces, pushed back a little so the edges drawn over them win the depth test; then the hovered and highlighted
         // faces drawn again over themselves (the same triangles give the same depths) in their colours.
@@ -361,17 +468,18 @@ public sealed class Renderer
         _gl.UseProgram(_mesh);
         _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
         _gl.UniformMatrix4(_uMeshView, Columns(view));
+        _gl.Uniform4f(_uMeshClip, clip.X, clip.Y, clip.Z, clip.W);
+        _gl.Uniform1f(_uMeshAlpha, 1);
         Colour3(_uMeshColour, c.Face);
-        foreach (var g in shown)
+        foreach (var g in solid)
         {
-            _gl.BindVertexArray(g.Faces);
-            _gl.DrawElements(Gl.Triangles, g.Item.Indices.Length, 0);
+            DrawFaces(g, s.Peeled);
         }
 
         foreach (var (element, colour) in Emphasised(s, ElementKind.Face))
         {
-            var g = shown.FirstOrDefault(x => x.Item.Id == element.Item);
-            if (g is not null && element.Index < g.Item.FaceCount)
+            var g = solid.FirstOrDefault(x => x.Item.Id == element.Item);
+            if (g is not null && element.Index < g.Item.FaceCount && !s.Peeled.Contains(element))
             {
                 Colour3(_uMeshColour, colour);
                 _gl.BindVertexArray(g.Faces);
@@ -381,24 +489,35 @@ public sealed class Renderer
         }
 
         _gl.Disable(Gl.PolygonOffsetFill);
+        if (s.Section is { } plane)
+        {
+            DrawCaps(s, plane, solid, mvp);
+        }
 
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
+        _gl.Uniform4f(_uLineClip, clip.X, clip.Y, clip.Z, clip.W);
+        _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.Edge.X, c.Edge.Y, c.Edge.Z, 1);
-        foreach (var g in shown.Where(g => g.Edges != 0))
+        DrawEdges(solid);
+        if (s.HiddenEdges)
         {
-            _gl.BindVertexArray(g.Edges);
-            _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+            // Hidden edges: where an edge fails the depth test, dashed and fainter, not written to depth.
+            var faint = Vector3.Lerp(c.Edge, c.Background, 0.45f);
+            _gl.DepthFunc(Gl.Greater);
+            _gl.DepthMask(false);
+            _gl.Uniform1f(_uLineDashed, 1);
+            _gl.Uniform4f(_uLineColour, faint.X, faint.Y, faint.Z, 1);
+            DrawEdges(solid);
+            _gl.Uniform1f(_uLineDashed, 0);
+            _gl.DepthMask(true);
+            _gl.DepthFunc(Gl.LessOrEqual);
         }
 
-        UpdateOverlay(s, shown);
+        UpdateOverlay(s, solid);
         if (_overlayLineCount > 0)
         {
-            _gl.UseProgram(_thick);
-            _gl.UniformMatrix4(_uThickMvp, Columns(mvp));
-            _gl.Uniform2f(_uThickViewport, s.Width, s.Height);
-            _gl.Uniform1f(_uThickWidth, (float)(3 * s.Scale));
-            Colour3(_uThickTint, Vector3.One);
+            ThickProgram(s, mvp, Matrix4x4.Identity, 3, Vector3.One, clip);
             _gl.BindVertexArray(_overlayLines);
             _gl.DrawArrays(Gl.Triangles, 0, _overlayLineCount);
         }
@@ -408,33 +527,199 @@ public sealed class Renderer
             _gl.UseProgram(_point);
             _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
             _gl.Uniform1f(_uPointSize, (float)(9 * s.Scale));
+            _gl.Uniform4f(_uPointClip, clip.X, clip.Y, clip.Z, clip.W);
             _gl.BindVertexArray(_overlayPoints);
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
         }
 
+        DrawGhosts(s, visible, mvp, view, clip);
+
         if (s.Pivot is { } pivot)
         {
             // A constant size on screen (20 px each way), drawn over everything.
-            var size = Vector3.Dot(pivot - s.Camera.Eye, s.Camera.Forward) * 2 * MathF.Tan(Camera.FieldOfView / 2) / s.Height * (float)(20 * s.Scale);
+            var size = PixelSize(s, pivot) * (float)(20 * s.Scale);
             var model = Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(pivot);
             _gl.Disable(Gl.DepthTest);
-            _gl.UseProgram(_thick);
-            _gl.UniformMatrix4(_uThickMvp, Columns(model * mvp));
-            _gl.Uniform2f(_uThickViewport, s.Width, s.Height);
-            _gl.Uniform1f(_uThickWidth, (float)(2 * s.Scale));
-            Colour3(_uThickTint, c.Pivot);
+            ThickProgram(s, model * mvp, model, 2, c.Pivot, NoClip);
             _gl.BindVertexArray(_marker);
             _gl.DrawArrays(Gl.Triangles, 0, 18);
             _gl.Enable(Gl.DepthTest);
         }
 
-        DrawCube(s, view);
-        if (s.Toolbar is { } toolbar)
+        if (s.Handle is { } handle)
         {
-            DrawToolbar(s, toolbar);
+            // The section handle's shaft: from the plane's centre along its normal, over everything.
+            var d = handle.To - handle.From;
+            var model = Basis(d) * Matrix4x4.CreateTranslation(handle.From);
+            _gl.Disable(Gl.DepthTest);
+            ThickProgram(s, model * mvp, model, 2, handle.Active ? c.Hover : c.Accent, NoClip);
+            _gl.BindVertexArray(_shaft);
+            _gl.DrawArrays(Gl.Triangles, 0, 6);
+            _gl.Enable(Gl.DepthTest);
         }
 
+        DrawCube(s, view);
+        DrawOverlays(s);
         _gl.BindVertexArray(0);
+    }
+
+    /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
+    private static Matrix4x4 Basis(Vector3 d)
+    {
+        var x = d;
+        var helper = MathF.Abs(Vector3.Normalize(d).Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX;
+        var y = Vector3.Normalize(Vector3.Cross(helper, d));
+        var z = Vector3.Normalize(Vector3.Cross(d, y));
+        return new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
+    }
+
+    private static float PixelSize(FrameState s, Vector3 at) =>
+        Vector3.Dot(at - s.Camera.Eye, s.Camera.Forward) * 2 * MathF.Tan(Camera.FieldOfView / 2) / s.Height;
+
+    private void ThickProgram(FrameState s, Matrix4x4 mvp, Matrix4x4 model, double width, Vector3 tint, Vector4 clip)
+    {
+        _gl.UseProgram(_thick);
+        _gl.UniformMatrix4(_uThickMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uThickModel, Columns(model));
+        _gl.Uniform2f(_uThickViewport, s.Width, s.Height);
+        _gl.Uniform1f(_uThickWidth, (float)(width * s.Scale));
+        Colour3(_uThickTint, tint);
+        _gl.Uniform4f(_uThickClip, clip.X, clip.Y, clip.Z, clip.W);
+    }
+
+    /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
+    private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled)
+    {
+        _gl.BindVertexArray(g.Faces);
+        var item = g.Item;
+        if (peeled.Count == 0 || !peeled.Any(p => p.Item == item.Id && p.Kind == ElementKind.Face))
+        {
+            _gl.DrawElements(Gl.Triangles, item.Indices.Length, 0);
+            return;
+        }
+
+        var start = -1;
+        for (var f = 0; f <= item.FaceCount; f++)
+        {
+            var drawn = f < item.FaceCount && !peeled.Contains(new ElementRef(item.Id, ElementKind.Face, f));
+            if (drawn && start < 0)
+            {
+                start = f;
+            }
+            else if (!drawn && start >= 0)
+            {
+                var first = item.FaceTriangles[start];
+                _gl.DrawElements(Gl.Triangles, (item.FaceTriangles[f] - first) * 3, first * 3);
+                start = -1;
+            }
+        }
+    }
+
+    private void DrawEdges(List<GpuItem> items)
+    {
+        foreach (var g in items.Where(g => g.Edges != 0))
+        {
+            _gl.BindVertexArray(g.Edges);
+            _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+        }
+    }
+
+    /// <summary>
+    /// The section's caps, where the plane is inside a solid. Counting in the stencil: each front face in front of a
+    /// pixel counts down and each back face up, all of them cut by the plane; a closed solid leaves a non-zero count
+    /// exactly where the plane lies inside it. A square on the plane is then drawn, hatched, where the count isn't
+    /// zero, with the depth test, so a cap behind the model stays hidden. Peeled faces still count: a peeled solid is
+    /// still a solid.
+    /// </summary>
+    private void DrawCaps(FrameState s, SectionPlane plane, List<GpuItem> solid, Matrix4x4 mvp)
+    {
+        var c = s.Colours;
+        _gl.ColorMask(false, false, false, false);
+        _gl.DepthMask(false);
+        _gl.Disable(Gl.DepthTest);
+        _gl.Enable(Gl.StencilTest);
+        _gl.StencilFunc(Gl.Always, 0, 0xFF);
+        _gl.Enable(Gl.CullFace);
+        _gl.UseProgram(_mesh);
+        foreach (var (cull, op) in new[] { (Gl.Back, Gl.DecrementWrap), (Gl.Front, Gl.IncrementWrap) })
+        {
+            _gl.CullFace(cull);
+            _gl.StencilOp(Gl.Keep, Gl.Keep, op);
+            foreach (var g in solid)
+            {
+                DrawFaces(g, new HashSet<ElementRef>());
+            }
+        }
+
+        _gl.Disable(Gl.CullFace);
+        _gl.ColorMask(true, true, true, true);
+        _gl.DepthMask(true);
+        _gl.Enable(Gl.DepthTest);
+        _gl.StencilFunc(Gl.NotEqual, 0, 0xFF);
+        _gl.StencilOp(Gl.Keep, Gl.Keep, Gl.Keep);
+
+        // A square on the plane covering the scene, with hatching at 45° to its sides, 2 mm apart (or finer for a small model).
+        var bounds = s.Scene.Bounds;
+        var extent = MathF.Max(bounds.IsEmpty ? 1 : bounds.Diagonal, 1e-3f);
+        var n = Vector3.Normalize(plane.Normal);
+        var centre = (bounds.IsEmpty ? Vector3.Zero : bounds.Centre);
+        centre += n * (plane.Offset - Vector3.Dot(n, centre));
+        var helper = MathF.Abs(n.Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX;
+        var u = Vector3.Normalize(Vector3.Cross(helper, n));
+        var v = Vector3.Cross(n, u);
+        var spacing = MathF.Min(2, extent / 30);
+        var across = Vector3.Normalize(u + v) / spacing;
+        _gl.UseProgram(_cap);
+        _gl.UniformMatrix4(_uCapMvp, Columns(mvp));
+        _gl.Uniform3f(_uCapCentre, centre.X, centre.Y, centre.Z);
+        _gl.Uniform3f(_uCapU, u.X * extent, u.Y * extent, u.Z * extent);
+        _gl.Uniform3f(_uCapV, v.X * extent, v.Y * extent, v.Z * extent);
+        Colour3(_uCapColour, c.Cap);
+        Colour3(_uCapHatch, c.Hatch);
+        _gl.Uniform3f(_uCapAcross, across.X, across.Y, across.Z);
+        _gl.BindVertexArray(_quad);
+        _gl.DrawArrays(Gl.Triangles, 0, 6);
+        _gl.Disable(Gl.StencilTest);
+    }
+
+    /// <summary>Ghosted items: translucent in their tint, without writing depth, their edges faint, after the rest.</summary>
+    private void DrawGhosts(FrameState s, List<GpuItem> visible, Matrix4x4 mvp, Matrix4x4 view, Vector4 clip)
+    {
+        var ghosts = visible.Where(g => s.Ghosts.ContainsKey(g.Item.Id)).ToList();
+        if (ghosts.Count == 0)
+        {
+            return;
+        }
+
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.Enable(Gl.CullFace);
+        _gl.CullFace(Gl.Back);   // only the near side, so overlapping layers don't muddy it
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        _gl.Uniform4f(_uMeshClip, clip.X, clip.Y, clip.Z, clip.W);
+        _gl.Uniform1f(_uMeshAlpha, 0.28f);
+        foreach (var g in ghosts)
+        {
+            Colour3(_uMeshColour, s.Ghosts[g.Item.Id]);
+            DrawFaces(g, s.Peeled);
+        }
+
+        _gl.Disable(Gl.CullFace);
+        _gl.UseProgram(_line);
+        _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
+        _gl.Uniform4f(_uLineClip, clip.X, clip.Y, clip.Z, clip.W);
+        foreach (var g in ghosts)
+        {
+            var tint = s.Ghosts[g.Item.Id];
+            _gl.Uniform4f(_uLineColour, tint.X, tint.Y, tint.Z, 0.6f);
+            DrawEdges([g]);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
     }
 
     private void DrawCube(FrameState s, Matrix4x4 view)
@@ -465,62 +750,118 @@ public sealed class Renderer
         _gl.Disable(Gl.PolygonOffsetFill);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
+        _gl.Uniform4f(_uLineClip, NoClip.X, NoClip.Y, NoClip.Z, NoClip.W);
+        _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.CubeText.X, c.CubeText.Y, c.CubeText.Z, 1);
         _gl.BindVertexArray(_cubeOutline);
         _gl.DrawArrays(Gl.Lines, 0, _cubeOutlineCount);
         _gl.Viewport(0, 0, s.Width, s.Height);
     }
 
-    private void DrawToolbar(FrameState s, ToolbarFrame toolbar)
+    // ----- The viewer's own overlays, in pixels (C17)
+
+    private void DrawOverlays(FrameState s)
     {
-        var c = s.Colours;
-        var labels = ToolbarLabels(toolbar.Items);
+        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handle is null)
+        {
+            return;
+        }
+
         _gl.Disable(Gl.DepthTest);
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
         _gl.UseProgram(_overlay);
         _gl.Uniform2f(_uOverlayViewport, s.Width, s.Height);
         _gl.BindVertexArray(_quad);
-        _gl.BindTexture(labels);
-        var radius = (float)(Viewer.Toolbar.Radius * s.Scale);
+        var c = s.Colours;
+        var edge = Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f);
+        var button = Vector3.Lerp(c.CubeFace, Vector3.One, 0.5f);
 
-        void Rect(PixelRect r, Vector3 colour, int cell)
+        if (s.Box is { } box)
         {
-            _gl.Uniform4f(_uOverlayRect, r.X, r.Y, r.Width, r.Height);
-            _gl.Uniform1f(_uOverlayRadius, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
-            Colour3(_uOverlayColour, colour);
-            Colour3(_uOverlayText, c.CubeText);
-            _gl.Uniform1f(_uOverlayTextured, cell >= 0 && labels != 0 ? 1 : 0);
-            var n = toolbar.Items.Count;
-            _gl.Uniform4f(_uOverlayUv, cell < 0 ? 0 : (float)cell / n, 0, cell < 0 ? 0 : (float)(cell + 1) / n, 1);
-            _gl.DrawArrays(Gl.Triangles, 0, 6);
+            // Wholly inside: a solid outline; crossing: a dashed one (AutoCAD's convention, vision.md).
+            var colour = box.Inside ? c.Accent : c.Hover;
+            OverlayRect(s, box.Rect, colour, 0, alpha: 0.12f);
+            var px = (float)s.Scale;
+            var r = box.Rect;
+            foreach (var side in new[] { r with { Height = px }, r with { Y = r.Y + r.Height - px, Height = px }, r with { Width = px }, r with { X = r.X + r.Width - px, Width = px } })
+            {
+                OverlayRect(s, side, colour, 0, dashed: !box.Inside);
+            }
         }
 
-        // A one-pixel edge, the bar, then the buttons.
-        var bar = toolbar.Bar;
-        var px = (float)s.Scale;
-        Rect(bar with { X = bar.X - px, Y = bar.Y - px, Width = bar.Width + 2 * px, Height = bar.Height + 2 * px }, Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f), -1);
-        Rect(bar, c.CubeFace, -1);
-        for (var i = 0; i < toolbar.Buttons.Length; i++)
+        if (s.Handle is { } handle)
         {
-            Rect(toolbar.Buttons[i], toolbar.Hovered == i ? c.Hover : Vector3.Lerp(c.CubeFace, Vector3.One, 0.5f), i);
+            OverlayRect(s, handle.Rect, handle.Active ? c.Hover : c.Accent, handle.Rect.Width / 2);
         }
 
+        if (s.Stack is { } stack)
+        {
+            var labels = LabelTexture(stack.Labels, 256, 56);
+            OverlayPanel(s, stack.Panel, edge, c.CubeFace);
+            for (var i = 0; i < stack.Rows.Length; i++)
+            {
+                OverlayRect(s, stack.Rows[i], stack.Hovered == i ? c.Hover : button, (float)(4 * s.Scale), labels, i, stack.Rows.Length);
+            }
+        }
+
+        if (s.Toolbar is { } toolbar)
+        {
+            var labels = LabelTexture(toolbar.Items.Select(i => i.Label).ToArray(), 256, 72);
+            OverlayPanel(s, toolbar.Bar, edge, c.CubeFace);
+            for (var i = 0; i < toolbar.Buttons.Length; i++)
+            {
+                OverlayRect(s, toolbar.Buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, toolbar.Buttons.Length);
+            }
+        }
+
+        _gl.Disable(Gl.Blend);
         _gl.Enable(Gl.DepthTest);
     }
 
-    /// <summary>The toolbar's labels as a texture, one cell a button, made once for each set of labels.</summary>
-    private int ToolbarLabels(IReadOnlyList<ToolbarItem> items)
+    /// <summary>A panel: a one-pixel edge, then the panel inside it.</summary>
+    private void OverlayPanel(FrameState s, PixelRect r, Vector3 edge, Vector3 fill)
     {
-        if (_labelArtist is null)
+        var px = (float)s.Scale;
+        var radius = (float)(Toolbar.Radius * s.Scale);
+        OverlayRect(s, r with { X = r.X - px, Y = r.Y - px, Width = r.Width + 2 * px, Height = r.Height + 2 * px }, edge, radius);
+        OverlayRect(s, r, fill, radius);
+    }
+
+    private void OverlayRect(FrameState s, PixelRect r, Vector3 colour, float radius, int labels = 0, int cell = -1, int cells = 1,
+                             float alpha = 1, bool dashed = false)
+    {
+        _gl.Uniform4f(_uOverlayRect, r.X, r.Y, r.Width, r.Height);
+        _gl.Uniform1f(_uOverlayRadius, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
+        Colour3(_uOverlayColour, colour);
+        Colour3(_uOverlayText, s.Colours.CubeText);
+        var textured = cell >= 0 && labels != 0;
+        _gl.Uniform1f(_uOverlayTextured, textured ? 1 : 0);
+        _gl.Uniform1f(_uOverlayAlpha, alpha);
+        _gl.Uniform1f(_uOverlayDashed, dashed ? 1 : 0);
+        if (textured)
+        {
+            _gl.BindTexture(labels);
+        }
+
+        _gl.Uniform4f(_uOverlayUv, cell < 0 ? 0 : (float)cell / cells, 0, cell < 0 ? 0 : (float)(cell + 1) / cells, 1);
+        _gl.DrawArrays(Gl.Triangles, 0, 6);
+    }
+
+    /// <summary>Labels as a texture, one cell a label, made once for each set of labels.</summary>
+    private int LabelTexture(IReadOnlyList<string> labels, int cellWidth, int cellHeight)
+    {
+        if (_labelArtist is null || labels.Count == 0)
         {
             return 0;
         }
 
-        var key = string.Join("\u0001", items.Select(i => i.Label));
-        if (!_toolbarLabels.TryGetValue(key, out var texture))
+        var key = $"{cellWidth}x{cellHeight}:" + string.Join("\u0001", labels);
+        if (!_labelTextures.TryGetValue(key, out var texture))
         {
-            var (rgba, width, height) = _labelArtist(items.Select(i => i.Label).ToArray(), 256, 72);
+            var (rgba, width, height) = _labelArtist(labels, cellWidth, cellHeight);
             texture = _gl.Texture(rgba, width, height);
-            _toolbarLabels[key] = texture;
+            _labelTextures[key] = texture;
         }
 
         return texture;
@@ -545,7 +886,7 @@ public sealed class Renderer
 
     private void UpdateOverlay(FrameState s, List<GpuItem> shown)
     {
-        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours);
+        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts);
         if (Equals(key, _overlayKey))
         {
             return;

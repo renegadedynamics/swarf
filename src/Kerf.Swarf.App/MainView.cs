@@ -169,6 +169,15 @@ public sealed class MainView : UserControl
             new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
+            new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
+            new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
+            new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z)),
+            new("No section", "View", Icons.X, () => Model.Section(null)),
+            new("Hidden edges dashed, or not", "View", Icons.Search, () => Store.Dispatch(s => Commands.View(s, v => v with { HiddenEdges = !v.HiddenEdges }))),
+            new("Peel the face under the cursor", "View", Icons.Search, Model.PeelHovered, "H"),
+            new("Isolate the picked faces", "View", Icons.Search, Model.IsolatePicked, "I"),
+            new("Show all faces", "View", Icons.Search, () => Store.Dispatch(Commands.ShowAll), "A"),
+            new("List everything under the cursor", "Select", Icons.Search, Model.Session.OpenStack, "L or Alt+wheel"),
             new("Select similar", "Select", Icons.Search, () =>
             {
                 if (PicksPanel.Read(Store.State).Picks is { } picks)
@@ -215,7 +224,15 @@ public sealed class MainView : UserControl
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             (Key.F, false, false, false, false) => Model.FitAll,
-            (Key.Escape, false, _, _, false) => () => Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>())),
+            (Key.H, false, false, false, false) => Model.PeelHovered,
+            (Key.I, false, false, false, false) => Model.IsolatePicked,
+            (Key.A, false, false, false, false) => () => Store.Dispatch(Commands.ShowAll),
+            (Key.L, false, false, false, false) => Model.Session.OpenStack,
+            (Key.Escape, false, _, _, false) => () =>
+            {
+                Model.Session.CloseStack();
+                Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+            },
             _ => null,
         };
         if (action is not null)

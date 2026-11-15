@@ -224,6 +224,8 @@ written inline in an argument.
   sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns
   the same state. `AppStore` runs them on the UI thread and re-evaluates after each change to the sheet, cancelling the
   run before; rows still being worked out show as such.
+- *Step 8 added* `ViewOptions` to the state: the selection filter, the section, hidden edges, whether a Boolean's tool
+  is shown, and peeled faces. They aren't undone.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -253,7 +255,10 @@ prefers another.
   each Kerf's `ShapeMesh` of one result, so faces, edges and vertices keep Kerf's numbering; an element is an
   `ElementRef` (item id, kind, index). `ViewerSession` holds everything but the drawing calls and is the host's API:
   set the scene, highlight, hide items, fit, look along a direction; events for hover, pick (a click, not a drag, with
-  the keys held) and camera changes. Ghosting, section planes and box selection come later. The front faces −Y, so
+  the keys held) and camera changes. Ghosting, section planes and box selection come later. *Step 8 added:* ghosts
+  (items drawn translucent in a tint, not picked), peeled faces, a section plane (`SectionPlane`: what is beyond it is
+  cut away, drawn nowhere and picked never) with stencil-filled, hatched caps and a handle, hidden edges dashed, the
+  list of everything under the cursor, and box selection (`BoxPicked`); also `ToolbarClicked` (step 7). The front faces −Y, so
   the front view looks along +Y with Z up, and the top view has +Y up the screen.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's

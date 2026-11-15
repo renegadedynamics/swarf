@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -28,6 +29,10 @@ public sealed class ModelView : UserControl
     private Shown? _shown;
     private SceneItem? _item;
     private int _version;
+    private (Part Part, string Id, System.Numerics.Vector3 Tint)? _tool;
+    private readonly ComboBox _filter, _section;
+    private readonly ToggleButton _hidden, _operands;
+    private readonly Button _flip, _showAll;
 
     public ModelView(AppStore store)
     {
@@ -38,7 +43,29 @@ public sealed class ModelView : UserControl
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
         _status.Name = "ViewStatus";
-        var bar = new Border { Child = _status, Padding = new Thickness(Tokens.SpaceM, 6), BorderThickness = new Thickness(0, 1, 0, 0) }
+        // The view's options, beside the status (C15: in the app state, not undone).
+        _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)");
+        _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z"], "A section plane, with its cut faces filled and hatched; drag its handle in the view");
+        _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
+        _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
+        _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
+        _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
+        _showAll.Name = "ShowAll";
+        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces)");
+        _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
+        _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
+        _hidden.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { HiddenEdges = _hidden.IsChecked == true }));
+        _operands.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Operands = _operands.IsChecked == true }));
+        var options = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
+            Children = { _showAll, _filter, _section, _flip, _hidden, _operands },
+        };
+        var barContent = new DockPanel { Name = "ViewBar" };
+        DockPanel.SetDock(options, Dock.Right);
+        barContent.Children.Add(options);
+        barContent.Children.Add(_status);
+        var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         var dock = new DockPanel();
         DockPanel.SetDock(bar, Dock.Bottom);
@@ -49,6 +76,14 @@ public sealed class ModelView : UserControl
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.Picked += (pick, modifiers) => _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+        Session.BoxPicked += (box, _) => _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
+        Session.SectionChanged += plane =>
+        {
+            if (plane is { } p)
+            {
+                _store.Dispatch(st => Commands.View(st, v => v with { SectionAt = v.SectionFlipped ? -p.Offset : p.Offset }));
+            }
+        };
         Session.ToolbarClicked += id =>
         {
             if (PicksPanel.Read(_store.State).Picks is { } picks)
@@ -67,6 +102,89 @@ public sealed class ModelView : UserControl
     /// <summary>Finishes when the latest change to what is shown is in the viewer (for tests).</summary>
     public Task Shown { get; private set; } = Task.CompletedTask;
 
+    private static readonly ElementKinds[] Filters = [ElementKinds.All, ElementKinds.Faces, ElementKinds.Edges, ElementKinds.Vertices];
+
+    private static ComboBox Choice(string name, string[] items, string tip)
+    {
+        var combo = new ComboBox { ItemsSource = items, SelectedIndex = 0, Name = name, FontSize = Tokens.TextSmall, MinWidth = 0, Padding = new Thickness(8, 2) };
+        ToolTip.SetTip(combo, tip);
+        return combo;
+    }
+
+    private static ToggleButton Toggle(string name, string text, string tip)
+    {
+        var toggle = new ToggleButton { Content = text, Name = name, FontSize = Tokens.TextSmall, Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(Tokens.RadiusS) };
+        ToolTip.SetTip(toggle, tip);
+        return toggle;
+    }
+
+    private void ChooseSection(int index) =>
+        Section(index switch { 1 => SectionAxis.X, 2 => SectionAxis.Y, 3 => SectionAxis.Z, _ => (SectionAxis?)null });
+
+    /// <summary>Starts a section across an axis through the middle of the model, or ends it (null).</summary>
+    public void Section(SectionAxis? axis)
+    {
+        var bounds = Session.Scene.Bounds;
+        var middle = bounds.IsEmpty || axis is null ? 0 : axis switch { SectionAxis.X => bounds.Centre.X, SectionAxis.Y => bounds.Centre.Y, _ => bounds.Centre.Z };
+        _store.Dispatch(st => st.View.Section == axis ? st : Commands.View(st, v => v with { Section = axis, SectionAt = middle, SectionFlipped = false }));
+    }
+
+    /// <summary>The view options, as the viewer takes them, and the bar's controls showing them.</summary>
+    private void ApplyView()
+    {
+        var v = _store.State.View;
+        Session.Filter = v.Filter;
+        Session.HiddenEdges = v.HiddenEdges;
+        Session.Peeled = v.Peeled;
+        Session.Section = v.Section is { } axis
+            ? new SectionPlane((axis switch { SectionAxis.X => System.Numerics.Vector3.UnitX, SectionAxis.Y => System.Numerics.Vector3.UnitY, _ => System.Numerics.Vector3.UnitZ }) * (v.SectionFlipped ? -1 : 1),
+                               v.SectionFlipped ? -v.SectionAt : v.SectionAt)
+            : null;
+        _filter.SelectedIndex = Array.IndexOf(Filters, v.Filter) is var f and >= 0 ? f : 0;
+        _section.SelectedIndex = v.Section is { } a ? (int)a + 1 : 0;
+        _flip.IsVisible = v.Section is not null;
+        _hidden.IsChecked = v.HiddenEdges;
+        _operands.IsChecked = v.Operands;
+        _showAll.IsVisible = v.Peeled.Count > 0;
+    }
+
+    /// <summary>Peels away the face under the cursor (H).</summary>
+    public void PeelHovered()
+    {
+        if (Session.Hover.Top is { Element.Kind: ElementKind.Face } h)
+        {
+            _store.Dispatch(s => Commands.Peel(s, h.Element));
+        }
+    }
+
+    /// <summary>Isolates the picked faces (I): every other face of their solid peeled away.</summary>
+    public void IsolatePicked()
+    {
+        if (_item is { } item)
+        {
+            _store.Dispatch(s => Commands.Isolate(s, [.. s.Picked], item.FaceCount));
+        }
+    }
+
+    /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a union, blue for an intersection.</summary>
+    private static (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
+    {
+        if (!s.View.Operands || shown is null || s.SelectedRow is not { } row || row.Id != shown.Row ||
+            row.Operation is not ("op.cut" or "op.union" or "op.intersect") || !row.Arguments.TryGetValue("tool", out var tool) ||
+            State.Shown.SolidOf(s, s.Sheet.IndexOf(row.Id), tool) is not { } solid)
+        {
+            return null;
+        }
+
+        var tint = row.Operation switch
+        {
+            "op.cut" => new System.Numerics.Vector3(0.9f, 0.2f, 0.15f),
+            "op.union" => new System.Numerics.Vector3(0.15f, 0.7f, 0.3f),
+            _ => new System.Numerics.Vector3(0.2f, 0.45f, 0.9f),
+        };
+        return (solid.Part, $"{row.Id.Value}/tool", tint);
+    }
+
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
     {
         var picked = new HashSet<ElementRef>(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
@@ -81,8 +199,11 @@ public sealed class ModelView : UserControl
     private void Update()
     {
         var shown = State.Shown.For(_store.State);
-        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Part, _shown.Part) && shown.Row == _shown.Row;
+        var tool = Tool(_store.State, shown);
+        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Part, _shown.Part) && shown.Row == _shown.Row &&
+                       ReferenceEquals(tool?.Part, _tool?.Part);
         _shown = shown;
+        _tool = tool;
         if (shown is null)
         {
             _item = null;
@@ -90,9 +211,10 @@ public sealed class ModelView : UserControl
         }
         else if (!samePart)
         {
-            Shown = Load(shown, ++_version);
+            Shown = Load(shown, tool, ++_version);
         }
 
+        ApplyView();
         Highlight();
         UpdateToolbar();
         ShowStatus();
@@ -121,19 +243,27 @@ public sealed class ModelView : UserControl
     }
 
     /// <summary>Meshes the solid off the UI thread (C18) and shows it, unless something newer has been asked for.</summary>
-    private async Task Load(Shown shown, int version)
+    private async Task Load(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool, int version)
     {
         try
         {
             var mesh = await Meshes.GetValue(shown.Part, p => Task.Run(() => p.Triangulate()));
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Row.Value, mesh));
+            SceneItem? toolItem = null;
+            if (tool is { } t)
+            {
+                var toolMesh = await Meshes.GetValue(t.Part, p => Task.Run(() => p.Triangulate()));
+                toolItem = await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh));
+            }
+
             if (version != _version)
             {
                 return;
             }
 
             _item = item;
-            Session.Scene = new SceneModel([item]);
+            Session.Scene = new SceneModel(toolItem is null ? [item] : [item, toolItem]);
+            Session.Ghosts = tool is { } g ? new Dictionary<string, System.Numerics.Vector3> { [g.Id] = g.Tint } : new Dictionary<string, System.Numerics.Vector3>();
             UpdateToolbar();
             if (_fitPending && shown.Note is null)
             {

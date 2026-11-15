@@ -130,7 +130,7 @@ public sealed class DesktopViewer : OpenGlControlBase
         if (ButtonOf(p.Properties.PointerUpdateKind) is { } button)
         {
             e.Pointer.Capture(this);
-            _session.PointerDown(p.Position.X * Scale, p.Position.Y * Scale, button);
+            _session.PointerDown(p.Position.X * Scale, p.Position.Y * Scale, button, ModifiersOf(e.KeyModifiers));
             e.Handled = true;
         }
     }
@@ -164,7 +164,7 @@ public sealed class DesktopViewer : OpenGlControlBase
     {
         base.OnPointerWheelChanged(e);
         var p = e.GetPosition(this);
-        _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y);
+        _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y, ModifiersOf(e.KeyModifiers));
         e.Handled = true;
     }
 }

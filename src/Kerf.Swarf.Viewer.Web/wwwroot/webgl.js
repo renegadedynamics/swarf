@@ -30,9 +30,11 @@ export function createCanvas(onPointer, onWheel) {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     e.stopPropagation();
-    // One step a notch (about 100 pixels of scrolling, or 3 lines); positive is away from the user: zoom in.
+    // One step a notch (about 100 pixels of scrolling, or 3 lines); positive is away from the user: zoom in. The keys
+    // held ride along in thousands (a callback takes three numbers): steps + 1000 * modifiers, the steps kept small.
     const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
-    onWheel(e.offsetX * dpr(), e.offsetY * dpr(), -pixels / 100);
+    const steps = Math.max(-50, Math.min(50, -pixels / 100));
+    onWheel(e.offsetX * dpr(), e.offsetY * dpr(), steps + 1000 * modifiers(e));
   }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   return canvas;
@@ -152,6 +154,11 @@ export const enable = cap => gl.enable(cap);
 export const disable = cap => gl.disable(cap);
 export const depthFunc = f => gl.depthFunc(f);
 export const depthMask = write => gl.depthMask(write);
+export const colorMask = (r, g, b, a) => gl.colorMask(r, g, b, a);
+export const cullFace = face => gl.cullFace(face);
+export const blendFunc = (s, d) => gl.blendFunc(s, d);
+export const stencilFunc = (f, ref, mask) => gl.stencilFunc(f, ref, mask);
+export const stencilOp = (fail, zfail, pass) => gl.stencilOp(fail, zfail, pass);
 export const polygonOffset = (f, u) => gl.polygonOffset(f, u);
 export const uniform1f = (l, x) => gl.uniform1f(objects[l], x);
 export const uniform2f = (l, x, y) => gl.uniform2f(objects[l], x, y);

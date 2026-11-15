@@ -134,6 +134,14 @@ toolbar near the selection (moved here from step 6), offering what can be done t
 
 ## Step 8. Picking and seeing
 
+*Done, 15 November 2026: the list of everything under the cursor (a long press, L, or Alt and the wheel), selection
+filters, box selection (Shift and drag: left to right wholly inside, right to left crossing), a Boolean's tool ghosted
+in its colour, section planes across X, Y or Z with filled, hatched caps and a handle to drag, hidden edges dashed,
+and peeling, isolating and showing all (H, I, A). Hidden edges come from the GPU's depth test, not Kerf's hidden-line
+removal, so they keep up while orbiting; Kerf's can come for drawings. Not yet: section boxes, focus on a selection
+among several bodies, and exploded views, which wait for models of several bodies (one item a body would break C17's
+"an index picked is Kerf's index", which selectors depend on).*
+
 - The list of everything under the cursor, selection filters and box selection.
 - Focus and ghosting, section planes with filled and hatched caps, hidden edges dashed.
 - Peeling and isolating, exploded views.

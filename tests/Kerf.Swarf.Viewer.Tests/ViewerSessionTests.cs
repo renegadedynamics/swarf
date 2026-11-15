@@ -265,6 +265,140 @@ public sealed class ViewerSessionTests
         Assert.Null(_session.ToolbarLayout());
     }
 
+    // ----- Step 8: picking and seeing
+
+    private PixelRect Around(Vector3 a, Vector3 b, float margin = 6)
+    {
+        var (p, q) = (At(a), At(b));
+        return new PixelRect(MathF.Min(p.X, q.X) - margin, MathF.Min(p.Y, q.Y) - margin, MathF.Abs(p.X - q.X) + 2 * margin, MathF.Abs(p.Y - q.Y) + 2 * margin);
+    }
+
+    [Fact]
+    public void A_box_selects_what_is_wholly_inside_or_what_it_crosses()
+    {
+        _session.Filter = ElementKinds.Vertices | ElementKinds.Edges;
+        // Around one top edge of the box, from (−15, 10, 5) to (15, 10, 5): inside, just that edge and its two corners.
+        var box = Around(new Vector3(-15, 10, 5), new Vector3(15, 10, 5));
+        var inside = _session.InBox(box, inside: true);
+        // The edge and its two corners are in it; in perspective another corner may fall inside the box too, but
+        // everything reported must be wholly inside it on screen.
+        Assert.Contains(inside, e => e.Kind == ElementKind.Edge && Box.BoundsOf(ElementKind.Edge, e.Index) is { Min.Y: 10, Max.Y: 10, Min.Z: 5, Max.Z: 5 });
+        Assert.Contains(inside, e => e.Kind == ElementKind.Vertex && Box.Points[e.Index] == new Vector3(-15, 10, 5));
+        Assert.Contains(inside, e => e.Kind == ElementKind.Vertex && Box.Points[e.Index] == new Vector3(15, 10, 5));
+        foreach (var v in inside.Where(e => e.Kind == ElementKind.Vertex))
+        {
+            var p = At(Box.Points[v.Index]);
+            Assert.True(box.Contains(p.X, p.Y));
+        }
+
+        // Crossing: also the edges that run out of it from those corners.
+        var crossing = _session.InBox(box, inside: false);
+        Assert.True(crossing.Count(e => e.Kind == ElementKind.Edge) > 1);
+        Assert.Superset(inside.ToHashSet(), crossing.ToHashSet());
+    }
+
+    [Fact]
+    public void Shift_and_drag_is_a_box_selection_not_an_orbit()
+    {
+        var picks = new List<IReadOnlySet<ElementRef>>();
+        _session.BoxPicked += (set, _) => picks.Add(set);
+        var before = _session.Camera.Pose;
+        _session.PointerDown(10, 10, PointerButton.Left, Modifiers.Shift);
+        _session.PointerMove(W - 10, H - 10);
+        _session.PointerUp(W - 10, H - 10, PointerButton.Left, Modifiers.Shift);
+        Assert.Equal(before, _session.Camera.Pose);
+        var all = Assert.Single(picks);
+        Assert.Equal(6 + 12 + 8, all.Count); // left to right over everything: every face, edge and vertex
+    }
+
+    [Fact]
+    public void What_the_section_cuts_away_cant_be_picked_and_the_caps_are_drawn()
+    {
+        _session.Section = new SectionPlane(Vector3.UnitZ, 0); // keep z <= 0
+        var hit = _session.PickAt(OnTop.X, OnTop.Y, ElementKinds.Faces).Top!.Value;
+        Assert.True(hit.Point.Z <= 1e-3f); // not the top face at z = 5: it is cut away
+
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.Contains($"Enable {Drawing.Gl.StencilTest}", _gl.Calls);
+        Assert.Contains($"StencilFunc {Drawing.Gl.NotEqual} 0", _gl.Calls); // the cap, where the count isn't zero
+    }
+
+    [Fact]
+    public void Dragging_the_section_handle_moves_the_plane()
+    {
+        SectionPlane? heard = null;
+        _session.SectionChanged += p => heard = p;
+        _session.Section = new SectionPlane(Vector3.UnitZ, 0);
+        _session.Render();
+        var r = Assert.NotNull(_session.SectionHandle());
+        var (x, y) = (r.X + r.Width / 2, r.Y + r.Height / 2);
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerMove(x, y - 40); // up the screen: up Z
+        _session.PointerUp(x, y - 40, PointerButton.Left, Modifiers.None);
+        Assert.NotNull(heard);
+        Assert.True(heard!.Value.Offset > 0.5f);
+        Assert.True(heard.Value.Offset <= 5f); // no further than the model
+    }
+
+    [Fact]
+    public void Peeled_faces_arent_drawn_or_picked_and_what_is_behind_shows()
+    {
+        var top = _session.PickAt(OnTop.X, OnTop.Y, ElementKinds.Faces).Top!.Value.Element;
+        _session.Peeled = new HashSet<ElementRef> { top };
+        Assert.NotEqual(top, _session.PickAt(OnTop.X, OnTop.Y, ElementKinds.Faces).Top!.Value.Element);
+
+        _gl.Calls.Clear();
+        _session.Render();
+        var faceDraws = _gl.Calls.Count(c => c.StartsWith("DrawElements 4", StringComparison.Ordinal));
+        Assert.True(faceDraws >= 1);
+        Assert.DoesNotContain($"DrawElements 4 {Box.Indices.Length} 0", _gl.Calls); // not all in one call
+    }
+
+    [Fact]
+    public void Ghosted_items_are_drawn_blended_and_cant_be_picked()
+    {
+        _session.Ghosts = new Dictionary<string, Vector3> { ["box"] = new(1, 0, 0) };
+        Assert.Null(_session.PickAt(OnTop.X, OnTop.Y, ElementKinds.All).Top);
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.Contains($"Enable {Drawing.Gl.Blend}", _gl.Calls);
+    }
+
+    [Fact]
+    public void A_long_press_lists_everything_under_the_cursor_and_letting_go_on_an_entry_picks_it()
+    {
+        var picks = new List<PickResult>();
+        _session.Picked += (p, _) => picks.Add(p);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _time.Advance(ViewerSession.LongPress);
+        _session.Render();
+        Assert.True(_session.StackOpen);
+        var layout = Assert.NotNull(_session.StackLayout());
+        Assert.Equal(2, layout.Rows.Length); // the top face, and the face the line of sight leaves by
+
+        var second = layout.Rows[1];
+        _session.PointerMove(second.X + 5, second.Y + 5);
+        Assert.False(_session.Hover.Top!.Value.Visible); // hovering the hidden entry highlights it
+        _session.PointerUp(second.X + 5, second.Y + 5, PointerButton.Left, Modifiers.None);
+        var pick = Assert.Single(picks);
+        Assert.False(pick.Top!.Value.Visible); // the hidden face behind, chosen from the list
+        Assert.False(_session.StackOpen);
+    }
+
+    [Fact]
+    public void Alt_and_the_wheel_open_the_list_and_step_through_it()
+    {
+        _session.Filter = ElementKinds.Faces;
+        _session.Wheel(OnTop.X, OnTop.Y, 1, Modifiers.Alt);
+        Assert.True(_session.StackOpen);
+        var first = _session.Hover.Top!.Value.Element;
+        _session.Wheel(OnTop.X, OnTop.Y, -1, Modifiers.Alt);
+        Assert.NotEqual(first, _session.Hover.Top!.Value.Element);
+        _session.PointerDown(5, 5, PointerButton.Left); // anywhere else closes it
+        Assert.False(_session.StackOpen);
+    }
+
     [Fact]
     public void A_shader_that_wont_compile_is_a_failure_not_a_blank_view()
     {

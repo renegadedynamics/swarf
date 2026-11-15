@@ -26,7 +26,7 @@ public sealed class BrowserViewer : NativeControlHost
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
-        var canvas = Js.CreateCanvas(OnPointer, _session.Wheel);
+        var canvas = Js.CreateCanvas(OnPointer, OnWheel);
         _canvas = canvas;
         // The context is made on the first animation frame with the canvas in the page.
         Js.StartLoop(canvas, () => Frame(canvas));
@@ -63,13 +63,20 @@ public sealed class BrowserViewer : NativeControlHost
         }
     }
 
+    // Steps and keys, packed by webgl.js as steps + 1000 * modifiers, the steps within ±50.
+    private void OnWheel(double x, double y, double packed)
+    {
+        var modifiers = (int)Math.Floor((packed + 500) / 1000);
+        _session.Wheel(x, y, packed - 1000 * modifiers, (Modifiers)modifiers);
+    }
+
     private void OnPointer(int code, double x, double y)
     {
         var button = ((code >> 4) & 0xF) switch { 0 => PointerButton.Left, 1 => PointerButton.Middle, _ => PointerButton.Right };
         switch (code & 0xF)
         {
             case 0:
-                _session.PointerDown(x, y, button);
+                _session.PointerDown(x, y, button, (Modifiers)((code >> 8) & 0xF));
                 break;
             case 1:
                 _session.PointerMove(x, y);

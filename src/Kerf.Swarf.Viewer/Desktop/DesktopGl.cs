@@ -20,6 +20,11 @@ internal sealed unsafe class DesktopGl : IGl
     private readonly delegate* unmanaged<int, float, float, float, float, void> _uniform4f;
     private readonly delegate* unmanaged<int> _getError;
     private readonly delegate* unmanaged<int, void> _generateMipmap;
+    private readonly delegate* unmanaged<byte, byte, byte, byte, void> _colorMask;
+    private readonly delegate* unmanaged<int, void> _cullFace;
+    private readonly delegate* unmanaged<int, int, void> _blendFunc;
+    private readonly delegate* unmanaged<int, int, uint, void> _stencilFunc;
+    private readonly delegate* unmanaged<int, int, int, void> _stencilOp;
     private readonly delegate* unmanaged<int, int, int, int, int, void> _renderbufferStorageMultisample;
     private readonly Dictionary<int, (int Vertices, int Indices)> _buffers = [];
 
@@ -32,6 +37,11 @@ internal sealed unsafe class DesktopGl : IGl
         _uniform4f = (delegate* unmanaged<int, float, float, float, float, void>)Load("glUniform4f");
         _getError = (delegate* unmanaged<int>)Load("glGetError");
         _generateMipmap = (delegate* unmanaged<int, void>)Load("glGenerateMipmap");
+        _colorMask = (delegate* unmanaged<byte, byte, byte, byte, void>)Load("glColorMask");
+        _cullFace = (delegate* unmanaged<int, void>)Load("glCullFace");
+        _blendFunc = (delegate* unmanaged<int, int, void>)Load("glBlendFunc");
+        _stencilFunc = (delegate* unmanaged<int, int, uint, void>)Load("glStencilFunc");
+        _stencilOp = (delegate* unmanaged<int, int, int, void>)Load("glStencilOp");
         _renderbufferStorageMultisample = (delegate* unmanaged<int, int, int, int, int, void>)Load("glRenderbufferStorageMultisample");
     }
 
@@ -139,6 +149,12 @@ internal sealed unsafe class DesktopGl : IGl
     public void Disable(int cap) => _gl.Disable(cap);
     public void DepthFunc(int func) => _gl.DepthFunc(func);
     public void DepthMask(bool write) => _gl.DepthMask(write ? 1 : 0);
+    public void ColorMask(bool red, bool green, bool blue, bool alpha) => _colorMask(B(red), B(green), B(blue), B(alpha));
+    public void CullFace(int face) => _cullFace(face);
+    public void BlendFunc(int source, int destination) => _blendFunc(source, destination);
+    public void StencilFunc(int func, int reference, int mask) => _stencilFunc(func, reference, (uint)mask);
+    public void StencilOp(int fail, int depthFail, int pass) => _stencilOp(fail, depthFail, pass);
+    private static byte B(bool b) => b ? (byte)1 : (byte)0;
     public void PolygonOffset(float factor, float units) => _polygonOffset(factor, units);
     public void Uniform1f(int location, float x) => _gl.Uniform1f(location, x);
     public void Uniform2f(int location, float x, float y) => _uniform2f(location, x, y);

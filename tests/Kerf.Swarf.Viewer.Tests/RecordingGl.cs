@@ -48,12 +48,18 @@ internal sealed class RecordingGl : IGl
     public void Viewport(int x, int y, int width, int height) => Calls.Add($"Viewport {x} {y} {width} {height}");
     public void ClearColor(float r, float g, float b, float a) { }
     public void Clear(int bits) => Calls.Add($"Clear {bits}");
-    public void Enable(int cap) { }
+    public void Enable(int cap) => Calls.Add($"Enable {cap}");
     public void Disable(int cap) { }
     public void DepthFunc(int func) { }
     public void DepthMask(bool write) { }
+    public void ColorMask(bool red, bool green, bool blue, bool alpha) { }
+    public void CullFace(int face) { }
+    public void BlendFunc(int source, int destination) { }
+    public void StencilFunc(int func, int reference, int mask) => Calls.Add($"StencilFunc {func} {reference}");
+    public void StencilOp(int fail, int depthFail, int pass) { }
     public void PolygonOffset(float factor, float units) { }
     public void Uniform1f(int location, float x) { }
+    public Dictionary<int, float[]> Uniforms { get; } = [];
     public void Uniform2f(int location, float x, float y) { }
     public void Uniform3f(int location, float x, float y, float z) => Calls.Add($"Colour {x:F2} {y:F2} {z:F2}");
     public void Uniform4f(int location, float x, float y, float z, float w) { }
