@@ -172,6 +172,17 @@ top face. The solver waits for the owner's choice: docs/constraint-solver-option
 
 Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20).
 
+**.NET 11.** *Planned (owner, 15 November 2026).* Kerf's next version can optionally use .NET 11. When it ships,
+Swarf moves to .NET 11 too, as one change:
+
+- `net11.0` in `Directory.Build.props`, `net11.0-browser` in the browser head and `Kerf.Swarf.Viewer.Web`, and the
+  .NET 11 SDK and `wasm-tools` workload in CI.
+- First check that Avalonia's packages (C4) support .NET 11 on the desktop and in the browser, and that Kerf's .NET 11
+  assemblies are the ones NuGet picks.
+- Then run everything again: every test, headless and browser screenshots, and the desktop in a window. Repeat spike
+  A's browser timings, to see whether .NET 11 narrows the browser's slowdown. Try the AOT build again (Kerf request 2).
+- Update C4 and CLAUDE.md, which say .NET 10, in the same change.
+
 **Regions: extruding what curves enclose, as in Fusion.** *Proposed, 15 November 2026; waits for Kerf requests 8
 and 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
 another or leave tails, with the enclosed areas ("profiles") to choose from.
