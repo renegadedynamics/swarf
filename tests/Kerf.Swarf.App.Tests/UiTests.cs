@@ -209,6 +209,21 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task Exporting_writes_the_result_as_STEP_and_a_sketch_as_STL_says_why_not()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Step);
+        Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
+        Assert.Equal("Exported row 11's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
+
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "sketch.circle"));
+        await Settle(view);
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
+    }
+
+    [AvaloniaFact]
     public async Task Exporting_writes_CSharp_named_after_the_file()
     {
         var (_, view) = Open();
