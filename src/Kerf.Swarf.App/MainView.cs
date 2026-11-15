@@ -205,6 +205,19 @@ public sealed class MainView : UserControl
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.ThreeMf)),
             new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Step)),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
+            .. RegisterFileType is { } register
+                ? [new PaletteItem("Open .swarf files with this Swarf", "File", Icons.FolderOpen, () =>
+                {
+                    try
+                    {
+                        ShowMessage(register(), error: false);
+                    }
+                    catch (Exception e)
+                    {
+                        ShowMessage($".swarf files couldn't be registered: {e.Message}");
+                    }
+                })]
+                : Array.Empty<PaletteItem>(),
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
@@ -316,9 +329,10 @@ public sealed class MainView : UserControl
     }
 
     /// <summary>Shows a message in the banner (a failed open or save: loud, and it stays until dismissed).</summary>
-    public void ShowMessage(string message, bool error = true)
+    public void ShowMessage(string message, bool error = true, bool warning = false)
     {
-        var text = Ui.Text(message, colour: error ? Tokens.Error : Tokens.Text);
+        // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
+        var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
         _banner.Child = new DockPanel
@@ -362,6 +376,33 @@ public sealed class MainView : UserControl
             ShowMessage(e is SheetFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
         }
     }
+
+    /// <summary>Opens a sheet by its path, as the desktop does with a file on its command line (a double-click on a
+    /// .swarf file). Nothing to discard: it happens as Swarf starts.</summary>
+    public async Task OpenPathAsync(string path)
+    {
+        try
+        {
+            if (await Files.OpenPathAsync(path) is { } file)
+            {
+                var sheet = SheetFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                Model.FitWhenShown();
+            }
+            else
+            {
+                ShowMessage($"There's no file at {path}.");
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage(e is SheetFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+        }
+    }
+
+    /// <summary>Set by the desktop head where it can register .swarf files with this Swarf (Windows): the palette then
+    /// offers it.</summary>
+    public Func<string>? RegisterFileType { get; set; }
 
     public Task OpenExampleAsync() => OpenExampleAsync(Examples.Bracket(), "Bracket example");
 
@@ -409,7 +450,7 @@ public sealed class MainView : UserControl
             {
                 var label = Tree.Label(s.Sheet, file.Row);
                 var message = $"Exported {label}'s result as {name}.";
-                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: file.Warnings.Count > 0);
+                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: false, warning: file.Warnings.Count > 0);
             }
         }
         catch (ShapeExportException e)

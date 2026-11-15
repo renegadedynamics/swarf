@@ -4,7 +4,9 @@
     height: 100%;
     width: 100%;
     background: white;
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    flex-direction: column;
+    gap: 12px;
     justify-content: center;
     align-items: center;
     display: flex;
@@ -12,13 +14,14 @@
 }
 
 /* Light theme styles */
+/* Swarf's tokens (C16): Background and Text, light and dark. */
 @media (prefers-color-scheme: light) {
     .avalonia-splash {
-        background: white;
+        background: #F6F7F9;
     }
 
     .avalonia-splash h2 {
-        color: #1b2a4e;
+        color: #1F2328;
     }
 
     .avalonia-splash a {
@@ -28,11 +31,11 @@
 
 @media (prefers-color-scheme: dark) {
     .avalonia-splash {
-        background: #1b2a4e;
+        background: #16181B;
     }
 
     .avalonia-splash h2 {
-        color: white;
+        color: #E6E8EB;
     }
 
     .avalonia-splash a {

@@ -215,6 +215,11 @@ try {
   console.log(await shown);
   await sleep(500);
   await shoot('19-closed');
+
+  // Picking a sketch's face (Regions, step 10): the toolbar beside it offers Extrude.
+  await click(view[0], view[1]);
+  await sleep(2000);
+  await shoot('20-sketch-picked');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);

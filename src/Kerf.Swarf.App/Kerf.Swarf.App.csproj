@@ -7,4 +7,8 @@
     <ProjectReference Include="..\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Swarf's icon, for the window (made by tools/logo.py). -->
+    <EmbeddedResource Include="..\..\assets\logo\swarf-256.png" LogicalName="Swarf.Icon.png" />
+  </ItemGroup>
 </Project>

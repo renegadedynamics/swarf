@@ -18,6 +18,10 @@ public interface IDocumentFiles
 
     /// <summary>Forgets the current file (a new document).</summary>
     void Forget();
+
+    /// <summary>Opens a file by its path (one given on the desktop's command line, as a double-click on a .swarf file
+    /// gives); null if there's no such file.</summary>
+    Task<(string Name, byte[] Data)?> OpenPathAsync(string path);
 }
 
 /// <summary>Avalonia's storage provider: file dialogs on the desktop, the browser's file pickers in the browser.</summary>
@@ -78,6 +82,20 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
     }
 
     public void Forget() => _current = null;
+
+    public async Task<(string Name, byte[] Data)?> OpenPathAsync(string path)
+    {
+        if (await Storage.TryGetFileFromPathAsync(path) is not { } file)
+        {
+            return null;
+        }
+
+        await using var stream = await file.OpenReadAsync();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        _current = file;
+        return (file.Name, buffer.ToArray());
+    }
 
     private static async Task Write(IStorageFile file, byte[] data)
     {
