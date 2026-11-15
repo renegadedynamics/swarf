@@ -186,7 +186,7 @@ each older format version is kept, with tests.
 
 ## Selectors
 
-**C14. Selectors, never indices.** *Settled.* An operation that works on part of a shape stores a selector in
+**C14. Selectors, not indices.** *Settled.* An operation that works on part of a shape stores a selector in
 Kerf.Modeling's selector language, so it exports to C# directly. A selector can be its own row (named, reused) or
 written inline in an argument.
 
@@ -196,6 +196,9 @@ written inline in an argument.
 - **The fingerprint:** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). A selector also stores
   what it selected when it was made: count, type, and the geometry's rough position and size. After an upstream change,
   a large difference is a warning on the row (loud, not wrong); the user accepts it or fixes the selector.
+- **Indices as a last resort:** *Settled* (owner, 15 November 2026). Selectors are strongly preferred, but where no
+  selector selects exactly what was picked, the row may store edge or face numbers, with a warning on the row that
+  they can mean other geometry after an upstream change.
 
 ## The app
 
