@@ -73,13 +73,13 @@ public sealed record Shown(RowId Row, ModelShape Shape, IReadOnlyList<int> Edges
         return null;
     }
 
-    /// <summary>The solid a selector row selects from: its "shape" argument's result.</summary>
-    private static (RowId Row, Part Part)? Source(AppState s, Row row) =>
+    /// <summary>The solid or sketch a selector row selects from: its "shape" argument's result.</summary>
+    private static (RowId Row, ModelShape Part)? Source(AppState s, Row row) =>
         row.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, row.Id, shape) : null;
 
     /// <summary>The solid an argument means, seen from a row, and the row that made it; null if it isn't a solid (yet).
     /// The row above of a block's first row is the row above its owner (C8: the first pass's).</summary>
-    public static (RowId Row, Part Part)? SolidOf(AppState s, RowId row, Argument argument)
+    public static (RowId Row, ModelShape Part)? SolidOf(AppState s, RowId row, Argument argument)
     {
         RowId? from = argument switch
         {
@@ -87,7 +87,8 @@ public sealed record Shown(RowId Row, ModelShape Shape, IReadOnlyList<int> Edges
             RowReference r => r.Row,
             _ => null,
         };
-        return from is { } id && s.Sheet.Find(id) is not null && s.ResultOf(id) is PartValue p ? (id, p.Part) : null;
+        // A solid or a sketch: what selectors select from (C14, C20). An outline has no faces to select.
+        return from is { } id && s.Sheet.Find(id) is not null && ShapeOf(s.ResultOf(id)) is Part or Sketch ? (id, ShapeOf(s.ResultOf(id))!) : null;
     }
 
     /// <summary>What an inline selector in one of a row's parameters selects, on the solid it selects from.</summary>

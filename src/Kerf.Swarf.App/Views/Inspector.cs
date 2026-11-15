@@ -221,11 +221,13 @@ public sealed class Inspector : UserControl
         public override string ToString() => Label;
     }
 
-    private bool Gives(Row r, ValueKind kind) =>
-        kind == ValueKind.Any || Commands.OperationOf(S.Sheet, Registry, r.Operation)?.Output is { } output && (output == kind || output == ValueKind.Any);
+    private bool Gives(Row r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
+        kind == ValueKind.Any || Commands.OperationOf(S.Sheet, Registry, r.Operation)?.Output is { } output &&
+        (output == kind || output == ValueKind.Any || also?.Contains(output) == true);
 
-    /// <summary>What can feed a parameter of a kind, seen from a row.</summary>
-    private List<Source> Sources(Row row, ValueKind kind)
+    /// <summary>What can feed a parameter of a kind (and any it also accepts: a selector takes a solid or a sketch), seen
+    /// from a row.</summary>
+    private List<Source> Sources(Row row, ValueKind kind, IReadOnlyList<ValueKind>? also = null)
     {
         var sources = new List<Source>();
         if (Tree.Above(S.Sheet, row.Id) is not null)
@@ -240,7 +242,7 @@ public sealed class Inspector : UserControl
             if (owner)
             {
                 // Inside a block, its owner means what the block works on: a loop's running result (C8).
-                if (r.Operation is Flow.For or Flow.While or Flow.Until && Gives(r, kind))
+                if (r.Operation is Flow.For or Flow.While or Flow.Until && Gives(r, kind, also))
                 {
                     sources.Add(new Source($"{name}: its running result ({where})", null, r.Id));
                 }
@@ -248,14 +250,14 @@ public sealed class Inspector : UserControl
                 continue;
             }
 
-            if (Gives(r, kind))
+            if (Gives(r, kind, also))
             {
                 sources.Add(new Source($"{name} ({where})", null, r.Id));
             }
 
             if (r.Operation is Flow.Object or Flow.List)
             {
-                Paths(r, r.Name ?? where, [], kind, sources, r.Id);
+                Paths(r, r.Name ?? where, [], kind, also, sources, r.Id);
             }
         }
 
@@ -270,7 +272,7 @@ public sealed class Inspector : UserControl
 
         if (Tree.FunctionOf(S.Sheet, row.Id) is { } function)
         {
-            foreach (var input in function.Inputs.Where(i => kind == ValueKind.Any || i.Kind == kind))
+            foreach (var input in function.Inputs.Where(i => kind == ValueKind.Any || i.Kind == kind || also?.Contains(i.Kind) == true))
             {
                 var argument = new Input(input.Name);
                 sources.Add(new Source($"Input {input.Name}", () => argument, null, null, argument));
@@ -281,7 +283,7 @@ public sealed class Inspector : UserControl
     }
 
     /// <summary>The properties of an object row and the items of a list row, as deep as they go (C8), that give a kind.</summary>
-    private void Paths(Row structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, List<Source> into, RowId root)
+    private void Paths(Row structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, IReadOnlyList<ValueKind>? also, List<Source> into, RowId root)
     {
         var rows = structure.Blocks.SelectMany(b => b.Rows).ToList();
         for (var i = 0; i < rows.Count; i++)
@@ -295,14 +297,14 @@ public sealed class Inspector : UserControl
 
             var deeper = path.Append(step).ToList();
             var label = text + step;
-            if (Gives(r, kind))
+            if (Gives(r, kind, also))
             {
                 into.Add(new Source(label, null, root, deeper));
             }
 
             if (r.Operation is Flow.Object or Flow.List)
             {
-                Paths(r, label, deeper, kind, into, root);
+                Paths(r, label, deeper, kind, also, into, root);
             }
         }
     }
@@ -340,7 +342,7 @@ public sealed class Inspector : UserControl
                 Core.Sheets.Row.Args(("shape", Above.Instance), ("group", new Literal(new ChoiceValue("Z"))), ("pick", new Literal(new ChoiceValue("last"))))), null));
         }
 
-        sources.AddRange(Sources(row, p.Kind));
+        sources.AddRange(Sources(row, p.Kind, p.AlsoAccepts));
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         if (sources.Count > 1 || current is null)
@@ -531,7 +533,7 @@ public sealed class Inspector : UserControl
             return panel;
         }
 
-        var options = Sources(row, ValueKind.Part).Where(o => o.Path is null && o.Is is null).ToList();
+        var options = Sources(row, ValueKind.Part, [ValueKind.Sketch]).Where(o => o.Path is null && o.Is is null).ToList();
         var current = call.Arguments.TryGetValue("shape", out var a) ? a : null;
         var selected = current switch
         {
@@ -583,7 +585,7 @@ public sealed class Inspector : UserControl
     /// to remove it, a list of steps to add, each with what it would leave, and the steps' text for typing them.
     /// Every edit re-remembers the fingerprint, since the user meant the new selection.
     /// </summary>
-    private Control StepsEditor(Row row, string? parameter, IReadOnlyDictionary<string, Argument> arguments, SelectorOf of, (RowId Row, Part Part)? input)
+    private Control StepsEditor(Row row, string? parameter, IReadOnlyDictionary<string, Argument> arguments, SelectorOf of, (RowId Row, ModelShape Part)? input)
     {
         var what = of == SelectorOf.Edges ? "edges" : "faces";
         var name = parameter ?? "steps";

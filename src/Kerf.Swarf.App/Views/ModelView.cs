@@ -171,7 +171,7 @@ public sealed class ModelView : UserControl
     {
         if (!s.View.Operands || shown is null || s.SelectedRow is not { } row || row.Id != shown.Row ||
             row.Operation is not ("op.cut" or "op.union" or "op.intersect") || !row.Arguments.TryGetValue("tool", out var tool) ||
-            State.Shown.SolidOf(s, row.Id, tool) is not { } solid)
+            State.Shown.SolidOf(s, row.Id, tool) is not { Part: Part part })
         {
             return null;
         }
@@ -182,7 +182,7 @@ public sealed class ModelView : UserControl
             "op.union" => new System.Numerics.Vector3(0.15f, 0.7f, 0.3f),
             _ => new System.Numerics.Vector3(0.2f, 0.45f, 0.9f),
         };
-        return (solid.Part, $"{row.Id.Value}/tool", tint);
+        return (part, $"{row.Id.Value}/tool", tint);
     }
 
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
@@ -236,7 +236,9 @@ public sealed class ModelView : UserControl
             bounds = bounds.Union(_item.BoundsOf(kind, n));
         }
 
-        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.SelectorOf.Edges
+        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.SelectorOf.Edges && picks.Part is Sketch
+            ? [new("selector", "Selector"), new("similar", "Similar")]
+            : picks.Of == Core.Selection.SelectorOf.Edges
             ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
             : [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")];
         Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Centre);

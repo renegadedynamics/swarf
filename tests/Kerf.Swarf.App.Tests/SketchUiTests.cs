@@ -105,6 +105,36 @@ public sealed class SketchUiTests
         Assert.Equal(link + boss, part.Volume, 3);
     }
 
+    [AvaloniaFact]
+    public async Task A_picked_face_of_a_sketch_is_extruded_alone()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.circle"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.rectangle"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.move"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.union"));
+        var rows = view.Store.State.Sheet.Rows;
+        view.Store.Dispatch(s => Commands.SetArgument(s, rows[3].Id, "sketch", new RowReference(rows[0].Id)));
+        view.Store.Dispatch(s => Commands.SetArgument(s, rows[3].Id, "tool", Above.Instance)); // the moved rectangle
+        view.Store.Dispatch(s => Commands.SetArgument(s, rows[2].Id, "offset", new Literal(new VectorValue(30, 0, 0))));
+        await Settle(view);
+        var union = view.Store.State.Sheet.Rows[3];
+        var sketch = Assert.IsType<SketchValue>(view.Store.State.ResultOf(union.Id)).Sketch;
+        Assert.Equal(2, sketch.Faces().Count);
+
+        // Pick the circle's face (the one nearer the origin) and extrude it, as the toolbar's Extrude does.
+        var circle = Enumerable.Range(0, 2).First(i => Math.Abs(sketch.Faces()[i].Area - Math.PI * 25) < 1e-6);
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(union.Id.Value, Scene.ElementKind.Face, circle) }));
+        var picks = Assert.IsType<Views.PicksPanel.Picks>(Views.PicksPanel.Read(view.Store.State).Picks);
+        Views.PicksPanel.Act(view.Store, picks, "extrude");
+        await Settle(view);
+
+        var extrusion = view.Store.State.Sheet.Rows[4];
+        Assert.Equal("op.extrude", extrusion.Operation);
+        Assert.Equal(Math.PI * 25 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6);
+    }
+
     /// <summary>Screenshots in both themes: the link example's outline being drawn, and its sketch with the hole cut.</summary>
     [AvaloniaTheory]
     [InlineData("light")]

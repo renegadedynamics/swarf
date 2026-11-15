@@ -31,7 +31,7 @@ public static class Selectors
 
     /// <summary>The fingerprint of what some steps select from a solid (C14), as the selector stores it; empty if the
     /// steps select nothing or can't be applied, so the selector's own error shows instead.</summary>
-    public static string FingerprintOf(Part part, SelectorOf of, SelectorSteps steps)
+    public static string FingerprintOf(ModelShape part, SelectorOf of, SelectorSteps steps)
     {
         try
         {

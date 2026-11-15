@@ -357,3 +357,5 @@ The candidates, with a recommendation, are in [constraint-solver-options.md](con
 - **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
   whole number of sides. An outline whose face would leave segments out (a tail, say) is an error, since Kerf's
   `MakeFace` drops them quietly (Kerf request 8).
+- **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
+  Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.

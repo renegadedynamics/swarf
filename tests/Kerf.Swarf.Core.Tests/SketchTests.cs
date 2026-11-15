@@ -18,7 +18,7 @@ public sealed class SketchTests
     public static TheoryData<string> Sheets => new()
     {
         "a plate with a hole", "an outline of lines and arcs", "an open outline closed", "offset and rounded", "on a plane, revolved",
-        "on a face", "a polygon, both ways", "sketch Booleans",
+        "on a face", "a polygon, both ways", "sketch Booleans", "one face of a sketch chosen and extruded",
     };
 
     /// <summary>A sheet, and the volume its last row's solid should have, worked out by hand.</summary>
@@ -122,6 +122,18 @@ public sealed class SketchTests
                 var moved = Row("op.move", ("shape", Up), ("offset", Vector(0, 0, 3)));
                 var both = Row("op.union", ("shape", Ref(solid)), ("tool", Up));
                 return (Sheet.Of(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
+            }
+
+            case "one face of a sketch chosen and extruded":
+            {
+                // Two separate rectangles make a sketch of two faces (as Regions will); a face selector chooses the left.
+                var left = Row("sketch.rectangle", ("width", Mm(10)), ("height", Mm(10)));
+                var right = Row("sketch.rectangle", ("width", Mm(20)), ("height", Mm(10)));
+                var moved = Row("sketch.move", ("sketch", Up), ("offset", Vector(30, 0, 0)));
+                var both = Row("sketch.union", ("sketch", Ref(left)), ("tool", Up));
+                var chosen = Row("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
+                var solid = Row("op.extrude", ("faces", Up), ("distance", Mm(5)));
+                return (Sheet.Of(left, right, moved, both, chosen, solid), 10 * 10 * 5);
             }
 
             default:

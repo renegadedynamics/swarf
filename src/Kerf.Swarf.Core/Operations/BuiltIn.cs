@@ -188,11 +188,11 @@ public static partial class BuiltIn
     private static Operation Selector(string id, string display, string stem, SelectorOf of, ValueKind output) => new()
     {
         Id = id, Version = SelectorVersion, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
-        Documentation = $"Selects {display.ToLowerInvariant()} of a solid, step by step: by geometry type, by the axis they are " +
+        Documentation = $"Selects {display.ToLowerInvariant()} of a solid or a sketch, step by step: by geometry type, by the axis they are " +
                         "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
+            Solid("shape", "Shape", above: true) with { AlsoAccepts = [ValueKind.Sketch] },
             new Parameter("steps", "Steps", ValueKind.Text) { Default = new TextValue(""), Documentation = "Kerf's selector steps, as C# writes them." },
             new Parameter("fingerprint", "Fingerprint", ValueKind.Text)
             {
@@ -201,13 +201,13 @@ public static partial class BuiltIn
             },
         ],
         Output = output,
-        Evaluate = i => Select(i.Part("shape"), i.Text("steps"), i.Text("fingerprint"), of),
+        Evaluate = i => Select(i.Shape("shape"), i.Text("steps"), i.Text("fingerprint"), of),
         Export = e => e.Literal("steps") is TextValue steps
             ? SelectorSteps.Parse(steps.Text).CSharp(e["shape"], of)
             : throw new InvalidOperationException("A selector's steps must be written in the row."),
     };
 
-    private static Value Select(Part part, string text, string fingerprint, SelectorOf of)
+    private static Value Select(ModelShape part, string text, string fingerprint, SelectorOf of)
     {
         var what = of == SelectorOf.Edges ? "edges" : "faces";
         SelectorSteps steps;

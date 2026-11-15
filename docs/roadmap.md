@@ -187,8 +187,9 @@ Swarf moves to .NET 11 too, as one change:
   head waits for Avalonia to move to SkiaSharp 4, whose WebAssembly builds suit .NET 11's Emscripten 6. Either wait and
   move together, or move the desktop first with two targets: the owner's choice.
 
-**Regions: extruding what curves enclose, as in Fusion.** *Proposed, 15 November 2026; waits for Kerf requests 8
-and 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
+**Regions: extruding what curves enclose, as in Fusion.** *Approved (owner, 15 November 2026). Built so far: face
+and edge selectors work on sketches as on solids; picking a sketch's faces in the view offers Extrude (the toolbar and
+the picks panel), and the Extrude row extrudes just the chosen faces. The Regions row waits for Kerf request 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
 another or leave tails, with the enclosed areas ("profiles") to choose from.
 
 - **Curves, not only loops.** Outlines can stay open: a Line and some Line to rows, never closed, is a curve. Shapes'
