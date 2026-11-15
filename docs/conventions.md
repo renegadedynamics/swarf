@@ -75,7 +75,10 @@ fallback, not project references.
 | `Kerf.Swarf.Core` | The sheet, values, the operation registry, the evaluator, saving and loading, C# export | Kerf.Modeling, Schematiq.Collections |
 | `Kerf.Swarf.Scene` | A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology; a bounding-volume tree for picking on the CPU | Kerf.Modeling |
 | `Kerf.Swarf.Viewer` | The view: drawing, camera, picking events. Knows nothing of the sheet | Scene, Avalonia |
-| `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, the app state | everything above |
+| `Kerf.Swarf.State` | The app state and its commands, with no UI: the immutable state, the commands, the store that evaluates, the questions views ask of a sheet, the assistant's marks (moved out of the app in roadmap step 11) | Core, Scene |
+| `Kerf.Swarf.Assist` | The assistant tools (C21): reading, editing, checking and drawing a sheet as text | State |
+| `Kerf.Swarf.Cli` | The `swarf` command line over the assistant tools, published as self-contained single files | Assist |
+| `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette | State, Viewer |
 | `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento). Built with the Razor SDK only to ship `webgl.js` as a static web asset | Viewer, Avalonia.Browser |
 | `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
 | Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
@@ -388,6 +391,14 @@ Claude comes to them through an app the maker already has:
   chat panel in Swarf using the maker's own API key, kept in the platform's credential store.
 - **The assistant's edits are marked** in the sheet, and saved with it, until the maker touches the row or accepts
   them.
+- *As built (roadmap step 11, parts 1 and 2):* the state moved into `Kerf.Swarf.State`, with no UI, so the tools and
+  the command line need no Avalonia. Rows are addressed by name or by place (`3`, `6.body.2`, `hole:1`); values are
+  written as the sheet shows them (`40 mm`, `@plate`, `edges(.GroupBy(Axis.Z).Last())`, and so on: `ArgumentText`).
+  A tool call is one command and one undo step, all or nothing, and marks the rows it changes (`Row.ByAssistant`,
+  saved as `"assistant": true`); any maker's edit of a row clears its mark, and **Accept** or the palette's **Accept the
+  assistant's changes** clear marks as they are. Results reach the assistant loudly: each row's result, every error and
+  warning with the row's place, and pictures from Kerf's renderer. The desktop app watches the open file and offers to
+  reload it when it changes on disk; reloading is one undo step and keeps the marks. The skill is in `skills/swarf`.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 

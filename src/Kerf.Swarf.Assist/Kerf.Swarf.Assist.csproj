@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The assistant tools (C21, docs/assistants.md): reading, editing, checking and seeing a sheet through the app's
+       own commands, as text an assistant (or a maker at a terminal) reads. No UI: the command line, the MCP server and
+       the app's panel are front ends over these. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Kerf.Swarf.State\Kerf.Swarf.State.csproj" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Assist.Tests" />
+  </ItemGroup>
+</Project>

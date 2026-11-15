@@ -210,7 +210,9 @@ another or leave tails, with the enclosed areas ("profiles") to choose from.
 
 ## Step 11. Claude and other assistants
 
-*Approved, 15 November 2026 (C21, docs/assistants.md).* Claude designs
+*Approved, 15 November 2026 (C21, docs/assistants.md). Parts 1 and 2 done the same day: the assistant tools (with the
+app state moved into its own project, free of UI), the marks in the sheet, the `swarf` command line, the Swarf skill,
+reloading a file changed on disk, and a release workflow for the self-contained command line.* Claude designs
 well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai plan, with the result editable by hand.
 
 1. **The assistant tools** (`Kerf.Swarf.Assist`): reading the sheet as text, the operations from the registry,

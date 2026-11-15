@@ -10,9 +10,9 @@ on the row above unless it names another, so a model reads top to bottom like a 
 it to. Because Kerf's values never change, every row's result is kept: you can look at the model as it was at any row,
 and editing a row recalculates only what depends on it. A sheet can be exported as readable C# using Kerf.Modeling.
 
-**Status:** the solution is set up; the app itself is a placeholder until roadmap step 6. It runs on Windows and in the
-browser. **Not yet on Linux or macOS:** Kerf.Modeling 0.6.0's assemblies are precompiled for Windows x64, and .NET
-there rejects them; it waits on a fixed Kerf package. Start with [docs/vision.md](docs/vision.md), then [docs/conventions.md](docs/conventions.md) and
+**Status:** a working desktop app (Windows, Linux and macOS) and browser app, at roadmap step 11: sheets with programs
+(blocks, loops, functions), selectors from picks, sketches, export to C#, STL, 3MF and STEP, and the `swarf` command
+line for Claude Code. Start with [docs/vision.md](docs/vision.md), then [docs/conventions.md](docs/conventions.md) and
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Building
@@ -44,6 +44,21 @@ To see what the browser build draws without a window on screen, `node tools/brow
 <publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, opens the example,
 selects a row, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
 headless screenshots of the app in both themes in their output folder's `screenshots`.
+
+## Designing with Claude Code
+
+Claude Code can build and edit sheets with the `swarf` command line and the Swarf skill (C21,
+[docs/assistants.md](docs/assistants.md)); you open the result in Swarf and carry on. The rows Claude adds or changes
+are marked until you edit or accept them, and if the file is open in Swarf, Swarf offers to reload it.
+
+1. **Get `swarf`:** download the file for your platform from a [release](https://github.com/renegadedynamics/swarf/releases)
+   (it needs no .NET), put it on your PATH, and check it with `swarf ops box`. Or build it:
+   `dotnet publish src/Kerf.Swarf.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/swarf`
+   (`osx-arm64`, `linux-x64` and `win-arm64` too).
+2. **Add the skill:** copy `skills/swarf` into `~/.claude/skills/` (for every project) or a project's `.claude/skills/`.
+3. Ask Claude Code for a part: "make a bracket in bracket.swarf, 60 by 40 mm, with two M5 holes".
+
+`swarf help` lists the commands.
 
 ## Building with a changed Kerf
 

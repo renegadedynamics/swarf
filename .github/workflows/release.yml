@@ -1,0 +1,61 @@
+# Releases (C21): on a version tag (v0.1.0 and so on), the swarf command line as a self-contained single file for each
+# platform, needing no .NET installed, attached to the GitHub release for the tag. Runs only when the owner pushes a tag.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  command-line:
+    name: swarf for ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest, exe: swarf.exe }
+          - { rid: win-arm64, os: windows-latest, exe: swarf.exe }
+          - { rid: osx-arm64, os: macos-latest, exe: swarf }
+          - { rid: linux-x64, os: ubuntu-latest, exe: swarf }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: dotnet publish src/Kerf.Swarf.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:DebugType=none -o out
+      # A smoke test where the runner can run what was built: the list of operations.
+      - name: Check it runs
+        if: matrix.rid != 'win-arm64'
+        run: ./out/${{ matrix.exe }} ops box
+      - name: Name it for its platform
+        shell: bash
+        run: |
+          if [ "${{ matrix.exe }}" = "swarf.exe" ]; then mv out/swarf.exe "out/swarf-${{ matrix.rid }}.exe"; else mv out/swarf "out/swarf-${{ matrix.rid }}"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarf-${{ matrix.rid }}
+          path: out/swarf-${{ matrix.rid }}*
+
+  attach:
+    name: Attach to the release
+    needs: command-line
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --notes "Swarf ${{ github.ref_name }}."
+          gh release upload "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --clobber

@@ -1,0 +1,68 @@
+using System.Collections.Concurrent;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.State;
+
+namespace Kerf.Swarf.Assist;
+
+/// <summary>
+/// Where the assistant tools work: the app's state, a way to change it (one command, one undo step), and the sheet's
+/// results once worked out. The command line works on a file in memory (<see cref="FileWorkspace"/>); the app, later,
+/// on the open sheet through its store.
+/// </summary>
+public interface IWorkspace
+{
+    Registry Registry { get; }
+
+    AppState State { get; }
+
+    /// <summary>Runs a command against the state.</summary>
+    void Apply(Func<AppState, AppState> command);
+
+    /// <summary>Finishes when every row's result (and each function's preview) has been worked out.</summary>
+    Task Settle(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// A sheet in memory, evaluated by the app's own store (C12, C15), so results and functions' previews are exactly as
+/// the app shows them. The store's posted work runs when <see cref="Settle"/> pumps it, as a UI thread would.
+/// </summary>
+public sealed class FileWorkspace : IWorkspace
+{
+    private readonly ConcurrentQueue<Action> _posted = new();
+    private readonly AppStore _store;
+
+    public FileWorkspace(Sheet sheet, string? fileName = null, Registry? registry = null)
+    {
+        _store = new AppStore(_posted.Enqueue, registry);
+        _store.Dispatch(_ => Commands.Opened(sheet, fileName ?? "Untitled.swarf") with { FileName = fileName });
+    }
+
+    public Registry Registry => _store.Registry;
+
+    public AppState State => _store.State;
+
+    public void Apply(Func<AppState, AppState> command) => _store.Dispatch(command);
+
+    public async Task Settle(CancellationToken cancellationToken = default)
+    {
+        while (!_store.Idle.IsCompleted || !_posted.IsEmpty)
+        {
+            while (_posted.TryDequeue(out var action))
+            {
+                action();
+            }
+
+            if (!_store.Idle.IsCompleted)
+            {
+                await Task.WhenAny(_store.Idle, Task.Delay(5, cancellationToken)).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>A row's result, once settled.</summary>
+    public Value? ResultOf(RowId id) => State.ResultOf(id);
+}
