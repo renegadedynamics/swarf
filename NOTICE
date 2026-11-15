@@ -1,0 +1,51 @@
+Swarf
+Copyright (c) 2026 The Swarf contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+-------------------------------------------------------------------------------
+
+Swarf uses the following libraries, which keep their own licences.
+
+Kerf.Kernel (Kerf.Kernel.Foundation, Kerf.Kernel.ModelingData,
+Kerf.Kernel.ModelingAlgorithms, Kerf.Kernel.DataExchange)
+  https://github.com/renegadedynamics/kerf
+  A managed port of Open CASCADE Technology 8.0.1, copyright (c) 1999-2026
+  OPEN CASCADE SAS. Licensed under the GNU Lesser General Public License,
+  version 2.1, with the Open CASCADE Exception (see Kerf's LICENSE and
+  OCCT_LGPL_EXCEPTION.txt).
+
+  Swarf links Kerf.Kernel as separate assemblies: separate files on the
+  desktop, and in the browser build, which is interpreted (not compiled ahead
+  of time), separate WebAssembly files. To use a changed Kerf.Kernel, build
+  Swarf from its source against it: README.md, "Building with a changed Kerf".
+
+Kerf.Modeling
+  https://github.com/renegadedynamics/kerf
+  Copyright (c) 2026 The Kerf contributors; a port of build123d, copyright (c)
+  2022-2025 The build123d Contributors. Apache License 2.0.
+
+Schematiq.Collections
+  MIT License.
+
+Avalonia (Avalonia, Avalonia.Desktop, Avalonia.Browser, Avalonia.Themes.Fluent
+and the other Avalonia packages)
+  https://github.com/AvaloniaUI/Avalonia
+  Copyright (c) AvaloniaUI OÜ. MIT License.
+
+SkiaSharp and HarfBuzzSharp
+  https://github.com/mono/SkiaSharp
+  Copyright (c) Microsoft Corporation. MIT License. They include Skia
+  (BSD 3-Clause) and HarfBuzz (Old MIT).
+
+Inter (the typeface, through Avalonia.Fonts.Inter)
+  https://rsms.me/inter/
+  Copyright (c) The Inter Project Authors. SIL Open Font License 1.1.
+
+.NET
+  https://github.com/dotnet/runtime
+  Copyright (c) .NET Foundation and Contributors. MIT License.

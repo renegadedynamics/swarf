@@ -1,0 +1,27 @@
+<Project>
+  <!-- Shared build settings (C4): as Kerf's, so the two read alike. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The .NET analyzers, with code style and the naming rules in .editorconfig enforced in the build, as in Kerf -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!-- Packages (C3): Kerf.Swarf.*, SemVer -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>Swarf contributors</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 The Swarf contributors</Copyright>
+    <PackageProjectUrl>https://github.com/renegadedynamics/swarf</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/renegadedynamics/swarf</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(RepoRoot)LICENSE;$(RepoRoot)NOTICE" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+</Project>

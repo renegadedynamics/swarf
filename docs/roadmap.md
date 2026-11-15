@@ -56,6 +56,10 @@ and how the desktop would host it. Then the owner decides.
 
 ## Step 3. Settle the conventions
 
+*Done, 15 November 2026: every proposed convention settled (loop semantics and the solver stay open until steps 9 and
+10); the solution, CI and the licence files set up. One action for the owner: reserve the `Kerf.*` prefix on nuget.org
+(C3) if it isn't already.*
+
 Go through every *Proposed* and *Open* item in conventions.md with the owner, in the light of the spikes. Then set up
 the solution:
 

@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kerf.Swarf.Core/Kerf.Swarf.Core.csproj" />
+    <Project Path="src/Kerf.Swarf.Scene/Kerf.Swarf.Scene.csproj" />
+    <Project Path="src/Kerf.Swarf.Viewer/Kerf.Swarf.Viewer.csproj" />
+    <Project Path="src/Kerf.Swarf.Viewer.Web/Kerf.Swarf.Viewer.Web.csproj" />
+    <Project Path="src/Kerf.Swarf.App/Kerf.Swarf.App.csproj" />
+    <Project Path="src/Kerf.Swarf.Desktop/Kerf.Swarf.Desktop.csproj" />
+    <Project Path="src/Kerf.Swarf.Browser/Kerf.Swarf.Browser.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kerf.Swarf.Core.Tests/Kerf.Swarf.Core.Tests.csproj" />
+    <Project Path="tests/Kerf.Swarf.App.Tests/Kerf.Swarf.App.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    The browser head (C6). Needs the wasm-tools workload (C4). Two builds, each in its own clean folder (C4):
+      single-threaded (the default), for VS Code's webviews, which aren't cross-origin isolated;
+      multithreaded, for the web app, with -p:WasmEnableThreads=true, served with COOP and COEP headers.
+    Interpreted only: no AOT until the owner decides (C2).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-browser</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <RunAOTCompilation>false</RunAOTCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Browser" />
+    <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.Viewer.Web\Kerf.Swarf.Viewer.Web.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <StaticWebAssetFingerprintPattern Include="JS" Pattern="*.js" Expression="#[.{fingerprint}]!" />
+  </ItemGroup>
+</Project>

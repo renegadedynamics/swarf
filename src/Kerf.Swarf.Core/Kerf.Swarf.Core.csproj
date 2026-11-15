@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The sheet, values, the operation registry, the evaluator, saving and loading, C# export (C6). No Avalonia, so it
+       runs anywhere: the desktop, multithreaded WebAssembly, or one thread in VS Code (C12). -->
+  <ItemGroup>
+    <PackageReference Include="Kerf.Modeling" />
+    <PackageReference Include="Schematiq.Collections" />
+  </ItemGroup>
+</Project>

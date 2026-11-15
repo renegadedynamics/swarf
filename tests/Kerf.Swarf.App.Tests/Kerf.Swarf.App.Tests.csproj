@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <!-- Real drawing (Skia) on the headless platform, so tests can capture frames -->
+    <PackageReference Include="Avalonia.Skia" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+  </ItemGroup>
+</Project>
