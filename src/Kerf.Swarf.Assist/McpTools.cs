@@ -178,13 +178,12 @@ public static class McpTools
         }
     }
 
-    private static CallToolResult Selection(Func<IWorkspace?> live)
-    {
-        if (live() is not { } workspace)
-        {
-            return Error("Swarf isn't open, so nothing is selected.");
-        }
+    private static CallToolResult Selection(Func<IWorkspace?> live) =>
+        live() is { } workspace ? Text(SelectionText(workspace)) : Error("Swarf isn't open, so nothing is selected.");
 
+    /// <summary>What the maker has selected and picked, with selectors that pick exactly the picks: for MCP and the panel.</summary>
+    public static string SelectionText(IWorkspace workspace)
+    {
         var s = workspace.State;
         var lines = new List<string>
         {
@@ -193,7 +192,7 @@ public static class McpTools
         if (s.Picked.Count == 0)
         {
             lines.Add("Nothing is picked in the view.");
-            return Text(string.Join('\n', lines));
+            return string.Join('\n', lines);
         }
 
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
@@ -213,7 +212,7 @@ public static class McpTools
                 : $"Selectors for exactly these: {string.Join("; ", found.Select(f => $"{word}(@{Addresses.Of(s.Sheet, from)}: {f})"))}.");
         }
 
-        return Text(string.Join('\n', lines));
+        return string.Join('\n', lines);
     }
 
     private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };

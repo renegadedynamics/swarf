@@ -194,4 +194,15 @@ public sealed class AssistantToolsTests
         Assert.True(read.Rows[0].ByAssistant);
         Assert.DoesNotContain("assistant", Core.Export.CSharpExport.Export(read), StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Operations_searches_for_all_the_words_then_for_any_of_them()
+    {
+        var (_, tools) = Empty();
+        Assert.Contains("Slot", tools.Operations("slot sketch"));
+        var either = tools.Operations("box fillet"); // no operation is both: each is listed
+        Assert.Contains("Box", either);
+        Assert.Contains("Fillet", either);
+        Assert.StartsWith("No operation matches", tools.Operations("teapot"));
+    }
 }
