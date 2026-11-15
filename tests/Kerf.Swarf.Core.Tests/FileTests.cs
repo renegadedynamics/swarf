@@ -46,7 +46,7 @@ public sealed class FileTests
     {
         var json = SheetFile.Write(Everything());
         Assert.Contains("\"format\": \"swarf\"", json);
-        Assert.Contains("\"version\": 1", json);
+        Assert.Contains("\"version\": 2", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);
         Assert.Contains("\"shape\": \"above\"", json);

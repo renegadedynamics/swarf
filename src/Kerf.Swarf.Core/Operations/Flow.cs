@@ -1,0 +1,117 @@
+using System.Globalization;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// Control flow (C8): if/else, switch, and for, while and until loops. Each is a row with blocks of rows; the evaluator
+/// runs them (they have no <see cref="Operation.Evaluate"/> of their own), and the C# exporter writes each as the
+/// matching C# statement.
+/// </summary>
+public static class Flow
+{
+    public const string Category = "Flow";
+    public const string If = "flow.if", Switch = "flow.switch", For = "flow.for", While = "flow.while", Until = "flow.until";
+
+    /// <summary>Structures (C8): an object is a block whose named rows are its properties; a list, a block whose rows
+    /// are its items. Run like flow, as blocks.</summary>
+    public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
+
+    /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
+    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory;
+
+    /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
+    public const string CasePrefix = "case ", Default = "default";
+
+    /// <summary>The result of every row in a branch not taken.</summary>
+    public static ErrorValue NotTaken { get; } = new("swarf.not-taken", "Not taken: the other branch was.");
+
+    /// <summary>The blocks a flow row always has, in order (a switch adds a block per case).</summary>
+    public static IReadOnlyList<string> BlocksOf(string operation) => operation switch
+    {
+        If => ["then", "else"],
+        Switch => [Default],
+        For => ["body"],
+        While => ["condition", "body"],
+        Until => ["body", "condition"],
+        Object => ["properties"],
+        List => ["items"],
+        _ => [],
+    };
+
+    /// <summary>How a value names its case: a number as Swarf writes it, text and choices as they are.</summary>
+    public static string CaseKey(Value value) => value switch
+    {
+        NumberValue n => NumberValue.Format(n.Number),
+        TextValue t => t.Text,
+        ChoiceValue c => c.Choice,
+        BooleanValue b => b.Boolean ? "true" : "false",
+        _ => value.Summary,
+    };
+
+    public static IEnumerable<Operation> All()
+    {
+        yield return Op(If, "If", "split", "Runs its \"then\" rows if the condition is true, else its \"else\" rows; its result is the last row of the branch taken (an empty branch passes the row above through).",
+                        new Parameter("condition", "Condition", ValueKind.Boolean) { Default = new BooleanValue(true) });
+        yield return Op(Switch, "Switch", "list-tree", "Runs the rows of the case matching the value, or of \"default\"; its result is the last row of the case run.",
+                        new Parameter("value", "Value", ValueKind.Any));
+        yield return Op(For, "Repeat", "repeat", "Runs its rows a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
+                        new Parameter("count", "Count", ValueKind.Number) { Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0 });
+        yield return Op(While, "While", "refresh-cw", "Tests its condition rows on the running result, and runs its rows while it is true, up to a limit of passes.",
+                        Limit());
+        yield return Op(Until, "Until", "refresh-ccw", "Runs its rows on the running result, then tests its condition rows, and stops when it is true, up to a limit of passes.",
+                        Limit());
+        yield return Structure(Object, "Object", "braces",
+            "A block of rows whose named rows are its properties, used elsewhere with a dot: bracket.width. Objects nest as deep as you like.",
+            ValueKind.Object);
+        yield return Structure(List, "List", "list",
+            "A block of rows, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
+            ValueKind.List);
+    }
+
+    private static Operation Structure(string id, string name, string icon, string documentation, ValueKind output) => new()
+    {
+        Id = id, DisplayName = name, Category = StructureCategory, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
+        Parameters = [],
+        Output = output,
+        Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
+        Export = _ => throw new InvalidOperationException($"{name} is exported as statements, not an expression."),
+    };
+
+    private static Parameter Limit() =>
+        new("limit", "Limit", ValueKind.Number) { Dimension = Dimension.None, Default = new NumberValue(1000, Dimension.None), Minimum = 1 };
+
+    private static Operation Op(string id, string name, string icon, string documentation, Parameter parameter) => new()
+    {
+        Id = id, DisplayName = name, Category = Category, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
+        Parameters = [parameter],
+        Output = ValueKind.Any,
+        Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
+        Export = _ => throw new InvalidOperationException($"{name} is exported as a C# statement, not an expression."),
+    };
+}
+
+/// <summary>The sheet's own functions (C8) as operations, so the toolbox, the inspector and the evaluator treat a call
+/// like any other row. The evaluator runs the body; the exporter writes a method.</summary>
+public static class Functions
+{
+    public const string Category = "Functions";
+
+    public static Operation AsOperation(Function function) => new()
+    {
+        Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "function-square",
+        NameStem = Stem(function.Name),
+        Documentation = $"The sheet's function \"{function.Name}\".",
+        Parameters = [.. function.Inputs.Select(i => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.Default })],
+        Output = ValueKind.Any,
+        Evaluate = _ => throw new InvalidOperationException($"{function.Name} is run by the evaluator."),
+        Export = _ => throw new InvalidOperationException($"{function.Name} is exported as a C# method."),
+    };
+
+    private static string Stem(string name)
+    {
+        var letters = new string([.. name.Where(char.IsLetterOrDigit)]).ToLower(CultureInfo.InvariantCulture);
+        return letters.Length == 0 || char.IsDigit(letters[0]) ? "result" : letters;
+    }
+}

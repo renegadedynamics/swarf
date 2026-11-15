@@ -26,6 +26,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Whether a new row gives this parameter the row above (C7). At most one per operation.</summary>
     public bool TakesAbove { get; init; }
 
+    /// <summary>Whether an error may be given, rather than the row not running (C8: "is error" tests one).</summary>
+    public bool AcceptsErrors { get; init; }
+
     /// <summary>For a choice: its options, in the order shown.</summary>
     public IReadOnlyList<string>? Choices { get; init; }
 
@@ -34,6 +37,16 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Why a value doesn't suit this parameter, or null if it does.</summary>
     public string? Check(Value value)
     {
+        if (AcceptsErrors && value is ErrorValue)
+        {
+            return null;
+        }
+
+        if (Kind == ValueKind.Any)
+        {
+            return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
+        }
+
         if (value.Kind != Kind)
         {
             return $"{DisplayName} needs {Describe(Kind)}, not {Describe(value.Kind)}.";
@@ -76,6 +89,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Error => "an error",
+        ValueKind.List => "a list",
+        ValueKind.Object => "an object",
+        ValueKind.Any => "a value",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 

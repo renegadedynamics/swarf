@@ -2,6 +2,7 @@ using System.Globalization;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.Core.Values;
 
@@ -45,6 +46,11 @@ public enum ValueKind
     Edges,
     Faces,
     Error,
+    List,
+    Object,
+
+    /// <summary>For parameters only: any value but an error (a list's item, an object's property).</summary>
+    Any,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -132,4 +138,38 @@ public sealed record ErrorValue(string Code, string Message) : Value
     public static ErrorValue NotRun(string input) => new("swarf.not-run", $"Not run: {input} failed.");
 
     public static ErrorValue From(Diagnostic diagnostic) => new(diagnostic.Code.Value, diagnostic.Message);
+}
+
+/// <summary>
+/// A list (C8): an immutable sequence of values, grown functionally (push gives a new list), as a loop builds one.
+/// Equal to another with equal items in the same order.
+/// </summary>
+public sealed record ListValue(ISchematiqList<Value> Items) : Value
+{
+    public static ListValue Empty { get; } = new(SchematiqList.Empty<Value>());
+
+    public override ValueKind Kind => ValueKind.List;
+    public override string Summary => Items.Count switch { 0 => "an empty list", 1 => "a list of 1", var n => $"a list of {n}" };
+
+    public bool Equals(ListValue? other) => other is not null && Items.SequenceEqual(other.Items);
+
+    public override int GetHashCode() => Items.Aggregate(Items.Count, (h, v) => HashCode.Combine(h, v));
+}
+
+/// <summary>
+/// An object (C8): an immutable dictionary of named values, so a loop or function can give a structured result with
+/// named properties. Equal to another with the same names and equal values.
+/// </summary>
+public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties) : Value
+{
+    public static ObjectValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
+
+    public override ValueKind Kind => ValueKind.Object;
+    public override string Summary => Properties.Count == 0 ? "an empty object" : $"an object: {string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal))}";
+
+    public bool Equals(ObjectValue? other) =>
+        other is not null && Properties.Count == other.Properties.Count &&
+        Properties.All(p => other.Properties.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
+
+    public override int GetHashCode() => Properties.Keys.Order(StringComparer.Ordinal).Aggregate(Properties.Count, (h, k) => HashCode.Combine(h, k, Properties[k]));
 }
