@@ -19,6 +19,9 @@ ICONS = [
     # The sheet as a program (C8)
     "move-3d", "calculator", "equal", "toggle-left", "toggle-right", "list-plus", "split", "list-tree", "repeat",
     "refresh-cw", "refresh-ccw", "braces", "list", "square-function",
+    # Sketches (C20)
+    "rectangle-horizontal", "square-round-corner", "hexagon", "pen-line", "move-right", "spline", "corner-up-right",
+    "radius", "lasso", "square-dashed", "layers", "scan-line", "orbit",
     # The app
     "file-plus", "folder-open", "save", "undo-2", "redo-2", "plus", "trash-2", "search", "arrow-up", "arrow-down",
     "maximize", "file-code", "sun-moon", "circle-alert", "x", "pencil",

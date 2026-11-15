@@ -22,7 +22,7 @@ namespace Kerf.Swarf.App.Views;
 public sealed class ModelView : UserControl
 {
     // Meshes by solid, so going back to a row doesn't mesh it again; dropped with the solid.
-    private static readonly ConditionalWeakTable<Part, Task<ShapeMesh>> Meshes = new();
+    private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
 
     private readonly AppStore _store;
     private readonly TextBlock _status;
@@ -200,7 +200,7 @@ public sealed class ModelView : UserControl
     {
         var shown = State.Shown.For(_store.State);
         var tool = Tool(_store.State, shown);
-        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Part, _shown.Part) && shown.Row == _shown.Row &&
+        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Shape, _shown.Shape) && shown.Row == _shown.Row &&
                        ReferenceEquals(tool?.Part, _tool?.Part);
         _shown = shown;
         _tool = tool;
@@ -247,7 +247,7 @@ public sealed class ModelView : UserControl
     {
         try
         {
-            var mesh = await Meshes.GetValue(shown.Part, p => Task.Run(() => p.Triangulate()));
+            var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Row.Value, mesh));
             SceneItem? toolItem = null;
             if (tool is { } t)

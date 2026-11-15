@@ -185,7 +185,8 @@ public sealed class Inspector : UserControl
         {
             case ValueKind.Choice:
                 return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, choice)), $"Edit.{p.Name}");
-            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Edges or ValueKind.Faces or ValueKind.Boolean or ValueKind.Any
+            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
+                or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Object:
                 return SourcedEditor(row, p, argument);
             default:
@@ -453,6 +454,8 @@ public sealed class Inspector : UserControl
     private static string Describe(ValueKind kind) => kind switch
     {
         ValueKind.Part => "a solid",
+        ValueKind.Sketch => "a sketch",
+        ValueKind.Outline => "an outline",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Vector => "an offset",
@@ -779,6 +782,29 @@ public sealed class Inspector : UserControl
                 PartProperties(part.Part);
                 Warnings(row, part);
                 break;
+            case SketchValue sketch:
+            {
+                var k = sketch.Sketch;
+                _properties.Children.Add(Property("Area", $"{NumberValue.Format(k.Area)} mm²"));
+                var b = k.Bounds();
+                _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+                _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
+                Warnings(row, sketch);
+                break;
+            }
+
+            case OutlineValue outline:
+            {
+                static string At(Kerf.Geometry.Point3D p) => new VectorValue(p.X, p.Y, p.Z).Summary;
+                _properties.Children.Add(Property("Segments", outline.Segments.Count.ToString(CultureInfo.InvariantCulture)));
+                _properties.Children.Add(Property("Starts at", At(outline.Segments[0].PositionAt(0))));
+                _properties.Children.Add(Property("Ends at", At(outline.End)));
+                var closed = outline.End.IsEqual(outline.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
+                _properties.Children.Add(Property("Closed", closed ? "yes" : "no: Close adds a line back to the start"));
+                Warnings(row, outline);
+                break;
+            }
+
             case ObjectValue o:
                 // An object's properties and a list's items (C8), one level: a nested one shows its summary.
                 foreach (var (name, v) in o.Properties.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -872,6 +898,7 @@ public sealed class Inspector : UserControl
         grid.Children.Add(Ui.Label(name));
         var v = Ui.Text(value, Tokens.TextBody);
         v.TextWrapping = TextWrapping.Wrap;
+        v.Name = $"Property.{name}"; // for tests
         Grid.SetColumn(v, 1);
         grid.Children.Add(v);
         return grid;
