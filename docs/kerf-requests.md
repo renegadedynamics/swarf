@@ -98,6 +98,62 @@ make sense (15 November 2026). Mark a request done, with the Kerf version, rathe
   inner group cost more than an extra step? Swarf follows Kerf's ranking either way.
 - *Raised 15 November 2026 (roadmap step 7).*
 
+### 8. `MakeFace` quietly drops curves that aren't in its loop (a bug)
+
+- **What:** make `MakeFace` fail, or warn, when some of the curves it's given aren't part of the closed loop it makes,
+  rather than leaving them out silently.
+- **Why:** this is a result that looks right and isn't. Kerf's standing rule is that wrong must be loud. Its summary
+  says the curves "must join into one closed wire", and it does throw when they don't close, but extra curves pass
+  without a word.
+- **Example** (Kerf.Modeling 0.6.0):
+
+  ```csharp
+  Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+  Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
+  Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
+  MakeFace([frame, divider]);   // 1 face, 800 mm², 4 edges: the divider is gone
+  MakeFace([frame, tail]);      // 1 face, 800 mm², 4 edges: the tail is gone
+  MakeFace([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
+            new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);   // 1 face, 314.159 mm²: the second circle is gone
+  ```
+
+- Swarf's Close passes one chain of segments, so it mostly avoids this. But an outline that comes back to its start
+  and then carries on could lose segments the same way, and did: a triangle with a tail showed as the triangle. Close now checks the
+  face's edges against its segments, and is an error if any are missing (`swarf.segments-left-out`).
+- *Raised 15 November 2026 (roadmap step 10).*
+
+### 9. Regions: faces from any set of curves in a plane
+
+- **What:** an operation that takes curves in one plane (open or closed, crossing, overlapping, dividing one another,
+  with tails) and gives a `Sketch` whose faces are every bounded region they enclose. That's Fusion's "profiles". For
+  example, `Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Plane? plane = null)`:
+  - Each region is one face. A curve that divides a region gives two faces; two crossing circles give three.
+  - Holes stay holes: a closed curve inside a region makes an inner face, and the outer face gets that hole.
+  - Curves that enclose nothing (tails, stray lines) are left out, with a warning naming them in the `Result`'s
+    `Diagnostics`, so the caller can show it.
+  - It fails for curves not in one plane, or for no region at all, saying which.
+  - The faces come in a stable order (by area, then position, say), so a selector over them gives the same answer every
+    time.
+- **Why:** makers draw like this in Fusion and other CAD programs, and expect to choose which enclosed areas to extrude.
+  Swarf's roadmap step 10 plans a "Regions" row over it: the maker picks regions in the view, and a face selector of
+  the sketch feeds Extrude. Today `MakeFace` takes one loop (and drops the rest, request 8). Open CASCADE's general
+  fuse of the edges, then `BOPAlgo_BuilderFace` to split a plane face by them, does the job, and Kerf's kernel has the
+  port.
+- **Example** (Kerf.Modeling, as proposed):
+
+  ```csharp
+  Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+  Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
+  Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
+  Result<Sketch> r = MakeRegions([frame, divider, tail]);
+  // 2 faces: 500 mm² and 300 mm²; a warning that the tail from (40, 10) to (50, 10) encloses nothing
+  MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360), new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);
+  // 3 faces: the lens where they overlap, and the two crescents; 314.159 + 314.159 − lens = the union's area
+  Extrude(r.Value.Faces().OrderBy(Axis.X).First(), 5);   // extrude just the left region: 2500 mm³
+  ```
+
+- *Raised 15 November 2026 (roadmap step 10).*
+
 ## Done
 
 *None yet.*

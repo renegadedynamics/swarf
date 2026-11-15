@@ -172,6 +172,35 @@ top face. The solver waits for the owner's choice: docs/constraint-solver-option
 
 Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20).
 
+**.NET 11.** *Planned (owner, 15 November 2026).* Kerf's next version can optionally use .NET 11. When it ships,
+Swarf moves to .NET 11 too, as one change:
+
+- `net11.0` in `Directory.Build.props`, `net11.0-browser` in the browser head and `Kerf.Swarf.Viewer.Web`, and the
+  .NET 11 SDK and `wasm-tools` workload in CI.
+- First check that Avalonia's packages (C4) support .NET 11 on the desktop and in the browser, and that Kerf's .NET 11
+  assemblies are the ones NuGet picks.
+- Then run everything again: every test, headless and browser screenshots, and the desktop in a window. Repeat spike
+  A's browser timings, to see whether .NET 11 narrows the browser's slowdown. Try the AOT build again (Kerf request 2).
+- Update C4 and CLAUDE.md, which say .NET 10, in the same change.
+
+**Regions: extruding what curves enclose, as in Fusion.** *Proposed, 15 November 2026; waits for Kerf requests 8
+and 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
+another or leave tails, with the enclosed areas ("profiles") to choose from.
+
+- **Curves, not only loops.** Outlines can stay open: a Line and some Line to rows, never closed, is a curve. Shapes'
+  edges count too.
+- **A Regions row** takes a list of curves and outlines (a list block, C8, or rows by name). It gives a sketch whose
+  faces are every region they enclose, from Kerf's `MakeRegions` (request 9). A dividing line makes two faces, and two
+  crossing circles make three. Curves that enclose nothing are dropped, with a warning on the row naming them (loud,
+  not wrong).
+- **Choosing regions** uses what step 7 built for solids (C14). Face selectors work on a sketch as on a solid, so
+  clicking regions in the view suggests a selector ("the faces inside the circle", "the leftmost face"). That's what
+  the existing Extrude row, which takes faces, extrudes. Picking by number stays the loud last resort.
+- **Extrude sketch** still extrudes every face. Extrude with a face selector extrudes the chosen ones.
+- **The C# export** is `MakeRegions(…)` then the selector, as the sheet reads.
+- **Until request 8 is fixed,** Close checks that the face it makes uses every segment, and is an error if not, since
+  Kerf's `MakeFace` quietly drops segments outside its loop.
+
 ## Later
 
 - The browser head as a published web app.

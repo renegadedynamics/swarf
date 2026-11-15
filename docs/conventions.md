@@ -42,7 +42,7 @@ reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
 **C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
 (12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
 doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
-*proposed*): .NET 10, nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
+*proposed*): .NET 10 (moving to .NET 11 when Kerf's next version supports it; owner, 15 November 2026, roadmap step 10), nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
 uses). Avalonia's headless platform for UI tests and screenshots. And, from the spikes below: the browser head needs
 the `wasm-tools` workload; it has two builds, multithreaded for the web app (served with COOP and COEP headers) and
 single-threaded for VS Code, each built in its own clean folder; Windows keeps Avalonia's default rendering (ANGLE).
@@ -355,4 +355,5 @@ The candidates, with a recommendation, are in [constraint-solver-options.md](con
   a plane runs along the plane's normal, and XZ's normal is −Y, as Kerf has it.
 - **Extrude both ways:** goes the distance each way, as build123d does.
 - **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
-  whole number of sides.
+  whole number of sides. An outline whose face would leave segments out (a tail, say) is an error, since Kerf's
+  `MakeFace` drops them quietly (Kerf request 8).
