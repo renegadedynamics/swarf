@@ -1,0 +1,129 @@
+using System.Numerics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Kerf.Swarf.Viewer.Drawing;
+
+namespace Kerf.Swarf.App.Theme;
+
+/// <summary>
+/// The design tokens (C16): a small set of colours (light and dark), spacing, radii and type sizes. Colours are
+/// Avalonia resources under the keys below, one value per theme, so views bind to them and follow the theme; the
+/// viewer gets the same colours through <see cref="ViewerColours"/>. One accent, used for what is selected.
+/// </summary>
+public static class Tokens
+{
+    // ----- Colour keys
+    public const string Background = "Swarf.Background";     // behind everything
+    public const string Surface = "Swarf.Surface";           // panels
+    public const string Hover = "Swarf.Hover";               // a row or button under the cursor
+    public const string Selected = "Swarf.Selected";         // the selected row
+    public const string Border = "Swarf.Border";
+    public const string Text = "Swarf.Text";
+    public const string Muted = "Swarf.Muted";               // secondary text: labels, units, hints
+    public const string Accent = "Swarf.Accent";
+    public const string AccentText = "Swarf.AccentText";     // text on the accent
+    public const string Error = "Swarf.Error";
+    public const string Uses = "Swarf.Uses";                 // rows the highlighted row uses
+    public const string UsedBy = "Swarf.UsedBy";             // rows that use it
+
+    // ----- Spacing, radii and type, in device-independent pixels
+    public const double SpaceXs = 4, SpaceS = 8, SpaceM = 12, SpaceL = 16, SpaceXl = 24;
+    public const double RadiusS = 4, RadiusM = 6, RadiusL = 10;
+    public const double TextSmall = 11, TextBody = 13, TextTitle = 15;
+    public const double IconSize = 16;
+
+    private static readonly Dictionary<string, (Avalonia.Media.Color Light, Avalonia.Media.Color Dark)> Colours = new()
+    {
+        [Background] = (Rgb(0xF6F7F9), Rgb(0x16181B)),
+        [Surface] = (Rgb(0xFFFFFF), Rgb(0x1E2125)),
+        [Hover] = (Rgb(0xF0F2F5), Rgb(0x272B30)),
+        [Selected] = (Rgb(0xFFF1E6), Rgb(0x3A2A1E)),
+        [Border] = (Rgb(0xDDE1E6), Rgb(0x30353B)),
+        [Text] = (Rgb(0x1F2328), Rgb(0xE6E8EB)),
+        [Muted] = (Rgb(0x6B7280), Rgb(0x9AA1AA)),
+        [Accent] = (Rgb(0xE8690F), Rgb(0xFF8A3D)),
+        [AccentText] = (Rgb(0xFFFFFF), Rgb(0x1A1206)),
+        [Error] = (Rgb(0xC9252D), Rgb(0xFF6B6B)),
+        [Uses] = (Rgb(0x2F7DD1), Rgb(0x5AA2F0)),
+        [UsedBy] = (Rgb(0x2E9E6B), Rgb(0x4CC38A)),
+    };
+
+    private static Avalonia.Media.Color Rgb(uint rgb) => Avalonia.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+    /// <summary>Adds the tokens to the application's resources and gives Fluent the accent.</summary>
+    public static void Install(Application app, FluentTheme fluent)
+    {
+        var light = new ResourceDictionary();
+        var dark = new ResourceDictionary();
+        foreach (var (key, (l, d)) in Colours)
+        {
+            light[key] = new SolidColorBrush(l);
+            dark[key] = new SolidColorBrush(d);
+        }
+
+        app.Resources.ThemeDictionaries[ThemeVariant.Light] = light;
+        app.Resources.ThemeDictionaries[ThemeVariant.Dark] = dark;
+        fluent.Palettes[ThemeVariant.Light] = new ColorPaletteResources { Accent = Colours[Accent].Light };
+        fluent.Palettes[ThemeVariant.Dark] = new ColorPaletteResources { Accent = Colours[Accent].Dark };
+    }
+
+    public static Avalonia.Media.Color ColourOf(string key, ThemeVariant variant) =>
+        variant == ThemeVariant.Dark ? Colours[key].Dark : Colours[key].Light;
+
+    /// <summary>The viewer's colours for a theme, from the same tokens.</summary>
+    public static ViewerColours ViewerColours(ThemeVariant variant)
+    {
+        static Vector3 V(Avalonia.Media.Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
+        var dark = variant == ThemeVariant.Dark;
+        var accent = V(ColourOf(Accent, variant));
+        return new ViewerColours
+        {
+            Background = V(ColourOf(Background, variant)),
+            Face = dark ? new Vector3(0.52f, 0.57f, 0.64f) : new Vector3(0.62f, 0.68f, 0.76f),
+            Edge = dark ? new Vector3(0.08f, 0.09f, 0.1f) : new Vector3(0.12f, 0.14f, 0.18f),
+            Accent = accent,
+            Hover = Vector3.Lerp(accent, Vector3.One, dark ? 0.25f : 0.4f),
+            CubeFace = dark ? new Vector3(0.24f, 0.26f, 0.29f) : new Vector3(0.88f, 0.9f, 0.93f),
+            CubeText = dark ? new Vector3(0.85f, 0.87f, 0.9f) : new Vector3(0.25f, 0.28f, 0.33f),
+        };
+    }
+
+    /// <summary>Swarf's restyling of Fluent's controls: flat icon buttons that show the hover token and fade when
+    /// disabled, rather than Fluent's grey boxes.</summary>
+    public static Styles Styles()
+    {
+        static Selector Presenter(Func<Selector?, Selector> button) =>
+            button(null).Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>();
+        var flat = (Selector? x) => x.OfType<Button>().Class("flat");
+        return new Styles
+        {
+            new Style(x => Presenter(y => flat(y).Class(":pointerover")))
+            {
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, new DynamicResourceExtension(Hover)) },
+            },
+            new Style(x => Presenter(y => flat(y).Class(":pressed")))
+            {
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, new DynamicResourceExtension(Border)) },
+            },
+            new Style(x => Presenter(y => flat(y).Class(":disabled")))
+            {
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Brushes.Transparent) },
+            },
+            new Style(x => flat(x).Class(":disabled"))
+            {
+                Setters = { new Setter(Visual.OpacityProperty, 0.35) },
+            },
+        };
+    }
+
+    /// <summary>Binds a property to a token, so it follows the theme.</summary>
+    public static T Token<T>(this T control, AvaloniaProperty property, string key) where T : Control
+    {
+        control.Bind(property, control.GetResourceObservable(key));
+        return control;
+    }
+}
