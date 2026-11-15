@@ -590,8 +590,15 @@ public sealed class Renderer
     /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
     private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled)
     {
-        _gl.BindVertexArray(g.Faces);
         var item = g.Item;
+        if (item.Indices.Length == 0)
+        {
+            // Nothing to draw (an outline has edges only), and WebGL 2 refuses drawElements with no index buffer bound,
+            // even for no triangles.
+            return;
+        }
+
+        _gl.BindVertexArray(g.Faces);
         if (peeled.Count == 0 || !peeled.Any(p => p.Item == item.Id && p.Kind == ElementKind.Face))
         {
             _gl.DrawElements(Gl.Triangles, item.Indices.Length, 0);

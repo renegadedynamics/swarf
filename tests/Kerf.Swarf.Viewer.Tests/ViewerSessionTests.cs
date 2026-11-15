@@ -205,6 +205,19 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void An_item_with_no_faces_draws_no_triangles()
+    {
+        // An outline (C20) has edges but no faces. Its face buffer has no indices, and WebGL 2 refuses drawElements with
+        // no index buffer bound, even for none: the browser said "OpenGL error 0x502" on the next upload.
+        var line = new Kerf.Modeling.Line(new Kerf.Geometry.Point3D(0, 0, 0), new Kerf.Geometry.Point3D(20, 0, 0));
+        _session.Scene = new SceneModel([SceneItem.FromShape("outline", line)]);
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.DoesNotContain(_gl.Calls, c => c.StartsWith($"DrawElements {Kerf.Swarf.Viewer.Drawing.Gl.Triangles} 0 ", StringComparison.Ordinal));
+        Assert.Contains(_gl.Calls, c => c.StartsWith("DrawArrays", StringComparison.Ordinal)); // its edge is drawn
+    }
+
+    [Fact]
     public void An_OpenGL_error_stops_the_drawing_and_says_so()
     {
         string? failed = null;
