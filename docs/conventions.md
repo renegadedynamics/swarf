@@ -125,10 +125,14 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
     stop.
   - **A failed pass stops the loop;** the loop's result is that error, saying which pass (C10).
   - **Scope and nesting follow C7;** each pass is cached by its values like any row (C12).
-- **Lists and objects are value kinds** (C10). *Settled* (owner, 15 November 2026). A list is an immutable sequence of
-  values, grown functionally (push gives a new list); an object is an immutable dictionary of named values, so a loop
-  or function can return a structured result with named properties. Both are Schematiq.Collections (C1), and export
-  as C#'s own collections.
+- **Objects and lists are nested sheets** (C10). *Settled* (owner, 15 November 2026, at the start of roadmap step 9).
+  An **object** is a row with a block of rows, a dependency graph like the sheet's own: its named rows are its
+  properties, reached from outside with a dot (`bracket.width`). A **list** is the same, except every row is an item,
+  reached by an indexer from 0 (`holes[4]`). They nest as deep as you like (`design.holes[1].radius`). The rows inside
+  see out as any block's do (C7), but nothing outside sees in except through a path. A failed property or item fails
+  the object or list, saying which. A loop can also grow a list as its running result, by pushing onto it (push gives
+  a new list). Both are immutable, made with Schematiq.Collections (C1), and export as immutable dictionaries and
+  lists reached by indexers.
 - **Functions:** a block with named inputs and one output. It appears in the toolbox as an operation, and is exported
   as a C# method.
 - **Errors are values** (C10). An "is error" condition can branch on one.
