@@ -75,6 +75,29 @@ make sense (15 November 2026). Mark a request done, with the Kerf version, rathe
 - **Example:** as in request 4, with length 1.
 - *Raised 15 November 2026 (roadmap step 4). Lower priority than 4.*
 
+### 6. Release `Selector.For`
+
+- **What:** a Kerf.Modeling release with `Selector.For(shape, picked, count, maxSteps)`, which is in Kerf's source but
+  not in 0.6.0.
+- **Why:** Swarf's "selectors from a pick" (C14, roadmap step 7) wants exactly it. Until it ships, Swarf runs its own
+  search over Kerf's `Selector.Step` types (`Kerf.Swarf.Core.Selection.SelectorSearch`), written to give the same
+  answers in the same order, so it can be swapped for Kerf's without users noticing.
+- **Example:** `Selector.For(part.AsShape(), part.Edges()[6].AsShape())` from Swarf, against Kerf.Modeling from NuGet.
+- *Raised 15 November 2026 (roadmap step 7).*
+
+### 7. `Selector.For` for several picks at once
+
+- **What:** a form of `Selector.For` that takes several picked subshapes and finds selectors that select exactly that
+  set, such as the four top edges of a box giving `Edges().GroupBy(Axis.Z).Last()`.
+- **Why:** makers pick several edges to fillet or chamfer together far more often than one. Swarf's interim search does
+  sets (the same moves, with every target required in the narrowed set, and the same proof by applying), which may be a
+  useful starting point.
+- **Example:** `Selector.For(box.AsShape(), box.Edges().GroupBy(Axis.Z).Last().Upcast())` → `[Edges().GroupBy(Axis.Z).Last()]`.
+- **A question while there:** `For` ranks fewer steps first, so for one circle edge on a boss it offers
+  `GroupBy(Axis.X)[4]` (an inner group, fragile) ahead of `GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`. Should an
+  inner group cost more than an extra step? Swarf follows Kerf's ranking either way.
+- *Raised 15 November 2026 (roadmap step 7).*
+
 ## Done
 
 *None yet.*

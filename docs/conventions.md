@@ -184,6 +184,9 @@ readable and friendly to version control. It holds a format version, the rows wi
 versions, literals with their units, and references by id. Results are never saved; they are recalculated. A loader for
 each older format version is kept, with tests.
 
+- *As built in step 7:* rows of an older operation version are upgraded as a file is read (`Migrations`), keeping their
+  meaning exactly; one that can't be upgraded is an error in the file, saying which row. The first: selectors 1 → 2.
+
 ## Selectors
 
 **C14. Selectors, not indices.** *Settled.* An operation that works on part of a shape stores a selector in
@@ -199,6 +202,14 @@ written inline in an argument.
 - **Indices as a last resort:** *Settled* (owner, 15 November 2026). Selectors are strongly preferred, but where no
   selector selects exactly what was picked, the row may store edge or face numbers, with a warning on the row that
   they can mean other geometry after an upstream change.
+- *As built in step 7:* a selector (version 2 of `select.edges` and `select.faces`, as a row or inline) stores its
+  steps as Kerf's own text after `Edges()` or `Faces()`, such as `.ParallelTo(Axis.Z).GroupBy(Axis.Z).Last()`: Kerf's
+  `Selector.Step`s, applied by Kerf, exported as written. Picking by number is the step `.Numbered(3, 7)`, alone, which
+  always warns and exports as LINQ. The fingerprint is `n=4;t=Line;c=0,0,5;s=30,20,0`; a different count or geometry
+  type, or a move or resize larger than the selection itself, warns; editing the steps re-remembers it, and "Remember
+  this selection" accepts a change. Warnings are part of a value (`Value.Warnings`), shown on the row, and an inline
+  selector's warnings show on the row it is written in. Suggestions come from a search over Kerf's steps until Kerf's
+  `Selector.For` covers several picks (docs/kerf-requests.md, 6 and 7).
 
 ## The app
 
