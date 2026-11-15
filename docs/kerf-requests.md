@@ -43,6 +43,38 @@ make sense (15 November 2026). Mark a request done, with the Kerf version, rathe
   real thread support would serve both browser builds.
 - *Raised 14 November 2026 (spike A write-up).*
 
+### 4. A chamfer throws instead of returning a failed `Result` (a bug)
+
+- **What:** make `Chamfer` return a failed `Result` (or succeed) where it now throws an unhandled
+  `InvalidOperationException: Sequence contains no elements` from `Kerf.Fillets.ChamferMeet.Built` (an empty `Max`).
+- **Why:** Kerf's operations return a `Result`; callers rely on that. Swarf catches the exception, so the row shows
+  "Chamfer failed: Sequence contains no elements", which tells the user nothing.
+- **Example** (Kerf.Modeling 0.6.0):
+
+  ```csharp
+  Part box = new Box(30, 20, 10);
+  var filleted = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+  var vertical = filleted.Edges().ParallelTo(Axis.Z);   // 4 edges, 8 mm long, ending in the fillet
+  Chamfer(filleted, vertical, 1);    // fails cleanly: modeling.chamfer-failed, "try a smaller length"
+  Chamfer(filleted, vertical, 0.5);  // succeeds, volume 5911.850
+  Chamfer(filleted, vertical, 0.2);  // throws InvalidOperationException from ChamferMeet.Built
+  ```
+
+  Stack: `ChamferMeet.Built` ← `ChamferMeet.Attempts` ← `ChamferMeet.Build` ← `FilletOperations.Chamfer` ←
+  `Operations.ChamferCore` ← `Failures.Try`.
+- *Raised 15 November 2026 (roadmap step 4).*
+
+### 5. Chamfering edges that end in a fillet
+
+- **What:** the chamfer above at a length of 1 fails ("try a smaller length") though 0.5 works, on 8 mm edges whose
+  ends meet a 2 mm fillet. A maker might reasonably ask for 1 mm there. If it's within reach (Kerf's own chamfer
+  construction, perhaps), make it work; if not, a message that says what limits it (the fillet beside the edge's end)
+  would help the user choose.
+- **Why:** fillet-then-chamfer on a box is an everyday maker's sequence; the order matters (chamfer first, then fillet,
+  works) but the user can't tell why.
+- **Example:** as in request 4, with length 1.
+- *Raised 15 November 2026 (roadmap step 4). Lower priority than 4.*
+
 ## Done
 
 *None yet.*
