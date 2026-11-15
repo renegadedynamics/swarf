@@ -87,7 +87,7 @@ public sealed class SheetPanel : UserControl
         store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Sheet, after.Sheet) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected ||
-                before.Editing != after.Editing)
+                before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
             {
                 Rebuild();
             }
@@ -257,9 +257,10 @@ public sealed class SheetPanel : UserControl
         title.Children.Add(label);
         title.Children.Add(name);
         _function.Children.Add(title);
-        var about = Ui.Label("Inputs: rows use them by name; each call gives them, or their defaults are used. The results below are a preview with the defaults.");
+        var about = Ui.Label("Inputs: rows use them by name; each call gives them, or their defaults are used.");
         about.TextWrapping = TextWrapping.Wrap;
         _function.Children.Add(about);
+        _function.Children.Add(PreviewChoice(function));
 
         for (var i = 0; i < function.Inputs.Count; i++)
         {
@@ -280,6 +281,52 @@ public sealed class SheetPanel : UserControl
         addInput.HorizontalAlignment = HorizontalAlignment.Left;
         _function.Children.Add(addInput);
         _function.Children.Add(Ui.Rule());
+    }
+
+    /// <summary>
+    /// What the rows below are previewed with: a call's inputs (the first call unless another is chosen) or the inputs'
+    /// defaults. A call that didn't get its inputs (not taken, or an input failed) says so, and the defaults are used.
+    /// </summary>
+    private Control PreviewChoice(Function function)
+    {
+        var s = _store.State;
+        var calls = Tree.CallsOf(s.Sheet, function.Id);
+        var options = new List<(string Label, RowId Choice)> { ("its inputs' defaults", Tree.Defaults) };
+        options.AddRange(calls.Select(c => ($"the call at {Tree.Label(s.Sheet, c.Id)}{(c.Name is { } n ? $" ({n})" : "")}", c.Id)));
+        var used = Tree.PreviewCall(s.Sheet, function.Id, s.PreviewWith);
+        var combo = new ComboBox
+        {
+            ItemsSource = options.Select(o => o.Label).ToList(), Name = "PreviewWith", HorizontalAlignment = HorizontalAlignment.Stretch,
+            SelectedIndex = used is { } u ? options.FindIndex(o => o.Choice == u) : 0,
+        };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0 && options[combo.SelectedIndex].Choice is var choice && choice != (used ?? Tree.Defaults))
+            {
+                _store.Dispatch(st => Commands.PreviewWith(st, choice));
+            }
+        };
+
+        var panel = new StackPanel { Spacing = 2 };
+        var line = new DockPanel();
+        var label = Ui.Label("Preview with");
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
+        DockPanel.SetDock(label, Dock.Left);
+        line.Children.Add(label);
+        line.Children.Add(combo);
+        panel.Children.Add(line);
+
+        // A call that errs before its body runs gave no inputs; one whose body failed did ("In Hole: …").
+        if (used is { } call && s.ResultOf(call) is ErrorValue e && !e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal))
+        {
+            var note = Ui.Text($"That call didn't run ({e.Message}), so the preview uses the defaults.", Tokens.TextSmall, Tokens.Warning);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Name = "PreviewNote";
+            panel.Children.Add(note);
+        }
+
+        return panel;
     }
 
     private static Control InputEditor(Function function, int index, Action<Function> set)

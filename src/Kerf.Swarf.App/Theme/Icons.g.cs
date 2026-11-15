@@ -66,6 +66,7 @@ public static partial class Icons
         ["x"] = "M18 6 6 18 M6 6 l12 12",
         ["pencil"] = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5 l4 4",
         ["arrow-left"] = "M12 19 l-7-7 7-7 M19 12H5",
+        ["arrow-right"] = "M5 12h14 M12 5 l7 7-7 7",
         ["sliders-horizontal"] = "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3",
     };
 
@@ -126,5 +127,6 @@ public static partial class Icons
     public const string X = "x";
     public const string Pencil = "pencil";
     public const string ArrowLeft = "arrow-left";
+    public const string ArrowRight = "arrow-right";
     public const string SlidersHorizontal = "sliders-horizontal";
 }

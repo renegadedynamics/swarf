@@ -155,8 +155,9 @@ app: blocks shown indented under their rows, each with a button to add a row to 
 within their block; the inspector offering what a row can see (C7), a loop's variable and running result, a function's
 inputs, and the properties and items of objects and lists; a parameters strip for quick changes; switch cases added
 and removed; functions made, edited (name, inputs, body) and called from the palette, their bodies previewed with
-their inputs' defaults; and an example, a plate of holes made by a loop calling a function. Not yet: previewing a
-function with a call's arguments rather than its defaults, and dragging rows into and out of blocks.*
+their inputs' defaults; and an example, a plate of holes made by a loop calling a function. Later (15 November 2026): a
+function is previewed with its first call's inputs, or another call's, or its defaults, as chosen in its header; a row
+moves into the block above it and out again (Alt+Right, Alt+Left). Not yet: dragging rows.*
 
 Parameters, if/else and switch, loops, functions and "is error" (C8), each with its C# export.
 
