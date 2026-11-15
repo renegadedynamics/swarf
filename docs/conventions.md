@@ -234,6 +234,10 @@ written inline in an argument.
   selector's warnings show on the row it is written in. Suggestions come from a search over Kerf's steps until Kerf's
   `Selector.For` covers several picks (docs/kerf-requests.md, 6 and 7).
 
+- *Since Kerf 0.7.0:* suggestions from picks are Kerf's own `Selector.For` for a set of picks, ranked by Kerf's cost
+  (end groups and filters before groups further in, distance from the origin last). Swarf's interim search is gone;
+  "select similar" stays Swarf's.
+
 ## The app
 
 **C15. One immutable app state.** *Settled.*
@@ -361,6 +365,10 @@ The candidates, with a recommendation, are in [constraint-solver-options.md](con
 - **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
   whole number of sides. An outline whose face would leave segments out (a tail, say) is an error, since Kerf's
   `MakeFace` drops them quietly (Kerf request 8).
+- **Regions** (Kerf 0.7.0): a row taking an outline, a sketch (its edges) or a list of them, giving a sketch of every
+  region they enclose, largest first, as Kerf orders them. Curves enclosing nothing are named in a warning. In a list,
+  an outline drawn over several rows contributes its earlier rows too; they lie along it, and Kerf takes them as the
+  same curves. Since Kerf 0.7.0, Close's tails and dividing lines are Kerf's own error, `modeling.curves-left-out`.
 - **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
   Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.
 

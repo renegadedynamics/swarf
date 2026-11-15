@@ -6,8 +6,9 @@ make sense (15 November 2026). Mark a request done, with the Kerf version, rathe
 
 ## Taking Kerf 0.7.0
 
-*A checklist, written 15 November 2026 while 0.7.0 is being made, so taking it is quick. Tick off each request as it
-lands, moving it to Done with the version.*
+*A checklist, written 15 November 2026 while 0.7.0 was being made. Taken with 0.7.0-preview.1 the same day: items 1 to
+6 and 8 done (the preview comes from a local folder through `nuget.config` until it's on nuget.org, so CI can't
+restore it yet); item 7 waits, as the preview has no .NET 11 builds.*
 
 1. Set `Kerf.Modeling` to 0.7.0 in `Directory.Packages.props`. Build with warnings as errors, and run every test.
 2. **Request 1 (portable packages):** if it's fixed, remove `continue-on-error` from the Linux and macOS jobs in
@@ -28,7 +29,13 @@ lands, moving it to Done with the version.*
 
 ## Open
 
+*None.*
+
+## Done
+
 ### 1. Packages that run on every platform
+
+*Done in 0.7.0-preview.1: IL in `lib/net10.0`, the Windows x64 build in `runtimes/win-x64`; CI's Linux and macOS jobs no longer allowed to fail.*
 
 - **What:** ship IL-only assemblies in `lib/net10.0`, and the win-x64 ReadyToRun builds in
   `runtimes/win-x64/lib/net10.0`, so NuGet picks the precompiled one on Windows x64 and the IL everywhere else; or
@@ -44,6 +51,8 @@ lands, moving it to Done with the version.*
 
 ### 2. The bounding-volume code under Mono's WebAssembly AOT compiler
 
+*Done in 0.7.0-preview.1: Kerf runs under WebAssembly AOT, 4 to 7 times quicker than interpreted. Swarf's browser build hasn't tried it yet.*
+
 - **What:** make `Kerf.Engine.Geometry.Bvh.RadixSorter<T, TVec>` (and any similar generic maths on the meshing and
   Boolean paths) work under Mono's AOT compiler, for instance with non-generic instantiations for `double` on the hot
   paths, or without shared generics over the vector structs.
@@ -57,6 +66,8 @@ lands, moving it to Done with the version.*
 
 ### 3. Kerf's own parallel loops in multithreaded WebAssembly
 
+*Done in 0.7.0-preview.1: parallel loops use threads in a multithreaded WebAssembly build, found at run time.*
+
 - **What:** let `OSD_Parallel` use threads when the browser runtime has them, rather than treating every browser as
   threadless.
 - **Why:** meshing (36× slower in the browser, the worst ratio in spike A) and BVH building would gain. Lower priority:
@@ -66,6 +77,8 @@ lands, moving it to Done with the version.*
 - *Raised 14 November 2026 (spike A write-up).*
 
 ### 4. A chamfer throws instead of returning a failed `Result` (a bug)
+
+*Done in 0.7.0-preview.1: it fails with `modeling.chamfer-failed` and `fillet.tangent-end`, saying why, and no longer throws.*
 
 - **What:** make `Chamfer` return a failed `Result` (or succeed) where it now throws an unhandled
   `InvalidOperationException: Sequence contains no elements` from `Kerf.Fillets.ChamferMeet.Built` (an empty `Max`).
@@ -88,6 +101,8 @@ lands, moving it to Done with the version.*
 
 ### 5. Chamfering edges that end in a fillet
 
+*Done in 0.7.0-preview.1: the message now says another length is unlikely to help, and to chamfer before filleting.*
+
 - **What:** the chamfer above at a length of 1 fails ("try a smaller length") though 0.5 works, on 8 mm edges whose
   ends meet a 2 mm fillet. A maker might reasonably ask for 1 mm there. If it's within reach (Kerf's own chamfer
   construction, perhaps), make it work; if not, a message that says what limits it (the fillet beside the edge's end)
@@ -99,6 +114,8 @@ lands, moving it to Done with the version.*
 
 ### 6. Release `Selector.For`
 
+*Done in 0.7.0-preview.1. Swarf's `SelectorSearch` now uses it.*
+
 - **What:** a Kerf.Modeling release with `Selector.For(shape, picked, count, maxSteps)`, which is in Kerf's source but
   not in 0.6.0.
 - **Why:** Swarf's "selectors from a pick" (C14, roadmap step 7) wants exactly it. Until it ships, Swarf runs its own
@@ -108,6 +125,8 @@ lands, moving it to Done with the version.*
 - *Raised 15 November 2026 (roadmap step 7).*
 
 ### 7. `Selector.For` for several picks at once
+
+*Done in 0.7.0-preview.1, with the ranking by cost the question asked about: two end groups before one inner group. Swarf follows it.*
 
 - **What:** a form of `Selector.For` that takes several picked subshapes and finds selectors that select exactly that
   set, such as the four top edges of a box giving `Edges().GroupBy(Axis.Z).Last()`.
@@ -121,6 +140,8 @@ lands, moving it to Done with the version.*
 - *Raised 15 November 2026 (roadmap step 7).*
 
 ### 8. `MakeFace` quietly drops curves that aren't in its loop (a bug)
+
+*Done in 0.7.0-preview.1: `MakeFace` fails with `modeling.curves-left-out`. Swarf's own check in Close is gone.*
 
 - **What:** make `MakeFace` fail, or warn, when some of the curves it's given aren't part of the closed loop it makes,
   rather than leaving them out silently.
@@ -145,6 +166,8 @@ lands, moving it to Done with the version.*
 - *Raised 15 November 2026 (roadmap step 10).*
 
 ### 9. Regions: faces from any set of curves in a plane
+
+*Done in 0.7.0-preview.1 as `MakeRegions(curves, plane)`. Swarf's Regions row uses it.*
 
 - **What:** an operation that takes curves in one plane (open or closed, crossing, overlapping, dividing one another,
   with tails) and gives a `Sketch` whose faces are every bounded region they enclose. That's Fusion's "profiles". For
@@ -175,7 +198,3 @@ lands, moving it to Done with the version.*
   ```
 
 - *Raised 15 November 2026 (roadmap step 10).*
-
-## Done
-
-*None yet.*

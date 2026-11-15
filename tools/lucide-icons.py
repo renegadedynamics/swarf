@@ -21,7 +21,7 @@ ICONS = [
     "refresh-cw", "refresh-ccw", "braces", "list", "square-function",
     # Sketches (C20)
     "rectangle-horizontal", "square-round-corner", "hexagon", "pen-line", "move-right", "spline", "corner-up-right",
-    "radius", "lasso", "square-dashed", "layers", "scan-line", "orbit",
+    "radius", "lasso", "square-dashed", "layers", "scan-line", "orbit", "layout-grid",
     # The app
     "file-plus", "folder-open", "save", "undo-2", "redo-2", "plus", "trash-2", "search", "arrow-up", "arrow-down",
     "maximize", "file-code", "sun-moon", "circle-alert", "x", "pencil",

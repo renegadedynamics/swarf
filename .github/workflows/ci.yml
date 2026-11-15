@@ -20,7 +20,6 @@ jobs:
     # Kerf.Modeling 0.6.0's assemblies are win-x64 ReadyToRun images, which .NET on Linux and macOS rejects
     # (BadImageFormatException on first use). Those jobs still run, to show it, but don't fail the build until Kerf
     # ships portable packages (requested of Kerf's owner, 15 November 2026). Remove this line then.
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
