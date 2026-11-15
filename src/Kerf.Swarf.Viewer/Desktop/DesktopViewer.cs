@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Rendering;
 using static Avalonia.OpenGL.GlConsts;
 
 namespace Kerf.Swarf.Viewer.Desktop;
@@ -12,7 +13,7 @@ namespace Kerf.Swarf.Viewer.Desktop;
 /// with a 24-bit depth and 8-bit stencil buffer (Avalonia's has 16-bit depth and no stencil, spike B), and copies the
 /// result into Avalonia's. Draws only when the session asks for a frame.
 /// </summary>
-public sealed class DesktopViewer : OpenGlControlBase
+public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
 {
     private const int Samples = 4;
     private const int DepthStencilAttachment = 0x821A;
@@ -29,6 +30,10 @@ public sealed class DesktopViewer : OpenGlControlBase
     }
 
     public ViewerSession Session => _session;
+
+    /// <summary>The whole control takes the pointer. With no background of Avalonia's own, it would otherwise not be
+    /// hit at all, and the view would never see a click, a drag or the wheel.</summary>
+    public bool HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
 
     private double Scale => TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
 
