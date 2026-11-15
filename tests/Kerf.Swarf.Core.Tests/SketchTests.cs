@@ -18,7 +18,7 @@ public sealed class SketchTests
     public static TheoryData<string> Sheets => new()
     {
         "a plate with a hole", "an outline of lines and arcs", "an open outline closed", "offset and rounded", "on a plane, revolved",
-        "on a face", "a polygon, both ways", "sketch Booleans", "one face of a sketch chosen and extruded", "regions of a divided rectangle, one extruded",
+        "on a face", "a polygon, both ways", "sketch Booleans", "one face of a sketch chosen and extruded", "regions of a divided rectangle, one extruded", "a slot, as a link",
     };
 
     /// <summary>A sheet, and the volume its last row's solid should have, worked out by hand.</summary>
@@ -136,6 +136,19 @@ public sealed class SketchTests
                 return (Sheet.Of(left, right, moved, both, chosen, solid), 10 * 10 * 5);
             }
 
+            case "a slot, as a link":
+            {
+                // The link a trial built from a rectangle and two circles: 50 mm between centres, 16 mm wide, two 6 mm holes, 4 mm thick.
+                var slot = Row("sketch.slot", ("centres", Mm(50)), ("width", Mm(16)));
+                var hole = Row("sketch.circle", ("radius", Mm(3)));
+                var right = Row("sketch.move", ("sketch", Up), ("offset", Vector(25, 0, 0)));
+                var left = Row("sketch.move", ("sketch", Ref(hole)), ("offset", Vector(-25, 0, 0)));
+                var once = Row("sketch.cut", ("sketch", Ref(slot)), ("tool", Ref(right)));
+                var twice = Row("sketch.cut", ("sketch", Up), ("tool", Ref(left)));
+                var link = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
+                return (Sheet.Of(slot, hole, right, left, once, twice, link), (50 * 16 + Math.PI * 64 - 2 * Math.PI * 9) * 4);
+            }
+
             case "regions of a divided rectangle, one extruded":
             {
                 // A 40 × 20 rectangle (x from -20 to 20) divided at x = 5, with a tail off its right side: two regions.
@@ -162,7 +175,8 @@ public sealed class SketchTests
         var results = await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken);
         var last = results[sheet.Rows[^1].Id];
         var part = Assert.IsType<PartValue>(last, exactMatch: false).Part;
-        Assert.Equal(volume, part.Volume, 6);
+        // Relative: Kerf's arcs (a slot's ends) round in the tenth decimal place on a part of thousands of mm³.
+        Assert.True(Math.Abs(volume - part.Volume) <= 1e-9 * volume, $"{name}: {part.Volume} vs {volume} worked out by hand");
 
         var code = CSharpExport.Export(sheet);
         object actual;

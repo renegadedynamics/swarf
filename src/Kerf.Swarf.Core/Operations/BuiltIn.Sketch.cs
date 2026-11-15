@@ -21,7 +21,7 @@ public static partial class BuiltIn
 
     private static IEnumerable<Operation> Sketches() =>
     [
-        Rectangle(), RoundedRectangle(), Circle(), Polygon(),
+        Rectangle(), RoundedRectangle(), Circle(), Polygon(), Slot(),
         Line(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
@@ -73,6 +73,25 @@ public static partial class BuiltIn
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new Circle(i.Number("radius"))),
         Export = e => $"new Circle({e["radius"]})",
+    };
+
+    private static Operation Slot() => new()
+    {
+        Id = "sketch.slot", DisplayName = "Slot", Category = "Sketches", Icon = "rectangle-horizontal", NameStem = "slot",
+        Documentation = "A slot along X, centred on the origin: two half circles of the slot's width, their centres a distance apart " +
+                        "(a circle when that is zero). A link's outline, or a slot to cut.",
+        Parameters =
+        [
+            new Parameter("centres", "Between centres", ValueKind.Number)
+            {
+                Dimension = Dimension.Length, Default = new NumberValue(20, Dimension.Length), Minimum = 0,
+                Documentation = "The distance between the centres of the two round ends.",
+            },
+            Length("width", "Width", 8),
+        ],
+        Output = ValueKind.Sketch,
+        Evaluate = i => new SketchValue(new SlotCenterToCenter(i.Number("centres"), i.Number("width"))),
+        Export = e => $"new SlotCenterToCenter({e["centres"]}, {e["width"]})",
     };
 
     private static Operation Polygon() => new()
