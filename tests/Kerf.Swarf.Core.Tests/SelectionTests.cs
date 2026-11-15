@@ -127,6 +127,15 @@ public sealed class SelectionTests
     }
 
     [Fact]
+    public async Task An_inline_selectors_warnings_show_on_the_row_it_is_written_in()
+    {
+        var box = Row("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+        var chamfer = Row("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0)")))), ("length", Mm(1)));
+        var results = await new Evaluator().Evaluate(Sheet.Of(box, chamfer), TestContext.Current.CancellationToken);
+        Assert.StartsWith("Edges: Picked by number", Assert.Single(Assert.IsType<PartValue>(results[chamfer.Id]).Warnings));
+    }
+
+    [Fact]
     public void A_version_1_selector_is_upgraded_to_the_same_steps()
     {
         var v1 = Sheets.Row.Create("select.faces", 1, ("shape", Up), ("type", Choice("plane")), ("parallel", Choice("Z")), ("group", Choice("Z")), ("pick", Choice("first")));

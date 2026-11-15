@@ -152,7 +152,15 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             return new ShapeList<Shape>(numbers.Select(n => all[n].AsShape()));
         }
 
-        return new Selector(of == SelectorOf.Edges ? ShapeType.Edge : ShapeType.Face, Steps).Apply(part.AsShape());
+        try
+        {
+            return new Selector(of == SelectorOf.Edges ? ShapeType.Edge : ShapeType.Face, Steps).Apply(part.AsShape());
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        {
+            // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error saying so.
+            throw new SelectorException($"Kerf can't apply these steps to the solid's {of.ToString().ToLowerInvariant()}: {e.Message}.");
+        }
     }
 
     // ----- C#
