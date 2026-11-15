@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The view (C6, C17, C19): the drawing interface and its desktop implementation over Avalonia's OpenGL control,
        the camera, picking events and the viewer's own overlays. Knows nothing of the sheet; Bento can host it. -->
+  <PropertyGroup>
+    <!-- The desktop's OpenGL calls go through function pointers loaded from the driver. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />

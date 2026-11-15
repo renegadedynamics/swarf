@@ -1,0 +1,55 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+
+namespace Kerf.Swarf.Viewer.Drawing;
+
+/// <summary>
+/// Draws the view cube's labels with Avalonia's own text rendering (Skia), which both heads have, so the labels use the
+/// app's typeface (Inter, C16). All the labels share one size: the largest at which the longest fits its cell.
+/// </summary>
+public static class AvaloniaLabels
+{
+    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellSize)
+    {
+        var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+        FormattedText Text(string s, double size) =>
+            new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);
+        var size = cellSize * 0.24;
+        var widest = labels.Max(l => Text(l, size).Width);
+        size *= Math.Min(1, cellSize * 0.86 / Math.Max(widest, 1));
+
+        var (width, height) = (cellSize * labels.Count, cellSize);
+        using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+        using (var context = bitmap.CreateDrawingContext())
+        {
+            for (var i = 0; i < labels.Count; i++)
+            {
+                var text = Text(labels[i], size);
+                context.DrawText(text, new Point(i * cellSize + (cellSize - text.Width) / 2, (cellSize - text.Height) / 2));
+            }
+        }
+
+        var pixels = new byte[width * height * 4];
+        var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, width, height), handle.AddrOfPinnedObject(), pixels.Length, width * 4);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        // White, with the text's coverage as alpha: the shader only reads alpha. The alpha byte is fourth whether the
+        // platform's bitmaps are BGRA or RGBA.
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            (pixels[i], pixels[i + 1], pixels[i + 2]) = (255, 255, 255);
+        }
+
+        return (pixels, width, height);
+    }
+}

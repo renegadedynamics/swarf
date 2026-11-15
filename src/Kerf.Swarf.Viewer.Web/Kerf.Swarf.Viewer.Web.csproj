@@ -1,8 +1,12 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
   <!-- The viewer's browser drawing (C6, C19): the WebGL2 layer in JavaScript and the canvas Avalonia hosts. Needs
-       net10.0-browser, so it lives apart from Kerf.Swarf.Viewer, which stays plain .NET. -->
+       net10.0-browser, so it lives apart from Kerf.Swarf.Viewer, which stays plain .NET. The Razor SDK is here only to
+       ship wwwroot/webgl.js as a static web asset (served at _content/Kerf.Swarf.Viewer.Web/); there are no Razor
+       components. -->
   <PropertyGroup>
     <TargetFramework>net10.0-browser</TargetFramework>
+    <!-- JSImport generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
