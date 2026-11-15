@@ -4,6 +4,7 @@
        the app's panel are front ends over these. -->
   <ItemGroup>
     <ProjectReference Include="..\Kerf.Swarf.State\Kerf.Swarf.State.csproj" />
+    <PackageReference Include="ModelContextProtocol.Core" />
     <InternalsVisibleTo Include="Kerf.Swarf.Assist.Tests" />
   </ItemGroup>
 </Project>

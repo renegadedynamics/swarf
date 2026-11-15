@@ -1,0 +1,143 @@
+using System.IO.Pipes;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Xunit;
+
+namespace Kerf.Swarf.Assist.Tests;
+
+/// <summary>The MCP server (C21): Swarf's host on a real pipe, working on a live sheet; and <c>swarf mcp</c> as a separate
+/// process, relaying to the host or, with no Swarf running, serving files itself.</summary>
+public sealed class McpTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("swarf-mcp-").FullName;
+    private readonly string _pipe = $"swarf-test-{Guid.NewGuid():N}";
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static string TextOf(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+
+    private async Task<McpClient> ConnectToHost()
+    {
+        var pipe = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await pipe.ConnectAsync(5000, Token);
+        return await McpClient.CreateAsync(new StreamClientTransport(pipe, pipe), cancellationToken: Token);
+    }
+
+    // `swarf mcp` as Claude Desktop starts it: a process speaking MCP on its standard input and output.
+    private async Task<McpClient> StartSwarfMcp() =>
+        await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "swarf",
+            Command = "dotnet",
+            Arguments = [Path.Combine(AppContext.BaseDirectory, "swarf.dll"), "mcp"],
+            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe },
+        }), cancellationToken: Token);
+
+    [Fact]
+    public async Task An_assistant_on_the_pipe_edits_the_open_sheet_live()
+    {
+        var live = new FileWorkspace(Sheet.Empty);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        await using var client = await ConnectToHost();
+
+        var tools = (await client.ListToolsAsync(cancellationToken: Token)).Select(t => t.Name).ToList();
+        Assert.Contains("add", tools);
+        Assert.Contains("picture", tools);
+        Assert.Contains("selection", tools);
+
+        var added = await client.CallToolAsync("add", new Dictionary<string, object?>
+        {
+            ["operation"] = "Box", ["arguments"] = new Dictionary<string, string> { ["length"] = "40 mm" }, ["name"] = "plate",
+        }, cancellationToken: Token);
+        Assert.True(added.IsError is null or false, TextOf(added));
+        Assert.Contains("Added 1 plate", TextOf(added));
+        Assert.True(live.State.Sheet.Rows[0].ByAssistant); // the open sheet changed, marked as the assistant's
+        Assert.Equal(4000, Assert.IsType<PartValue>(live.ResultOf(live.State.Sheet.Rows[0].Id)).Part.Volume, 6);
+
+        var picture = await client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token);
+        var image = Assert.IsType<ImageContentBlock>(Assert.Single(picture.Content));
+        Assert.Equal("image/png", image.MimeType);
+
+        var wrong = await client.CallToolAsync("set", new Dictionary<string, object?>
+        {
+            ["row"] = "plate", ["arguments"] = new Dictionary<string, string> { ["length"] = "long" },
+        }, cancellationToken: Token);
+        Assert.True(wrong.IsError is true);
+        Assert.Contains("a length", TextOf(wrong));
+        Assert.Equal(1, host.Connected);
+    }
+
+    [Fact]
+    public async Task Swarf_mcp_without_Swarf_running_works_on_files()
+    {
+        var file = Path.Combine(_folder, "part.swarf");
+        await using var client = await StartSwarfMcp();
+        Assert.Contains("Made an empty sheet", TextOf(await client.CallToolAsync("new_sheet", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token)));
+        var added = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token);
+        Assert.Contains("Added 1", TextOf(added));
+
+        var noFile = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        Assert.True(noFile.IsError is true);
+        Assert.Contains("Swarf isn't open", TextOf(noFile));
+    }
+
+    [Fact]
+    public async Task Swarf_mcp_relays_to_a_running_Swarf()
+    {
+        var live = new FileWorkspace(Sheet.Empty);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
+        Assert.Equal("peg", Assert.Single(live.State.Sheet.Rows).Name);
+    }
+}
+
+/// <summary>Setting up Claude's apps (C21): Swarf added to Claude Desktop's settings, everything else kept.</summary>
+public sealed class ClaudeSetupTests
+{
+    [Fact]
+    public void Swarf_is_added_to_Claude_Desktops_settings_keeping_the_rest()
+    {
+        const string existing = """{ "mcpServers": { "other": { "command": "other.exe" } }, "theme": "dark" }""";
+        var json = System.Text.Json.Nodes.JsonNode.Parse(ClaudeSetup.WithSwarf(existing, @"C:\Swarf\cli\swarf.exe", ["mcp"]))!;
+        Assert.Equal("other.exe", (string?)json["mcpServers"]!["other"]!["command"]);
+        Assert.Equal("dark", (string?)json["theme"]);
+        Assert.Equal(@"C:\Swarf\cli\swarf.exe", (string?)json["mcpServers"]!["swarf"]!["command"]);
+        Assert.Equal("mcp", (string?)json["mcpServers"]!["swarf"]!["args"]![0]);
+
+        var fresh = System.Text.Json.Nodes.JsonNode.Parse(ClaudeSetup.WithSwarf(null, "swarf", ["mcp"]))!;
+        Assert.NotNull(fresh["mcpServers"]!["swarf"]);
+        Assert.Throws<AssistException>(() => ClaudeSetup.WithSwarf("{ not json", "swarf", ["mcp"]));
+        Assert.Throws<AssistException>(() => ClaudeSetup.WithSwarf("[1, 2]", "swarf", ["mcp"]));
+    }
+
+    [Fact]
+    public void The_command_is_found_in_the_cli_folder_and_its_absence_said()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-setup-").FullName;
+        try
+        {
+            Assert.Throws<AssistException>(() => ClaudeSetup.McpCommand(folder));
+            Directory.CreateDirectory(Path.Combine(folder, "cli"));
+            File.WriteAllText(Path.Combine(folder, "cli", "swarf.dll"), "");
+            var (command, arguments) = ClaudeSetup.McpCommand(folder);
+            Assert.Equal("dotnet", command);
+            Assert.Equal([Path.Combine(folder, "cli", "swarf.dll"), "mcp"], arguments);
+            var program = Path.Combine(folder, "cli", OperatingSystem.IsWindows() ? "swarf.exe" : "swarf");
+            File.WriteAllText(program, "");
+            Assert.Equal(program, ClaudeSetup.McpCommand(folder).Command);
+            Assert.Equal("claude mcp add swarf -- swarf mcp", ClaudeSetup.ClaudeCodeCommand("swarf", ["mcp"]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
