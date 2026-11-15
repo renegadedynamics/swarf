@@ -148,6 +148,33 @@ try {
   await click(width - 12 - 55, 12 + 30);
   await sleep(600);
   await shoot('7-top');
+
+  // Seeing inside and behind (step 8): back to the isometric corner, the bracket's last row with its tool ghosted, a
+  // section with hatched caps, hidden edges dashed, the list under the cursor and a selection box.
+  await click(width - 12 - 110 + 82, 12 + 82); // the top face's front-right corner: the isometric view
+  await sleep(700);
+  await click(200, 123 + 27 * 11);
+  await sleep(2500);
+  await shoot('8-tool-ghosted');
+  await click(240, 600);
+  await palette('section across x');
+  await sleep(1500);
+  await shoot('9-section');
+  await click(240, 600);
+  await palette('hidden edges');
+  await sleep(1000);
+  await shoot('10-hidden-edges');
+  await mouse('mouseMoved', view[0] - 120, view[1]); // over the half the section keeps
+  await key('l', 'KeyL', 76);
+  await sleep(800);
+  await shoot('11-list');
+  await key('Escape', 'Escape', 27);
+  await mouse('mousePressed', view[0] - 250, view[1] - 200, { button: 'left', buttons: 1, clickCount: 1, modifiers: 8 });
+  for (let i = 1; i <= 8; i++) await mouse('mouseMoved', view[0] - 250 + i * 40, view[1] - 200 + i * 30, { button: 'left', buttons: 1, modifiers: 8 });
+  await shoot('12-box');
+  await mouse('mouseReleased', view[0] + 70, view[1] + 40, { button: 'left', buttons: 0, clickCount: 1, modifiers: 8 });
+  await sleep(1500);
+  await shoot('13-boxed');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);

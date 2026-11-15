@@ -323,6 +323,34 @@ public static class Commands
 
     public static AppState Pick(AppState s, IReadOnlySet<ElementRef> picked) => s with { Picked = picked };
 
+    /// <summary>Changes how the model is shown (not undone).</summary>
+    public static AppState View(AppState s, Func<ViewOptions, ViewOptions> change)
+    {
+        var view = change(s.View);
+        return view == s.View ? s : s with { View = view };
+    }
+
+    /// <summary>Peels a face away, so what is behind it shows.</summary>
+    public static AppState Peel(AppState s, ElementRef face) =>
+        face.Kind != ElementKind.Face || s.View.Peeled.Contains(face) ? s : View(s, v => v with { Peeled = new HashSet<ElementRef>(v.Peeled) { face } });
+
+    /// <summary>Isolates faces: peels away every other face of their solid (which has <paramref name="faceCount"/>).</summary>
+    public static AppState Isolate(AppState s, IReadOnlyCollection<ElementRef> faces, int faceCount)
+    {
+        var kept = faces.Where(f => f.Kind == ElementKind.Face).ToList();
+        if (kept.Count == 0 || kept.Select(f => f.Item).Distinct().Count() != 1)
+        {
+            return s;
+        }
+
+        var item = kept[0].Item;
+        var peeled = Enumerable.Range(0, faceCount).Select(i => new ElementRef(item, ElementKind.Face, i)).Except(kept).ToHashSet();
+        return View(s, v => v with { Peeled = peeled });
+    }
+
+    /// <summary>Shows every face again.</summary>
+    public static AppState ShowAll(AppState s) => s.View.Peeled.Count == 0 ? s : View(s, v => v with { Peeled = new HashSet<ElementRef>() });
+
     // ----- Files
 
     /// <summary>A new, empty sheet. Undo doesn't reach back into another document.</summary>

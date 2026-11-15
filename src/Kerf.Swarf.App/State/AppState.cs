@@ -11,6 +11,39 @@ public sealed record History(ISchematiqList<Sheet> Undo, ISchematiqList<Sheet> R
     public static History Empty { get; } = new(SchematiqList.Empty<Sheet>(), SchematiqList.Empty<Sheet>());
 }
 
+/// <summary>An axis a section plane is square to.</summary>
+public enum SectionAxis
+{
+    X,
+    Y,
+    Z,
+}
+
+/// <summary>
+/// How the model is shown (C15: view options are part of the state, but not undone): the selection filter, a section
+/// plane, hidden edges, the selected operation's operands, and faces peeled away.
+/// </summary>
+public sealed record ViewOptions
+{
+    public ElementKinds Filter { get; init; } = ElementKinds.All;
+
+    /// <summary>The section plane's axis, or none; it keeps what is at or below <see cref="SectionAt"/> along it
+    /// (above it if <see cref="SectionFlipped"/>).</summary>
+    public SectionAxis? Section { get; init; }
+
+    public float SectionAt { get; init; }
+    public bool SectionFlipped { get; init; }
+
+    /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
+    public bool HiddenEdges { get; init; }
+
+    /// <summary>Whether the selected Boolean's tool is shown ghosted (vision.md: the tool of a Cut in translucent red).</summary>
+    public bool Operands { get; init; } = true;
+
+    /// <summary>Faces peeled away (vision.md: peeling), by the shown row's id.</summary>
+    public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
+}
+
 /// <summary>
 /// The whole app's state (C15): one immutable record. Commands (<see cref="Commands"/>) turn one into the next; views
 /// show it and send commands. The camera and hover live in the viewer, not here, and aren't undone.
@@ -30,6 +63,9 @@ public sealed record AppState
     /// <summary>The selected row's parameter whose inline selector the view shows (what it selects, on the solid it
     /// selects from), or null to show the row's result. Not undone; cleared when the row changes.</summary>
     public string? Inspecting { get; init; }
+
+    /// <summary>How the model is shown. Not undone.</summary>
+    public ViewOptions View { get; init; } = new();
 
     /// <summary>The results of <see cref="ResultsOf"/>'s sheet; rows not in it are still being worked out.</summary>
     public IReadOnlyDictionary<RowId, Value> Results { get; init; } = new Dictionary<RowId, Value>();
