@@ -51,7 +51,8 @@ public sealed record NumberValue(double Number, Dimension Dimension) : Value
         _ => Format(Number),
     };
 
-    internal static string Format(double x) => x.ToString("0.####", CultureInfo.InvariantCulture);
+    /// <summary>A number as Swarf shows it: up to four decimal places, invariant culture.</summary>
+    public static string Format(double x) => x.ToString("0.####", CultureInfo.InvariantCulture);
 }
 
 public sealed record BooleanValue(bool Boolean) : Value

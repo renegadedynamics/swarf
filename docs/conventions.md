@@ -205,6 +205,11 @@ written inline in an argument.
 - **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
   sheets.
 - The camera and hover aren't in the undo history.
+- *As built in step 6:* `AppState` holds the sheet, the selected row, the elements picked in the view, the results and
+  the sheet they belong to (so a result is never shown against a sheet it wasn't made from), the history (up to 500
+  sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns
+  the same state. `AppStore` runs them on the UI thread and re-evaluates after each change to the sheet, cancelling the
+  run before; rows still being worked out show as such.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -213,6 +218,12 @@ written inline in an argument.
 confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
 and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC licence), unless the owner
 prefers another.
+
+- *As built in step 6:* the tokens are in `Kerf.Swarf.App.Theme.Tokens`: twelve colours, each with a light and a
+  dark value, as Avalonia theme resources (background, surface, hover, selected, border, text, muted, accent, text on
+  the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
+  the same tokens. The theme follows the system's, and the palette can set light or dark. Lucide's icons are
+  generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
 
 ## The viewer
 

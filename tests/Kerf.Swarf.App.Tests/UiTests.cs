@@ -1,0 +1,255 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Modeling;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>Files for tests: what "opening" gives, and what was "saved".</summary>
+internal sealed class FakeFiles : IDocumentFiles
+{
+    public (string Name, byte[] Data)? ToOpen { get; set; }
+    public byte[]? Saved { get; private set; }
+    public byte[]? Exported { get; private set; }
+
+    public Task<(string Name, byte[] Data)?> OpenAsync() => Task.FromResult(ToOpen);
+
+    public Task<string?> SaveAsync(byte[] data, string suggestedName, bool ask)
+    {
+        Saved = data;
+        return Task.FromResult<string?>("saved.swarf");
+    }
+
+    public Task<string?> ExportAsync(byte[] data, string suggestedName, string typeName, string extension)
+    {
+        Exported = data;
+        return Task.FromResult<string?>(suggestedName);
+    }
+
+    public void Forget()
+    {
+    }
+}
+
+/// <summary>The app through its controls, on Avalonia's headless platform (no window on screen, C4).</summary>
+public sealed class UiTests
+{
+    private readonly FakeFiles _files = new();
+
+    private (Window Window, MainView View) Open()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    /// <summary>Runs the UI thread's work until the sheet is evaluated and the view shows it.</summary>
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    private static T Find<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void Type(Window window, TextBox box, string text)
+    {
+        box.Focus();
+        box.Text = text;
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+    }
+
+    private static async Task OpenBracket(MainView view)
+    {
+        await view.OpenExampleAsync();
+        await Settle(view);
+    }
+
+    [AvaloniaFact]
+    public async Task The_palette_adds_a_row_and_the_inspector_edits_it_undoably()
+    {
+        var (window, view) = Open();
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        var search = Find<TextBox>(view, "PaletteSearch");
+        Assert.True(search.IsFocused);
+        search.Text = "box";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+
+        var row = Assert.Single(view.Store.State.Sheet.Rows);
+        Assert.Equal("part.box", row.Operation);
+        Assert.Equal(1000, Assert.IsType<PartValue>(view.Store.State.ResultOf(row.Id)).Part.Volume, 6);
+
+        Type(window, Find<TextBox>(view, "Edit.length"), "35");
+        await Settle(view);
+        Assert.Equal(new NumberValue(35, Dimension.Length), ((Core.Sheets.Literal)view.Store.State.Sheet.Rows[0].Arguments["length"]).Value);
+        Assert.Equal(3500, Assert.IsType<PartValue>(view.Store.State.ResultOf(row.Id)).Part.Volume, 6);
+
+        Click(Find<Button>(view, "Undo"));
+        await Settle(view);
+        Assert.Equal(new NumberValue(10, Dimension.Length), ((Core.Sheets.Literal)view.Store.State.Sheet.Rows[0].Arguments["length"]).Value);
+    }
+
+    [AvaloniaFact]
+    public async Task Text_that_isnt_a_number_changes_nothing_and_says_why()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        await Settle(view);
+        var before = view.Store.State.Sheet;
+        var box = Find<TextBox>(view, "Edit.width");
+        Type(window, box, "ten");
+        Assert.Same(before, view.Store.State.Sheet);
+        Assert.Contains(((Visual)box.Parent!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't a number") == true);
+    }
+
+    [AvaloniaFact]
+    public async Task Selecting_a_row_lights_up_what_it_uses_and_what_uses_it()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        var rows = view.Store.State.Sheet.Rows;
+        view.Store.Dispatch(s => Commands.Select(s, rows[4].Id)); // the union of the filleted plate and the raised boss
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark2").Tag);
+        Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark4").Tag);
+        Assert.Equal(Tokens.UsedBy, Find<Border>(view, "Mark7").Tag);
+        Assert.Null(Find<Border>(view, "Mark1").Tag);
+    }
+
+    [AvaloniaFact]
+    public async Task A_failing_row_shows_its_error_in_the_output_column_and_the_inspector()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.fillet"));
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "Edit.radius"), "50");
+        await Settle(view);
+
+        var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[1].Id));
+        var row = Find<Border>(view, "Row2");
+        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == error.Message);
+        Assert.Equal(error.Message, Find<TextBlock>(view, "Result.error").Text);
+        Assert.Contains("Row 2 failed; showing row 1.", Find<TextBlock>(view, "ViewStatus").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task Saving_writes_the_file_and_clears_the_unsaved_mark()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        Assert.StartsWith("•", Find<TextBlock>(view, "Title").Text);
+        await view.SaveAsync(ask: false);
+        Assert.Equal("saved.swarf", Find<TextBlock>(view, "Title").Text);
+        var saved = SheetFile.Read(_files.Saved!);
+        Assert.Equal(view.Store.State.Sheet.Rows.Select(r => r.Id), saved.Rows.Select(r => r.Id));
+    }
+
+    [AvaloniaFact]
+    public async Task Opening_a_file_shows_its_sheet_and_a_bad_file_says_why()
+    {
+        var (_, view) = Open();
+        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        await view.OpenAsync();
+        await Settle(view);
+        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+        Assert.Equal("bracket.swarf", Find<TextBlock>(view, "Title").Text);
+
+        _files.ToOpen = ("broken.swarf", Encoding.UTF8.GetBytes("{ not json"));
+        await view.OpenAsync();
+        Assert.Contains("isn't valid JSON", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal(11, view.Store.State.Sheet.Rows.Count); // the open sheet is untouched
+    }
+
+    [AvaloniaFact]
+    public async Task Unsaved_changes_are_kept_unless_the_user_discards_them()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        var asking = view.NewAsync();
+        var banner = Find<Border>(view, "Banner");
+        Assert.True(banner.IsVisible);
+        Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Cancel"));
+        await asking;
+        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+
+        asking = view.NewAsync();
+        Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Discard"));
+        await asking;
+        Assert.Empty(view.Store.State.Sheet.Rows);
+    }
+
+    [AvaloniaFact]
+    public async Task Exporting_writes_CSharp_named_after_the_file()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        await view.SaveAsync(ask: false);
+        await view.ExportAsync();
+        var code = Encoding.UTF8.GetString(_files.Exported!);
+        Assert.Contains("public static class Saved", code);
+        Assert.Contains("Part bracket = ", code);
+    }
+
+    /// <summary>Screenshots of the app in both themes, for looking at (they land in the test output's screenshots
+    /// folder). The view stays empty here: the headless platform has no OpenGL; tools/browser-screenshots.mjs shows it.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public async Task Screenshots(string theme)
+    {
+        Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            var (window, view) = Open();
+            await OpenBracket(view);
+            view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[7].Id)); // the fillet of the boss's top
+            await Settle(view);
+            using var frame = window.CaptureRenderedFrame()!;
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            frame.Save(Path.Combine(folder, $"app-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            Assert.Equal(1440, frame.PixelSize.Width);
+
+            // A selector row after it, in the inspector.
+            view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "select.edges"));
+            await Settle(view);
+            Assert.Equal("none", Find<ComboBox>(view, "Edit.parallel").SelectedItem);
+            using var selector = window.CaptureRenderedFrame()!;
+            selector.Save(Path.Combine(folder, $"app-{theme}-selector.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+        }
+    }
+}

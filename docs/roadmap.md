@@ -100,6 +100,14 @@ double-click to face, camera history, ghosting, section planes, box selection, a
 
 ## Step 6. The app shell
 
+*Done, 15 November 2026: the app state and its commands, design tokens in light and dark with Lucide icons, the sheet
+panel lighting up what a row uses and what uses it, the inspector, the command palette, undo and redo, the model at
+any row (a selector row shows what it selects), errors in the output column and the inspector, opening, saving and
+exporting C#, an example to open, and headless UI tests with screenshots (137 tests in all). Two bugs in step 4's
+core came to light and were fixed: a run could join a computation another run had just cancelled, and three choice
+parameters had no choices. Moved to step 7: the toolbar near the selection, which needs selectors from picks; without
+them it could only store indices, which the vision rules out.*
+
 - `Kerf.Swarf.App` with the immutable state and its commands (C15), and the design tokens (C16).
 - The sheet panel: three columns, highlighting what a row uses and what uses it.
 - The inspector.
@@ -114,7 +122,8 @@ At the end, a first version someone can use.
 
 ## Step 7. Selectors from picks
 
-Suggestions from a pick, the selector wizard, the fingerprint and its warnings (C14), and "select similar".
+Suggestions from a pick, the selector wizard, the fingerprint and its warnings (C14), and "select similar". The
+toolbar near the selection (moved here from step 6), offering what can be done to what is picked.
 
 ## Step 8. Picking and seeing
 

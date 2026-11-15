@@ -13,14 +13,15 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static class BuiltIn
 {
+    // Before All: static fields are set in the order written, and All's operations use these.
+    private static readonly string[] Axes = ["X", "Y", "Z"];
+    private static readonly string[] AxesOrNone = ["none", "X", "Y", "Z"];
+
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Edges(), Faces(),
     ];
-
-    private static readonly string[] Axes = ["X", "Y", "Z"];
-    private static readonly string[] AxesOrNone = ["none", "X", "Y", "Z"];
 
     // Parameters, briefly.
     private static Parameter Length(string name, string display, double @default) =>
