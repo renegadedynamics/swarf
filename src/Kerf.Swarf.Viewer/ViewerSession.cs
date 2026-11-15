@@ -57,6 +57,10 @@ public sealed class ViewerSession
     private bool _pivotSet;
     private float _panDepth;
     private Vector3? _cubeDown;
+    private string? _toolbarDown;
+    private IReadOnlyList<ToolbarItem> _toolbar = [];
+    private Vector3? _toolbarAnchor;
+    private int? _toolbarHover;
     private double _hoverX = double.NaN, _hoverY = double.NaN;
 
     // An animated camera move: from, to, and when it started.
@@ -103,6 +107,41 @@ public sealed class ViewerSession
 
     /// <summary>Drawing failed; see <see cref="Failure"/>.</summary>
     public event Action<string>? Failed;
+
+    /// <summary>A button of the toolbar near the selection was clicked, by its id.</summary>
+    public event Action<string>? ToolbarClicked;
+
+    /// <summary>Shows the toolbar near the selection (a host command): these buttons beside a point in the scene, such
+    /// as the centre of what is picked. No buttons or no point hides it.</summary>
+    public void SetToolbar(IReadOnlyList<ToolbarItem> items, Vector3? anchor)
+    {
+        (_toolbar, _toolbarAnchor, _toolbarHover) = (items, anchor, null);
+        Request();
+    }
+
+    /// <summary>Where the toolbar is on screen now, or null if it is hidden (or its point is behind the camera).</summary>
+    public (PixelRect Bar, PixelRect[] Buttons)? ToolbarLayout() =>
+        _toolbar.Count > 0 && _toolbarAnchor is { } anchor && Camera.Project(anchor, Width, Height) is { } at
+            ? Toolbar.Layout(at, _toolbar.Count, Width, Height, Scale)
+            : null;
+
+    private int? ToolbarButtonAt(double x, double y)
+    {
+        if (ToolbarLayout() is not { } layout || !layout.Bar.Contains(x, y))
+        {
+            return null;
+        }
+
+        for (var i = 0; i < layout.Buttons.Length; i++)
+        {
+            if (layout.Buttons[i].Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return -1; // on the bar, between buttons: still not the model
+    }
 
     /// <summary>The scene to show (a host command). The first scene with something in it is fitted to the view.</summary>
     public SceneModel Scene
@@ -263,8 +302,9 @@ public sealed class ViewerSession
 
         try
         {
+            var toolbar = ToolbarLayout() is { } layout ? new ToolbarFrame(_toolbar, layout.Bar, layout.Buttons, _toolbarHover) : null;
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
-                                          _button == PointerButton.Left && _dragging ? _pivot : null, CubeHover, _colours));
+                                          _button == PointerButton.Left && _dragging ? _pivot : null, CubeHover, _colours) { Toolbar = toolbar });
         }
         catch (Exception e)
         {
@@ -289,6 +329,14 @@ public sealed class ViewerSession
         if (_button is not null)
         {
             return; // a second button during a drag: ignored
+        }
+
+        if (button == PointerButton.Left && ToolbarButtonAt(x, y) is { } onToolbar)
+        {
+            // A press on the toolbar is for the toolbar: no orbit, no pick.
+            _button = button;
+            _toolbarDown = onToolbar >= 0 ? _toolbar[onToolbar].Id : "";
+            return;
         }
 
         _move = null; // the user takes over from any camera move
@@ -316,6 +364,11 @@ public sealed class ViewerSession
 
     public void PointerMove(double x, double y)
     {
+        if (_toolbarDown is not null)
+        {
+            return;
+        }
+
         if (_button is { } button)
         {
             if (!_dragging && Math.Max(Math.Abs(x - _downX), Math.Abs(y - _downY)) > ClickSlop * Scale)
@@ -351,6 +404,19 @@ public sealed class ViewerSession
     {
         if (_button != button)
         {
+            return;
+        }
+
+        if (_toolbarDown is { } down)
+        {
+            _button = null;
+            _toolbarDown = null;
+            if (down.Length > 0 && ToolbarButtonAt(x, y) is { } at && at >= 0 && _toolbar[at].Id == down)
+            {
+                ToolbarClicked?.Invoke(down);
+            }
+
+            Request();
             return;
         }
 
@@ -426,8 +492,16 @@ public sealed class ViewerSession
     private void UpdateHover(double x, double y)
     {
         (_hoverX, _hoverY) = (x, y);
-        var cube = ViewCube.Pick(Camera, x, y, Width, Scale);
-        SetHover(cube is null ? PickAt(x, y, Filter) : PickResult.None, cube);
+        var onToolbar = ToolbarButtonAt(x, y);
+        var hover = onToolbar is >= 0 ? onToolbar : null;
+        if (hover != _toolbarHover)
+        {
+            _toolbarHover = hover;
+            Request();
+        }
+
+        var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
+        SetHover(cube is null && onToolbar is null ? PickAt(x, y, Filter) : PickResult.None, cube);
     }
 
     // After the scene or the camera changes under a still cursor.
