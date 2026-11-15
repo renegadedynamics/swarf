@@ -206,6 +206,26 @@ another or leave tails, with the enclosed areas ("profiles") to choose from.
 - **Until request 8 is fixed,** Close checks that the face it makes uses every segment, and is an error if not, since
   Kerf's `MakeFace` quietly drops segments outside its loop.
 
+## Step 11. Claude and other assistants
+
+*Proposed, 15 November 2026: waits for the owner to approve C21 and the design in docs/assistants.md.* Claude designs
+well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai plan, with the result editable by hand.
+
+1. **The assistant tools** (`Kerf.Swarf.Assist`): reading the sheet as text, the operations from the registry,
+   editing through the app's commands (one undo step a call), checking with loud errors, pictures from Kerf's renderer,
+   files at given paths. Tested with xUnit like the rest.
+2. **The `swarf` command-line tool and the Swarf skill,** for Claude Code: `show`, `ops`, `add`, `set`, `rename`,
+   `delete`, `move`, `check`, `render`, `export`, on `.swarf` files. The skill teaches the sheet model and the habit
+   of checking and rendering as it goes. The desktop app notices a file changed on disk and offers to reload it.
+   Tried by hand on a few design tasks (a bracket, a plate of holes, a sketched link), improving the skill and the
+   messages from what goes wrong. *The owner's minimum.*
+3. **MCP for the running Swarf:** the desktop app listens on a local pipe; `swarf mcp` serves MCP over standard input
+   and output and passes calls to it (or works on a file if Swarf isn't running). Live, undoable edits; the maker's
+   selection and picks available to the assistant; a banner while one is connected; a palette command to add Swarf to
+   Claude Desktop's configuration. Tested with the MCP SDK's client against a headless Swarf.
+4. **Later, if wanted:** a chat panel using the maker's own API key or a local model, through the same tools. The only
+   way to have an assistant in the browser version.
+
 ## Later
 
 - The browser head as a published web app.
