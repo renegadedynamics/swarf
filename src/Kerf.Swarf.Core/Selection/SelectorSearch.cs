@@ -10,17 +10,12 @@ namespace Kerf.Swarf.Core.Selection;
 /// faces, as the viewer reports them (C17).
 /// </summary>
 /// <remarks>
-/// Kerf's <c>Selector.For</c> does this for one picked subshape, but isn't in Kerf.Modeling 0.6.0 and doesn't take
-/// several; until it does (docs/kerf-requests.md, 6 and 7) this search does the same over Kerf's own steps, with the
-/// same ordering: fewer steps first, then groups at the ends of the model's axes, filters by type and direction, the
-/// smallest or largest of a measure, and groups further in.
+/// The search is Kerf's <c>Selector.For</c>, for a set of picks (since Kerf 0.7.0; Swarf's requests 6 and 7), ranked by
+/// Kerf's cost: end groups and filters before groups further in, and both before distance from the origin. Swarf ran
+/// its own search until then.
 /// </remarks>
 public static class SelectorSearch
 {
-    private static readonly Axis[] Axes = [Axis.Z, Axis.X, Axis.Y];
-    private static readonly string[] AxisNames = ["Z", "X", "Y"];
-    private static readonly ShapeKey[] Measures = [ShapeKey.Area, ShapeKey.Length, ShapeKey.Radius];
-
     /// <summary>Up to <paramref name="count"/> selectors of up to <paramref name="maxSteps"/> steps that select
     /// exactly <paramref name="picked"/>; empty if none does (the caller may then pick by number, with a warning).</summary>
     public static IReadOnlyList<SelectorSteps> Suggest(ModelShape part, SelectorOf of, IEnumerable<int> picked, int count = 5, int maxSteps = 3)
@@ -32,18 +27,15 @@ public static class SelectorSearch
             throw new ArgumentException($"The picks must be {of.ToString().ToLowerInvariant()} of the solid, numbered 0 to {all.Count - 1}.", nameof(picked));
         }
 
+        // Kerf applies each selector before returning it; applying it again here, in Swarf's numbering, is the proof the
+        // viewer's picks and the selection agree (C17), which the warnings and fingerprints rely on.
         var found = new List<SelectorSteps>();
-        foreach (var steps in new Search(all, target).Run(maxSteps))
+        foreach (var selector in Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps))
         {
-            var candidate = SelectorSteps.Of(steps);
+            var candidate = SelectorSteps.Of(selector.Steps);
             if (Selected(part, of, candidate, all).SequenceEqual(target))
             {
-                found.Add(candidate); // the search models the steps; applying them is the proof
-            }
-
-            if (found.Count == count)
-            {
-                break;
+                found.Add(candidate);
             }
         }
 
@@ -184,149 +176,5 @@ public static class SelectorSearch
         }
 
         return -1;
-    }
-
-    /// <summary>A breadth-first search over sets of candidates holding the target, each step's effect worked out from
-    /// keys measured once (group numbers along each axis and by each measure) rather than by applying it.</summary>
-    private sealed class Search
-    {
-        private readonly int _n;
-        private readonly int[] _target;
-        private readonly List<Func<int[], (Selector.Step Step, int Cost, int[] Set)?>> _moves = [];
-
-        public Search(ShapeList<Shape> all, int[] target)
-        {
-            _n = all.Count;
-            _target = target;
-            // Groups along the model's axes: the most robust as a model changes, the outermost most of all.
-            for (var a = 0; a < Axes.Length; a++)
-            {
-                var axis = Axes[a];
-                var key = GroupNumbers(all, () => all.GroupBy(axis).Select(g => (IReadOnlyList<Shape>)g));
-                if (key is not null)
-                {
-                    _moves.Add(set => Group(set, key, index => new Selector.GroupByAxis(axis, index), extremeCost: 0, innerCost: 3, inner: true));
-                }
-            }
-
-            // Filters by type and direction, where every target shares them.
-            var types = all.Select(TypeOf).ToArray();
-            if (types[target[0]] is { } type && target.All(i => types[i] == type))
-            {
-                _moves.Add(set => Filter(set, i => types[i] == type, new Selector.OfGeomType(type), 1));
-            }
-
-            foreach (var axis in Axes)
-            {
-                var parallel = all.ParallelTo(axis);
-                var flags = Enumerable.Range(0, _n).Select(i => parallel.Any(p => p.IsSame(all[i]))).ToArray();
-                if (target.All(i => flags[i]))
-                {
-                    _moves.Add(set => Filter(set, i => flags[i], new Selector.ParallelTo(axis), 1));
-                }
-            }
-
-            // The smallest or largest of a measure, where every candidate has it.
-            foreach (var measure in Measures)
-            {
-                var key = GroupNumbers(all, () => all.GroupBy(measure).Select(g => (IReadOnlyList<Shape>)g));
-                if (key is not null)
-                {
-                    _moves.Add(set => Group(set, key, index => new Selector.GroupByKey(measure, index), extremeCost: 2, innerCost: 0, inner: false));
-                }
-            }
-        }
-
-        public IEnumerable<IReadOnlyList<Selector.Step>> Run(int maxSteps)
-        {
-            var start = Enumerable.Range(0, _n).ToArray();
-            if (start.SequenceEqual(_target))
-            {
-                yield return [];
-                yield break;
-            }
-
-            var seen = new HashSet<string> { Signature(start) };
-            var level = new List<(int[] Set, List<Selector.Step> Steps, int Cost)> { (start, [], 0) };
-            var given = new List<List<Selector.Step>>();
-            for (var depth = 1; depth <= maxSteps && level.Count > 0; depth++)
-            {
-                var next = new List<(int[] Set, List<Selector.Step> Steps, int Cost)>();
-                var solved = new List<(List<Selector.Step> Steps, int Cost)>();
-                foreach (var (set, steps, cost) in level)
-                {
-                    foreach (var move in _moves)
-                    {
-                        if (move(set) is not { } narrowed || narrowed.Set.Length == set.Length || !_target.All(t => narrowed.Set.Contains(t)))
-                        {
-                            continue;
-                        }
-
-                        List<Selector.Step> path = [.. steps, narrowed.Step];
-                        if (narrowed.Set.SequenceEqual(_target))
-                        {
-                            solved.Add((path, cost + narrowed.Cost));
-                        }
-                        else if (seen.Add(Signature(narrowed.Set)))
-                        {
-                            next.Add((narrowed.Set, path, cost + narrowed.Cost));
-                        }
-                    }
-                }
-
-                foreach (var (steps, _) in solved.OrderBy(s => s.Cost))
-                {
-                    if (!given.Any(simpler => IsSubsequence(simpler, steps)))
-                    {
-                        given.Add(steps);
-                        yield return steps;
-                    }
-                }
-
-                level = [.. next.OrderBy(n => n.Cost)];
-            }
-        }
-
-        private static (Selector.Step, int, int[])? Filter(int[] set, Func<int, bool> keep, Selector.Step step, int cost) =>
-            (step, cost, [.. set.Where(keep)]);
-
-        // The group holding every target, by its index from the nearer end among the set's groups; not applicable if
-        // the targets fall in different groups.
-        private (Selector.Step, int, int[])? Group(int[] set, int[] key, Func<int, Selector.Step> step, int extremeCost, int innerCost, bool inner)
-        {
-            var want = key[_target[0]];
-            if (_target.Any(t => key[t] != want))
-            {
-                return null;
-            }
-
-            var keys = set.Select(i => key[i]).Distinct().Order().ToList();
-            int at = keys.BinarySearch(want), fromEnd = keys.Count - 1 - at;
-            var extreme = at == 0 || fromEnd == 0;
-            if (!extreme && !inner)
-            {
-                return null;
-            }
-
-            var index = at <= fromEnd ? at : -(fromEnd + 1);
-            var cost = extreme ? extremeCost : innerCost + Math.Min(at, fromEnd);
-            return (step(index), cost, [.. set.Where(i => key[i] == want)]);
-        }
-
-        private static bool IsSubsequence(List<Selector.Step> small, List<Selector.Step> large)
-        {
-            var k = 0;
-            foreach (var s in large)
-            {
-                if (k < small.Count && small[k].Equals(s))
-                {
-                    k++;
-                }
-            }
-
-            return k == small.Count;
-        }
-
-        private static string Signature(int[] set) => string.Join(",", set);
     }
 }

@@ -18,7 +18,7 @@ public sealed class SketchTests
     public static TheoryData<string> Sheets => new()
     {
         "a plate with a hole", "an outline of lines and arcs", "an open outline closed", "offset and rounded", "on a plane, revolved",
-        "on a face", "a polygon, both ways", "sketch Booleans", "one face of a sketch chosen and extruded",
+        "on a face", "a polygon, both ways", "sketch Booleans", "one face of a sketch chosen and extruded", "regions of a divided rectangle, one extruded",
     };
 
     /// <summary>A sheet, and the volume its last row's solid should have, worked out by hand.</summary>
@@ -136,6 +136,19 @@ public sealed class SketchTests
                 return (Sheet.Of(left, right, moved, both, chosen, solid), 10 * 10 * 5);
             }
 
+            case "regions of a divided rectangle, one extruded":
+            {
+                // A 40 × 20 rectangle (x from -20 to 20) divided at x = 5, with a tail off its right side: two regions.
+                var curves = Row("value.list").WithBlocks(Block.Of("items",
+                    Row("sketch.rectangle", ("width", Mm(40)), ("height", Mm(20))),
+                    Row("outline.line", ("from", Vector(5, -10, 0)), ("to", Vector(5, 10, 0))),
+                    Row("outline.line", ("from", Vector(20, 0, 0)), ("to", Vector(30, 0, 0)))));
+                var regions = Row("sketch.regions", ("curves", Up));
+                var left = Row("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
+                var solid = Row("op.extrude", ("faces", Up), ("distance", Mm(5)));
+                return (Sheet.Of(curves, regions, left, solid), 25 * 20 * 5);
+            }
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));
         }
@@ -165,6 +178,36 @@ public sealed class SketchTests
         Assert.True(Math.Abs(volume - Assert.IsAssignableFrom<Part>(actual).Volume) < 1e-6 * volume, $"{name}\n{code}");
         var read = SheetFile.Read(SheetFile.Write(sheet));
         Assert.Equal(SheetFile.Write(sheet), SheetFile.Write(read));
+    }
+
+    [Fact]
+    public async Task Regions_give_every_enclosed_area_and_warn_of_curves_that_enclose_nothing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var divided = Build("regions of a divided rectangle, one extruded").Sheet;
+        var regions = Assert.IsType<SketchValue>((await new Evaluator().Evaluate(divided, token))[divided.Rows[1].Id]);
+        Assert.Equal([500.0, 300.0], regions.Sketch.Faces().Select(f => Math.Round(f.Area, 6))); // largest first, as Kerf orders them
+        Assert.Single(regions.Warnings); // the tail encloses nothing
+
+        // Two crossing circles: the lens where they overlap, and two crescents.
+        var circles = Sheet.Of(Row("value.list").WithBlocks(Block.Of("items",
+                Row("sketch.circle", ("radius", Mm(10))),
+                Row("sketch.circle", ("radius", Mm(10))), Row("sketch.move", ("sketch", Up), ("offset", Vector(12, 0, 0))))),
+            Row("sketch.regions", ("curves", Up)));
+        var three = Assert.IsType<SketchValue>((await new Evaluator().Evaluate(circles, token))[circles.Rows[1].Id]);
+        // The unmoved second circle is an item too, lying on the first: Kerf takes it as the same curve.
+        Assert.Equal(3, three.Sketch.Faces().Count);
+
+        // An outline drawn over several rows inside the list: its earlier rows are items too, lying along the finished
+        // outline, and Kerf takes them as the same curves.
+        var chain = Sheet.Of(Row("value.list").WithBlocks(Block.Of("items",
+                Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(20, 0, 0))),
+                Row("outline.line-to", ("outline", Up), ("to", Vector(20, 10, 0))),
+                Row("outline.line-to", ("outline", Up), ("to", Vector(0, 10, 0))),
+                Row("outline.line-to", ("outline", Up), ("to", Vector(0, 0, 0))))),
+            Row("sketch.regions", ("curves", Up)));
+        var one = Assert.IsType<SketchValue>((await new Evaluator().Evaluate(chain, token))[chain.Rows[1].Id]);
+        Assert.Equal(200, Assert.Single(one.Sketch.Faces()).Area, 6);
     }
 
     [Fact]

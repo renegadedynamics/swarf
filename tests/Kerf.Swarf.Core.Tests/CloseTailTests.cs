@@ -6,8 +6,8 @@ using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>Close with an outline that isn't one loop (C20): Kerf's MakeFace would quietly leave segments out (Kerf
-/// request 8), so Close must say so rather than show a smaller face as right.</summary>
+/// <summary>Close with an outline that isn't one loop (C20): Kerf's MakeFace once left segments out quietly; since 0.7.0
+/// it refuses them (Swarf's request 8), and that error is the row's, not a smaller face shown as right.</summary>
 public sealed class CloseTailTests
 {
     [Fact]
@@ -22,7 +22,6 @@ public sealed class CloseTailTests
             Row("outline.close", ("outline", Up)));
         var result = (await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id];
         var error = Assert.IsType<ErrorValue>(result);
-        Assert.Equal("swarf.segments-left-out", error.Code);
-        Assert.Contains("2 of its 5 segments", error.Message);
+        Assert.Equal("modeling.curves-left-out", error.Code);
     }
 }

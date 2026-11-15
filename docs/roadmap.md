@@ -189,7 +189,9 @@ Swarf moves to .NET 11 too, as one change:
 
 **Regions: extruding what curves enclose, as in Fusion.** *Approved (owner, 15 November 2026). Built so far: face
 and edge selectors work on sketches as on solids; picking a sketch's faces in the view offers Extrude (the toolbar and
-the picks panel), and the Extrude row extrudes just the chosen faces. The Regions row waits for Kerf request 9.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
+the picks panel), and the Extrude row extrudes just the chosen faces. Done with Kerf 0.7.0-preview.1: the Regions row,
+taking an outline, a sketch or a list of them, over Kerf's `MakeRegions`, with curves that enclose nothing named in a
+warning on the row.* Today an outline must be one loop, and Close makes one face. Makers expect more: curves that cross, divide one
 another or leave tails, with the enclosed areas ("profiles") to choose from.
 
 - **Curves, not only loops.** Outlines can stay open: a Line and some Line to rows, never closed, is a curve. Shapes'

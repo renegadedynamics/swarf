@@ -22,7 +22,7 @@ public static partial class BuiltIn
     private static IEnumerable<Operation> Sketches() =>
     [
         Rectangle(), RoundedRectangle(), Circle(), Polygon(),
-        Line(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(),
+        Line(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
@@ -169,7 +169,8 @@ public static partial class BuiltIn
     {
         Id = "outline.close", DisplayName = "Close", Category = "Outlines", Icon = "lasso", NameStem = "sketch",
         Documentation = "Makes an outline a sketch: a line back to its start if it doesn't end there, then the face inside it. " +
-                        "An outline that crosses itself, or isn't flat, can't be a face, and says so.",
+                        "An outline that crosses itself, has a tail or isn't flat can't be one face, and says so; Regions makes faces of " +
+                        "any curves.",
         Parameters = [OutlineInput()],
         Output = ValueKind.Sketch,
         Evaluate = i =>
@@ -177,25 +178,18 @@ public static partial class BuiltIn
             var segments = i.Outline("outline").Segments;
             var (end, start) = (segments[^1].PositionAt(1), segments[0].PositionAt(0));
             var closed = end.IsEqual(start, ClosedTolerance) ? segments : segments.Add(new Line(end, start));
-            Sketch face;
+            // Since Kerf 0.7.0, MakeFace refuses segments it would leave out of the face (a tail, a line across) with
+            // modeling.curves-left-out, rather than dropping them (Swarf's request 8); the evaluator makes that the row's
+            // error.
             try
             {
-                face = MakeFace(closed);
+                return new SketchValue(MakeFace(closed));
             }
             catch (ArgumentException e)
             {
                 // Kerf's message ("Face can only be created with closed wires") is about wires; say it as a maker would.
                 return new ErrorValue("swarf.not-a-face", $"The outline doesn't make a face: its segments don't join into one closed loop ({e.Message}).");
             }
-
-            // Kerf's MakeFace quietly leaves out segments that aren't in its loop, such as a tail after the outline comes
-            // back to its start (Kerf request 8). A face missing some of the outline would be wrong, so say so.
-            var used = face.Edges().Count;
-            return used == closed.Count
-                ? new SketchValue(face)
-                : new ErrorValue("swarf.segments-left-out",
-                    $"The outline doesn't make one loop: {closed.Count - used} of its {closed.Count} segments would be left out of the face " +
-                    "(a tail, or a part that doubles back). Regions, which choose among the areas curves enclose, are planned.");
         },
         Export = e =>
         {
@@ -205,6 +199,67 @@ public static partial class BuiltIn
     };
 
     private static Sketch MakeFace(IEnumerable<Curve> segments) => Kerf.Modeling.Operations.MakeFace(segments);
+
+    private static Operation Regions() => new()
+    {
+        Id = "sketch.regions", DisplayName = "Regions", Category = "Outlines", Icon = "layout-grid", NameStem = "regions",
+        Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: outlines open or closed, crossing or " +
+                        "dividing one another, sketches' edges, or a list of them. Curves that enclose nothing are left out, with a " +
+                        "warning. Choose regions with a face selector (pick them in the view) and extrude just those.",
+        Parameters = [new Parameter("curves", "Curves", ValueKind.List) { TakesAbove = true, AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch] }],
+        Output = ValueKind.Sketch,
+        Evaluate = i =>
+        {
+            var curves = new List<IShape>();
+            if (CurvesOf(i["curves"], curves) is { } problem)
+            {
+                return problem;
+            }
+
+            var result = Kerf.Modeling.Operations.MakeRegions(curves);
+            if (!result.TryGetValue(out var sketch))
+            {
+                return ErrorValue.From(result.Error!);
+            }
+
+            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong).
+            var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message).ToList();
+            return new SketchValue(sketch) { Warnings = warnings };
+        },
+        // The input is an outline, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
+        // as plain as it can be, that gives Kerf the same curves.
+        Export = e => $"MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
+                      "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
+                      "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }), " +
+                      "_ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }).Value",
+    };
+
+    /// <summary>The curves in an outline (its segments), a sketch (its edges) or a list of them; an error for anything
+    /// else, naming it.</summary>
+    private static ErrorValue? CurvesOf(Value value, List<IShape> into)
+    {
+        switch (value)
+        {
+            case OutlineValue o:
+                into.AddRange(o.Segments);
+                return null;
+            case SketchValue s:
+                into.AddRange(s.Sketch.Edges().Select(edge => (IShape)edge));
+                return null;
+            case ListValue l:
+                foreach (var item in l.Items)
+                {
+                    if (CurvesOf(item, into) is { } problem)
+                    {
+                        return problem;
+                    }
+                }
+
+                return null;
+            default:
+                return new ErrorValue("swarf.not-curves", $"Regions takes outlines and sketches, not {value.Summary}.");
+        }
+    }
 
     // ----- Working on sketches
 
