@@ -343,3 +343,16 @@ value that construction operations accept.
 
 *Open:* whether to write the solver or port one. Check every candidate's licence: FreeCAD's planegcs is LGPL, and
 SolveSpace's solver is GPL, which wouldn't suit an Apache-licensed app.
+The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md).
+
+*As built (roadmap step 10, construction):*
+
+- **Value kinds:** sketch (Kerf's `Sketch`) and outline. An outline is the segments drawn so far, each one Kerf curve,
+  end to end. Each segment row starts where the last ended, and a tangent arc carries on in its direction.
+- **Close:** adds a line back to the start if the outline doesn't end there (within 1e-6 mm). It exports as the same
+  test, so the C# matches.
+- **Planes:** shapes are drawn centred on the origin in XY, then moved, or placed on a plane or a face. An offset from
+  a plane runs along the plane's normal, and XZ's normal is −Y, as Kerf has it.
+- **Extrude both ways:** goes the distance each way, as build123d does.
+- **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
+  whole number of sides.
