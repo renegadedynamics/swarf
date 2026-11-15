@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop head (C6). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Swarf</AssemblyName>
+    <!-- Kerf's recommended runtime settings for a host (C12; Kerf's kernel README, "Runtime settings for a host"),
+         with the workstation collector: the server one's pauses grew to seconds on a machine shared with other work. -->
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+  </ItemGroup>
+</Project>

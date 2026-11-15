@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The window every head shares: sidebar, inspector, palette and the app state (C6, C15, C16). -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <ProjectReference Include="..\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
+  </ItemGroup>
+</Project>

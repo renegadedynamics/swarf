@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology, and the
+       bounding-volume tree for picking on the CPU (C6, C18). Reused by other hosts, so it doesn't depend on Core. -->
+  <ItemGroup>
+    <PackageReference Include="Kerf.Modeling" />
+  </ItemGroup>
+</Project>
