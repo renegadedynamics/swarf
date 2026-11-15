@@ -10,6 +10,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kerf.Swarf.Core.Tests/Kerf.Swarf.Core.Tests.csproj" />
+    <Project Path="tests/Kerf.Swarf.Scene.Tests/Kerf.Swarf.Scene.Tests.csproj" />
+    <Project Path="tests/Kerf.Swarf.Viewer.Tests/Kerf.Swarf.Viewer.Tests.csproj" />
     <Project Path="tests/Kerf.Swarf.App.Tests/Kerf.Swarf.App.Tests.csproj" />
   </Folder>
 </Solution>

@@ -3,5 +3,6 @@
        bounding-volume tree for picking on the CPU (C6, C18). Reused by other hosts, so it doesn't depend on Core. -->
   <ItemGroup>
     <PackageReference Include="Kerf.Modeling" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Scene.Tests" />
   </ItemGroup>
 </Project>

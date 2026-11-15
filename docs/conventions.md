@@ -76,7 +76,7 @@ fallback, not project references.
 | `Kerf.Swarf.Scene` | A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology; a bounding-volume tree for picking on the CPU | Kerf.Modeling |
 | `Kerf.Swarf.Viewer` | The view: drawing, camera, picking events. Knows nothing of the sheet | Scene, Avalonia |
 | `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, the app state | everything above |
-| `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento) | Viewer, Avalonia.Browser |
+| `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento). Built with the Razor SDK only to ship `webgl.js` as a static web asset | Viewer, Avalonia.Browser |
 | `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
 | Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
 
@@ -224,6 +224,12 @@ prefers another.
 - **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
 - **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
 - The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
+- **As built in step 5** (details added then, for the owner to confirm): a scene is a `SceneModel` of `SceneItem`s,
+  each Kerf's `ShapeMesh` of one result, so faces, edges and vertices keep Kerf's numbering; an element is an
+  `ElementRef` (item id, kind, index). `ViewerSession` holds everything but the drawing calls and is the host's API:
+  set the scene, highlight, hide items, fit, look along a direction; events for hover, pick (a click, not a drag, with
+  the keys held) and camera changes. Ghosting, section planes and box selection come later. The front faces −Y, so
+  the front view looks along +Y with Z up, and the top view has +Y up the screen.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
@@ -232,6 +238,9 @@ prefers another.
 point under the cursor and the stack of everything along the line of sight
 come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
 and in any renderer. The GPU may add a depth read for speed, but never instead of it.
+
+*As built in step 5:* edges and vertices are picked within 6 pixels of the cursor; the top pick is the nearest visible
+vertex, then edge, then face, and faces hide what is behind them even when the selection filter leaves faces out.
 
 *Spike B's evidence:* over 1.2 million triangles a hover pick took 7 µs (median) on the desktop and 30–40 µs in the
 browser, with occasional 1–2 ms spikes there. Building the tree took 0.71 s on the desktop but 8.6 s in the
