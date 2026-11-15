@@ -45,6 +45,11 @@ internal static partial class Js
     [JSImport("disable", Module)] public static partial void Disable(int cap);
     [JSImport("depthFunc", Module)] public static partial void DepthFunc(int f);
     [JSImport("depthMask", Module)] public static partial void DepthMask(bool write);
+    [JSImport("colorMask", Module)] public static partial void ColorMask(bool r, bool g, bool b, bool a);
+    [JSImport("cullFace", Module)] public static partial void CullFace(int face);
+    [JSImport("blendFunc", Module)] public static partial void BlendFunc(int source, int destination);
+    [JSImport("stencilFunc", Module)] public static partial void StencilFunc(int func, int reference, int mask);
+    [JSImport("stencilOp", Module)] public static partial void StencilOp(int fail, int depthFail, int pass);
     [JSImport("polygonOffset", Module)] public static partial void PolygonOffset(double factor, double units);
     [JSImport("uniform1f", Module)] public static partial void Uniform1f(int location, double x);
     [JSImport("uniform2f", Module)] public static partial void Uniform2f(int location, double x, double y);
@@ -83,6 +88,11 @@ internal sealed class BrowserGl : IGl
     public void Disable(int cap) => Js.Disable(cap);
     public void DepthFunc(int func) => Js.DepthFunc(func);
     public void DepthMask(bool write) => Js.DepthMask(write);
+    public void ColorMask(bool red, bool green, bool blue, bool alpha) => Js.ColorMask(red, green, blue, alpha);
+    public void CullFace(int face) => Js.CullFace(face);
+    public void BlendFunc(int source, int destination) => Js.BlendFunc(source, destination);
+    public void StencilFunc(int func, int reference, int mask) => Js.StencilFunc(func, reference, mask);
+    public void StencilOp(int fail, int depthFail, int pass) => Js.StencilOp(fail, depthFail, pass);
     public void PolygonOffset(float factor, float units) => Js.PolygonOffset(factor, units);
     public void Uniform1f(int location, float x) => Js.Uniform1f(location, x);
     public void Uniform2f(int location, float x, float y) => Js.Uniform2f(location, x, y);

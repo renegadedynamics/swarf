@@ -58,6 +58,25 @@ public sealed class ViewerSession
     private float _panDepth;
     private Vector3? _cubeDown;
     private string? _toolbarDown;
+    private IReadOnlyDictionary<string, Vector3> _ghosts = new Dictionary<string, Vector3>();
+    private IReadOnlySet<ElementRef> _peeled = new HashSet<ElementRef>();
+    private SectionPlane? _section;
+    private bool _hiddenEdges;
+
+    // A selection box being dragged (Shift and drag), from where to where.
+    private bool _boxing;
+    private double _boxX, _boxY;
+
+    // The section handle: held, and whether the cursor is over it.
+    private bool _handleDown, _handleHover;
+
+    // The list of everything under the cursor: its entries, where it opened, which entry is hovered or stepped to,
+    // and whether it opened from a long press (so letting go over an entry chooses it).
+    private IReadOnlyList<Hit>? _stack;
+    private double _stackX, _stackY;
+    private int? _stackHover;
+    private bool _stackFromPress;
+    private double _pressStart = double.NaN;
     private IReadOnlyList<ToolbarItem> _toolbar = [];
     private Vector3? _toolbarAnchor;
     private int? _toolbarHover;
@@ -110,6 +129,324 @@ public sealed class ViewerSession
 
     /// <summary>A button of the toolbar near the selection was clicked, by its id.</summary>
     public event Action<string>? ToolbarClicked;
+
+    /// <summary>A selection box was let go (Shift and drag): what it selected, with the keys held. Dragged left to right
+    /// it selects what is wholly inside; right to left, what it crosses (AutoCAD's convention, vision.md).</summary>
+    public event Action<IReadOnlySet<ElementRef>, Modifiers>? BoxPicked;
+
+    /// <summary>The section plane was moved by its handle in the view.</summary>
+    public event Action<SectionPlane?>? SectionChanged;
+
+    /// <summary>Items drawn translucent in a tint and not picked (a host command), such as a Boolean's tool.</summary>
+    public IReadOnlyDictionary<string, Vector3> Ghosts
+    {
+        get => _ghosts;
+        set
+        {
+            _ghosts = value;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>Faces not drawn and not picked (a host command: peeling), so what is behind them shows.</summary>
+    public IReadOnlySet<ElementRef> Peeled
+    {
+        get => _peeled;
+        set
+        {
+            _peeled = value;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>The section plane, or none (a host command; its handle in the view moves it too).</summary>
+    public SectionPlane? Section
+    {
+        get => _section;
+        set
+        {
+            _section = value;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>Whether edges hidden behind faces are drawn dashed (a view option).</summary>
+    public bool HiddenEdges
+    {
+        get => _hiddenEdges;
+        set
+        {
+            _hiddenEdges = value;
+            Request();
+        }
+    }
+
+    /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
+    public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Whether the list of everything under the cursor is open.</summary>
+    public bool StackOpen => _stack is not null;
+
+    /// <summary>Opens the list of everything along the line of sight under the cursor (vision.md); a host may open it
+    /// on a key. Each entry hovered is highlighted; clicking one picks it.</summary>
+    public void OpenStack() => OpenStack(_hoverX, _hoverY);
+
+    private void OpenStack(double x, double y)
+    {
+        if (double.IsNaN(x))
+        {
+            return;
+        }
+
+        var stack = PickAt(x, y, Filter).Stack;
+        if (stack.Count == 0)
+        {
+            return;
+        }
+
+        (_stack, _stackX, _stackY, _stackHover) = ([.. stack.Take(MaxStack)], x, y, 0);
+        SetHover(new PickResult(_stack[0], _stack), null);
+        Request();
+    }
+
+    public void CloseStack()
+    {
+        if (_stack is not null)
+        {
+            (_stack, _stackHover, _stackFromPress) = (null, null, false);
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>The most entries the list shows.</summary>
+    public const int MaxStack = 12;
+
+    /// <summary>Where the list is: its panel and its rows, near where it opened, inside the view.</summary>
+    public (PixelRect Panel, PixelRect[] Rows)? StackLayout()
+    {
+        if (_stack is not { } stack)
+        {
+            return null;
+        }
+
+        var sc = (float)Scale;
+        float rowWidth = 170 * sc, rowHeight = 24 * sc, gap = 2 * sc, pad = 4 * sc;
+        var width = rowWidth + 2 * pad;
+        var height = stack.Count * rowHeight + (stack.Count - 1) * gap + 2 * pad;
+        var x = (float)Math.Clamp(_stackX + 16 * sc, 4 * sc, Math.Max(4 * sc, Width - width - 4 * sc));
+        var y = (float)Math.Clamp(_stackY + 16 * sc, 4 * sc, Math.Max(4 * sc, Height - height - 4 * sc));
+        var rows = Enumerable.Range(0, stack.Count).Select(i => new PixelRect(x + pad, y + pad + i * (rowHeight + gap), rowWidth, rowHeight)).ToArray();
+        return (new PixelRect(x, y, width, height), rows);
+    }
+
+    private static string Describe(Hit h) =>
+        $"{h.Element.Kind} {h.Element.Index}{(h.Visible ? "" : "  (hidden)")}";
+
+    private int? StackRowAt(double x, double y)
+    {
+        if (StackLayout() is not { } layout || !layout.Panel.Contains(x, y))
+        {
+            return null;
+        }
+
+        for (var i = 0; i < layout.Rows.Length; i++)
+        {
+            if (layout.Rows[i].Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // ----- The section handle: a dot at the end of a short shaft from the plane's middle along its normal.
+
+    private (Vector3 Centre, Vector3 Tip)? HandlePoints()
+    {
+        if (_section is not { } plane || _scene.Bounds.IsEmpty)
+        {
+            return null;
+        }
+
+        var n = Vector3.Normalize(plane.Normal);
+        var centre = _scene.Bounds.Centre;
+        centre += n * (plane.Offset - Vector3.Dot(n, centre));
+        var pixel = Vector3.Dot(centre - Camera.Eye, Camera.Forward) * 2 * MathF.Tan(Camera.FieldOfView / 2) / Height;
+        return (centre, centre + n * pixel * (float)(60 * Scale));
+    }
+
+    /// <summary>Where the section plane's handle is on screen, or null if there is no section.</summary>
+    public PixelRect? SectionHandle()
+    {
+        if (HandlePoints() is not { } h || Camera.Project(h.Tip, Width, Height) is not { } at)
+        {
+            return null;
+        }
+
+        var size = (float)(16 * Scale);
+        return new PixelRect(at.X - size / 2, at.Y - size / 2, size, size);
+    }
+
+    private void DragHandle(double dx, double dy)
+    {
+        if (_section is not { } plane || HandlePoints() is not { } h ||
+            Camera.Project(h.Centre, Width, Height) is not { } p0 || Camera.Project(h.Centre + Vector3.Normalize(plane.Normal), Width, Height) is not { } p1)
+        {
+            return;
+        }
+
+        // How far along the normal the pointer moved, from the normal's direction on screen.
+        var along = p1 - p0;
+        var squared = along.LengthSquared();
+        if (squared < 1e-6f)
+        {
+            return; // the normal points at the eye: dragging can't say which way
+        }
+
+        var moved = (float)((dx * along.X + dy * along.Y) / squared);
+        var n = Vector3.Normalize(plane.Normal);
+        var depths = _scene.Bounds.Corners().Select(c => Vector3.Dot(n, c)).ToArray();
+        var offset = Math.Clamp(plane.Offset + moved * plane.Normal.Length(), depths.Min(), depths.Max());
+        _section = plane with { Offset = offset };
+        SectionChanged?.Invoke(_section);
+        Request();
+    }
+
+    // ----- Box selection
+
+    /// <summary>What a box on screen selects: wholly inside it, or crossing it. Only what can be picked: not hidden
+    /// or ghosted items, peeled faces or anything the section cuts away, and only the kinds the filter allows.</summary>
+    public IReadOnlySet<ElementRef> InBox(PixelRect box, bool inside)
+    {
+        var result = new HashSet<ElementRef>();
+        Vector2? Screen(Vector3 p) => Kept(p) ? Camera.Project(p, Width, Height) : null;
+        bool In(Vector2 p) => box.Contains(p.X, p.Y);
+
+        // Whether a set of screen points, joined in order (closed if it is a triangle), meets the box.
+        bool Meets(Vector2?[] points, bool closed)
+        {
+            if (points.Any(p => p is { } q && In(q)))
+            {
+                return true;
+            }
+
+            var count = closed ? points.Length : points.Length - 1;
+            for (var i = 0; i < count; i++)
+            {
+                if (points[i] is { } a && points[(i + 1) % points.Length] is { } b && SegmentMeetsBox(a, b, box))
+                {
+                    return true;
+                }
+            }
+
+            return closed && points.All(p => p is not null) && Contains(points.Select(p => p!.Value).ToArray(), new Vector2(box.X + box.Width / 2, box.Y + box.Height / 2));
+        }
+
+        foreach (var item in _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id)))
+        {
+            if (Filter.HasFlag(ElementKinds.Vertices))
+            {
+                for (var v = 0; v < item.VertexCount; v++)
+                {
+                    if (Screen(item.Points[v]) is { } q && In(q))
+                    {
+                        result.Add(new ElementRef(item.Id, ElementKind.Vertex, v));
+                    }
+                }
+            }
+
+            if (Filter.HasFlag(ElementKinds.Edges))
+            {
+                for (var e = 0; e < item.EdgeCount; e++)
+                {
+                    var points = Enumerable.Range(item.EdgeSegments[e] * 2, (item.EdgeSegments[e + 1] - item.EdgeSegments[e]) * 2)
+                        .Select(i => Screen(item.EdgePoint(i))).ToArray();
+                    if (points.Length > 0 && (inside ? points.All(p => p is { } q && In(q)) : Meets(points, closed: false)))
+                    {
+                        result.Add(new ElementRef(item.Id, ElementKind.Edge, e));
+                    }
+                }
+            }
+
+            if (Filter.HasFlag(ElementKinds.Faces))
+            {
+                for (var f = 0; f < item.FaceCount; f++)
+                {
+                    var face = new ElementRef(item.Id, ElementKind.Face, f);
+                    if (_peeled.Contains(face))
+                    {
+                        continue;
+                    }
+
+                    var hit = inside;
+                    for (var t = item.FaceTriangles[f]; t < item.FaceTriangles[f + 1]; t++)
+                    {
+                        var (a, b, c) = item.Tree.Corners(t);
+                        Vector2?[] corners = [Screen(a), Screen(b), Screen(c)];
+                        if (inside && !corners.All(p => p is { } q && In(q)))
+                        {
+                            hit = false;
+                            break;
+                        }
+
+                        if (!inside && Meets(corners, closed: true))
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+
+                    if (hit && item.FaceTriangles[f + 1] > item.FaceTriangles[f])
+                    {
+                        result.Add(face);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private bool Kept(Vector3 p) => _section is not { } plane || plane.Keeps(p);
+
+    private static bool SegmentMeetsBox(Vector2 a, Vector2 b, PixelRect r)
+    {
+        Vector2[] corners = [new(r.X, r.Y), new(r.X + r.Width, r.Y), new(r.X + r.Width, r.Y + r.Height), new(r.X, r.Y + r.Height)];
+        for (var i = 0; i < 4; i++)
+        {
+            if (Cross(a, b, corners[i], corners[(i + 1) % 4]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Cross(Vector2 p1, Vector2 p2, Vector2 q1, Vector2 q2)
+    {
+        static float Side(Vector2 a, Vector2 b, Vector2 c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        var d1 = Side(q1, q2, p1);
+        var d2 = Side(q1, q2, p2);
+        var d3 = Side(p1, p2, q1);
+        var d4 = Side(p1, p2, q2);
+        return d1 * d2 < 0 && d3 * d4 < 0;
+    }
+
+    private static bool Contains(Vector2[] triangle, Vector2 p)
+    {
+        static float Side(Vector2 a, Vector2 b, Vector2 c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        var (s1, s2, s3) = (Side(triangle[0], triangle[1], p), Side(triangle[1], triangle[2], p), Side(triangle[2], triangle[0], p));
+        return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+    }
+
+    private PixelRect BoxRect() =>
+        new((float)Math.Min(_downX, _boxX), (float)Math.Min(_downY, _boxY), (float)Math.Abs(_boxX - _downX), (float)Math.Abs(_boxY - _downY));
 
     /// <summary>Shows the toolbar near the selection (a host command): these buttons beside a point in the scene, such
     /// as the centre of what is picked. No buttons or no point hides it.</summary>
@@ -281,6 +618,21 @@ public sealed class ViewerSession
     public void Render()
     {
         FramePending = false;
+        if (!double.IsNaN(_pressStart) && _button == PointerButton.Left && !_dragging && !_boxing && !_handleDown && _stack is null)
+        {
+            if (Now - _pressStart >= LongPress.TotalMilliseconds)
+            {
+                // A long press opens the list; letting go over an entry then chooses it.
+                _pressStart = double.NaN;
+                OpenStack(_downX, _downY);
+                _stackFromPress = _stack is not null;
+            }
+            else
+            {
+                Request(); // keep checking while the press lasts
+            }
+        }
+
         if (_move is { } m)
         {
             var t = (float)Math.Clamp((Now - m.Start) / MoveTime.TotalMilliseconds, 0, 1);
@@ -303,8 +655,15 @@ public sealed class ViewerSession
         try
         {
             var toolbar = ToolbarLayout() is { } layout ? new ToolbarFrame(_toolbar, layout.Bar, layout.Buttons, _toolbarHover) : null;
+            var stack = StackLayout() is { } list ? new StackFrame([.. _stack!.Select(Describe)], list.Panel, list.Rows, _stackHover) : null;
+            var handle = HandlePoints() is { } h && SectionHandle() is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown || _handleHover) : null;
+            var orbiting = _button == PointerButton.Left && _dragging && !_boxing && !_handleDown;
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
-                                          _button == PointerButton.Left && _dragging ? _pivot : null, CubeHover, _colours) { Toolbar = toolbar });
+                                          orbiting ? _pivot : null, CubeHover, _colours)
+            {
+                Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handle = handle,
+                Ghosts = _ghosts, Peeled = _peeled, Section = _section, HiddenEdges = _hiddenEdges,
+            });
         }
         catch (Exception e)
         {
@@ -324,11 +683,36 @@ public sealed class ViewerSession
         Failed?.Invoke(Failure);
     }
 
-    public void PointerDown(double x, double y, PointerButton button)
+    public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
         if (_button is not null)
         {
             return; // a second button during a drag: ignored
+        }
+
+        if (_stack is not null)
+        {
+            // With the list open, a press chooses an entry, or anywhere else closes it.
+            if (button == PointerButton.Left && StackRowAt(x, y) is { } row && row >= 0)
+            {
+                var chosen = _stack[row];
+                var stack = _stack;
+                CloseStack();
+                Picked?.Invoke(new PickResult(chosen, stack), modifiers);
+            }
+            else
+            {
+                CloseStack();
+            }
+
+            return;
+        }
+
+        if (button == PointerButton.Left && SectionHandle() is { } handle && handle.Contains(x, y))
+        {
+            (_button, _handleDown, _lastX, _lastY) = (button, true, x, y);
+            Request();
+            return;
         }
 
         if (button == PointerButton.Left && ToolbarButtonAt(x, y) is { } onToolbar)
@@ -343,6 +727,13 @@ public sealed class ViewerSession
         _button = button;
         _dragging = false;
         (_downX, _downY, _lastX, _lastY) = (x, y, x, y);
+        _boxing = button == PointerButton.Left && modifiers.HasFlag(Modifiers.Shift);
+        (_boxX, _boxY) = (x, y);
+        _pressStart = button == PointerButton.Left && !_boxing ? Now : double.NaN;
+        if (_pressStart is var started && !double.IsNaN(started))
+        {
+            Request(); // the long press is checked as frames are drawn
+        }
         _cubeDown = button == PointerButton.Left ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
         if (_cubeDown is null)
         {
@@ -369,14 +760,46 @@ public sealed class ViewerSession
             return;
         }
 
+        if (_handleDown)
+        {
+            DragHandle(x - _lastX, y - _lastY);
+            (_lastX, _lastY) = (x, y);
+            return;
+        }
+
+        if (_stack is not null && _button is null || _stackFromPress)
+        {
+            // Over the list: each entry hovered is highlighted.
+            var row = StackRowAt(x, y);
+            var hovered = row is >= 0 ? row : null;
+            if (hovered != _stackHover)
+            {
+                _stackHover = hovered;
+                if (hovered is { } i)
+                {
+                    SetHover(new PickResult(_stack![i], _stack), null);
+                }
+
+                Request();
+            }
+
+            return;
+        }
+
         if (_button is { } button)
         {
             if (!_dragging && Math.Max(Math.Abs(x - _downX), Math.Abs(y - _downY)) > ClickSlop * Scale)
             {
                 _dragging = _cubeDown is null; // a drag that starts on the cube does nothing
+                _pressStart = double.NaN;      // and a moving press isn't a long one
             }
 
-            if (_dragging)
+            if (_dragging && _boxing)
+            {
+                (_boxX, _boxY) = (x, y);
+                Request();
+            }
+            else if (_dragging)
             {
                 var (dx, dy) = (x - _lastX, y - _lastY);
                 if (button == PointerButton.Left)
@@ -420,6 +843,44 @@ public sealed class ViewerSession
             return;
         }
 
+        _pressStart = double.NaN;
+        if (_handleDown)
+        {
+            (_button, _handleDown) = (null, false);
+            RefreshHover();
+            Request();
+            return;
+        }
+
+        if (_stackFromPress)
+        {
+            // The list opened from this press: letting go over an entry chooses it; elsewhere, the list stays open.
+            _button = null;
+            _stackFromPress = false;
+            if (StackRowAt(x, y) is { } row && row >= 0 && _stack is { } stack)
+            {
+                var chosen = stack[row];
+                CloseStack();
+                Picked?.Invoke(new PickResult(chosen, stack), modifiers);
+            }
+
+            return;
+        }
+
+        if (_boxing)
+        {
+            var dragged = _dragging;
+            (_button, _dragging, _boxing) = (null, false, false);
+            if (dragged)
+            {
+                (_boxX, _boxY) = (x, y);
+                BoxPicked?.Invoke(InBox(BoxRect(), inside: x >= _downX), modifiers);
+            }
+
+            Request();
+            return;
+        }
+
         var click = !_dragging;
         var cube = _cubeDown;
         _button = null;
@@ -454,10 +915,26 @@ public sealed class ViewerSession
     }
 
     /// <summary>The wheel turned: positive zooms in, towards the point under the cursor.</summary>
-    public void Wheel(double x, double y, double delta)
+    public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None)
     {
         if (delta == 0)
         {
+            return;
+        }
+
+        if (modifiers.HasFlag(Modifiers.Alt))
+        {
+            // Alt and the wheel step through everything under the cursor (vision.md), opening the list first.
+            if (_stack is null)
+            {
+                OpenStack(x, y);
+                return;
+            }
+
+            var next = ((_stackHover ?? 0) + (delta > 0 ? -1 : 1) + _stack.Count) % _stack.Count;
+            _stackHover = next;
+            SetHover(new PickResult(_stack[next], _stack), null);
+            Request();
             return;
         }
 
@@ -485,13 +962,28 @@ public sealed class ViewerSession
         }
 
         var ray = Camera.RayThrough(x, y, Width, Height);
-        return _scene.Pick(ray, Camera.Tolerance((float)(PickRadius * Scale), Height), kinds,
-                           _hidden.Count == 0 ? null : id => !_hidden.Contains(id));
+        Func<string, bool>? include = _hidden.Count == 0 && _ghosts.Count == 0 ? null : id => !_hidden.Contains(id) && !_ghosts.ContainsKey(id);
+        Func<ElementRef, Vector3, bool>? keep = _section is null && _peeled.Count == 0
+            ? null
+            : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e));
+        return _scene.Pick(ray, Camera.Tolerance((float)(PickRadius * Scale), Height), kinds, include, keep);
     }
 
     private void UpdateHover(double x, double y)
     {
         (_hoverX, _hoverY) = (x, y);
+        var onHandle = SectionHandle() is { } handle && handle.Contains(x, y);
+        if (onHandle != _handleHover)
+        {
+            _handleHover = onHandle;
+            Request();
+        }
+
+        if (_stack is not null)
+        {
+            return;
+        }
+
         var onToolbar = ToolbarButtonAt(x, y);
         var hover = onToolbar is >= 0 ? onToolbar : null;
         if (hover != _toolbarHover)
@@ -507,7 +999,7 @@ public sealed class ViewerSession
     // After the scene or the camera changes under a still cursor.
     private void RefreshHover()
     {
-        if (!double.IsNaN(_hoverX) && _button is null)
+        if (!double.IsNaN(_hoverX) && _button is null && _stack is null)
         {
             UpdateHover(_hoverX, _hoverY);
         }

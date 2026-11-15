@@ -35,6 +35,11 @@ public interface IGl
     void Disable(int cap);
     void DepthFunc(int func);
     void DepthMask(bool write);
+    void ColorMask(bool red, bool green, bool blue, bool alpha);
+    void CullFace(int face);
+    void BlendFunc(int source, int destination);
+    void StencilFunc(int func, int reference, int mask);
+    void StencilOp(int fail, int depthFail, int pass);
     void PolygonOffset(float factor, float units);
     void Uniform1f(int location, float x);
     void Uniform2f(int location, float x, float y);
@@ -54,6 +59,9 @@ public static class Gl
 {
     public const int DepthBufferBit = 0x0100, StencilBufferBit = 0x0400, ColorBufferBit = 0x4000;
     public const int Points = 0x0000, Lines = 0x0001, Triangles = 0x0004;
-    public const int DepthTest = 0x0B71, CullFace = 0x0B44, PolygonOffsetFill = 0x8037, Blend = 0x0BE2;
-    public const int Less = 0x0201, LessOrEqual = 0x0203, Always = 0x0207;
+    public const int DepthTest = 0x0B71, CullFace = 0x0B44, PolygonOffsetFill = 0x8037, Blend = 0x0BE2, StencilTest = 0x0B90;
+    public const int Less = 0x0201, LessOrEqual = 0x0203, Greater = 0x0204, NotEqual = 0x0205, Always = 0x0207;
+    public const int Front = 0x0404, Back = 0x0405;
+    public const int Keep = 0x1E00, IncrementWrap = 0x8507, DecrementWrap = 0x8508;
+    public const int SourceAlpha = 0x0302, OneMinusSourceAlpha = 0x0303;
 }
