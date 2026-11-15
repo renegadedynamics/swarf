@@ -4,17 +4,25 @@
 number, so code, commits and later documents can cite it (for example "C7"), and a status:*
 
 - ***Settled:** the owner has agreed to it.*
-- ***Proposed:** it follows from what is settled, but the owner hasn't confirmed it yet. Ask before relying on it heavily.*
+- ***Proposed:** it follows from what is settled, but the owner hasn't confirmed it yet. Ask before relying on it
+  heavily.*
 - ***Open:** a spike or the owner decides it. Don't build on it until then.*
 
 *To change one, record the change and why here. Don't edit history away.*
+
+*15 November 2026, roadmap step 3: every* proposed *item settled, after the two spikes. Still open: loop semantics
+(C8) until step 9, and the constraint solver (C20) until step 10.*
 
 ## The project
 
 **C1. Open source, independent of Bento.** *Settled.* Swarf is open source. It may depend on Kerf and on
 Schematiq.Collections (MIT, on nuget.org), but on no Bento package. Bento may depend on Swarf's packages.
 
-**C2. Licence: Apache 2.0.** *Proposed.* This matches Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
+**C2. Licence: Apache 2.0.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*): Apache 2.0;
+the browser ships only as the interpreted build, in which Kerf's assemblies stay separate files, until the owner
+decides on AOT (if and when it runs); a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and
+the README says how to build Swarf from source with a changed Kerf. The text as first proposed follows. This matches
+Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
 binary, which may not. Spike A (roadmap) checks whether the interpreted, non-AOT build keeps them separate. Get the
@@ -27,15 +35,17 @@ replacement must have been trimmed with the app: an untrimmed one failed for wan
 had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
 be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
 
-**C3. Names.** *Proposed.* NuGet packages and namespaces start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the
-`Kerf.*` prefix on nuget.org if it isn't already reserved). The app is just "Swarf". Documents use British English, as
-Kerf's do.
+**C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
+start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
+reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
 
 **C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
 (12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
-doesn't hold back for it (owner, 14 November 2026). *Proposed:* .NET 10, nullable enabled, warnings as errors,
-analyzers on (as in Kerf), and xUnit for tests (as Kerf uses). Avalonia's headless platform for UI tests and
-screenshots.
+doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
+*proposed*): .NET 10, nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
+uses). Avalonia's headless platform for UI tests and screenshots. And, from the spikes below: the browser head needs
+the `wasm-tools` workload; it has two builds, multithreaded for the web app (served with COOP and COEP headers) and
+single-threaded for VS Code, each built in its own clean folder; Windows keeps Avalonia's default rendering (ANGLE).
 
 *Found in spike B* ([write-up](spikes/b-viewer-drawing.md)): the browser head needs the .NET `wasm-tools` workload,
 because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
@@ -50,13 +60,15 @@ build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet. On the de
 settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
 Booleans at once from 114 ms to 47 ms.
 
-**C5. Kerf from NuGet.** *Proposed.* Swarf references the `Kerf.Modeling` package (0.6.0 now), not Kerf's source. When
-Swarf needs something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here.
-If co-development gets heavy, a local package feed is the fallback, not project references.
+**C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
+`Kerf.Modeling` package (0.6.0 now), not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request
+for Kerf's repository rather than changing Kerf from here. If co-development gets heavy, a local package feed is the
+fallback, not project references.
 
 ## Projects
 
-**C6. Layers, with UI kept out of the core.** *Proposed.*
+**C6. Layers, with UI kept out of the core.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
+*proposed*), with `Kerf.Swarf.Viewer.Web` added after spike B.
 
 | Project | What it holds | May reference |
 |---|---|---|
@@ -64,7 +76,8 @@ If co-development gets heavy, a local package feed is the fallback, not project 
 | `Kerf.Swarf.Scene` | A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology; a bounding-volume tree for picking on the CPU | Kerf.Modeling |
 | `Kerf.Swarf.Viewer` | The view: drawing, camera, picking events. Knows nothing of the sheet | Scene, Avalonia |
 | `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, the app state | everything above |
-| `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads | App |
+| `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento) | Viewer, Avalonia.Browser |
+| `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
 | Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
 
 - **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
@@ -77,7 +90,8 @@ If co-development gets heavy, a local package feed is the fallback, not project 
 ## The sheet
 
 **C7. The sheet is a structured program, and the source of truth.** *Settled* in substance (the three columns, rows
-working on the row above, names for reuse, export to C#, control flow later). *Proposed* in detail:
+working on the row above, names for reuse, export to C#, control flow later). The detail below was *proposed*, and is
+*settled* too (owner, 15 November 2026, in roadmap step 3):
 
 - A sheet is an ordered list of **rows**. A row has a stable **id** (a short random string, never shown and never
   reused), an optional **name**, an **operation** with its **arguments**, and, for control flow, child **blocks** of
@@ -93,8 +107,9 @@ working on the row above, names for reuse, export to C#, control flow later). *P
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 
-**C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal, *proposed* in detail; built later
-(roadmap step 9), but the model allows for it from the start:
+**C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal, and in the detail below except loop
+semantics, which stay *open* until roadmap step 9 (owner, 15 November 2026, in roadmap step 3; the detail was
+*proposed*). Built later (roadmap step 9), but the model allows for it from the start:
 
 - **Settings constants (parameters):** rows flagged as parameters. They are shown together for quick changes, and
   become the parameters of the exported method.
@@ -106,16 +121,19 @@ working on the row above, names for reuse, export to C#, control flow later). *P
   as a C# method.
 - **Errors are values** (C10). An "is error" condition can branch on one.
 
-**C9. Export to C# is one-way and readable.** *Proposed.* One row is one statement (`var topEdges = …;`), one block is
-one C# block, one function is one method. Names become C# identifiers. It must compile, and must give the same result
-as the sheet; tests check both. Importing C# into a sheet isn't a goal.
+**C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
+One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
+identifiers. It must compile, and must give the same result as the sheet; tests check both. Importing C# into a sheet
+isn't a goal.
 
-**C10. Values.** *Proposed.* Values are immutable and typed: number (with a dimension: length, angle, none), boolean,
-text, vector, point, plane, location, axis, the shape types (`Part`, `Sketch`, `Curve`, and the kernel's `Shape`, `Face`
-and so on), selections (`ShapeList`), lists, and **errors**. An error carries the kernel's diagnostics (Kerf's
-`Result`). A row given an error doesn't run; it shows "not run: input failed", unless its operation handles errors.
+**C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
+typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
+types (`Part`, `Sketch`, `Curve`, and the kernel's `Shape`, `Face` and so on), selections (`ShapeList`), lists, and
+**errors**. An error carries the kernel's diagnostics (Kerf's `Result`). A row given an error doesn't run; it shows "not
+run: input failed", unless its operation handles errors.
 
-**C11. One registry describes every operation.** *Proposed.* Each operation has:
+**C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
+*proposed*). Each operation has:
 
 - A stable **id** (`part.box`, `op.fillet`) and a **version**, so old files can be migrated.
 - A display name, category, icon and documentation.
@@ -127,7 +145,19 @@ and so on), selections (`ShapeList`), lists, and **errors**. An error carries th
 The toolbox, the inspector, saving and loading, C# export and help are all generated from the registry; none of them
 lists operations of its own. A function defined in a sheet registers like any other operation.
 
-**C12. Evaluation.** *Proposed.*
+**C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
+spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
+
+- **Every row runs inside `Cancellation.Use(token)`,** so cancelling a stale or unwanted row stops Kerf's work within
+  milliseconds, whether or not the operation takes a token.
+- **A shared shape may be meshed from any thread;** no lock is needed.
+- **On one thread (the VS Code build) a running operation can't be cancelled or overlapped,** and the UI waits for
+  it. The evaluator still works there, one row at a time, through its pluggable scheduling (C6).
+- **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
+  workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
+  seconds on a machine other busy work shares, which a maker's desktop usually is.
+
+The text as first proposed:
 
 - Pure, and **cached by inputs:** the key is the operation, its version, and its argument values (by identity for
   shapes, by value for the rest). Kerf's immutability makes this sound.
@@ -149,9 +179,10 @@ lists operations of its own. A function defined in a sheet registers like any ot
   1.5–1.9× in multithreaded WebAssembly, and nothing on one thread. Kerf's own parallel loops run serially in any
   browser. Warnings stay with their row when rows run at once.
 
-**C13. The file.** *Proposed.* `.swarf`, JSON, UTF-8, readable and friendly to version control. It holds a format
-version, the rows with their ids, operation ids and versions, literals with their units, and references by id. Results
-are never saved; they are recalculated. A loader for each older format version is kept, with tests.
+**C13. The file.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). `.swarf`, JSON, UTF-8,
+readable and friendly to version control. It holds a format version, the rows with their ids, operation ids and
+versions, literals with their units, and references by id. Results are never saved; they are recalculated. A loader for
+each older format version is kept, with tests.
 
 ## Selectors
 
@@ -162,9 +193,9 @@ written inline in an argument.
 - **Suggestions from a pick:** *Settled.* Candidates are generated and checked against the current geometry. Only
   those that select exactly the picked set are offered, simplest first.
 - **A wizard:** *Settled.* It builds a selector step by step, with a live count and highlight.
-- **The fingerprint:** *Proposed.* A selector also stores what it selected when it was made: count, type, and the
-  geometry's rough position and size. After an upstream change, a large difference is a warning on the row (loud, not
-  wrong); the user accepts it or fixes the selector.
+- **The fingerprint:** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). A selector also stores
+  what it selected when it was made: count, type, and the geometry's rough position and size. After an upstream change,
+  a large difference is a warning on the row (loud, not wrong); the user accepts it or fixes the selector.
 
 ## The app
 
@@ -178,9 +209,10 @@ written inline in an argument.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
 
-**C16. Look and feel.** *Proposed.* Avalonia's Fluent theme, restyled through a small set of design tokens (colours,
-spacing, radii, type). Light and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC
-licence), unless the owner prefers another.
+**C16. Look and feel.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Lucide icons
+confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
+and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC licence), unless the owner
+prefers another.
 
 ## The viewer
 
