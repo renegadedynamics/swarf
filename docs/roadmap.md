@@ -210,6 +210,9 @@ another or leave tails, with the enclosed areas ("profiles") to choose from.
 
 - The browser head as a published web app.
 - The VS Code extension and `Kerf.Swarf.Show`.
-- Exporting STL, 3MF and STEP from the app.
+- ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
+  "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
+  exporters and default mesh deflections. Kerf's warnings show with the file's name; a result that can't be written
+  (still being worked out, failed, or a sketch as a mesh) says why. STEP takes a sketch's faces too.
 - A 3D mouse.
 - Assemblies.

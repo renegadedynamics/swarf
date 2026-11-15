@@ -201,6 +201,9 @@ public sealed class MainView : UserControl
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
             new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
+            new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Stl)),
+            new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.ThreeMf)),
+            new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Step)),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
@@ -388,6 +391,34 @@ public sealed class MainView : UserControl
         catch (Exception e)
         {
             ShowMessage($"The sheet couldn't be saved: {e.Message}");
+        }
+    }
+
+    /// <summary>Writes the sheet's result (its last row's, as the C# export's) as STL, 3MF or STEP, once the evaluation
+    /// has finished. Kerf's warnings show in the banner with the file's name; a result that can't be written says why.</summary>
+    public async Task ExportShapeAsync(ShapeFormat format)
+    {
+        try
+        {
+            await Store.Idle;
+            var s = Store.State;
+            var file = await Task.Run(() => ShapeExport.Write(s.Sheet, s.Results, format));
+            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+            var extension = ShapeExport.Extension(format);
+            if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
+            {
+                var label = Tree.Label(s.Sheet, file.Row);
+                var message = $"Exported {label}'s result as {name}.";
+                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: file.Warnings.Count > 0);
+            }
+        }
+        catch (ShapeExportException e)
+        {
+            ShowMessage(e.Message);
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The sheet's result couldn't be exported: {e.Message}");
         }
     }
 
