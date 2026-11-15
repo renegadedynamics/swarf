@@ -9,5 +9,6 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.Chat\Kerf.Swarf.Chat.csproj" />
   </ItemGroup>
 </Project>
