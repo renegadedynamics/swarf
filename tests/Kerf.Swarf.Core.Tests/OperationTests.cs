@@ -24,6 +24,27 @@ public sealed class OperationTests
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
     [Fact]
+    public void Every_choice_lists_its_options_and_its_default_is_one_of_them()
+    {
+        // Choices drive the inspector's lists and the checking of a choice; null ones once slipped through, unchecked.
+        foreach (var op in Kerf.Swarf.Core.Operations.BuiltIn.All)
+        {
+            foreach (var p in op.Parameters.Where(p => p.Kind == ValueKind.Choice))
+            {
+                Assert.True(p.Choices is { Count: > 0 }, $"{op.Id}'s {p.Name} has no choices");
+                Assert.Contains(((ChoiceValue)p.Default!).Choice, p.Choices!);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task An_unknown_choice_is_an_error_saying_what_the_choices_are()
+    {
+        var v = await Last(Box(30, 20, 10), Row("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));
+        Assert.Contains("must be one of X, Y, Z", Assert.IsType<ErrorValue>(v).Message);
+    }
+
+    [Fact]
     public async Task A_number_is_its_value_with_its_unit()
     {
         var v = await Last(Row("value.number", ("value", Deg(30))));

@@ -240,6 +240,26 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
+    public async Task A_run_started_just_after_one_is_cancelled_computes_afresh_rather_than_joining_the_cancelled_work()
+    {
+        // The app does this on every quick edit: cancel the run before, start the next at once. The second run must
+        // never inherit the first's cancellation. Repeated, because it was a race.
+        var slow = new Slow();
+        var evaluator = With(slow.Operation(100));
+        for (var i = 0; i < 20; i++)
+        {
+            var sheet = Sheet.Of(SlowRow(100 + i));
+            using var first = new CancellationTokenSource();
+            var oldRun = evaluator.Evaluate(sheet, first.Token);
+            await Task.Delay(i % 4 * 10, TestContext.Current.CancellationToken); // before, or while, the work runs
+            first.Cancel();
+            var results = await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+            Assert.Equal(new NumberValue(100 + i, Dimension.None), results[sheet.Rows[0].Id]);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRun);
+        }
+    }
+
+    [Fact]
     public async Task The_one_thread_scheduler_runs_rows_one_after_another_with_the_same_results()
     {
         var slow = new Slow();

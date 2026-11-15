@@ -227,6 +227,7 @@ public sealed class Evaluator
                 return (cached, true);
             }
 
+            // A cancelled computation has already left _running (Release), so whatever is here still runs.
             if (_running.TryGetValue(key, out var running))
             {
                 computation = running;
@@ -249,7 +250,36 @@ public sealed class Evaluator
         }
         finally
         {
-            computation.Release();
+            Release(key, computation);
+        }
+    }
+
+    // One run stops wanting a computation. The last one out cancels it and takes it out of _running at once, under the
+    // lock, so a run that starts a moment later begins a new computation rather than joining a cancelled one.
+    private void Release(CacheKey key, Computation computation)
+    {
+        bool cancel;
+        lock (_lock)
+        {
+            cancel = --computation.Interest == 0 && !computation.Task.IsCompleted;
+            if (cancel)
+            {
+                Forget(key, computation);
+            }
+        }
+
+        if (cancel)
+        {
+            computation.Cancel(); // outside the lock: cancellation runs callbacks
+        }
+    }
+
+    // Takes a computation out of _running, unless a newer one for the same key has replaced it. Call under the lock.
+    private void Forget(CacheKey key, Computation computation)
+    {
+        if (_running.TryGetValue(key, out var current) && ReferenceEquals(current, computation))
+        {
+            _running.Remove(key);
         }
     }
 
@@ -268,7 +298,7 @@ public sealed class Evaluator
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
             {
-                _running.Remove(key);
+                Forget(key, computation);
                 _cache[key] = value;
             }
 
@@ -278,7 +308,7 @@ public sealed class Evaluator
         {
             lock (_lock)
             {
-                _running.Remove(key);
+                Forget(key, computation);
             }
 
             throw;
@@ -306,29 +336,19 @@ public sealed class Evaluator
         }
     }
 
-    /// <summary>A computation in progress, the runs that want it, and its own cancellation.</summary>
+    /// <summary>A computation in progress, how many runs want it (read and written under the evaluator's lock), and
+    /// its own cancellation.</summary>
     private sealed class Computation
     {
         private readonly CancellationTokenSource _cancellation = new();
-        private int _interest = 1;
 
         public Task<Value> Task { get; set; } = null!;
 
         public CancellationToken Token => _cancellation.Token;
 
-        public int Interest
-        {
-            get => Volatile.Read(ref _interest);
-            set => Volatile.Write(ref _interest, value);
-        }
+        public int Interest { get; set; } = 1;
 
-        public void Release()
-        {
-            if (Interlocked.Decrement(ref _interest) == 0 && !Task.IsCompleted)
-            {
-                _cancellation.Cancel();
-            }
-        }
+        public void Cancel() => _cancellation.Cancel();
     }
 
     /// <summary>The cache's key (C12): the operation, its version, and its argument values in the parameters' order.</summary>
