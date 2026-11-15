@@ -1,0 +1,75 @@
+# Continuous integration (roadmap step 3): build and test on Windows, Linux and macOS, and build both browser heads.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # Everything but the browser projects, which need the wasm-tools workload (the browser job builds them).
+      - name: Build the desktop head
+        run: dotnet build src/Kerf.Swarf.Desktop -c Release
+      - name: Build the tests
+        run: |
+          dotnet build tests/Kerf.Swarf.Core.Tests -c Release
+          dotnet build tests/Kerf.Swarf.App.Tests -c Release
+      # Avalonia's headless platform: no display needed (C4).
+      - name: Test Core
+        run: dotnet test tests/Kerf.Swarf.Core.Tests -c Release --no-build
+      - name: Test App
+        run: dotnet test tests/Kerf.Swarf.App.Tests -c Release --no-build
+
+  browser:
+    name: Browser head (${{ matrix.build }})
+    # Each build in a clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at
+    # start-up (C4, spike A).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: single-threaded
+            threads: false
+          - build: multithreaded
+            threads: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Publish
+        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/browser -p:WasmEnableThreads=${{ matrix.threads }}
+      - name: Check the build
+        run: |
+          fw=artifacts/browser/wwwroot/_framework
+          test -f artifacts/browser/wwwroot/index.html
+          if [ "${{ matrix.threads }}" = "true" ]; then ls $fw/dotnet.native.worker*.mjs; else ! ls $fw/dotnet.native.worker*.mjs 2>/dev/null; fi
+          echo "Brotli-compressed size: $(cat $fw/*.br | wc -c) bytes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.build }}
+          path: artifacts/browser/wwwroot
+          retention-days: 7
