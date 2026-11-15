@@ -135,11 +135,13 @@ public sealed record Function(string Id, string Name, ISchematiqList<FunctionInp
     public const string Prefix = "fn.";
 }
 
-/// <summary>Where a row sits: the rows it is among, its index there, and the rows that hold that block, outermost
-/// first (empty at the top level).</summary>
+/// <summary>Where a row sits: the rows it is among, its index there, the rows that hold that block, outermost first
+/// (empty at the top level), and the function whose body it is in, if any.</summary>
 public sealed record RowPlace(ISchematiqList<Row> Rows, int Index, IReadOnlyList<(Row Owner, string Block)> Owners)
 {
     public Row Row => Rows[Index];
+
+    public Function? Function { get; init; }
 }
 
 /// <summary>
@@ -170,10 +172,26 @@ public sealed record Sheet(ISchematiqList<Row> Rows)
     }
 
     /// <summary>Whether a row is anywhere in the sheet's rows (not functions' bodies).</summary>
-    public bool Contains(RowId id) => Find(id) is not null;
+    public bool Contains(RowId id) => Find(Rows, id, []) is not null;
 
-    /// <summary>Where a row is in the sheet's tree, or null.</summary>
-    public RowPlace? Find(RowId id) => Find(Rows, id, []);
+    /// <summary>Where a row is: in the sheet's tree, or in a function's body; or null.</summary>
+    public RowPlace? Find(RowId id)
+    {
+        if (Find(Rows, id, []) is { } place)
+        {
+            return place;
+        }
+
+        foreach (var f in Functions)
+        {
+            if (Find(f.Body, id, []) is { } inFunction)
+            {
+                return inFunction with { Function = f };
+            }
+        }
+
+        return null;
+    }
 
     private static RowPlace? Find(ISchematiqList<Row> rows, RowId id, List<(Row, string)> owners)
     {
@@ -247,9 +265,32 @@ public sealed record Sheet(ISchematiqList<Row> Rows)
         return to == i ? rows : rows.RemoveAt(i).Insert(to, rows[i]);
     }) ?? throw new KeyNotFoundException($"No row {id}.");
 
-    // Applies a change to the list of rows a row is in, wherever that is, and rebuilds the tree above it.
-    private Sheet? Edit(RowId id, Func<ISchematiqList<Row>, int, ISchematiqList<Row>> change) =>
-        Edit(Rows, id, change) is { } rows ? this with { Rows = rows } : null;
+    // Applies a change to the list of rows a row is in, wherever that is (functions' bodies too), and rebuilds the
+    // tree above it.
+    private Sheet? Edit(RowId id, Func<ISchematiqList<Row>, int, ISchematiqList<Row>> change)
+    {
+        if (Edit(Rows, id, change) is { } rows)
+        {
+            return this with { Rows = rows };
+        }
+
+        for (var i = 0; i < Functions.Count; i++)
+        {
+            if (Edit(Functions[i].Body, id, change) is { } body)
+            {
+                return this with { Functions = Functions.SetItem(i, Functions[i] with { Body = body }) };
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Inserts a row into a function's body, at an index there.</summary>
+    public Sheet InsertIntoFunction(string function, int index, Row row)
+    {
+        var f = Function(function) ?? throw new KeyNotFoundException($"No function {function}.");
+        return WithFunction(f with { Body = f.Body.Insert(Math.Clamp(index, 0, f.Body.Count), row) });
+    }
 
     private static ISchematiqList<Row>? Edit(ISchematiqList<Row> rows, RowId id, Func<ISchematiqList<Row>, int, ISchematiqList<Row>> change)
     {

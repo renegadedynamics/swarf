@@ -171,7 +171,7 @@ public sealed class ModelView : UserControl
     {
         if (!s.View.Operands || shown is null || s.SelectedRow is not { } row || row.Id != shown.Row ||
             row.Operation is not ("op.cut" or "op.union" or "op.intersect") || !row.Arguments.TryGetValue("tool", out var tool) ||
-            State.Shown.SolidOf(s, s.Sheet.IndexOf(row.Id), tool) is not { } solid)
+            State.Shown.SolidOf(s, row.Id, tool) is not { } solid)
         {
             return null;
         }
@@ -274,7 +274,7 @@ public sealed class ModelView : UserControl
 
             Highlight();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
-            Console.WriteLine($"Swarf view: showing row {_store.State.Sheet.IndexOf(shown.Row) + 1}, {item.FaceCount} faces");
+            Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Sheet, shown.Row)}, {item.FaceCount} faces");
         }
         catch (Exception e)
         {
@@ -321,28 +321,28 @@ public sealed class ModelView : UserControl
         var s = _store.State;
         if (_shown is { } shown)
         {
-            var index = s.Sheet.IndexOf(shown.Row);
+            var label = Tree.Label(s.Sheet, shown.Row);
             if (shown.Inspecting is { } parameter && s.SelectedRow is { } selected)
             {
                 var op = _store.Registry.Find(selected.Operation);
                 var display = op?.Parameter(parameter)?.DisplayName ?? parameter;
-                parts.Add($"What row {s.Sheet.IndexOf(selected.Id) + 1}'s {display} selects, on row {index + 1}");
+                parts.Add($"What {Tree.Label(s.Sheet, selected.Id)}'s {display} selects, on {label}");
             }
             else
             {
-                parts.Add(shown.Note ?? $"Row {index + 1}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
             }
             if (shown.Edges.Count > 0)
             {
-                parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by row {s.Sheet.IndexOf(s.Selected ?? shown.Row) + 1}");
+                parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Sheet, s.Selected ?? shown.Row)}");
             }
 
             if (shown.Faces.Count > 0)
             {
-                parts.Add($"{shown.Faces.Count} face{(shown.Faces.Count == 1 ? "" : "s")} selected by row {s.Sheet.IndexOf(s.Selected ?? shown.Row) + 1}");
+                parts.Add($"{shown.Faces.Count} face{(shown.Faces.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Sheet, s.Selected ?? shown.Row)}");
             }
         }
-        else if (s.Sheet.Rows.Count > 0)
+        else if (Tree.Rows(s).Count > 0)
         {
             parts.Add(s.Evaluating ? "Working it out…" : "No solid at or above the selected row yet.");
         }

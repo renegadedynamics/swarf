@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -5,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Swarf.App.State;
 using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
@@ -13,22 +15,34 @@ namespace Kerf.Swarf.App.Views;
 /// <summary>
 /// The sheet (vision.md): a grid of three columns, name, operation and output, a row per operation. Hovering or
 /// selecting a row lights up the rows it uses and the rows that use it; nothing is drawn permanently. A row several
-/// rows use shows how many. The output column shows each result, or its error, loudly.
+/// rows use shows how many. The output column shows each result, or its error, loudly. A row with blocks (C8: an if,
+/// a loop, an object) shows each block beneath it, indented, with a button to add a row to it. While a function is
+/// being edited, its body shows instead, under a header with its name and inputs.
 /// </summary>
 public sealed class SheetPanel : UserControl
 {
-    private const double NumberWidth = 26, NameWidth = 96, OutputWidth = 132;
+    private const double NumberWidth = 26, NameWidth = 96, OutputWidth = 132, Indent = 14;
 
     private readonly AppStore _store;
+    private readonly Action<(RowId Owner, string Block)?> _addRow;
     private readonly StackPanel _rows = new() { Spacing = 1 };
+    private readonly StackPanel _function = new()
+    {
+        Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS), Name = "FunctionHeader",
+    };
+
+    private readonly WrapPanel _parameters = new() { Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS), Name = "Parameters" };
     private readonly ScrollViewer _scroll;
     private readonly List<(RowId Id, Border Bar)> _bars = [];
     private Dependencies _dependencies = new(Sheet.Empty);
     private RowId? _hovered;
 
-    public SheetPanel(AppStore store, Action addRow)
+    /// <param name="store">The store.</param>
+    /// <param name="addRow">Opens the palette to add a row: after the selected row, or (given) at the end of a block.</param>
+    public SheetPanel(AppStore store, Action<(RowId Owner, string Block)?> addRow)
     {
         _store = store;
+        _addRow = addRow;
         var header = new Grid { ColumnDefinitions = Columns(), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceXs) };
         AddCell(header, 1, Ui.Label("Name"));
         AddCell(header, 2, Ui.Label("Operation"));
@@ -46,7 +60,7 @@ public sealed class SheetPanel : UserControl
             Margin = new Thickness(Tokens.SpaceXs, Tokens.SpaceXs),
             Name = "AddRow",
         };
-        add.Click += (_, _) => addRow();
+        add.Click += (_, _) => addRow(null);
 
         _scroll = new ScrollViewer
         {
@@ -59,6 +73,10 @@ public sealed class SheetPanel : UserControl
             Children = { Swatch(Tokens.Uses, "used by this row"), Swatch(Tokens.UsedBy, "uses this row") },
         };
         var dock = new DockPanel { Margin = new Thickness(0, Tokens.SpaceS, 0, 0) };
+        DockPanel.SetDock(_function, Dock.Top);
+        dock.Children.Add(_function);
+        DockPanel.SetDock(_parameters, Dock.Top);
+        dock.Children.Add(_parameters);
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(legend, Dock.Bottom);
         dock.Children.Add(header);
@@ -68,7 +86,8 @@ public sealed class SheetPanel : UserControl
 
         store.Changed += (before, after) =>
         {
-            if (!ReferenceEquals(before.Sheet, after.Sheet) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected)
+            if (!ReferenceEquals(before.Sheet, after.Sheet) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected ||
+                before.Editing != after.Editing)
             {
                 Rebuild();
             }
@@ -97,20 +116,254 @@ public sealed class SheetPanel : UserControl
         _dependencies = new Dependencies(s.Sheet);
         _rows.Children.Clear();
         _bars.Clear();
-        for (var i = 0; i < s.Sheet.Rows.Count; i++)
+        _function.Children.Clear();
+        var function = Tree.Editing(s);
+        _function.IsVisible = function is not null;
+        if (function is not null)
         {
-            var row = s.Sheet.Rows[i];
-            _rows.Children.Add(RowView(s, row, i, _dependencies.UsedBy(row.Id).Count));
+            FunctionHeader(function);
         }
 
+        Parameters(s, function is null);
+
+        AddRows(s, Tree.Rows(s), "", 0);
         Mark();
+    }
+
+    /// <summary>Adds a block's rows, each followed by its own blocks. <paramref name="path"/> names the controls (for
+    /// tests): Row3 at the top, Row3.then.1 inside it.</summary>
+    private void AddRows(AppState s, IReadOnlyList<Row> rows, string path, int depth)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
+            _rows.Children.Add(RowView(s, row, i, at, depth, _dependencies.UsedBy(row.Id).Count));
+            foreach (var block in row.Blocks)
+            {
+                var blockPath = $"{at}.{block.Name.Replace(' ', '-')}";
+                _rows.Children.Add(BlockHeader(row, block, blockPath, depth + 1));
+                AddRows(s, block.Rows, blockPath, depth + 1);
+            }
+        }
+    }
+
+    /// <summary>A block's name, and a button to add a row at its end.</summary>
+    private Control BlockHeader(Row owner, Block block, string path, int depth)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+            Margin = new Thickness(Tokens.SpaceS + NumberWidth + (depth - 0.5) * Indent, 2, 0, 0),
+            Name = $"Block{path}",
+        };
+        var title = Ui.Text(block.Name, Tokens.TextSmall, Tokens.Muted, FontWeight.SemiBold);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        panel.Children.Add(title);
+        if (block.Rows.Count == 0)
+        {
+            // An empty branch or loop passes what it starts from through (C8); an empty object or list is just empty.
+            var hint = Ui.Text(owner.Operation is Flow.Object or Flow.List ? "empty" : "empty: passes the row above through", Tokens.TextSmall, Tokens.Muted);
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            panel.Children.Add(hint);
+        }
+
+        var add = Ui.IconButton(Icons.Plus, $"Add a row to {block.Name}", () => _addRow((owner.Id, block.Name)), $"Add{path}");
+        add.Padding = new Thickness(2);
+        panel.Children.Add(add);
+        return panel;
+    }
+
+    /// <summary>The sheet's parameters together, for quick changes (C8): each number's name and value, typed in place.</summary>
+    private void Parameters(AppState s, bool show)
+    {
+        _parameters.Children.Clear();
+        var parameters = s.Sheet.Rows.Where(r => r.IsParameter).ToList();
+        _parameters.IsVisible = show && parameters.Count > 0;
+        if (!_parameters.IsVisible)
+        {
+            return;
+        }
+
+        var title = Icons.Create(Icons.SlidersHorizontal, 14, Tokens.Accent);
+        title.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(title, "The sheet's parameters: the arguments of the exported method (C8)");
+        _parameters.Children.Add(title);
+        foreach (var row in parameters)
+        {
+            if (!row.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n })
+            {
+                continue; // a parameter worked out from other rows has no value to type here
+            }
+
+            var unit = n.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            var box = new TextBox
+            {
+                Text = NumberValue.Format(n.Number), MinWidth = 64, Name = $"Parameter.{row.Name}",
+                InnerLeftContent = Ui.Text(row.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
+                InnerRightContent = Ui.Text(unit, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
+                Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs),
+            };
+            var id = row.Id;
+            Ui.OnCommit(box, () =>
+            {
+                if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x))
+                {
+                    if (x != n.Number)
+                    {
+                        _store.Dispatch(st => Commands.SetArgument(st, id, "value", new Literal(n with { Number = x })));
+                    }
+                }
+                else
+                {
+                    box.Text = NumberValue.Format(n.Number); // not a number: put it back, changing nothing
+                }
+            });
+            _parameters.Children.Add(box);
+        }
+    }
+
+    // ----- A function being edited (C8): its name and inputs
+
+    /// <summary>The kinds an input can be, as a maker would name them.</summary>
+    private static readonly (string Name, ValueKind Kind, Dimension? Dimension)[] InputKinds =
+    [
+        ("solid", ValueKind.Part, null), ("length", ValueKind.Number, Dimension.Length), ("angle", ValueKind.Number, Dimension.Angle),
+        ("number", ValueKind.Number, Dimension.None), ("yes or no", ValueKind.Boolean, null), ("offset", ValueKind.Vector, null), ("text", ValueKind.Text, null),
+        ("list", ValueKind.List, null), ("object", ValueKind.Object, null),
+    ];
+
+    private void FunctionHeader(Function function)
+    {
+        void Set(Function changed) => _store.Dispatch(s => Commands.SetFunction(s, changed));
+
+        var name = new TextBox { Text = function.Name, Name = "FunctionName", MinWidth = 120 };
+        Ui.OnCommit(name, () =>
+        {
+            if (!string.IsNullOrWhiteSpace(name.Text) && name.Text.Trim() != function.Name)
+            {
+                Set(function with { Name = name.Text.Trim() });
+            }
+        });
+        var title = new DockPanel();
+        var back = Ui.IconButton(Icons.ArrowLeft, "Back to the sheet", () => _store.Dispatch(s => Commands.EditFunction(s, null)), "BackToSheet");
+        DockPanel.SetDock(back, Dock.Left);
+        var label = Ui.Text("Function", Tokens.TextSmall, Tokens.Muted);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.Margin = new Thickness(Tokens.SpaceXs, 0, Tokens.SpaceS, 0);
+        DockPanel.SetDock(label, Dock.Left);
+        title.Children.Add(back);
+        title.Children.Add(label);
+        title.Children.Add(name);
+        _function.Children.Add(title);
+        var about = Ui.Label("Inputs: rows use them by name; each call gives them, or their defaults are used. The results below are a preview with the defaults.");
+        about.TextWrapping = TextWrapping.Wrap;
+        _function.Children.Add(about);
+
+        for (var i = 0; i < function.Inputs.Count; i++)
+        {
+            _function.Children.Add(InputEditor(function, i, Set));
+        }
+
+        var addInput = Ui.Button("Add an input", () =>
+        {
+            var n = 1;
+            while (function.Inputs.Any(x => x.Name == $"input{n}"))
+            {
+                n++;
+            }
+
+            Set(function with { Inputs = function.Inputs.Push(new FunctionInput($"input{n}", ValueKind.Number, Dimension.Length, new NumberValue(10, Dimension.Length))) });
+        });
+        addInput.Name = "AddInput";
+        addInput.HorizontalAlignment = HorizontalAlignment.Left;
+        _function.Children.Add(addInput);
+        _function.Children.Add(Ui.Rule());
+    }
+
+    private static Control InputEditor(Function function, int index, Action<Function> set)
+    {
+        var input = function.Inputs[index];
+        void SetInput(FunctionInput changed) => set(function with { Inputs = function.Inputs.SetItem(index, changed) });
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,80,Auto"), ColumnSpacing = Tokens.SpaceXs };
+        var inputName = new TextBox { Text = input.Name, Name = $"InputName{index + 1}" };
+        Ui.OnCommit(inputName, () =>
+        {
+            // Names are how rows use inputs, so they must be unique; a clash keeps the old name.
+            var text = inputName.Text?.Trim() ?? "";
+            if (text.Length > 0 && text != input.Name && function.Inputs.All(x => x.Name != text))
+            {
+                SetInput(input with { Name = text });
+            }
+            else
+            {
+                inputName.Text = input.Name;
+            }
+        });
+        grid.Children.Add(inputName);
+
+        var kind = new ComboBox { ItemsSource = InputKinds.Select(k => k.Name).ToList(), Name = $"InputKind{index + 1}", HorizontalAlignment = HorizontalAlignment.Stretch };
+        kind.SelectedIndex = Array.FindIndex(InputKinds, k => k.Kind == input.Kind && (k.Dimension is null || k.Dimension == (input.Dimension ?? Dimension.None)));
+        kind.SelectionChanged += (_, _) =>
+        {
+            if (kind.SelectedIndex >= 0 && InputKinds[kind.SelectedIndex] is var k && (k.Kind != input.Kind || k.Dimension != input.Dimension))
+            {
+                // A default of another kind would be wrong, so it goes; a number keeps its value in the new unit.
+                Value? keep = k.Kind == ValueKind.Number && input.Default is NumberValue n ? new NumberValue(n.Number, k.Dimension ?? Dimension.None) : null;
+                SetInput(new FunctionInput(input.Name, k.Kind, k.Dimension, keep));
+            }
+        };
+        Grid.SetColumn(kind, 1);
+        grid.Children.Add(kind);
+
+        if (input.Kind == ValueKind.Number)
+        {
+            var unit = input.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            string Shown() => input.Default is NumberValue d ? NumberValue.Format(d.Number) : "";
+            var value = new TextBox
+            {
+                Text = Shown(), PlaceholderText = "default", Name = $"InputDefault{index + 1}",
+                InnerRightContent = Ui.Text(unit, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0)),
+            };
+            Ui.OnCommit(value, () =>
+            {
+                if (string.IsNullOrWhiteSpace(value.Text))
+                {
+                    if (input.Default is not null)
+                    {
+                        SetInput(input with { Default = null });
+                    }
+                }
+                else if (double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x))
+                {
+                    var parsed = new NumberValue(x, input.Dimension ?? Dimension.None);
+                    if (!Equals(parsed, input.Default))
+                    {
+                        SetInput(input with { Default = parsed });
+                    }
+                }
+                else
+                {
+                    value.Text = Shown(); // not a number: put it back
+                }
+            });
+            Grid.SetColumn(value, 2);
+            grid.Children.Add(value);
+        }
+
+        var remove = Ui.IconButton(Icons.X, $"Remove the input {input.Name}", () => set(function with { Inputs = function.Inputs.RemoveAt(index) }), $"RemoveInput{index + 1}");
+        Grid.SetColumn(remove, 3);
+        grid.Children.Add(remove);
+        return grid;
     }
 
     /// <summary>Lights up what the hovered row (or else the selected one) uses and what uses it, without rebuilding.</summary>
     private void Mark()
     {
         var s = _store.State;
-        var focus = _hovered is { } h && s.Sheet.IndexOf(h) >= 0 ? h : s.Selected;
+        var focus = _hovered is { } h && s.Sheet.Find(h) is not null ? h : s.Selected;
         var uses = focus is { } f ? _dependencies.Uses(f) : new HashSet<RowId>();
         var usedBy = focus is { } g ? _dependencies.UsedBy(g) : new HashSet<RowId>();
         foreach (var (id, bar) in _bars)
@@ -129,14 +382,22 @@ public sealed class SheetPanel : UserControl
         }
     }
 
-    private Control RowView(AppState s, Row row, int index, int useCount)
+    private Control RowView(AppState s, Row row, int index, string path, int depth, int useCount)
     {
-        var op = _store.Registry.Find(row.Operation);
-        var grid = new Grid { ColumnDefinitions = Columns() };
+        var op = Commands.OperationOf(s.Sheet, _store.Registry, row.Operation);
+        var grid = new Grid { ColumnDefinitions = Columns(), Margin = new Thickness(depth * Indent, 0, 0, 0) };
         AddCell(grid, 0, Ui.Text($"{index + 1}", Tokens.TextSmall, Tokens.Muted));
 
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs };
         name.Children.Add(Ui.Text(row.Name ?? "", weight: FontWeight.SemiBold));
+        if (row.IsParameter)
+        {
+            var mark = Icons.Create(Icons.SlidersHorizontal, 12, Tokens.Accent);
+            ToolTip.SetTip(mark, "A parameter of the sheet: exported as an argument, with this as its default (C8)");
+            mark.Name = $"Parameter{path}";
+            name.Children.Add(mark);
+        }
+
         if (useCount > 1)
         {
             var badge = Ui.Text($"×{useCount}", Tokens.TextSmall, Tokens.Muted);
@@ -164,7 +425,7 @@ public sealed class SheetPanel : UserControl
         var bar = new Border
         {
             Width = 3, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(-6, 2, 0, 2), Name = $"Mark{index + 1}",
+            Margin = new Thickness(-6, 2, 0, 2), Name = $"Mark{path}",
         };
         _bars.Add((row.Id, bar));
 
@@ -176,7 +437,7 @@ public sealed class SheetPanel : UserControl
             Margin = new Thickness(Tokens.SpaceXs, 0),
             CornerRadius = new CornerRadius(Tokens.RadiusM),
             Background = Brushes.Transparent,
-            Name = $"Row{index + 1}",
+            Name = $"Row{path}",
             Cursor = new Cursor(StandardCursorType.Hand),
         };
         if (selected)
@@ -228,11 +489,12 @@ public sealed class SheetPanel : UserControl
             case null:
                 return Ui.Text("…", colour: Tokens.Muted);
             case ErrorValue e:
-                var notRun = e.Code == "swarf.not-run";
-                var icon = Icons.Create(Icons.CircleAlert, 14, notRun ? Tokens.Muted : Tokens.Error);
+                // A branch not taken, or a row after a failure, isn't wrong: muted, not red (C8).
+                var quiet = e.Code is "swarf.not-run" or "swarf.not-taken";
+                var icon = Icons.Create(Icons.CircleAlert, 14, quiet ? Tokens.Muted : Tokens.Error);
                 icon.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(icon, Dock.Left);
-                var panel = new DockPanel { Children = { icon, Ui.Text(e.Message, Tokens.TextSmall, notRun ? Tokens.Muted : Tokens.Error) } };
+                var panel = new DockPanel { Children = { icon, Ui.Text(e.Message, Tokens.TextSmall, quiet ? Tokens.Muted : Tokens.Error) } };
                 ToolTip.SetTip(panel, $"{e.Message}\n({e.Code})");
                 return panel;
             case { Warnings.Count: > 0 }:

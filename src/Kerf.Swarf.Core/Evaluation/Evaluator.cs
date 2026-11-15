@@ -81,6 +81,20 @@ public sealed class Evaluator
     }
 
     /// <summary>
+    /// A preview of a function's body with its inputs' defaults, so its rows show results while it is edited (C8). An
+    /// input with no default has no value to preview with: the rows using it say so.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, CancellationToken cancellationToken = default,
+                                                                  Action<RowResult>? onResult = null)
+    {
+        var inputs = function.Inputs.ToDictionary(i => i.Name, i => i.Default ?? new ErrorValue("swarf.no-preview",
+            $"The input \"{i.Name}\" has no default to preview with; give it one, or see the function's results where it is called."), StringComparer.Ordinal);
+        var run = new Run(this, sheet, cancellationToken, onResult);
+        await run.Block(new Scope { Rows = function.Body, Inputs = inputs }).ConfigureAwait(false);
+        return new Dictionary<RowId, Value>(run.Results);
+    }
+
+    /// <summary>
     /// The rows of one block being evaluated (C7, C8): their tasks, what the first row's "row above" is (the row above
     /// the block's owner, or a loop's running result), where the block sits in the block around it (for what is visible,
     /// C7), and what it binds: a loop's variable, or a function's inputs.
@@ -532,7 +546,7 @@ public sealed class Evaluator
                         if (s.Inputs is { } inputs)
                         {
                             return inputs.TryGetValue(input.Name, out var v)
-                                ? (Task.FromResult(v), $"the input \"{input.Name}\"")
+                                ? (Task.FromResult(v), v is ErrorValue ? "" : $"the input \"{input.Name}\"") // a preview's missing default says so itself
                                 : (Fail("swarf.no-input", $"{parameter.DisplayName} takes the input \"{input.Name}\", which the function doesn't have."), "");
                         }
                     }

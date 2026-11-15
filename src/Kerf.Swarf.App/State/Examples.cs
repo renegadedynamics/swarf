@@ -27,4 +27,45 @@ public static class Examples
         var bracket = Row("op.cut", ("shape", new RowReference(rounded.Id)), ("tool", new RowReference(placed.Id))).WithName("bracket");
         return Sheet.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket);
     }
+
+    /// <summary>
+    /// The sheet as a program (C8): a plate whose length is a parameter, and a row of holes along it, made by a loop
+    /// that calls a function "Hole" (a cylinder, moved, cut from the shape) once a pass on its running result.
+    /// </summary>
+    public static Sheet HolePlate()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static Row Row(string operation, params (string, Argument)[] arguments) => Core.Sheets.Row.Create(operation, 1, arguments);
+        static Row Calc(Argument a, string op, Argument b) => Row("math.calculate", ("a", a), ("operator", new Literal(new ChoiceValue(op))), ("b", b));
+        var up = Above.Instance;
+
+        // The function: cut a hole of a radius from a shape, at an offset.
+        var cylinder = Row("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
+        var moved = Row("op.move", ("shape", up), ("offset", new Input("at")));
+        var cut = Row("op.cut", ("shape", new Input("shape")), ("tool", up));
+        var hole = new Function("fn.hole", "Hole",
+        [
+            new FunctionInput("shape", ValueKind.Part),
+            new FunctionInput("at", ValueKind.Vector, null, new VectorValue(0, 0, 0)),
+            new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length)),
+        ], [cylinder, moved, cut]);
+
+        var length = Row("value.number", ("value", Mm(90))).WithName("length") with { IsParameter = true };
+        var holes = Row("value.number", ("value", Plain(5))).WithName("holes") with { IsParameter = true };
+        var pitch = Calc(new RowReference(length.Id), "÷", new RowReference(holes.Id)).WithName("pitch");
+        var half = Calc(new RowReference(length.Id), "÷", Plain(2)).WithName("half");
+        var plate = Row("part.box", ("length", new RowReference(length.Id)), ("width", Mm(24)), ("height", Mm(6))).WithName("plate");
+
+        // Each pass: the hole's x, (pass + ½) × pitch − half, so the holes are spread evenly about the plate's
+        // centre; then the hole cut from the running result, which starts as the plate.
+        var loop = Row("flow.for", ("count", new RowReference(holes.Id))).WithName("drilled");
+        var middle = Calc(new LoopVariable(loop.Id), "+", Plain(0.5));
+        var along = Calc(up, "×", new RowReference(pitch.Id));
+        var x = Calc(up, "−", new RowReference(half.Id));
+        var offset = Row("value.vector", ("x", up));
+        var call = Row("fn.hole", ("shape", new RowReference(loop.Id)), ("at", up));
+        loop = loop.WithBlocks(Block.Of("body", middle, along, x, offset, call));
+        return Sheet.Of(length, holes, pitch, half, plate, loop) with { Functions = [hole] };
+    }
 }

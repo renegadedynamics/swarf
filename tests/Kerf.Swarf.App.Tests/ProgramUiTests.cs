@@ -1,0 +1,241 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Modeling;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>The sheet as a program (C8) through the app's controls: blocks, functions, parameters and cases.</summary>
+public sealed class ProgramUiTests
+{
+    private readonly FakeFiles _files = new();
+
+    private (Window Window, MainView View) Open()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    private static T Find<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    private static bool Has(Visual root, string name) => root.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name);
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void Type(Window window, TextBox box, string text)
+    {
+        box.Focus();
+        box.Text = text;
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+    }
+
+    /// <summary>Chooses a palette entry by typing into its search box, as a maker would.</summary>
+    private static void Choose(Window window, MainView view, string search)
+    {
+        var box = Find<TextBox>(view, "PaletteSearch");
+        Assert.True(box.IsFocused);
+        box.Text = search;
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+    }
+
+    [AvaloniaFact]
+    public async Task A_blocks_add_button_adds_a_row_into_that_block()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "flow.if"));
+        await Settle(view);
+        Assert.True(Has(view, "Block2.then"));
+        Assert.True(Has(view, "Block2.else"));
+
+        Click(Find<Button>(view, "Add2.else"));
+        Choose(window, view, "fillet");
+        await Settle(view);
+
+        var test = view.Store.State.Sheet.Rows[1];
+        var fillet = Assert.Single(test.Block("else")!.Rows);
+        Assert.Equal("op.fillet", fillet.Operation);
+        Assert.Empty(test.Block("then")!.Rows);
+        Assert.True(Has(view, "Row2.else.1"));
+        Assert.Equal("row 2, else 1", Find<TextBlock>(view, "RowLabel").Text);
+
+        // The condition is true, so the else branch isn't taken: its row says so, quietly, and the if passes the box through.
+        Assert.Equal("swarf.not-taken", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(fillet.Id)).Code);
+        Assert.Equal(1000, Assert.IsType<PartValue>(view.Store.State.ResultOf(test.Id)).Part.Volume, 6);
+
+        // The palette, opened again by its shortcut, adds after the selected row, not into the block it last added to.
+        view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[0].Id));
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        Choose(window, view, "sphere");
+        await Settle(view);
+        Assert.Equal(["part.box", "part.sphere", "flow.if"], view.Store.State.Sheet.Rows.Select(r => r.Operation));
+    }
+
+    [AvaloniaFact]
+    public async Task Inside_a_loop_the_inspector_offers_its_variable_and_its_running_result()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "flow.for"));
+        var loop = view.Store.State.Sheet.Rows[1].Id;
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "math.calculate", loop, "body"));
+        await Settle(view);
+
+        var sources = Find<ComboBox>(view, "Source.a").Items.Select(i => i!.ToString()).ToList();
+        Assert.Contains("Pass of repeat1, from 0", sources.Select(x => x!.Replace("row 2", "repeat1")));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "op.cut"));
+        await Settle(view);
+        var shapes = Find<ComboBox>(view, "Source.shape").Items.Select(i => i!.ToString()).ToList();
+        Assert.Contains(shapes, x => x!.Contains("its running result", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task A_function_is_made_edited_and_called()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        await Settle(view);
+
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        Choose(window, view, "new function");
+        await Settle(view);
+        Assert.True(Find<StackPanel>(view, "FunctionHeader").IsVisible);
+        Type(window, Find<TextBox>(view, "FunctionName"), "Peg");
+        await Settle(view);
+        var id = view.Store.State.Editing!;
+        Assert.Equal("Peg", view.Store.State.Sheet.Function(id)!.Name);
+
+        // An input with a default, used by a row in the body: the body previews with the default.
+        Click(Find<Button>(view, "AddInput"));
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "InputName2"), "radius");
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "InputDefault2"), "4");
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.cylinder"));
+        var cylinder = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.SetArgument(s, cylinder, "radius", new Input("radius")));
+        await Settle(view);
+        Assert.Equal(Math.PI * 16 * 10, Assert.IsType<PartValue>(view.Store.State.ResultOf(cylinder)).Part.Volume, 3);
+        Assert.Single(view.Store.State.Sheet.Rows); // the sheet's own rows are untouched
+
+        Click(Find<Button>(view, "BackToSheet"));
+        await Settle(view);
+        Assert.False(Find<StackPanel>(view, "FunctionHeader").IsVisible);
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        Choose(window, view, "peg");
+        await Settle(view);
+        var call = view.Store.State.Sheet.Rows[1];
+        Assert.Equal(id, call.Operation);
+        Assert.IsType<Above>(call.Arguments["shape"]); // the first input takes the row above
+        Assert.Equal(Math.PI * 16 * 10, Assert.IsType<PartValue>(view.Store.State.ResultOf(call.Id)).Part.Volume, 3);
+        Assert.True(Has(view, "EditFunction"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_number_becomes_a_parameter_and_a_switch_gets_cases()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "value.number"));
+        await Settle(view);
+        Find<CheckBox>(view, "Edit.parameter").IsChecked = true;
+        await Settle(view);
+        Assert.True(view.Store.State.Sheet.Rows[0].IsParameter);
+        Assert.True(Has(view, "Parameter1"));
+
+        // The parameters strip, for quick changes: it needs a name, which a parameter shows as its label.
+        view.Store.Dispatch(s => Commands.Rename(s, s.Sheet.Rows[0].Id, "width"));
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "Parameter.width"), "42");
+        await Settle(view);
+        Assert.Equal(new Literal(new NumberValue(42, Dimension.Length)), view.Store.State.Sheet.Rows[0].Arguments["value"]);
+
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "flow.switch"));
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "Edit.case"), "round");
+        await Settle(view);
+        Assert.Equal(["case round", "default"], view.Store.State.Sheet.Rows[1].Blocks.Select(b => b.Name));
+        Assert.True(Has(view, "Block2.case-round"));
+        Click(Find<Button>(view, "RemoveCase.round"));
+        await Settle(view);
+        Assert.Equal(["default"], view.Store.State.Sheet.Rows[1].Blocks.Select(b => b.Name));
+    }
+
+    [AvaloniaFact]
+    public async Task The_hole_plate_example_cuts_its_holes()
+    {
+        var (_, view) = Open();
+        await view.OpenExampleAsync(Examples.HolePlate(), "Hole plate example");
+        await Settle(view);
+        var s = view.Store.State;
+        var loop = s.Sheet.Rows[^1];
+        var drilled = Assert.IsType<PartValue>(s.ResultOf(loop.Id)).Part;
+        var expected = 90 * 24 * 6 - 5 * Math.PI * 9 * 6;
+        Assert.Equal(expected, drilled.Volume, 3);
+    }
+
+    /// <summary>Screenshots of a program in both themes: the hole plate with its loop selected, then its function being
+    /// edited (they land in the test output's screenshots folder).</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public async Task Screenshots(string theme)
+    {
+        Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            var (window, view) = Open();
+            await view.OpenExampleAsync(Examples.HolePlate(), "Hole plate example");
+            await Settle(view);
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[^1].Block("body")!.Rows[^1].Id));
+            await Settle(view);
+            using (var frame = window.CaptureRenderedFrame()!)
+            {
+                frame.Save(Path.Combine(folder, $"program-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            }
+
+            view.Store.Dispatch(s => Commands.EditFunction(s, "fn.hole"));
+            await Settle(view);
+            using var function = window.CaptureRenderedFrame()!;
+            function.Save(Path.Combine(folder, $"program-{theme}-function.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+        }
+    }
+}

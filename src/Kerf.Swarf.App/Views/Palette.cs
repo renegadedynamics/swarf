@@ -81,7 +81,11 @@ public sealed class Palette : UserControl
     {
         _results.IsVisible = false;
         _search.Text = "";
+        Closed?.Invoke();
     }
+
+    /// <summary>The palette closed, however it closed (after running a choice, if one was made).</summary>
+    public event Action? Closed;
 
     /// <summary>Items whose words all start a word of the title or detail, the title's matches first.</summary>
     public static List<PaletteItem> Match(IEnumerable<PaletteItem> items, string? query)
@@ -186,9 +190,11 @@ public sealed class Palette : UserControl
 
     private void Run(PaletteItem item)
     {
+        // Run before closing, so the item still knows what the palette was opened for (a block to add to).
+        _results.IsVisible = false;
+        item.Run();
         Close();
         Done?.Invoke();
-        item.Run();
     }
 
     /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the sheet.</summary>

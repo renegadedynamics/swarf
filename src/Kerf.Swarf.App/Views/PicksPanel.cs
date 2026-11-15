@@ -54,7 +54,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
-        if (items.Count != 1 || s.Sheet.IndexOf(new RowId(items[0])) < 0 || s.ResultOf(new RowId(items[0])) is not Core.Values.PartValue part)
+        if (items.Count != 1 || s.Sheet.Find(new RowId(items[0])) is null || s.ResultOf(new RowId(items[0])) is not Core.Values.PartValue part)
         {
             return (null, "The picks aren't all on one solid in the sheet.");
         }
@@ -94,8 +94,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var what = picks.Of == SelectorOf.Edges ? "edge" : "face";
-        var row = s.Sheet.IndexOf(picks.Source) + 1;
-        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on row {row}", Tokens.TextBody, weight: FontWeight.SemiBold));
+        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Sheet, picks.Source)}", Tokens.TextBody, weight: FontWeight.SemiBold));
         var choices = new StackPanel { Spacing = 2, Name = "Suggestions" };
         choices.Children.Add(Ui.Text("Finding selectors…", Tokens.TextSmall, Tokens.Muted));
         _panel.Children.Add(choices);
@@ -180,7 +179,7 @@ public sealed class PicksPanel : UserControl
 
         // The selected row's own input of this kind, if it is below the picked solid and so can use it (C7).
         var s = _store.State;
-        if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && s.Sheet.IndexOf(selected.Id) > s.Sheet.IndexOf(picks.Source))
+        if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Sheet, selected.Id).Any(v => v.Row.Id == picks.Source && !v.Owner))
         {
             var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
             foreach (var p in op.Parameters.Where(p => p.Kind == kind))

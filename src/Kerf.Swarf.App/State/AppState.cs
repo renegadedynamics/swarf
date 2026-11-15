@@ -67,6 +67,9 @@ public sealed record AppState
     /// <summary>How the model is shown. Not undone.</summary>
     public ViewOptions View { get; init; } = new();
 
+    /// <summary>The function whose body is being edited (C8), or null for the sheet itself.</summary>
+    public string? Editing { get; init; }
+
     /// <summary>The results of <see cref="ResultsOf"/>'s sheet; rows not in it are still being worked out.</summary>
     public IReadOnlyDictionary<RowId, Value> Results { get; init; } = new Dictionary<RowId, Value>();
 
@@ -90,7 +93,7 @@ public sealed record AppState
     public bool CanRedo => History.Redo.Count > 0;
 
     /// <summary>The selected row, if it is in the sheet.</summary>
-    public Row? SelectedRow => Selected is { } id && Sheet.IndexOf(id) >= 0 ? Sheet[id] : null;
+    public Row? SelectedRow => Selected is { } id ? Sheet.Find(id)?.Row : null;
 
     /// <summary>A row's result, or null while it is still being worked out.</summary>
     public Value? ResultOf(RowId id) =>

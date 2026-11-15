@@ -94,7 +94,7 @@ public sealed class AppStore
         {
             try
             {
-                var all = await _evaluator.Evaluate(sheet, run.Token, r =>
+                void OnResult(RowResult r)
                 {
                     lock (gate)
                     {
@@ -102,7 +102,12 @@ public sealed class AppStore
                     }
 
                     Publish(finished: false);
-                }).ConfigureAwait(false);
+                }
+
+                // The sheet, and a preview of each function's body with its inputs' defaults (C8), so a function's rows
+                // show results while it is edited. Row ids are unique across the sheet, so the results merge.
+                var runs = sheet.Functions.Select(f => _evaluator.Preview(sheet, f, run.Token, OnResult)).Prepend(_evaluator.Evaluate(sheet, run.Token, OnResult));
+                var all = (await Task.WhenAll(runs).ConfigureAwait(false)).SelectMany(d => d);
                 lock (gate)
                 {
                     foreach (var (id, value) in all)
@@ -122,7 +127,7 @@ public sealed class AppStore
                 // Loud: the evaluator itself failed, so every row says so rather than showing nothing.
                 lock (gate)
                 {
-                    foreach (var row in sheet.Rows)
+                    foreach (var row in sheet.AllRows().Concat(sheet.Functions.SelectMany(f => new Sheet(f.Body).AllRows())))
                     {
                         results.TryAdd(row.Id, new ErrorValue("swarf.evaluator-failed", $"Swarf couldn't work this out: {e.Message}"));
                     }

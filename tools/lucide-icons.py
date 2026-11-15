@@ -16,9 +16,13 @@ ICONS = [
     # Operations (Operation.Icon in Kerf.Swarf.Core's built-ins)
     "hash", "box", "cylinder", "circle", "move", "rotate-3d", "squares-unite", "squares-subtract", "squares-intersect",
     "squircle", "diamond", "arrow-up-from-line", "mouse-pointer-click",
+    # The sheet as a program (C8)
+    "move-3d", "calculator", "equal", "toggle-left", "toggle-right", "list-plus", "split", "list-tree", "repeat",
+    "refresh-cw", "refresh-ccw", "braces", "list", "square-function",
     # The app
     "file-plus", "folder-open", "save", "undo-2", "redo-2", "plus", "trash-2", "search", "arrow-up", "arrow-down",
     "maximize", "file-code", "sun-moon", "circle-alert", "x", "pencil",
+    "arrow-left", "sliders-horizontal",
 ]
 OUT = "src/Kerf.Swarf.App/Theme/Icons.g.cs"
 

@@ -175,6 +175,21 @@ try {
   await mouse('mouseReleased', view[0] + 70, view[1] + 40, { button: 'left', buttons: 0, clickCount: 1, modifiers: 8 });
   await sleep(1500);
   await shoot('13-boxed');
+
+  // The sheet as a program (step 9): the hole plate example, a loop calling a function. The sheet has changes, so
+  // the banner asks first, and its Discard button answers it.
+  const discard = [55, 130];
+  await click(240, 600);
+  await palette('no section');
+  await click(240, 600);
+  await palette('plate of holes');
+  await sleep(500);
+  await shoot('14-discard');
+  shown = waitFor('Swarf view: showing row 6', 120000);
+  await click(...discard);
+  console.log(await shown);
+  await sleep(1000);
+  await shoot('15-hole-plate');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);
