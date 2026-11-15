@@ -86,6 +86,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     internal static string Describe(ValueKind kind) => kind switch
     {
         ValueKind.Part => "a solid",
+        ValueKind.Sketch => "a sketch",
+        ValueKind.Outline => "an outline",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Error => "an error",
@@ -154,6 +156,8 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
     public string Text(string name) => ((TextValue)this[name]).Text;
     public string Choice(string name) => ((ChoiceValue)this[name]).Choice;
     public Part Part(string name) => ((PartValue)this[name]).Part;
+    public Sketch Sketch(string name) => ((SketchValue)this[name]).Sketch;
+    public OutlineValue Outline(string name) => (OutlineValue)this[name];
     public VectorValue Vector(string name) => (VectorValue)this[name];
     public EdgesValue Edges(string name) => (EdgesValue)this[name];
     public FacesValue Faces(string name) => (FacesValue)this[name];

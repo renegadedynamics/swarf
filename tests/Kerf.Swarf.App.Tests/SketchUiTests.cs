@@ -1,0 +1,139 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Modeling;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and outlines in the sheet, the view and the
+/// inspector.</summary>
+public sealed class SketchUiTests
+{
+    private readonly FakeFiles _files = new();
+
+    private (Window Window, MainView View) Open()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    private static T Find<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    private static void Choose(Window window, MainView view, string search)
+    {
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        Find<TextBox>(view, "PaletteSearch").Text = search;
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+    }
+
+    [AvaloniaFact]
+    public async Task A_sketch_from_the_palette_is_shown_and_extruded_from_the_row_above()
+    {
+        var (window, view) = Open();
+        Choose(window, view, "rectangle");
+        await Settle(view);
+        var rectangle = view.Store.State.Sheet.Rows[0];
+        Assert.Equal(200, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
+        Assert.IsAssignableFrom<Sketch>(State.Shown.For(view.Store.State)!.Shape);
+
+        Choose(window, view, "extrude sketch");
+        await Settle(view);
+        var solid = view.Store.State.Sheet.Rows[1];
+        Assert.IsType<Above>(solid.Arguments["sketch"]); // takes the sketch above
+        Assert.Equal(2000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
+    }
+
+    [AvaloniaFact]
+    public async Task An_outline_is_drawn_row_by_row_and_shown_as_it_grows()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.line"));
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.line-to"));
+        await Settle(view);
+        var outline = Assert.IsType<OutlineValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[1].Id));
+        Assert.Equal(2, outline.Segments.Count);
+        Assert.IsType<Curve>(State.Shown.For(view.Store.State)!.Shape);
+        Assert.Equal("no: Close adds a line back to the start", Find<TextBlock>(view, "Property.Closed").Text);
+
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.close"));
+        await Settle(view);
+        // (0,0) → (20,0) → (20,10), closed back to the start: a right triangle.
+        Assert.Equal(100, Assert.IsType<SketchValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[2].Id)).Sketch.Area, 6);
+    }
+
+    [AvaloniaFact]
+    public async Task The_sketched_link_example_is_the_part_worked_out_by_hand()
+    {
+        var (_, view) = Open();
+        await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+        await Settle(view);
+        var s = view.Store.State;
+        var results = string.Join('\n', s.Sheet.Rows.Select((r, i) => $"row {i + 1}: {s.ResultOf(r.Id)?.Summary}"));
+        var part = (s.ResultOf(s.Sheet.Rows[^1].Id) as PartValue)?.Part ?? throw new Xunit.Sdk.XunitException(results);
+        var link = (50 * 20 + Math.PI * 100 / 2 - Math.PI * 25) * 8;
+        var boss = (14 * 10 - 4 * (9 - Math.PI * 9 / 4)) * 4;
+        Assert.Equal(link + boss, part.Volume, 3);
+    }
+
+    /// <summary>Screenshots in both themes: the link example's outline being drawn, and its sketch with the hole cut.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public async Task Screenshots(string theme)
+    {
+        Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            var (window, view) = Open();
+            await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+            await Settle(view);
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[1].Id));
+            await Settle(view);
+            using (var frame = window.CaptureRenderedFrame()!)
+            {
+                frame.Save(Path.Combine(folder, $"sketch-{theme}-outline.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            }
+
+            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[6].Id));
+            await Settle(view);
+            using var sketch = window.CaptureRenderedFrame()!;
+            sketch.Save(Path.Combine(folder, $"sketch-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+        }
+    }
+}

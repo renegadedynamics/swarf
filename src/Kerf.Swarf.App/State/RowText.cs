@@ -127,6 +127,23 @@ public static class RowText
             return $"{op.DisplayName}: {Side("a")} {symbol} {Side("b")}";
         }
 
+        if (op.Category == "Outlines")
+        {
+            // Points in the sketch's plane read as a maker writes them: "Line: (0, -10) to (50, -10)", "Line to: (50, 10)".
+            string Point(string name) => row.Arguments.TryGetValue(name, out var a) && a is Literal { Value: VectorValue v } && v.Z == 0
+                ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})"
+                : row.Arguments.TryGetValue(name, out var b) ? Argument(sheet, registry, b) : op.Parameter(name)?.Default?.Summary ?? "?";
+            var outline = row.Arguments.TryGetValue("outline", out var o) && Argument(sheet, registry, o) is { Length: > 0 } from ? $" from {from}" : "";
+            return op.Id switch
+            {
+                "outline.line" => $"{op.DisplayName}: {Point("from")} to {Point("to")}",
+                "outline.arc-to" => $"{op.DisplayName}: {Point("to")}, through {Point("through")}{outline}",
+                "outline.radius-arc-to" => $"{op.DisplayName}: {Point("to")}, radius {(row.Arguments.TryGetValue("radius", out var r) ? Argument(sheet, registry, r) : "10 mm")}{outline}",
+                "outline.close" => outline.Length > 0 ? $"{op.DisplayName}{outline}" : op.DisplayName,
+                _ => $"{op.DisplayName}: {Point("to")}{outline}",
+            };
+        }
+
         var parts = new List<string>();
         foreach (var p in op.Parameters)
         {
@@ -150,6 +167,7 @@ public static class RowText
     public static string Output(Value value) => value switch
     {
         PartValue p => $"solid, {Round(p.Part.Volume)} mm³",
+        SketchValue k => k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Round(k.Sketch.Area)} mm²" : $"sketch, {faces} faces, {Round(k.Sketch.Area)} mm²",
         _ => value.Summary,
     };
 

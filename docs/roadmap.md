@@ -162,6 +162,14 @@ Parameters, if/else and switch, loops, functions and "is error" (C8), each with 
 
 ## Step 10. Sketches
 
+*Construction done, 15 November 2026: sketches and outlines are values. The shapes are rectangles, rounded
+rectangles, circles and polygons. Outlines are drawn a segment a row (Line, Line to, Arc to, Tangent arc to, Radius arc
+to), and Close makes the face. Sketches can be joined, cut, intersected, moved, offset and have their corners rounded.
+They can be placed on the XY, XZ or YZ plane or on a face, and extruded (one way or both) or revolved. Each exports as
+the same Kerf call, compiled and run in the tests. The view shows sketches and outlines, and the inspector gives their
+area, size, ends and whether they're closed. The example is a link, sketched and extruded, with a boss sketched on its
+top face. The solver waits for the owner's choice: docs/constraint-solver-options.md.*
+
 Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20).
 
 ## Later

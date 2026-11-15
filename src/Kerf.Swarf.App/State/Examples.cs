@@ -29,6 +29,33 @@ public static class Examples
     }
 
     /// <summary>
+    /// Sketching (C20): a link's outline drawn segment by segment (lines, and a tangent arc round its end), closed, with
+    /// a hole cut from the sketch, extruded; then a boss sketched on its top face and joined.
+    /// </summary>
+    public static Sheet SketchedLink()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Point(double x, double y) => new(new VectorValue(x, y, 0));
+        static Row Row(string operation, params (string, Argument)[] arguments) => Core.Sheets.Row.Create(operation, 1, arguments);
+        var up = Above.Instance;
+
+        var start = Row("outline.line", ("from", Point(0, -10)), ("to", Point(50, -10))).WithName("outline");
+        var round = Row("outline.tangent-arc-to", ("outline", up), ("to", Point(50, 10)));
+        var back = Row("outline.line-to", ("outline", up), ("to", Point(0, 10)));
+        var profile = Row("outline.close", ("outline", up)).WithName("profile");
+        var circle = Row("sketch.circle", ("radius", Mm(5)));
+        var hole = Row("sketch.move", ("sketch", up), ("offset", new Literal(new VectorValue(50, 0, 0)))).WithName("hole"); // the arc's centre
+        var cut = Row("sketch.cut", ("sketch", new RowReference(profile.Id)), ("tool", up));
+        var link = Row("op.extrude-sketch", ("sketch", up), ("distance", Mm(8))).WithName("link");
+        var top = Core.Sheets.Row.Create("select.faces", Core.Operations.BuiltIn.SelectorVersion, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
+        var boss = Row("sketch.rounded-rectangle", ("width", Mm(14)), ("height", Mm(10)), ("radius", Mm(3)));
+        var onTop = Row("sketch.on-face", ("sketch", up), ("face", new RowReference(top.Id)));
+        var raised = Row("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)));
+        var joined = Row("op.union", ("shape", new RowReference(link.Id)), ("tool", up)).WithName("part");
+        return Sheet.Of(start, round, back, profile, circle, hole, cut, link, top, boss, onTop, raised, joined);
+    }
+
+    /// <summary>
     /// The sheet as a program (C8): a plate whose length is a parameter, and a row of holes along it, made by a loop
     /// that calls a function "Hole" (a cylinder, moved, cut from the shape) once a pass on its running result.
     /// </summary>

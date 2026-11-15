@@ -190,6 +190,31 @@ try {
   console.log(await shown);
   await sleep(1000);
   await shoot('15-hole-plate');
+
+  // Sketching (step 10): the link example, then its outline as drawn so far (row 2) and its sketch with the hole (row 7).
+  await click(240, 600);
+  shown = waitFor('Swarf view: showing row 13', 120000);
+  await palette('link sketched');
+  await sleep(500);
+  await click(...discard);
+  console.log(await shown);
+  await sleep(1000);
+  await shoot('16-link');
+  shown = waitFor('Swarf view: showing row 7', 60000);
+  await click(200, 123 + 27 * 6);
+  console.log(await shown);
+  await sleep(500);
+  await shoot('17-sketch');
+  shown = waitFor('Swarf view: showing row 2', 60000);
+  await click(200, 123 + 27 * 1);
+  console.log(await shown);
+  await sleep(500);
+  await shoot('18-outline');
+  shown = waitFor('Swarf view: showing row 4', 60000);
+  await click(200, 123 + 27 * 3);
+  console.log(await shown);
+  await sleep(500);
+  await shoot('19-closed');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);

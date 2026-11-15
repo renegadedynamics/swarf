@@ -229,7 +229,7 @@ public sealed class SheetPanel : UserControl
     /// <summary>The kinds an input can be, as a maker would name them.</summary>
     private static readonly (string Name, ValueKind Kind, Dimension? Dimension)[] InputKinds =
     [
-        ("solid", ValueKind.Part, null), ("length", ValueKind.Number, Dimension.Length), ("angle", ValueKind.Number, Dimension.Angle),
+        ("solid", ValueKind.Part, null), ("sketch", ValueKind.Sketch, null), ("length", ValueKind.Number, Dimension.Length), ("angle", ValueKind.Number, Dimension.Angle),
         ("number", ValueKind.Number, Dimension.None), ("yes or no", ValueKind.Boolean, null), ("offset", ValueKind.Vector, null), ("text", ValueKind.Text, null),
         ("list", ValueKind.List, null), ("object", ValueKind.Object, null),
     ];

@@ -6,12 +6,26 @@ using Kerf.Topology;
 namespace Kerf.Swarf.App.State;
 
 /// <summary>
-/// What the view shows (vision.md: the model at any row): the selected row's solid, or for a selector row the solid it
-/// selects from with its selection marked, or else the nearest solid above, saying why. Edges and faces are marked by
-/// their index in the solid's own <c>Edges()</c> or <c>Faces()</c>, the numbering the viewer uses (C17).
+/// What the view shows (vision.md: the model at any row): the selected row's solid, sketch or outline (C20), or for a
+/// selector row the solid it selects from with its selection marked, or else the nearest of those above, saying why.
+/// Edges and faces are marked by their index in the shape's own <c>Edges()</c> or <c>Faces()</c>, the numbering the
+/// viewer uses (C17).
 /// </summary>
-public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, string? Note)
+public sealed record Shown(RowId Row, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, string? Note)
 {
+    // An outline's segments as one curve to show, made once per outline so the view sees the same shape each time and
+    // doesn't mesh it again.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OutlineValue, Curve> Outlines = new();
+
+    /// <summary>The shape a value can be shown as: a solid, a sketch, or an outline's segments; else null.</summary>
+    public static ModelShape? ShapeOf(Value? value) => value switch
+    {
+        PartValue p => p.Part,
+        SketchValue k => k.Sketch,
+        OutlineValue o => Outlines.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
+        _ => null,
+    };
+
     /// <summary>What to show for a state, or null if there is no solid at or above the selected row yet.</summary>
     public static Shown? For(AppState s)
     {
@@ -33,26 +47,26 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
         var value = s.ResultOf(target.Id);
         switch (value)
         {
-            case PartValue p:
-                return new Shown(target.Id, p.Part, [], [], null);
+            case PartValue or SketchValue or OutlineValue:
+                return new Shown(target.Id, ShapeOf(value)!, [], [], null);
             case EdgesValue e when Source(s, target) is { } source:
                 return new Shown(source.Row, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], null);
             case FacesValue f when Source(s, target) is { } source:
                 return new Shown(source.Row, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), null);
         }
 
-        // The nearest solid above (C7: the rows it can see, nearest first), with the reason this row isn't shown.
+        // The nearest shape above (C7: the rows it can see, nearest first), with the reason this row isn't shown.
         foreach (var (row, owner) in Tree.Visible(sheet, target.Id))
         {
-            if (!owner && s.ResultOf(row.Id) is PartValue above)
+            if (!owner && ShapeOf(s.ResultOf(row.Id)) is { } above)
             {
                 var why = value switch
                 {
                     null => $"{label} is being worked out",
                     ErrorValue => $"{label} failed",
-                    _ => $"{label} is {value.Summary}, not a solid",
+                    _ => $"{label} is {value.Summary}, not a shape",
                 };
-                return new Shown(row.Id, above.Part, [], [], $"{why}; showing {Tree.Label(sheet, row.Id)}.");
+                return new Shown(row.Id, above, [], [], $"{why}; showing {Tree.Label(sheet, row.Id)}.");
             }
         }
 

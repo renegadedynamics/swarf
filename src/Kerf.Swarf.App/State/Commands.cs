@@ -106,7 +106,7 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.TakesAbove && hasAbove:
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.TakesAbove && hasAbove:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
                 return Above.Instance;
