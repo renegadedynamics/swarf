@@ -100,10 +100,11 @@ public static class Functions
 
     public static Operation AsOperation(Function function) => new()
     {
-        Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "function-square",
+        Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "square-function",
         NameStem = Stem(function.Name),
         Documentation = $"The sheet's function \"{function.Name}\".",
-        Parameters = [.. function.Inputs.Select(i => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.Default })],
+        // The first input takes the row above, as a built-in's solid does, so a call fits into a chain.
+        Parameters = [.. function.Inputs.Select((i, n) => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.Default, TakesAbove = n == 0 })],
         Output = ValueKind.Any,
         Evaluate = _ => throw new InvalidOperationException($"{function.Name} is run by the evaluator."),
         Export = _ => throw new InvalidOperationException($"{function.Name} is exported as a C# method."),
