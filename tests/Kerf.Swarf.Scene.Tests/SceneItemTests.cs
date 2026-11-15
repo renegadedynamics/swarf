@@ -1,0 +1,116 @@
+using System.Numerics;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Topology;
+using Xunit;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Swarf.Scene.Tests;
+
+/// <summary>A scene item keeps Kerf's numbering (C17), so an index picked is the index of Kerf's subshape.</summary>
+public sealed class SceneItemTests
+{
+    /// <summary>A box with its top edges filleted: planes, cylinders and edges of both kinds.</summary>
+    internal static Part Filleted()
+    {
+        Part box = new Box(30, 20, 10);
+        return Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+    }
+
+    private static void Near(Bounds actual, BoundingBox expected, double tolerance)
+    {
+        Assert.InRange(actual.Min.X, expected.Min.X - tolerance, expected.Min.X + tolerance);
+        Assert.InRange(actual.Min.Y, expected.Min.Y - tolerance, expected.Min.Y + tolerance);
+        Assert.InRange(actual.Min.Z, expected.Min.Z - tolerance, expected.Min.Z + tolerance);
+        Assert.InRange(actual.Max.X, expected.Max.X - tolerance, expected.Max.X + tolerance);
+        Assert.InRange(actual.Max.Y, expected.Max.Y - tolerance, expected.Max.Y + tolerance);
+        Assert.InRange(actual.Max.Z, expected.Max.Z - tolerance, expected.Max.Z + tolerance);
+    }
+
+    [Fact]
+    public void A_box_has_six_faces_twelve_edges_and_eight_vertices()
+    {
+        var item = SceneItem.FromShape("box", new Box(30, 20, 10));
+        Assert.Equal((6, 12, 8), (item.FaceCount, item.EdgeCount, item.VertexCount));
+        Assert.Equal(12, item.TriangleCount);
+        Assert.Equal(12, item.SegmentCount);
+        Assert.Equal(new Bounds(new Vector3(-15, -10, -5), new Vector3(15, 10, 5)), item.Bounds);
+    }
+
+    [Fact]
+    public void Faces_edges_and_vertices_are_numbered_as_Kerf_numbers_them()
+    {
+        var part = Filleted();
+        var mesh = part.Triangulate();
+        var item = SceneItem.FromMesh("part", mesh);
+        var tolerance = mesh.Tolerances.Linear * 2 + 1e-3;
+
+        var faces = part.Faces();
+        Assert.Equal(faces.Count, item.FaceCount);
+        for (var i = 0; i < faces.Count; i++)
+        {
+            Near(item.BoundsOf(ElementKind.Face, i), faces[i].Bounds(), tolerance);
+        }
+
+        var edges = part.Edges();
+        Assert.Equal(edges.Count, item.EdgeCount);
+        for (var i = 0; i < edges.Count; i++)
+        {
+            Near(item.BoundsOf(ElementKind.Edge, i), edges[i].Bounds(), tolerance);
+        }
+
+        var vertices = part.Vertices();
+        Assert.Equal(vertices.Count, item.VertexCount);
+        for (var i = 0; i < vertices.Count; i++)
+        {
+            var p = vertices[i].Point;
+            Assert.True(Vector3.Distance(item.Points[i], new Vector3((float)p.X, (float)p.Y, (float)p.Z)) < 1e-4f, $"vertex {i}");
+        }
+    }
+
+    [Fact]
+    public void Each_triangle_knows_its_face()
+    {
+        var item = SceneItem.FromShape("part", Filleted());
+        for (var f = 0; f < item.FaceCount; f++)
+        {
+            for (var t = item.FaceTriangles[f]; t < item.FaceTriangles[f + 1]; t++)
+            {
+                Assert.Equal(f, item.FaceOf(t));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_malformed_item_is_an_error()
+    {
+        float[] triangle = [0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1];
+        Assert.Throws<ArgumentException>(() => new SceneItem("x", triangle, [0, 1, 3], [0, 1], [], [0], []));   // index past the end
+        Assert.Throws<ArgumentException>(() => new SceneItem("x", triangle, [0, 1, 2], [0, 2], [], [0], []));   // runs past the triangles
+        Assert.Throws<ArgumentException>(() => new SceneItem("", triangle, [0, 1, 2], [0, 1], [], [0], []));    // no id
+        var ok = new SceneItem("x", triangle, [0, 1, 2], [0, 1], [], [0], []);
+        Assert.Equal(1, ok.FaceCount);
+    }
+
+    [Fact]
+    public void An_empty_shape_makes_an_empty_item()
+    {
+        var item = SceneItem.FromMesh("nothing", ShapeMesh.Empty);
+        Assert.Equal((0, 0, 0), (item.FaceCount, item.EdgeCount, item.VertexCount));
+        Assert.True(item.Bounds.IsEmpty);
+        Assert.False(item.Tree.Nearest(new Ray(Vector3.Zero, Vector3.UnitX), out _, out _));
+    }
+
+    [Fact]
+    public void A_scene_refuses_two_items_with_one_id()
+    {
+        var a = SceneItem.FromShape("a", new Box(1, 1, 1));
+        Assert.Throws<ArgumentException>(() => new SceneModel([a, SceneItem.FromShape("a", new Sphere(1))]));
+        var scene = new SceneModel([a]).With(SceneItem.FromShape("b", new Sphere(1)));
+        Assert.Equal(["a", "b"], scene.Items.Select(i => i.Id));
+        var replaced = scene.With(SceneItem.FromShape("a", new Sphere(2)));
+        Assert.Equal(2, replaced.Items.Count);
+        Assert.NotSame(a, replaced.Find("a"));
+        Assert.Equal(["b"], scene.Without("a").Items.Select(i => i.Id));
+    }
+}
