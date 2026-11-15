@@ -21,5 +21,21 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
     <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
+    <!-- The swarf command line ships with Swarf, in a cli folder beside it (C21): Claude Desktop and Claude Code start
+         `swarf mcp`. Built and copied by the targets below, not referenced: a referenced program's .deps.json and
+         .runtimeconfig.json land beside the app's, and on Windows swarf.* and Swarf.* are the same names. -->
   </ItemGroup>
+  <Target Name="CopySwarfCommandLine" AfterTargets="Build">
+    <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Build;GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="SwarfCommandLineDll" />
+    </MSBuild>
+    <ItemGroup>
+      <SwarfCommandLine Include="%(SwarfCommandLineDll.RootDir)%(SwarfCommandLineDll.Directory)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SwarfCommandLine)" DestinationFiles="@(SwarfCommandLine->'$(OutDir)cli\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishSwarfCommandLine" AfterTargets="Publish" DependsOnTargets="CopySwarfCommandLine">
+    <Copy SourceFiles="@(SwarfCommandLine)" DestinationFiles="@(SwarfCommandLine->'$(PublishDir)cli\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
