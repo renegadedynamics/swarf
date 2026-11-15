@@ -171,7 +171,9 @@ the same Kerf call, compiled and run in the tests. The view shows sketches and o
 area, size, ends and whether they're closed. The example is a link, sketched and extruded, with a boss sketched on its
 top face. The solver waits for the owner's choice: docs/constraint-solver-options.md.*
 
-Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20).
+Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20). *The solver is
+asked of Kerf (request 10, docs/kerf-solver-requirements.md); Swarf's constrained sketch row, dragging and inferring
+constraints follow when it arrives.*
 
 **.NET 11.** *Planned (owner, 15 November 2026).* Kerf's next version can optionally use .NET 11. When it ships,
 Swarf moves to .NET 11 too, as one change:

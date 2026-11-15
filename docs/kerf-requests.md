@@ -29,7 +29,20 @@ restore it yet); item 7 waits, as the preview has no .NET 11 builds.*
 
 ## Open
 
-*None.*
+### 10. A 2D constraint solver
+
+- **What:** a solver for sketches in a plane: points, lines, circles and arcs; coincident, on, horizontal, vertical,
+  parallel, perpendicular, tangent, equal, concentric, symmetric, fix, distances, lengths, radii and angles, driving or
+  driven. It reports degrees of freedom (and what's free), redundant and conflicting constraints by name, failures to
+  converge, and flips. It's deterministic, starts from the sketch as drawn, and is fast enough to drag. The full
+  requirements are in [kerf-solver-requirements.md](kerf-solver-requirements.md).
+- **Why:** constrained sketches are what makers expect (C20, roadmap step 10), and build123d has none. The solver is
+  geometry, with Kerf's needs for loud diagnostics and determinism, and it runs wherever Kerf does. Swarf keeps the
+  sheet, the view, dragging and inferring constraints.
+- **Example:** a rectangle drawn roughly, made horizontal and vertical, given two lengths and a fixed corner, solves
+  with no degrees of freedom; one more angle fails, naming the constraints that conflict (the requirements' last
+  section).
+- *Raised 15 November 2026 (roadmap step 10), in place of Swarf writing its own (constraint-solver-options.md).*
 
 ## Done
 
