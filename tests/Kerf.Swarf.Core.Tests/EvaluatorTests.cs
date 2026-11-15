@@ -1,0 +1,275 @@
+using System.Diagnostics;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>The evaluator (C12): errors as values, the rules of references, caching, parallel rows and cancellation.</summary>
+public sealed class EvaluatorTests
+{
+    // ----- Errors are values (C10)
+
+    [Fact]
+    public async Task A_failed_row_shows_Kerfs_reason_and_the_rows_using_it_say_not_run()
+    {
+        var box = Box(30, 20, 10).Named("block");
+        var fillet = Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
+        var moved = Row("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
+        var results = await new Evaluator().Evaluate(Sheet.Of(box, fillet, moved), TestContext.Current.CancellationToken);
+
+        var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
+        Assert.Equal("modeling.fillet-failed", error.Code);
+        Assert.Contains("the most that fits is 10", error.Message);
+        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[moved.Id]).Code);
+        Assert.IsType<PartValue>(results[box.Id]);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public async Task A_number_out_of_range_is_an_error_saying_why(double length)
+    {
+        var results = await new Evaluator().Evaluate(Sheet.Of(Box(length, 20, 10)), TestContext.Current.CancellationToken);
+        var error = Assert.IsType<ErrorValue>(results.Values.Single());
+        Assert.Equal("swarf.wrong-argument", error.Code);
+        Assert.Contains("Length must be more than 0", error.Message);
+    }
+
+    [Fact]
+    public async Task A_wrong_type_or_unit_is_an_error_saying_why()
+    {
+        var number = Row("value.number", ("value", Plain(3))).Named("count");
+        var box = Row("part.box", ("length", Ref(number)));
+        var results = await new Evaluator().Evaluate(Sheet.Of(number, box), TestContext.Current.CancellationToken);
+        Assert.Contains("needs a length, not a plain number", Assert.IsType<ErrorValue>(results[box.Id]).Message);
+    }
+
+    // ----- References (C7)
+
+    [Fact]
+    public async Task The_first_row_has_no_row_above()
+    {
+        var results = await new Evaluator().Evaluate(Sheet.Of(Row("op.move", ("shape", Up))), TestContext.Current.CancellationToken);
+        Assert.Equal("swarf.no-row-above", Assert.IsType<ErrorValue>(results.Values.Single()).Code);
+    }
+
+    [Fact]
+    public async Task A_reference_to_a_row_below_is_an_error_which_rules_out_cycles()
+    {
+        var later = Box(10, 10, 10).Named("later");
+        var early = Row("op.move", ("shape", Ref(later)));
+        var results = await new Evaluator().Evaluate(Sheet.Of(early, later), TestContext.Current.CancellationToken);
+        var error = Assert.IsType<ErrorValue>(results[early.Id]);
+        Assert.Equal("swarf.row-below", error.Code);
+        Assert.Contains("\"later\"", error.Message);
+    }
+
+    [Fact]
+    public async Task The_row_above_is_whatever_row_is_above_now()
+    {
+        // Inserting a row between makes the row that takes the row above take the new one (C7).
+        var box = Box(10, 10, 10);
+        var moved = Row("op.move", ("shape", Up), ("offset", Vector(5, 0, 0)));
+        var sphere = Row("part.sphere", ("radius", Mm(3)));
+        var evaluator = new Evaluator();
+
+        var before = (PartValue)(await evaluator.Evaluate(Sheet.Of(box, moved), TestContext.Current.CancellationToken))[moved.Id];
+        var after = (PartValue)(await evaluator.Evaluate(Sheet.Of(box, sphere, moved), TestContext.Current.CancellationToken))[moved.Id];
+        Assert.Equal(1000, before.Part.Volume, 6);
+        Assert.Equal(4.0 / 3 * Math.PI * 27, after.Part.Volume, 3);
+    }
+
+    [Fact]
+    public async Task Referring_to_an_unnamed_row_names_it_from_its_operation()
+    {
+        var a = Box(1, 1, 1);
+        var b = Box(2, 2, 2).Named("box1");
+        var sheet = Sheet.Of(b, a).EnsureNamed(a.Id, Registry.Default["part.box"].NameStem);
+        Assert.Equal("box2", sheet[a.Id].Name);
+    }
+
+    // ----- Caching (C12)
+
+    [Fact]
+    public async Task Evaluating_again_computes_nothing_and_an_edit_computes_only_what_it_changes()
+    {
+        var evaluator = new Evaluator();
+        var box = Box(30, 20, 10);
+        var fillet = Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+        var sheet = Sheet.Of(box, fillet);
+
+        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        var first = evaluator.Computations; // box, the inline selector, the fillet
+        Assert.Equal(3, first);
+
+        var cached = new List<RowResult>();
+        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken, cached.Add);
+        Assert.Equal(first, evaluator.Computations);
+        Assert.All(cached, r => Assert.True(r.FromCache));
+
+        // A new radius: only the fillet is computed again; the box and its edges are the same objects.
+        await evaluator.Evaluate(sheet.Replace(fillet.WithArgument("radius", Mm(3))), TestContext.Current.CancellationToken);
+        Assert.Equal(first + 1, evaluator.Computations);
+    }
+
+    [Fact]
+    public async Task Failures_are_cached_as_results_too()
+    {
+        var evaluator = new Evaluator();
+        var sheet = Sheet.Of(Box(30, 20, 10), Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        var n = evaluator.Computations;
+        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        Assert.Equal(n, evaluator.Computations);
+    }
+
+    // ----- Parallel rows and cancellation (C12)
+
+    /// <summary>
+    /// A test operation that works for a while, as a long Kerf operation does, counting how many run at once, and
+    /// stopping early when Kerf's ambient cancellation (which the evaluator sets for every row) says so.
+    /// </summary>
+    private sealed class Slow
+    {
+        private int _running;
+        public int MostAtOnce;
+        public int Cancelled;
+        public int Finished;
+
+        public Operation Operation(int milliseconds) => new()
+        {
+            Id = "test.slow", DisplayName = "Slow", Category = "Test", NameStem = "slow",
+            Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
+            Output = ValueKind.Number,
+            Export = e => e["tag"],
+            Evaluate = i =>
+            {
+                var now = Interlocked.Increment(ref _running);
+                InterlockedMax(ref MostAtOnce, now);
+                try
+                {
+                    var clock = Stopwatch.StartNew();
+                    while (clock.ElapsedMilliseconds < milliseconds)
+                    {
+                        if (Kerf.Cancellation.Current.IsCancellationRequested)
+                        {
+                            Interlocked.Increment(ref Cancelled);
+                            Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+                        }
+
+                        Thread.Sleep(5);
+                    }
+
+                    Interlocked.Increment(ref Finished);
+                    return i["tag"];
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _running);
+                }
+            },
+        };
+
+        private static void InterlockedMax(ref int target, int value)
+        {
+            int seen;
+            while (value > (seen = Volatile.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen)
+            {
+            }
+        }
+    }
+
+    private static Row SlowRow(double tag) => Row("test.slow", ("tag", Plain(tag)));
+
+    private static Evaluator With(Operation operation, Scheduler? scheduler = null) =>
+        new(new Registry(BuiltIn.All.Append(operation)), scheduler);
+
+    [Fact]
+    public async Task Independent_rows_run_at_the_same_time()
+    {
+        var slow = new Slow();
+        var evaluator = With(slow.Operation(300));
+        await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), SlowRow(3)), TestContext.Current.CancellationToken);
+        Assert.Equal(3, slow.MostAtOnce);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_run_stops_the_operation_inside_through_Kerfs_ambient_cancellation()
+    {
+        var slow = new Slow();
+        var evaluator = With(slow.Operation(10_000));
+        using var cts = new CancellationTokenSource(200);
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token));
+
+        // The operation saw the cancellation and stopped, well before its 10 s.
+        await WaitUntil(() => slow.Cancelled == 1);
+        Assert.Equal(0, slow.Finished);
+        Assert.True(clock.ElapsedMilliseconds < 5_000, $"took {clock.ElapsedMilliseconds} ms");
+        Assert.Equal(0, evaluator.CachedResults); // a cancelled result isn't cached
+    }
+
+    [Fact]
+    public async Task An_edit_cancels_only_the_rows_it_makes_stale()
+    {
+        // Two slow rows; the edit changes the second. The first carries on into the new run, computed once.
+        var slow = new Slow();
+        var evaluator = With(slow.Operation(600));
+        var a = SlowRow(1);
+        var b = SlowRow(2);
+        using var first = new CancellationTokenSource();
+        var oldRun = evaluator.Evaluate(Sheet.Of(a, b), first.Token);
+        await WaitUntil(() => evaluator.Computations == 2);
+
+        var edited = Sheet.Of(a, b.WithArgument("tag", Plain(3)));
+        var newRun = evaluator.Evaluate(edited, TestContext.Current.CancellationToken);
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRun);
+        var results = await newRun;
+
+        Assert.Equal(new NumberValue(1, Dimension.None), results[a.Id]);
+        Assert.Equal(new NumberValue(3, Dimension.None), results[b.Id]);
+        Assert.Equal(1, slow.Cancelled); // the old second row
+        Assert.Equal(2, slow.Finished);  // the first row once, the new second row
+        Assert.Equal(3, evaluator.Computations);
+    }
+
+    [Fact]
+    public async Task The_one_thread_scheduler_runs_rows_one_after_another_with_the_same_results()
+    {
+        var slow = new Slow();
+        var evaluator = With(slow.Operation(50), Evaluator.OneThread);
+        var box = Box(30, 20, 10);
+        var results = await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), box), TestContext.Current.CancellationToken);
+        Assert.Equal(1, slow.MostAtOnce);
+        Assert.Equal(6000, ((PartValue)results[box.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task Each_row_is_reported_as_it_arrives()
+    {
+        var rows = new[] { Box(10, 10, 10), Row("op.move", ("shape", Up), ("offset", Vector(1, 2, 3))) };
+        var seen = new List<RowResult>();
+        await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
+        Assert.Equal(rows.Select(r => r.Id).ToHashSet(), seen.Select(r => r.Row).ToHashSet());
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.ElapsedMilliseconds > 10_000)
+            {
+                throw new TimeoutException("The condition wasn't met within 10 s.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+}

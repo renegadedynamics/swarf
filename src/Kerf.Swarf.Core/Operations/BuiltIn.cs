@@ -1,0 +1,252 @@
+using Kerf;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// The built-in operations (roadmap step 4): a number, three primitives, moving and rotating, the three Booleans,
+/// fillet, chamfer, extruding faces, and selecting edges and faces. Each evaluates with Kerf.Modeling and exports as
+/// the same Kerf.Modeling call (C9), so the C# gives the sheet's result.
+/// </summary>
+public static class BuiltIn
+{
+    public static IReadOnlyList<Operation> All { get; } =
+    [
+        Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Extrude(), Edges(), Faces(),
+    ];
+
+    private static readonly string[] Axes = ["X", "Y", "Z"];
+    private static readonly string[] AxesOrNone = ["none", "X", "Y", "Z"];
+
+    // Parameters, briefly.
+    private static Parameter Length(string name, string display, double @default) =>
+        new(name, display, ValueKind.Number)
+        {
+            Dimension = Dimension.Length, Default = new NumberValue(@default, Dimension.Length), Minimum = 0, MinimumExclusive = true,
+        };
+
+    private static Parameter Solid(string name, string display, bool above) => new(name, display, ValueKind.Part) { TakesAbove = above };
+
+    private static Parameter ChoiceOf(string name, string display, string[] choices, string @default) =>
+        new(name, display, ValueKind.Choice) { Choices = choices, Default = new ChoiceValue(@default) };
+
+    private static Axis AxisOf(string name) => name switch
+    {
+        "X" => Axis.X,
+        "Y" => Axis.Y,
+        "Z" => Axis.Z,
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not an axis."),
+    };
+
+    // ----- Values
+
+    private static Operation Number() => new()
+    {
+        Id = "value.number", DisplayName = "Number", Category = "Values", Icon = "hash", NameStem = "number",
+        Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other rows.",
+        Parameters = [new Parameter("value", "Value", ValueKind.Number) { Default = new NumberValue(10, Dimension.Length) }],
+        Output = ValueKind.Number,
+        Evaluate = i => i["value"],
+        Export = e => e["value"],
+    };
+
+    // ----- Primitives (centred on the origin, as Kerf's are)
+
+    private static Operation Box() => new()
+    {
+        Id = "part.box", DisplayName = "Box", Category = "Primitives", Icon = "box", NameStem = "box",
+        Documentation = "A box centred on the origin.",
+        Parameters = [Length("length", "Length", 10), Length("width", "Width", 10), Length("height", "Height", 10)],
+        Output = ValueKind.Part,
+        Evaluate = i => new PartValue(new Box(i.Number("length"), i.Number("width"), i.Number("height"))),
+        Export = e => $"new Box({e["length"]}, {e["width"]}, {e["height"]})",
+    };
+
+    private static Operation Cylinder() => new()
+    {
+        Id = "part.cylinder", DisplayName = "Cylinder", Category = "Primitives", Icon = "cylinder", NameStem = "cylinder",
+        Documentation = "A cylinder along Z, centred on the origin.",
+        Parameters = [Length("radius", "Radius", 5), Length("height", "Height", 10)],
+        Output = ValueKind.Part,
+        Evaluate = i => new PartValue(new Cylinder(i.Number("radius"), i.Number("height"))),
+        Export = e => $"new Cylinder({e["radius"]}, {e["height"]})",
+    };
+
+    private static Operation Sphere() => new()
+    {
+        Id = "part.sphere", DisplayName = "Sphere", Category = "Primitives", Icon = "circle", NameStem = "sphere",
+        Documentation = "A sphere centred on the origin.",
+        Parameters = [Length("radius", "Radius", 5)],
+        Output = ValueKind.Part,
+        Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
+        Export = e => $"new Sphere({e["radius"]})",
+    };
+
+    // ----- Placing
+
+    private static Operation Move() => new()
+    {
+        Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
+        Documentation = "Moves a solid by an offset.",
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true),
+            new Parameter("offset", "Offset", ValueKind.Vector) { Default = new VectorValue(10, 0, 0) },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i =>
+        {
+            var o = i.Vector("offset");
+            return new PartValue(new Location(o.ToVector()) * i.Part("shape"));
+        },
+        Export = e => $"new Location({e["offset"]}) * {e["shape"]}",
+    };
+
+    private static Operation Rotate() => new()
+    {
+        Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
+        Documentation = "Rotates a solid about an axis through the origin.",
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true),
+            ChoiceOf("axis", "Axis", Axes, "Z"),
+            new Parameter("angle", "Angle", ValueKind.Number) { Dimension = Dimension.Angle, Default = new NumberValue(90, Dimension.Angle) },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => new PartValue(i.Part("shape").Rotate(AxisOf(i.Choice("axis")), i.Number("angle"))),
+        Export = e => $"{e["shape"]}.Rotate(Axis.{e["axis"]}, {e["angle"]})",
+    };
+
+    // ----- Booleans
+
+    private static Operation Boolean(string id, string display, string icon, string stem, string documentation,
+                                     Func<Part, Part, Result<Part>> apply, string method) => new()
+    {
+        Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
+        Parameters = [Solid("shape", "Shape", above: true), Solid("tool", "Tool", above: false)],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(apply(i.Part("shape"), i.Part("tool"))),
+        Export = e => $"{e["shape"]}.{method}({e["tool"]}).Value",
+    };
+
+    private static Operation Union() => Boolean("op.union", "Union", "squares-unite", "union",
+        "Joins the tool to the shape.", (a, b) => a.Add(b), "Add");
+
+    private static Operation Cut() => Boolean("op.cut", "Cut", "squares-subtract", "cut",
+        "Cuts the tool from the shape.", (a, b) => a.Subtract(b), "Subtract");
+
+    private static Operation Intersect() => Boolean("op.intersect", "Intersect", "squares-intersect", "intersection",
+        "Keeps what the shape and the tool share.", (a, b) => a.Common(b), "Common");
+
+    // ----- Features
+
+    private static Operation Fillet() => new()
+    {
+        Id = "op.fillet", DisplayName = "Fillet", Category = "Features", Icon = "squircle", NameStem = "fillet",
+        Documentation = "Rounds edges of a solid.",
+        Parameters = [Solid("shape", "Shape", above: true), new Parameter("edges", "Edges", ValueKind.Edges), Length("radius", "Radius", 1)],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Fillet(i.Part("shape"), i.Edges("edges").Edges, i.Number("radius"))),
+        Export = e => $"Fillet({e["shape"]}, {e["edges"]}, {e["radius"]}).Value",
+    };
+
+    private static Operation Chamfer() => new()
+    {
+        Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
+        Documentation = "Bevels edges of a solid.",
+        Parameters = [Solid("shape", "Shape", above: true), new Parameter("edges", "Edges", ValueKind.Edges), Length("length", "Length", 1)],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
+        Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
+    };
+
+    private static Operation Extrude() => new()
+    {
+        Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
+        Documentation = "Extrudes faces along their normals into a new solid; join it to the shape with Union.",
+        Parameters = [new Parameter("faces", "Faces", ValueKind.Faces) { TakesAbove = true }, Length("distance", "Distance", 5)],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, i.Number("distance"))),
+        Export = e => $"Extrude({e["faces"]}, {e["distance"]}).Value",
+    };
+
+    // ----- Selectors (C14): Kerf.Modeling's selector language, so they export as written
+
+    private static Operation Edges() => Selector("select.edges", "Edges", "edges", ValueKind.Edges, "Edges",
+        ["any", "line", "circle"], (p, type, parallel, group, pick) =>
+        {
+            var s = p.Edges();
+            if (type != "any") s = s.Where(GeomTypeOf(type));
+            if (parallel != "none") s = s.ParallelTo(AxisOf(parallel));
+            s = Pick(s, group, pick);
+            return s.Count == 0 ? new ErrorValue("swarf.selects-nothing", "These edges are none: the selector selects nothing.") : new EdgesValue(s);
+        });
+
+    private static Operation Faces() => Selector("select.faces", "Faces", "faces", ValueKind.Faces, "Faces",
+        ["any", "plane", "cylinder"], (p, type, parallel, group, pick) =>
+        {
+            var s = p.Faces();
+            if (type != "any") s = s.Where(GeomTypeOf(type));
+            if (parallel != "none") s = s.ParallelTo(AxisOf(parallel));
+            s = Pick(s, group, pick);
+            return s.Count == 0 ? new ErrorValue("swarf.selects-nothing", "These faces are none: the selector selects nothing.") : new FacesValue(s);
+        });
+
+    private static ShapeList<T> Pick<T>(ShapeList<T> s, string group, string pick) where T : IShape
+    {
+        if (group == "none")
+        {
+            return s;
+        }
+
+        var groups = s.GroupBy(AxisOf(group));
+        return pick == "first" ? groups.First() : groups.Last();
+    }
+
+    private static GeomType GeomTypeOf(string name) => name switch
+    {
+        "line" => GeomType.Line,
+        "circle" => GeomType.Circle,
+        "plane" => GeomType.Plane,
+        "cylinder" => GeomType.Cylinder,
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a geometry type."),
+    };
+
+    private static Operation Selector(string id, string display, string stem, ValueKind output, string method, string[] types,
+                                      Func<Part, string, string, string, string, Value> select) => new()
+    {
+        Id = id, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
+        Documentation = $"Selects {display.ToLowerInvariant()} of a solid by type, by the axis they are parallel to, and by " +
+                        "grouping along an axis and taking the first or last group.",
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true),
+            ChoiceOf("type", "Type", types, "any"),
+            ChoiceOf("parallel", "Parallel to", AxesOrNone, "none"),
+            ChoiceOf("group", "Group along", AxesOrNone, "none"),
+            ChoiceOf("pick", "Group to take", ["first", "last"], "last"),
+        ],
+        Output = output,
+        Evaluate = i => select(i.Part("shape"), i.Choice("type"), i.Choice("parallel"), i.Choice("group"), i.Choice("pick")),
+        Export = e =>
+        {
+            var s = $"{e["shape"]}.{method}()";
+            if (e["type"] != "any") s += $".Where(GeomType.{Capitalise(e["type"])})";
+            if (e["parallel"] != "none") s += $".ParallelTo(Axis.{e["parallel"]})";
+            if (e["group"] != "none") s += $".GroupBy(Axis.{e["group"]}).{(e["pick"] == "first" ? "First" : "Last")}()";
+            return s;
+        },
+    };
+
+    private static string Unquote(string s) => s.Trim('"');
+
+    private static string Capitalise(string quoted)
+    {
+        var s = Unquote(quoted);
+        return char.ToUpperInvariant(s[0]) + s[1..];
+    }
+}

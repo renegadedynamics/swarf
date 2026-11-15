@@ -1,0 +1,80 @@
+# Requests for Kerf
+
+*Swarf doesn't change Kerf (CLAUDE.md, C5). When Swarf needs something Kerf lacks, or finds Kerf doing something
+wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
+make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
+
+## Open
+
+### 1. Packages that run on every platform
+
+- **What:** ship IL-only assemblies in `lib/net10.0`, and the win-x64 ReadyToRun builds in
+  `runtimes/win-x64/lib/net10.0`, so NuGet picks the precompiled one on Windows x64 and the IL everywhere else; or
+  publish IL only.
+- **Why:** Kerf 0.3.0–0.6.0's assemblies are win-x64 ReadyToRun images (PE machine `Amd64`, flags `ILLibrary`). .NET on
+  Linux x64 and macOS arm64 rejects them with `BadImageFormatException` on first use, so Swarf can't run there.
+  `pack-nuget.ps1`'s comment that elsewhere ".NET ignores the precompiled code" doesn't hold. Swarf's CI lets its
+  Linux and macOS jobs fail until this is fixed.
+- **Example:** Swarf's CI (PR #5): on `ubuntu-latest` and `macos-latest`, `new Box(10, 10, 10)` throws
+  `System.BadImageFormatException: An attempt was made to load a program with an incorrect format. (0x8007000B)`;
+  `windows-latest` passes.
+- *Raised 15 November 2026.*
+
+### 2. The bounding-volume code under Mono's WebAssembly AOT compiler
+
+- **What:** make `Kerf.Engine.Geometry.Bvh.RadixSorter<T, TVec>` (and any similar generic maths on the meshing and
+  Boolean paths) work under Mono's AOT compiler, for instance with non-generic instantiations for `double` on the hot
+  paths, or without shared generics over the vector structs.
+- **Why:** AOT is the main lever on the browser's 12–17× slowdown (spike A). Today an AOT build fails at the first
+  fillet.
+- **Example:** on Swarf's `spike/a-kerf-in-browser` branch, `dotnet publish spikes/A/Spike.Plain -c Release
+  -p:RunAOTCompilation=true`, then open it: `RuntimeError: function signature mismatch` in
+  `RadixSorter<T, TVec>.Perform`, compiled as shared generic code over value types ("gsharedvt"). A trivial app runs
+  under AOT, so the toolchain is sound. Worth reporting to dotnet/runtime too, once there's a small repro.
+- *Raised 14 November 2026 (spike A write-up).*
+
+### 3. Kerf's own parallel loops in multithreaded WebAssembly
+
+- **What:** let `OSD_Parallel` use threads when the browser runtime has them, rather than treating every browser as
+  threadless.
+- **Why:** meshing (36× slower in the browser, the worst ratio in spike A) and BVH building would gain. Lower priority:
+  Swarf's own rows already run at once.
+- **Example:** `OsdParallel.HasThreads` is `!OperatingSystem.IsBrowser() && !OperatingSystem.IsWasi()`; a check for
+  real thread support would serve both browser builds.
+- *Raised 14 November 2026 (spike A write-up).*
+
+### 4. A chamfer throws instead of returning a failed `Result` (a bug)
+
+- **What:** make `Chamfer` return a failed `Result` (or succeed) where it now throws an unhandled
+  `InvalidOperationException: Sequence contains no elements` from `Kerf.Fillets.ChamferMeet.Built` (an empty `Max`).
+- **Why:** Kerf's operations return a `Result`; callers rely on that. Swarf catches the exception, so the row shows
+  "Chamfer failed: Sequence contains no elements", which tells the user nothing.
+- **Example** (Kerf.Modeling 0.6.0):
+
+  ```csharp
+  Part box = new Box(30, 20, 10);
+  var filleted = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+  var vertical = filleted.Edges().ParallelTo(Axis.Z);   // 4 edges, 8 mm long, ending in the fillet
+  Chamfer(filleted, vertical, 1);    // fails cleanly: modeling.chamfer-failed, "try a smaller length"
+  Chamfer(filleted, vertical, 0.5);  // succeeds, volume 5911.850
+  Chamfer(filleted, vertical, 0.2);  // throws InvalidOperationException from ChamferMeet.Built
+  ```
+
+  Stack: `ChamferMeet.Built` ← `ChamferMeet.Attempts` ← `ChamferMeet.Build` ← `FilletOperations.Chamfer` ←
+  `Operations.ChamferCore` ← `Failures.Try`.
+- *Raised 15 November 2026 (roadmap step 4).*
+
+### 5. Chamfering edges that end in a fillet
+
+- **What:** the chamfer above at a length of 1 fails ("try a smaller length") though 0.5 works, on 8 mm edges whose
+  ends meet a 2 mm fillet. A maker might reasonably ask for 1 mm there. If it's within reach (Kerf's own chamfer
+  construction, perhaps), make it work; if not, a message that says what limits it (the fillet beside the edge's end)
+  would help the user choose.
+- **Why:** fillet-then-chamfer on a box is an everyday maker's sequence; the order matters (chamfer first, then fillet,
+  works) but the user can't tell why.
+- **Example:** as in request 4, with length 1.
+- *Raised 15 November 2026 (roadmap step 4). Lower priority than 4.*
+
+## Done
+
+*None yet.*
