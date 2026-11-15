@@ -46,6 +46,7 @@ public sealed class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         var inspector = new Inspector(store);
+        Chat = new ChatPanel(store, () => KeyStore, key => ChatClient(key), () => EnvironmentKey()) { IsVisible = false };
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
@@ -60,6 +61,7 @@ public sealed class MainView : UserControl
                 Ui.IconButton(Icons.FolderOpen, "Open (Ctrl+O)", () => _ = OpenAsync()),
                 Ui.IconButton(Icons.Save, "Save (Ctrl+S)", () => _ = SaveAsync(false)),
                 _undo, _redo,
+                Ui.IconButton(Icons.Sparkles, "Chat with Claude", ToggleChat, "ChatToggle"),
             },
         };
         var top = new DockPanel { Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceS, Tokens.SpaceS) };
@@ -107,13 +109,15 @@ public sealed class MainView : UserControl
         var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*") };
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
         layout.Children.Add(sidebarBorder);
         var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
         Grid.SetColumn(sideSplit, 1);
         layout.Children.Add(sideSplit);
         Grid.SetColumn(Model, 2);
         layout.Children.Add(Model);
+        Grid.SetColumn(Chat, 3);
+        layout.Children.Add(Chat);
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 
@@ -122,6 +126,36 @@ public sealed class MainView : UserControl
     }
 
     public AppStore Store { get; }
+
+    /// <summary>Claude, beside the view, with the maker's own key (C21).</summary>
+    public ChatPanel Chat { get; }
+
+    /// <summary>Where the maker's API key is kept: the desktop head sets the system's credential store.</summary>
+    public global::Kerf.Swarf.Chat.IKeyStore KeyStore { get; set; } = new global::Kerf.Swarf.Chat.MemoryKeyStore();
+
+    /// <summary>Makes the API client for a key; tests point it at a stand-in server.</summary>
+    public Func<string, Anthropic.AnthropicClient> ChatClient { get; set; } = key => new Anthropic.AnthropicClient { ApiKey = key };
+
+    /// <summary>ANTHROPIC_API_KEY from the environment, used when no key is stored; tests give none.</summary>
+    public Func<string?> EnvironmentKey { get; set; } = global::Kerf.Swarf.Chat.ApiKeys.FromEnvironment;
+
+    /// <summary>The showcase: a new sheet, the chat panel open, and a recorded conversation played on it.</summary>
+    public async Task ShowcaseAsync(TimeSpan? pause = null)
+    {
+        if (!await ConfirmDiscardAsync("watch the showcase"))
+        {
+            return;
+        }
+
+        Files.Forget();
+        Store.Dispatch(_ => Commands.New());
+        Chat.IsVisible = true;
+        await Chat.PlayShowcase(pause ?? TimeSpan.FromMilliseconds(900));
+        Model.FitAll();
+    }
+
+    /// <summary>Shows or hides the chat panel.</summary>
+    public void ToggleChat() => Chat.IsVisible = !Chat.IsVisible;
     public IDocumentFiles Files { get; }
     public ModelView Model { get; }
 
@@ -198,6 +232,8 @@ public sealed class MainView : UserControl
         [
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
+            new("Chat with Claude", "Assistants", Icons.Sparkles, ToggleChat),
+            new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => _ = ShowcaseAsync()),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), "Ctrl+Y"),
             new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
             new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),

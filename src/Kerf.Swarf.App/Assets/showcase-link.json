@@ -1,0 +1,290 @@
+[
+  {
+    "kind": "mine",
+    "text": "Make a flat link for a model linkage: 50 mm between the centres of its two rounded ends, 16 mm wide, with a 6 mm hole through each end, 4 mm thick. Make the sizes easy to change.",
+    "tool": null,
+    "input": null
+  },
+  {
+    "kind": "said",
+    "text": "I\u0027ll make a 4 mm thick link with rounded ends and a 6 mm hole at each end, set up with parameters so the sizes are easy to change.",
+    "tool": null,
+    "input": null
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "show",
+    "input": {}
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "operations",
+    "input": {}
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.number",
+      "name": "centres",
+      "arguments": {
+        "value": "50 mm"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.number",
+      "name": "width",
+      "arguments": {
+        "value": "16 mm"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.number",
+      "name": "hole",
+      "arguments": {
+        "value": "6 mm"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.number",
+      "name": "thickness",
+      "arguments": {
+        "value": "4 mm"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "parameter",
+    "input": {
+      "row": "centres",
+      "on": true
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "parameter",
+    "input": {
+      "row": "width",
+      "on": true
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "parameter",
+    "input": {
+      "row": "hole",
+      "on": true
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "parameter",
+    "input": {
+      "row": "thickness",
+      "on": true
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "math.calculate",
+      "name": "half",
+      "arguments": {
+        "a": "@centres",
+        "operator": "\u00F7",
+        "b": "2"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "math.calculate",
+      "name": "neg_half",
+      "arguments": {
+        "a": "@half",
+        "operator": "\u00D7",
+        "b": "-1"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "math.calculate",
+      "name": "hole_r",
+      "arguments": {
+        "a": "@hole",
+        "operator": "\u00F7",
+        "b": "2"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.vector",
+      "name": "right_end",
+      "arguments": {
+        "x": "@half"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "value.vector",
+      "name": "left_end",
+      "arguments": {
+        "x": "@neg_half"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.circle",
+      "name": "hole_circle",
+      "arguments": {
+        "radius": "@hole_r"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.move",
+      "name": "right_hole",
+      "arguments": {
+        "sketch": "@hole_circle",
+        "offset": "@right_end"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.move",
+      "name": "left_hole",
+      "arguments": {
+        "sketch": "@hole_circle",
+        "offset": "@left_end"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.slot",
+      "name": "outline",
+      "arguments": {
+        "centres": "@centres",
+        "width": "@width"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.cut",
+      "arguments": {
+        "tool": "@right_hole"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.cut",
+      "name": "profile",
+      "arguments": {
+        "tool": "@left_hole"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "op.extrude-sketch",
+      "name": "link",
+      "arguments": {
+        "distance": "@thickness"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "picture",
+    "input": {
+      "view": "iso"
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "describe",
+    "input": {
+      "row": "link"
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "check",
+    "input": {}
+  },
+  {
+    "kind": "said",
+    "text": "I\u0027ve made the link: it\u0027s 66 \u00D7 16 \u00D7 4 mm overall, with its two holes 50 mm apart. The volume matches what it should be, and Swarf showed no errors or warnings.\n\n**To change the sizes,** edit these four parameter rows:\n- **centres** (row 1): distance between the hole centres, 50 mm\n- **width** (row 2): 16 mm\n- **hole** (row 3): hole diameter, 6 mm\n- **thickness** (row 4): 4 mm\n\n**How it\u0027s built:**\n- **outline** (row 13) is a 2D slot shape with rounded ends, sized from centres and width.\n- **right_hole** and **left_hole** (rows 11\u201312) are two circles, each placed half the centre distance from the middle. They\u0027re cut out of the outline, giving **profile** (row 15).\n- **link** (row 16) raises that profile to the thickness to make the solid part.\n\nRows 5\u20139 just work out the hole radius and where the holes go.",
+    "tool": null,
+    "input": null
+  }
+]

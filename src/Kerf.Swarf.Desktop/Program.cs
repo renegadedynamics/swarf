@@ -20,6 +20,9 @@ internal static class Program
     /// registering .swarf files (Windows).</summary>
     private static void Desktop(MainView view)
     {
+        // The chat panel's key, in the system's credential store (C21).
+        view.KeyStore = KeyStores.ForThisSystem();
+
         // Assistants: an MCP server on a pipe only this user can open, working on the sheet open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
         var host = new AssistHost(() => workspace);

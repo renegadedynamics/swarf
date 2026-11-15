@@ -13,4 +13,8 @@
     <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The stand-in for the Messages API, shared with the assistant tools' tests. -->
+    <Compile Include="..\Kerf.Swarf.Assist.Tests\StandInApi.cs" Link="StandInApi.cs" />
+  </ItemGroup>
 </Project>

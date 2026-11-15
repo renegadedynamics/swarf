@@ -1,0 +1,363 @@
+using Anthropic;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Assist;
+using Kerf.Swarf.Chat;
+using Kerf.Swarf.State;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// Claude in Swarf (C21, roadmap step 11 part 4): a conversation beside the sheet, using the maker's own API key. Claude
+/// works through the assistant tools on the open sheet, so its rows appear as it adds them, each undoable and marked
+/// until the maker accepts them. The panel shows what Claude says, each tool it uses (and the pictures it looks at), and
+/// the conversation's estimated cost; a refusal or a failure is said in words, in its colour.
+/// </summary>
+public sealed class ChatPanel : UserControl
+{
+    private readonly AppStore _store;
+    private readonly Func<IKeyStore> _keys;
+    private readonly Func<string, AnthropicClient> _client;
+    private readonly Func<string?> _environment;
+    private readonly StackPanel _messages = new() { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM) };
+    private readonly ScrollViewer _scroll;
+    private readonly TextBlock _cost = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+    private readonly TextBox _input;
+    private readonly Button _send, _stop;
+    private readonly ComboBox _model;
+    private readonly Panel _setup = new StackPanel { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM), Name = "ChatSetup" };
+    private readonly DockPanel _chat = new();
+    private Conversation? _conversation;
+    private string? _key;
+    private CancellationTokenSource? _running;
+
+    /// <param name="store">The app's store: the open sheet.</param>
+    /// <param name="keys">Where the maker's key is kept (the desktop's credential store, or memory).</param>
+    /// <param name="client">Makes the API client for a key (tests point it at a stand-in server).</param>
+    /// <param name="environment">ANTHROPIC_API_KEY from the environment, used when no key is stored (tests give none).</param>
+    public ChatPanel(AppStore store, Func<IKeyStore> keys, Func<string, AnthropicClient>? client = null, Func<string?>? environment = null)
+    {
+        _store = store;
+        _keys = keys;
+        _environment = environment ?? ApiKeys.FromEnvironment;
+        _client = client ?? (key => new AnthropicClient { ApiKey = key });
+
+        _model = new ComboBox
+        {
+            ItemsSource = ChatModel.All.Select(m => m.Label).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ChatModel",
+        };
+        _model.SelectionChanged += (_, _) =>
+        {
+            if (_conversation is not null && _model.SelectedIndex >= 0)
+            {
+                _conversation.Model = ChatModel.All[_model.SelectedIndex];
+            }
+        };
+        _cost.Name = "ChatCost";
+        _cost.TextWrapping = TextWrapping.Wrap;
+        var title = new DockPanel();
+        var fresh = Ui.IconButton(Icons.FilePlus, "New conversation", NewConversation, "NewConversation");
+        DockPanel.SetDock(fresh, Dock.Right);
+        title.Children.Add(fresh);
+        title.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
+            Children = { Icons.Create(Icons.Sparkles, 16, Tokens.Accent), Ui.Text("Claude", Tokens.TextTitle, weight: FontWeight.SemiBold) },
+        });
+        var header = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceM, Tokens.SpaceS), Children = { title, _model, _cost } };
+
+        _input = new TextBox
+        {
+            PlaceholderText = "Ask Claude to design or change something…", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 60, MaxHeight = 160, Name = "ChatInput",
+        };
+        // Enter sends; Shift+Enter starts a new line.
+        _input.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                e.Handled = true;
+                Send();
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _send = Ui.Button("Send", Send, accent: true);
+        _send.Name = "ChatSend";
+        _stop = Ui.Button("Stop", () => _running?.Cancel());
+        _stop.Name = "ChatStop";
+        _stop.IsVisible = false;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } };
+        var input = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM), Children = { _input, buttons } };
+
+        _scroll = new ScrollViewer { Content = _messages, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(input, Dock.Bottom);
+        _chat.Children.Add(header);
+        _chat.Children.Add(input);
+        _chat.Children.Add(_scroll);
+
+        Content = new Border
+        {
+            Child = new Panel { Children = { _chat, _setup } },
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Width = 400,
+        }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+        Name = "ChatPanel";
+    }
+
+    /// <summary>Shown or hidden by the main view; finds the maker's key when first shown.</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && IsVisible && _conversation is null)
+        {
+            Start();
+        }
+    }
+
+    /// <summary>The conversation's events, as the panel shows them (for the showcase too).</summary>
+    public void Show(ChatEvent e)
+    {
+        switch (e)
+        {
+            case ChatEvent.Said said:
+                Add(Wrapped(Plain(said.Text), Tokens.Text), "Said");
+                break;
+            case ChatEvent.UsedTool used:
+                AddTool(used);
+                break;
+            case ChatEvent.Cost cost:
+                _cost.Text = $"About ${cost.Total:0.00} so far, at {cost.Model}'s list prices (an estimate from the API's usage figures).";
+                break;
+            case ChatEvent.Note note:
+                Add(Wrapped(note.Text, Tokens.Muted, Tokens.TextSmall), "Note");
+                break;
+            case ChatEvent.Declined declined:
+                Add(Wrapped(declined.Text, Tokens.Warning), "Declined");
+                break;
+            case ChatEvent.Failed failed:
+                Add(Wrapped(failed.Text, Tokens.Error), "Failed");
+                break;
+        }
+    }
+
+    /// <summary>Shows the maker's message (the showcase shows its recorded ones this way).</summary>
+    public void ShowMine(string text)
+    {
+        var bubble = new Border
+        {
+            Child = Wrapped(text, Tokens.Text), Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), CornerRadius = new CornerRadius(Tokens.RadiusM),
+            HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 320,
+        }.Token(Border.BackgroundProperty, Tokens.Selected);
+        Add(bubble, "Mine");
+    }
+
+    private void Start()
+    {
+        var (key, from) = ApiKeys.Find(_keys(), _environment);
+        _key = key;
+        _setup.IsVisible = key is null;
+        _chat.IsVisible = key is not null;
+        if (key is null)
+        {
+            ShowSetup();
+            return;
+        }
+
+        _conversation = new Conversation(new StoreWorkspace(_store, action => Dispatcher.UIThread.Invoke(action)), _client(key))
+        {
+            Model = ChatModel.All[Math.Max(0, _model.SelectedIndex)],
+        };
+        _conversation.Happened += e => Dispatcher.UIThread.Post(() => Show(e));
+        _cost.Text = $"Using {from}. Each message is paid for by use; the cost so far shows here.";
+    }
+
+    private void ShowSetup()
+    {
+        _setup.Children.Clear();
+        var store = _keys();
+        _setup.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
+            Children = { Icons.Create(Icons.Sparkles, 16, Tokens.Accent), Ui.Text("Claude in Swarf", Tokens.TextTitle, weight: FontWeight.SemiBold) },
+        });
+        _setup.Children.Add(Wrapped("Claude can design and change the open sheet with you: its rows appear as it adds them, each one undoable, marked until you accept them.", Tokens.Text));
+        _setup.Children.Add(Wrapped("It uses your own Anthropic API key, and each message is paid for by use (the panel shows the cost as it goes). Make a key at console.anthropic.com.", Tokens.Muted, Tokens.TextSmall));
+        var box = new TextBox { PasswordChar = '•', PlaceholderText = "sk-ant-…", Name = "ApiKey" };
+        var problem = Wrapped("", Tokens.Error, Tokens.TextSmall);
+        problem.IsVisible = false;
+        var save = Ui.Button("Keep it and start", () =>
+        {
+            var key = box.Text?.Trim() ?? "";
+            if (!key.StartsWith("sk-ant-", StringComparison.Ordinal))
+            {
+                (problem.Text, problem.IsVisible) = ("That doesn't look like an Anthropic API key (they start sk-ant-).", true);
+                return;
+            }
+
+            try
+            {
+                store.Save(key);
+                box.Text = "";
+                Start();
+            }
+            catch (IOException e)
+            {
+                (problem.Text, problem.IsVisible) = (e.Message, true);
+            }
+        }, accent: true);
+        save.Name = "SaveKey";
+        _setup.Children.Add(box);
+        _setup.Children.Add(problem);
+        _setup.Children.Add(save);
+        _setup.Children.Add(Wrapped($"It's kept {store.Where}, never in a sheet.", Tokens.Muted, Tokens.TextSmall));
+    }
+
+    private void Send()
+    {
+        var text = _input.Text?.Trim() ?? "";
+        if (text.Length == 0 || _conversation is null || _running is not null)
+        {
+            return;
+        }
+
+        _input.Text = "";
+        ShowMine(text);
+        var running = new CancellationTokenSource();
+        _running = running;
+        Working(true);
+        var conversation = _conversation;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await conversation.Send(text, running.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _running = null;
+                    running.Dispose();
+                    Working(false);
+                });
+            }
+        });
+    }
+
+    /// <summary>
+    /// Plays the showcase: a real conversation, recorded, in which Claude designs a link. Its tool calls run again on the
+    /// open sheet (so the rows and pictures are real); its words are the recording's. Said plainly to be a recording.
+    /// </summary>
+    public async Task PlayShowcase(TimeSpan pause)
+    {
+        if (_running is not null)
+        {
+            return;
+        }
+
+        string json;
+        using (var stream = typeof(ChatPanel).Assembly.GetManifestResourceStream("Swarf.Showcase.Link.json")
+                            ?? throw new InvalidOperationException("The showcase recording isn't embedded."))
+        using (var reader = new StreamReader(stream))
+        {
+            json = await reader.ReadToEndAsync();
+        }
+
+        var steps = Kerf.Swarf.Chat.Showcase.Read(json);
+        _messages.Children.Clear();
+        _setup.IsVisible = false;
+        _chat.IsVisible = true;
+        _cost.Text = "A recording of a real conversation with Opus 5.5 (it cost $0.13). Claude's words are as recorded; its edits run again here, for real.";
+        Show(new ChatEvent.Note("This is a recording, not a live conversation: no key is used and nothing is paid for."));
+        var running = new CancellationTokenSource();
+        _running = running;
+        Working(true);
+        var workspace = new StoreWorkspace(_store, action => Dispatcher.UIThread.Invoke(action));
+        try
+        {
+            await Task.Run(() => Kerf.Swarf.Chat.Showcase.Play(steps, workspace,
+                text => Dispatcher.UIThread.Post(() => ShowMine(text)),
+                e => Dispatcher.UIThread.Post(() => Show(e)), pause, running.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            Show(new ChatEvent.Note("Stopped."));
+        }
+        finally
+        {
+            _running = null;
+            running.Dispose();
+            Working(false);
+        }
+    }
+
+    /// <summary>Whether a message is being worked on (for tests and the showcase).</summary>
+    public bool IsWorking => _running is not null;
+
+    private void Working(bool working)
+    {
+        _send.IsVisible = !working;
+        _stop.IsVisible = working;
+        _input.IsEnabled = !working;
+        if (!working)
+        {
+            _input.Focus();
+        }
+    }
+
+    private void NewConversation()
+    {
+        if (_running is not null)
+        {
+            return;
+        }
+
+        _conversation?.Clear();
+        _messages.Children.Clear();
+        _cost.Text = "";
+    }
+
+    private void AddTool(ChatEvent.UsedTool used)
+    {
+        // The sheet shows which rows are the assistant's, so the panel leaves that note out.
+        var first = used.Outcome.Text.Split('\n')[0].Replace(" [yours, not yet looked over]", "", StringComparison.Ordinal);
+        var line = new DockPanel();
+        var mark = Icons.Create(Icons.Sparkles, 12, used.Outcome.IsError ? Tokens.Error : Tokens.Muted);
+        mark.Margin = new Thickness(0, 2, Tokens.SpaceXs, 0);
+        mark.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(mark, Dock.Left);
+        line.Children.Add(mark);
+        line.Children.Add(Wrapped($"{used.Name}: {first}", used.Outcome.IsError ? Tokens.Error : Tokens.Muted, Tokens.TextSmall));
+        ToolTip.SetTip(line, used.Outcome.Text);
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs, Children = { line } };
+        if (used.Outcome.Picture is { } png)
+        {
+            using var stream = new MemoryStream(png);
+            panel.Children.Add(new Image { Source = new Bitmap(stream), Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 0, 0, 0) });
+        }
+
+        Add(panel, "Tool");
+    }
+
+    private void Add(Control control, string kind)
+    {
+        control.Tag = kind; // for tests: what each line is
+        _messages.Children.Add(control);
+        _scroll.ScrollToEnd();
+    }
+
+    private static TextBlock Wrapped(string text, string colour, double size = Tokens.TextBody)
+    {
+        var block = Ui.Text(text, size, colour);
+        block.TextWrapping = TextWrapping.Wrap;
+        return block;
+    }
+
+    // Claude writes a little Markdown; shown as plain text, without the marks that would only clutter it.
+    private static string Plain(string text) => text.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal);
+}
