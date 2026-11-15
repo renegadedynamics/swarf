@@ -34,9 +34,14 @@ The browser head has two builds (conventions C4). Build each in a clean folder: 
   Serve it with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, without
   which it won't start.
 
+In the app, Ctrl+K (or Space) opens the command palette, which adds rows and runs every command; "Example: a bracket"
+opens a sheet to try. Up and Down select rows, Alt+Up and Alt+Down move them, Delete deletes one, Ctrl+Z and Ctrl+Y
+undo and redo, Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S are the file commands, and F fits the model in the view.
+
 To see what the browser build draws without a window on screen, `node tools/browser-screenshots.mjs
-<publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, hovers, clicks,
-uses the view cube and orbits, and saves a screenshot after each.
+<publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, opens the example,
+selects a row, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
+headless screenshots of the app in both themes in their output folder's `screenshots`.
 
 ## Building with a changed Kerf
 
