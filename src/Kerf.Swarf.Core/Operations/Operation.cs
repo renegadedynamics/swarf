@@ -1,0 +1,163 @@
+using System.Globalization;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// One of an operation's inputs (C11): its name, type and, for numbers, unit, default and range. The inspector, the
+/// file and checking all read it; none keeps a list of its own.
+/// </summary>
+public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
+{
+    /// <summary>For a number: what it measures; null accepts any.</summary>
+    public Dimension? Dimension { get; init; }
+
+    /// <summary>The value a new row starts with; null if the user must give one.</summary>
+    public Value? Default { get; init; }
+
+    /// <summary>For a number: the smallest allowed; with <see cref="MinimumExclusive"/>, it must be more.</summary>
+    public double? Minimum { get; init; }
+
+    public bool MinimumExclusive { get; init; }
+
+    public double? Maximum { get; init; }
+
+    /// <summary>Whether a new row gives this parameter the row above (C7). At most one per operation.</summary>
+    public bool TakesAbove { get; init; }
+
+    /// <summary>For a choice: its options, in the order shown.</summary>
+    public IReadOnlyList<string>? Choices { get; init; }
+
+    public string Documentation { get; init; } = "";
+
+    /// <summary>Why a value doesn't suit this parameter, or null if it does.</summary>
+    public string? Check(Value value)
+    {
+        if (value.Kind != Kind)
+        {
+            return $"{DisplayName} needs {Describe(Kind)}, not {Describe(value.Kind)}.";
+        }
+
+        switch (value)
+        {
+            case NumberValue n:
+                if (Dimension is { } d && n.Dimension != d)
+                {
+                    return $"{DisplayName} needs {Describe(d)}, not {Describe(n.Dimension)}.";
+                }
+
+                if (Minimum is { } min && (MinimumExclusive ? n.Number <= min : n.Number < min))
+                {
+                    return $"{DisplayName} must be {(MinimumExclusive ? "more than" : "at least")} {NumberValue.Format(min)}; it is {n.Summary}.";
+                }
+
+                if (Maximum is { } max && n.Number > max)
+                {
+                    return $"{DisplayName} must be at most {NumberValue.Format(max)}; it is {n.Summary}.";
+                }
+
+                if (!double.IsFinite(n.Number))
+                {
+                    return $"{DisplayName} must be a finite number.";
+                }
+
+                break;
+            case ChoiceValue c when Choices is not null && !Choices.Contains(c.Choice):
+                return $"{DisplayName} must be one of {string.Join(", ", Choices)}; it is \"{c.Choice}\".";
+        }
+
+        return null;
+    }
+
+    internal static string Describe(ValueKind kind) => kind switch
+    {
+        ValueKind.Part => "a solid",
+        ValueKind.Edges => "edges",
+        ValueKind.Faces => "faces",
+        ValueKind.Error => "an error",
+        _ => "a " + kind.ToString().ToLowerInvariant(),
+    };
+
+    internal static string Describe(Dimension dimension) => dimension switch
+    {
+        Values.Dimension.Length => "a length",
+        Values.Dimension.Angle => "an angle",
+        _ => "a plain number",
+    };
+}
+
+/// <summary>
+/// An operation (C11): a stable id and version, how it is shown, its typed parameters, how it evaluates and how it
+/// is written as C#. Everything that lists operations (the toolbox, the inspector, files, export, help) reads these.
+/// </summary>
+public sealed class Operation
+{
+    /// <summary>The stable id, such as <c>part.box</c>; never reused for something else.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Raised when the meaning of the parameters changes, so older files can be migrated (C11, C13).</summary>
+    public int Version { get; init; } = 1;
+
+    public required string DisplayName { get; init; }
+
+    public required string Category { get; init; }
+
+    /// <summary>The icon's name in the app's icon set (Lucide, C16).</summary>
+    public string Icon { get; init; } = "";
+
+    public string Documentation { get; init; } = "";
+
+    /// <summary>The start of names made for its rows, as in <c>box1</c> (C7), and of C# identifiers (C9).</summary>
+    public required string NameStem { get; init; }
+
+    public required IReadOnlyList<Parameter> Parameters { get; init; }
+
+    public required ValueKind Output { get; init; }
+
+    /// <summary>
+    /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
+    /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
+    /// </summary>
+    public required Func<Inputs, Value> Evaluate { get; init; }
+
+    /// <summary>The operation as a C# expression over its inputs' expressions (C9).</summary>
+    public required Func<ExportInputs, string> Export { get; init; }
+
+    public Parameter? Parameter(string name) => Parameters.FirstOrDefault(p => p.Name == name);
+
+    public override string ToString() => $"{Id} v{Version}";
+}
+
+/// <summary>An operation's checked inputs, by parameter name, with typed access.</summary>
+public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
+{
+    public Value this[string name] => values.TryGetValue(name, out var v) ? v : throw new KeyNotFoundException($"No input {name}.");
+
+    public double Number(string name) => ((NumberValue)this[name]).Number;
+    public string Choice(string name) => ((ChoiceValue)this[name]).Choice;
+    public Part Part(string name) => ((PartValue)this[name]).Part;
+    public VectorValue Vector(string name) => (VectorValue)this[name];
+    public EdgesValue Edges(string name) => (EdgesValue)this[name];
+    public FacesValue Faces(string name) => (FacesValue)this[name];
+}
+
+/// <summary>An operation's inputs as C# expressions, by parameter name, for export (C9).</summary>
+public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions)
+{
+    public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
+}
+
+/// <summary>Turns Kerf's results into values, and literals into C#.</summary>
+public static class Results
+{
+    public static Value From(Result<Part> result) =>
+        result.TryGetValue(out var part) ? new PartValue(part) : ErrorValue.From(result.Error!);
+
+    /// <summary>A number as a C# double literal that reads back to the same double.</summary>
+    public static string CSharp(double x)
+    {
+        var s = x.ToString("R", CultureInfo.InvariantCulture);
+        return s.Contains('.') || s.Contains('E') ? s : s + ".0";
+    }
+}
