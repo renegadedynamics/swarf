@@ -1,0 +1,202 @@
+using System.Runtime.CompilerServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Kerf.Modeling;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.Viewer;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// The view (vision.md): the model as it stood at the selected row, in the viewer, with a status line below it (not
+/// over it: in the browser the viewer's canvas covers anything drawn on it, C17). A selector row shows the solid it
+/// selects from with its selection highlighted. Picks in the view go into the app state (C15).
+/// </summary>
+public sealed class ModelView : UserControl
+{
+    // Meshes by solid, so going back to a row doesn't mesh it again; dropped with the solid.
+    private static readonly ConditionalWeakTable<Part, Task<ShapeMesh>> Meshes = new();
+
+    private readonly AppStore _store;
+    private readonly TextBlock _status;
+    private Shown? _shown;
+    private SceneItem? _item;
+    private int _version;
+
+    public ModelView(AppStore store)
+    {
+        _store = store;
+        Session = ViewerControls.NewSession();
+        var viewer = ViewerControls.Create(Session);
+        _status = Ui.Text("");
+        _status.TextWrapping = TextWrapping.Wrap;
+        _status.FontSize = Tokens.TextSmall;
+        _status.Name = "ViewStatus";
+        var bar = new Border { Child = _status, Padding = new Thickness(Tokens.SpaceM, 6), BorderThickness = new Thickness(0, 1, 0, 0) }
+            .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+        var dock = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Bottom);
+        dock.Children.Add(bar);
+        dock.Children.Add(viewer);
+        Content = dock;
+
+        Session.HoverChanged += _ => ShowStatus();
+        Session.Failed += _ => ShowStatus();
+        Session.Picked += (pick, modifiers) => _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+        store.Changed += (_, _) => Update();
+        ActualThemeVariantChanged += (_, _) => Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+        Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+        Update();
+    }
+
+    public ViewerSession Session { get; }
+
+    /// <summary>Finishes when the latest change to what is shown is in the viewer (for tests).</summary>
+    public Task Shown { get; private set; } = Task.CompletedTask;
+
+    private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
+    {
+        var picked = new HashSet<ElementRef>(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
+        if (pick.Top is { } top && !picked.Remove(top.Element))
+        {
+            picked.Add(top.Element);
+        }
+
+        return picked;
+    }
+
+    private void Update()
+    {
+        var shown = State.Shown.For(_store.State);
+        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Part, _shown.Part) && shown.Row == _shown.Row;
+        _shown = shown;
+        if (shown is null)
+        {
+            _item = null;
+            Session.Scene = SceneModel.Empty;
+        }
+        else if (!samePart)
+        {
+            Shown = Load(shown, ++_version);
+        }
+
+        Highlight();
+        ShowStatus();
+    }
+
+    /// <summary>Meshes the solid off the UI thread (C18) and shows it, unless something newer has been asked for.</summary>
+    private async Task Load(Shown shown, int version)
+    {
+        try
+        {
+            var mesh = await Meshes.GetValue(shown.Part, p => Task.Run(() => p.Triangulate()));
+            var item = await Task.Run(() => SceneItem.FromMesh(shown.Row.Value, mesh));
+            if (version != _version)
+            {
+                return;
+            }
+
+            _item = item;
+            Session.Scene = new SceneModel([item]);
+            if (_fitPending && shown.Note is null)
+            {
+                // The row the document opened at, not a solid shown while it was still being worked out.
+                _fitPending = false;
+                Session.FitAll(animate: false);
+            }
+
+            Highlight();
+            // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
+            Console.WriteLine($"Swarf view: showing row {_store.State.Sheet.IndexOf(shown.Row) + 1}, {item.FaceCount} faces");
+        }
+        catch (Exception e)
+        {
+            if (version == _version)
+            {
+                _item = null;
+                Session.Scene = SceneModel.Empty;
+                _meshFailure = $"The solid couldn't be meshed for the view: {e.Message}";
+            }
+        }
+
+        ShowStatus();
+    }
+
+    private string? _meshFailure;
+
+    private void Highlight()
+    {
+        var highlighted = new HashSet<ElementRef>(_store.State.Picked);
+        if (_shown is { } s)
+        {
+            var id = s.Row.Value;
+            highlighted.UnionWith(s.Edges.Select(i => new ElementRef(id, ElementKind.Edge, i)));
+            highlighted.UnionWith(s.Faces.Select(i => new ElementRef(id, ElementKind.Face, i)));
+        }
+
+        Session.Highlighted = highlighted;
+    }
+
+    private void ShowStatus()
+    {
+        var parts = new List<string>();
+        if (Session.Failure is { } failure)
+        {
+            parts.Add(failure);
+        }
+
+        if (_meshFailure is { } m)
+        {
+            parts.Add(m);
+            _meshFailure = null;
+        }
+
+        var s = _store.State;
+        if (_shown is { } shown)
+        {
+            var index = s.Sheet.IndexOf(shown.Row);
+            parts.Add(shown.Note ?? $"Row {index + 1}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
+            if (shown.Edges.Count > 0)
+            {
+                parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by row {s.Sheet.IndexOf(s.Selected ?? shown.Row) + 1}");
+            }
+
+            if (shown.Faces.Count > 0)
+            {
+                parts.Add($"{shown.Faces.Count} face{(shown.Faces.Count == 1 ? "" : "s")} selected by row {s.Sheet.IndexOf(s.Selected ?? shown.Row) + 1}");
+            }
+        }
+        else if (s.Sheet.Rows.Count > 0)
+        {
+            parts.Add(s.Evaluating ? "Working it out…" : "No solid at or above the selected row yet.");
+        }
+
+        if (Session.Hover.Top is { } h)
+        {
+            parts.Add($"under the cursor: {h.Element.Kind.ToString().ToLowerInvariant()} {h.Element.Index}");
+        }
+
+        if (s.Picked.Count > 0)
+        {
+            parts.Add($"picked: {s.Picked.Count}");
+        }
+
+        _status.Text = parts.Count == 0 ? "Add a row to make a solid: Ctrl+K." : string.Join(" · ", parts);
+        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null ? Tokens.Error : Tokens.Muted);
+    }
+
+    /// <summary>Looks at the whole model.</summary>
+    public void FitAll() => Session.FitAll();
+
+    private bool _fitPending;
+
+    /// <summary>Fits the view to the model once the selected row's solid is shown (after opening a document, whose
+    /// rows arrive one by one).</summary>
+    public void FitWhenShown() => _fitPending = true;
+}

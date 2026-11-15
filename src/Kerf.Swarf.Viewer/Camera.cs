@@ -25,7 +25,14 @@ public sealed class Camera
     public const float FieldOfView = 40 * MathF.PI / 180;
     private const float HalfPi = MathF.PI / 2;
 
-    public CameraPose Pose { get; set; } = new(new Vector3(0, -10, 0), HalfPi, 0);
+    /// <summary>Where the camera is. It starts with the isometric view of the origin (vision.md), framing 100 mm.</summary>
+    public CameraPose Pose { get; set; } = Start();
+
+    private static CameraPose Start()
+    {
+        var (yaw, pitch) = Looking(Isometric);
+        return Fitting(new Bounds(new Vector3(-50), new Vector3(50)), yaw, pitch, 1.5f);
+    }
 
     public Vector3 Eye => Pose.Eye;
     public Vector3 Forward => ForwardOf(Pose.Yaw, Pose.Pitch);

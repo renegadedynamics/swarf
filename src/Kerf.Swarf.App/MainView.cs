@@ -1,10 +1,349 @@
+using System.Text;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Kerf.Swarf.App.State;
+using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
 
 namespace Kerf.Swarf.App;
 
-/// <summary>The window's content: for now roadmap step 5's viewer demo, until step 6 builds the sheet, the inspector and
-/// the view around it.</summary>
+/// <summary>
+/// The window's content (vision.md): a sidebar with the sheet at the top and the inspector below it, and the view
+/// beside it. The command palette sits at the top of the sidebar. Keyboard shortcuts act unless a text box has the
+/// focus. Every change goes through the store's commands (C15).
+/// </summary>
 public sealed class MainView : UserControl
 {
-    public MainView() => Content = new ViewerDemo();
+    private readonly Palette _palette;
+    private readonly SheetPanel _sheet;
+    private readonly TextBlock _title;
+    private readonly Border _banner;
+    private readonly Button _undo, _redo;
+
+    public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
+    {
+    }
+
+    public MainView(AppStore store, IDocumentFiles? files)
+    {
+        Store = store;
+        Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
+        Model = new ModelView(store);
+        _palette = new Palette(PaletteItems);
+        _palette.Done += () => _sheet!.Focus();
+        _sheet = new SheetPanel(store, () => _palette.Show()) { Focusable = true };
+        var inspector = new Inspector(store);
+
+        _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
+        _title.Name = "Title";
+        _undo = Ui.IconButton(Icons.Undo2, "Undo (Ctrl+Z)", () => store.Dispatch(Commands.Undo), "Undo");
+        _redo = Ui.IconButton(Icons.Redo2, "Redo (Ctrl+Y)", () => store.Dispatch(Commands.Redo), "Redo");
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                Ui.IconButton(Icons.FilePlus, "New (Ctrl+N)", () => _ = NewAsync()),
+                Ui.IconButton(Icons.FolderOpen, "Open (Ctrl+O)", () => _ = OpenAsync()),
+                Ui.IconButton(Icons.Save, "Save (Ctrl+S)", () => _ = SaveAsync(false)),
+                _undo, _redo,
+            },
+        };
+        var top = new DockPanel { Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceS, Tokens.SpaceS) };
+        DockPanel.SetDock(buttons, Dock.Right);
+        top.Children.Add(buttons);
+        top.Children.Add(_title);
+
+        _banner = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
+
+        // The sheet and the inspector share the sidebar's height, with a splitter between; the palette's results
+        // drop down over the sheet.
+        var panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
+        panels.Children.Add(_sheet);
+        var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+        Grid.SetRow(split, 1);
+        panels.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, Tokens.Border).Also(b => Grid.SetRow(b, 1)));
+        panels.Children.Add(split);
+        Grid.SetRow(inspector, 2);
+        panels.Children.Add(inspector);
+        var results = _palette.Results;
+        results.VerticalAlignment = VerticalAlignment.Top;
+        results.Margin = new Thickness(Tokens.SpaceS, 0);
+        Grid.SetRowSpan(results, 3);
+        panels.Children.Add(results);
+
+        var sidebar = new DockPanel();
+        var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
+        foreach (var c in new Control[] { top, paletteBox, _banner })
+        {
+            DockPanel.SetDock(c, Dock.Top);
+            sidebar.Children.Add(c);
+        }
+
+        sidebar.Children.Add(panels);
+        var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
+            .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*") };
+        layout.Children.Add(sidebarBorder);
+        var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        Grid.SetColumn(sideSplit, 1);
+        layout.Children.Add(sideSplit);
+        Grid.SetColumn(Model, 2);
+        layout.Children.Add(Model);
+        Content = layout;
+        this.Token(BackgroundProperty, Tokens.Background);
+
+        store.Changed += (_, _) => ShowState();
+        ShowState();
+    }
+
+    public AppStore Store { get; }
+    public IDocumentFiles Files { get; }
+    public ModelView Model { get; }
+
+    private void ShowState()
+    {
+        var s = Store.State;
+        _title.Text = (s.Dirty ? "• " : "") + (s.FileName ?? "Untitled");
+        _undo.IsEnabled = s.CanUndo;
+        _redo.IsEnabled = s.CanRedo;
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            window.Title = s.Title;
+        }
+    }
+
+    private TopLevel? _top;
+
+    // Shortcuts are handled at the window, so they work whatever has the focus, or when nothing has.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _top = TopLevel.GetTopLevel(this);
+        _top?.AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ShowState();
+        _sheet.Focus();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _top?.RemoveHandler(KeyDownEvent, OnKey);
+        _top = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    // ----- The palette's contents: every operation, then the commands
+
+    private IReadOnlyList<PaletteItem> PaletteItems()
+    {
+        var items = new List<PaletteItem>();
+        foreach (var op in Store.Registry.All)
+        {
+            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Store.Dispatch(s => Commands.AddRow(s, Store.Registry, op.Id))));
+        }
+
+        var selected = Store.State.Selected;
+        items.AddRange(
+        [
+            new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
+            new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), "Ctrl+Y"),
+            new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
+            new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),
+            new("Move the row down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, 1)); }, "Alt+Down"),
+            new("New sheet", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
+            new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
+            new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
+            new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
+            new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
+            new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
+            new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
+            new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light)),
+            new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark)),
+            new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default)),
+        ]);
+        return items;
+    }
+
+    private static void SetTheme(ThemeVariant variant)
+    {
+        if (Application.Current is { } app)
+        {
+            app.RequestedThemeVariant = variant;
+        }
+    }
+
+    // ----- Keyboard
+
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        var typing = Ui.Typing(TopLevel.GetTopLevel(this));
+        var ctrl = Ui.Ctrl(e);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        var selected = Store.State.Selected;
+        Action? action = (e.Key, ctrl, shift, alt, typing) switch
+        {
+            (Key.K, true, _, _, _) => _palette.Show,
+            (Key.Space, false, false, false, false) => _palette.Show,
+            (Key.N, true, _, _, _) => () => _ = NewAsync(),
+            (Key.O, true, _, _, _) => () => _ = OpenAsync(),
+            (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
+            (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
+            (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
+            (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteRow(s, id)),
+            (Key.Up, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveRow(s, id, -1)),
+            (Key.Down, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveRow(s, id, 1)),
+            (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
+            (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
+            (Key.F, false, false, false, false) => Model.FitAll,
+            (Key.Escape, false, _, _, false) => () => Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>())),
+            _ => null,
+        };
+        if (action is not null)
+        {
+            action();
+            e.Handled = true;
+        }
+    }
+
+    // ----- Files
+
+    /// <summary>Asks whether to throw away unsaved changes; true straight away if there are none.</summary>
+    public Task<bool> ConfirmDiscardAsync(string doing)
+    {
+        if (!Store.State.Dirty)
+        {
+            return Task.FromResult(true);
+        }
+
+        var answer = new TaskCompletionSource<bool>();
+        void Answer(bool discard)
+        {
+            _banner.IsVisible = false;
+            answer.TrySetResult(discard);
+        }
+
+        var text = Ui.Text($"{Store.State.FileName ?? "This sheet"} has unsaved changes. Discard them and {doing}?");
+        text.TextWrapping = TextWrapping.Wrap;
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children =
+            {
+                text,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
+            },
+        };
+        _banner.IsVisible = true;
+        return answer.Task;
+    }
+
+    /// <summary>Shows a message in the banner (a failed open or save: loud, and it stays until dismissed).</summary>
+    public void ShowMessage(string message, bool error = true)
+    {
+        var text = Ui.Text(message, colour: error ? Tokens.Error : Tokens.Text);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "BannerText";
+        _banner.Child = new DockPanel
+        {
+            Children =
+            {
+                Ui.IconButton(Icons.X, "Dismiss", () => _banner.IsVisible = false).Also(b => DockPanel.SetDock(b, Dock.Right)),
+                text,
+            },
+        };
+        _banner.IsVisible = true;
+    }
+
+    public async Task NewAsync()
+    {
+        if (await ConfirmDiscardAsync("start a new sheet"))
+        {
+            Files.Forget();
+            Store.Dispatch(_ => Commands.New());
+        }
+    }
+
+    public async Task OpenAsync()
+    {
+        if (!await ConfirmDiscardAsync("open another"))
+        {
+            return;
+        }
+
+        try
+        {
+            if (await Files.OpenAsync() is { } file)
+            {
+                var sheet = SheetFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                Model.FitWhenShown();
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage(e is SheetFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+        }
+    }
+
+    public async Task OpenExampleAsync()
+    {
+        if (await ConfirmDiscardAsync("open the example"))
+        {
+            Files.Forget();
+            // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
+            var sheet = Examples.Bracket();
+            Store.Dispatch(_ => Commands.Opened(sheet, "Bracket example") with { FileName = null, Saved = Core.Sheets.Sheet.Empty });
+            Model.FitWhenShown();
+        }
+    }
+
+    public async Task SaveAsync(bool ask)
+    {
+        try
+        {
+            var s = Store.State;
+            var data = Encoding.UTF8.GetBytes(SheetFile.Write(s.Sheet, Store.Registry));
+            if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
+            {
+                // The sheet saved is the one written, even if it changed while the dialog was open.
+                Store.Dispatch(now => ReferenceEquals(now.Sheet, s.Sheet) ? Commands.Saved(now, name) : now with { FileName = name });
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The sheet couldn't be saved: {e.Message}");
+        }
+    }
+
+    public async Task ExportAsync()
+    {
+        try
+        {
+            var s = Store.State;
+            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+            var className = CSharpExport.Identifier(stem, "Model", pascal: true);
+            var code = CSharpExport.Export(s.Sheet, className, Store.Registry);
+            if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
+            {
+                ShowMessage($"Exported as {name}.", error: false);
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The sheet couldn't be exported as C#: {e.Message}");
+        }
+    }
 }

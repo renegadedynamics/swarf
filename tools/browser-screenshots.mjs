@@ -83,35 +83,65 @@ try {
     await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
   };
 
+  const key = async (key, code, keyCode, modifiers = 0) => {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, modifiers });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, modifiers });
+  };
+  // Typing as key presses with text: Avalonia's hidden input reads those, not Chrome's insertText.
+  const type = async text => {
+    for (const ch of text) {
+      const code = 'Key' + ch.toUpperCase();
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch, unmodifiedText: ch, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+    }
+  };
+  // Through the palette, as a user would: Ctrl+K, the words, Enter.
+  const palette = async words => {
+    await key('k', 'KeyK', 75, 2);
+    await sleep(200);
+    await type(words);
+    await sleep(300);
+    await key('Enter', 'Enter', 13);
+  };
+
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  const ready = waitFor('Swarf demo:', 240000);
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // a headless page has no keyboard focus otherwise
+  const started = waitFor('Swarf viewer: WebGL2', 240000);
   await send('Page.navigate', { url: `http://localhost:${port}/` });
-  console.log(await ready);
-  await shoot('1-opened');
+  console.log(await started);
+  await sleep(1000);
+  await shoot('1-empty');
 
-  // The viewer fills the window above a two-line status bar; its middle is over the part.
-  const [cx, cy] = [width / 2, (height - 50) / 2];
-  await mouse('mouseMoved', cx, cy);
-  await shoot('2-hover');
-  await click(cx, cy);
-  await mouse('mouseMoved', cx + 200, cy + 150);
-  await shoot('3-selected');
-  // The view cube: 110 px square, 12 px from the top right; the middle of its top face sits in the upper part.
-  const [left, top] = [width - 12 - 110, 12];
-  await mouse('mouseMoved', left + 55, top + 30);
-  await shoot('4-cube-hover');
-  await click(left + 55, top + 30);
+  await click(240, 600); // the sidebar, so the keys go to the app
+  let shown = waitFor('Swarf view: showing row 11', 120000);
+  await palette('bracket');
+  console.log(await shown);
+  await shoot('2-bracket');
+
+  // Row 8 of the sheet (in Chrome, rows are 27 px apart from y = 123): the model as it stood there.
+  shown = waitFor('Swarf view: showing row 8', 60000);
+  await click(200, 123 + 27 * 7);
+  console.log(await shown);
+  const view = [480 + (width - 480) / 2, (height - 40) / 2];
+  await mouse('mouseMoved', view[0], view[1]);
+  await shoot('3-row-8-hover');
+
+  // A selector after it: the view keeps row 8's solid and marks the edges the new row selects.
+  await click(240, 600);
+  await palette('edges');
+  await sleep(2500);
+  await shoot('4-selector');
+
+  // Orbit, then the view cube's top.
+  await mouse('mousePressed', view[0], view[1], { button: 'left', buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 10; i++) await mouse('mouseMoved', view[0] - i * 12, view[1] + i * 6, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', view[0] - 120, view[1] + 60, { button: 'left', buttons: 0, clickCount: 1 });
+  await shoot('5-orbited');
+  await click(width - 12 - 55, 12 + 30);
   await sleep(600);
-  await shoot('5-cube-clicked');
-  // A drag orbits about the point under the cursor, with the pivot marker shown until the button is released.
-  await mouse('mousePressed', cx, cy, { button: 'left', buttons: 1, clickCount: 1 });
-  for (let i = 1; i <= 10; i++) await mouse('mouseMoved', cx - i * 12, cy + i * 8, { button: 'left', buttons: 1 });
-  await shoot('6-orbiting');
-  await mouse('mouseReleased', cx - 120, cy + 80, { button: 'left', buttons: 0, clickCount: 1 });
-  await mouse('mouseMoved', cx - 300, cy + 200);
-  await shoot('7-orbited');
+  await shoot('6-top');
 } catch (e) {
   lines.push('FAILED: ' + e.message);
   console.error(e.message);
