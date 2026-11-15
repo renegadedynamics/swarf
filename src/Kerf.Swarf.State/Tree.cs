@@ -2,7 +2,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sheets;
 using Schematiq.Collections;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// Questions about rows in the sheet's tree (C7, C8), asked by the views: which rows are being edited (the sheet's, or

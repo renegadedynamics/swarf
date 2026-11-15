@@ -7,7 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
@@ -98,6 +98,18 @@ public sealed class Inspector : UserControl
             var doc = Ui.Text(op.Documentation, Tokens.TextSmall, Tokens.Muted);
             doc.TextWrapping = TextWrapping.Wrap;
             _parameters.Children.Add(doc);
+        }
+
+        if (row.ByAssistant)
+        {
+            // The assistant's row, not yet looked over (C21): say so, with a way to accept it as it is.
+            var note = Ui.Text("Added or changed by an assistant. Editing it accepts it too.", Tokens.TextSmall, Tokens.Accent);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.VerticalAlignment = VerticalAlignment.Center;
+            var accept = Ui.Button("Accept", () => _store.Dispatch(s => Commands.Accept(s, row.Id)));
+            accept.Name = "Accept";
+            DockPanel.SetDock(accept, Dock.Right);
+            _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
         _parameters.Children.Add(Field("Name", NameEditor(row), null));

@@ -3,7 +3,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Schematiq.Collections;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>Undo and redo: a history of sheets (C15), the latest last.</summary>
 public sealed record History(ISchematiqList<Sheet> Undo, ISchematiqList<Sheet> Redo)

@@ -69,6 +69,7 @@ public static partial class Icons
         ["arrow-left"] = "M12 19 l-7-7 7-7 M19 12H5",
         ["arrow-right"] = "M5 12h14 M12 5 l7 7-7 7",
         ["sliders-horizontal"] = "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3",
+        ["sparkles"] = "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z",
     };
 
     public const string Hash = "hash";
@@ -131,4 +132,5 @@ public static partial class Icons
     public const string ArrowLeft = "arrow-left";
     public const string ArrowRight = "arrow-right";
     public const string SlidersHorizontal = "sliders-horizontal";
+    public const string Sparkles = "sparkles";
 }

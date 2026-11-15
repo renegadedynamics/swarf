@@ -3,7 +3,7 @@ using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// What the view shows (vision.md: the model at any row): the selected row's solid, sketch or outline (C20), or for a

@@ -3,7 +3,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// Holds the current <see cref="AppState"/> (C15) and runs commands against it, on the UI thread. When the sheet
@@ -17,7 +17,7 @@ public sealed class AppStore
     private CancellationTokenSource? _run;
     private TaskCompletionSource _idle = Completed();
 
-    /// <param name="post">Runs an action on the UI thread later (Avalonia's dispatcher in the app).</param>
+    /// <param name="post">Runs an action on the UI thread later (the app's dispatcher, in the app).</param>
     public AppStore(Action<Action> post, Registry? registry = null, Evaluator? evaluator = null)
     {
         _post = post;

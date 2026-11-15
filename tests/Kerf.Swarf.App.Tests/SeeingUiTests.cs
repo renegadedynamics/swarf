@@ -5,7 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.Scene;
 using Xunit;
 

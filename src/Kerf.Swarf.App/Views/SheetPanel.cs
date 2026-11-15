@@ -4,7 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sheets;
@@ -442,6 +442,15 @@ public sealed class SheetPanel : UserControl
             var mark = Icons.Create(Icons.SlidersHorizontal, 12, Tokens.Accent);
             ToolTip.SetTip(mark, "A parameter of the sheet: exported as an argument, with this as its default (C8)");
             mark.Name = $"Parameter{path}";
+            name.Children.Add(mark);
+        }
+
+        if (row.ByAssistant)
+        {
+            // An assistant added or changed this row, and the maker hasn't touched it yet (C21).
+            var mark = Icons.Create(Icons.Sparkles, 12, Tokens.Accent);
+            ToolTip.SetTip(mark, "Added or changed by an assistant. Edit it, or accept it in the inspector, to clear this.");
+            mark.Name = $"Assistant{path}";
             name.Children.Add(mark);
         }
 

@@ -4,7 +4,7 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
-    <ProjectReference Include="..\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.State\Kerf.Swarf.State.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
   </ItemGroup>
   <ItemGroup>

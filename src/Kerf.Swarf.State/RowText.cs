@@ -3,7 +3,7 @@ using Kerf.Swarf.Core.Sheets;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>What depends on what in a sheet (vision.md: highlight, don't draw lanes): the rows a row uses, and the rows
 /// that use it. "The row above" counts as a use of the row above; a loop's variable as a use of the loop; and a row

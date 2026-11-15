@@ -93,6 +93,10 @@ public sealed record Row(RowId Id, string? Name, string Operation, int Version, 
 
     public bool IsParameter { get; init; }
 
+    /// <summary>Added or changed by an assistant, and not yet touched by the maker (C21): marked in the sheet so the maker
+    /// can see what to look over. Saved with the sheet; not part of what the row computes, nor of its C#.</summary>
+    public bool ByAssistant { get; init; }
+
     public static Row Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(RowId.New(), null, operation, version, Args(arguments));
 

@@ -6,7 +6,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Schematiq.Collections;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// The commands (C15): pure functions from one state to the next. Each change to the sheet is one undo step. A command
@@ -27,6 +27,10 @@ public static class Commands
         {
             return s;
         }
+
+        // A maker's edit touches the rows it changes: they lose the assistant's mark (C21). The assistant tools mark
+        // the rows they change after this, in the same undo step.
+        sheet = Marks.Touched(s.Sheet, sheet);
 
         var undo = s.History.Undo.Push(s.Sheet);
         if (undo.Count > UndoDepth)
@@ -288,6 +292,38 @@ public static class Commands
     /// <summary>Renames a function, or changes its inputs.</summary>
     public static AppState SetFunction(AppState s, Function function) =>
         s.Sheet.Function(function.Id) is { } old && old != function ? Edit(s, s.Sheet.WithFunction(function)) : s;
+
+    /// <summary>
+    /// The sheet as it now is on disk, changed outside Swarf (by the swarf command line, say), taken in as one undo
+    /// step and counted as saved. Not a maker's edit: the assistant's marks in it stay (C21).
+    /// </summary>
+    public static AppState Reloaded(AppState s, Sheet sheet)
+    {
+        var undo = s.History.Undo.Push(s.Sheet);
+        if (undo.Count > UndoDepth)
+        {
+            undo = undo.RemoveAt(0);
+        }
+
+        var editing = s.Editing is { } f && sheet.Function(f) is null ? null : s.Editing;
+        return s with
+        {
+            Sheet = sheet,
+            Saved = sheet,
+            History = new History(undo, SchematiqList.Empty<Sheet>()),
+            Selected = Keep(sheet, s.Selected, editing),
+            Picked = new HashSet<ElementRef>(),
+            Editing = editing,
+        };
+    }
+
+    /// <summary>Accepts an assistant's row as it is: its mark goes (C21).</summary>
+    public static AppState Accept(AppState s, RowId id) =>
+        s.Sheet.Find(id) is { Row.ByAssistant: true } ? Edit(s, Marks.Set(s.Sheet, [id], byAssistant: false)) : s;
+
+    /// <summary>Accepts every row an assistant added or changed.</summary>
+    public static AppState AcceptAll(AppState s) =>
+        Marks.Marked(s.Sheet) is { Count: > 0 } marked ? Edit(s, Marks.Set(s.Sheet, marked, byAssistant: false)) : s;
 
     // ----- Undo and redo
 

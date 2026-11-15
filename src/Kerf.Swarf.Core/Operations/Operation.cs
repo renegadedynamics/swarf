@@ -90,9 +90,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         return null;
     }
 
-    internal static string Describe(ValueKind kind) => kind switch
+    public static string Describe(ValueKind kind) => kind switch
     {
         ValueKind.Part => "a solid",
+        ValueKind.Vector => "an offset",
         ValueKind.Sketch => "a sketch",
         ValueKind.Outline => "an outline",
         ValueKind.Edges => "edges",
@@ -104,7 +105,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 
-    internal static string Describe(Dimension dimension) => dimension switch
+    public static string Describe(Dimension dimension) => dimension switch
     {
         Values.Dimension.Length => "a length",
         Values.Dimension.Angle => "an angle",

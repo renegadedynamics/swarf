@@ -6,7 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Kerf.Swarf.App.State;
+using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
@@ -190,6 +190,7 @@ public sealed class MainView : UserControl
         items.AddRange(
         [
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
+            new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), "Ctrl+Y"),
             new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
             new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),
@@ -346,11 +347,101 @@ public sealed class MainView : UserControl
         _banner.IsVisible = true;
     }
 
+    // ----- The file changed on disk (C21: the swarf command line, or an assistant through it)
+
+    private FileSystemWatcher? _watcher;
+    private string? _onDisk; // the file's text as Swarf last read or wrote it, so its own saves aren't news
+
+    /// <summary>Watches the current file, if it is on a disk, for changes made outside Swarf.</summary>
+    private void Watch(string? text)
+    {
+        _watcher?.Dispose();
+        _watcher = null;
+        _onDisk = text;
+        if (Files.CurrentPath is not { } path || !File.Exists(path))
+        {
+            return;
+        }
+
+        _watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
+            EnableRaisingEvents = true,
+        };
+        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => _ = CheckDiskAsync());
+        _watcher.Changed += Changed;
+        _watcher.Renamed += (s, e) => Changed(s, e); // the command line writes beside the file and moves it over
+        _watcher.Created += Changed;
+    }
+
+    /// <summary>
+    /// Looks at the current file on disk; if it isn't what Swarf last read or wrote, offers to reload it (warning that
+    /// unsaved changes would go). Reloading is one undo step, and keeps the assistant's marks.
+    /// </summary>
+    public async Task CheckDiskAsync()
+    {
+        if (Files.CurrentPath is not { } path || !File.Exists(path))
+        {
+            return;
+        }
+
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(path);
+        }
+        catch (IOException)
+        {
+            return; // still being written: the next change notice comes when it's done
+        }
+
+        if (text == _onDisk)
+        {
+            return;
+        }
+
+        var name = Path.GetFileName(path);
+        var dirty = Store.State.Dirty;
+        var message = Ui.Text(dirty
+            ? $"{name} has changed on disk (by the swarf command line, perhaps). Reloading it discards your unsaved changes here."
+            : $"{name} has changed on disk (by the swarf command line, perhaps). Reload it? Undo takes you back.",
+            colour: dirty ? Tokens.Warning : Tokens.Text);
+        message.TextWrapping = TextWrapping.Wrap;
+        message.Name = "BannerText";
+        var reload = Ui.Button("Reload", () =>
+        {
+            _banner.IsVisible = false;
+            try
+            {
+                var sheet = SheetFile.Read(Encoding.UTF8.GetBytes(text));
+                _onDisk = text;
+                Store.Dispatch(s => Commands.Reloaded(s, sheet));
+            }
+            catch (SheetFileException e)
+            {
+                ShowMessage($"{name} couldn't be read: {e.Message}");
+            }
+        }, accent: true);
+        reload.Name = "Reload";
+        var keep = Ui.Button("Keep mine", () =>
+        {
+            _banner.IsVisible = false;
+            _onDisk = text; // asked once for this change
+        });
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
+        };
+        _banner.IsVisible = true;
+    }
+
     public async Task NewAsync()
     {
         if (await ConfirmDiscardAsync("start a new sheet"))
         {
             Files.Forget();
+            Watch(null);
             Store.Dispatch(_ => Commands.New());
         }
     }
@@ -368,6 +459,7 @@ public sealed class MainView : UserControl
             {
                 var sheet = SheetFile.Read(file.Data);
                 Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
         }
@@ -387,6 +479,7 @@ public sealed class MainView : UserControl
             {
                 var sheet = SheetFile.Read(file.Data);
                 Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
             else
@@ -411,6 +504,7 @@ public sealed class MainView : UserControl
         if (await ConfirmDiscardAsync("open the example"))
         {
             Files.Forget();
+            Watch(null);
             // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
             Store.Dispatch(_ => Commands.Opened(sheet, name) with { FileName = null, Saved = Core.Sheets.Sheet.Empty });
             Model.FitWhenShown();
@@ -427,6 +521,7 @@ public sealed class MainView : UserControl
             {
                 // The sheet saved is the one written, even if it changed while the dialog was open.
                 Store.Dispatch(now => ReferenceEquals(now.Sheet, s.Sheet) ? Commands.Saved(now, name) : now with { FileName = name });
+                Watch(Encoding.UTF8.GetString(data));
             }
         }
         catch (Exception e)

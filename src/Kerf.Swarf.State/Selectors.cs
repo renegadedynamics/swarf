@@ -5,7 +5,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
-namespace Kerf.Swarf.App.State;
+namespace Kerf.Swarf.State;
 
 /// <summary>Selectors in the app (C14): making them as arguments, and describing their steps in words.</summary>
 public static class Selectors
