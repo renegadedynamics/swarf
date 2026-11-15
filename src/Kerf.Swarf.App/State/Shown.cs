@@ -16,13 +16,15 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
     public static Shown? For(AppState s)
     {
         var sheet = s.Sheet;
-        if (sheet.Rows.Count == 0)
+        var rows = Tree.Rows(s);
+        if (s.SelectedRow is null && rows.Count == 0)
         {
             return null;
         }
 
-        var target = s.SelectedRow ?? sheet.Rows[^1];
-        var index = sheet.IndexOf(target.Id);
+        var target = s.SelectedRow ?? rows[^1];
+        var label = Tree.Label(sheet, target.Id);
+        label = char.ToUpperInvariant(label[0]) + label[1..];
         if (s.Inspecting is { } parameter && s.SelectedRow is { } selected && Inspected(s, selected, parameter) is { } inspected)
         {
             return inspected;
@@ -39,18 +41,18 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
                 return new Shown(source.Row, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), null);
         }
 
-        // The nearest solid above, with the reason this row isn't shown.
-        for (var i = index - 1; i >= 0; i--)
+        // The nearest solid above (C7: the rows it can see, nearest first), with the reason this row isn't shown.
+        foreach (var (row, owner) in Tree.Visible(sheet, target.Id))
         {
-            if (s.ResultOf(sheet.Rows[i].Id) is PartValue above)
+            if (!owner && s.ResultOf(row.Id) is PartValue above)
             {
                 var why = value switch
                 {
-                    null => $"Row {index + 1} is being worked out",
-                    ErrorValue => $"Row {index + 1} failed",
-                    _ => $"Row {index + 1} is {value.Summary}, not a solid",
+                    null => $"{label} is being worked out",
+                    ErrorValue => $"{label} failed",
+                    _ => $"{label} is {value.Summary}, not a solid",
                 };
-                return new Shown(sheet.Rows[i].Id, above.Part, [], [], $"{why}; showing row {i + 1}.");
+                return new Shown(row.Id, above.Part, [], [], $"{why}; showing {Tree.Label(sheet, row.Id)}.");
             }
         }
 
@@ -59,26 +61,26 @@ public sealed record Shown(RowId Row, Part Part, IReadOnlyList<int> Edges, IRead
 
     /// <summary>The solid a selector row selects from: its "shape" argument's result.</summary>
     private static (RowId Row, Part Part)? Source(AppState s, Row row) =>
-        row.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, s.Sheet.IndexOf(row.Id), shape) : null;
+        row.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, row.Id, shape) : null;
 
-    /// <summary>The solid an argument means, seen from the row at <paramref name="index"/>, and the row that made it;
-    /// null if it isn't a solid (yet).</summary>
-    public static (RowId Row, Part Part)? SolidOf(AppState s, int index, Argument argument)
+    /// <summary>The solid an argument means, seen from a row, and the row that made it; null if it isn't a solid (yet).
+    /// The row above of a block's first row is the row above its owner (C8: the first pass's).</summary>
+    public static (RowId Row, Part Part)? SolidOf(AppState s, RowId row, Argument argument)
     {
         RowId? from = argument switch
         {
-            Above when index > 0 => s.Sheet.Rows[index - 1].Id,
+            Above => Tree.Above(s.Sheet, row),
             RowReference r => r.Row,
             _ => null,
         };
-        return from is { } id && s.Sheet.IndexOf(id) >= 0 && s.ResultOf(id) is PartValue p ? (id, p.Part) : null;
+        return from is { } id && s.Sheet.Find(id) is not null && s.ResultOf(id) is PartValue p ? (id, p.Part) : null;
     }
 
     /// <summary>What an inline selector in one of a row's parameters selects, on the solid it selects from.</summary>
     private static Shown? Inspected(AppState s, Row row, string parameter)
     {
         if (!row.Arguments.TryGetValue(parameter, out var a) || a is not Call call || Selectors.OfOperation(call.Operation) is not { } of ||
-            !call.Arguments.TryGetValue("shape", out var shape) || SolidOf(s, s.Sheet.IndexOf(row.Id), shape) is not { } source ||
+            !call.Arguments.TryGetValue("shape", out var shape) || SolidOf(s, row.Id, shape) is not { } source ||
             Selectors.StepsOf(call.Arguments) is not { } steps)
         {
             return null;

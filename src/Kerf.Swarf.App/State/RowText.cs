@@ -6,7 +6,8 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.App.State;
 
 /// <summary>What depends on what in a sheet (vision.md: highlight, don't draw lanes): the rows a row uses, and the rows
-/// that use it. "The row above" counts as a use of the row above.</summary>
+/// that use it. "The row above" counts as a use of the row above; a loop's variable as a use of the loop; and a row
+/// with blocks uses each block's last row, since its result comes from there (C8). Functions' bodies count too.</summary>
 public sealed class Dependencies
 {
     private readonly Dictionary<RowId, HashSet<RowId>> _uses = [];
@@ -14,19 +15,43 @@ public sealed class Dependencies
 
     public Dependencies(Sheet sheet)
     {
-        for (var i = 0; i < sheet.Rows.Count; i++)
+        Walk(sheet.Rows, null);
+        foreach (var f in sheet.Functions)
         {
-            var row = sheet.Rows[i];
-            var uses = new HashSet<RowId>();
-            Collect(row.Arguments.Values, i > 0 ? sheet.Rows[i - 1].Id : null, uses);
-            uses.RemoveWhere(id => sheet.IndexOf(id) < 0);
-            _uses[row.Id] = uses;
-            _usedBy.TryAdd(row.Id, []);
+            Walk(f.Body, null);
+        }
+
+        foreach (var (id, uses) in _uses)
+        {
+            uses.RemoveWhere(u => !_uses.ContainsKey(u));
+            _usedBy.TryAdd(id, []);
             foreach (var u in uses)
             {
                 _usedBy.TryAdd(u, []);
-                _usedBy[u].Add(row.Id);
+                _usedBy[u].Add(id);
             }
+        }
+    }
+
+    private void Walk(IReadOnlyList<Row> rows, RowId? start)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var above = i > 0 ? rows[i - 1].Id : start;
+            var uses = new HashSet<RowId>();
+            Collect(row.Arguments.Values, above, uses);
+            foreach (var block in row.Blocks)
+            {
+                if (block.Rows.Count > 0)
+                {
+                    uses.Add(block.Rows[^1].Id);
+                }
+
+                Walk(block.Rows, above);
+            }
+
+            _uses[row.Id] = uses;
         }
     }
 
@@ -41,6 +66,12 @@ public sealed class Dependencies
                     break;
                 case RowReference r:
                     into.Add(r.Row);
+                    break;
+                case LoopVariable v:
+                    into.Add(v.Loop);
+                    break;
+                case PathReference p:
+                    Collect([p.Root], above, into);
                     break;
                 case Call c:
                     Collect(c.Arguments.Values, above, into);
@@ -60,10 +91,18 @@ public static class RowText
 {
     public static string Describe(Sheet sheet, Registry registry, Row row)
     {
-        var op = registry.Find(row.Operation);
+        var op = Commands.OperationOf(sheet, registry, row.Operation);
         if (op is null)
         {
             return $"{row.Operation} (unknown operation)";
+        }
+
+        if (op.Id is Flow.Object or Flow.List)
+        {
+            // A structure reads as what is in it: its rows are shown beneath it.
+            var count = row.Blocks.Sum(b => b.Rows.Count);
+            var noun = op.Id == Flow.Object ? "propert" + (count == 1 ? "y" : "ies") : "item" + (count == 1 ? "" : "s");
+            return $"{op.DisplayName}: {count} {noun}";
         }
 
         if (op.Category == "Selectors")
@@ -71,6 +110,21 @@ public static class RowText
             // A selector row reads as its steps, as an inline selector does, not as a list of choices.
             var text = Selector(sheet, registry, new Call(row.Operation, row.Version, row.Arguments));
             return char.ToUpperInvariant(text[0]) + text[1..];
+        }
+
+        if (op.Id is "math.calculate" or "math.compare" or "logic.and" or "logic.or")
+        {
+            // Arithmetic and comparisons read as they are written: "length ÷ holes", "above × pitch".
+            string Side(string name) => row.Arguments.TryGetValue(name, out var a) ? Argument(sheet, registry, a) is { Length: > 0 } t ? t : "above"
+                : op.Parameter(name)?.Default?.Summary ?? "?";
+            var symbol = op.Id switch
+            {
+                "math.calculate" => Side("operator"),
+                "math.compare" => Side("comparison"),
+                "logic.and" => "and",
+                _ => "or",
+            };
+            return $"{op.DisplayName}: {Side("a")} {symbol} {Side("b")}";
         }
 
         var parts = new List<string>();
@@ -106,7 +160,10 @@ public static class RowText
     public static string Argument(Sheet sheet, Registry registry, Argument argument) => argument switch
     {
         Above => "",
-        RowReference r => sheet.IndexOf(r.Row) >= 0 ? sheet[r.Row].Name ?? $"row {sheet.IndexOf(r.Row) + 1}" : "(a deleted row)",
+        RowReference r => sheet.Find(r.Row) is { } place ? place.Row.Name ?? Tree.Label(sheet, r.Row) : "(a deleted row)",
+        PathReference p => (Argument(sheet, registry, p.Root) is { Length: > 0 } root ? root : "the row above") + string.Concat(p.Steps.Select(st => st.ToString())),
+        LoopVariable v => sheet.Find(v.Loop) is { } loop ? $"pass of {loop.Row.Name ?? Tree.Label(sheet, v.Loop)}" : "(a deleted loop)",
+        Input i => $"input {i.Name}",
         Literal { Value: ChoiceValue c } => c.Choice,
         Literal l => l.Value.Summary,
         Call c => Selector(sheet, registry, c),

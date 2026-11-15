@@ -38,7 +38,12 @@ public sealed class MainView : UserControl
         Model = new ModelView(store);
         _palette = new Palette(PaletteItems);
         _palette.Done += () => _sheet!.Focus();
-        _sheet = new SheetPanel(store, () => _palette.Show()) { Focusable = true };
+        _palette.Closed += () => _into = null;
+        _sheet = new SheetPanel(store, into =>
+        {
+            _palette.Show();
+            _into = into;
+        }) { Focusable = true };
         var inspector = new Inspector(store);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -146,15 +151,42 @@ public sealed class MainView : UserControl
 
     // ----- The palette's contents: every operation, then the commands
 
+    // The block the palette adds to, when opened from a block's add button; else after the selected row.
+    private (Core.Sheets.RowId Owner, string Block)? _into;
+
+    private void Add(string operation)
+    {
+        var into = _into;
+        Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddRow(s, Store.Registry, operation));
+    }
+
     private IReadOnlyList<PaletteItem> PaletteItems()
     {
         var items = new List<PaletteItem>();
+        var state = Store.State;
         foreach (var op in Store.Registry.All)
         {
-            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Store.Dispatch(s => Commands.AddRow(s, Store.Registry, op.Id))));
+            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id)));
         }
 
-        var selected = Store.State.Selected;
+        // The sheet's functions (C8): a call, and editing each. A function can't call itself.
+        foreach (var f in state.Sheet.Functions)
+        {
+            if (f.Id != state.Editing)
+            {
+                items.Add(new PaletteItem(f.Name, Core.Operations.Functions.Category, Icons.SquareFunction, () => Add(f.Id)));
+            }
+
+            items.Add(new PaletteItem($"Edit the function {f.Name}", "Functions", Icons.Pencil, () => Store.Dispatch(s => Commands.EditFunction(s, f.Id))));
+        }
+
+        items.Add(new PaletteItem("New function", "Functions", Icons.SquareFunction, () => Store.Dispatch(s => Commands.NewFunction(s, "Function"))));
+        if (state.Editing is not null)
+        {
+            items.Add(new PaletteItem("Back to the sheet", "Functions", Icons.ArrowLeft, () => Store.Dispatch(s => Commands.EditFunction(s, null))));
+        }
+
+        var selected = state.Selected;
         items.AddRange(
         [
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
@@ -168,6 +200,7 @@ public sealed class MainView : UserControl
             new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
             new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
+            new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
@@ -322,14 +355,15 @@ public sealed class MainView : UserControl
         }
     }
 
-    public async Task OpenExampleAsync()
+    public Task OpenExampleAsync() => OpenExampleAsync(Examples.Bracket(), "Bracket example");
+
+    public async Task OpenExampleAsync(Core.Sheets.Sheet sheet, string name)
     {
         if (await ConfirmDiscardAsync("open the example"))
         {
             Files.Forget();
             // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
-            var sheet = Examples.Bracket();
-            Store.Dispatch(_ => Commands.Opened(sheet, "Bracket example") with { FileName = null, Saved = Core.Sheets.Sheet.Empty });
+            Store.Dispatch(_ => Commands.Opened(sheet, name) with { FileName = null, Saved = Core.Sheets.Sheet.Empty });
             Model.FitWhenShown();
         }
     }

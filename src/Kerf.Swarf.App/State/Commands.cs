@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;
@@ -9,7 +10,8 @@ namespace Kerf.Swarf.App.State;
 
 /// <summary>
 /// The commands (C15): pure functions from one state to the next. Each change to the sheet is one undo step. A command
-/// that changes nothing returns the same state, so the store can tell.
+/// that changes nothing returns the same state, so the store can tell. Rows can be anywhere in the tree: in blocks
+/// (C8), or in a function's body.
 /// </summary>
 public static class Commands
 {
@@ -32,41 +34,79 @@ public static class Commands
             undo = undo.RemoveAt(0);
         }
 
+        var editing = s.Editing is { } f && sheet.Function(f) is null ? null : s.Editing;
         return s with
         {
             Sheet = sheet,
             History = new History(undo, SchematiqList.Empty<Sheet>()),
-            Selected = Keep(sheet, select ?? s.Selected),
+            Selected = Keep(sheet, select ?? s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Editing = editing,
         };
     }
 
-    /// <summary>Adds a row of an operation after the selected row (or at the end), filled in as a maker would expect:
-    /// the row above where the operation takes it, a selector of the top edges or faces where it needs some, and the
-    /// parameters' defaults. A part it can't guess (a Boolean's tool) is left for the user, and shows as missing.</summary>
-    public static AppState AddRow(AppState s, Registry registry, string operation)
+    /// <summary>An operation by id: a built-in, or one of the sheet's functions (C8).</summary>
+    public static Operation? OperationOf(Sheet sheet, Registry registry, string id) =>
+        id.StartsWith(Function.Prefix, StringComparison.Ordinal) && sheet.Function(id) is { } f ? Functions.AsOperation(f) : registry.Find(id);
+
+    /// <summary>A new row of an operation, filled in as a maker would expect: the row above where the operation takes it,
+    /// a selector of the top edges or faces where it needs some, and the parameters' defaults; and a flow row's blocks.
+    /// A part it can't guess (a Boolean's tool) is left for the user, and shows as missing.</summary>
+    private static Row NewRow(Operation op, ValueKind? above, bool hasAbove)
     {
-        var op = registry.Find(operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
-        var index = s.SelectedRow is { } selected ? s.Sheet.IndexOf(selected.Id) + 1 : s.Sheet.Rows.Count;
-        var above = index > 0 ? registry.Find(s.Sheet.Rows[index - 1].Operation)?.Output : null;
         var arguments = new List<(string, Argument)>();
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(p, above, index > 0) is { } argument)
+            if (DefaultArgument(p, above, hasAbove) is { } argument)
             {
                 arguments.Add((p.Name, argument));
             }
         }
 
-        var row = Row.Create(op.Id, op.Version, [.. arguments]);
-        return Edit(s, s.Sheet.Insert(index, row), row.Id);
+        var version = op.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) ? 1 : op.Version;
+        var row = Row.Create(op.Id, version, [.. arguments]);
+        return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? row.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : row;
+    }
+
+    /// <summary>Adds a row of an operation after the selected row, in the same block (or at the end of what is being
+    /// edited), and selects it.</summary>
+    public static AppState AddRow(AppState s, Registry registry, string operation)
+    {
+        var op = OperationOf(s.Sheet, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
+        if (s.SelectedRow is { } selected)
+        {
+            var row = NewRow(op, OperationOf(s.Sheet, registry, selected.Operation)?.Output, hasAbove: true);
+            return Edit(s, s.Sheet.InsertAfter(selected.Id, row), row.Id);
+        }
+
+        var rows = Tree.Rows(s);
+        var last = rows.Count > 0 ? OperationOf(s.Sheet, registry, rows[^1].Operation)?.Output : null;
+        var added = NewRow(op, last, rows.Count > 0);
+        var sheet = s.Editing is { } f ? s.Sheet.InsertIntoFunction(f, rows.Count, added) : s.Sheet.Append(added);
+        return Edit(s, sheet, added.Id);
+    }
+
+    /// <summary>Adds a row of an operation at the end of one of a row's blocks, and selects it.</summary>
+    public static AppState AddInto(AppState s, Registry registry, string operation, RowId owner, string block)
+    {
+        var op = OperationOf(s.Sheet, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
+        if (s.Sheet.Find(owner) is not { } place)
+        {
+            return s;
+        }
+
+        var rows = place.Row.Block(block)?.Rows ?? SchematiqList.Empty<Row>();
+        var aboveId = rows.Count > 0 ? rows[^1].Id : Tree.Above(s.Sheet, owner);
+        var above = aboveId is { } a ? OperationOf(s.Sheet, registry, s.Sheet[a].Operation)?.Output : null;
+        var row = NewRow(op, above, aboveId is not null);
+        return Edit(s, s.Sheet.InsertInto(owner, block, rows.Count, row), row.Id);
     }
 
     private static Argument? DefaultArgument(Parameter p, ValueKind? above, bool hasAbove)
     {
         switch (p.Kind)
         {
-            case ValueKind.Part when p.TakesAbove && hasAbove:
+            case ValueKind.Part or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.TakesAbove && hasAbove:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
                 return Above.Instance;
@@ -79,30 +119,28 @@ public static class Commands
 
     public static AppState DeleteRow(AppState s, RowId id)
     {
-        var index = s.Sheet.IndexOf(id);
-        if (index < 0)
+        if (s.Sheet.Find(id) is not { } place)
         {
             return s;
         }
 
-        var sheet = s.Sheet.Remove(id);
-        var next = sheet.Rows.Count == 0 ? (RowId?)null : sheet.Rows[Math.Min(index, sheet.Rows.Count - 1)].Id;
-        return Edit(s, sheet, next);
+        // The next row in the same block, or the one before, or the block's owner.
+        RowId? next = place.Index + 1 < place.Rows.Count ? place.Rows[place.Index + 1].Id
+            : place.Index > 0 ? place.Rows[place.Index - 1].Id
+            : place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : null;
+        return Edit(s, s.Sheet.Remove(id), next) with { Selected = next };
     }
 
-    /// <summary>Moves a row up (negative) or down. References keep pointing at the same rows, so a move that puts a
-    /// row below one it uses shows that loudly, as the evaluator's "row-below" error.</summary>
+    /// <summary>Moves a row up (negative) or down among the rows of its block. References keep pointing at the same
+    /// rows, so a move that puts a row below one it uses shows that loudly, as the evaluator's "row-below" error.</summary>
     public static AppState MoveRow(AppState s, RowId id, int by)
     {
-        var index = s.Sheet.IndexOf(id);
-        var to = index + by;
-        if (index < 0 || to < 0 || to >= s.Sheet.Rows.Count || by == 0)
+        if (s.Sheet.Find(id) is not { } place || by == 0 || place.Index + by < 0 || place.Index + by >= place.Rows.Count)
         {
             return s;
         }
 
-        var row = s.Sheet[id];
-        return Edit(s, s.Sheet.Remove(id).Insert(to, row), id);
+        return Edit(s, s.Sheet.Move(id, by), id);
     }
 
     /// <summary>Why a row can't have a name, or null if it can. Names are optional, unique and not blank.</summary>
@@ -113,31 +151,37 @@ public static class Commands
             return null; // no name
         }
 
-        var clash = sheet.Rows.FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
-        return clash is null ? null : $"Row {sheet.IndexOf(clash.Id) + 1} is already called \"{clash.Name}\".";
+        var all = sheet.AllRows().Concat(sheet.Functions.SelectMany(f => new Sheet(f.Body).AllRows()));
+        var clash = all.FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (clash is not null)
+        {
+            var label = Tree.Label(sheet, clash.Id);
+            return $"{char.ToUpperInvariant(label[0])}{label[1..]} is already called \"{clash.Name}\".";
+        }
+
+        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into objects and lists." : null;
     }
 
     public static AppState Rename(AppState s, RowId id, string? name)
     {
-        if (s.Sheet.IndexOf(id) < 0 || CheckName(s.Sheet, id, name) is not null)
+        if (s.Sheet.Find(id) is not { } place || CheckName(s.Sheet, id, name) is not null)
         {
             return s;
         }
 
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        var row = s.Sheet[id];
-        return row.Name == trimmed ? s : Edit(s, s.Sheet.Replace(row.WithName(trimmed)));
+        return place.Row.Name == trimmed ? s : Edit(s, s.Sheet.Replace(place.Row.WithName(trimmed)));
     }
 
     /// <summary>Sets one of a row's arguments (null removes it, so the parameter's default or a "missing" error shows).</summary>
     public static AppState SetArgument(AppState s, RowId id, string parameter, Argument? argument)
     {
-        if (s.Sheet.IndexOf(id) < 0)
+        if (s.Sheet.Find(id) is not { } place)
         {
             return s;
         }
 
-        var row = s.Sheet[id];
+        var row = place.Row;
         var current = row.Arguments.TryGetValue(parameter, out var a) ? a : null;
         if (Equals(current, argument))
         {
@@ -150,20 +194,69 @@ public static class Commands
         return Edit(s, s.Sheet.Replace(changed));
     }
 
-    /// <summary>Points an argument at another row, naming that row first if it has no name (C7: a reference shows the
-    /// name), in one undo step.</summary>
-    public static AppState Reference(AppState s, Registry registry, RowId id, string parameter, RowId target)
+    /// <summary>Points an argument at another row it can see, naming that row first if it has no name (C7: a reference
+    /// shows the name), in one undo step.</summary>
+    public static AppState Reference(AppState s, Registry registry, RowId id, string parameter, RowId target, IReadOnlyList<PathStep>? path = null)
     {
-        if (s.Sheet.IndexOf(id) < 0 || s.Sheet.IndexOf(target) < 0)
+        if (s.Sheet.Find(id) is null || s.Sheet.Find(target) is null || !Tree.Visible(s.Sheet, id).Any(v => v.Row.Id == target))
         {
             return s;
         }
 
-        var stem = registry.Find(s.Sheet[target].Operation)?.NameStem ?? "row";
+        var stem = OperationOf(s.Sheet, registry, s.Sheet[target].Operation)?.NameStem ?? "row";
         var sheet = s.Sheet.EnsureNamed(target, stem);
-        var row = sheet[id].WithArgument(parameter, new RowReference(target));
+        Argument reference = path is { Count: > 0 } ? new PathReference(new RowReference(target), path.ToSchematiqList()) : new RowReference(target);
+        var row = sheet[id].WithArgument(parameter, reference);
         return Edit(s, sheet.Replace(row));
     }
+
+    // ----- Parameters, cases and functions (C8)
+
+    /// <summary>Marks a number row as one of the sheet's parameters, or not.</summary>
+    public static AppState SetParameter(AppState s, RowId id, bool parameter) =>
+        s.Sheet.Find(id) is { } place && place.Row.IsParameter != parameter ? Edit(s, s.Sheet.Replace(place.Row with { IsParameter = parameter })) : s;
+
+    /// <summary>Adds a case to a switch, before its default; nothing if the case is there already.</summary>
+    public static AppState AddCase(AppState s, RowId id, string key)
+    {
+        if (s.Sheet.Find(id) is not { } place || string.IsNullOrWhiteSpace(key) || place.Row.Block(Flow.CasePrefix + key.Trim()) is not null)
+        {
+            return s;
+        }
+
+        var row = place.Row;
+        var cases = row.Blocks.Where(b => b.Name != Flow.Default).Append(Block.Of(Flow.CasePrefix + key.Trim()));
+        var blocks = row.Block(Flow.Default) is { } d ? cases.Append(d) : cases;
+        return Edit(s, s.Sheet.Replace(row with { Blocks = blocks.ToSchematiqList() }));
+    }
+
+    public static AppState RemoveBlock(AppState s, RowId id, string block) =>
+        s.Sheet.Find(id) is { } place && place.Row.Block(block) is not null
+            ? Edit(s, s.Sheet.Replace(place.Row with { Blocks = place.Row.Blocks.Where(b => b.Name != block).ToSchematiqList() }))
+            : s;
+
+    /// <summary>A new function (C8), with one input, a solid, and no rows yet; editing it starts.</summary>
+    public static AppState NewFunction(AppState s, string name)
+    {
+        var stem = new string([.. name.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+        stem = stem.Length == 0 ? "function" : stem;
+        var id = Function.Prefix + stem;
+        for (var n = 2; s.Sheet.Function(id) is not null; n++)
+        {
+            id = Function.Prefix + stem + n.ToString(CultureInfo.InvariantCulture);
+        }
+
+        var function = new Function(id, name, SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Empty<Row>());
+        return Edit(s, s.Sheet.WithFunction(function)) with { Editing = id, Selected = null };
+    }
+
+    /// <summary>Edits a function's body (or the sheet again, with null).</summary>
+    public static AppState EditFunction(AppState s, string? id) =>
+        s.Editing == id || (id is not null && s.Sheet.Function(id) is null) ? s : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>() };
+
+    /// <summary>Renames a function, or changes its inputs.</summary>
+    public static AppState SetFunction(AppState s, Function function) =>
+        s.Sheet.Function(function.Id) is { } old && old != function ? Edit(s, s.Sheet.WithFunction(function)) : s;
 
     // ----- Undo and redo
 
@@ -175,12 +268,14 @@ public static class Commands
         }
 
         var previous = s.History.Undo[^1];
+        var editing = s.Editing is { } f && previous.Function(f) is null ? null : s.Editing;
         return s with
         {
             Sheet = previous,
             History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(s.Sheet)),
-            Selected = Keep(previous, s.Selected),
+            Selected = Keep(previous, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Editing = editing,
         };
     }
 
@@ -192,35 +287,54 @@ public static class Commands
         }
 
         var next = s.History.Redo[^1];
+        var editing = s.Editing is { } f && next.Function(f) is null ? null : s.Editing;
         return s with
         {
             Sheet = next,
             History = new History(s.History.Undo.Push(s.Sheet), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
-            Selected = Keep(next, s.Selected),
+            Selected = Keep(next, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Editing = editing,
         };
     }
 
     // ----- Selection
 
     public static AppState Select(AppState s, RowId? id) =>
-        s.Selected == id || (id is { } i && s.Sheet.IndexOf(i) < 0) ? s : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null };
+        s.Selected == id || (id is { } i && s.Sheet.Find(i) is null) ? s : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null };
 
     /// <summary>Shows what one of the selected row's inline selectors selects (null: the row's result again).</summary>
     public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
 
+    /// <summary>Selects the row a number of places away from the selected one, in reading order, blocks' rows included
+    /// (the first or last if none is selected).</summary>
+    public static AppState SelectBy(AppState s, int by)
+    {
+        var flat = Tree.Flat(s);
+        if (flat.Count == 0)
+        {
+            return s;
+        }
+
+        var at = s.SelectedRow is { } r ? flat.ToList().FindIndex(x => x.Id == r.Id) : -1;
+        var index = at >= 0 ? at + by : by > 0 ? 0 : flat.Count - 1;
+        return Select(s, flat[Math.Clamp(index, 0, flat.Count - 1)].Id);
+    }
+
+    public static AppState Pick(AppState s, IReadOnlySet<ElementRef> picked) => s with { Picked = picked };
+
     // ----- Selectors from picks (C14)
 
-    /// <summary>The argument for a solid, seen from a row at <paramref name="index"/>: the row above if it is that,
-    /// else a reference (naming the solid's row, C7).</summary>
-    private static (Sheet Sheet, Argument Argument) SolidFrom(Sheet sheet, Registry registry, RowId source, int index)
+    /// <summary>The argument for a solid, seen from a row: the row above if it is that, else a reference (naming the
+    /// solid's row, C7).</summary>
+    private static (Sheet Sheet, Argument Argument) SolidFrom(Sheet sheet, Registry registry, RowId source, RowId row)
     {
-        if (index > 0 && sheet.Rows[index - 1].Id == source)
+        if (Tree.Above(sheet, row) == source)
         {
             return (sheet, Above.Instance);
         }
 
-        var named = sheet.EnsureNamed(source, registry.Find(sheet[source].Operation)?.NameStem ?? "row");
+        var named = sheet.EnsureNamed(source, OperationOf(sheet, registry, sheet[source].Operation)?.NameStem ?? "row");
         return (named, new RowReference(source));
     }
 
@@ -233,8 +347,7 @@ public static class Commands
     public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, string fingerprint, RowId source)
     {
         var op = registry.Find(operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
-        var index = s.Sheet.IndexOf(source);
-        if (index < 0)
+        if (s.Sheet.Find(source) is null)
         {
             return s;
         }
@@ -267,19 +380,18 @@ public static class Commands
             row = Row.Create(op.Id, op.Version, [.. arguments]);
         }
 
-        return Edit(s, s.Sheet.Insert(index + 1, row), row.Id);
+        return Edit(s, s.Sheet.InsertAfter(source, row), row.Id);
     }
 
     /// <summary>Uses a selection for one of a row's parameters: an inline selector of the solid the picks were made on.</summary>
     public static AppState UseSelection(AppState s, Registry registry, RowId row, string parameter, SelectorOf of, SelectorSteps steps, string fingerprint, RowId source)
     {
-        var index = s.Sheet.IndexOf(row);
-        if (index < 0 || s.Sheet.IndexOf(source) < 0 || s.Sheet.IndexOf(source) >= index)
+        if (s.Sheet.Find(row) is null || !Tree.Visible(s.Sheet, row).Any(v => v.Row.Id == source && !v.Owner))
         {
-            return s; // a row can only use a solid above it (C7)
+            return s; // a row can only use a solid it can see (C7)
         }
 
-        var (sheet, shape) = SolidFrom(s.Sheet, registry, source, index);
+        var (sheet, shape) = SolidFrom(s.Sheet, registry, source, row);
         var changed = sheet[row].WithArgument(parameter, Selectors.Inline(of, steps, shape, fingerprint));
         return Edit(s, sheet.Replace(changed));
     }
@@ -287,12 +399,12 @@ public static class Commands
     /// <summary>Gives a selector (a selector row's, or an inline one in a parameter) new steps and fingerprint.</summary>
     public static AppState SetSteps(AppState s, RowId row, string? parameter, SelectorSteps steps, string fingerprint)
     {
-        if (s.Sheet.IndexOf(row) < 0)
+        if (s.Sheet.Find(row) is not { } place)
         {
             return s;
         }
 
-        var r = s.Sheet[row];
+        var r = place.Row;
         var stepsArgument = new Literal(new TextValue(steps.ToString()));
         var fingerprintArgument = new Literal(new TextValue(fingerprint));
         if (parameter is null)
@@ -309,21 +421,8 @@ public static class Commands
         return Equals(updated, call) ? s : Edit(s, s.Sheet.Replace(r.WithArgument(parameter, updated)));
     }
 
-    /// <summary>Selects the row a number of places away from the selected one (the first or last if none is).</summary>
-    public static AppState SelectBy(AppState s, int by)
-    {
-        if (s.Sheet.Rows.Count == 0)
-        {
-            return s;
-        }
+    // ----- How the model is shown (not undone)
 
-        var index = s.SelectedRow is { } r ? s.Sheet.IndexOf(r.Id) + by : by > 0 ? 0 : s.Sheet.Rows.Count - 1;
-        return Select(s, s.Sheet.Rows[Math.Clamp(index, 0, s.Sheet.Rows.Count - 1)].Id);
-    }
-
-    public static AppState Pick(AppState s, IReadOnlySet<ElementRef> picked) => s with { Picked = picked };
-
-    /// <summary>Changes how the model is shown (not undone).</summary>
     public static AppState View(AppState s, Func<ViewOptions, ViewOptions> change)
     {
         var view = change(s.View);
@@ -372,6 +471,14 @@ public static class Commands
     public static AppState WithResults(AppState s, Sheet sheet, IReadOnlyDictionary<RowId, Value> results, bool evaluating) =>
         ReferenceEquals(sheet, s.Sheet) ? s with { Results = results, ResultsOf = sheet, Evaluating = evaluating } : s;
 
-    private static RowId? Keep(Sheet sheet, RowId? id) =>
-        id is { } i && sheet.IndexOf(i) >= 0 ? i : sheet.Rows.Count > 0 ? sheet.Rows[^1].Id : null;
+    private static RowId? Keep(Sheet sheet, RowId? id, string? editing)
+    {
+        if (id is { } i && sheet.Find(i) is { } place && place.Function?.Id == editing)
+        {
+            return i;
+        }
+
+        var rows = editing is { } f && sheet.Function(f) is { } fn ? fn.Body : sheet.Rows;
+        return rows.Count > 0 ? rows[^1].Id : null;
+    }
 }
