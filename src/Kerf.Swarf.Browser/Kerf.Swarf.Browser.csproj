@@ -6,13 +6,16 @@
     Interpreted only: no AOT until the owner decides (C2).
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0-browser</TargetFramework>
+    <TargetFramework>net11.0-browser</TargetFramework>
     <OutputType>Exe</OutputType>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <RunAOTCompilation>false</RunAOTCompilation>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
+    <!-- Spike: SkiaSharp 4's native WebAssembly builds include Emscripten 6.0.2, which .NET 11 links with. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" VersionOverride="4.157.0-rc.1.26560.6" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" VersionOverride="14.4.0.200-rc.1.26560.6" />
     <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Viewer.Web\Kerf.Swarf.Viewer.Web.csproj" />
   </ItemGroup>
