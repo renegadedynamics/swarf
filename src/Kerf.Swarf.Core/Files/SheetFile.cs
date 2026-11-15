@@ -201,7 +201,16 @@ public static class SheetFile
             }
 
             var name = r.TryGetProperty("name", out var nm) ? nm.GetString() : null;
-            rows.Add(new Row(new RowId(id), name, String(r, "operation", where), Int(r, "version", where), ReadArguments(r, where)));
+            // Rows of an older operation version are brought up to date as they are read (C11, C13).
+            var row = new Row(new RowId(id), name, String(r, "operation", where), Int(r, "version", where), ReadArguments(r, where));
+            try
+            {
+                rows.Add(Migrations.Upgrade(row));
+            }
+            catch (SheetFileException e)
+            {
+                throw new SheetFileException($"{where}: {e.Message}");
+            }
         }
 
         return new Sheet(rows.ToSchematiqList());

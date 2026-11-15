@@ -110,30 +110,55 @@ public sealed class OperationTests
     public async Task Extrude_raises_a_face_into_a_solid()
     {
         var box = Box(30, 20, 10);
-        var top = Row("select.faces", ("shape", Up), ("group", Choice("Z")), ("pick", Choice("last")));
+        var top = Row("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
         var extrusion = PartOf(await Last(box, top, Row("op.extrude", ("faces", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
         Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
     }
 
     [Theory]
-    [InlineData("select.edges", "any", "none", "none", 12)]
-    [InlineData("select.edges", "line", "none", "none", 12)]
-    [InlineData("select.edges", "any", "Z", "none", 4)]
-    [InlineData("select.edges", "any", "none", "Z", 4)]
-    [InlineData("select.faces", "plane", "none", "none", 6)]
-    [InlineData("select.faces", "any", "none", "Z", 1)]
-    public async Task Selectors_select_what_Kerfs_selector_language_does(string selector, string type, string parallel, string group, int count)
+    [InlineData("select.edges", "", 12)]
+    [InlineData("select.edges", ".Where(GeomType.Line)", 12)]
+    [InlineData("select.edges", ".ParallelTo(Axis.Z)", 4)]
+    [InlineData("select.edges", ".GroupBy(Axis.Z).Last()", 4)]
+    [InlineData("select.edges", ".GroupBy(Axis.Z).Last().GroupBy(Axis.X)[0]", 1)]
+    [InlineData("select.edges", ".GroupBy(ShapeKey.Length).Last()", 4)]
+    [InlineData("select.edges", ".Numbered(0, 3)", 2)]
+    [InlineData("select.faces", ".Where(GeomType.Plane)", 6)]
+    [InlineData("select.faces", ".GroupBy(Axis.Z)[^1]", 1)]
+    [InlineData("select.faces", ".GroupBy(ShapeKey.Area).Last()", 2)]
+    public async Task Selectors_select_what_Kerfs_selector_language_does(string selector, string steps, int count)
     {
-        var v = await Last(Box(30, 20, 10), Row(selector, ("shape", Up), ("type", Choice(type)), ("parallel", Choice(parallel)), ("group", Choice(group))));
+        var v = await Last(Box(30, 20, 10), Row(selector, ("shape", Up), ("steps", Steps(steps))));
         Assert.Equal(count, v switch { EdgesValue e => e.Edges.Count, FacesValue f => f.Faces.Count, _ => -1 });
+    }
+
+    [Fact]
+    public async Task Picking_by_number_works_but_warns()
+    {
+        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(".Numbered(3, 7)"))));
+        var edges = Assert.IsType<EdgesValue>(v);
+        Assert.Contains("Picked by number (edge 3, 7)", Assert.Single(edges.Warnings));
+    }
+
+    [Theory]
+    [InlineData(".GroupBy(Axis.W).Last()", "Can't read the selector")]
+    [InlineData(".Where(GeomType.Square)", "\"Square\" isn't a geometry type Kerf knows")]
+    [InlineData(".Numbered(99)", "There is no edge 99: the solid has 12")]
+    [InlineData(".ParallelTo(Axis.Z).Numbered(1)", "must be the selector's only step")]
+    public async Task A_selector_that_cant_be_read_or_applied_says_why(string steps, string expected)
+    {
+        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(steps))));
+        var error = Assert.IsType<ErrorValue>(v);
+        Assert.Equal("swarf.bad-selector", error.Code);
+        Assert.Contains(expected, error.Message);
     }
 
     [Fact]
     public async Task A_selector_that_selects_nothing_is_an_error_not_an_empty_selection()
     {
         // Loud, not wrong: a fillet of no edges would quietly do nothing.
-        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("type", Choice("circle"))));
+        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(".Where(GeomType.Circle)"))));
         Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(v).Code);
     }
 }

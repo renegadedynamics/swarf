@@ -65,11 +65,17 @@ public static class CSharpExport
         }
 
         var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var parameter in operation.Parameters)
         {
             // A default is written out, so the code says everything the sheet means.
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
                            (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
+            if (argument is Literal literal)
+            {
+                literals[parameter.Name] = literal.Value;
+            }
+
             expressions[parameter.Name] = argument switch
             {
                 Literal l => Literal(l.Value, where),
@@ -82,7 +88,7 @@ public static class CSharpExport
             };
         }
 
-        return operation.Export(new ExportInputs(expressions));
+        return operation.Export(new ExportInputs(expressions, literals));
     }
 
     private static string Reference(RowReference r, int index, Sheet sheet, Dictionary<RowId, string> identifiers, string where)

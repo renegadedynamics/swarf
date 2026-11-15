@@ -24,6 +24,13 @@ public abstract record Value
 
     /// <summary>A short summary for the output column: type, size, count.</summary>
     public abstract string Summary { get; }
+
+    /// <summary>
+    /// Why this result might not be what the user meant, though it isn't an error: a selector picking by number, or
+    /// one that now selects something quite different (C14). Loud, not wrong: the sheet shows them on the row. Not
+    /// passed on: rows using this value don't carry its warnings.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>The kinds of value, which parameters are typed by.</summary>

@@ -135,6 +135,7 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
     public Value this[string name] => values.TryGetValue(name, out var v) ? v : throw new KeyNotFoundException($"No input {name}.");
 
     public double Number(string name) => ((NumberValue)this[name]).Number;
+    public string Text(string name) => ((TextValue)this[name]).Text;
     public string Choice(string name) => ((ChoiceValue)this[name]).Choice;
     public Part Part(string name) => ((PartValue)this[name]).Part;
     public VectorValue Vector(string name) => (VectorValue)this[name];
@@ -143,9 +144,12 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 }
 
 /// <summary>An operation's inputs as C# expressions, by parameter name, for export (C9).</summary>
-public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions)
+public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions, IReadOnlyDictionary<string, Value>? literals = null)
 {
     public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
+
+    /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a row.</summary>
+    public Value? Literal(string name) => literals?.GetValueOrDefault(name);
 }
 
 /// <summary>Turns Kerf's results into values, and literals into C#.</summary>
