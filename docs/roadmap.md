@@ -206,6 +206,31 @@ another or leave tails, with the enclosed areas ("profiles") to choose from.
 - **Until request 8 is fixed,** Close checks that the face it makes uses every segment, and is an error if not, since
   Kerf's `MakeFace` quietly drops segments outside its loop.
 
+## Step 11. Claude and other assistants
+
+*Approved, 15 November 2026 (C21, docs/assistants.md).* Claude designs
+well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai plan, with the result editable by hand.
+
+1. **The assistant tools** (`Kerf.Swarf.Assist`): reading the sheet as text, the operations from the registry,
+   editing through the app's commands (one undo step a call), checking with loud errors, pictures from Kerf's renderer,
+   files at given paths. Rows the assistant adds or changes are marked in the sheet, and saved with it, until the maker
+   touches them or accepts them. Tested with xUnit like the rest.
+2. **The `swarf` command-line tool and the Swarf skill,** for Claude Code: `show`, `ops`, `add`, `set`, `rename`,
+   `delete`, `move`, `check`, `render`, `export`, on `.swarf` files. The skill teaches the sheet model and the habit
+   of checking and rendering as it goes. The desktop app notices a file changed on disk and offers to reload it.
+   Tried by hand on a few design tasks (a bracket, a plate of holes, a sketched link), improving the skill and the
+   messages from what goes wrong. Published as self-contained single-file programs (Windows x64 and Arm64, macOS
+   Arm64, Linux x64) on each GitHub release, needing no .NET installed, and shipped beside the desktop app.
+   *The owner's minimum.*
+3. **MCP for the running Swarf:** the desktop app listens on a local pipe; `swarf mcp` serves MCP over standard input
+   and output and passes calls to it (or works on a file if Swarf isn't running). Live, undoable edits; the maker's
+   selection and picks available to the assistant; a banner while one is connected; a palette command to add Swarf to
+   Claude Desktop's configuration. Tested with the MCP SDK's client against a headless Swarf.
+4. **The panel:** a chat panel in Swarf's sidebar, using the maker's own API key (kept in the platform's credential
+   store) and the same tools through the Anthropic C# SDK's tool runner. The model is the maker's choice, with prices
+   shown, and each conversation's cost is shown as it goes. It works in the browser version too, the only way to have
+   an assistant there. A scripted showcase session, so it can be demonstrated without a live key.
+
 ## Later
 
 - The browser head as a published web app.

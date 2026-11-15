@@ -363,3 +363,23 @@ The candidates, with a recommendation, are in [constraint-solver-options.md](con
   `MakeFace` drops them quietly (Kerf request 8).
 - **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
   Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.
+
+## Assistants
+
+**C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed
+by Claude the same day; the design is in [assistants.md](assistants.md)). Most makers have a Claude.ai plan, not an API
+account, and a plan can't be used by Swarf's own panel without Anthropic's approval. So Swarf provides tools, and
+Claude comes to them through an app the maker already has:
+
+- **One set of assistant tools** (`Kerf.Swarf.Assist`, no UI): read the sheet as text, list the operations from the
+  registry (C11), add and edit rows through the app's commands (C15, one undo step a call), evaluate with every error
+  and warning in words, render a row's result with Kerf's renderer, and open, save and export at given paths.
+- **Three front ends, in order:** a `swarf` command-line tool with a Swarf skill, for Claude Code on files, published
+  as self-contained programs that need no .NET installed; then an MCP server (`swarf mcp`) that reaches the running
+  desktop Swarf through a local pipe, for Claude Desktop and Claude Code on the open sheet, live and undoable; then a
+  chat panel in Swarf using the maker's own API key, kept in the platform's credential store.
+- **The assistant's edits are marked** in the sheet, and saved with it, until the maker touches the row or accepts
+  them.
+- **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
+  anywhere by Swarf itself, and files are touched only where asked.
+
