@@ -78,7 +78,8 @@ fallback, not project references.
 | `Kerf.Swarf.State` | The app state and its commands, with no UI: the immutable state, the commands, the store that evaluates, the questions views ask of a sheet, the assistant's marks (moved out of the app in roadmap step 11) | Core, Scene |
 | `Kerf.Swarf.Assist` | The assistant tools (C21): reading, editing, checking and drawing a sheet as text | State |
 | `Kerf.Swarf.Cli` | The `swarf` command line over the assistant tools, published as self-contained single files | Assist |
-| `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette | State, Viewer |
+| `Kerf.Swarf.Chat` | The chat panel's conversation with Claude (C21): the tools for the API, the loop, models and prices, the showcase, finding the key. No UI | Assist, Anthropic |
+| `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, chat panel | State, Viewer, Chat |
 | `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento). Built with the Razor SDK only to ship `webgl.js` as a static web asset | Viewer, Avalonia.Browser |
 | `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
 | Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
@@ -411,6 +412,18 @@ Claude comes to them through an app the maker already has:
   command line ships in a `cli` folder beside the app (on Windows `swarf.exe` and `Swarf.exe` can't share a folder).
   The palette's **Add Swarf to Claude Desktop** adds it to Claude Desktop's settings, after asking, keeping the rest
   and a copy of the old file; **Use Swarf in Claude Code** shows the command to run.
+- *As built (part 4):* the chat panel (`Kerf.Swarf.Chat` for the conversation, no UI; the panel in the app) talks to
+  the API through the Anthropic C# SDK (Apache 2.0), with a loop of its own over the same assistant tools rather than
+  the SDK's tool runner, so that each call shows in the panel as it happens and pictures go back to Claude as images.
+  Opus 5.5 by default, at high effort, with Sonnet 5.5 and Haiku 5.5 to choose from, their prices beside them; the
+  conversation's cost so far is shown from the API's usage figures. The instructions are the MCP server's plus a few
+  lines for the panel, and are cached. The key is found in the platform's credential store (Windows Credential
+  Manager; the macOS Keychain and the Secret Service on Linux, written but not yet tried on those systems), else in
+  `ANTHROPIC_API_KEY`; otherwise the panel asks for one, checks it looks like a key, says where it will be kept, and
+  says plainly when the API refuses it. Stop cancels a message and takes it back out of the conversation; a refusal or
+  a reply cut short is said, not hidden. The showcase is a real conversation, recorded, in which Opus 5.5 designs a
+  link: its tool calls run again on a new sheet, so the rows and pictures are Swarf's own, and it says it's a
+  recording. *Not yet:* the panel in the browser version.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 

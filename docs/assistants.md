@@ -130,6 +130,8 @@ Planned (owner, 15 November 2026: "apart from anything else, it will make for an
 - **Local models** (Ollama, LM Studio) through the same panel are a possible later addition, with their limits stated.
 - **Demo:** a scripted showcase session on an example (the sketched link, say), so the panel can be shown off without
   a live key, with a clear note that it's a recording.
+- *As built:* see C21 in [conventions.md](conventions.md). It uses a loop of its own rather than the SDK's tool runner,
+  so each tool call shows as it happens. The browser version isn't done yet.
 
 ## Rules
 

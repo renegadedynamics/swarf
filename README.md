@@ -56,6 +56,13 @@ connected.
 - **Claude Code:** run **Use Swarf in Claude Code** in the palette for the exact command, which is
   `claude mcp add swarf -- <Swarf's folder>/cli/swarf mcp`.
 
+**In Swarf itself,** with your own Anthropic API key (paid per use, not a Claude.ai plan): click the sparkles button at the top
+right, or run **Chat with Claude** in the palette. Swarf uses the key in `ANTHROPIC_API_KEY` if there is one, or asks
+for it and keeps it in Windows Credential Manager. Choose the model (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost
+less); the panel shows what the conversation has cost so far. Asking for a flat link (50 mm between its hole centres,
+16 mm wide, two 6 mm holes, 4 mm thick, sizes easy to change) cost about $0.13 with Opus 5.5. To see it without a key, run **Showcase: watch Claude design a
+link** in the palette: a recording of a real conversation, whose edits Swarf makes again as you watch.
+
 When Swarf isn't running, the same tools work on .swarf files. Claude Code can also use the `swarf` command line with
 the Swarf skill, without MCP; you open the result in Swarf and carry on (Swarf offers to reload a file open in it when
 it changes on disk).
