@@ -224,7 +224,7 @@ prefers another.
 - **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
 - **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
 - The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
-- **As built in step 5** (details added then, for the owner to confirm): a scene is a `SceneModel` of `SceneItem`s,
+- **As built in step 5** (confirmed by the owner, 15 November 2026): a scene is a `SceneModel` of `SceneItem`s,
   each Kerf's `ShapeMesh` of one result, so faces, edges and vertices keep Kerf's numbering; an element is an
   `ElementRef` (item id, kind, index). `ViewerSession` holds everything but the drawing calls and is the host's API:
   set the scene, highlight, hide items, fit, look along a direction; events for hover, pick (a click, not a drag, with
@@ -239,7 +239,7 @@ point under the cursor and the stack of everything along the line of sight
 come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
 and in any renderer. The GPU may add a depth read for speed, but never instead of it.
 
-*As built in step 5:* edges and vertices are picked within 6 pixels of the cursor; the top pick is the nearest visible
+*As built in step 5* (confirmed by the owner, 15 November 2026): edges and vertices are picked within 6 pixels of the cursor; the top pick is the nearest visible
 vertex, then edge, then face, and faces hide what is behind them even when the selection filter leaves faces out.
 
 *Spike B's evidence:* over 1.2 million triangles a hover pick took 7 µs (median) on the desktop and 30–40 µs in the
