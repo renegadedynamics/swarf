@@ -148,6 +148,16 @@ among several bodies, and exploded views, which wait for models of several bodie
 
 ## Step 9. The sheet as a program
 
+*Done, 15 November 2026, in two parts. The core: blocks with C7's scope; if/else and switch; for, while and until on a
+running result; functions; parameters; objects and lists as nested sheets reached by paths; "is error"; arithmetic,
+comparison and logic with units; file format 2; and the C# export of all of it, compiled and run in the tests. The
+app: blocks shown indented under their rows, each with a button to add a row to it; rows added, deleted and moved
+within their block; the inspector offering what a row can see (C7), a loop's variable and running result, a function's
+inputs, and the properties and items of objects and lists; a parameters strip for quick changes; switch cases added
+and removed; functions made, edited (name, inputs, body) and called from the palette, their bodies previewed with
+their inputs' defaults; and an example, a plate of holes made by a loop calling a function. Not yet: previewing a
+function with a call's arguments rather than its defaults, and dragging rows into and out of blocks.*
+
 Parameters, if/else and switch, loops, functions and "is error" (C8), each with its C# export.
 
 ## Step 10. Sketches

@@ -136,6 +136,13 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
 - **Functions:** a block with named inputs and one output. It appears in the toolbox as an operation, and is exported
   as a C# method.
 - **Errors are values** (C10). An "is error" condition can branch on one.
+- *As built (roadmap step 9):* a row's blocks show beneath it, indented, each with its own add button; a branch not
+  taken shows "not taken", muted, not as a failure. Rows are labelled by where they sit: "row 6, body 2", or in a
+  function "Hole, row 3". Only top-level numbers can be parameters; they also show in a strip above the sheet. A
+  function is edited in place of the sheet, under a header with its name and inputs; while it is edited, its rows show
+  a preview worked out with its inputs' defaults, and an input with no default says so on the rows that use it. A
+  call's first input takes the row above, as a built-in's solid does. Names can't contain a dot or a bracket, since
+  those reach into objects and lists.
 
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
