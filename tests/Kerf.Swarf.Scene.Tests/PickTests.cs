@@ -125,6 +125,22 @@ public sealed class PickTests
     }
 
     [Fact]
+    public void What_is_cut_away_or_peeled_hides_nothing_and_cant_be_picked()
+    {
+        // A section keeping z <= 0: the ray down meets the top face only where it is cut away, so the bottom face shows.
+        var sectioned = Box.Pick(Down(2, 3), HalfMm, keep: (_, p) => p.Z <= 0);
+        var top = Assert.NotNull(sectioned.Top);
+        Assert.Equal(-5f, BoundsOf(Box, top.Element).Max.Z, 1e-5f);
+        Assert.True(top.Visible);
+
+        // The top face peeled: the same.
+        var topFace = Box.Pick(Down(2, 3), HalfMm).Top!.Value.Element;
+        var peeled = Box.Pick(Down(2, 3), HalfMm, keep: (e, _) => e != topFace);
+        Assert.Equal(-5f, BoundsOf(Box, peeled.Top!.Value.Element).Max.Z, 1e-5f);
+        Assert.DoesNotContain(peeled.Stack, h => h.Element == topFace);
+    }
+
+    [Fact]
     public void The_tolerance_can_grow_with_distance()
     {
         // 0.01 mm per mm along the ray: at 45 mm away, 0.45 mm, so an edge 0.4 mm off is picked and one 0.6 mm off isn't.
