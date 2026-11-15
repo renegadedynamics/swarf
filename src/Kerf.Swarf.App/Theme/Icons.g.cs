@@ -22,6 +22,20 @@ public static partial class Icons
         ["diamond"] = "M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z",
         ["arrow-up-from-line"] = "M18 9 l-6-6-6 6 M12 3v14 M5 21h14",
         ["mouse-pointer-click"] = "M14 4.1 12 6 M5.1 8 l-2.9-.8 M6 12 l-1.9 2 M7.2 2.2 8 5.1 M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z",
+        ["move-3d"] = "M5 3v16h16 M5 19 l6-6 M2 6 l3-3 3 3 M18 16 l3 3-3 3",
+        ["calculator"] = "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2Z M8 6L16 6 M16 14L16 18 M16 10h.01 M12 10h.01 M8 10h.01 M12 14h.01 M8 14h.01 M12 18h.01 M8 18h.01",
+        ["equal"] = "M5 9L19 9 M5 15L19 15",
+        ["toggle-left"] = "M6 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M9 5h6a7 7 0 0 1 7 7v0a7 7 0 0 1 -7 7h-6a7 7 0 0 1 -7 -7v0a7 7 0 0 1 7 -7Z",
+        ["toggle-right"] = "M12 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M9 5h6a7 7 0 0 1 7 7v0a7 7 0 0 1 -7 7h-6a7 7 0 0 1 -7 -7v0a7 7 0 0 1 7 -7Z",
+        ["list-plus"] = "M16 5H3 M11 12H3 M16 19H3 M18 9v6 M21 12h-6",
+        ["split"] = "M16 3h5v5 M8 3H3v5 M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3 M15 9 l6-6",
+        ["list-tree"] = "M8 5h13 M13 12h8 M13 19h8 M3 10a2 2 0 0 0 2 2h3 M3 5v12a2 2 0 0 0 2 2h3",
+        ["repeat"] = "M17 2 l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22 l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3",
+        ["refresh-cw"] = "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5",
+        ["refresh-ccw"] = "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+        ["braces"] = "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1 M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
+        ["list"] = "M3 5h.01 M3 12h.01 M3 19h.01 M8 5h13 M8 12h13 M8 19h13",
+        ["square-function"] = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3 M9 11.2h5.7",
         ["file-plus"] = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M9 15h6 M12 18v-6",
         ["folder-open"] = "M6 14 l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
         ["save"] = "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7 M7 3v4a1 1 0 0 0 1 1h7",
@@ -38,6 +52,8 @@ public static partial class Icons
         ["circle-alert"] = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z M12 8L12 12 M12 16L12.01 16",
         ["x"] = "M18 6 6 18 M6 6 l12 12",
         ["pencil"] = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5 l4 4",
+        ["arrow-left"] = "M12 19 l-7-7 7-7 M19 12H5",
+        ["sliders-horizontal"] = "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3",
     };
 
     public const string Hash = "hash";
@@ -53,6 +69,20 @@ public static partial class Icons
     public const string Diamond = "diamond";
     public const string ArrowUpFromLine = "arrow-up-from-line";
     public const string MousePointerClick = "mouse-pointer-click";
+    public const string Move3d = "move-3d";
+    public const string Calculator = "calculator";
+    public const string Equal = "equal";
+    public const string ToggleLeft = "toggle-left";
+    public const string ToggleRight = "toggle-right";
+    public const string ListPlus = "list-plus";
+    public const string Split = "split";
+    public const string ListTree = "list-tree";
+    public const string Repeat = "repeat";
+    public const string RefreshCw = "refresh-cw";
+    public const string RefreshCcw = "refresh-ccw";
+    public const string Braces = "braces";
+    public const string List = "list";
+    public const string SquareFunction = "square-function";
     public const string FilePlus = "file-plus";
     public const string FolderOpen = "folder-open";
     public const string Save = "save";
@@ -69,4 +99,6 @@ public static partial class Icons
     public const string CircleAlert = "circle-alert";
     public const string X = "x";
     public const string Pencil = "pencil";
+    public const string ArrowLeft = "arrow-left";
+    public const string SlidersHorizontal = "sliders-horizontal";
 }
