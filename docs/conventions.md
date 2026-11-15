@@ -354,8 +354,8 @@ value that construction operations accept.
 
 *Open:* whether to write the solver or port one. Check every candidate's licence: FreeCAD's planegcs is LGPL, and
 SolveSpace's solver is GPL, which wouldn't suit an Apache-licensed app.
-The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md). *Proposed* (Claude, 15 November 2026, at
-the owner's question): the solver is Kerf's, asked for as request 10, with the requirements in
+The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md). *Settled* (owner, 15 November 2026, merging
+PR #28; proposed by Claude at the owner's question): the solver is Kerf's, asked for as request 10, with the requirements in
 [kerf-solver-requirements.md](kerf-solver-requirements.md). Swarf keeps how constraints appear in the sheet and the
 view, dragging, and inferring constraints while drawing.
 
@@ -402,6 +402,15 @@ Claude comes to them through an app the maker already has:
   assistant's changes** clear marks as they are. Results reach the assistant loudly: each row's result, every error and
   warning with the row's place, and pictures from Kerf's renderer. The desktop app watches the open file and offers to
   reload it when it changes on disk; reloading is one undo step and keeps the marks. The skill is in `skills/swarf`.
+- *As built (part 3):* the desktop app is itself the MCP server (the official C# SDK, `ModelContextProtocol.Core`,
+  Apache 2.0), on a named pipe only the current user can open (`swarf-assist-<user>`), working on the open sheet
+  through the app's store on the UI thread. `swarf mcp`, which Claude Desktop and Claude Code start, relays its
+  standard input and output to that pipe, or serves the same tools itself on files when Swarf isn't running. Every
+  tool takes an optional `file`; without one it works on the open sheet. `selection` gives what the maker has picked,
+  with selectors that pick exactly that. A banner shows while an assistant is connected, with **Disconnect**. The
+  command line ships in a `cli` folder beside the app (on Windows `swarf.exe` and `Swarf.exe` can't share a folder).
+  The palette's **Add Swarf to Claude Desktop** adds it to Claude Desktop's settings, after asking, keeping the rest
+  and a copy of the old file; **Use Swarf in Claude Code** shows the command to run.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 
