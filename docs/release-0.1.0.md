@@ -29,6 +29,10 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
 - The user guide, in full: the site, generated reference, pictures, help in the app, the welcome, every page (#62 to
   #74); a cut that leaves nothing is an error (#72); CI green on every platform (#52, #53, #61, #75).
 - Azure: the Static Web App `swarf`, its token, the owner invited (web-app.md). GitHub Pages on.
+- Overnight, 16 to 17 November: A1 and A2, the shared packaging and the Windows installer (#77; a manual release run
+  built every job; not yet tried on a clean Windows); B1 to B9 (#78 to #85); B11, holes (#87, open: merge after #86);
+  B10, sketch mode's rough edges (#86, open); C1, the multithreaded viewer (#88, open, checked on its Azure preview);
+  C2 and C3 (#89, open, stacked on #88; its preview is behind the sign-in).
 
 ## The work: four tracks
 
