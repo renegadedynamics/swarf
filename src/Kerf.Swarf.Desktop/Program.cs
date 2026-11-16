@@ -13,6 +13,7 @@ internal static class Program
     public static void Main(string[] args)
     {
         SwarfApp.Desktop = Desktop;
+        ChatPanels.Enable(); // the chat panel, which only the desktop has for now (C21)
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

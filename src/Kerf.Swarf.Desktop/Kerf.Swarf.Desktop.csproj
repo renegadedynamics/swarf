@@ -27,6 +27,9 @@
          .runtimeconfig.json land beside the app's, and on Windows swarf.* and Swarf.* are the same names. -->
   </ItemGroup>
   <Target Name="CopySwarfCommandLine" AfterTargets="Build">
+    <!-- Restored first, as it isn't referenced: in a fresh clone (CI's) nothing else restores it. A call of its own, with
+         a property no other call has, so MSBuild doesn't reuse a project evaluated before the restore. -->
+    <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Restore" Properties="Configuration=$(Configuration);SwarfRestoring=true" />
     <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Build;GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="SwarfCommandLineDll" />
     </MSBuild>

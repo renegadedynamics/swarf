@@ -2,6 +2,8 @@
 
 # Swarf
 
+[![CI](https://github.com/renegadedynamics/swarf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/renegadedynamics/swarf/actions/workflows/ci.yml)
+
 A CAD application for makers, built on [Kerf](https://github.com/renegadedynamics/kerf), the pure managed C# CAD
 kernel. It runs on the desktop, with the aim of running in the browser through WebAssembly too.
 

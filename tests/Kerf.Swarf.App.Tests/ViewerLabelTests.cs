@@ -37,7 +37,9 @@ public sealed class ViewerLabelTests
         var ink1 = InkRows(one, w1, h1, 0, 92);
         var ink2 = InkRows(two, w2, h2, 0, 184);
         Assert.InRange(ink1, 8, 14); // "Fillet" at 12.5 px: about a capital's height
-        Assert.InRange(ink2, 2 * ink1 - 2, 2 * ink1 + 2);
+        // Twice as tall, give or take hinting, which rounds small text to whole pixels differently on each system
+        // (Linux's made 1× a row taller); a label stretched to its cell would be far off.
+        Assert.InRange(ink2, (int)Math.Floor(1.7 * ink1), (int)Math.Ceiling(2.3 * ink1));
 
         // A taller cell doesn't make the text taller.
         var (tall, w3, h3) = AvaloniaLabels.Draw(["Fillet"], 92, 80, 12.5);
