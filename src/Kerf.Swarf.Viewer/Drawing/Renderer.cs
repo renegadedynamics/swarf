@@ -802,29 +802,40 @@ public sealed class Renderer
             OverlayRect(s, handle.Rect, handle.Active ? c.Hover : c.Accent, handle.Rect.Width / 2);
         }
 
-        if (s.Stack is { } stack)
+        if (s.Stack is { } stack && stack.Rows.Length > 0)
         {
-            var labels = LabelTexture(stack.Labels, 256, 56);
+            // Each label drawn at exactly its row's size on screen, on whole pixels: a texel to a pixel, as sharp as the
+            // app's own text.
+            var rows = stack.Rows.Select(Snap).ToArray();
+            var labels = LabelTexture(stack.Labels, (int)rows[0].Width, (int)rows[0].Height, TextSize * s.Scale);
             OverlayPanel(s, stack.Panel, edge, c.CubeFace);
-            for (var i = 0; i < stack.Rows.Length; i++)
+            for (var i = 0; i < rows.Length; i++)
             {
-                OverlayRect(s, stack.Rows[i], stack.Hovered == i ? c.Hover : button, (float)(4 * s.Scale), labels, i, stack.Rows.Length);
+                OverlayRect(s, rows[i], stack.Hovered == i ? c.Hover : button, (float)(4 * s.Scale), labels, i, rows.Length);
             }
         }
 
-        if (s.Toolbar is { } toolbar)
+        if (s.Toolbar is { } toolbar && toolbar.Buttons.Length > 0)
         {
-            var labels = LabelTexture(toolbar.Items.Select(i => i.Label).ToArray(), 256, 72);
+            var buttons = toolbar.Buttons.Select(Snap).ToArray();
+            var labels = LabelTexture(toolbar.Items.Select(i => i.Label).ToArray(), (int)buttons[0].Width, (int)buttons[0].Height, TextSize * s.Scale);
             OverlayPanel(s, toolbar.Bar, edge, c.CubeFace);
-            for (var i = 0; i < toolbar.Buttons.Length; i++)
+            for (var i = 0; i < buttons.Length; i++)
             {
-                OverlayRect(s, toolbar.Buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, toolbar.Buttons.Length);
+                OverlayRect(s, buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, buttons.Length);
             }
         }
 
         _gl.Disable(Gl.Blend);
         _gl.Enable(Gl.DepthTest);
     }
+
+    /// <summary>The labels' text size, in device-independent pixels: the app's body text (Tokens.TextBody).</summary>
+    private const double TextSize = 13.5;
+
+    /// <summary>A rectangle on whole pixels, so a label's texture lands a texel to a pixel.</summary>
+    private static PixelRect Snap(PixelRect r) =>
+        new(MathF.Round(r.X), MathF.Round(r.Y), MathF.Max(1, MathF.Round(r.Width)), MathF.Max(1, MathF.Round(r.Height)));
 
     /// <summary>A panel: a one-pixel edge, then the panel inside it.</summary>
     private void OverlayPanel(FrameState s, PixelRect r, Vector3 edge, Vector3 fill)
@@ -856,17 +867,17 @@ public sealed class Renderer
     }
 
     /// <summary>Labels as a texture, one cell a label, made once for each set of labels.</summary>
-    private int LabelTexture(IReadOnlyList<string> labels, int cellWidth, int cellHeight)
+    private int LabelTexture(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null)
     {
         if (_labelArtist is null || labels.Count == 0)
         {
             return 0;
         }
 
-        var key = $"{cellWidth}x{cellHeight}:" + string.Join("\u0001", labels);
+        var key = $"{cellWidth}x{cellHeight}@{pixels}:" + string.Join("\u0001", labels);
         if (!_labelTextures.TryGetValue(key, out var texture))
         {
-            var (rgba, width, height) = _labelArtist(labels, cellWidth, cellHeight);
+            var (rgba, width, height) = _labelArtist(labels, cellWidth, cellHeight, pixels);
             texture = _gl.Texture(rgba, width, height);
             _labelTextures[key] = texture;
         }
@@ -982,4 +993,5 @@ public sealed class Renderer
 
 /// <summary>Draws text labels into one RGBA image, one cell each, side by side: the bytes (top row first, the text in
 /// the alpha channel), and the image's width and height.</summary>
-public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellWidth, int cellHeight);
+/// With <paramref name="pixels"/>, the text is that size; without, the largest that fits.
+public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null);

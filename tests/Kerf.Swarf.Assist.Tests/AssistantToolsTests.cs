@@ -85,7 +85,7 @@ public sealed class AssistantToolsTests
         Assert.Contains("its parameters are length, width, height", unknown.Message);
         var angle = await Assert.ThrowsAsync<AssistException>(() => tools.Set("1", Args(("length", "90°")), Token));
         Assert.Contains("a length, not an angle", angle.Message);
-        var op = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Torus", cancellationToken: Token));
+        var op = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Teapot", cancellationToken: Token)); // (Torus is one now)
         Assert.Contains("no operation", op.Message);
 
         // A row can't use one below it (C7).

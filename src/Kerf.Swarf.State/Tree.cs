@@ -78,6 +78,21 @@ public static class Tree
     /// What to call a row in a message: "row 3" at the top level; "row 3, then 2" in a block (block names and positions
     /// from the outermost owner in); in a function, "Hole, row 2".
     /// </summary>
+    /// <summary>
+    /// A row's name as it reads from outside the objects it's in (C7, scoped names): <c>lid.body</c>, so a lid's body and
+    /// a base's, or a body at the top, can't be mistaken for each other. Null for a row with no name.
+    /// </summary>
+    public static string? QualifiedName(Sheet sheet, RowId id)
+    {
+        if (sheet.Find(id) is not { } place || place.Row.Name is not { } name)
+        {
+            return null;
+        }
+
+        var objects = place.Owners.Where(o => o.Owner.Operation == Flow.Object).Select(o => o.Owner.Name ?? "object");
+        return string.Join('.', objects.Append(name));
+    }
+
     public static string Label(Sheet sheet, RowId id)
     {
         if (sheet.Find(id) is not { } place)

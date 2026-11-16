@@ -66,5 +66,24 @@ internal static class Ui
 
     public static bool Typing(TopLevel? top) => top?.FocusManager?.GetFocusedElement() is TextBox;
 
+    // Either key counts, so a Mac's Cmd and a PC keyboard's Ctrl both work wherever Swarf runs.
     public static bool Ctrl(KeyEventArgs e) => e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+
+    /// <summary>True where the command key is Cmd: macOS, and the browser app on a Mac or iPad. Avalonia's own hotkey
+    /// settings decide it, not the operating system, because the browser app runs on "browser" wherever it is.</summary>
+    public static bool CommandIsCmd =>
+        Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta;
+
+    /// <summary>A shortcut as the maker's keyboard names it: shortcuts are written with Ctrl and Alt, which read Cmd and
+    /// Option on a Mac.
+    /// <paramref name="mac"/> is for the few whose Mac convention is a different key altogether (redo is Cmd+Shift+Z).</summary>
+    public static string Keys(string shortcut, string? mac = null) => Keys(shortcut, CommandIsCmd, mac);
+
+    public static string Keys(string shortcut, bool cmd, string? mac = null) =>
+        !cmd ? shortcut : mac ?? shortcut.Replace("Ctrl+", "Cmd+", StringComparison.Ordinal).Replace("Alt+", "Option+", StringComparison.Ordinal);
+
+    /// <summary>True for the platform's own paste gestures, the ones a text box pastes with: Cmd+V on a Mac, Ctrl+V or
+    /// Shift+Insert elsewhere. A fixed Ctrl+V missed every paste on a Mac.</summary>
+    public static bool IsPaste(KeyEventArgs e) =>
+        Application.Current?.PlatformSettings?.HotkeyConfiguration.Paste.Any(g => g.Matches(e)) == true;
 }

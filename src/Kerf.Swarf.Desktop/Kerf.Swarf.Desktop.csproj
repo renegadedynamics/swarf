@@ -11,6 +11,9 @@
     <ApplicationIcon>..\..\assets\logo\swarf.ico</ApplicationIcon>
     <!-- LibraryImport (FileType's SHChangeNotify) generates code that needs it. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Kerf's packages carry IL only since 0.8.0: publishing for a platform compiles Swarf and Kerf ahead of time
+         (ReadyToRun), so a fresh process doesn't wait for the JIT on its first operations (Kerf's CHANGELOG, 0.8.0). -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="..\..\assets\logo\swarf-document.ico" Link="swarf-document.ico" CopyToOutputDirectory="PreserveNewest" />
@@ -27,6 +30,9 @@
          .runtimeconfig.json land beside the app's, and on Windows swarf.* and Swarf.* are the same names. -->
   </ItemGroup>
   <Target Name="CopySwarfCommandLine" AfterTargets="Build">
+    <!-- Restored first, as it isn't referenced: in a fresh clone (CI's) nothing else restores it. A call of its own, with
+         a property no other call has, so MSBuild doesn't reuse a project evaluated before the restore. -->
+    <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Restore" Properties="Configuration=$(Configuration);SwarfRestoring=true" />
     <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Build;GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="SwarfCommandLineDll" />
     </MSBuild>

@@ -70,7 +70,7 @@ public sealed class Inspector : UserControl
         _parameters.Children.Clear();
         if (S.SelectedRow is not { } row)
         {
-            _parameters.Children.Add(Ui.Text(Tree.Rows(S).Count == 0 ? "Add a row to start: Ctrl+K, or the button above." : "Select a row to see its parameters.", colour: Tokens.Muted));
+            _parameters.Children.Add(Ui.Text(Tree.Rows(S).Count == 0 ? $"Add a row to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a row to see its parameters.", colour: Tokens.Muted));
             return;
         }
 
@@ -275,7 +275,8 @@ public sealed class Inspector : UserControl
 
         foreach (var (r, owner) in Tree.Visible(S.Sheet, row.Id))
         {
-            var name = r.Name ?? RowText.Describe(S.Sheet, Registry, r);
+            // Named rows by their name from outside their objects (lid.body), so two bodies can't be mistaken.
+            var name = Tree.QualifiedName(S.Sheet, r.Id) ?? RowText.Describe(S.Sheet, Registry, r);
             var where = Tree.Label(S.Sheet, r.Id);
             if (owner)
             {

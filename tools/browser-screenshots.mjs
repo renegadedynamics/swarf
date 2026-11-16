@@ -27,7 +27,9 @@ const server = createServer(async (request, response) => {
   const file = normalize(join(root, path === '/' ? 'index.html' : path));
   if (!file.startsWith(normalize(root))) { response.writeHead(403).end(); return; }
   try {
-    response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' })
+    // COOP and COEP as the web app is served (web/staticwebapp.config.json), so the multithreaded build starts too.
+    response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
+                              'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' })
             .end(await readFile(file));
   } catch { response.writeHead(404).end(); }
 }).listen(port);

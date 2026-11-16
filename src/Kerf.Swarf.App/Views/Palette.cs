@@ -29,7 +29,7 @@ public sealed class Palette : UserControl
         _items = items;
         _search = new TextBox
         {
-            PlaceholderText = "Add a row or run a command…   Ctrl+K",
+            PlaceholderText = $"Add a row or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
         };
@@ -126,7 +126,7 @@ public sealed class Palette : UserControl
         grid.Children.Add(text);
         if (item.Shortcut is not null)
         {
-            var shortcut = Ui.Text(item.Shortcut, Tokens.TextSmall, Tokens.Muted);
+            var shortcut = Ui.Text(Ui.Keys(item.Shortcut), Tokens.TextSmall, Tokens.Muted);
             Grid.SetColumn(shortcut, 2);
             grid.Children.Add(shortcut);
         }
