@@ -452,6 +452,15 @@ Claude comes to them through an app the maker already has:
   own tools, which it runs), for real-world sizes, saying where a size came from. That's on by default, with a toggle
   in the panel's header. A search costs a cent and counts in the cost shown; the organisation's Console settings can
   turn the web off, and the panel says so if a request fails over it.
+  Pictures and PDFs (owner, 16 November 2026): the maker can attach them to a message, through the paperclip, by
+  dropping files on the panel, or by pasting a picture. Each is checked by its contents (JPEG, PNG, GIF, WebP or PDF,
+  within the API's sizes) and refused in words if Claude couldn't take it. Pictures *from the web* aren't possible yet
+  without Swarf fetching them itself: the API's web fetch reads text, HTML and PDF only and drops a page's pictures, and
+  an image given to the API by URL that it can't download fails the whole request. Deferred, as Swarf doesn't make
+  requests of its own (this rule, below). The instructions (shared by MCP and the panel, and the skill's) ask for
+  datasheets and dimensioned drawings for real objects, saying where each size came from, and for a tidy sheet:
+  numbers the maker sets in an `inputs` object, values worked out from them in `derived`, and each independent part
+  in an object of its own.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 

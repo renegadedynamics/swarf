@@ -150,6 +150,35 @@ public sealed class ChatUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Attached_files_wait_above_the_box_and_go_with_the_next_message()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-test-key");
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"I see a datasheet."}"""));
+        var (window, view) = Open(keys);
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+
+        view.Chat.Attach("notes.docx", [0x50, 0x4B, 0x03, 0x04]); // a Word file: a zip
+        Assert.True(Find<TextBlock>(view, "ChatAttachProblem").IsVisible); // said, not sent
+        view.Chat.Attach("datasheet.pdf", "%PDF-1.4 %%EOF"u8.ToArray());
+        Assert.False(Find<TextBlock>(view, "ChatAttachProblem").IsVisible);
+        Assert.Single(view.Chat.Attachments);
+        Assert.True(Find<WrapPanel>(view, "ChatAttachments").IsVisible);
+
+        var input = Find<TextBox>(view, "ChatInput");
+        input.Focus();
+        input.Text = "What size is this motor?";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Until(() => !view.Chat.IsWorking && _api.Requests.Count == 1);
+
+        var content = _api.Requests[0]["messages"]![0]!["content"]!.AsArray();
+        Assert.Equal(["document", "text"], content.Select(b => (string?)b!["type"]));
+        Assert.Empty(view.Chat.Attachments);
+        Assert.False(Find<WrapPanel>(view, "ChatAttachments").IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task The_showcase_builds_the_link_for_real_from_a_recording()
     {
         var (_, view) = Open(new MemoryKeyStore());

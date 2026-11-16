@@ -70,6 +70,30 @@ faces), `.GroupBy(Axis.Z).First()` (the bottom), `.ParallelTo(Axis.Z)` (vertical
 selecting the right edges when sizes change. Picking by number (`.Numbered(3, 7)`) is the last resort, and Swarf warns
 about it.
 
+## Real objects
+
+Find the true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF, which you can read,
+drawings and all) beats a description; use the user's own pictures or drawings when they give them. A photo shows
+proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing or datasheet, which from a
+description, and which you estimated.
+
+## Keeping the sheet tidy
+
+The sheet's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
+
+- **More than two numbers the user sets** go in an object named `inputs`: `swarf add F value.object --name inputs`,
+  then each one `swarf add F value.number value="40 mm" --into 1.properties --name width` (if `inputs` is row 1). Use
+  them as `@inputs.width`.
+- **Values worked out from them** go in a second object after it, `derived` (`@derived.inner_length`). Calculate does
+  one operation a row, so a sum of several steps is several rows: all of them belong in `derived`.
+- **One or two** inputs or derived values can stay as plain rows at the top.
+- **Several independent parts:** build each in an object named for the part (`base`, `lid`), its rows in the object's
+  properties, after `inputs` and `derived`. Put them together at the end, outside the objects, so the last row is the
+  whole design.
+- **Names are unique across the whole sheet**, objects included, so name a part's rows after it (`lid_blank`,
+  `lid_body`): the finished lid is `@lid.lid_body`. A row outside an object reaches inside it through the object's name,
+  never by the inner row's name alone; a row uses only rows above it, in its block or the blocks around it.
+
 ## Building blocks
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
