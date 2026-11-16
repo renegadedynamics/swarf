@@ -58,7 +58,8 @@ Every row's result is kept. Select a row and the view shows the model **as it st
 back through a design to see how it was made. The output column gives a short summary: a solid's volume, a sketch's
 area, a number with its unit. The inspector gives the result's properties in full.
 
-The sheet's result is its **last row's**: that's what you export for printing.
+The sheet's result is its **last row's**: that's what you export for printing, unless you select another solid row
+to export that instead.
 
 ## Errors and warnings on rows
 
