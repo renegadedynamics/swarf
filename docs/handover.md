@@ -78,7 +78,7 @@ multithreaded build's facts.
   new apps), `https://gray-flower-0b8ae700f.5.azurestaticapps.net`. The deployment token is the repository secret
   `AZURE_STATIC_WEB_APPS_API_TOKEN`. The owner is invited (roles `beta` and `admin`, Microsoft sign-in); the
   invitation link was given to them directly.
-- **Deploys:** a tag `web-v*` deploys production; nothing is tagged, so production is empty. **Don't tag** until the
+- **Deploys:** a version tag `v*` deploys production (it was `web-v*`; one tag for everything, release-0.1.0.md C3); nothing is tagged, so production is empty. **Don't tag** until the
   view works and sign-in is configured.
 - **Measured on the trial:** cross-origin isolated with `web/staticwebapp.config.json`'s headers; Static Web Apps serves
   the build's own `.br` files (the runtime 2.5 MB rather than 9 MB; about 10.6 MB a first visit); 244 files, 57 MB.

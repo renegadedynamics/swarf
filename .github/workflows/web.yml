@@ -1,5 +1,6 @@
 # The web app (docs/web-app.md, step 4): the browser head on Azure Static Web Apps, Free plan.
-#   A tag web-v* deploys to production (owner, 16 November 2026: only when tagging).
+#   A version tag (v0.1.0, v0.1.0-rc.1, …) deploys to production, with the release's other files (owner, 16 November
+#   2026: only when tagging, and one tag for everything: release-0.1.0.md).
 #   A pull request labelled web-preview deploys to a preview at its own address, closed when the pull request is.
 #     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
 #     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
@@ -9,10 +10,10 @@ name: Web app
 
 on:
   push:
-    tags: ['web-v*']
+    tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened, labeled, closed]
-    paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json']
+    paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json', 'tools/web/site.mjs']
 
 permissions:
   contents: read
@@ -40,9 +41,18 @@ jobs:
         run: dotnet workload install wasm-tools
       - name: Publish the multithreaded build
         run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/web -p:WasmEnableThreads=true
-      - name: Add the site's files
+      # The single-threaded build, for pages that can't be cross-origin isolated, from a checkout of its own (a clean
+      # obj/, as above).
+      - uses: actions/checkout@v4
+        with:
+          path: basic-source
+      - name: Publish the single-threaded build
+        run: dotnet publish basic-source/src/Kerf.Swarf.Browser -c Release -o artifacts/basic
+      # The site: the single-threaded build under /basic/, the sign-in, privacy and licence pages, and the configuration
+      # with its Content Security Policy (tools/web/site.mjs).
+      - name: Put the site together
         run: |
-          cp web/staticwebapp.config.json artifacts/web/wwwroot/
+          node tools/web/site.mjs artifacts/web/wwwroot artifacts/basic/wwwroot
           echo "Files: $(find artifacts/web/wwwroot -type f | wc -l); size: $(du -sh artifacts/web/wwwroot | cut -f1)"
       - name: Deploy
         uses: Azure/static-web-apps-deploy@v1

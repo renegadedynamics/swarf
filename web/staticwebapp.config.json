@@ -3,12 +3,28 @@
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer"
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' %IMPORTMAP_HASHES%; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
   },
   "routes": [
-    { "route": "/_framework/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
-    { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } }
+    { "route": "/signin.html", "allowedRoles": ["anonymous"] },
+    { "route": "/privacy.html", "allowedRoles": ["anonymous"] },
+    { "route": "/licences.html", "allowedRoles": ["anonymous"] },
+    { "route": "/site.css", "allowedRoles": ["anonymous"] },
+    { "route": "/logo.svg", "allowedRoles": ["anonymous"] },
+    { "route": "/favicon.ico", "allowedRoles": ["anonymous"] },
+    { "route": "/LICENSE.txt", "allowedRoles": ["anonymous"] },
+    { "route": "/NOTICE.txt", "allowedRoles": ["anonymous"] },
+    { "route": "/_framework/*", "allowedRoles": ["beta"], "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/basic/_framework/*", "allowedRoles": ["beta"], "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
+    { "route": "/index.html", "allowedRoles": ["beta"], "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/basic/index.html", "allowedRoles": ["beta"], "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/*", "allowedRoles": ["beta"] }
   ],
+  "responseOverrides": {
+    "401": { "redirect": "/signin.html", "statusCode": 302 },
+    "403": { "redirect": "/signin.html", "statusCode": 302 }
+  },
   "mimeTypes": {
     ".wasm": "application/wasm",
     ".dat": "application/octet-stream",
