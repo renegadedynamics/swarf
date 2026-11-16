@@ -27,7 +27,32 @@ public static partial class BuiltIn
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
         MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
+        ConstrainedSketch(),
     ];
+
+    /// <summary>
+    /// A constrained sketch (C20, docs/constrained-sketches.md): points, lines, circles and arcs with constraints and
+    /// dimensions, solved by Kerf.Sketching. The evaluator runs it (its dimension rows, then the solve:
+    /// Sketching.ConstrainedSketches), so its own Evaluate is never called.
+    /// </summary>
+    private static Operation ConstrainedSketch() => new()
+    {
+        Id = Flow.ConstrainedSketch, DisplayName = "Constrained sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
+        Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
+                        "dimension rows, in its block, are values like any other: a number, or a reference such as @inputs.width.",
+        Parameters =
+        [
+            new Parameter("drawing", "Drawing", ValueKind.Text)
+            {
+                Default = new TextValue(Sketching.Drawing.Rectangle),
+                Documentation = "The entities, constraints and dimensions, one a line: line bottom (0, 0) (40, 0); coincident bottom.end " +
+                                "right.start; horizontal bottom; length bottom = width (a dimension row) or = 40 mm.",
+            },
+        ],
+        Output = ValueKind.Sketch,
+        Evaluate = _ => new ErrorValue("swarf.internal", "A constrained sketch is run by the evaluator, with its dimension rows."),
+        Export = _ => throw new InvalidOperationException("A constrained sketch is written by the exporter, with its dimension rows."),
+    };
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
 

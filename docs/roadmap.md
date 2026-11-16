@@ -174,7 +174,8 @@ top face. The solver waits for the owner's choice: docs/constraint-solver-option
 Construction first (lines, arcs, offsets, 2D Booleans, on a plane), then the constraint solver (C20). *The solver is
 asked of Kerf (request 10, docs/kerf-solver-requirements.md); Swarf's constrained sketch row, dragging and inferring
 constraints follow when it arrives. Kerf.Sketching 0.1.0-preview.1 arrived 16 November 2026; the plan for Swarf's side,
-in seven parts, is docs/constrained-sketches.md, waiting for the owner's decisions.*
+in seven parts, is docs/constrained-sketches.md (one row for the whole sketch; on branches until Kerf.Sketching is on
+nuget.org). Part 1, the row in Core, done on preview 3.*
 
 **.NET 11.** *Planned (owner, 15 November 2026).* Kerf's next version can optionally use .NET 11. When it ships,
 Swarf moves to .NET 11 too, as one change:

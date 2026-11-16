@@ -102,6 +102,13 @@ public static class RowText
             return $"{row.Operation} (unknown operation)";
         }
 
+        if (op.Id == Flow.ConstrainedSketch)
+        {
+            // Its drawing, in brief; its dimension rows are shown beneath it.
+            var text = (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ?? op.Parameter("drawing")?.Default as TextValue;
+            return Core.Sketching.Drawing.Read(text?.Text ?? "") is ({ } drawing, _) ? $"{op.DisplayName}: {drawing.Summary}" : $"{op.DisplayName}: a drawing it can't read";
+        }
+
         if (op.Id is Flow.Object or Flow.List)
         {
             // A structure reads as what is in it: its rows are shown beneath it.

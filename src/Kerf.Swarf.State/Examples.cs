@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
@@ -54,6 +55,42 @@ public static class Examples
         var raised = Row("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("Join"))),
                          ("target", new RowReference(link.Id))).WithName("part");
         return Sheet.Of(start, round, back, profile, circle, hole, cut, link, top, boss, onTop, raised);
+    }
+
+    /// <summary>
+    /// A constrained sketch (C20): a link's outline as a slot, two lines and two tangent arcs, held by constraints, its
+    /// length between centres a dimension row that refers to a number at the top; extruded.
+    /// </summary>
+    public static Sheet ConstrainedLink()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Row Row(string operation, params (string, Argument)[] arguments) => Core.Sheets.Row.Create(operation, 1, arguments);
+
+        var length = Row("value.number", ("value", Mm(50))).WithName("length");
+        const string drawing = """
+            line top (0, 8) (50, 8)
+            arc right (50, 0) (50, -8) (50, 8)
+            line bottom (50, -8) (0, -8)
+            arc left (0, 0) (0, 8) (0, -8)
+            coincident top.end right.end
+            coincident right.start bottom.start
+            coincident bottom.end left.end
+            coincident left.start top.start
+            tangent top right
+            tangent bottom right
+            tangent bottom left
+            tangent top left
+            horizontal top
+            equal left right
+            fix left.center
+            distance left.center right.center = centres
+            radius left = radius
+            """;
+        var outline = Row(Flow.ConstrainedSketch, ("drawing", new Literal(new TextValue(drawing)))).WithName("outline").WithBlocks(Block.Of("dimensions",
+            Row("value.number", ("value", new RowReference(length.Id))).WithName("centres"),
+            Row("value.number", ("value", Mm(8))).WithName("radius")));
+        var link = Row("op.extrude-sketch", ("sketch", Above.Instance), ("distance", Mm(4))).WithName("link");
+        return Sheet.Of(length, outline, link);
     }
 
     /// <summary>

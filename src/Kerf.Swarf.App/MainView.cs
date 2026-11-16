@@ -277,6 +277,7 @@ public sealed class MainView : UserControl
             new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
             .. HeadCommands,
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
+            new("Example: a constrained sketch, a link", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example")),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),

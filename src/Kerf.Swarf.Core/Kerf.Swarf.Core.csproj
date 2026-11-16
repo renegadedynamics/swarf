@@ -3,6 +3,7 @@
        runs anywhere: the desktop, multithreaded WebAssembly, or one thread in VS Code (C12). -->
   <ItemGroup>
     <PackageReference Include="Kerf.Modeling" />
+    <PackageReference Include="Kerf.Sketching" />
     <PackageReference Include="Schematiq.Collections" />
   </ItemGroup>
 </Project>
