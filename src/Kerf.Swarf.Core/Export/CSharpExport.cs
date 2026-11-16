@@ -139,7 +139,11 @@ public static class CSharpExport
             var all = rows.ToList();
             foreach (var row in all.Where(r => r.Name is not null))
             {
-                _ids[row.Id] = Unique(Identifier(row.Name!, "row"), numberFirst: false);
+                // Names repeat in different objects (C7, scoped names): a repeat takes its object's name in front,
+                // lid.body as lidBody, before a number.
+                var plain = Identifier(row.Name!, "row");
+                var qualified = Identifier($"{Qualifier(row.Id)} {row.Name}", "row");
+                _ids[row.Id] = _taken.Contains(plain) && qualified != plain && _taken.Add(qualified) ? qualified : Unique(plain, numberFirst: false);
             }
 
             foreach (var row in all.Where(r => r.Name is null))
@@ -147,6 +151,12 @@ public static class CSharpExport
                 _ids[row.Id] = Unique(Identifier(Operation(row)?.NameStem ?? "row", "row"), numberFirst: true);
             }
         }
+
+        // The objects a row is in, outermost first, as words: "base" for base.body.
+        private string Qualifier(RowId id) =>
+            _sheet.Find(id) is { } place
+                ? string.Join(' ', place.Owners.Where(o => o.Owner.Operation == Operations.Flow.Object).Select(o => o.Owner.Name ?? "object"))
+                : "";
 
         private string Unique(string stem, bool numberFirst)
         {

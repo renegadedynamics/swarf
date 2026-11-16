@@ -30,7 +30,8 @@ public static partial class ArgumentText
     public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, pass(@loop), " +
                                    "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
 
-    public static Given Parse(Sheet sheet, Parameter p, string text)
+    /// <param name="from">The row the argument is for: a name is the nearest that row can see (C7, scoped names).</param>
+    public static Given Parse(Sheet sheet, Parameter p, string text, RowId? from = null)
     {
         var t = text.Trim();
         if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase))
@@ -45,7 +46,7 @@ public static partial class ArgumentText
 
         if (t.StartsWith('@'))
         {
-            return Reference(sheet, t[1..]);
+            return Reference(sheet, t[1..], from);
         }
 
         if (Call().Match(t) is { Success: true } call)
@@ -61,7 +62,7 @@ public static partial class ArgumentText
                 case "input":
                     return new Given(new Input(inside));
                 case "edges" or "faces":
-                    return Selector(sheet, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p);
+                    return Selector(sheet, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p, from);
             }
         }
 
@@ -84,7 +85,7 @@ public static partial class ArgumentText
 
     // ----- References: @name, @3, @6.body.2, @design.plate.length, @radii[1]
 
-    private static Given Reference(Sheet sheet, string text)
+    private static Given Reference(Sheet sheet, string text, RowId? from = null)
     {
         var segments = Segment().Matches(text).Select(m => m.Groups[1].Success ? (Name: m.Groups[1].Value, Index: (int?)null)
             : (Name: (string?)null, Index: int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))).ToList();
@@ -99,7 +100,8 @@ public static partial class ArgumentText
             RowId row;
             try
             {
-                row = Addresses.Find(sheet, string.Join('.', segments.Take(k).Select(s => s.Name)));
+                // Not qualified: lid.body is the object lid, then its property body, a path a row outside can follow.
+                row = Addresses.Find(sheet, string.Join('.', segments.Take(k).Select(s => s.Name)), from, qualified: false);
             }
             catch (AssistException) when (k > 1)
             {
@@ -115,7 +117,7 @@ public static partial class ArgumentText
 
     // ----- Selectors: edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), edges() for all
 
-    private static Given Selector(Sheet sheet, SelectorOf of, string inside, Parameter p)
+    private static Given Selector(Sheet sheet, SelectorOf of, string inside, Parameter p, RowId? from)
     {
         var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
         if (p.Kind != wanted)
@@ -127,7 +129,7 @@ public static partial class ArgumentText
         var steps = inside;
         if (inside.StartsWith('@') && inside.IndexOf(':', StringComparison.Ordinal) is var colon and > 0)
         {
-            var target = Reference(sheet, inside[1..colon].Trim());
+            var target = Reference(sheet, inside[1..colon].Trim(), from);
             shape = new RowReference(target.Target!.Value);
             steps = inside[(colon + 1)..].Trim();
         }

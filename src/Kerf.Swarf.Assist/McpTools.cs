@@ -46,9 +46,10 @@ public static class McpTools
         - A design of several independent parts: build each in an object named for the part (base, lid), its rows in
           the object's properties, and put them together at the end, outside the objects, so the last row is the whole
           design. Before the parts, the inputs and derived objects.
-        - Names are unique across the whole sheet, objects included, so name a part's rows after it (lid_blank,
-          lid_body): the finished lid is @lid.lid_body. A row outside an object reaches inside it through the object's
-          name, never by the inner row's name alone; a row uses only rows above it, in its block or the blocks around it.
+        - Names belong to their object: each part can have its own body, and the finished lid is @lid.body. Inside an
+          object, @body is that object's own; outside, a name inside an object is reached only through the object
+          (@lid.body), and a row to change is addressed the same way (lid.body). A row uses only rows above it, in its
+          block or the blocks around it.
         """;
 
     /// <summary>The server's options: its name and version, the instructions, and every tool.</summary>
