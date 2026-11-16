@@ -32,6 +32,23 @@ public static class McpTools
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Write the unit for Number rows
         (value=100 mm). Selectors use Kerf's steps (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
         edges); `selection` gives selectors for what the maker has picked in Swarf's view.
+
+        Real objects: find their true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF,
+        which you can read, drawings and all) beats a description; use the maker's own pictures or drawings when they give
+        them. A photo shows proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing
+        or datasheet, which from a description, and which you estimated.
+
+        Keep the sheet tidy, so the maker can follow what uses what:
+        - More than two numbers the maker sets go in an object named inputs: add value.object (name inputs), then a
+          value.number row for each into its properties block (into 1.properties, if it is row 1), named for what it is. Use them as
+          @inputs.width. Values worked out from them go in a second object after it, named derived (@derived.inner_length).
+          One or two of either can stay as plain rows at the top.
+        - A design of several independent parts: build each in an object named for the part (base, lid), its rows in
+          the object's properties, and put them together at the end, outside the objects, so the last row is the whole
+          design. Before the parts, the inputs and derived objects.
+        - Names are unique across the whole sheet, objects included, so name a part's rows after it (lid_blank,
+          lid_body): the finished lid is @lid.lid_body. A row outside an object reaches inside it through the object's
+          name, never by the inner row's name alone; a row uses only rows above it, in its block or the blocks around it.
         """;
 
     /// <summary>The server's options: its name and version, the instructions, and every tool.</summary>

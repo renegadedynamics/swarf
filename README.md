@@ -60,7 +60,9 @@ connected.
 right, or run **Chat with Claude** in the palette. Swarf uses the key in `ANTHROPIC_API_KEY` if there is one, or asks
 for it and keeps it in Windows Credential Manager. Choose the model (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost
 less); the panel shows what the conversation has cost so far. Claude can search the web for real-world sizes (a
-motor's mounting holes, say), at about a cent a search; the globe button at the top of the panel turns that off. Asking for a flat link (50 mm between its hole centres,
+motor's mounting holes, say), at about a cent a search; the globe button at the top of the panel turns that off. To
+show Claude something, attach a photo, a drawing or a datasheet PDF with the paperclip, drop it on the panel, or paste
+a picture. Asking for a flat link (50 mm between its hole centres,
 16 mm wide, two 6 mm holes, 4 mm thick, sizes easy to change) cost about $0.13 with Opus 5.5. To see it without a key, run **Showcase: watch Claude design a
 link** in the palette: a recording of a real conversation, whose edits Swarf makes again as you watch.
 

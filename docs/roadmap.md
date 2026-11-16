@@ -245,6 +245,10 @@ well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai pl
    rounded cube for about $0.06. Still to do: the panel in the browser version, and trying the macOS and Linux key
    stores.
 
+**Pictures and PDFs in the chat (C21).** *Done, 16 November 2026 (owner's request):* attach a photo, a drawing or a
+datasheet to a message; tried for real, Opus 5.5 modelled the sketched link from a picture and two sizes, close to the
+original, for $0.32. Pictures from the web are deferred (C21 says why).
+
 **Features that join, cut or intersect (C22).** *Done, 16 November 2026 (owner's request):* Extrude, Extrude sketch
 and Revolve make a new solid or join, cut or intersect a target in the same row, the target found from the faces or
 sketch, with the Booleans' loud checks. The sketched link example's boss joins this way.

@@ -131,6 +131,43 @@ public sealed class ChatTests : IDisposable
         Assert.DoesNotContain("search the web", _api.Requests[0]["system"]!.ToJsonString());
     }
 
+    // The smallest files of each kind: their signatures, which is how an attachment is told apart.
+    internal static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    internal static readonly byte[] Pdf = "%PDF-1.4 %%EOF"u8.ToArray();
+
+    [Fact]
+    public void An_attachment_is_told_by_its_contents_and_one_Claude_cant_take_says_why()
+    {
+        Assert.Equal("image/png", Attachment.From("photo.png", Png).Attachment?.MediaType);
+        Assert.Equal("image/jpeg", Attachment.From("photo", [0xFF, 0xD8, 0xFF, 0xE0]).Attachment?.MediaType); // the name doesn't matter
+        Assert.Equal("application/pdf", Attachment.From("datasheet.pdf", Pdf).Attachment?.MediaType);
+        Assert.Equal("image/webp", Attachment.From("a.webp", [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8]).Attachment?.MediaType);
+
+        var (none, why) = Attachment.From("notes.docx", [0x50, 0x4B, 0x03, 0x04]); // a Word file: a zip
+        Assert.Null(none);
+        Assert.Contains("isn't a picture (JPEG, PNG, GIF or WebP) or a PDF", why);
+
+        var huge = new byte[Attachment.MaxImageBytes + 1];
+        Png.CopyTo(huge, 0);
+        Assert.Contains("Make it smaller", Attachment.From("huge.png", huge).Problem);
+    }
+
+    [Fact]
+    public async Task Attachments_go_to_Claude_before_the_words()
+    {
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"A bracket, 40 mm across."}"""));
+        var (_, conversation, _) = Start();
+        await conversation.Send("Model this bracket.", Token, attachments: [Attachment.From("photo.png", Png).Attachment!, Attachment.From("drawing.pdf", Pdf).Attachment!]);
+
+        var content = _api.Requests[0]["messages"]![0]!["content"]!.AsArray();
+        Assert.Equal(["image", "document", "text"], content.Select(b => (string?)b!["type"]));
+        Assert.Equal("image/png", (string?)content[0]!["source"]!["media_type"]);
+        Assert.Equal(Convert.ToBase64String(Png), (string?)content[0]!["source"]!["data"]);
+        Assert.Equal("application/pdf", (string?)content[1]!["source"]!["media_type"]);
+        Assert.Equal("drawing.pdf", (string?)content[1]!["title"]);
+        Assert.Equal("Model this bracket.", (string?)content[2]!["text"]);
+    }
+
     [Fact]
     public async Task A_picture_goes_back_to_Claude_as_an_image()
     {

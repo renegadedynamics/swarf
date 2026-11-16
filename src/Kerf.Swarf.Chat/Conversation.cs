@@ -50,6 +50,8 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
         Keep your messages short and plain. Before building, say in a sentence what you'll make; after, say what you made,
         naming the rows that matter, and any warning Swarf gave. Look at a picture of the result before you say it's done.
         If the maker refers to "this" or "these", use `selection` to see what they've selected and picked.
+        The maker can attach pictures and PDFs to a message (a photo of the object, a drawing, a datasheet): look at them
+        closely, and if a real object's sizes can't be found, ask for one.
         """;
 
     /// <summary>Added to the instructions when Claude may use the web.</summary>
@@ -84,11 +86,14 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
     /// <summary>Sends the maker's message and runs Claude's turns until it's done (or declines, fails or is stopped).</summary>
     /// <param name="on">Where this message's edits go, if not the conversation's workspace (the panel's follows the
     /// selection, a fresh one each message).</param>
-    public async Task Send(string text, CancellationToken cancellationToken = default, IWorkspace? on = null)
+    /// <param name="attachments">Pictures and PDFs the maker gives with the message, which Claude sees before the words.</param>
+    public async Task Send(string text, CancellationToken cancellationToken = default, IWorkspace? on = null, IReadOnlyList<Attachment>? attachments = null)
     {
         var sheet = on ?? workspace;
         var mark = _messages.Count;
-        _messages.Add(new BetaUserMessageParam { Content = text });
+        _messages.Add(attachments is { Count: > 0 }
+            ? new BetaUserMessageParam { Content = new List<BetaContentBlockParam>([.. attachments.Select(a => a.Block()), new BetaTextBlockParam { Text = text }]) }
+            : new BetaUserMessageParam { Content = text });
         try
         {
             for (var turn = 0; turn < MaxTurns; turn++)

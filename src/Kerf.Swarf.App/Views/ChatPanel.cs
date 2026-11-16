@@ -4,9 +4,11 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Kerf.Swarf.App.Theme;
@@ -37,6 +39,10 @@ public sealed class ChatPanel : UserControl
     private readonly ToggleButton _web;
     private readonly Control _spinner = Icons.Create(Icons.LoaderCircle, 14, Tokens.Accent);
     private readonly TextBlock _status = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+    // Pictures and PDFs to go with the next message (owner, 16 November 2026), shown above the box until sent.
+    private readonly List<Attachment> _attachments = [];
+    private readonly WrapPanel _attached = new() { Name = "ChatAttachments", IsVisible = false };
+    private readonly TextBlock _attachProblem = Ui.Text("", Tokens.TextSmall, Tokens.Error);
     private readonly DockPanel _working = new() { Margin = new Thickness(Tokens.SpaceM, 0, Tokens.SpaceM, 0), IsVisible = false, Name = "ChatWorking" };
     private CancellationTokenSource? _spinning;
     private readonly Panel _setup = new StackPanel { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM), Name = "ChatSetup" };
@@ -116,8 +122,31 @@ public sealed class ChatPanel : UserControl
         _stop = Ui.Button("Stop", () => _running?.Cancel());
         _stop.Name = "ChatStop";
         _stop.IsVisible = false;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } };
-        var input = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM), Children = { _input, buttons } };
+        var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture or a PDF: a photo of the object, a drawing, a datasheet", () => _ = PickAttachments(), "ChatAttach");
+        var buttons = new DockPanel { Children = { attach, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } } } };
+        DockPanel.SetDock(attach, Dock.Left);
+        _attachProblem.TextWrapping = TextWrapping.Wrap;
+        _attachProblem.IsVisible = false;
+        _attachProblem.Name = "ChatAttachProblem";
+        var input = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM), Children = { _attached, _attachProblem, _input, buttons } };
+
+        // Pictures and PDFs dropped on the panel, or a picture pasted into the box, are attached too.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (e.DataTransfer.TryGetFiles() is { } files)
+            {
+                e.Handled = true;
+                _ = AttachFiles(files);
+            }
+        });
+        _input.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                _ = PasteAttachment(); // the box pastes any text itself
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         // A spinner and what Claude is doing, while it works.
         _spinner.RenderTransform = new RotateTransform();
@@ -190,11 +219,24 @@ public sealed class ChatPanel : UserControl
     }
 
     /// <summary>Shows the maker's message (the showcase shows its recorded ones this way).</summary>
-    public void ShowMine(string text)
+    public void ShowMine(string text, IReadOnlyList<Attachment>? attachments = null)
     {
+        var content = new StackPanel { Spacing = Tokens.SpaceXs };
+        if (attachments is { Count: > 0 })
+        {
+            var shown = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            foreach (var a in attachments)
+            {
+                shown.Children.Add(Preview(a, 96));
+            }
+
+            content.Children.Add(shown);
+        }
+
+        content.Children.Add(Wrapped(text, Tokens.Text));
         var bubble = new Border
         {
-            Child = Wrapped(text, Tokens.Text), Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), CornerRadius = new CornerRadius(Tokens.RadiusM),
+            Child = content, Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), CornerRadius = new CornerRadius(Tokens.RadiusM),
             HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 320,
         }.Token(Border.BackgroundProperty, Tokens.Selected);
         Add(bubble, "Mine");
@@ -264,13 +306,20 @@ public sealed class ChatPanel : UserControl
     private void Send()
     {
         var text = _input.Text?.Trim() ?? "";
+        if (text.Length == 0 && _attachments.Count > 0)
+        {
+            text = "Here's what I've attached.";
+        }
+
         if (text.Length == 0 || _conversation is null || _running is not null)
         {
             return;
         }
 
         _input.Text = "";
-        ShowMine(text);
+        var attachments = _attachments.ToList();
+        ClearAttachments();
+        ShowMine(text, attachments);
         var running = new CancellationTokenSource();
         _running = running;
         Working(true);
@@ -281,7 +330,7 @@ public sealed class ChatPanel : UserControl
         {
             try
             {
-                await conversation.Send(text, running.Token, following).ConfigureAwait(false);
+                await conversation.Send(text, running.Token, following, attachments).ConfigureAwait(false);
             }
             finally
             {
@@ -294,6 +343,120 @@ public sealed class ChatPanel : UserControl
                 });
             }
         });
+    }
+
+    // ----- Attachments
+
+    /// <summary>Attaches files to the next message: pictures and PDFs, each checked; a problem is said, not hidden.</summary>
+    public void Attach(string name, byte[] data)
+    {
+        var (attachment, problem) = Attachment.From(name, data);
+        (_attachProblem.Text, _attachProblem.IsVisible) = (problem ?? "", problem is not null);
+        if (attachment is null)
+        {
+            return;
+        }
+
+        _attachments.Add(attachment);
+        var chip = new DockPanel { Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs) };
+        var remove = Ui.IconButton(Icons.X, $"Don't send {name}", () =>
+        {
+            _attachments.Remove(attachment);
+            _attached.Children.Remove(chip);
+            _attached.IsVisible = _attachments.Count > 0;
+        });
+        DockPanel.SetDock(remove, Dock.Right);
+        remove.VerticalAlignment = VerticalAlignment.Top;
+        chip.Children.Add(remove);
+        chip.Children.Add(Preview(attachment, 64));
+        _attached.Children.Add(chip);
+        _attached.IsVisible = true;
+    }
+
+    /// <summary>The attachments waiting to be sent (for tests).</summary>
+    public IReadOnlyList<Attachment> Attachments => _attachments;
+
+    private void ClearAttachments()
+    {
+        _attachments.Clear();
+        _attached.Children.Clear();
+        _attached.IsVisible = false;
+        _attachProblem.IsVisible = false;
+    }
+
+    // A picture as a thumbnail; a PDF as its name.
+    private static Control Preview(Attachment a, double size)
+    {
+        if (!a.IsPdf)
+        {
+            try
+            {
+                using var stream = new MemoryStream(a.Data);
+                var image = new Image { Source = new Bitmap(stream), MaxWidth = size, MaxHeight = size, Margin = new Thickness(2) };
+                ToolTip.SetTip(image, a.Name);
+                return image;
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException)
+            {
+                // A picture Avalonia can't show (WebP, say) is still sent: Claude can read it. Shown by name.
+            }
+        }
+
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(2),
+            Children = { Icons.Create(a.IsPdf ? Icons.FileText : Icons.Paperclip, 14, Tokens.Muted), Ui.Text(a.Name, Tokens.TextSmall, Tokens.Muted) },
+        };
+    }
+
+    private async Task PickAttachments()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
+        {
+            return;
+        }
+
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Attach pictures or PDFs for Claude", AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Pictures and PDFs") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.pdf"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        await AttachFiles(files);
+    }
+
+    private async Task AttachFiles(IEnumerable<IStorageItem> items)
+    {
+        foreach (var file in items.OfType<IStorageFile>())
+        {
+            await using var stream = await file.OpenReadAsync();
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes);
+            Attach(file.Name, bytes.ToArray());
+        }
+    }
+
+    // A picture on the clipboard (a screenshot, say), or files copied in a file manager.
+    private async Task PasteAttachment()
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        if (await clipboard.TryGetFilesAsync() is { Length: > 0 } files)
+        {
+            await AttachFiles(files);
+        }
+        else if (await clipboard.TryGetBitmapAsync() is { } bitmap)
+        {
+            using var png = new MemoryStream();
+            bitmap.Save(png, new PngBitmapEncoderOptions());
+            Attach("Pasted picture.png", png.ToArray());
+        }
     }
 
     /// <summary>
