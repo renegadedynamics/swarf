@@ -1,7 +1,7 @@
 # Plan: Swarf as a web app
 
 *Written 16 November 2026, at the owner's request: "release this as a web app, hosted in Azure, on free credits during
-beta testing if possible." A plan for the owner to approve; nothing here is settled until then.*
+beta testing if possible." The owner's answers to its questions, the same day, are under "Decided".*
 
 ## In short
 
@@ -78,7 +78,7 @@ If the headers can't make the page cross-origin isolated, a service worker that 
 - **Saying what isn't supported.** No WebGL 2: a page saying so, not a blank canvas. A phone-sized screen: a note
   that Swarf needs a keyboard and a mouse or trackpad.
 - **Security headers:** a Content Security Policy (scripts from the site only, plus `'wasm-unsafe-eval'` for .NET's
-  WebAssembly; connections to the site and `api.anthropic.com`; no framing), `X-Content-Type-Options: nosniff`, and a
+  WebAssembly; connections to the site only for the first beta, `api.anthropic.com` added with the chat panel; no framing), `X-Content-Type-Options: nosniff`, and a
   strict referrer policy. They matter more once a key is kept in the browser (step 3).
 - **Licences and privacy, in the site.** NOTICE as a page (Apache 2.0; Kerf.Kernel's LGPL 2.1 with Open CASCADE's
   exception and how to rebuild with a changed Kerf, as C2 requires; Lucide's ISC; Inter's OFL), and a short privacy
@@ -100,14 +100,14 @@ privacy pages; deploy with Azure's `static-web-apps-deploy` action, skipping its
 deployment token in the repository's secrets.
 
 - **Pull requests** deploy to a preview at their own address (3 at once on Free), closed when the PR is.
-- **Production:** proposed, `main` deploys the beta as it's merged; later, releases by tag, as the command line's are.
+- **Production:** deployed only from a tag (`web-v0.1.0` and so on), as the command line's releases are (decided).
 - Previews of pull requests from forks get no secrets, so they don't deploy: that's right for an open-source repo.
 
 ### 5. The beta (ongoing)
 
-- **Who:** an invite-only beta uses Static Web Apps' sign-in (GitHub or Microsoft accounts) and a `beta` role on every
-  route, with up to 25 invitations; or the site is simply public at an unadvertised address. The owner's choice.
-- **Where:** `<name>.azurestaticapps.net`, or a domain of the owner's with free TLS.
+- **Who:** invite-only (decided): Static Web Apps' sign-in (GitHub or Microsoft accounts) and a `beta` role on every
+  route, with up to 25 invitations, which the owner sends from the Azure portal.
+- **Where:** `<name>.azurestaticapps.net` for now (decided); a domain of the owner's later, with free TLS.
 - **Feedback:** a Feedback item in the palette opening a GitHub issue form, with the version and browser filled in,
   and a "Copy diagnostics" for errors. No analytics or telemetry.
 - **What testers should know:** the browser is 12–17× slower than the desktop at Kerf's work (spike A); large models
@@ -120,15 +120,15 @@ deployment token in the repository's secrets.
    the deployment source (the workflow deploys with a token).
 2. Put the deployment token in the repository's secrets as `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 3. If a domain: a CNAME record to the app's address.
-4. Answer the questions below.
+4. Invite the testers (Static Web Apps → Role management → Invite, role `beta`).
 
-## Questions for the owner
+## Decided (owner, 16 November 2026)
 
-1. **Invite-only or public** beta? (Invite-only: up to 25 testers, each signing in with GitHub or Microsoft.)
-2. **A domain**, or the Azure address for now?
-3. **The chat panel in the first beta**, or after it (step 3)?
-4. **Deploy on every merge to `main`**, or only when tagged?
-5. May CI's fixes (step 0) go ahead now, ahead of the rest?
+1. **The beta is invite-only:** Static Web Apps' sign-in and a `beta` role on every route, up to 25 testers.
+2. **The Azure address for now** (`<name>.azurestaticapps.net`); a domain later.
+3. **The chat panel comes after the first beta:** step 3 waits. The first beta's site connects to nothing but itself.
+4. **Production deploys only from a tag** (as the command line's releases do); pull requests still get previews.
+5. **CI's fixes go first** (step 0), ahead of the rest.
 
 ## Risks
 
