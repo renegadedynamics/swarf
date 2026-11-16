@@ -273,8 +273,14 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
    up (Kerf's Wedge narrows along Y; turned so its top is the top length long from the -X end). All centred on the
    origin, as the other primitives.
 
-Later: sweep (placing the profile on its path is a design question of its own), holes (from a constrained sketch's
-points, once those are merged), draft, thicken and split.
+6. **Sweep.** *Done:* `op.sweep`, Kerf's Sweep of a sketch along a path: an outline (lines and arcs end to end) or
+   edges picked on a solid or a sketch (**Sweep along** in the picks panel), which must join into one piece. The
+   profile is drawn on XY about the origin, as for an extrusion, and moved to the path's start facing along it, unless
+   it's left where it is (already placed). Optionally turning with the path (Frenet, for a thread's profile), with
+   transformed, round or mitred corners, and C22's Result and Target. `outline.helix` starts a path for springs and
+   threads.
+
+Later: holes (from a constrained sketch's points, once those are merged), draft, thicken and split.
 
 ## Later
 

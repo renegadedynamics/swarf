@@ -173,6 +173,12 @@ public sealed class PicksPanel : UserControl
             actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
             actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
         }
+
+        if (picks.Of == SelectorOf.Edges)
+        {
+            // A path to sweep a sketch along, which the new row then asks for (a solid's or a sketch's edges alike).
+            actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
+        }
         else if (picks.Of == SelectorOf.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
@@ -190,7 +196,7 @@ public sealed class PicksPanel : UserControl
         if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Sheet, selected.Id).Any(v => v.Row.Id == picks.Source && !v.Owner))
         {
             var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
-            foreach (var p in op.Parameters.Where(p => p.Kind == kind))
+            foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
             {
                 actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
                     _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Fingerprint(), picks.Source))));

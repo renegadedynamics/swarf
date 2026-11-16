@@ -155,6 +155,25 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public async Task Sweep_along_picked_edges_takes_them_as_its_path_and_asks_for_a_sketch()
+    {
+        // The path takes edges as well as an outline (AlsoAccepts), and the picks go there; the sketch to sweep is the
+        // user's to choose, so the row says it needs one rather than guessing.
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Sheet.Rows[0].Id;
+        var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.SelectorOf.Edges, steps, "", box));
+        await store.Settle();
+        var sweep = store.State.Sheet.Rows[1];
+        Assert.Equal("op.sweep", sweep.Operation);
+        Assert.Equal("select.edges", Assert.IsType<Call>(sweep.Arguments["path"]).Operation);
+        Assert.False(sweep.Arguments.ContainsKey("sketch"));
+        Assert.IsType<ErrorValue>(store.State.ResultOf(sweep.Id));
+    }
+
+    [Fact]
     public void A_new_mirror_or_pattern_joins_the_solid_it_copies()
     {
         foreach (var op in new[] { "op.mirror", "op.pattern-line", "op.pattern-circle" })
