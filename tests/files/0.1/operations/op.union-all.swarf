@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "2v5wt9whhb",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "cr6sb6xydb",
+      "operation": "op.union-all",
+      "version": 1,
+      "arguments": {
+        "shape": "above"
+      }
+    }
+  ]
+}

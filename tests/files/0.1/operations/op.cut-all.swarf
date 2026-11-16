@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "h7vfwjz79i",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "7znvhii75s",
+      "operation": "op.cut-all",
+      "version": 1,
+      "arguments": {
+        "shape": "above"
+      }
+    }
+  ]
+}

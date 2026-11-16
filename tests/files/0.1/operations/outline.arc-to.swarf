@@ -1,0 +1,53 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "dgzhtw6qk9",
+      "operation": "outline.line",
+      "version": 1,
+      "arguments": {
+        "from": {
+          "vector": [
+            0,
+            0,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            20,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "g4hbexpc34",
+      "operation": "outline.arc-to",
+      "version": 1,
+      "arguments": {
+        "outline": "above",
+        "through": {
+          "vector": [
+            25,
+            5,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            20,
+            10,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

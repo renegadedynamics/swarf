@@ -1,0 +1,29 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "ttkpwvrd3r",
+      "operation": "outline.line",
+      "version": 1,
+      "arguments": {
+        "from": {
+          "vector": [
+            0,
+            0,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            20,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

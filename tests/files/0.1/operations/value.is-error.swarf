@@ -1,0 +1,12 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "sprhj43xtu",
+      "operation": "value.is-error",
+      "version": 1,
+      "arguments": {}
+    }
+  ]
+}

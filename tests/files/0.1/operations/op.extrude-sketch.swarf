@@ -1,0 +1,39 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "fgap2idzk4",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "8czq5j3jr4",
+      "operation": "op.extrude-sketch",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "distance": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "both": {
+          "boolean": false
+        },
+        "result": {
+          "choice": "New solid"
+        }
+      }
+    }
+  ]
+}
