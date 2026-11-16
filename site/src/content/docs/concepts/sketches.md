@@ -52,8 +52,10 @@ lines, circles and arcs. You draw it roughly, then say how it must be: this line
 tangent to that line, this length 40 mm. Kerf's solver moves the drawing to fit.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
-tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A) and Point (P), with Construction for helper lines
-that aren't part of the faces, and **Finish**. Select geometry, and the toolbar beside it offers the constraints that
+tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A), Tangent arc (T) and Point (P), with Construction
+for helper lines that aren't part of the faces, and **Finish**. A tangent arc starts at the end of a line or an arc
+and leaves it smoothly: click the end, then where the arc should finish, and it's joined and held tangent there. It
+carries on from its own end, so a run of lines and arcs can be drawn in one go; click the same point twice to stop. Select geometry, and the toolbar beside it offers the constraints that
 fit, such as horizontal, parallel, tangent, equal or midpoint, and a dimension for what you've selected. A click
 near a line's end selects just that point, to fix it, join it to another point or dimension the distance between two
 points; deleting a selected end deletes its line. With the select tool you can drag points and lines, and the rest

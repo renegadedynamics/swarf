@@ -29,6 +29,9 @@ public enum SketchTool
     /// <summary>The centre, the start, then the end, counter-clockwise.</summary>
     Arc,
 
+    /// <summary>From a line's end (or an arc's), an arc carrying on in its direction, joined and tangent, then its end.</summary>
+    TangentArc,
+
     /// <summary>A point.</summary>
     Point,
 }
@@ -71,6 +74,8 @@ public sealed record SketchMode(RowId Row, SketchTool Tool, IReadOnlyList<Sketch
         (SketchTool.Arc, 0) => "Click the centre.",
         (SketchTool.Arc, 1) => "Click where the arc starts.",
         (SketchTool.Arc, _) => "Click where it ends, counter-clockwise from the start.",
+        (SketchTool.TangentArc, 0) => "Click the end of a line or an arc to carry on from.",
+        (SketchTool.TangentArc, _) => "Click where the arc ends: it leaves tangent to what it starts from. Click the same point again to finish.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
@@ -241,11 +246,31 @@ public static class SketchCommands
         }
 
         var click = Snap(view, at, tolerance, snapping);
+        if (m.Tool == SketchTool.TangentArc && m.Clicks.Count == 0)
+        {
+            // A tangent arc starts from the end of a line or an arc, or not at all: it needs a direction to carry on in.
+            click = Snap(view, at, tolerance, snapping: true);
+            if (view is null || Leaving(view, click.Reference) is null)
+            {
+                return s;
+            }
+        }
+
         var clicks = m.Clicks.Append(click).ToList();
-        var needed = m.Tool switch { SketchTool.Point => 1, SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle => 2, _ => 3 };
-        if (m.Tool == SketchTool.Line && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
+        var needed = m.Tool switch
+        {
+            SketchTool.Point => 1,
+            SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc => 2,
+            _ => 3,
+        };
+        if (m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
         {
             return s with { Sketching = m with { Clicks = [] } }; // the same point twice: the chain ends
+        }
+
+        if (m.Tool == SketchTool.TangentArc && clicks.Count == 2 && (view is null || TangentArcTo(view, clicks[0], clicks[1].At) is null))
+        {
+            return s; // straight on from the line: no arc goes there, so the click waits for another
         }
 
         if (clicks.Count < needed)
@@ -346,6 +371,20 @@ public static class SketchCommands
                 return (lines, []);
             }
 
+            case SketchTool.TangentArc:
+            {
+                // The click checked there's an arc from here to there.
+                var arc = TangentArcTo(SketchView.Of(s, m.Row)!, c[0], c[1].At)!.Value;
+                var id = Id("arc");
+                var (from, to) = arc.Reversed ? ($"{id}.end", $"{id}.start") : ($"{id}.start", $"{id}.end");
+                lines.Add($"arc {id} {P(arc.Centre)} {P(arc.Start)} {P(arc.End)}{construction}");
+                Join(c[0].Reference, from);
+                lines.Add($"tangent {c[0].Reference!.Split('.')[0]} {id}");
+                Join(c[1].Reference, to);
+                // Carry on from its far end, as a line chain does, unless that joined a point already there.
+                return (lines, c[1].Reference is null ? [new SketchClick(c[1].At, to)] : []);
+            }
+
             default:
             {
                 var id = Id("arc");
@@ -356,6 +395,62 @@ public static class SketchCommands
                 return (lines, []);
             }
         }
+    }
+
+    /// <summary>
+    /// Where a curve leaves from at one of its ends, and in which direction (a unit vector), for a tangent arc to carry on
+    /// from: a line's end going on along it, its start going back the other way; an arc's end going on round it
+    /// (counter-clockwise), its start going back. Null for anything else: a centre, a point, nothing.
+    /// </summary>
+    public static (Point2D At, Point2D Direction)? Leaving(SketchView view, string? reference)
+    {
+        if (reference?.Split('.') is not [var id, var end and ("start" or "end")] ||
+            view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { } entity)
+        {
+            return null;
+        }
+
+        static Point2D Unit(double x, double y) => Math.Sqrt(x * x + y * y) is var l && l > 0 ? new Point2D(x / l, y / l) : new Point2D(0, 0);
+        var atEnd = end == "end";
+        (Point2D, Point2D)? leaving = entity switch
+        {
+            SketchLine l when atEnd => (l.End, Unit(l.End.X - l.Start.X, l.End.Y - l.Start.Y)),
+            SketchLine l => (l.Start, Unit(l.Start.X - l.End.X, l.Start.Y - l.End.Y)),
+            // Counter-clockwise round an arc is its radius turned a quarter left; back from its start, a quarter right.
+            SketchArc a when atEnd => (a.End, Unit(-(a.End.Y - a.Center.Y), a.End.X - a.Center.X)),
+            SketchArc a => (a.Start, Unit(a.Start.Y - a.Center.Y, -(a.Start.X - a.Center.X))),
+            _ => null,
+        };
+        return leaving is { Item2: { X: 0, Y: 0 } } ? null : leaving; // a line of no length goes nowhere
+    }
+
+    /// <summary>
+    /// The arc that leaves the click's end tangent to its curve and ends at a point: its centre, start and end,
+    /// counter-clockwise as Kerf takes them, and whether that's reversed (an arc turning right, clockwise from the line,
+    /// is the counter-clockwise one from its far end back). Null if there's none: the point straight on along the line,
+    /// or straight behind it, where the arc would be a line.
+    /// </summary>
+    public static (Point2D Centre, Point2D Start, Point2D End, bool Reversed)? TangentArcTo(SketchView view, SketchClick from, Point2D to)
+    {
+        if (Leaving(view, from.Reference) is not var (p, d))
+        {
+            return null;
+        }
+
+        // The centre is on the line through the start square to the direction, as far along it as puts it as far from the
+        // end as from the start: t = |v|² / (2 v·n), with v from the start to the end and n the direction turned left.
+        var (vx, vy) = (to.X - p.X, to.Y - p.Y);
+        var (nx, ny) = (-d.Y, d.X);
+        var across = vx * nx + vy * ny;
+        var squared = vx * vx + vy * vy;
+        if (squared == 0 || Math.Abs(across) <= Math.Sqrt(squared) * 1e-3) // across is |v| sin θ: within about 0.06° of straight on
+        {
+            return null;
+        }
+
+        var t = squared / (2 * across);
+        var centre = new Point2D(p.X + nx * t, p.Y + ny * t);
+        return t > 0 ? (centre, p, to, false) : (centre, to, p, true);
     }
 
     /// <summary>"horizontal" or "vertical" for a line drawn within a few degrees of it, else null.</summary>
@@ -681,6 +776,19 @@ public static class SketchCommands
             case SketchTool.Arc when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
                 break;
+            case SketchTool.TangentArc when c.Count == 1 && view is not null && TangentArcTo(view, c[0], at.At) is var (centre, start, end, _):
+            {
+                var from = Math.Atan2(start.Y - centre.Y, start.X - centre.X) * 180 / Math.PI;
+                var sweep = Math.Atan2(end.Y - centre.Y, end.X - centre.X) * 180 / Math.PI - from;
+                while (sweep <= 0)
+                {
+                    sweep += 360;
+                }
+
+                strokes.AddRange(Ring(centre, Distance(centre, start), from, sweep));
+                break;
+            }
+
             case SketchTool.Arc when c.Count == 2:
             {
                 var start = Math.Atan2(c[1].At.Y - c[0].At.Y, c[1].At.X - c[0].At.X) * 180 / Math.PI;

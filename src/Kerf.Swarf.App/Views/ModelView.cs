@@ -100,7 +100,8 @@ public sealed class ModelView : UserControl
         foreach (var (tool, label, key) in new[]
                  {
                      (SketchTool.Select, "Select", "S"), (SketchTool.Line, "Line", "L"), (SketchTool.Rectangle, "Rectangle", "R"),
-                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.Point, "Point", "P"),
+                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.TangentArc, "Tangent arc", "T"),
+                     (SketchTool.Point, "Point", "P"),
                  })
         {
             var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");

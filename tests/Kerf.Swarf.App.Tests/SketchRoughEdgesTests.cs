@@ -83,6 +83,70 @@ public sealed class SketchRoughEdgesTests
     private static string Rectangle(params string[] without) =>
         string.Join('\n', SketchDrawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
 
+    // ----- 2. A tangent arc from a line's end
+
+    // A line along X from the origin, held, to carry on from.
+    private const string OneLine = "line a (0, 0) (20, 0)\nfix a.start\nhorizontal a\nlength a = 20 mm\n";
+
+    [Fact]
+    public async Task A_tangent_arc_leaves_a_lines_end_tangent_turning_either_way_and_carries_on()
+    {
+        var store = await StoreSketching(OneLine);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.TangentArc));
+
+        // Not from a line's end: nothing happens.
+        await Click(store, 10, 0);
+        Assert.Empty(store.State.Sketching!.Clicks);
+
+        // From a's end, to up and right: a quarter turning left, counter-clockwise, its centre above the end.
+        await Click(store, 20.1, 0.1);
+        Assert.Equal("a.end", Assert.Single(store.State.Sketching!.Clicks).Reference);
+        await Click(store, 30, 0); // straight on: no arc goes there, so it waits
+        Assert.Single(store.State.Sketching!.Clicks);
+        await Click(store, 30, 10);
+        var text = Text(store.State);
+        Assert.Contains("arc arc1 (20, 10) (20, 0) (30, 10)", text);
+        Assert.Contains("coincident a.end arc1.start", text);
+        Assert.Contains("tangent a arc1", text);
+        Assert.Equal("arc1.end", Assert.Single(store.State.Sketching!.Clicks).Reference); // carrying on from its end
+
+        // On from there, turning right this time: the clockwise arc, written as the counter-clockwise one from its far
+        // end, joined at its end.
+        await Click(store, 40, 20);
+        text = Text(store.State);
+        Assert.Contains("arc arc2 (40, 10) (40, 20) (30, 10)", text);
+        Assert.Contains("coincident arc1.end arc2.end", text);
+        Assert.Contains("tangent arc1 arc2", text);
+
+        // It solves as drawn: nothing in conflict, nothing flipped.
+        var view = View(store.State);
+        Assert.DoesNotContain("Not solved", view.State, StringComparison.Ordinal);
+        Assert.DoesNotContain(view.Constraints, c => c.Kind is SketchMark.Conflict or SketchMark.Warning);
+        Assert.Equal(new Point2D(30, 10), view.Solution.Position("arc1.end"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_tangent_arc_tool_is_on_the_bar_and_T_and_its_preview_follows_the_pointer()
+    {
+        var view = await Sketching(OneLine);
+        var window = (Window)TopLevel.GetTopLevel(view)!;
+        window.KeyPress(Key.T, RawInputModifiers.None, PhysicalKey.T, "t");
+        await Settle(view);
+        Assert.Equal(SketchTool.TangentArc, view.Store.State.Sketching!.Tool);
+        Assert.True(Find<ToggleButton>(view, "SketchTangentArc").IsChecked);
+        Assert.Contains("end of a line", Find<TextBlock>(view, "SketchHint").Text);
+
+        Click(view, Screen(view, 20, 0));
+        await Settle(view);
+        var (strokes, _) = SketchCommands.Preview(view.Store.State, new Point2D(30, 10), 0.5, snapping: true);
+        Assert.InRange(strokes.Count, 8, 40); // the quarter circle to come
+        Assert.All(strokes, s => Assert.Equal(10, Vector3.Distance(s.From, new Vector3(20, 10, 0)), 3));
+
+        Click(view, Screen(view, 30, 10));
+        await Settle(view);
+        Assert.Contains("tangent a arc1", Text(view.Store.State));
+    }
+
     // ----- 3. A line's end selected by itself
 
     [Fact]

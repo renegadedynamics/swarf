@@ -16,8 +16,8 @@ twenty minutes.
 2. Add a **Constrained sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
    horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
-   it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Point** (P),
-   **Construction**, and **Finish**.
+   it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
+   (T), **Point** (P), **Construction**, and **Finish**.
 
 ![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its rows in the sheet.](../../../assets/generated/screens/sketch-mode.png)
 
