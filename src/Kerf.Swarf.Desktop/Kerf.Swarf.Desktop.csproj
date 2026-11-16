@@ -11,6 +11,9 @@
     <ApplicationIcon>..\..\assets\logo\swarf.ico</ApplicationIcon>
     <!-- LibraryImport (FileType's SHChangeNotify) generates code that needs it. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Kerf's packages carry IL only since 0.8.0: publishing for a platform compiles Swarf and Kerf ahead of time
+         (ReadyToRun), so a fresh process doesn't wait for the JIT on its first operations (Kerf's CHANGELOG, 0.8.0). -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="..\..\assets\logo\swarf-document.ico" Link="swarf-document.ico" CopyToOutputDirectory="PreserveNewest" />
