@@ -141,7 +141,9 @@ public sealed class EvaluatorTests
         public int Cancelled;
         public int Finished;
 
-        public Operation Operation(int milliseconds) => new()
+        /// <param name="together">Rows that wait (up to 5 s) until this many are running before they work: so rows that can
+        /// run at once are seen to, however slowly the thread pool adds threads on a busy machine (CI's).</param>
+        public Operation Operation(int milliseconds, int together = 0) => new()
         {
             Id = "test.slow", DisplayName = "Slow", Category = "Test", NameStem = "slow",
             Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
@@ -153,6 +155,15 @@ public sealed class EvaluatorTests
                 InterlockedMax(ref MostAtOnce, now);
                 try
                 {
+                    var waiting = Stopwatch.StartNew();
+                    while (Volatile.Read(ref _running) < together && waiting.ElapsedMilliseconds < 5000)
+                    {
+                        InterlockedMax(ref MostAtOnce, Volatile.Read(ref _running));
+                        Thread.Sleep(5);
+                    }
+
+                    InterlockedMax(ref MostAtOnce, Volatile.Read(ref _running));
+
                     var clock = Stopwatch.StartNew();
                     while (clock.ElapsedMilliseconds < milliseconds)
                     {
@@ -193,7 +204,7 @@ public sealed class EvaluatorTests
     public async Task Independent_rows_run_at_the_same_time()
     {
         var slow = new Slow();
-        var evaluator = With(slow.Operation(300));
+        var evaluator = With(slow.Operation(300, together: 3));
         await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), SlowRow(3)), TestContext.Current.CancellationToken);
         Assert.Equal(3, slow.MostAtOnce);
     }
