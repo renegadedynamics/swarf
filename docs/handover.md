@@ -63,7 +63,10 @@ multithreaded build's facts.
   for the viewer's console lines ("Swarf viewer: WebGL2", "Swarf view: showing row …"), so it also shows whether
   frames and pointer events work multithreaded.
 - **The desktop app in a real window:** `tools/desktop/capture.ps1` opens Swarf on a sheet, optionally clicks once
-  (after checking Swarf is the foreground window), captures the window and closes it.
+  (after checking Swarf is the foreground window), captures the window and closes it. On a Mac,
+  `tools/desktop/capture.swift` does the same (`swift tools/desktop/capture.swift --exe <build>/Swarf --out shot.png
+  --click 0.66 0.42`); the terminal it runs from needs Screen Recording, and Accessibility to click, and the script
+  stops if either is missing rather than saving a picture of the wallpaper.
 - **On Azure:** a pull request that changes `src/**` deploys a preview automatically (`.github/workflows/web.yml`),
   and the deploy action comments its address on the pull request. The preview is public until sign-in is configured.
 
