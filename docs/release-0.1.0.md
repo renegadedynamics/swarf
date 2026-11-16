@@ -17,7 +17,8 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
 2. **Velopack** for both installers, updates from GitHub releases.
 3. **Windows unsigned** for 0.1: SmartScreen warns on first run, and the guide says how to get past it.
 4. **macOS signed and notarised:** the owner has an Apple Developer membership. Bundle id `uk.co.renegadedynamics.swarf`.
-5. **Windows x64 and Apple silicon only** for now.
+5. **Windows x64 and Apple silicon only** for now, for the installers. The command line keeps `linux-x64` too (for
+   Claude Code on Linux) and drops `win-arm64`.
 6. **One tag for everything:** the installers, the command line, the web app and the guide.
 7. **Every "should" and "could"** from the review of 16 November is in (listed under track B), except Kerf request 11.
 
@@ -117,6 +118,5 @@ Then **feature freeze**: from here, fixes only.
 
 - **Apple signing:** a Developer ID Application certificate exported as a `.p12` with its password, and an
   app-specific password for notarisation, into the repository's secrets (names given in A3's pull request).
-- **The command line's platforms:** decision 5 is read as the installers'. The command line also builds for Linux
-  today at no cost, which Claude Code users on Linux could use: keep `linux-x64` (and drop `win-arm64`), or drop both?
+
 - **Invitations** to the web app's testers, when C is done.
