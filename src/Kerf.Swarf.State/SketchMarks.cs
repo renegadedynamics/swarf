@@ -34,6 +34,12 @@ public enum SketchMark
 
     /// <summary>A constraint's symbol.</summary>
     Constraint,
+
+    /// <summary>Selected in sketch mode.</summary>
+    Selected,
+
+    /// <summary>A preview in sketch mode: what a click will make.</summary>
+    Preview,
 }
 
 /// <summary>A stroke of the sketch, in the sketch's coordinates (XY, millimetres).</summary>
@@ -62,6 +68,12 @@ public sealed record SketchView(
     IReadOnlyList<SketchEntityState> Entities,
     IReadOnlyList<SketchConstraintState> Constraints)
 {
+    /// <summary>The solution the view was drawn from (or where a failed solve stopped), for selecting and snapping.</summary>
+    public SketchSolution Solution { get; init; } = null!;
+
+    /// <summary>The drawing it was solved from.</summary>
+    public SketchDrawing Drawing { get; init; } = null!;
+
     /// <summary>The view of a row, if it's a constrained sketch whose drawing can be read and built.</summary>
     public static SketchView? Of(AppState s, RowId id)
     {
@@ -97,10 +109,12 @@ public sealed record SketchView(
             return null;
         }
 
-        return Make(drawing, sketch, solution!, failed, solved.Error?.Message);
+        var selected = s.Sketching is { } mode && mode.Row == id ? mode.Selected.ToHashSet(StringComparer.Ordinal) : [];
+        return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected) with { Solution = solution!, Drawing = drawing };
     }
 
-    private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error)
+    private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
+                                   IReadOnlySet<string> selected)
     {
         var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
@@ -121,7 +135,8 @@ public sealed record SketchView(
 
         var lines = new List<SketchStroke>();
         SketchMark KindOf(string entity) =>
-            conflict.Contains(entity) || failed ? SketchMark.Conflict
+            selected.Contains(entity) ? SketchMark.Selected
+            : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
             : construction.Contains(entity) ? SketchMark.Construction
             : free.ContainsKey(entity) ? SketchMark.Free

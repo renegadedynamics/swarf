@@ -158,7 +158,15 @@ public sealed class Inspector : UserControl
 
         if (op.Id == Flow.ConstrainedSketch && SketchView.Of(S, row.Id) is { } sketch)
         {
-            _parameters.Children.Add(Field("Sketch", SketchState(sketch), "How the sketch stands after solving: what's free, what conflicts."));
+            // Sketch mode (part 3): drawing it in the view, or finishing.
+            var drawing = S.Sketching?.Row == row.Id;
+            var draw = Ui.Button(drawing ? "Finish drawing" : "Draw in the view",
+                                 () => _store.Dispatch(st => drawing ? SketchCommands.Exit(st) : SketchCommands.Enter(st, row.Id)), accent: !drawing);
+            draw.Name = "SketchMode";
+            draw.HorizontalAlignment = HorizontalAlignment.Left;
+            _parameters.Children.Add(draw);
+            _parameters.Children.Add(Field("Sketch", SketchState(sketch, id => _store.Dispatch(st => SketchCommands.Remove(st, row.Id, id))),
+                                           "How the sketch stands after solving: what's free, what conflicts. × removes a constraint."));
         }
 
         if (focused is not null && this.FindDescendantOfType<Control>(c => c.Name == focused) is { } again)
@@ -169,7 +177,7 @@ public sealed class Inspector : UserControl
 
     // A constrained sketch's state (C20, part 2): in words, then each entity with what of it is free, then each
     // constraint, those in conflict or redundant in their colours.
-    private static Control SketchState(SketchView sketch)
+    private static Control SketchState(SketchView sketch, Action<string> remove)
     {
         var panel = new StackPanel { Spacing = 2, Name = "SketchState" };
         var state = Ui.Text(sketch.State, Tokens.TextSmall, sketch.State.StartsWith("Not solved", StringComparison.Ordinal) ? Tokens.Error : Tokens.Text);
@@ -181,11 +189,19 @@ public sealed class Inspector : UserControl
             panel.Children.Add(Ui.Text(text, Tokens.TextSmall, e.Free.Count > 0 ? Tokens.Accent : Tokens.Muted));
         }
 
-        foreach (var c in sketch.Constraints.Where(c => c.Kind is SketchMark.Conflict or SketchMark.Warning))
+        // Every constraint and dimension, each with a × to remove it; those in conflict or worth a look in their colours.
+        foreach (var c in sketch.Constraints)
         {
-            var line = Ui.Text($"{c.Id}: {c.Line}{(c.Kind == SketchMark.Conflict ? " (in conflict)" : " (worth a look)")}", Tokens.TextSmall,
-                               c.Kind == SketchMark.Conflict ? Tokens.Error : Tokens.Warning);
-            line.TextWrapping = TextWrapping.Wrap;
+            var note = c.Kind switch { SketchMark.Conflict => " (in conflict)", SketchMark.Warning => " (worth a look)", _ => "" };
+            var colour = c.Kind switch { SketchMark.Conflict => Tokens.Error, SketchMark.Warning => Tokens.Warning, _ => Tokens.Muted };
+            var text = Ui.Text($"{c.Id}: {c.Line}{note}", Tokens.TextSmall, colour);
+            text.TextWrapping = TextWrapping.Wrap;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            var cross = Ui.IconButton(Icons.X, $"Remove {c.Id}", () => remove(c.Id), $"Remove.{c.Id}");
+            var line = new DockPanel();
+            DockPanel.SetDock(cross, Dock.Right);
+            line.Children.Add(cross);
+            line.Children.Add(text);
             panel.Children.Add(line);
         }
 

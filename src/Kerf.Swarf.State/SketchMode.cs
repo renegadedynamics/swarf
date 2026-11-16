@@ -1,0 +1,627 @@
+using System.Globalization;
+using System.Numerics;
+using Kerf.Geometry;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Scene;
+using Schematiq.Collections;
+using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>What a click does in sketch mode.</summary>
+public enum SketchTool
+{
+    /// <summary>Selects entities, for constraining, dimensioning or deleting.</summary>
+    Select,
+
+    /// <summary>A chain of lines, click by click, each starting where the last ended.</summary>
+    Line,
+
+    /// <summary>Two corners: four lines, joined, horizontal and vertical.</summary>
+    Rectangle,
+
+    /// <summary>The centre, then a point on the rim.</summary>
+    Circle,
+
+    /// <summary>The centre, the start, then the end, counter-clockwise.</summary>
+    Arc,
+
+    /// <summary>A point.</summary>
+    Point,
+}
+
+/// <summary>A click in sketch mode: where, and the existing point it snapped to (bottom.end), if it did.</summary>
+public sealed record SketchClick(Point2D At, string? Reference);
+
+/// <summary>
+/// Sketch mode (C20, docs/constrained-sketches.md part 3): drawing a constrained sketch in the view. The drawing's text
+/// stays the source: every tool, constraint, dimension and deletion is an edit to it, one undo step, so what's drawn
+/// here reads and saves as text, and an assistant can do the same.
+/// </summary>
+public sealed record SketchMode(RowId Row, SketchTool Tool, IReadOnlyList<SketchClick> Clicks, IReadOnlyList<string> Selected, bool Construction)
+{
+    /// <summary>What to do next, in words, for the view's hint.</summary>
+    public string Hint => (Tool, Clicks.Count) switch
+    {
+        (SketchTool.Select, _) when Selected.Count > 0 => "Choose a constraint or dimension for what's selected, or press Delete. Shift adds to the selection.",
+        (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them.",
+        (SketchTool.Line, 0) => "Click where the line starts.",
+        (SketchTool.Line, _) => "Click where it ends; click the same point again, or a point already there, to finish the chain.",
+        (SketchTool.Rectangle, 0) => "Click one corner.",
+        (SketchTool.Rectangle, _) => "Click the opposite corner.",
+        (SketchTool.Circle, 0) => "Click the centre.",
+        (SketchTool.Circle, _) => "Click a point on the rim.",
+        (SketchTool.Arc, 0) => "Click the centre.",
+        (SketchTool.Arc, 1) => "Click where the arc starts.",
+        (SketchTool.Arc, _) => "Click where it ends, counter-clockwise from the start.",
+        _ => "Click where the point goes.",
+    } + " Esc steps back.";
+}
+
+/// <summary>Sketch mode's commands (C15: pure, each edit one undo step) and what the view needs from it.</summary>
+public static class SketchCommands
+{
+    // How near a line must be to horizontal or vertical to be made so, as it's drawn.
+    private const double SquareWithin = 4;
+
+    /// <summary>Starts sketch mode on a constrained sketch row, selecting it.</summary>
+    public static AppState Enter(AppState s, RowId row) =>
+        s.Sheet.Find(row) is { Row.Operation: Flow.ConstrainedSketch }
+            ? s with { Selected = row, Sketching = new SketchMode(row, SketchTool.Select, [], [], false), Picked = new HashSet<ElementRef>(), Inspecting = null }
+            : s;
+
+    /// <summary>
+    /// The sketch to draw for the selected row: the row itself if it's a constrained sketch, the sketch a dimension row
+    /// belongs to, else the nearest constrained sketch above it (rows it can see, nearest first); null if none.
+    /// </summary>
+    public static RowId? SketchFor(AppState s)
+    {
+        if (s.Selected is not { } id || s.Sheet.Find(id) is not { } place)
+        {
+            return null;
+        }
+
+        if (place.Row.Operation == Flow.ConstrainedSketch)
+        {
+            return id;
+        }
+
+        if (place.Owners.LastOrDefault().Owner is { Operation: Flow.ConstrainedSketch } owner)
+        {
+            return owner.Id;
+        }
+
+        return Tree.Visible(s.Sheet, id).Select(v => v.Row).FirstOrDefault(r => r.Operation == Flow.ConstrainedSketch)?.Id;
+    }
+
+    public static AppState Exit(AppState s) => s.Sketching is null ? s : s with { Sketching = null };
+
+    public static AppState Tool(AppState s, SketchTool tool) =>
+        s.Sketching is { } m ? s with { Sketching = m with { Tool = tool, Clicks = [], Selected = tool == SketchTool.Select ? m.Selected : [] } } : s;
+
+    public static AppState Construction(AppState s, bool construction) =>
+        s.Sketching is { } m ? s with { Sketching = m with { Construction = construction } } : s;
+
+    /// <summary>Esc: the clicks so far, else the tool (back to selecting), else the selection, else sketch mode.</summary>
+    public static AppState Escape(AppState s) => s.Sketching switch
+    {
+        null => s,
+        { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [] } },
+        { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
+        { Selected.Count: > 0 } m => s with { Sketching = m with { Selected = [] } },
+        _ => Exit(s),
+    };
+
+    // ----- Where things are
+
+    /// <summary>The point a click lands on: an existing point within the tolerance (to join it), or where it was.</summary>
+    public static SketchClick Snap(SketchView? view, Point2D at, double tolerance, bool snapping)
+    {
+        if (!snapping || view is null)
+        {
+            return new SketchClick(at, null);
+        }
+
+        var nearest = Points(view).Select(p => (p.Reference, p.At, Distance: Distance(p.At, at)))
+                                  .Where(p => p.Distance <= tolerance).OrderBy(p => p.Distance).FirstOrDefault();
+        return nearest.Reference is null ? new SketchClick(at, null) : new SketchClick(nearest.At, nearest.Reference);
+    }
+
+    /// <summary>Every point of the solved sketch that can be joined, by its reference.</summary>
+    public static IEnumerable<(string Reference, Point2D At)> Points(SketchView view)
+    {
+        foreach (var e in view.Solution.Entities)
+        {
+            switch (e)
+            {
+                case SketchLine l:
+                    yield return ($"{l.Id}.start", l.Start);
+                    yield return ($"{l.Id}.end", l.End);
+                    break;
+                case SketchArc a:
+                    yield return ($"{a.Id}.start", a.Start);
+                    yield return ($"{a.Id}.end", a.End);
+                    yield return ($"{a.Id}.center", a.Center);
+                    break;
+                case SketchCircle c:
+                    yield return ($"{c.Id}.center", c.Center);
+                    break;
+                case SketchPoint p:
+                    yield return (p.Id, p.Position);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The entity under a point, within the tolerance: the nearest line, circle, arc or point.</summary>
+    public static string? EntityAt(SketchView view, Point2D at, double tolerance) =>
+        view.Solution.Entities.Select(e => (e.Id, Distance: e switch
+            {
+                SketchLine l => ToSegment(at, l.Start, l.End),
+                SketchCircle c => Math.Abs(Distance(at, c.Center) - c.Radius),
+                SketchArc a => OnArc(a, at) ? Math.Abs(Distance(at, a.Center) - a.Radius) : Math.Min(Distance(at, a.Start), Distance(at, a.End)),
+                SketchPoint p => Distance(at, p.Position),
+                _ => double.MaxValue,
+            }))
+            .Where(x => x.Distance <= tolerance).OrderBy(x => x.Distance).Select(x => x.Id).FirstOrDefault();
+
+    private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    private static double ToSegment(Point2D p, Point2D a, Point2D b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var length = dx * dx + dy * dy;
+        var t = length == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / length, 0, 1);
+        return Distance(p, new Point2D(a.X + t * dx, a.Y + t * dy));
+    }
+
+    private static bool OnArc(SketchArc a, Point2D p)
+    {
+        var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
+        var angle = Math.Atan2(p.Y - a.Center.Y, p.X - a.Center.X) - start;
+        while (angle < 0)
+        {
+            angle += 2 * Math.PI;
+        }
+
+        return angle * 180 / Math.PI <= a.SweepAngle;
+    }
+
+    // ----- Clicks
+
+    /// <summary>
+    /// A click on the sketch's plane: selects, or adds to what a tool is drawing, and when the tool has its clicks,
+    /// adds the shape to the drawing with the constraints a maker would expect (joined where it snapped, horizontal or
+    /// vertical when drawn nearly so). Snapping and those constraints are refused when <paramref name="snapping"/> is
+    /// false (a key held).
+    /// </summary>
+    public static AppState Click(AppState s, Point2D at, double tolerance, bool snapping, bool adding)
+    {
+        if (s.Sketching is not { } m)
+        {
+            return s;
+        }
+
+        var view = SketchView.Of(s, m.Row);
+        if (m.Tool == SketchTool.Select)
+        {
+            if (view is null)
+            {
+                return s;
+            }
+
+            var hit = EntityAt(view, at, tolerance);
+            var selected = hit is null ? (adding ? m.Selected : [])
+                : adding ? (m.Selected.Contains(hit) ? [.. m.Selected.Where(x => x != hit)] : [.. m.Selected, hit])
+                : [hit];
+            return s with { Sketching = m with { Selected = selected } };
+        }
+
+        var click = Snap(view, at, tolerance, snapping);
+        var clicks = m.Clicks.Append(click).ToList();
+        var needed = m.Tool switch { SketchTool.Point => 1, SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle => 2, _ => 3 };
+        if (m.Tool == SketchTool.Line && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
+        {
+            return s with { Sketching = m with { Clicks = [] } }; // the same point twice: the chain ends
+        }
+
+        if (clicks.Count < needed)
+        {
+            return s with { Sketching = m with { Clicks = clicks } };
+        }
+
+        var (lines, next) = Shape(s, m, clicks, snapping);
+        var edited = Edit(s, m.Row, d => SketchDrawing.Append(d, lines));
+        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next } };
+    }
+
+    // The drawing's lines for a finished shape, and the clicks to carry on from (a line chain carries on from its end).
+    private static (IReadOnlyList<string> Lines, IReadOnlyList<SketchClick> Next) Shape(AppState s, SketchMode m, List<SketchClick> c, bool snapping)
+    {
+        var drawing = DrawingOf(s, m.Row);
+        var ids = new Queue<string>();
+        string Id(string stem)
+        {
+            // New ids, none taken: the drawing's own next, then counting on past any given here already.
+            var id = drawing.NewId(stem);
+            var n = int.Parse(id[stem.Length..], CultureInfo.InvariantCulture);
+            while (ids.Contains(id))
+            {
+                id = $"{stem}{++n}";
+            }
+
+            ids.Enqueue(id);
+            return id;
+        }
+
+        var construction = m.Construction ? " construction" : "";
+        var lines = new List<string>();
+        void Join(string? reference, string point)
+        {
+            if (reference is not null)
+            {
+                lines.Add($"coincident {reference} {point}");
+            }
+        }
+
+        switch (m.Tool)
+        {
+            case SketchTool.Point:
+            {
+                var id = Id("point");
+                lines.Add($"point {id} {P(c[0].At)}");
+                Join(c[0].Reference, id);
+                return (lines, []);
+            }
+
+            case SketchTool.Line:
+            {
+                var (a, b) = (c[0], c[1]);
+                var id = Id("line");
+                lines.Add($"line {id} {P(a.At)} {P(b.At)}{construction}");
+                Join(a.Reference, $"{id}.start");
+                Join(b.Reference, $"{id}.end");
+                if (snapping && Square(a.At, b.At) is { } square)
+                {
+                    lines.Add($"{square} {id}");
+                }
+
+                // Carry on from the end, unless it joined a point already there: a closed loop, or a join, ends it.
+                return (lines, b.Reference is null ? [new SketchClick(b.At, $"{id}.end")] : []);
+            }
+
+            case SketchTool.Rectangle:
+            {
+                var (a, b) = (c[0].At, c[1].At);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                var sides = Enumerable.Range(0, 4).Select(_ => Id("line")).ToArray();
+                for (var i = 0; i < 4; i++)
+                {
+                    lines.Add($"line {sides[i]} {P(corners[i])} {P(corners[(i + 1) % 4])}{construction}");
+                }
+
+                for (var i = 0; i < 4; i++)
+                {
+                    lines.Add($"coincident {sides[i]}.end {sides[(i + 1) % 4]}.start");
+                }
+
+                lines.Add($"horizontal {sides[0]}");
+                lines.Add($"horizontal {sides[2]}");
+                lines.Add($"vertical {sides[1]}");
+                lines.Add($"vertical {sides[3]}");
+                Join(c[0].Reference, $"{sides[0]}.start");
+                Join(c[1].Reference, $"{sides[2]}.start");
+                return (lines, []);
+            }
+
+            case SketchTool.Circle:
+            {
+                var id = Id("circle");
+                var radius = Math.Max(Distance(c[0].At, c[1].At), 1e-3);
+                lines.Add($"circle {id} {P(c[0].At)} {N(radius)}{construction}");
+                Join(c[0].Reference, $"{id}.center");
+                return (lines, []);
+            }
+
+            default:
+            {
+                var id = Id("arc");
+                lines.Add($"arc {id} {P(c[0].At)} {P(c[1].At)} {P(c[2].At)}{construction}");
+                Join(c[0].Reference, $"{id}.center");
+                Join(c[1].Reference, $"{id}.start");
+                Join(c[2].Reference, $"{id}.end");
+                return (lines, []);
+            }
+        }
+    }
+
+    /// <summary>"horizontal" or "vertical" for a line drawn within a few degrees of it, else null.</summary>
+    public static string? Square(Point2D a, Point2D b)
+    {
+        var angle = Math.Abs(Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI);
+        return Distance(a, b) == 0 ? null
+            : angle <= SquareWithin || angle >= 180 - SquareWithin ? "horizontal"
+            : Math.Abs(angle - 90) <= SquareWithin ? "vertical"
+            : null;
+    }
+
+    private static string N(double x) => Math.Round(x, 3).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
+
+    // ----- Constraints and dimensions for what's selected
+
+    /// <summary>What can be done to the selected entities: an id the view's toolbar hears back, and its label.</summary>
+    public static IReadOnlyList<(string Id, string Label)> Offers(AppState s)
+    {
+        if (s.Sketching is not { Selected.Count: > 0 } m || SketchView.Of(s, m.Row) is not { } view)
+        {
+            return [];
+        }
+
+        var kinds = m.Selected.Select(id => KindOf(view, id)).ToList();
+        var offers = new List<(string, string)>();
+        void Offer(string id, string label) => offers.Add((id, label));
+        switch (kinds)
+        {
+            case ["line"]:
+                Offer("horizontal", "Horizontal");
+                Offer("vertical", "Vertical");
+                Offer("length", "Length");
+                break;
+            case ["line", "line"]:
+                Offer("parallel", "Parallel");
+                Offer("perpendicular", "Perpendicular");
+                Offer("equal", "Equal");
+                Offer("collinear", "Collinear");
+                Offer("angle", "Angle");
+                break;
+            case ["circle" or "arc"]:
+                Offer("radius", "Radius");
+                Offer("diameter", "Diameter");
+                break;
+            case ["circle" or "arc", "circle" or "arc"]:
+                Offer("equal", "Equal");
+                Offer("concentric", "Concentric");
+                Offer("tangent", "Tangent");
+                break;
+            case ["line", "circle" or "arc"] or ["circle" or "arc", "line"]:
+                Offer("tangent", "Tangent");
+                break;
+            case ["point", "point"]:
+                Offer("coincident", "Coincident");
+                Offer("horizontal", "Horizontal");
+                Offer("vertical", "Vertical");
+                Offer("distance", "Distance");
+                break;
+            case ["point", "line"] or ["line", "point"]:
+                Offer("on", "On");
+                Offer("midpoint", "Midpoint");
+                Offer("distance", "Distance");
+                break;
+            case ["point", "circle" or "arc"] or ["circle" or "arc", "point"]:
+                Offer("on", "On");
+                break;
+        }
+
+        if (kinds.Count == 1 && kinds[0] != "point")
+        {
+            Offer("construction", view.Drawing.IsConstruction(m.Selected[0]) ? "Not construction" : "Construction");
+        }
+
+        if (kinds.Count == 1)
+        {
+            Offer("fix", "Fix");
+        }
+
+        Offer("delete", "Delete");
+        return offers;
+    }
+
+    private static string KindOf(SketchView view, string id) => view.Solution.Entity(id) switch
+    {
+        SketchLine => "line",
+        SketchCircle => "circle",
+        SketchArc => "arc",
+        _ => "point",
+    };
+
+    /// <summary>Does what an offer says to the selected entities, one undo step; the selection is kept to go on with.</summary>
+    public static AppState Apply(AppState s, Registry registry, string offer)
+    {
+        if (s.Sketching is not { Selected.Count: > 0 } m || SketchView.Of(s, m.Row) is not { } view)
+        {
+            return s;
+        }
+
+        var selected = m.Selected;
+        if (offer == "delete")
+        {
+            var deleted = Edit(s, m.Row, d => selected.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
+            return deleted with { Sketching = (deleted.Sketching ?? m) with { Selected = [] } };
+        }
+
+        if (offer == "construction")
+        {
+            return Edit(s, m.Row, d => SketchDrawing.Read(d).Drawing?.WithConstruction(selected[0], !view.Drawing.IsConstruction(selected[0])) ?? d);
+        }
+
+        // A point entity is its own point; for the rest, the entity.
+        var (a, b) = (selected[0], selected.Count > 1 ? selected[1] : null);
+        if (offer is "length" or "angle" or "radius" or "diameter" or "distance")
+        {
+            return Dimension(s, registry, m.Row, view, offer, a, b);
+        }
+
+        // Points and curves the right way round: on and midpoint take the point first.
+        if (offer is "on" or "midpoint" && b is not null && KindOf(view, a) != "point")
+        {
+            (a, b) = (b, a);
+        }
+
+        var line = b is null ? $"{offer} {a}" : $"{offer} {a} {b}";
+        return Edit(s, m.Row, d => SketchDrawing.Append(d, [line]));
+    }
+
+    // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension row under the
+    // sketch, named d1, d2: the maker changes its value there, or makes it refer to a row.
+    private static AppState Dimension(AppState s, Registry registry, RowId row, SketchView view, string kind, string a, string? b)
+    {
+        Point2D At(string id) => view.Solution.Entity(id) is SketchPoint p ? p.Position : default;
+        double value;
+        switch (kind)
+        {
+            case "length" when view.Solution.Entity(a) is SketchLine l:
+                value = Distance(l.Start, l.End);
+                break;
+            case "radius" or "diameter":
+                var radius = view.Solution.Entity(a) switch { SketchCircle c => c.Radius, SketchArc arc => arc.Radius, _ => 0 };
+                value = kind == "radius" ? radius : 2 * radius;
+                break;
+            case "distance" when b is not null:
+                // Between two points, or from a point to a line's infinite line.
+                var (point, other) = KindOf(view, a) == "point" ? (a, b) : (b, a);
+                value = view.Solution.Entity(other) is SketchLine ln
+                    ? Math.Abs(((ln.End.X - ln.Start.X) * (ln.Start.Y - At(point).Y)) - ((ln.Start.X - At(point).X) * (ln.End.Y - ln.Start.Y))) / Math.Max(Distance(ln.Start, ln.End), 1e-12)
+                    : Distance(At(a), At(b));
+                (a, b) = (point, other);
+                break;
+            case "angle" when b is not null && view.Solution.Entity(a) is SketchLine l1 && view.Solution.Entity(b) is SketchLine l2:
+                var u = new Vector2((float)(l1.End.X - l1.Start.X), (float)(l1.End.Y - l1.Start.Y));
+                var v = new Vector2((float)(l2.End.X - l2.Start.X), (float)(l2.End.Y - l2.Start.Y));
+                value = Math.Atan2(u.X * v.Y - u.Y * v.X, Vector2.Dot(u, v)) * 180 / Math.PI;
+                break;
+            default:
+                return s;
+        }
+
+        var sketch = s.Sheet[row];
+        var taken = (sketch.Block("dimensions")?.Rows ?? []).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var n = 1;
+        while (taken.Contains($"d{n}"))
+        {
+            n++;
+        }
+
+        var name = $"d{n}";
+        var dimension = Row.Create("value.number", registry.Find("value.number")!.Version,
+            ("value", new Literal(new NumberValue(Math.Round(value, 3), kind == "angle" ? Core.Values.Dimension.Angle : Core.Values.Dimension.Length)))).WithName(name);
+        var rows = sketch.Block("dimensions")?.Rows ?? SchematiqList.Empty<Row>();
+        var sheet = s.Sheet.InsertInto(row, "dimensions", rows.Count, dimension);
+        var text = Text(sheet[row]);
+        var line = b is null ? $"{kind} {a} = {name}" : $"{kind} {a} {b} = {name}";
+        sheet = sheet.Replace(sheet[row].WithArgument("drawing", new Literal(new TextValue(SketchDrawing.Append(text, [line])))));
+        return Commands.Edit(s, sheet, row);
+    }
+
+    /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
+    public static AppState Remove(AppState s, RowId row, string id) =>
+        Edit(s, row, d => SketchDrawing.Read(d).Drawing?.Without(id) ?? d);
+
+    // ----- The drawing's text
+
+    private static string Text(Row row) =>
+        (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value is TextValue t ? t.Text : SketchDrawing.Rectangle;
+
+    private static SketchDrawing DrawingOf(AppState s, RowId row) =>
+        SketchDrawing.Read(Text(s.Sheet[row])).Drawing ?? SketchDrawing.Read("").Drawing!;
+
+    // An edit to a sketch's drawing: one undo step; the row stays selected.
+    private static AppState Edit(AppState s, RowId row, Func<string, string> change)
+    {
+        if (s.Sheet.Find(row) is not { } place)
+        {
+            return s;
+        }
+
+        var before = Text(place.Row);
+        var after = change(before);
+        return after == before ? s : Commands.Edit(s, s.Sheet.Replace(place.Row.WithArgument("drawing", new Literal(new TextValue(after)))), row);
+    }
+
+    // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
+
+    /// <summary>The preview's strokes and notes: where the pointer would snap (a dot), whether a line would be made
+    /// horizontal or vertical (H, V), and the shape the next click would finish or extend.</summary>
+    public static (IReadOnlyList<SketchStroke> Strokes, IReadOnlyList<SketchNote> Notes) Preview(AppState s, Point2D pointer, double tolerance, bool snapping)
+    {
+        if (s.Sketching is not { Tool: not SketchTool.Select } m)
+        {
+            return ([], []);
+        }
+
+        var view = SketchView.Of(s, m.Row);
+        var at = Snap(view, pointer, tolerance, snapping);
+        var strokes = new List<SketchStroke>();
+        var notes = new List<SketchNote>();
+        static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
+        if (at.Reference is not null)
+        {
+            notes.Add(new SketchNote(V(at.At), "●", SketchMark.Preview));
+        }
+
+        var c = m.Clicks;
+        switch (m.Tool)
+        {
+            case SketchTool.Line when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                if (snapping && Square(c[0].At, at.At) is { } square)
+                {
+                    notes.Add(new SketchNote((V(c[0].At) + V(at.At)) / 2, square == "horizontal" ? "H" : "V", SketchMark.Preview));
+                }
+
+                break;
+            case SketchTool.Rectangle when c.Count == 1:
+            {
+                var (a, b) = (c[0].At, at.At);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                for (var i = 0; i < 4; i++)
+                {
+                    strokes.Add(new(V(corners[i]), V(corners[(i + 1) % 4]), SketchMark.Preview));
+                }
+
+                break;
+            }
+
+            case SketchTool.Circle when c.Count == 1:
+                strokes.AddRange(Ring(c[0].At, Distance(c[0].At, at.At), 0, 360));
+                break;
+            case SketchTool.Arc when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                break;
+            case SketchTool.Arc when c.Count == 2:
+            {
+                var start = Math.Atan2(c[1].At.Y - c[0].At.Y, c[1].At.X - c[0].At.X) * 180 / Math.PI;
+                var end = Math.Atan2(at.At.Y - c[0].At.Y, at.At.X - c[0].At.X) * 180 / Math.PI;
+                var sweep = end - start;
+                while (sweep <= 0)
+                {
+                    sweep += 360;
+                }
+
+                strokes.AddRange(Ring(c[0].At, Distance(c[0].At, c[1].At), start, sweep));
+                break;
+            }
+        }
+
+        return (strokes, notes);
+    }
+
+    private static IEnumerable<SketchStroke> Ring(Point2D centre, double radius, double start, double sweep)
+    {
+        var segments = Math.Max(8, (int)Math.Ceiling(Math.Abs(sweep) / 6));
+        Vector3 At(int i)
+        {
+            var a = (start + sweep * i / segments) * Math.PI / 180;
+            return new Vector3((float)(centre.X + radius * Math.Cos(a)), (float)(centre.Y + radius * Math.Sin(a)), 0);
+        }
+
+        for (var i = 0; i < segments; i++)
+        {
+            yield return new SketchStroke(At(i), At(i + 1), SketchMark.Preview);
+        }
+    }
+}

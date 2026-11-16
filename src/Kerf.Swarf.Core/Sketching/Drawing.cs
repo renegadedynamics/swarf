@@ -34,8 +34,11 @@ public sealed partial class Drawing
 {
     private readonly Dictionary<Line, string> _ids;
 
-    private Drawing(IReadOnlyList<Line> lines)
+    private readonly string[] _text;
+
+    private Drawing(IReadOnlyList<Line> lines, string text)
     {
+        _text = text.Split('\n');
         Lines = lines;
         _ids = Ids(lines);
     }
@@ -131,7 +134,7 @@ public sealed partial class Drawing
             lines.Add(new Line(number, kind, words, value, construction));
         }
 
-        return (new Drawing(lines), null);
+        return (new Drawing(lines, text), null);
     }
 
     // Each constraint's id, as Kerf's messages will name it: a dimension by its row's name (width), else its kind and a
@@ -164,6 +167,58 @@ public sealed partial class Drawing
 
         return ids;
     }
+
+    // ----- Editing (sketch mode, docs/constrained-sketches.md part 3): the text is the source, so every edit is to it.
+
+    /// <summary>The drawing's text with lines added at the end.</summary>
+    public static string Append(string text, IEnumerable<string> lines) =>
+        string.Join('\n', new[] { text.TrimEnd('\n', ' ', '\r') }.Where(t => t.Length > 0).Concat(lines)) + "\n";
+
+    /// <summary>The first id from a stem (line1, line2) that no entity or constraint has.</summary>
+    public string NewId(string stem)
+    {
+        var taken = Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).ToHashSet(StringComparer.Ordinal);
+        var n = 1;
+        while (taken.Contains($"{stem}{n}"))
+        {
+            n++;
+        }
+
+        return $"{stem}{n}";
+    }
+
+    /// <summary>
+    /// The text without an entity and everything that refers to it (its constraints and dimensions), or without one
+    /// constraint or dimension, by its id. Comments and blank lines stay.
+    /// </summary>
+    public string Without(string id)
+    {
+        bool Mentions(Line l) => l.Words.Any(w => w == id || w.StartsWith(id + ".", StringComparison.Ordinal));
+        var gone = Lines.Where(l => Entities.Contains(l.Kind) ? l.Words[0] == id || (!Entities.Contains(l.Kind) && Mentions(l)) : Mentions(l) || _ids[l] == id)
+                        .Select(l => l.Number).ToHashSet();
+        return string.Join('\n', _text.Where((_, i) => !gone.Contains(i + 1)));
+    }
+
+    /// <summary>The text with a line, circle or arc made construction, or not.</summary>
+    public string WithConstruction(string id, bool construction)
+    {
+        var text = (string[])_text.Clone();
+        foreach (var line in Lines.Where(l => l.Kind is "line" or "circle" or "arc" && l.Words[0] == id && l.Construction != construction))
+        {
+            var raw = text[line.Number - 1];
+            var comment = raw.IndexOf('#', StringComparison.Ordinal);
+            var (body, rest) = comment >= 0 ? (raw[..comment], raw[comment..]) : (raw, "");
+            body = construction
+                ? body.TrimEnd() + " construction"
+                : System.Text.RegularExpressions.Regex.Replace(body.TrimEnd(), @"\s+construction$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            text[line.Number - 1] = rest.Length > 0 ? $"{body} {rest}" : body;
+        }
+
+        return string.Join('\n', text);
+    }
+
+    /// <summary>Whether a line, circle or arc is construction.</summary>
+    public bool IsConstruction(string id) => Lines.Any(l => l.Construction && l.Words[0] == id);
 
     /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
     public string IdOf(Line line) => _ids[line];

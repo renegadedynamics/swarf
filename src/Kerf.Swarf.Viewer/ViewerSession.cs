@@ -173,6 +173,56 @@ public sealed class ViewerSession
     }
 
     private IReadOnlyList<Mark> _marks = [];
+
+    /// <summary>
+    /// A plane to draw on (a host command: sketch mode), or none. While there is one, a left click is a point on it
+    /// (<see cref="PlaneClicked"/>), not a pick, and the pointer's point on it is reported as it moves
+    /// (<see cref="PlanePointer"/>), so the host can draw and preview. Orbiting, panning and zooming are as ever.
+    /// </summary>
+    public Plane? DrawingPlane
+    {
+        get => _drawingPlane;
+        set
+        {
+            _drawingPlane = value;
+            Request();
+        }
+    }
+
+    private Plane? _drawingPlane;
+
+    /// <summary>A left click on the drawing plane: the point clicked, and the keys held.</summary>
+    public event Action<Vector3, Modifiers>? PlaneClicked;
+
+    /// <summary>The pointer's point on the drawing plane as it moves, or null when it leaves the view or the plane is
+    /// edge-on.</summary>
+    public event Action<Vector3?>? PlanePointer;
+
+    /// <summary>Where a pixel's line of sight meets the drawing plane, if there is one and it does.</summary>
+    public Vector3? OnPlane(double x, double y)
+    {
+        if (_drawingPlane is not { } plane)
+        {
+            return null;
+        }
+
+        var ray = Camera.RayThrough(x, y, Width, Height);
+        var facing = Vector3.Dot(plane.Normal, ray.Direction);
+        if (MathF.Abs(facing) < 1e-6f)
+        {
+            return null;
+        }
+
+        var t = -(Vector3.Dot(plane.Normal, ray.Origin) + plane.D) / facing;
+        return t > 0 ? ray.At(t) : null;
+    }
+
+    /// <summary>How long a pixel is at a point, in the scene's units: for snapping within a few pixels.</summary>
+    public float WorldPerPixel(Vector3 at)
+    {
+        var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-6f);
+        return depth * 2 * MathF.Tan(Camera.FieldOfView / 2) / Height;
+    }
     private IReadOnlyList<Note> _notes = [];
 
     /// <summary>Faces not drawn and not picked (a host command: peeling), so what is behind them shows.</summary>
@@ -921,6 +971,13 @@ public sealed class ViewerSession
                     LookAlong(-region);
                 }
             }
+            else if (_drawingPlane is not null)
+            {
+                if (OnPlane(x, y) is { } point)
+                {
+                    PlaneClicked?.Invoke(point, modifiers);
+                }
+            }
             else
             {
                 Picked?.Invoke(PickAt(x, y, Filter), modifiers);
@@ -998,6 +1055,11 @@ public sealed class ViewerSession
     private void UpdateHover(double x, double y)
     {
         (_hoverX, _hoverY) = (x, y);
+        if (_drawingPlane is not null)
+        {
+            PlanePointer?.Invoke(OnPlane(x, y));
+        }
+
         var onHandle = SectionHandle() is { } handle && handle.Contains(x, y);
         if (onHandle != _handleHover)
         {

@@ -34,6 +34,17 @@ public sealed class ModelView : UserControl
     private readonly ToggleButton _hidden, _operands;
     private readonly Button _flip, _showAll;
 
+    // Sketch mode (C20, part 3): its bar above the view (not over it: the browser's canvas covers what's drawn on it),
+    // the pointer's point on the sketch, and the sketch row the camera last turned to.
+    private readonly Border _sketchBar;
+    private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
+    private readonly ToggleButton _construction;
+    private readonly TextBlock _sketchHint;
+    private System.Numerics.Vector3? _pointer;
+    private Core.Sheets.RowId? _sketchRow;
+    private IReadOnlyList<Mark> _sketchMarks = [];
+    private IReadOnlyList<Note> _sketchNotes = [];
+
     public ModelView(AppStore store)
     {
         _store = store;
@@ -67,9 +78,44 @@ public sealed class ModelView : UserControl
         barContent.Children.Add(_status);
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+        // Sketch mode's bar: the tools, construction, the hint, and Finish.
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (tool, label, key) in new[]
+                 {
+                     (SketchTool.Select, "Select", "S"), (SketchTool.Line, "Line", "L"), (SketchTool.Rectangle, "Rectangle", "R"),
+                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.Point, "Point", "P"),
+                 })
+        {
+            var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");
+            button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
+            _tools[tool] = button;
+            tools.Children.Add(button);
+        }
+
+        _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces");
+        _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
+        tools.Children.Add(_construction);
+        var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
+        finish.Name = "SketchFinish";
+        _sketchHint = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _sketchHint.Name = "SketchHint";
+        _sketchHint.TextWrapping = TextWrapping.Wrap;
+        _sketchHint.VerticalAlignment = VerticalAlignment.Center;
+        _sketchHint.Margin = new Thickness(Tokens.SpaceM, 0);
+        var sketchContent = new DockPanel();
+        DockPanel.SetDock(tools, Dock.Left);
+        DockPanel.SetDock(finish, Dock.Right);
+        sketchContent.Children.Add(tools);
+        sketchContent.Children.Add(finish);
+        sketchContent.Children.Add(_sketchHint);
+        _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
+            .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+
         var dock = new DockPanel();
         DockPanel.SetDock(bar, Dock.Bottom);
+        DockPanel.SetDock(_sketchBar, Dock.Top);
         dock.Children.Add(bar);
+        dock.Children.Add(_sketchBar);
         dock.Children.Add(viewer);
         Content = dock;
 
@@ -84,8 +130,26 @@ public sealed class ModelView : UserControl
                 _store.Dispatch(st => Commands.View(st, v => v with { SectionAt = v.SectionFlipped ? -p.Offset : p.Offset }));
             }
         };
+        Session.PlaneClicked += (point, modifiers) =>
+        {
+            // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection.
+            var tolerance = Session.WorldPerPixel(point) * 8;
+            _store.Dispatch(st => SketchCommands.Click(st, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance, !modifiers.HasFlag(Modifiers.Alt),
+                                                       modifiers.HasFlag(Modifiers.Shift)));
+        };
+        Session.PlanePointer += point =>
+        {
+            _pointer = point;
+            ShowPreview();
+        };
         Session.ToolbarClicked += id =>
         {
+            if (_store.State.Sketching is not null)
+            {
+                _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
+                return;
+            }
+
             if (PicksPanel.Read(_store.State).Picks is { } picks)
             {
                 PicksPanel.Act(_store, picks, id);
@@ -204,10 +268,15 @@ public sealed class ModelView : UserControl
                        ReferenceEquals(tool?.Part, _tool?.Part);
         _shown = shown;
         _tool = tool;
-        if (shown is null)
+        if (shown is null && _store.State.Sketching is null)
         {
             _item = null;
             Session.Scene = SceneModel.Empty;
+        }
+        else if (shown is null)
+        {
+            // Sketch mode: while an edit is worked out, keep showing the sketch as it was. An empty view in between would
+            // make the next sketch a first scene, which the viewer fits from the default angle, turning the camera away.
         }
         else if (!samePart)
         {
@@ -216,12 +285,42 @@ public sealed class ModelView : UserControl
 
         ApplyView();
         Highlight();
+        UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
         ShowStatus();
     }
 
+    /// <summary>Sketch mode in the view: the drawing plane, the camera turned to face the sketch on entering, the bar.</summary>
+    private void UpdateSketchMode()
+    {
+        var mode = _store.State.Sketching is { } m && _store.State.Sheet.Find(m.Row) is not null ? m : null;
+        Session.DrawingPlane = mode is null ? null : new System.Numerics.Plane(System.Numerics.Vector3.UnitZ, 0);
+        _sketchBar.IsVisible = mode is not null;
+        if (mode is null)
+        {
+            (_sketchRow, _pointer) = (null, null);
+            return;
+        }
+
+        if (_sketchRow != mode.Row)
+        {
+            // Looking straight down at the sketch, as a maker draws on paper.
+            _sketchRow = mode.Row;
+            Session.LookAlong(new System.Numerics.Vector3(0, 0, -1));
+        }
+
+        foreach (var (tool, button) in _tools)
+        {
+            button.IsChecked = mode.Tool == tool;
+        }
+
+        _construction.IsChecked = mode.Construction;
+        _sketchHint.Text = mode.Hint;
+    }
+
     private (Core.Sheets.RowId?, Core.Sheets.Sheet, IReadOnlyDictionary<Core.Sheets.RowId, Core.Values.Value>, ThemeVariant)? _sketchKey;
+    private SketchMode? _sketchMode;
 
     /// <summary>
     /// A constrained sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
@@ -234,10 +333,12 @@ public sealed class ModelView : UserControl
         var target = s.SelectedRow?.Id ?? Tree.Rows(s).LastOrDefault()?.Id;
         var key = (target, s.Sheet, s.Results, ActualThemeVariant);
         if (_sketchKey is { } last && last.Item1 == key.target && ReferenceEquals(last.Item2, key.Sheet) && ReferenceEquals(last.Item3, key.Results) &&
-            last.Item4 == key.ActualThemeVariant)
+            last.Item4 == key.ActualThemeVariant && ReferenceEquals(_sketchMode, s.Sketching))
         {
             return;
         }
+
+        _sketchMode = s.Sketching;
 
         _sketchKey = key;
         var view = target is { } id ? SketchView.Of(s, id) : null;
@@ -252,6 +353,8 @@ public sealed class ModelView : UserControl
         var dark = ActualThemeVariant == ThemeVariant.Dark;
         System.Numerics.Vector3 Colour(SketchMark kind) => kind switch
         {
+            SketchMark.Selected => c.Accent,
+            SketchMark.Preview => c.Hover,
             SketchMark.Free => dark ? new(0.35f, 0.62f, 1f) : new(0.1f, 0.42f, 0.9f),
             SketchMark.Construction => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.55f),
             SketchMark.Conflict => new(0.86f, 0.16f, 0.12f),
@@ -260,13 +363,48 @@ public sealed class ModelView : UserControl
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,
         };
-        Session.Marks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
-        Session.Notes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
+        _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
+        _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
+        ShowPreview();
+    }
+
+    /// <summary>The sketch's marks, with sketch mode's preview of what the next click will make (in the hover colour).</summary>
+    private void ShowPreview()
+    {
+        if (_store.State.Sketching is null || _pointer is not { } pointer)
+        {
+            Session.Marks = _sketchMarks;
+            Session.Notes = _sketchNotes;
+            return;
+        }
+
+        var tolerance = Session.WorldPerPixel(pointer) * 8;
+        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: true);
+        var hover = Session.Colours.Hover;
+        Session.Marks = [.. _sketchMarks, .. strokes.Select(l => new Mark(l.From, l.To, hover))];
+        Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(n.At, n.Text, hover))];
     }
 
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
     private void UpdateToolbar()
     {
+        if (_store.State.Sketching is { Selected.Count: > 0 } sketching && SketchView.Of(_store.State, sketching.Row) is { } sketch)
+        {
+            // In sketch mode: the constraints and dimensions that fit what's selected, beside it.
+            var offers = SketchCommands.Offers(_store.State).Select(o => new ToolbarItem(o.Id, o.Label)).ToList();
+            var at = sketching.Selected.Select(id => SketchCommands.Points(sketch).Where(p => p.Reference == id || p.Reference.StartsWith(id + ".", StringComparison.Ordinal)))
+                                       .SelectMany(p => p).Select(p => new System.Numerics.Vector3((float)p.At.X, (float)p.At.Y, 0)).ToList();
+            var centre = at.Count > 0 ? at.Aggregate((a, b) => a + b) / at.Count : (System.Numerics.Vector3?)null;
+            Session.SetToolbar(offers, centre);
+            return;
+        }
+
+        if (_store.State.Sketching is not null)
+        {
+            Session.SetToolbar([], null);
+            return;
+        }
+
         if (PicksPanel.Read(_store.State).Picks is not { } picks || _item is null || _item.Id != picks.Source.Value)
         {
             Session.SetToolbar([], null);
