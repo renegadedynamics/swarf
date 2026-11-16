@@ -136,6 +136,23 @@ public sealed class SketchUiTests
     }
 
     /// <summary>Screenshots in both themes: the link example's outline being drawn, and its sketch with the hole cut.</summary>
+    [AvaloniaFact]
+    public async Task The_inspector_shows_the_target_only_when_it_joins_cuts_or_intersects()
+    {
+        var (_, view) = Open();
+        await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+        await Settle(view);
+        var boss = view.Store.State.Sheet.Rows[^1].Id;
+        view.Store.Dispatch(st => Commands.Select(st, boss));
+        await Settle(view);
+        Assert.NotNull(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "Source.target"));
+
+        view.Store.Dispatch(st => Commands.SetArgument(st, boss, "result", new Literal(new ChoiceValue("New solid")), view.Store.Registry));
+        await Settle(view);
+        Assert.Null(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "Source.target"));
+        Assert.Equal((14 * 10 - 4 * (9 - Math.PI * 9 / 4)) * 4, ((PartValue)view.Store.State.ResultOf(boss)!).Part.Volume, 3);
+    }
+
     [AvaloniaTheory]
     [InlineData("light")]
     [InlineData("dark")]
@@ -158,8 +175,16 @@ public sealed class SketchUiTests
 
             view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[6].Id));
             await Settle(view);
-            using var sketch = window.CaptureRenderedFrame()!;
-            sketch.Save(Path.Combine(folder, $"sketch-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            using (var sketch = window.CaptureRenderedFrame()!)
+            {
+                sketch.Save(Path.Combine(folder, $"sketch-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            }
+
+            // The boss, extruded and joined to the link in one row: its result and target in the inspector.
+            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[^1].Id));
+            await Settle(view);
+            using var joined = window.CaptureRenderedFrame()!;
+            joined.Save(Path.Combine(folder, $"sketch-{theme}-joined.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
         finally
         {

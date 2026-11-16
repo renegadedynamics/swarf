@@ -50,9 +50,10 @@ public static class Examples
         var top = Core.Sheets.Row.Create("select.faces", Core.Operations.BuiltIn.SelectorVersion, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
         var boss = Row("sketch.rounded-rectangle", ("width", Mm(14)), ("height", Mm(10)), ("radius", Mm(3)));
         var onTop = Row("sketch.on-face", ("sketch", up), ("face", new RowReference(top.Id)));
-        var raised = Row("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)));
-        var joined = Row("op.union", ("shape", new RowReference(link.Id)), ("tool", up)).WithName("part");
-        return Sheet.Of(start, round, back, profile, circle, hole, cut, link, top, boss, onTop, raised, joined);
+        // The boss, joined to the link in the same row.
+        var raised = Row("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("Join"))),
+                         ("target", new RowReference(link.Id))).WithName("part");
+        return Sheet.Of(start, round, back, profile, circle, hole, cut, link, top, boss, onTop, raised);
     }
 
     /// <summary>

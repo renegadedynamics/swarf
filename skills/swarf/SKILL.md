@@ -80,6 +80,13 @@ about it.
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
+- **Join, cut or intersect in the same row:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
+  solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:
+  a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the
+  material (against the face's or sketch plane's normal), so the distance is a depth; a negative distance goes the
+  other way. When the faces or sketch lead back to a solid (faces of it, or a sketch placed on one of its faces), Swarf
+  fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
+  pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE ROW on` makes it a parameter of the
   sheet), `math.calculate`, `math.compare`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),

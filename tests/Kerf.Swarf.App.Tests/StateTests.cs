@@ -86,6 +86,57 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public void A_new_extrusion_joins_the_solid_its_faces_came_from()
+    {
+        // Its top faces, inline: the box is the row above, so the target is too.
+        var inline = Add(AppState.Empty, "part.box", "op.extrude").Sheet.Rows[1];
+        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(inline.Arguments["result"]).Value);
+        Assert.IsType<Above>(inline.Arguments["target"]);
+
+        // Through a faces row: the box, two rows up, named so the reference shows its name (C7).
+        var s = Add(AppState.Empty, "part.box", "select.faces", "op.extrude");
+        var box = s.Sheet.Rows[0];
+        Assert.Equal(new RowReference(box.Id), s.Sheet.Rows[2].Arguments["target"]);
+        Assert.NotNull(box.Name);
+    }
+
+    // A box, a circle placed on its top face (as picking the face does), and the circle extruded.
+    private static AppState OnTheBoxsTop()
+    {
+        var s = Add(AppState.Empty, "part.box", "sketch.circle", "sketch.on-face");
+        var box = s.Sheet.Rows[0].Id;
+        s = Commands.SetArgument(s, s.Sheet.Rows[2].Id, "face",
+            Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new RowReference(box)));
+        return Add(s, "op.extrude-sketch");
+    }
+
+    [Fact]
+    public void A_sketch_extruded_joins_the_solid_whose_face_it_is_on_and_a_free_sketch_stays_a_new_solid()
+    {
+        var onFace = OnTheBoxsTop();
+        var extrusion = onFace.Sheet.Rows[^1];
+        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(extrusion.Arguments["result"]).Value);
+        Assert.Equal(new RowReference(onFace.Sheet.Rows[0].Id), extrusion.Arguments["target"]);
+
+        var free = Add(AppState.Empty, "part.box", "sketch.circle", "op.extrude-sketch").Sheet.Rows[^1];
+        Assert.Equal(new ChoiceValue("New solid"), Assert.IsType<Literal>(free.Arguments["result"]).Value);
+        Assert.False(free.Arguments.ContainsKey("target"));
+    }
+
+    [Fact]
+    public void Choosing_to_cut_fills_in_a_missing_target_in_the_same_step()
+    {
+        var s = OnTheBoxsTop();
+        var id = s.Sheet.Rows[^1].Id;
+        s = Commands.SetArgument(s, id, "target", null);
+        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("New solid")));
+        var undos = s.History.Undo.Count;
+        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("Cut")), Registry);
+        Assert.Equal(new RowReference(s.Sheet.Rows[0].Id), s.Sheet[id].Arguments["target"]);
+        Assert.Equal(undos + 1, s.History.Undo.Count);
+    }
+
+    [Fact]
     public void Undo_and_redo_walk_the_history_of_sheets()
     {
         var s = Add(AppState.Empty, "part.box", "part.sphere");

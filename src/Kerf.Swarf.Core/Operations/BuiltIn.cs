@@ -130,7 +130,8 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters = [Solid("shape", "Shape", above: true), Solid("tool", "Tool", above: false)],
         Output = ValueKind.Part,
-        Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool")))),
+        Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool"))),
+                                "tool", "shape", "Is the tool the right row, in the right place?"),
         Export = e => $"{e["shape"]}.{method}({e["tool"]}).Value",
     };
 
@@ -139,7 +140,7 @@ public static partial class BuiltIn
     /// nothing, an intersection with nothing in common, a union of solids that don't touch. Often the tool is the
     /// wrong row, or in the wrong place.
     /// </summary>
-    private static Value Checked(string id, Part shape, Part tool, Value result)
+    private static Value Checked(string id, Part shape, Part tool, Value result, string toolName, string shapeName, string hint)
     {
         if (result is not PartValue { Part: var part })
         {
@@ -150,15 +151,90 @@ public static partial class BuiltIn
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, shape.Volume) =>
-                "The tool doesn't touch the shape: nothing was cut. Is the tool the right row, in the right place?",
+                $"The {toolName} doesn't touch the {shapeName}: nothing was cut. {hint}",
             "op.intersect" when Same(part.Volume, 0) =>
-                "The shape and the tool have nothing in common: the result is empty.",
+                $"The {shapeName} and the {toolName} have nothing in common: the result is empty. {hint}",
             "op.union" when part.Solids().Count > Math.Max(shape.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
-                $"The tool doesn't touch the shape: the result is {part.Solids().Count} separate solids.",
+                $"The {toolName} doesn't touch the {shapeName}: the result is {part.Solids().Count} separate solids. {hint}",
             _ => null,
         };
         return warning is null ? result : result with { Warnings = [warning] };
     }
+
+    // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
+    // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same row.
+
+    private const string NewSolid = "New solid";
+
+    // A property, not a field: All, above, is set first and uses it.
+    private static string[] Combinations => [NewSolid, "Join", "Cut", "Intersect"];
+
+    private static Parameter[] Combining(string made) =>
+    [
+        ChoiceOf("result", "Result", Combinations, NewSolid) with
+        {
+            Documentation = $"A new solid, or the {made} joined to the target, cut from it or intersected with it. Swarf picks Join for a new " +
+                            "row when it can tell which solid the faces or sketch came from.",
+        },
+        Solid("target", "Target", above: false) with
+        {
+            OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1)]),
+            Documentation = $"The solid the {made} is joined to, cut from or intersected with.",
+        },
+    ];
+
+    /// <summary>Whether the result cuts or intersects, so the feature goes into the material.</summary>
+    private static bool Into(Inputs i) => i.Choice("result") is "Cut" or "Intersect";
+
+    private static bool Into(ExportInputs e) => (e.Literal("result") as ChoiceValue)?.Choice is "Cut" or "Intersect";
+
+    /// <summary>What a feature made, as the row's result: on its own, or combined with the target, with the Booleans'
+    /// loud checks. A failure says which half failed.</summary>
+    private static Value Combined(Inputs i, string made, Result<Part> feature)
+    {
+        if (!feature.TryGetValue(out var part))
+        {
+            return ErrorValue.From(feature.Error!);
+        }
+
+        var choice = i.Choice("result");
+        if (choice == NewSolid)
+        {
+            return new PartValue(part);
+        }
+
+        var target = i.Part("target");
+        var (combined, doing, id) = choice switch
+        {
+            "Join" => (target.Add(part), "joining it to the target", "op.union"),
+            "Cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
+            _ => (target.Common(part), "intersecting it with the target", "op.intersect"),
+        };
+        if (!combined.TryGetValue(out var result))
+        {
+            return new ErrorValue(combined.Error!.Code.Value, $"The {made} worked; {doing} failed: {combined.Error.Message}");
+        }
+
+        return Checked(id, target, part, new PartValue(result), made, "target",
+                       "Is the target the right solid, and the distance the right way?");
+    }
+
+    /// <summary>The feature's C# combined with the target's, as the row combines them.</summary>
+    private static string Combined(ExportInputs e, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
+    {
+        "Join" => $"{e["target"]}.Add({feature}).Value",
+        "Cut" => $"{e["target"]}.Subtract({feature}).Value",
+        "Intersect" => $"{e["target"]}.Common({feature}).Value",
+        _ => feature,
+    };
+
+    /// <summary>A C# expression negated, readably: <c>-5.0</c>, <c>-depth</c>, <c>-(a + b)</c>.</summary>
+    private static string Negated(string expression) =>
+        expression.StartsWith('-') ? expression[1..] is var rest && rest.All(c => char.IsLetterOrDigit(c) || c is '.' or '_') ? rest : $"-({expression})"
+        : expression.All(c => char.IsLetterOrDigit(c) || c is '.' or '_') ? "-" + expression : $"-({expression})";
+
+    private static ErrorValue? NotZero(Inputs i, string name) =>
+        i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
 
     private static Operation Union() => Boolean("op.union", "Union", "squares-unite", "union",
         "Joins the tool to the shape.", (a, b) => a.Add(b), "Add");
@@ -194,11 +270,16 @@ public static partial class BuiltIn
     private static Operation Extrude() => new()
     {
         Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes faces along their normals into a new solid; join it to the shape with Union.",
-        Parameters = [new Parameter("faces", "Faces", ValueKind.Faces) { TakesAbove = true }, Length("distance", "Distance", 5)],
+        Documentation = "Extrudes faces along their normals: a new solid, or joined to the target, cut from it or intersected with it. " +
+                        "Cutting or intersecting goes into the material; a negative distance goes the other way.",
+        Parameters =
+        [
+            new Parameter("faces", "Faces", ValueKind.Faces) { TakesAbove = true }, SignedLength("distance", "Distance", 5), .. Combining("extrusion"),
+        ],
         Output = ValueKind.Part,
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, i.Number("distance"))),
-        Export = e => $"Extrude({e["faces"]}, {e["distance"]}).Value",
+        Evaluate = i => NotZero(i, "distance") ??
+                        Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, Into(i) ? -i.Number("distance") : i.Number("distance"))),
+        Export = e => Combined(e, $"Extrude({e["faces"]}, {(Into(e) ? Negated(e["distance"]) : e["distance"])}).Value"),
     };
 
     // ----- Selectors (C14): Kerf.Modeling's selector language, kept as its own text, so they export as written
