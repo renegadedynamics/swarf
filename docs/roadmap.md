@@ -296,7 +296,7 @@ Later: holes (from a constrained sketch's points, once those are merged).
   the text had been drawn without it, hidden by shrinking oversized cells). A constrained sketch's notes follow when
   those branches merge.
 
-- The browser head as a published web app.
+- The browser head as a published web app: *planned,* see [web-app.md](web-app.md) (Azure Static Web Apps, Free plan).
 - The VS Code extension and `Kerf.Swarf.Show`.
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
   "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
