@@ -110,7 +110,8 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   they are visible.
 - **Names belong to their object** (owner, 16 November 2026). A name inside an object (`value.object`'s properties)
   is unique in that object, not the sheet, so a base and a lid can each have a row called `body`. It doesn't reach
-  out of the object unless qualified by the object's name: from outside, `lid.body`, a path from the object's row.
+  out of the object unless qualified by the object's name: from outside, `lid.body`, a path from the object's row. The
+  inspector's picker lists such rows by that qualified name, so the two bodies can't be mistaken.
   Inside, a name is the nearest row of that name the row can see, its own object's first. The blocks of ifs, loops and
   functions share the names around them, as before. Generated names (`box1`) count only the names where the row's
   lives. In C#, where an object's rows are locals of one method, a repeated name takes its object's in front
