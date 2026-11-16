@@ -26,7 +26,9 @@ public sealed class SwarfApp : Application
                 desktop.MainWindow = MainWindow(desktop.Args?.FirstOrDefault(a => a.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase)));
                 break;
             case ISingleViewApplicationLifetime single:
-                single.MainView = new MainView();
+                var view = new MainView();
+                single.MainView = view;
+                Browser?.Invoke(view);
                 break;
         }
 
@@ -35,6 +37,9 @@ public sealed class SwarfApp : Application
 
     /// <summary>What the desktop head adds to the window (registering .swarf files on Windows), set before it starts.</summary>
     public static Action<MainView>? Desktop { get; set; }
+
+    /// <summary>What the browser head adds to its view: a scene for the guide's screenshots, when its address asks for one.</summary>
+    public static Action<MainView>? Browser { get; set; }
 
     /// <summary>Swarf's icon (assets/logo, made by tools/logo.py), for the window.</summary>
     public static WindowIcon Icon()

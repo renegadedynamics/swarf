@@ -82,11 +82,20 @@ public sealed class Palette : UserControl
 
     public bool IsOpen => _results.IsVisible;
 
-    /// <summary>Opens the palette with the cursor in the search box.</summary>
-    public void Show()
+    /// <summary>Opens the palette with the cursor in the search box, and a search typed if one is given.</summary>
+    public void Show(string? text = null)
     {
         _search.Focus();
-        _search.SelectAll();
+        if (text is not null)
+        {
+            _search.Text = text;
+            _search.CaretIndex = text.Length;
+        }
+        else
+        {
+            _search.SelectAll();
+        }
+
         Open();
     }
 

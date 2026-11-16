@@ -32,6 +32,9 @@ public static class Program
 
         AppBuilder.Configure<SwarfApp>().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true }).SetupWithoutStarting();
         var written = Reference.Write(folder, sidebar);
+
+        // The documentation scenes' names, for tools/web/guide-screens.mjs to photograph, beside the sidebar.
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sidebar))!, "scenes.json"), JsonSerializer.Serialize(DocScenes.Names));
         Console.WriteLine($"Wrote {written} reference pages to {Path.GetFullPath(folder)}.");
         return 0;
     }
@@ -53,13 +56,31 @@ public static class Reference
 
         var registry = Registry.Default;
         var categories = registry.All.GroupBy(op => op.Category).ToList();
+
+        // The pictures go with the site's assets, so Astro sizes and caches them: src/assets/generated/operations.
+        var pictures = Path.GetFullPath(Path.Combine(folder, "..", "..", "..", "assets", "generated", "operations"));
+        if (Directory.Exists(pictures))
+        {
+            Directory.Delete(pictures, recursive: true);
+        }
+
+        Directory.CreateDirectory(pictures);
+        var drawn = OperationPictures.Draw(registry).GetAwaiter().GetResult();
+        foreach (var (id, png) in drawn)
+        {
+            File.WriteAllBytes(Path.Combine(pictures, Guide.Slug(id) + ".png"), png);
+        }
+
         foreach (var category in categories)
         {
             var directory = Path.Combine(operations, Guide.Slug(category.Key));
             Directory.CreateDirectory(directory);
             foreach (var op in category)
             {
-                File.WriteAllText(Path.Combine(directory, Guide.Slug(op.Id) + ".md"), OperationPage(op));
+                var picture = drawn.ContainsKey(op.Id)
+                    ? Path.GetRelativePath(directory, Path.Combine(pictures, Guide.Slug(op.Id) + ".png")).Replace('\\', '/')
+                    : null;
+                File.WriteAllText(Path.Combine(directory, Guide.Slug(op.Id) + ".md"), OperationPage(op, picture));
                 count++;
             }
         }
@@ -142,10 +163,16 @@ public static class Reference
         return text.ToString();
     }
 
-    private static string OperationPage(Operation op)
+    private static string OperationPage(Operation op, string? picture)
     {
         var text = new StringBuilder(Front(op.DisplayName, FirstSentence(op.Documentation)));
         text.Append(Md(op.Documentation)).Append("\n\n");
+        if (picture is not null)
+        {
+            var after = op.Parameters.Any(p => p.TakesAbove) ? ", after a 30 × 20 × 10 mm box, a rectangle or a line" : "";
+            text.Append($"![{Md(op.DisplayName)}, as a new row makes it with its defaults{after}.]({picture})\n\n");
+        }
+
         text.Append($"**Makes:** {Parameter.Describe(op.Output)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
             .Append($"**Its id**, for the command line and the assistants: `{op.Id}`.\n");
         if (op.Parameters.Count > 0)
