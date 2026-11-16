@@ -288,6 +288,11 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
 
 Later: holes (from a constrained sketch's points, once those are merged).
 
+## Release 0.1.0
+
+*Planned:* see [release-0.1.0.md](release-0.1.0.md): a Windows installer, macOS on the MacBook, the multithreaded web
+app, and the command line, from one tag.
+
 ## Later
 
 - ~~**Text in the view** (owner, 16 November 2026: "it's not pretty at the moment").~~ *Done, 16 November 2026:* the
