@@ -193,6 +193,26 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void With_a_drawing_plane_a_click_is_a_point_on_it_and_not_a_pick()
+    {
+        // Sketch mode (C20, part 3): the box's top is at z = 5; draw on the plane through it.
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, -5);
+        Vector3? clicked = null;
+        PickResult? picked = null;
+        _session.PlaneClicked += (p, _) => clicked = p;
+        _session.Picked += (p, _) => picked = p;
+        var target = At(new Vector3(2, 3, 5));
+        _session.PointerDown(target.X, target.Y, PointerButton.Left);
+        _session.PointerUp(target.X, target.Y, PointerButton.Left, Modifiers.None);
+        Assert.Null(picked);
+        var point = Assert.NotNull(clicked);
+        Assert.Equal(2, point.X, 2);
+        Assert.Equal(3, point.Y, 2);
+        Assert.Equal(5, point.Z, 3);
+        Assert.InRange(_session.WorldPerPixel(point), 1e-3f, 1f);
+    }
+
+    [Fact]
     public void Highlighted_edges_are_drawn_thick()
     {
         _session.Highlighted = new HashSet<ElementRef> { new("box", ElementKind.Edge, 0) };

@@ -278,6 +278,13 @@ public sealed class MainView : UserControl
             .. HeadCommands,
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
             new("Example: a constrained sketch, a link", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example")),
+            new("Draw the selected sketch in the view", "Sketches", Icons.PenLine, () =>
+            {
+                if (SketchCommands.SketchFor(Store.State) is { } row)
+                {
+                    Store.Dispatch(s => SketchCommands.Enter(s, row));
+                }
+            }),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
@@ -320,8 +327,19 @@ public sealed class MainView : UserControl
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         var selected = Store.State.Selected;
+        var sketching = Store.State.Sketching is not null;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
         {
+            // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the row), and
+            // a letter picks a tool.
+            (Key.Escape, false, _, _, false) when sketching => () => Store.Dispatch(SketchCommands.Escape),
+            (Key.Delete or Key.Back, false, _, _, false) when sketching => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
+            (Key.S, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select)),
+            (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
+            (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
+            (Key.C, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle)),
+            (Key.A, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Arc)),
+            (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),
             (Key.K, true, _, _, _) => _palette.Show,
             (Key.Space, false, false, false, false) => _palette.Show,
             (Key.N, true, _, _, _) => () => _ = NewAsync(),

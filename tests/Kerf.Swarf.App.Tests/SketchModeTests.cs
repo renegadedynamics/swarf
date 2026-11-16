@@ -1,0 +1,197 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>Sketch mode's commands (C20, docs/constrained-sketches.md part 3): every tool, snapping and the
+/// constraints a maker expects, selecting, constraining and dimensioning, deleting; each edit one undo step, and the
+/// drawing's text the source.</summary>
+public sealed class SketchModeTests
+{
+    private static readonly Registry Registry = Registry.Default;
+
+    // A constrained sketch with the given drawing (or the new row's rectangle), evaluated, in sketch mode.
+    private static async Task<PumpedStore> Sketching(string? drawing = null)
+    {
+        var store = new PumpedStore();
+        var row = Row.Create(Flow.ConstrainedSketch, 1, drawing is null ? [] : [("drawing", new Literal(new TextValue(drawing)))])
+                     .WithBlocks(Block.Of("dimensions"));
+        store.Dispatch(_ => Commands.Opened(Sheet.Of(row), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, row.Id));
+        await store.Settle();
+        return store;
+    }
+
+    private static string Text(AppState s) => ((TextValue)((Literal)s.Sheet.Rows[0].Arguments["drawing"]).Value).Text;
+
+    private static RowId Row0(AppState s) => s.Sheet.Rows[0].Id;
+
+    private static async Task Click(PumpedStore store, double x, double y, bool snapping = true, bool adding = false)
+    {
+        store.Dispatch(s => SketchCommands.Click(s, new Point2D(x, y), tolerance: 1, snapping, adding));
+        await store.Settle();
+    }
+
+    [Fact]
+    public async Task Entering_selects_the_sketch_and_selecting_another_row_leaves_it()
+    {
+        var store = await Sketching();
+        Assert.Equal(Row0(store.State), store.State.Sketching?.Row);
+        Assert.Equal(Row0(store.State), store.State.Selected);
+        store.Dispatch(s => Commands.Select(s, null));
+        Assert.Null(store.State.Sketching);
+        Assert.Same(store.State, SketchCommands.Enter(store.State, RowId.New())); // not a sketch row: nothing
+    }
+
+    [Fact]
+    public async Task A_line_chain_joins_its_lines_and_squares_the_nearly_square_ones()
+    {
+        var store = await Sketching("point origin (0, 0)\nfix origin");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Click(store, 0.2, 0.1); // snaps to the origin
+        await Click(store, 30, 0.8); // nearly horizontal
+        await Click(store, 30.5, 20); // nearly vertical
+        await Click(store, 30.5, 20); // the same point again: the chain ends
+        var text = Text(store.State);
+        Assert.Contains("line line1 (0, 0) (30, 0.8)", text);
+        Assert.Contains("coincident origin line1.start", text);
+        Assert.Contains("horizontal line1", text);
+        Assert.Contains("coincident line1.end line2.start", text);
+        Assert.Contains("vertical line2", text);
+        Assert.Empty(store.State.Sketching!.Clicks);
+    }
+
+    [Fact]
+    public async Task Holding_the_key_that_refuses_snapping_draws_exactly_where_clicked()
+    {
+        var store = await Sketching("point origin (0, 0)\nfix origin");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Click(store, 0.2, 0.1, snapping: false);
+        await Click(store, 30, 0.8, snapping: false);
+        var text = Text(store.State);
+        Assert.Contains("line line1 (0.2, 0.1) (30, 0.8)", text);
+        Assert.DoesNotContain("coincident origin", text);
+        Assert.DoesNotContain("horizontal line1", text);
+    }
+
+    [Fact]
+    public async Task A_rectangle_a_circle_and_a_line_drawn_from_an_existing_corner()
+    {
+        var store = await Sketching(); // the 40 × 20 rectangle
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle));
+        await Click(store, 20, 10);
+        await Click(store, 25, 10);
+        Assert.Contains("circle circle1 (20, 10) 5", Text(store.State));
+        // The rectangle with a hole: the outer region and the disc are both faces.
+        var area = ((SketchValue)store.State.ResultOf(Row0(store.State))!).Sketch.Area;
+        Assert.Equal(800, area, 6);
+
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Click(store, 40.3, 0.2); // snaps to bottom.end
+        await Click(store, 60, 0);
+        Assert.Contains("coincident bottom.end line1.start", Text(store.State));
+    }
+
+    [Fact]
+    public async Task Selecting_offers_what_fits_and_a_dimension_becomes_a_row_at_what_it_measures()
+    {
+        var store = await Sketching();
+        await Click(store, 20, 0.3); // the bottom line
+        Assert.Equal(["bottom"], store.State.Sketching!.Selected);
+        var offers = SketchCommands.Offers(store.State).Select(o => o.Id).ToList();
+        Assert.Contains("length", offers);
+        Assert.Contains("horizontal", offers);
+
+        var undos = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
+        await store.Settle();
+        var sketch = store.State.Sheet.Rows[0];
+        var d1 = Assert.Single(sketch.Block("dimensions")!.Rows);
+        Assert.Equal("d1", d1.Name);
+        Assert.Equal(new NumberValue(40, Dimension.Length), ((Literal)d1.Arguments["value"]).Value);
+        Assert.Contains("length bottom = d1", Text(store.State));
+        Assert.Equal(undos + 1, store.State.History.Undo.Count);
+        // A redundant dimension now (the drawing had length bottom = 40 mm): said, not hidden.
+        Assert.Contains(store.State.ResultOf(sketch.Id)!.Warnings, w => w.Contains("redundant", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Two_lines_selected_offer_parallel_and_the_rest_and_shift_adds_to_the_selection()
+    {
+        var store = await Sketching();
+        await Click(store, 20, 0.3);
+        await Click(store, 20, 19.8, adding: true);
+        Assert.Equal(["bottom", "top"], store.State.Sketching!.Selected);
+        Assert.Contains("parallel", SketchCommands.Offers(store.State).Select(o => o.Id));
+        await Click(store, 20, 19.8, adding: true); // again: out of the selection
+        Assert.Equal(["bottom"], store.State.Sketching!.Selected);
+    }
+
+    [Fact]
+    public async Task Deleting_an_entity_takes_what_refers_to_it_and_construction_can_be_toggled()
+    {
+        var store = await Sketching();
+        await Click(store, 0.2, 10); // the left line
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "construction"));
+        Assert.Contains("line left (0, 20) (0, 0) construction", Text(store.State));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "delete"));
+        var text = Text(store.State);
+        Assert.DoesNotContain("left", text);
+        Assert.Contains("line bottom", text);
+        Assert.Empty(store.State.Sketching!.Selected);
+    }
+
+    [Fact]
+    public async Task The_inspectors_cross_removes_one_constraint_by_its_id()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Remove(s, Row0(s), "horizontal1"));
+        var text = Text(store.State);
+        Assert.DoesNotContain("horizontal bottom", text);
+        Assert.Contains("horizontal top", text);
+    }
+
+    [Fact]
+    public void The_sketch_to_draw_is_the_selected_one_a_dimension_rows_or_the_nearest_above()
+    {
+        var sheet = Examples.ConstrainedLink();
+        var s = Commands.Opened(sheet, "link.swarf");
+        var sketch = sheet.Rows[1].Id;
+        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sketch)));
+        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[1].Blocks[0].Rows[1].Id))); // its radius
+        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[2].Id))); // the extrusion below it
+        Assert.Null(SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[0].Id))); // nothing above the first row
+    }
+
+    [Fact]
+    public async Task Escape_steps_back_clicks_then_tool_then_selection_then_sketch_mode()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Click(store, 50, 50);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Empty(store.State.Sketching!.Clicks);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Equal(SketchTool.Select, store.State.Sketching!.Tool);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Null(store.State.Sketching);
+    }
+
+    [Fact]
+    public async Task The_preview_shows_the_line_to_come_its_snap_and_whether_it_will_be_square()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Click(store, 40, 20); // the top right corner
+        var (strokes, notes) = SketchCommands.Preview(store.State, new Point2D(60.2, 20.5), 1, snapping: true);
+        Assert.Single(strokes);
+        Assert.Contains(notes, n => n.Text == "H");
+        (_, notes) = SketchCommands.Preview(store.State, new Point2D(0.3, 0.2), 1, snapping: true);
+        Assert.Contains(notes, n => n.Text == "●"); // over the origin corner: it would join it
+    }
+}

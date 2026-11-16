@@ -471,8 +471,11 @@ public static class Commands
 
     // ----- Selection
 
+    // Selecting another row leaves sketch mode: the sketch is drawn only while its row is the one shown.
     public static AppState Select(AppState s, RowId? id) =>
-        s.Selected == id || (id is { } i && s.Sheet.Find(i) is null) ? s : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null };
+        s.Selected == id || (id is { } i && s.Sheet.Find(i) is null)
+            ? s
+            : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = s.Sketching?.Row == id ? s.Sketching : null };
 
     /// <summary>Shows what one of the selected row's inline selectors selects (null: the row's result again).</summary>
     public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };

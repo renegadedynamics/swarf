@@ -57,6 +57,10 @@ public sealed record AppState
     /// <summary>The selected row: the inspector shows it and the view shows the model as it stood there.</summary>
     public RowId? Selected { get; init; }
 
+    /// <summary>Sketch mode (C20, docs/constrained-sketches.md part 3): the constrained sketch being drawn in the view,
+    /// the tool, the clicks so far and the entities selected; null outside it.</summary>
+    public SketchMode? Sketching { get; init; }
+
     /// <summary>Elements picked in the view, by the shown row's id (C17). Cleared when the sheet changes.</summary>
     public IReadOnlySet<ElementRef> Picked { get; init; } = new HashSet<ElementRef>();
 

@@ -129,6 +129,8 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    state in words, every entity with what of it is free, and the constraints in conflict or worth a look.*
 3. **Sketch mode.** Drawing tools with inferring, constraining through the picks panel, the dimension tool, deleting,
    undo. Screenshots headless.
+   *Done on a branch, 16 November 2026 (C20 says how it's built), and tried in a real window: in, the camera turned
+   down to the sketch, a line drawn with its preview and made horizontal, selected, and the offers beside it.*
 4. **Dragging.** With the stand-in (move the drawn point, solve again) until Kerf offers a drag, measured.
 5. **The assistants.** The text form, the tools, the skill, CLI and MCP.
 6. **The browser.** Timings interpreted and AOT; it should simply work, being managed.

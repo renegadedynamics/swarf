@@ -412,6 +412,19 @@ view, dragging, and inferring constraints while drawing.
   dimension row's name beside its value, a driven one in brackets. The state (`SketchView`, in State) comes from
   solving the drawing again with the dimension rows' results, which gives the row's own solution bit for bit. The
   viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
+- **Sketch mode** (part 3): in from the inspector's **Draw in the view** or the palette (the selected sketch, a
+  dimension row's sketch, or the nearest above); the camera turns to look straight down; a bar above the view (not over
+  it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Point P), Construction, a hint
+  and Finish. The viewer has a drawing plane: clicks on it are points, not picks, and the pointer's point is reported
+  as it moves. Every tool edits the drawing's text, one undo step: a line chain joins its lines and carries on from
+  its end (the same point twice, or joining a point already there, ends it); a rectangle is four lines, joined,
+  horizontal and vertical; a click within 8 pixels of a point joins it (coincident), and a line within 4° of
+  horizontal or vertical is made so; Alt refuses both. The preview (hover colour) shows the shape to come, the point
+  it would join, and H or V. Selecting hits the solved entities (construction and points too); Shift adds; the
+  toolbar beside the selection offers what fits (horizontal, parallel, tangent, equal, on, midpoint, and so on; a
+  dimension at what it measures, as a new dimension row d1, d2; construction; fix; delete). Esc steps back (the clicks,
+  the tool, the selection, then sketch mode); Delete deletes what's selected, never the row. The inspector lists
+  every constraint with a × to remove it. Selecting another row leaves sketch mode.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
