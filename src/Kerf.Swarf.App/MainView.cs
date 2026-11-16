@@ -228,6 +228,9 @@ public sealed class MainView : UserControl
         Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddRow(s, Store.Registry, operation));
     }
 
+    /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
+    internal void ShowPalette(string text) => _palette.Show(text);
+
     /// <summary>Everything the palette offers now, as it would list it: the guide's reference takes the shortcuts from here.</summary>
     public IReadOnlyList<PaletteItem> PaletteCommands() => PaletteItems();
 
@@ -313,7 +316,7 @@ public sealed class MainView : UserControl
         return items;
     }
 
-    private static void SetTheme(ThemeVariant variant)
+    internal static void SetTheme(ThemeVariant variant)
     {
         if (Application.Current is { } app)
         {
@@ -343,8 +346,8 @@ public sealed class MainView : UserControl
             (Key.C, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle)),
             (Key.A, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Arc)),
             (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),
-            (Key.K, true, _, _, _) => _palette.Show,
-            (Key.Space, false, false, false, false) => _palette.Show,
+            (Key.K, true, _, _, _) => () => _palette.Show(),
+            (Key.Space, false, false, false, false) => () => _palette.Show(),
             (Key.N, true, _, _, _) => () => _ = NewAsync(),
             (Key.O, true, _, _, _) => () => _ = OpenAsync(),
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),

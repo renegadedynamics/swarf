@@ -104,6 +104,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # The screenshots are the browser build's, in headless Chrome (GitHub's Linux runners have it).
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
       - name: Install
         working-directory: site
         run: npm ci --no-audit --no-fund

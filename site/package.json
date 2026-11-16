@@ -5,7 +5,8 @@
   "scripts": {
     "reference": "dotnet run --project ../tools/Kerf.Swarf.Docs -c Release -- reference src/content/docs/reference src/reference-sidebar.json",
     "dev": "npm run reference && astro dev",
-    "build": "npm run reference && astro build",
+    "screens": "dotnet publish ../src/Kerf.Swarf.Browser -c Release -o ../artifacts/guide-browser && node ../tools/web/guide-screens.mjs ../artifacts/guide-browser/wwwroot src/assets/generated/screens --from src/scenes.json",
+    "build": "npm run reference && npm run screens && astro build",
     "preview": "astro preview"
   },
   "dependencies": {

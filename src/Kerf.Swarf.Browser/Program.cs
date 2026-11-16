@@ -8,11 +8,26 @@ namespace Kerf.Swarf.Browser;
 
 internal static class Program
 {
-    private static async Task Main()
+    private static async Task Main(string[] args)
     {
         // The viewer draws on a canvas of its own here, through WebGL2 (C19, A2).
         await BrowserViewer.LoadAsync();
         ViewerControls.Create = session => new BrowserViewer(session);
+
+        // ?scene=window: a scene for the guide's screenshots (DocScenes), run once the view exists. main.js passes the
+        // page's address as the only argument.
+        if (args.Length > 0 && Uri.TryCreate(args[0], UriKind.Absolute, out var address) && Scene(address.Query) is { } scene)
+        {
+            SwarfApp.Browser = view => _ = DocScenes.Run(view, scene);
+        }
+
         await AppBuilder.Configure<SwarfApp>().WithInterFont().StartBrowserAppAsync("out");
     }
+
+    private static string? Scene(string query) =>
+        query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .Where(pair => pair is ["scene", _])
+            .Select(pair => Uri.UnescapeDataString(pair[1]))
+            .FirstOrDefault();
 }
