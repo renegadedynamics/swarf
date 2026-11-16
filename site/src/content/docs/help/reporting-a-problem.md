@@ -20,8 +20,9 @@ Issues are public, so don't attach anything you'd rather not share.
 
 The more of these a report has, the quicker it can be fixed:
 
-1. **The version of Swarf**: the release you downloaded (its name on the releases page), or for the web app, the
-   date you used it.
+1. **The version of Swarf**: open the palette and choose **About Swarf**. It shows Swarf's version, the commit it was
+   built from, and Kerf's version, as text you can copy, with a **Report a problem** button that opens the issues
+   page.
 2. **Your platform**: Windows, macOS or Linux, and its version; for the web app, which browser and its version.
 3. **The `.swarf` file**, if the problem is with a sheet. GitHub doesn't accept every kind of file, so either zip it,
    or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your sheet's rows, which

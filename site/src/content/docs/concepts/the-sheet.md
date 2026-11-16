@@ -60,7 +60,8 @@ area, a number with its unit. The inspector gives the result's properties in ful
 area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
 as loose pieces), and its faces, edges and vertices.
 
-The sheet's result is its **last row's**: that's what you export for printing.
+The sheet's result is its **last row's**: that's what you export for printing, unless you select another solid row
+to export that instead.
 
 ## Errors and warnings on rows
 

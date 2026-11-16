@@ -11,6 +11,8 @@ using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App;
 
@@ -322,6 +324,38 @@ public sealed class MainView : UserControl
         _welcome.IsVisible = true;
     }
 
+    /// <summary>About Swarf (release-0.1.0.md, B1): the version and Kerf's, with the guide and a way to report a problem;
+    /// in the banner, so it can be copied into a report.</summary>
+    public void ShowAbout()
+    {
+        var text = new SelectableTextBlock { Text = About.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
+        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(About.Issues));
+        var close = Ui.IconButton(Icons.X, "Close", () => _banner.IsVisible = false);
+        DockPanel.SetDock(close, Dock.Right);
+        _banner.Child = new DockPanel
+        {
+            Children =
+            {
+                close,
+                new StackPanel
+                {
+                    Spacing = Tokens.SpaceS,
+                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } } },
+                },
+            },
+        };
+        _banner.IsVisible = true;
+    }
+
+    private async Task OpenAddressAsync(string address)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchUriAsync(new Uri(address)))
+        {
+            ShowMessage($"It couldn't be opened in a browser; it's at {address}", error: false, warning: true);
+        }
+    }
+
     private void CloseWelcome()
     {
         _welcome.IsVisible = false;
@@ -397,6 +431,7 @@ public sealed class MainView : UserControl
             new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected row's, if a row is selected)."),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
+            new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, and where to report a problem."),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
             new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z)),
@@ -517,6 +552,24 @@ public sealed class MainView : UserControl
     }
 
     /// <summary>Shows a message in the banner (a failed open or save: loud, and it stays until dismissed).</summary>
+    /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later.</summary>
+    public void ShowOffer(string message, string action, Action run, string name)
+    {
+        var text = Ui.Text(message);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "BannerText";
+        var go = Ui.Button(action, () =>
+        {
+            _banner.IsVisible = false;
+            run();
+        }, accent: true);
+        go.Name = $"Offer.{name}";
+        var later = Ui.Button("Later", () => _banner.IsVisible = false);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, later } };
+        _banner.Child = new StackPanel { Children = { text, buttons } };
+        _banner.IsVisible = true;
+    }
+
     public void ShowMessage(string message, bool error = true, bool warning = false)
     {
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
@@ -780,7 +833,18 @@ public sealed class MainView : UserControl
         {
             await Store.Idle;
             var s = Store.State;
-            var file = await Task.Run(() => ShapeExport.Write(s.Sheet, s.Results, format));
+            // The selected row's shape when it has one the format takes (release-0.1.0.md, B7), else the sheet's result;
+            // the message says which row was written either way.
+            var chosen = s.SelectedRow is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
+            {
+                PartValue => true,
+                SketchValue => format == ShapeFormat.Step,
+                _ => false,
+            }
+                ? selected.Id
+                : (RowId?)null;
+
+            var file = await Task.Run(() => chosen is { } row ? ShapeExport.Write(s.Sheet, s.Results, format, row) : ShapeExport.Write(s.Sheet, s.Results, format));
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var extension = ShapeExport.Extension(format);
             if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)

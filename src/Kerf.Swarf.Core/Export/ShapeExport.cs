@@ -56,16 +56,35 @@ public static class ShapeExport
             throw new ShapeExportException("The sheet has no rows, so there's nothing to export.");
         }
 
-        var row = sheet.Rows[^1];
-        var where = $"row {sheet.Rows.Count}{(row.Name is { } n ? $" ({n})" : "")}";
+        return Write(sheet, results, format, sheet.Rows[^1].Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes one row's result (release-0.1.0.md, B7): a part on the way to the sheet's result, say, or one of several
+    /// parts a sheet makes. Throws <see cref="ShapeExportException"/>, saying why, as the sheet's result does.
+    /// </summary>
+    public static ShapeFile Write(Sheet sheet, IReadOnlyDictionary<RowId, Value> results, ShapeFormat format, RowId rowId, CancellationToken cancellationToken = default)
+    {
+        // A row in the sheet's tree, a block's included; a function's body has no results of its own to write.
+        if (sheet.Find(rowId) is not { Function: null } place)
+        {
+            throw new ShapeExportException("That row isn't in the sheet's rows, so there's nothing to export.");
+        }
+
+        var row = place.Row;
+        var index = sheet.IndexOf(rowId);
+        var name = row.Name is { } n ? $" ({n})" : "";
+        var what = index == sheet.Rows.Count - 1 ? $"The sheet's result, row {index + 1}{name},"
+            : index >= 0 ? $"Row {index + 1}{name}"
+            : row.Name is { } inBlock ? $"The row {inBlock}" : "The selected row";
         ModelShape shape = results.GetValueOrDefault(row.Id) switch
         {
-            null => throw new ShapeExportException($"The sheet's result, {where}, is still being worked out; try again when it's done."),
-            ErrorValue e => throw new ShapeExportException($"The sheet's result, {where}, failed: {e.Message}"),
+            null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done."),
+            ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}"),
             PartValue p => p.Part,
             SketchValue s when format == ShapeFormat.Step => s.Sketch,
             var v => throw new ShapeExportException(
-                $"The sheet's result, {where}, is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
+                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
         };
 
         using var stream = new MemoryStream();

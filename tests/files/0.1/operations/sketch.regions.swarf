@@ -1,0 +1,12 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "xcsfbqcfy3",
+      "operation": "sketch.regions",
+      "version": 1,
+      "arguments": {}
+    }
+  ]
+}

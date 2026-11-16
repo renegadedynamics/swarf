@@ -38,9 +38,9 @@ runs commands such as `swarf show` and `swarf add`. It needs no .NET installed.
 (`cli/swarf.exe` on Windows, `cli/swarf` elsewhere).
 
 **Otherwise,** download it on its own from the
-[GitHub releases](https://github.com/renegadedynamics/swarf/releases): `swarf-win-x64.exe`, `swarf-win-arm64.exe`,
-`swarf-osx-arm64` or `swarf-linux-x64`. Rename it `swarf` (`swarf.exe` on Windows) and put it in a folder on your
-PATH. On macOS and Linux, make it runnable with `chmod +x swarf`.
+[GitHub releases](https://github.com/renegadedynamics/swarf/releases): `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz`
+or `swarf-linux-x64.tar.gz`. Each holds one file, `swarf` (`swarf.exe` on Windows), ready to run: unpack it into a
+folder on your PATH.
 
 Check it from a new terminal:
 
@@ -86,9 +86,9 @@ With this, Claude Code runs `swarf` commands on `.swarf` files, as it would any 
 teaches it how: rows and the row above, names and references, selectors, blocks and functions, and the habit of
 checking and drawing the model after every few edits. The skill helps the live way too.
 
-1. Get the `skills/swarf` folder from Swarf's repository: on
-   [GitHub](https://github.com/renegadedynamics/swarf), use **Code**, then **Download ZIP**, and unpack it (or clone the
-   repository). The skill isn't in the release downloads yet.
+1. Get the skill: it's in the desktop app's install, in `cli/skill/swarf`, and each
+   [release](https://github.com/renegadedynamics/swarf/releases) has it as `swarf-skill.zip`, which unpacks to a
+   `swarf` folder.
 2. Copy the `swarf` folder (the one holding `SKILL.md`) into Claude Code's skills folder:
    - `~/.claude/skills/` in your home folder, for every project (on Windows, `%USERPROFILE%\.claude\skills\`), or
    - `.claude/skills/` inside one project's folder, for that project only.

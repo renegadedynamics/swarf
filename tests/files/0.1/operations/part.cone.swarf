@@ -1,0 +1,25 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "zxa3wji824",
+      "operation": "part.cone",
+      "version": 1,
+      "arguments": {
+        "bottom": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "top": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

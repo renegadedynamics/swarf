@@ -1,5 +1,12 @@
-# Releases (C21): on a version tag (v0.1.0 and so on), the swarf command line as a self-contained single file for each
-# platform, needing no .NET installed, attached to the GitHub release for the tag. Runs only when the owner pushes a tag.
+# Releases (release-0.1.0.md): one tag, everything (owner, 16 November 2026). On a version tag (v0.1.0, v0.1.0-rc.1):
+#   guide         the user guide, built once, for the installers to carry (F1 offline) (guide.yml publishes it);
+#   command-line  the swarf command line, one self-contained file a platform, needing no .NET installed, in an
+#                 archive holding a file called swarf;
+#   skill         the Swarf skill for Claude Code, as swarf-skill.zip;
+#   windows       the Windows installer (Velopack): Swarf-win-Setup.exe, and the files its updates read;
+#   attach        all of it on the GitHub release for the tag; a tag with a hyphen (-rc.1) is a prerelease.
+# The macOS installer joins as a job of its own (release-0.1.0.md, A3). Run by hand, it builds everything and attaches
+# nothing, as a check.
 name: Release
 
 on:
@@ -10,15 +17,45 @@ on:
 permissions:
   contents: write
 
+env:
+  # The version from the tag (v0.1.0-rc.1 → 0.1.0-rc.1); run by hand, a version that says so.
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.1.0-check.{0}', github.run_number) }}
+
 jobs:
+  guide:
+    name: The user guide
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Build
+        working-directory: site
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guide
+          path: site/dist
+          retention-days: 7
+
   command-line:
     name: swarf for ${{ matrix.rid }}
     strategy:
       fail-fast: false
       matrix:
+        # Windows x64 and Apple silicon, as the installers; and Linux, for Claude Code there (owner).
         include:
           - { rid: win-x64, os: windows-latest, exe: swarf.exe }
-          - { rid: win-arm64, os: windows-latest, exe: swarf.exe }
           - { rid: osx-arm64, os: macos-latest, exe: swarf }
           - { rid: linux-x64, os: ubuntu-latest, exe: swarf }
     runs-on: ${{ matrix.os }}
@@ -28,34 +65,92 @@ jobs:
         with:
           global-json-file: global.json
       - name: Publish
-        run: dotnet publish src/Kerf.Swarf.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:DebugType=none -o out
-      # A smoke test where the runner can run what was built: the list of operations.
+        shell: bash
+        run: dotnet publish src/Kerf.Swarf.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:DebugType=none -p:Version=${VERSION#v} -o out
+      # A smoke test: the list of operations.
       - name: Check it runs
-        if: matrix.rid != 'win-arm64'
         run: ./out/${{ matrix.exe }} ops box
-      - name: Name it for its platform
+      # One archive a platform holding a file called swarf (swarf.exe on Windows), so nothing needs renaming, and macOS's
+      # and Linux's tar keeps it runnable (release-0.1.0.md, B6).
+      - name: Archive it
         shell: bash
         run: |
-          if [ "${{ matrix.exe }}" = "swarf.exe" ]; then mv out/swarf.exe "out/swarf-${{ matrix.rid }}.exe"; else mv out/swarf "out/swarf-${{ matrix.rid }}"; fi
+          mkdir -p dist
+          if [ "${{ matrix.exe }}" = "swarf.exe" ]; then
+            (cd out && 7z a -tzip "../dist/swarf-${{ matrix.rid }}.zip" swarf.exe)
+          else
+            chmod +x out/swarf && tar -czf "dist/swarf-${{ matrix.rid }}.tar.gz" -C out swarf
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: swarf-${{ matrix.rid }}
-          path: out/swarf-${{ matrix.rid }}*
+          path: dist/*
+
+  # The Swarf skill for Claude Code (release-0.1.0.md, B5), as a zip of its folder: unpacked into ~/.claude/skills/.
+  skill:
+    name: The Swarf skill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Archive it
+        run: mkdir -p dist && (cd skills && zip -r ../dist/swarf-skill.zip swarf)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarf-skill
+          path: dist/swarf-skill.zip
+
+  windows:
+    name: The Windows installer
+    needs: guide
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: guide
+          path: site/dist
+      # Self-contained, ReadyToRun, the guide inside and the command line in cli/ (Kerf.Swarf.Desktop.csproj).
+      - name: Publish
+        shell: bash
+        run: dotnet publish src/Kerf.Swarf.Desktop -c Release -r win-x64 --self-contained -p:Version=${VERSION#v} -o publish
+      - name: Check the publish
+        shell: bash
+        run: |
+          test -f publish/Swarf.exe && test -f publish/guide/index.html && test -f publish/cli/swarf.exe && test -f publish/cli/skill/swarf/SKILL.md
+          ! find publish -name '*.pdb' | grep -q .
+          ./publish/cli/swarf.exe ops box
+      - name: Pack
+        shell: bash
+        run: |
+          dotnet tool install vpk --version 1.2.161 --tool-path .tools
+          ./.tools/vpk pack --packId Swarf --packVersion ${VERSION#v} --packDir publish --mainExe Swarf.exe \
+            --packTitle Swarf --packAuthors "Swarf contributors" --icon assets/logo/swarf.ico --runtime win-x64 --outputDir releases
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarf-windows
+          path: releases/*
 
   attach:
     name: Attach to the release
-    needs: command-line
+    needs: [command-line, skill, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: swarf-*
           path: dist
           merge-multiple: true
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          prerelease=""
+          case "${{ github.ref_name }}" in *-*) prerelease="--prerelease" ;; esac
           gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --notes "Swarf ${{ github.ref_name }}."
+            gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "Swarf ${{ github.ref_name }}" \
+              --notes "Swarf ${{ github.ref_name }}. See the CHANGELOG." $prerelease
           gh release upload "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --clobber

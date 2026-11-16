@@ -63,6 +63,35 @@ public sealed class ChatUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_key_can_be_changed_or_forgotten_in_the_panel()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-first");
+        var (_, view) = Open(keys);
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+
+        // Change, then cancel: the key and the conversation stay.
+        Click(Find<Button>(view, "ChangeKey"));
+        Assert.True(Find<Panel>(view, "ChatSetup").IsVisible);
+        Click(Find<Button>(view, "CancelKey"));
+        Assert.False(Find<Panel>(view, "ChatSetup").IsVisible);
+        Assert.Equal("sk-ant-first", keys.Load());
+
+        // Change, and keep a new one.
+        Click(Find<Button>(view, "ChangeKey"));
+        Find<TextBox>(view, "ApiKey").Text = "sk-ant-second";
+        Click(Find<Button>(view, "SaveKey"));
+        Assert.Equal("sk-ant-second", keys.Load());
+        Assert.False(Find<Panel>(view, "ChatSetup").IsVisible);
+
+        // Forget: the store is empty and the panel asks again.
+        Click(Find<Button>(view, "ForgetKey"));
+        Assert.Null(keys.Load());
+        Assert.True(Find<Panel>(view, "ChatSetup").IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task With_no_key_the_panel_asks_for_one_and_keeps_it()
     {
         var keys = new MemoryKeyStore();

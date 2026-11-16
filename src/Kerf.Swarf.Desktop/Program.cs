@@ -4,6 +4,7 @@ using Kerf.Swarf.App;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Assist;
+using Velopack;
 
 namespace Kerf.Swarf.Desktop;
 
@@ -12,9 +13,40 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // First, before anything else: the installer's and updater's hooks (Velopack). Installed on Windows, Swarf
+        // registers .swarf files as it's installed and removes them as it's uninstalled; the hooks may show nothing.
+        // On a Mac the app bundle declares the file type, and these are no-ops.
+        var velopack = VelopackApp.Build();
+        if (OperatingSystem.IsWindows())
+        {
+            velopack = WithWindowsHooks(velopack);
+        }
+
+        velopack.Run();
+
         SwarfApp.Desktop = Desktop;
         ChatPanels.Enable(); // the chat panel, which only the desktop has for now (C21)
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static VelopackApp WithWindowsHooks(VelopackApp velopack) => velopack
+        .OnAfterInstallFastCallback(_ => Associate())
+        .OnAfterUpdateFastCallback(_ => Associate())
+        .OnBeforeUninstallFastCallback(_ => FileType.Unregister());
+
+    /// <summary>Registers .swarf files with the installed Swarf, quietly: an install mustn't fail over it.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void Associate()
+    {
+        try
+        {
+            FileType.Register();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The palette's "Open .swarf files with Swarf" does the same, and says why if it can't.
+        }
     }
 
     /// <summary>What only the desktop has: assistants on the open sheet over MCP (C21), setting up Claude's apps, and
@@ -33,6 +65,9 @@ internal static class Program
 
         // Preferences in the user's application data, and the welcome on the first run.
         view.UsePreferences(new FilePreferences());
+
+        // A newer release, offered (only in an installed Swarf).
+        Updates.CheckInBackground(view);
 
         // Assistants: an MCP server on a pipe only this user can open, working on the sheet open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));

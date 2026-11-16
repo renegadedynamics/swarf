@@ -1,0 +1,49 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "vjit7zpque",
+      "operation": "outline.line",
+      "version": 1,
+      "arguments": {
+        "from": {
+          "vector": [
+            0,
+            0,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            20,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "thxrf3qigv",
+      "operation": "op.sweep",
+      "version": 1,
+      "arguments": {
+        "path": "above",
+        "profile": {
+          "choice": "At the start"
+        },
+        "frenet": {
+          "boolean": false
+        },
+        "corners": {
+          "choice": "Transformed"
+        },
+        "result": {
+          "choice": "New solid"
+        }
+      }
+    }
+  ]
+}

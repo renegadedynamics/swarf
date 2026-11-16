@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "vawhx8eskq",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "x8pz34wv2t",
+      "operation": "sketch.round-corners",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "radius": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

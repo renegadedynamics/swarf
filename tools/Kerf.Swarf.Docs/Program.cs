@@ -221,6 +221,7 @@ public static class Reference
     {
         { Default: { } value } => value.Summary,
         { TakesAbove: true } => "the row above",
+        { DefaultSteps: { } steps } => $"the row above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
         { Kind: ValueKind.Edges } => "the top edges of the row above",
         { Kind: ValueKind.Faces } => "the top faces of the row above",
         { OnlyWhen: not null } => "found for you",

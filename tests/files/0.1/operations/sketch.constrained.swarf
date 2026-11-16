@@ -1,0 +1,22 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "qd96hm3k2y",
+      "operation": "sketch.constrained",
+      "version": 1,
+      "arguments": {
+        "drawing": {
+          "text": "line bottom (0, 0) (40, 0)\r\nline right (40, 0) (40, 20)\r\nline top (40, 20) (0, 20)\r\nline left (0, 20) (0, 0)\r\ncoincident bottom.end right.start\r\ncoincident right.end top.start\r\ncoincident top.end left.start\r\ncoincident left.end bottom.start\r\nhorizontal bottom\r\nhorizontal top\r\nvertical left\r\nvertical right\r\nfix bottom.start\r\nlength bottom = 40 mm\r\nlength left = 20 mm"
+        }
+      },
+      "blocks": [
+        {
+          "name": "dimensions",
+          "rows": []
+        }
+      ]
+    }
+  ]
+}

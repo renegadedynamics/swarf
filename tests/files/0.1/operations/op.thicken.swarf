@@ -1,0 +1,56 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "akj5kcxgyv",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "7gink2ytyw",
+      "operation": "op.thicken",
+      "version": 1,
+      "arguments": {
+        "faces": {
+          "call": "select.faces",
+          "version": 2,
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".GroupBy(Axis.Z).Last()"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "thickness": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "direction": {
+          "choice": "Out"
+        },
+        "result": {
+          "choice": "Join"
+        },
+        "target": "above"
+      }
+    }
+  ]
+}

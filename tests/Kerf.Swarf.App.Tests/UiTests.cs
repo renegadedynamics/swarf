@@ -341,6 +341,21 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task Exporting_with_a_solid_row_selected_writes_that_row()
+    {
+        var (_, view) = Open();
+        await OpenBracket(view);
+        var s = view.Store.State;
+        var part = s.Sheet.Rows.Take(s.Sheet.Rows.Count - 1).First(r => s.Results.GetValueOrDefault(r.Id) is Core.Values.PartValue);
+        view.Store.Dispatch(st => Commands.Select(st, part.Id));
+        await Settle(view);
+
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        Assert.Equal($"Exported {Tree.Label(s.Sheet, part.Id)}'s result as Model.stl.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.NotEqual(s.Sheet.Rows[^1].Id, part.Id);
+    }
+
+    [AvaloniaFact]
     public async Task A_file_given_by_its_path_opens_and_a_missing_one_says_so()
     {
         // As a double-click on a .swarf file does: the desktop passes its path on the command line.

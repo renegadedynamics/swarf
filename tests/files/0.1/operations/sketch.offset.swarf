@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "6xsc295y54",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "xfq3iwcu2h",
+      "operation": "sketch.offset",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "distance": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

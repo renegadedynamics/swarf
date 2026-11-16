@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "d829xeba98",
+      "operation": "sketch.circle",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "wtidtqfbft",
+      "operation": "math.calculate",
+      "version": 1,
+      "arguments": {
+        "a": {
+          "number": 0,
+          "unit": ""
+        },
+        "operator": {
+          "choice": "\u002B"
+        },
+        "b": {
+          "number": 0,
+          "unit": ""
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "yst9kqcjhd",
+      "operation": "logic.or",
+      "version": 1,
+      "arguments": {
+        "b": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}
