@@ -13,8 +13,6 @@ public sealed record ShowcaseStep(string Kind, string Text, string? Tool = null,
 /// </summary>
 public static class Showcase
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
     /// <summary>Records a conversation as it happens: the maker's messages and the conversation's events.</summary>
     public sealed class Recorder
     {
@@ -35,11 +33,11 @@ public static class Showcase
             }
         }
 
-        public string Json() => JsonSerializer.Serialize(Steps, Options);
+        public string Json() => JsonSerializer.Serialize(Steps, ChatJson.Default.ListShowcaseStep);
     }
 
     public static IReadOnlyList<ShowcaseStep> Read(string json) =>
-        JsonSerializer.Deserialize<List<ShowcaseStep>>(json, Options) ?? throw new JsonException("The recording is empty.");
+        JsonSerializer.Deserialize(json, ChatJson.Default.ListShowcaseStep) ?? throw new JsonException("The recording is empty.");
 
     /// <summary>Plays a recording on the open sheet: the maker's messages and Claude's words shown, its tool calls run.</summary>
     /// <param name="mine">Shows one of the maker's messages.</param>

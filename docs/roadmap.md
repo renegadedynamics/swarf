@@ -280,7 +280,13 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
    transformed, round or mitred corners, and C22's Result and Target. `outline.helix` starts a path for springs and
    threads.
 
-Later: holes (from a constrained sketch's points, once those are merged), draft, thicken and split.
+7. **Draft, thicken and split.** *Done:* `op.draft` tilts a solid's faces about a neutral plane (XY, XZ or YZ moved
+   by an offset), a positive angle narrowing it the way the plane faces; flat, cylindrical and conical faces only, and
+   a zero angle is an error. `op.thicken` makes a sketch, or faces picked on a solid, solid: out, in or both ways,
+   with C22's Result and Target. `op.split` cuts a solid with a plane and keeps the top, the bottom or both (two
+   solids); nothing on the side kept is an error. Picked faces offer **Thicken**, and a solid's **Draft**.
+
+Later: holes (from a constrained sketch's points, once those are merged).
 
 ## Later
 

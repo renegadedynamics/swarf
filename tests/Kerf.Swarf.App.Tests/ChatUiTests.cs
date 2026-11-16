@@ -96,16 +96,16 @@ public sealed class ChatUiTests : IDisposable
         input.Focus();
         input.Text = "A plate 40 mm long, please.";
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-        await Until(() => !view.Chat.IsWorking && _api.Requests.Count == 2);
+        await Until(() => !view.Chat!.IsWorking && _api.Requests.Count == 2);
         await Until(() => view.Store.Idle.IsCompleted);
 
         var row = Assert.Single(view.Store.State.Sheet.Rows);
         Assert.True(row.ByAssistant);
         Assert.Equal(row.Id, view.Store.State.Selected); // nothing was selected, so the row Claude made is
         Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
-        var lines = view.Chat.GetVisualDescendants().OfType<Control>().Where(c => c.Tag is string).Select(c => (string)c.Tag!).ToList();
+        var lines = view.Chat!.GetVisualDescendants().OfType<Control>().Where(c => c.Tag is string).Select(c => (string)c.Tag!).ToList();
         Assert.Equal(["Mine", "Tool", "Said"], lines);
-        Assert.Contains(view.Chat.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "I made a 40 mm plate."); // without the Markdown marks
+        Assert.Contains(view.Chat!.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "I made a 40 mm plate."); // without the Markdown marks
         Assert.StartsWith("About $0.01 so far", Find<TextBlock>(view, "ChatCost").Text);
     }
 
@@ -141,7 +141,7 @@ public sealed class ChatUiTests : IDisposable
         }
 
         held.Release(2);
-        await Until(() => !view.Chat.IsWorking);
+        await Until(() => !view.Chat!.IsWorking);
         await Until(() => view.Store.Idle.IsCompleted);
 
         // The plate went in below the selected first row, so it's what's selected at the end.
@@ -159,22 +159,22 @@ public sealed class ChatUiTests : IDisposable
         Click(Find<Button>(view, "ChatToggle"));
         await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
 
-        view.Chat.Attach("notes.docx", [0x50, 0x4B, 0x03, 0x04]); // a Word file: a zip
+        view.Chat!.Attach("notes.docx", [0x50, 0x4B, 0x03, 0x04]); // a Word file: a zip
         Assert.True(Find<TextBlock>(view, "ChatAttachProblem").IsVisible); // said, not sent
-        view.Chat.Attach("datasheet.pdf", "%PDF-1.4 %%EOF"u8.ToArray());
+        view.Chat!.Attach("datasheet.pdf", "%PDF-1.4 %%EOF"u8.ToArray());
         Assert.False(Find<TextBlock>(view, "ChatAttachProblem").IsVisible);
-        Assert.Single(view.Chat.Attachments);
+        Assert.Single(view.Chat!.Attachments);
         Assert.True(Find<WrapPanel>(view, "ChatAttachments").IsVisible);
 
         var input = Find<TextBox>(view, "ChatInput");
         input.Focus();
         input.Text = "What size is this motor?";
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-        await Until(() => !view.Chat.IsWorking && _api.Requests.Count == 1);
+        await Until(() => !view.Chat!.IsWorking && _api.Requests.Count == 1);
 
         var content = _api.Requests[0]["messages"]![0]!["content"]!.AsArray();
         Assert.Equal(["document", "text"], content.Select(b => (string?)b!["type"]));
-        Assert.Empty(view.Chat.Attachments);
+        Assert.Empty(view.Chat!.Attachments);
         Assert.False(Find<WrapPanel>(view, "ChatAttachments").IsVisible);
     }
 
@@ -219,13 +219,13 @@ public sealed class ChatUiTests : IDisposable
         input.Text = "Make a 30 mm cube with its top edges rounded to 3 mm.";
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         var deadline = DateTime.UtcNow.AddMinutes(5);
-        while (!view.Chat.IsWorking && DateTime.UtcNow < deadline)
+        while (!view.Chat!.IsWorking && DateTime.UtcNow < deadline)
         {
             Dispatcher.UIThread.RunJobs();
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
-        while (view.Chat.IsWorking && DateTime.UtcNow < deadline)
+        while (view.Chat!.IsWorking && DateTime.UtcNow < deadline)
         {
             Dispatcher.UIThread.RunJobs();
             await Task.Delay(50, TestContext.Current.CancellationToken);
@@ -258,12 +258,12 @@ public sealed class ChatUiTests : IDisposable
             await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
             Click(Find<Button>(view, "ChatToggle"));
             await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
-            view.Chat.ShowMine("Make the link's holes 8 mm across.");
-            view.Chat.Show(new ChatEvent.Web("Searched the web: M8 clearance hole size"));
-            view.Chat.Show(new ChatEvent.Said("I'll change the hole's radius to 4 mm."));
-            view.Chat.Show(new ChatEvent.UsedTool("set", "{}", new ToolOutcome("Changed 5 [yours, not yet looked over]: Circle: 4 mm -> sketch, 50.27 mm²")));
-            view.Chat.Show(new ChatEvent.Said("Done: both holes are now 8 mm across, and Swarf shows no errors."));
-            view.Chat.Show(new ChatEvent.Cost(0.04m, "Opus 5.5"));
+            view.Chat!.ShowMine("Make the link's holes 8 mm across.");
+            view.Chat!.Show(new ChatEvent.Web("Searched the web: M8 clearance hole size"));
+            view.Chat!.Show(new ChatEvent.Said("I'll change the hole's radius to 4 mm."));
+            view.Chat!.Show(new ChatEvent.UsedTool("set", "{}", new ToolOutcome("Changed 5 [yours, not yet looked over]: Circle: 4 mm -> sketch, 50.27 mm²")));
+            view.Chat!.Show(new ChatEvent.Said("Done: both holes are now 8 mm across, and Swarf shows no errors."));
+            view.Chat!.Show(new ChatEvent.Cost(0.04m, "Opus 5.5"));
             Dispatcher.UIThread.RunJobs();
             using var frame = window.CaptureRenderedFrame()!;
             var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");

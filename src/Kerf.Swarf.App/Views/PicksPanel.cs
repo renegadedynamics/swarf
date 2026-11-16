@@ -182,10 +182,12 @@ public sealed class PicksPanel : UserControl
         else if (picks.Of == SelectorOf.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
+            actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
             if (picks.Part is not Sketch)
             {
-                // Shell: the picked faces left open (a solid's faces only).
+                // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
                 actions.Children.Add(Action("Shell, open here", "square-dashed", () => Add("op.shell")));
+                actions.Children.Add(Action("Draft", "triangle-dashed", () => Add("op.draft")));
             }
         }
 
