@@ -238,7 +238,9 @@ public sealed class EvaluatorTests
     {
         // Two slow rows; the edit changes the second. The first carries on into the new run, computed once.
         var slow = new Slow();
-        var evaluator = With(slow.Operation(600));
+        // The two rows wait for each other before working (together: 2), so they're seen running at once however
+        // slowly a busy machine (CI's) starts the second: waiting for that by chance timed out on Linux.
+        var evaluator = With(slow.Operation(600, together: 2));
         var a = SlowRow(1);
         var b = SlowRow(2);
         using var first = new CancellationTokenSource();
