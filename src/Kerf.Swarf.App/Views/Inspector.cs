@@ -253,7 +253,8 @@ public sealed class Inspector : UserControl
 
         foreach (var (r, owner) in Tree.Visible(S.Sheet, row.Id))
         {
-            var name = r.Name ?? RowText.Describe(S.Sheet, Registry, r);
+            // Named rows by their name from outside their objects (lid.body), so two bodies can't be mistaken.
+            var name = Tree.QualifiedName(S.Sheet, r.Id) ?? RowText.Describe(S.Sheet, Registry, r);
             var where = Tree.Label(S.Sheet, r.Id);
             if (owner)
             {
