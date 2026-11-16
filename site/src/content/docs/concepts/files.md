@@ -72,4 +72,4 @@ the changes later.
 A mark goes when you edit the row, or click **Accept** in the inspector to keep it as it is. **Accept the assistant's
 changes** in the palette accepts them all. Every assistant edit is a step you can undo, like your own.
 
-<!-- screenshot: assistant-marks: a sheet with three rows showing the sparkles mark, one selected, the inspector showing "Added or changed by an assistant" with the Accept button -->
+![A sheet with three rows showing the sparkles mark, one selected, the inspector showing "Added or changed by an assistant" with the Accept button.](../../../assets/generated/screens/assistant-marks.png)

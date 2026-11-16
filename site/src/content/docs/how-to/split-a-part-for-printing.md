@@ -21,7 +21,7 @@ keep only the half you need.
    - **Bottom**: the other side.
    - **Both**: the two pieces, as two solids in one result.
 
-<!-- screenshot: split-box-both: a 20 × 20 × 10 mm box split by the XY plane at 2 mm, kept both, the two pieces showing the cut -->
+![A 20 × 20 × 10 mm box split by the XY plane at 2 mm, kept both, the two pieces showing the cut.](../../../assets/generated/screens/split-box-both.png)
 
 ## What you should see
 

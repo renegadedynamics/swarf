@@ -75,4 +75,4 @@ Open **Example: a plate of holes, made by a loop and a function** from the palet
 pass, each time at the next position along the plate. Change `holes` from 5 to 7 and the plate gets seven holes, evenly
 spread.
 
-<!-- screenshot: hole-plate: the hole plate example, the Repeat row expanded to show its body rows, the plate with five holes in the view -->
+![The hole plate example, the Repeat row expanded to show its body rows, the plate with five holes in the view.](../../../assets/generated/screens/hole-plate.png)

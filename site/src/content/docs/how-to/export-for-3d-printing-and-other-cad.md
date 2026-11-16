@@ -21,7 +21,7 @@ Run **Export as STL… (for 3D printing)** or **Export as 3MF… (for 3D printin
 meshes, in millimetres; 3MF also records the unit, so a slicer can't mistake it, and STL doesn't. Most slicers take
 either. When it's done, the banner says "Exported … as …".
 
-<!-- screenshot: export-palette: the palette open with "export" typed, showing the STL, 3MF, STEP and C# export commands -->
+![The palette open with "export" typed, showing the STL, 3MF, STEP and C# export commands.](../../../assets/generated/screens/export-palette.png)
 
 ## For other CAD programs: STEP
 

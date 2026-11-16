@@ -19,7 +19,6 @@ Claude Desktop isn't made for Linux. On Linux, use [Claude Code](/swarf/claude/c
 4. Swarf says what it did. **Restart Claude Desktop**, so it reads its settings again: quit it fully rather than only
    closing its window.
 
-<!-- screenshot: claude-desktop-ask: Swarf asking "Add Swarf to Claude Desktop's settings?" with the settings file's path and the Add button -->
 
 Then, in Claude Desktop, ask Claude to work on the sheet open in Swarf: "Look at the sheet open in Swarf and add a
 2 mm fillet to the plate's top edges." Claude Desktop may ask your permission the first time it uses one of Swarf's
@@ -29,7 +28,6 @@ While Claude is connected, Swarf shows a banner saying an assistant is connected
 rows are marked in the sheet, and each edit is one undo step, as in
 [the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-sheet).
 
-<!-- screenshot: claude-desktop-live: Claude Desktop and Swarf side by side, Claude's new rows marked in Swarf's sheet and the assistant banner showing -->
 
 If Swarf isn't running, Claude can still use Swarf's tools on `.swarf` files, given the file's full path.
 

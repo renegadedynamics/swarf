@@ -17,7 +17,7 @@ name, an operation and its output.
 
 That is the start of the bracket you can open from the palette (**Example: a bracket**).
 
-<!-- screenshot: bracket-sheet: the bracket example open, the sheet's three columns with names, operations and outputs, one row selected -->
+![The bracket example open, the sheet's three columns with names, operations and outputs, one row selected.](../../../assets/generated/screens/window.png)
 
 ## Each row is an operation with arguments
 

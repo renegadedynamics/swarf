@@ -1,4 +1,5 @@
 using Avalonia.Styling;
+using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
@@ -80,6 +81,97 @@ public static class DocScenes
         // Tutorial 5, patterns and programs (Examples.HolePlate).
         ["hole-plate"] = v => Example(v, Examples.HolePlate(), rows: 6, select: 6),
 
+        // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
+        ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | thickness=2 mm"),
+        ["engraved-plate"] = v => Script(v,
+            "part.box | length=60 mm; width=20 mm; height=5 mm | plate",
+            "select.faces | steps=.GroupBy(Axis.Z).Last()",
+            "sketch.text | text=\"Swarf\"; size=10 mm",
+            "sketch.on-face | face=@2",
+            "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),
+        ["swept-pipe"] = v => Script(v,
+            "sketch.circle | radius=3 mm | rod",
+            "outline.line | from=(0, 0, 0); to=(40, 0, 0)",
+            "outline.tangent-arc-to | to=(60, 20, 0)",
+            "outline.line-to | to=(60, 60, 0)",
+            "op.sweep | sketch=@rod"),
+        ["loft-square-to-round"] = v => Script(v,
+            "part:sketch.rectangle | width=20 mm; height=20 mm | square",
+            "sketch.circle | radius=5 mm | round",
+            "value.list",
+            "sketch.place | sketch=@square; plane=XY; offset=0 mm | | 3.items",
+            "sketch.place | sketch=@round; plane=XY; offset=15 mm | | 3.items",
+            "op.loft | | | after:3"),
+        ["thickened-skin"] = v => Script(v,
+            "part.cylinder | radius=5 mm; height=10 mm",
+            "op.thicken | faces=faces(.Where(GeomType.Cylinder)); thickness=1 mm; direction=Out; result=New solid"),
+        ["drafted-block"] = v => Script(v,
+            "part.box | length=20 mm; width=20 mm; height=10 mm",
+            "op.draft | faces=faces(.GroupBy(Axis.Z)[1]); angle=3°"),
+        ["split-box-both"] = v => Script(v,
+            "part.box | length=20 mm; width=20 mm; height=10 mm",
+            "op.split | plane=XY; offset=2 mm; keep=Both"),
+        ["mirrored-half"] = v => Script(v,
+            "part.box | length=10 mm; width=20 mm; height=8 mm",
+            "op.move | offset=(5, 0, 0)",
+            "op.mirror | plane=YZ"),
+        ["plate-row-of-holes"] = v => Script(v,
+            "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
+            "part.cylinder | radius=2 mm; height=10 mm",
+            "op.move | offset=(-30, 0, 0)",
+            "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
+        ["disc-ring-of-holes"] = v => Script(v,
+            "part.cylinder | radius=30 mm; height=4 mm | disc",
+            "part.cylinder | radius=2.5 mm; height=10 mm",
+            "op.move | offset=(20, 0, 0)",
+            "op.pattern-circle | count=6; result=Cut; target=@disc"),
+        ["filleted-box"] = v => Script(v,
+            "part.box | length=30 mm; width=20 mm; height=10 mm",
+            "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=3 mm",
+            "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm"),
+        ["export-palette"] = async v =>
+        {
+            await v.OpenExampleAsync();
+            v.ShowPalette("export");
+        },
+
+        // The concept pages.
+        ["inputs-derived"] = async v =>
+        {
+            await Example(v, Examples.Spacer(), rows: 2, select: 1);
+            await Steps(v, accept: true,
+                "value.object | | base",
+                "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.properties",
+                "value.object | | lid | after:3",
+                "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.properties");
+            var lidBody = v.Store.State.Sheet.Rows[3].Block("properties")!.Rows[0];
+            v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
+        },
+        ["picks-panel"] = async v =>
+        {
+            await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
+            Pick(v, 1, SelectorOf.Edges, ".GroupBy(Axis.Z).Last()");
+        },
+        ["errors-and-warnings"] = v => Script(v,
+            "part.box | length=30 mm; width=20 mm; height=10 mm",
+            "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=50 mm",
+            "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm",
+            "op.move | offset=(0, 0, 5)"),
+        ["assistant-marks"] = async v =>
+        {
+            // Left as the assistant made them: marked until the maker looks them over.
+            await Steps(v, accept: false,
+                "part.box | length=60 mm; width=40 mm; height=6 mm | plate",
+                "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=5 mm",
+                "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm");
+            Select(v, "plate");
+        },
+        ["assistant-banner"] = async v =>
+        {
+            await v.OpenExampleAsync();
+            v.ShowAssistants(1, () => { });
+        },
+
         // The palette, searching.
         ["palette"] = async v =>
         {
@@ -119,6 +211,44 @@ public static class DocScenes
         }
 
         Console.WriteLine($"{Ready} {name}");
+    }
+
+    /// <summary>A new sheet built by a recipe, as a page gives it, the last row selected, accepted as the maker's own.</summary>
+    private static async Task Script(MainView view, params string[] steps)
+    {
+        await view.OpenExampleAsync(Sheet.Empty, "Example");
+        await Steps(view, accept: true, steps);
+        var rows = view.Store.State.Sheet.Rows;
+        view.Store.Dispatch(s => Commands.Select(s, rows[^1].Id));
+        await Settled(view);
+    }
+
+    /// <summary>
+    /// Adds rows through the assistants' tools, the command line's words: "operation | name=value; … | name | where",
+    /// where is a block to add into (3.items) or after:3. A "part:" before the operation is ignored (readability).
+    /// </summary>
+    private static async Task Steps(MainView view, bool accept, params string[] steps)
+    {
+        var tools = new AssistantTools(new StoreWorkspace(view.Store, a => a()));
+        foreach (var step in steps)
+        {
+            var parts = step.Split('|').Select(p => p.Trim()).ToArray();
+            var op = parts[0].StartsWith("part:", StringComparison.Ordinal) ? parts[0]["part:".Length..] : parts[0];
+            var arguments = parts.Length > 1 && parts[1].Length > 0
+                ? parts[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split('=', 2)).ToDictionary(a => a[0].Trim(), a => a[1].Trim(), StringComparer.Ordinal)
+                : null;
+            var name = parts.Length > 2 && parts[2].Length > 0 ? parts[2] : null;
+            var where = parts.Length > 3 && parts[3].Length > 0 ? parts[3] : null;
+            var after = where?.StartsWith("after:", StringComparison.Ordinal) == true ? where["after:".Length..] : null;
+            var into = where is not null && after is null ? where : null;
+            await tools.Add(op, arguments, after: after, into: into, name: name);
+            await Settled(view);
+        }
+
+        if (accept)
+        {
+            view.Store.Dispatch(Commands.AcceptAll);
+        }
     }
 
     /// <summary>Until the sheet is evaluated and the view shows it, a few times over, as each can start the other.</summary>

@@ -23,7 +23,7 @@ Each section has to be placed where it belongs: the sketches are drawn on XY abo
 lifts each to its height. The loft passes through the sections in the list's order, so with three or more, put them in
 the order the solid runs, bottom to top here. Use **Alt+Up** and **Alt+Down** to reorder rows in the block.
 
-<!-- screenshot: loft-square-to-round: a loft from a 20 mm square at the bottom to a 10 mm circle 15 mm above it, the sheet showing the list's block with its two placed sketches -->
+![A loft from a 20 mm square at the bottom to a 10 mm circle 15 mm above it, the sheet showing the list's block with its two placed sketches.](../../../assets/generated/screens/loft-square-to-round.png)
 
 ## What you should see
 

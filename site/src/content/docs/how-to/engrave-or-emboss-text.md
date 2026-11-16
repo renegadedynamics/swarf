@@ -25,7 +25,7 @@ You'll put the word "Swarf" on the top of a 60 × 20 × 5 mm plate, cut 1 mm in 
 On the top of a box centred on the origin you can use **Place on a plane** instead, with plane XY and the offset half
 the box's height (2.5 mm here). Then Swarf can't tell which solid you mean, so set Result and Target yourself.
 
-<!-- screenshot: engraved-plate: a 60 × 20 × 5 mm plate with "Swarf" engraved 1 mm into its top -->
+![A 60 × 20 × 5 mm plate with "Swarf" engraved 1 mm into its top.](../../../assets/generated/screens/engraved-plate.png)
 
 ## What you should see
 

@@ -15,7 +15,6 @@ Claude plan than pay per use, see [Swarf with Claude Code](/swarf/claude/claude-
 [Swarf with Claude Desktop](/swarf/claude/claude-desktop/).
 :::
 
-<!-- screenshot: chat-panel: the desktop app with the chat panel open on the right, part way through a conversation, Claude's rows marked in the sheet -->
 
 ## What it costs
 
@@ -44,7 +43,6 @@ Click the sparkles button at the top right of the window, or open the palette (C
 The first time, the panel asks for your key. Paste it in and click **Keep it and start**. If what you pasted doesn't
 start `sk-ant-`, the panel says so and keeps nothing.
 
-<!-- screenshot: chat-panel-key: the panel's first view, asking for an API key, with the line saying where it will be kept -->
 
 ### Where Swarf keeps the key
 
@@ -128,14 +126,13 @@ with a button to take it off again. You can send attachments with no text.
 Swarf can't yet give Claude pictures from a web page: Claude's web reading takes a page's text and PDFs, not its images.
 Save the picture and attach it instead.
 
-<!-- screenshot: chat-panel-attach: the panel with a datasheet PDF and a photo attached above the message box -->
 
 ## Claude's changes in the sheet
 
 Every row Claude adds or changes is marked with a small sparkles mark beside its name, in the accent colour. Hover over
 it for "Added or changed by an assistant. Edit it, or accept it in the inspector, to clear this."
 
-<!-- screenshot: chat-marked-rows: the sheet with three rows marked as Claude's, one selected, and the inspector showing the note and the Accept button -->
+![The sheet with three rows marked as Claude's, one selected, and the inspector showing the note and the Accept button.](../../../assets/generated/screens/assistant-marks.png)
 
 - **Each tool call Claude makes is one undo step.** Undo (Ctrl+Z, or Cmd+Z on a Mac) takes Claude's edits back one at a
   time, just as it does yours.

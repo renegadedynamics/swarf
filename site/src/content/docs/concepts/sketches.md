@@ -61,7 +61,7 @@ select tool you can drag points and lines, and the rest moves as the constraints
 can refer to a row above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open
 **Example: a constrained sketch, a link** to see this.
 
-<!-- screenshot: constrained-link: the constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free -->
+![The constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free.](../../../assets/generated/screens/sketch-mode.png)
 
 ## Degrees of freedom: what's free
 

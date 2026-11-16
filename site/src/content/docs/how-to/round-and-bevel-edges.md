@@ -24,7 +24,7 @@ its top.
 To change which edges a row uses, select the row and edit its Edges input: add or remove selector steps, and press
 **Show what it selects** to see them highlighted, with a count.
 
-<!-- screenshot: filleted-box: a 30 × 20 × 10 mm box with its four upright edges rounded 3 mm and its top edges chamfered 1 mm -->
+![A 30 × 20 × 10 mm box with its four upright edges rounded 3 mm and its top edges chamfered 1 mm.](../../../assets/generated/screens/filleted-box.png)
 
 ## What you should see
 

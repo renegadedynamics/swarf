@@ -19,7 +19,7 @@ Draft tilts faces by a small angle, so a part comes out of a mould, or a mould o
    bottom stays 20 × 20 mm.
 5. Set Angle. Positive narrows the solid going the way the plane faces, up for XY; negative widens it.
 
-<!-- screenshot: drafted-block: a 20 × 20 × 10 mm block with its four sides drafted 3°, narrower at the top, the bottom unchanged -->
+![A 20 × 20 × 10 mm block with its four sides drafted 3°, narrower at the top, the bottom unchanged.](../../../assets/generated/screens/drafted-block.png)
 
 ## What you should see
 
