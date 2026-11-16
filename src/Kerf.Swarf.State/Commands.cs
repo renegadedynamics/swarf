@@ -264,31 +264,33 @@ public static class Commands
     }
 
     /// <summary>
-    /// For the assistant's tools, after it has set a new row's arguments: the target worked out again from the faces or
-    /// sketch it gave, unless it gave a target; and joining, unless it said what to do. A target given with no result
-    /// joins.
+    /// For the assistant's tools, after it has set a new row's arguments (<paramref name="given"/> says which, by name):
+    /// the target worked out again from the faces or sketch it gave, unless it gave a target; and joining, unless it said
+    /// what to do. A target given with no result joins. A hole row's solid is worked out again the same way.
     /// </summary>
-    public static AppState Retarget(AppState s, Registry registry, RowId id, bool targetGiven, bool resultGiven)
+    public static AppState Retarget(AppState s, Registry registry, RowId id, Func<string, bool> given)
     {
-        if (s.Sheet.Find(id) is not { } place ||
-            OperationOf(s.Sheet, registry, place.Row.Operation)?.Parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) is not
-                { OnlyWhen: { } when } target)
+        if (s.Sheet.Find(id) is not { } place || OperationOf(s.Sheet, registry, place.Row.Operation)?.Parameters is not { } parameters ||
+            (parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) ?? parameters.FirstOrDefault(p => p.FilledFromSketch)) is not
+                { } target)
         {
             return s;
         }
 
         var row = place.Row;
+        var targetGiven = given(target.Name);
+        var resultGiven = target.OnlyWhen is not { } when || given(when.Choice);
         if (!targetGiven)
         {
             row = row with { Arguments = row.Arguments.Remove(target.Name) };
         }
 
-        if (!resultGiven)
+        if (!resultGiven && target.OnlyWhen is { } choice)
         {
-            row = row with { Arguments = row.Arguments.Remove(when.Choice) };
+            row = row with { Arguments = row.Arguments.Remove(choice.Choice) };
             if (targetGiven)
             {
-                row = row.WithArgument(when.Choice, new Literal(new ChoiceValue(when.Options[0])));
+                row = row.WithArgument(choice.Choice, new Literal(new ChoiceValue(choice.Options[0])));
             }
         }
 
