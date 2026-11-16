@@ -325,6 +325,25 @@ public sealed record Sheet(ISchematiqList<Row> Rows)
     public Row? Named(string name) => AllRows().FirstOrDefault(r => r.Name == name);
 
     /// <summary>
+    /// Where a row's name lives (C7, scoped names: owner, 16 November 2026): its innermost enclosing object, or null for
+    /// the sheet. Names are unique where they live, so a base and a lid can each have a row called body; a name
+    /// doesn't reach out of its object unless qualified by the object's name (<c>lid.body</c>). The blocks of ifs,
+    /// loops and functions share the names around them.
+    /// </summary>
+    public RowId? NameScope(RowId id) =>
+        Find(id) is { } place ? place.Owners.LastOrDefault(o => o.Owner.Operation == Operations.Flow.Object).Owner?.Id : null;
+
+    /// <summary>Every row in the sheet and its functions' bodies.</summary>
+    public IEnumerable<Row> EveryRow() => AllRows().Concat(Functions.SelectMany(f => All(f.Body)));
+
+    /// <summary>The rows whose names live where a row's does (see <see cref="NameScope"/>), the row included.</summary>
+    public IEnumerable<Row> NameNeighbours(RowId id)
+    {
+        var scope = NameScope(id);
+        return EveryRow().Where(r => NameScope(r.Id) == scope);
+    }
+
+    /// <summary>
     /// Gives an unnamed row a name so another row can refer to it by name (C7): its operation's short name and the
     /// first free number, <c>box1</c>, <c>box2</c>. A row that already has a name keeps it.
     /// </summary>
@@ -336,7 +355,7 @@ public sealed record Sheet(ISchematiqList<Row> Rows)
             return this;
         }
 
-        var taken = AllRows().Select(r => r.Name).Where(n => n is not null).ToHashSet(StringComparer.Ordinal);
+        var taken = NameNeighbours(id).Select(r => r.Name).Where(n => n is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var n = 1;
         while (taken.Contains($"{stem}{n}"))
         {

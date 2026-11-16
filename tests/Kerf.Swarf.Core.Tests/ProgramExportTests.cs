@@ -25,7 +25,7 @@ public sealed class ProgramExportTests
     public static TheoryData<string> Sheets => new()
     {
         "an if", "a switch", "a loop of holes", "a list cut all at once", "while", "until", "a function", "a parameter", "is error",
-        "objects and lists",
+        "objects and lists", "names repeated in objects",
     };
 
     private static Sheet Build(string name)
@@ -130,6 +130,16 @@ public sealed class ProgramExportTests
                 var box = Row("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
                 var hole = Row("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
                 return Sheet.Of(design, box, hole, Row("op.cut", ("shape", Ref(box)), ("tool", Up)));
+            }
+
+            case "names repeated in objects":
+            {
+                // A base and a lid, each with a row called body (C7, scoped names): two locals in C#, body and lidBody.
+                var base1 = Row("value.object").Named("base").WithBlocks(Block.Of("properties", Box(40, 40, 10).Named("body")));
+                var lidBody = Box(20, 20, 10).Named("body");
+                var lid = Row("value.object").Named("lid").WithBlocks(Block.Of("properties", lidBody,
+                    Row("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
+                return Sheet.Of(base1, lid, Row("op.union", ("shape", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }
 
             default:

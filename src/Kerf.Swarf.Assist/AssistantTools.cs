@@ -462,7 +462,7 @@ public sealed class AssistantTools(IWorkspace workspace)
         {
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
                     ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
-            var given = ArgumentText.Parse(s.Sheet, p, text);
+            var given = ArgumentText.Parse(s.Sheet, p, text, id);
             if (given.Argument is Literal { Value: NumberValue { Dimension: Dimension.None } n } && p.Dimension is null &&
                 p.Default is NumberValue { Dimension: not Dimension.None } usual)
             {

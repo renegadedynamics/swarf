@@ -173,7 +173,8 @@ public static class Commands
         return Edit(s, s.Sheet.Remove(id).InsertInto(above.Id, block.Name, block.Rows.Count, place.Row), id);
     }
 
-    /// <summary>Why a row can't have a name, or null if it can. Names are optional, unique and not blank.</summary>
+    /// <summary>Why a row can't have a name, or null if it can. Names are optional, not blank, and unique where they
+    /// live: in the row's object, or in the sheet (C7, scoped names).</summary>
     public static string? CheckName(Sheet sheet, RowId id, string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -181,8 +182,7 @@ public static class Commands
             return null; // no name
         }
 
-        var all = sheet.AllRows().Concat(sheet.Functions.SelectMany(f => new Sheet(f.Body).AllRows()));
-        var clash = all.FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        var clash = sheet.NameNeighbours(id).FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
         if (clash is not null)
         {
             var label = Tree.Label(sheet, clash.Id);
