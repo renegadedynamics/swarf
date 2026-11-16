@@ -1,0 +1,239 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The constrained sketch row (C20, docs/constrained-sketches.md part 1): a drawing solved by Kerf.Sketching with its
+/// dimension rows, giving the faces its curves enclose; the classic sketches checked against geometry worked by hand,
+/// and every way it can be wrong said loudly.
+/// </summary>
+public sealed class ConstrainedSketchTests
+{
+    private static Literal Text(string t) => new(new TextValue(t));
+
+    /// <summary>A constrained sketch row with its drawing and dimension rows (name, value).</summary>
+    private static Row Sketch(string drawing, params (string Name, Argument Value)[] dimensions) =>
+        Row("sketch.constrained", ("drawing", Text(drawing))).WithBlocks(Block.Of("dimensions",
+            [.. dimensions.Select(d => Row("value.number", ("value", d.Value)).Named(d.Name))]));
+
+    private static async Task<Value> Last(params Row[] rows)
+    {
+        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
+        return results[rows[^1].Id];
+    }
+
+    private static Kerf.Modeling.Sketch SketchOf(Value v) => v is SketchValue s ? s.Sketch : throw new Xunit.Sdk.XunitException($"Not a sketch: {v}");
+
+    private const string Rectangle = """
+        line bottom (0, 0) (38, 1)
+        line right (38, 1) (39, 19)
+        line top (39, 19) (1, 21)
+        line left (1, 21) (0, 0)
+        coincident bottom.end right.start
+        coincident right.end top.start
+        coincident top.end left.start
+        coincident left.end bottom.start
+        horizontal bottom
+        horizontal top
+        vertical left
+        vertical right
+        fix bottom.start
+        length bottom = width
+        length left = height
+        """;
+
+    public const string Slot = """
+        line top (0, 8) (50, 8)
+        arc right (50, 0) (50, -8) (50, 8)
+        line bottom (50, -8) (0, -8)
+        arc left (0, 0) (0, 8) (0, -8)
+        coincident top.end right.end
+        coincident right.start bottom.start
+        coincident bottom.end left.end
+        coincident left.start top.start
+        tangent top right
+        tangent bottom right
+        tangent bottom left
+        tangent top left
+        horizontal top
+        equal left right
+        fix left.center
+        distance left.center right.center = centres
+        radius left = radius
+        """;
+
+    [Fact]
+    public async Task A_new_rows_rectangle_is_40_by_20_and_finished()
+    {
+        var value = await Last(Row("sketch.constrained").WithBlocks(Block.Of("dimensions")));
+        Assert.Equal(800, SketchOf(value).Area, 9);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task A_rectangle_drawn_roughly_takes_its_sizes_from_its_dimension_rows_which_can_refer_to_rows_above()
+    {
+        var width = Row("value.number", ("value", Mm(50))).Named("plate width");
+        var value = await Last(width, Sketch(Rectangle, ("width", Ref(width)), ("height", Mm(30))));
+        Assert.Equal(1500, SketchOf(value).Area, 9);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task A_slot_two_lines_and_two_tangent_arcs()
+    {
+        var value = await Last(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
+        Assert.Equal(52 * 14 + Math.PI * 49, SketchOf(value).Area, 9);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task An_L_bracket_profile()
+    {
+        const string drawing = """
+            line a (0, 0) (40, 0)
+            line b (40, 0) (40, 5)
+            line c (40, 5) (5, 5)
+            line d (5, 5) (5, 30)
+            line e (5, 30) (0, 30)
+            line f (0, 30) (0, 0)
+            coincident a.end b.start
+            coincident b.end c.start
+            coincident c.end d.start
+            coincident d.end e.start
+            coincident e.end f.start
+            coincident f.end a.start
+            horizontal a
+            vertical b
+            horizontal c
+            vertical d
+            horizontal e
+            vertical f
+            fix a.start
+            length a = 40 mm
+            length f = 30 mm
+            length b = thickness
+            length e = thickness
+            """;
+        var value = await Last(Sketch(drawing, ("thickness", Mm(6))));
+        Assert.Equal(40 * 6 + 6 * 24, SketchOf(value).Area, 9);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task A_hexagon_from_one_radius_round_a_construction_circle()
+    {
+        const string drawing = """
+            circle rim (0, 0) 9 construction
+            line s1 (10, 0) (5, 8.7)
+            line s2 (5, 8.7) (-5, 8.7)
+            line s3 (-5, 8.7) (-10, 0)
+            line s4 (-10, 0) (-5, -8.7)
+            line s5 (-5, -8.7) (5, -8.7)
+            line s6 (5, -8.7) (10, 0)
+            coincident s1.end s2.start
+            coincident s2.end s3.start
+            coincident s3.end s4.start
+            coincident s4.end s5.start
+            coincident s5.end s6.start
+            coincident s6.end s1.start
+            on s1.start rim
+            on s2.start rim
+            on s3.start rim
+            on s4.start rim
+            on s5.start rim
+            on s6.start rim
+            equal s1 s2
+            equal s1 s3
+            equal s1 s4
+            equal s1 s5
+            equal s1 s6
+            horizontal s2
+            fix rim.center
+            radius rim = 10 mm
+            """;
+        var value = await Last(Sketch(drawing));
+        // The construction circle isn't a face: only the hexagon, 3√3/2 r².
+        Assert.Equal(3 * Math.Sqrt(3) / 2 * 100, SketchOf(value).Area, 9);
+        Assert.Single(SketchOf(value).Faces());
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task A_sketch_that_isnt_finished_says_what_is_free()
+    {
+        // The slot without equal radii: the right arc's size is free (my mistake in the first trial, shown now).
+        var unfinished = Slot.Replace("equal left right\n", "", StringComparison.Ordinal);
+        var value = await Last(Sketch(unfinished, ("centres", Mm(52)), ("radius", Mm(7))));
+        var warning = Assert.Single(value.Warnings);
+        Assert.StartsWith("Not fully constrained: 1 degree of freedom left. Free: ", warning);
+        Assert.Contains("right (", warning);
+    }
+
+    [Fact]
+    public async Task Conflicting_constraints_are_the_rows_error_naming_them()
+    {
+        var value = await Last(Sketch(Rectangle + "\nangle bottom left = 80°", ("width", Mm(40)), ("height", Mm(20))));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("sketching.conflicting", error.Code);
+        Assert.Contains("'angle1'", error.Message);
+    }
+
+    [Fact]
+    public async Task A_redundant_constraint_is_a_warning_naming_it()
+    {
+        var value = await Last(Sketch(Rectangle + "\nhorizontal left.end bottom.end", ("width", Mm(40)), ("height", Mm(20))));
+        Assert.Contains(value.Warnings, w => w.Contains("'horizontal3' is redundant", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("spline s (0, 0) (1, 1)", "Line 1: \"spline\" isn't part of a sketch.")]
+    [InlineData("line l (0, 0)", "Line 1: line takes 2 values after its id, as in: line bottom (0, 0) (40, 0).")]
+    [InlineData("line l (0, 0) (40, x)", "Line 1: \"(40, x)\" isn't a point")]
+    [InlineData("line l (0, 0) (40, 0)\nlength l = depth", "Line 2: there's no dimension row called depth under the sketch.")]
+    [InlineData("line l (0, 0) (40, 0)\nangle l l = 40 mm", "Line 2: angle needs an angle, and 40 mm is 40 mm.")]
+    [InlineData("line l (0, 0) (40, 0)\nhorizontal m", "Line 2 (horizontal m): ")]
+    [InlineData("line l (0, 0) (40, 0) construction", "The sketch has no lines, circles or arcs that aren't construction")]
+    public async Task A_drawing_that_cant_be_built_says_where_and_why(string drawing, string expected)
+    {
+        var error = Assert.IsType<ErrorValue>(await Last(Sketch(drawing)));
+        Assert.Contains(expected, error.Message);
+    }
+
+    [Fact]
+    public async Task A_dimension_row_the_drawing_doesnt_use_is_a_warning()
+    {
+        var value = await Last(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7)), ("depth", Mm(3))));
+        Assert.Contains("The dimension row depth isn't used by the drawing.", value.Warnings);
+    }
+
+    [Fact]
+    public async Task It_exports_as_the_same_calls_on_Kerfs_ConstrainedSketch_and_gives_the_sheets_result()
+    {
+        var radius = Row("value.number", ("value", Mm(7))).Named("end radius");
+        var slot = Sketch(Slot, ("centres", Mm(52)), ("radius", Ref(radius))).Named("slot");
+        var sheet = Sheet.Of(radius, slot, Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
+        var expected = (PartValue)(await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id];
+        var code = CSharpExport.Export(sheet);
+        Assert.Contains("using Kerf.Sketching;", code);
+        Assert.Contains(".Distance(\"centres\", \"left.center\", \"right.center\", centres)", code);
+        var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
+        Assert.Equal(expected.Part.Volume, part.Volume);
+    }
+
+    [Fact]
+    public async Task It_survives_the_file()
+    {
+        var sheet = Sheet.Of(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
+        var read = SheetFile.Read(SheetFile.Write(sheet));
+        var value = (await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken))[read.Rows[^1].Id];
+        Assert.Equal(52 * 14 + Math.PI * 49, SketchOf(value).Area, 9);
+    }
+}

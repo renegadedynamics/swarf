@@ -207,8 +207,30 @@ public sealed class Inspector : UserControl
                 return SourcedEditor(row, p, argument);
             default:
             {
-                var box = new TextBox { Text = argument is Literal { Value: TextValue t } ? t.Text : "", Name = $"Edit.{p.Name}" };
-                Ui.OnCommit(box, () => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, new Literal(new TextValue(box.Text ?? "")))));
+                var text = argument is Literal { Value: TextValue t } ? t.Text : (p.Default as TextValue)?.Text ?? "";
+                var box = new TextBox { Text = text, Name = $"Edit.{p.Name}" };
+                void Commit() => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, new Literal(new TextValue(box.Text ?? ""))));
+                if (p.Default is TextValue { Text: var usual } && usual.Contains('\n', StringComparison.Ordinal))
+                {
+                    // Text of many lines (a constrained sketch's drawing): Enter is a new line; leaving the box, or
+                    // Ctrl+Enter, keeps it.
+                    (box.AcceptsReturn, box.TextWrapping, box.MinHeight, box.MaxHeight) = (true, TextWrapping.NoWrap, 120, 320);
+                    box.FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace");
+                    box.LostFocus += (_, _) => Commit();
+                    box.AddHandler(KeyDownEvent, (_, e) =>
+                    {
+                        if (e.Key == Key.Enter && Ui.Ctrl(e))
+                        {
+                            Commit();
+                            e.Handled = true;
+                        }
+                    }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+                }
+                else
+                {
+                    Ui.OnCommit(box, Commit);
+                }
+
                 return box;
             }
         }

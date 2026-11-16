@@ -18,8 +18,16 @@ public static class Flow
     /// are its items. Run like flow, as blocks.</summary>
     public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
 
+    /// <summary>A constrained sketch (C20): its drawing as text, and a block of dimension rows whose values it uses by
+    /// name. Run like a structure: the block first, then the solve.</summary>
+    public const string ConstrainedSketch = "sketch.constrained";
+
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
-    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory;
+    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == ConstrainedSketch;
+
+    /// <summary>Whether a row's block keeps names of its own (C7, scoped names): an object's properties, a sketch's
+    /// dimensions.</summary>
+    public static bool ScopesNames(string operation) => operation is Object or ConstrainedSketch;
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";
@@ -36,6 +44,7 @@ public static class Flow
         While => ["condition", "body"],
         Until => ["body", "condition"],
         Object => ["properties"],
+        ConstrainedSketch => ["dimensions"],
         List => ["items"],
         _ => [],
     };

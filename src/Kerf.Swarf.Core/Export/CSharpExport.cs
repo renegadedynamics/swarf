@@ -43,6 +43,11 @@ public static class CSharpExport
         code.AppendLine("using Kerf;");
         code.AppendLine("using Kerf.Geometry;");
         code.AppendLine("using Kerf.Modeling;");
+        if (writer.UsesSketching)
+        {
+            code.AppendLine("using Kerf.Sketching;");
+        }
+
         code.AppendLine("using Kerf.Topology;");
         code.AppendLine("using static Kerf.Modeling.Operations;");
         code.AppendLine();
@@ -132,6 +137,9 @@ public static class CSharpExport
 
         public bool UsesAttempt { get; private set; }
 
+        /// <summary>Whether a constrained sketch is written, so the code needs Kerf.Sketching.</summary>
+        public bool UsesSketching { get; private set; }
+
         // ----- Names: every row's identifier, unique across a method, as C# needs for locals in nested blocks.
 
         private void Name(IEnumerable<Row> rows)
@@ -155,7 +163,7 @@ public static class CSharpExport
         // The objects a row is in, outermost first, as words: "base" for base.body.
         private string Qualifier(RowId id) =>
             _sheet.Find(id) is { } place
-                ? string.Join(' ', place.Owners.Where(o => o.Owner.Operation == Operations.Flow.Object).Select(o => o.Owner.Name ?? "object"))
+                ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "object"))
                 : "";
 
         private string Unique(string stem, bool numberFirst)
@@ -332,6 +340,31 @@ public static class CSharpExport
             string Arg(string name) => Argument(operation, operation.Parameter(name)!, row.Arguments, context, rows, index, where).Expression;
             var inner = indent + "    ";
             var ownerAsSeed = With(context.Owners, row.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
+
+            if (operation.Id == Operations.Flow.ConstrainedSketch)
+            {
+                // Its dimension rows in place, as an object's are; then the same calls on Kerf's ConstrainedSketch (C20).
+                var dimensions = row.Block("dimensions")?.Rows ?? [];
+                for (var i = 0; i < dimensions.Count; i++)
+                {
+                    Row(dimensions, i, context with { Owners = ownerAsSeed }, s, indent);
+                }
+
+                var text = (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ??
+                           (TextValue)operation.Parameter("drawing")!.Default!;
+                var (drawing, problem) = Sketching.Drawing.Read(text.Text);
+                if (drawing is null)
+                {
+                    throw new ExportException($"{where}: {problem}");
+                }
+
+                string Dimension(string name) =>
+                    dimensions.FirstOrDefault(r => r.Name == name) is { } d ? Use(d.Id) : throw new ExportException($"{where}: there's no dimension row called {name}.");
+                UsesSketching = true;
+                _shapes[row.Id] = new Shape(ValueKind.Sketch);
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
+                return;
+            }
 
             if (operation.Id is Operations.Flow.Object or Operations.Flow.List)
             {

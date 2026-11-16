@@ -114,6 +114,10 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    export compiled and run. Example sheets: a rectangle plate, the slot as a link, an L bracket, a hexagon from one
    radius. A test file of Swarf's own solver cases (the requirements' "how Swarf will judge it"), run against each
    Kerf.Sketching preview.
+   *Done on a branch, 16 November 2026, on preview 3 (C20 says how it's built): the four classic sketches, the loud
+   cases, export and the file in `ConstrainedSketchTests`; an example, a link whose length is a number at the top.
+   The palette's row starts as a fully constrained 40 × 20 rectangle; the drawing is edited as text in the
+   inspector until sketch mode.*
 2. **Seeing it.** The solved sketch in the view with glyphs and dimension labels, the inspector listing entities and
    constraints, the row's state. A failed solve's last positions in red.
 3. **Sketch mode.** Drawing tools with inferring, constraining through the picks panel, the dimension tool, deleting,

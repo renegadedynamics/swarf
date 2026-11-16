@@ -331,7 +331,7 @@ public sealed record Sheet(ISchematiqList<Row> Rows)
     /// loops and functions share the names around them.
     /// </summary>
     public RowId? NameScope(RowId id) =>
-        Find(id) is { } place ? place.Owners.LastOrDefault(o => o.Owner.Operation == Operations.Flow.Object).Owner?.Id : null;
+        Find(id) is { } place ? place.Owners.LastOrDefault(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Owner?.Id : null;
 
     /// <summary>Every row in the sheet and its functions' bodies.</summary>
     public IEnumerable<Row> EveryRow() => AllRows().Concat(Functions.SelectMany(f => All(f.Body)));

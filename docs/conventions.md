@@ -388,6 +388,24 @@ view, dragging, and inferring constraints while drawing.
 - **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
   Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.
 
+*As built (constrained sketches, part 1; owner, 16 November 2026: one row for the whole sketch):*
+
+- **The Constrained sketch row** (`sketch.constrained`) keeps its drawing as text, one entity, constraint or
+  dimension a line (`line bottom (0, 0) (40, 0)`, `coincident bottom.end right.start`, `length bottom = width`), in XY,
+  millimetres and degrees; `Kerf.Swarf.Core.Sketching.Drawing` documents every kind. Text saves, compares and can be
+  written by an assistant as it is; sketch mode will edit it for the maker.
+- **Dimensions are rows** in the row's `dimensions` block, named, and values like any other (`40 mm`, `@inputs.width`),
+  so the sheet drives the sketch. A dimension written with a value (`= 40 mm`) is allowed too; one with neither is
+  driven. Their names belong to the sketch, as an object's do (C7).
+- **Its result** is a sketch of every region its curves enclose (Kerf's `MakeRegions`, as the Regions row), construction
+  lines, circles and arcs left out. Drawn in XY, placed as other sketches are.
+- **Loud:** a drawing that can't be read or built names the line; a failed solve is the row's error in Kerf's words
+  (conflicting constraints named, how far apart); a solve that isn't finished warns, with the degrees of freedom left
+  and what's free; a redundant constraint or a flip warns; so does a dimension row the drawing doesn't use.
+  Constraint ids in messages are a dimension's row name, or the kind and a count (`horizontal2`).
+- **Export:** the dimension rows as locals, then the same calls on Kerf's `ConstrainedSketch`, solved, and `MakeRegions`
+  of the curves that aren't construction (`using Kerf.Sketching` only when a sheet has one).
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and

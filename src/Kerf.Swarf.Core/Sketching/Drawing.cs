@@ -1,0 +1,441 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Sketching;
+
+/// <summary>
+/// A constrained sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
+/// or dimension a line, in the sketch's XY, in millimetres and degrees. The row keeps it as text, so it saves, compares
+/// and can be written by an assistant as it is; sketch mode will edit it for the maker.
+/// <code>
+/// line bottom (0, 0) (40, 0)
+/// line right (40, 0) (40, 20)
+/// coincident bottom.end right.start
+/// horizontal bottom
+/// length bottom = width        # a dimension row under the sketch, called width
+/// radius hole = 4 mm           # or a value written here
+/// length right                 # no value: driven, it measures
+/// </code>
+/// Entities are <c>point ID (x, y)</c>, <c>line ID (x, y) (x, y)</c>, <c>circle ID (x, y) RADIUS</c> and
+/// <c>arc ID (centre) (start) (end)</c>, counter-clockwise. A line, circle or arc ending <c>construction</c> helps but
+/// isn't part of the sketch's faces. An entity's points are <c>ID.start</c>, <c>ID.end</c> and <c>ID.center</c>, as
+/// Kerf names them. Constraints: <c>coincident A B</c>, <c>on POINT CURVE [within]</c>, <c>horizontal LINE</c> or
+/// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
+/// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
+/// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
+/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>sweep ARC</c>.
+/// </summary>
+public sealed partial class Drawing
+{
+    private readonly Dictionary<Line, string> _ids;
+
+    private Drawing(IReadOnlyList<Line> lines)
+    {
+        Lines = lines;
+        _ids = Ids(lines);
+    }
+
+    /// <summary>One line of the drawing: its number (from 1), its kind, its words, its value after "=", and whether
+    /// it's construction.</summary>
+    public sealed record Line(int Number, string Kind, IReadOnlyList<string> Words, string? Value, bool Construction);
+
+    public IReadOnlyList<Line> Lines { get; }
+
+    public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc" };
+
+    public static readonly IReadOnlySet<string> Relations = new HashSet<string>
+    {
+        "coincident", "on", "horizontal", "vertical", "parallel", "perpendicular", "collinear", "tangent", "equal", "concentric",
+        "midpoint", "symmetric", "fix",
+    };
+
+    public static readonly IReadOnlySet<string> Dimensions = new HashSet<string>
+    {
+        "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "sweep",
+    };
+
+    /// <summary>A new row's drawing: a 40 × 20 rectangle, fully constrained, its corner at the origin.</summary>
+    public const string Rectangle = """
+        line bottom (0, 0) (40, 0)
+        line right (40, 0) (40, 20)
+        line top (40, 20) (0, 20)
+        line left (0, 20) (0, 0)
+        coincident bottom.end right.start
+        coincident right.end top.start
+        coincident top.end left.start
+        coincident left.end bottom.start
+        horizontal bottom
+        horizontal top
+        vertical left
+        vertical right
+        fix bottom.start
+        length bottom = 40 mm
+        length left = 20 mm
+        """;
+
+    [GeneratedRegex(@"\([^)]*\)|[^\s]+")]
+    private static partial Regex Word();
+
+    /// <summary>Reads a drawing; or says why it can't, naming the line.</summary>
+    public static (Drawing? Drawing, string? Problem) Read(string text)
+    {
+        var lines = new List<Line>();
+        var number = 0;
+        foreach (var raw in text.Split('\n'))
+        {
+            number++;
+            var content = raw.Split('#')[0].Trim();
+            if (content.Length == 0)
+            {
+                continue;
+            }
+
+            string? value = null;
+            var equals = content.IndexOf('=', StringComparison.Ordinal);
+            if (equals >= 0)
+            {
+                value = content[(equals + 1)..].Trim();
+                content = content[..equals].Trim();
+                if (value.Length == 0)
+                {
+                    return (null, $"Line {number}: nothing after \"=\": give a dimension row's name, or a value such as 40 mm.");
+                }
+            }
+
+            var words = Word().Matches(content).Select(m => m.Value).ToList();
+            var kind = words.Count > 0 ? words[0].ToLowerInvariant() : "";
+            words = words.Skip(1).ToList();
+            var construction = words.Count > 0 && words[^1].Equals("construction", StringComparison.OrdinalIgnoreCase);
+            if (construction)
+            {
+                words.RemoveAt(words.Count - 1);
+            }
+
+            var problem = !Entities.Contains(kind) && !Relations.Contains(kind) && !Dimensions.Contains(kind)
+                ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Entities)}; constraints: {string.Join(", ", Relations)}; " +
+                  $"dimensions: {string.Join(", ", Dimensions)}."
+                : value is not null && !Dimensions.Contains(kind) ? $"only a dimension takes a value, and {kind} isn't one."
+                : construction && kind is not ("line" or "circle" or "arc") ? "only a line, circle or arc can be construction."
+                : Entities.Contains(kind) && words.Count == 0 ? $"a {kind} needs an id: {kind} ID …"
+                : null;
+            if (problem is not null)
+            {
+                return (null, $"Line {number}: {problem}");
+            }
+
+            lines.Add(new Line(number, kind, words, value, construction));
+        }
+
+        return (new Drawing(lines), null);
+    }
+
+    // Each constraint's id, as Kerf's messages will name it: a dimension by its row's name (width), else its kind and a
+    // count (horizontal1, horizontal2); the same every time the drawing is read, so a message keeps naming the same one.
+    private static Dictionary<Line, string> Ids(IReadOnlyList<Line> lines)
+    {
+        var used = lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ids = new Dictionary<Line, string>();
+        foreach (var line in lines.Where(l => !Entities.Contains(l.Kind)))
+        {
+            var named = line.Value is { } v && Literal(v) is null ? v : null;
+            if (named is not null && used.Add(named))
+            {
+                ids[line] = named;
+                continue;
+            }
+
+            var stem = named ?? line.Kind;
+            string id;
+            do
+            {
+                counts[stem] = counts.GetValueOrDefault(stem) + 1;
+                id = $"{stem}{counts[stem]}";
+            }
+            while (!used.Add(id));
+
+            ids[line] = id;
+        }
+
+        return ids;
+    }
+
+    /// <summary>The names of the dimension rows the drawing uses.</summary>
+    public IReadOnlyList<string> DimensionNames =>
+        [.. Lines.Where(l => l.Value is { } v && Literal(v) is null).Select(l => l.Value!).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The lines, circles and arcs that aren't construction: what the sketch's faces are made of.</summary>
+    public IReadOnlySet<string> Profile =>
+        Lines.Where(l => l.Kind is "line" or "circle" or "arc" && !l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>What a drawing has, in words: "4 lines, 1 arc; 9 constraints, 2 dimensions".</summary>
+    public string Summary
+    {
+        get
+        {
+            static string Of(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+            var entities = Lines.Where(l => Entities.Contains(l.Kind)).GroupBy(l => l.Kind).Select(g => Of(g.Count(), g.Key));
+            var constraints = Lines.Count(l => Relations.Contains(l.Kind));
+            var dimensions = Lines.Count(l => Dimensions.Contains(l.Kind));
+            return $"{string.Join(", ", entities.DefaultIfEmpty("nothing drawn"))}; {Of(constraints, "constraint")}, {Of(dimensions, "dimension")}";
+        }
+    }
+
+    // A value written in the drawing: 40 mm, 40 (millimetres), 30°, 30 deg; null if it's a row's name.
+    private static NumberValue? Literal(string text)
+    {
+        var t = text.Trim();
+        var (cut, dimension) = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? (2, Dimension.Length)
+            : t.EndsWith('°') ? (1, Dimension.Angle)
+            : t.EndsWith("deg", StringComparison.OrdinalIgnoreCase) ? (3, Dimension.Angle)
+            : (0, Dimension.None);
+        return double.TryParse(t[..^cut].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? new NumberValue(x, dimension) : null;
+    }
+
+    private static bool TakesAngle(string kind) => kind is "angle" or "sweep";
+
+    private static int Arity(string kind) => kind switch
+    {
+        "point" => 2,
+        "line" or "circle" => 3,
+        "arc" => 4,
+        "distance" or "hdistance" or "vdistance" or "angle" => 2,
+        "length" or "radius" or "diameter" or "sweep" => 1,
+        _ => -1, // a constraint, checked as it's added
+    };
+
+    /// <summary>
+    /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension row's, by name, or one written in
+    /// the drawing. Or why not, naming the line: a value of the wrong kind, a row that isn't there, an id Kerf doesn't
+    /// know.
+    /// </summary>
+    public (ConstrainedSketch? Sketch, string? Problem) Build(IReadOnlyDictionary<string, Value> rows)
+    {
+        var sketch = new ConstrainedSketch(Plane.XY);
+        foreach (var line in Lines)
+        {
+            var (next, problem) = Shape(line);
+            if (problem is not null)
+            {
+                return (null, $"Line {line.Number}: {problem}");
+            }
+
+            try
+            {
+                var (added, refused) = Add(sketch, line, next!, rows);
+                if (refused is not null)
+                {
+                    return (null, $"Line {line.Number}: {refused}");
+                }
+
+                sketch = added!;
+            }
+            catch (ArgumentException e)
+            {
+                // Kerf's word for misuse: an id it doesn't know, the wrong kind of entity, a negative length.
+                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): {e.Message}");
+            }
+        }
+
+        return (sketch, null);
+    }
+
+    // A line's points and numbers, read and counted; or what's wrong with them.
+    private static (Parsed? Parsed, string? Problem) Shape(Line line)
+    {
+        var w = line.Words;
+        var arity = Arity(line.Kind);
+        if (arity >= 0 && w.Count != arity)
+        {
+            return (null, $"{line.Kind} takes {arity - (Entities.Contains(line.Kind) ? 1 : 0)} {(Entities.Contains(line.Kind) ? "values after its id" : "references")}, " +
+                          $"as in: {Example(line.Kind)}.");
+        }
+
+        var points = new List<Point2D>();
+        foreach (var word in w.Where(x => x.StartsWith('(')))
+        {
+            if (Point(word) is not { } p)
+            {
+                return (null, $"\"{word}\" isn't a point: write (x, y), in millimetres.");
+            }
+
+            points.Add(p);
+        }
+
+        double? radius = null;
+        if (line.Kind == "circle")
+        {
+            if (Literal(w[2]) is not { Dimension: Dimension.Length or Dimension.None, Number: > 0 } r)
+            {
+                return (null, $"\"{w[2]}\" isn't a radius: write it in millimetres, more than 0.");
+            }
+
+            radius = r.Number;
+        }
+
+        var needed = line.Kind switch { "point" => 1, "line" => 2, "circle" => 1, "arc" => 3, _ => points.Count };
+        return points.Count != needed ? (null, $"{line.Kind} needs {needed} point{(needed == 1 ? "" : "s")}, as in: {Example(line.Kind)}.") : (new Parsed(points, radius), null);
+    }
+
+    private sealed record Parsed(IReadOnlyList<Point2D> Points, double? Radius);
+
+    private static string Example(string kind) => kind switch
+    {
+        "point" => "point p (10, 5)",
+        "line" => "line bottom (0, 0) (40, 0)",
+        "circle" => "circle hole (20, 10) 4",
+        "arc" => "arc end (40, 10) (40, 0) (40, 20)",
+        "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = 10 mm",
+        "angle" => "angle bottom side = 30°",
+        "sweep" => "sweep end = 180°",
+        _ => $"{kind} bottom = 40 mm",
+    };
+
+    private (ConstrainedSketch? Sketch, string? Problem) Add(ConstrainedSketch s, Line line, Parsed read, IReadOnlyDictionary<string, Value> rows)
+    {
+        var w = line.Words;
+        var p = read.Points;
+        switch (line.Kind)
+        {
+            case "point": return (s.Point(w[0], p[0]), null);
+            case "line": return (s.Line(w[0], p[0], p[1]), null);
+            case "circle": return (s.Circle(w[0], p[0], read.Radius!.Value), null);
+            case "arc": return (s.Arc(w[0], p[0], p[1], p[2]), null);
+        }
+
+        var id = _ids[line];
+        string? Pair() => w.Count == 2 ? null : $"{line.Kind} takes two references, not {w.Count}.";
+        switch (line.Kind)
+        {
+            case "coincident": return Pair() is { } e1 ? (null, e1) : (s.Coincident(id, w[0], w[1]), null);
+            case "parallel": return Pair() is { } e2 ? (null, e2) : (s.Parallel(id, w[0], w[1]), null);
+            case "perpendicular": return Pair() is { } e3 ? (null, e3) : (s.Perpendicular(id, w[0], w[1]), null);
+            case "collinear": return Pair() is { } e4 ? (null, e4) : (s.Collinear(id, w[0], w[1]), null);
+            case "tangent": return Pair() is { } e5 ? (null, e5) : (s.Tangent(id, w[0], w[1]), null);
+            case "equal": return Pair() is { } e6 ? (null, e6) : (s.Equal(id, w[0], w[1]), null);
+            case "concentric": return Pair() is { } e7 ? (null, e7) : (s.Concentric(id, w[0], w[1]), null);
+            case "midpoint": return Pair() is { } e8 ? (null, e8) : (s.Midpoint(id, w[0], w[1]), null);
+            case "on" when w.Count == 2 || (w.Count == 3 && w[2] == "within"): return (s.On(id, w[0], w[1], withinEnds: w.Count == 3), null);
+            case "on": return (null, "on takes a point and a curve, and \"within\" to keep the point between the curve's ends.");
+            case "horizontal" when w.Count is 1 or 2: return (w.Count == 1 ? s.Horizontal(id, w[0]) : s.Horizontal(id, w[0], w[1]), null);
+            case "vertical" when w.Count is 1 or 2: return (w.Count == 1 ? s.Vertical(id, w[0]) : s.Vertical(id, w[0], w[1]), null);
+            case "horizontal" or "vertical": return (null, $"{line.Kind} takes a line, or two points.");
+            case "symmetric" when w.Count == 4 && w[2] == "about": return (s.Symmetric(id, w[0], w[1], w[3]), null);
+            case "symmetric": return (null, "symmetric takes two points, \"about\", and a line or a point: symmetric a.start b.start about axis.");
+            case "fix" when w.Count == 1: return (s.Fix(id, w[0]), null);
+            case "fix" when w.Count == 3 && w[1] == "at" && p.Count == 1: return (s.Fix(id, w[0], p[0]), null);
+            case "fix": return (null, "fix takes a point or an entity, and \"at (x, y)\" to fix a point somewhere else.");
+        }
+
+        // A dimension: driving with a value, driven (measuring) without one.
+        double? value = null;
+        if (line.Value is { } text)
+        {
+            var written = Literal(text);
+            var given = written ?? (rows.TryGetValue(text, out var row) ? row as NumberValue : null);
+            if (given is null)
+            {
+                return (null, rows.ContainsKey(text) ? $"the dimension row {text} isn't a number." : $"there's no dimension row called {text} under the sketch.");
+            }
+
+            var wanted = TakesAngle(line.Kind) ? Dimension.Angle : Dimension.Length;
+            if (given.Dimension != wanted && !(written is not null && given.Dimension == Dimension.None && wanted == Dimension.Length))
+            {
+                return (null, $"{line.Kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {text} is {given.Summary}.");
+            }
+
+            value = given.Number;
+        }
+
+        var (a, b) = (w[0], w.Count > 1 ? w[1] : "");
+        return (line.Kind switch
+        {
+            "distance" => value is { } v1 ? s.Distance(id, a, b, v1) : s.Distance(id, a, b),
+            "hdistance" => value is { } v2 ? s.HorizontalDistance(id, a, b, v2) : s.HorizontalDistance(id, a, b),
+            "vdistance" => value is { } v3 ? s.VerticalDistance(id, a, b, v3) : s.VerticalDistance(id, a, b),
+            "length" => value is { } v4 ? s.Length(id, a, v4) : s.Length(id, a),
+            "radius" => value is { } v5 ? s.Radius(id, a, v5) : s.Radius(id, a),
+            "diameter" => value is { } v6 ? s.Diameter(id, a, v6) : s.Diameter(id, a),
+            "angle" => value is { } v7 ? s.Angle(id, a, b, v7) : s.Angle(id, a, b),
+            _ => value is { } v8 ? s.Sweep(id, a, v8) : s.Sweep(id, a),
+        }, null);
+    }
+
+    private static Point2D? Point(string text)
+    {
+        var t = text.Trim();
+        if (!t.StartsWith('(') || !t.EndsWith(')'))
+        {
+            return null;
+        }
+
+        var parts = t[1..^1].Split(',', StringSplitOptions.TrimEntries);
+        return parts.Length == 2 &&
+               double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
+               double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
+            ? new Point2D(x, y)
+            : null;
+    }
+
+    /// <summary>
+    /// The drawing as C# (C9): the same calls on Kerf's ConstrainedSketch, each dimension given its row's identifier,
+    /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds.
+    /// </summary>
+    public string CSharp(Func<string, string> row, string indent)
+    {
+        static string N(double x)
+        {
+            var s = x.ToString("R", CultureInfo.InvariantCulture);
+            return s.Contains('.') || s.Contains('E') ? s : s + ".0";
+        }
+
+        static string P(string text) => Point(text) is { } p ? $"new Point2D({N(p.X)}, {N(p.Y)})" : throw new InvalidOperationException(text);
+        static string Q(string word) => $"\"{word}\"";
+
+        var code = new StringBuilder("MakeRegions(new ConstrainedSketch(Plane.XY)");
+        foreach (var line in Lines)
+        {
+            var w = line.Words;
+            string call;
+            if (Entities.Contains(line.Kind))
+            {
+                call = line.Kind switch
+                {
+                    "point" => $".Point({Q(w[0])}, {P(w[1])})",
+                    "line" => $".Line({Q(w[0])}, {P(w[1])}, {P(w[2])})",
+                    "circle" => $".Circle({Q(w[0])}, {P(w[1])}, {N(Literal(w[2])!.Number)})",
+                    _ => $".Arc({Q(w[0])}, {P(w[1])}, {P(w[2])}, {P(w[3])})",
+                };
+            }
+            else
+            {
+                var references = string.Join(", ", w.Where(x => x is not ("about" or "at" or "within")).Select(x => x.StartsWith('(') ? P(x) : Q(x)));
+                var value = line.Value is { } v ? ", " + (Literal(v) is { } literal ? N(literal.Number) : row(v)) : "";
+                var method = line.Kind switch
+                {
+                    "hdistance" => "HorizontalDistance",
+                    "vdistance" => "VerticalDistance",
+                    _ => char.ToUpperInvariant(line.Kind[0]) + line.Kind[1..],
+                };
+                var within = line.Kind == "on" && w.Count == 3 ? ", withinEnds: true" : "";
+                call = $".{method}({Q(_ids[line])}, {references}{value}{within})";
+            }
+
+            code.Append('\n').Append(indent).Append("    ").Append(call);
+        }
+
+        var construction = Lines.Where(l => l.Construction).Select(l => Q(l.Words[0])).ToList();
+        code.Append('\n').Append(indent).Append("    .Solve().Value.Edges()");
+        if (construction.Count > 0)
+        {
+            code.Append($".Where(e => e.Id is not ({string.Join(" or ", construction)}))");
+        }
+
+        return code.Append(".Select(e => (IShape)e.Edge)).Value").ToString();
+    }
+}

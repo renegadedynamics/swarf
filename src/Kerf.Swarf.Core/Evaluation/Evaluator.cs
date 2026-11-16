@@ -252,6 +252,32 @@ public sealed class Evaluator
                     return new ObjectValue(properties);
                 }
 
+                case Flow.ConstrainedSketch:
+                {
+                    // Its dimension rows first, a value each by name; then the drawing solved with them (C20).
+                    var block = Inner(row.Block("dimensions"), seed);
+                    await Block(block).ConfigureAwait(false);
+                    var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
+                    for (var i = 0; i < block.Rows.Count; i++)
+                    {
+                        if (block.Rows[i].Name is not { } name)
+                        {
+                            continue;
+                        }
+
+                        var value = await block.Tasks[i].ConfigureAwait(false);
+                        if (value is ErrorValue e)
+                        {
+                            return new ErrorValue(e.Code, $"The dimension \"{name}\" failed: {e.Message}");
+                        }
+
+                        dimensions[name] = value;
+                    }
+
+                    var drawing = ((TextValue)values[0]).Text;
+                    return Sketching.ConstrainedSketches.Evaluate(drawing, dimensions);
+                }
+
                 case Flow.List:
                 {
                     // A list: every row of its block is an item, in order (C8); a failed one fails the list, saying which.
