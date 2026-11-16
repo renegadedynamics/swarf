@@ -139,15 +139,14 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
                         said.Add(new BetaToolUseBlockParam { ID = use.ID, Name = use.Name, Input = use.Input });
                         Happened?.Invoke(new ChatEvent.Busy($"Using {use.Name}…"));
                         var outcome = await ChatTools.Run(sheet, use.Name, use.Input, cancellationToken).ConfigureAwait(false);
-                        Happened?.Invoke(new ChatEvent.UsedTool(use.Name, JsonSerializer.Serialize(use.Input), outcome));
+                        Happened?.Invoke(new ChatEvent.UsedTool(use.Name, JsonSerializer.Serialize(use.Input, ChatJson.Default.IReadOnlyDictionaryStringJsonElement), outcome));
                         results.Add(Result(use.ID, outcome));
                     }
                     else
                     {
                         // Anthropic's own tools (the web search, the page read, and the code that filters what they
                         // find) ran on its side: their blocks go back exactly as they came, as the API requires.
-                        said.Add(JsonSerializer.Deserialize<BetaContentBlockParam>(JsonSerializer.Serialize(block))
-                                 ?? throw new JsonException("A block from the API couldn't be passed back."));
+                        said.Add(new BetaContentBlockParam(block.Json));
                         if (block.TryPickServerToolUse(out var server) && Searched(server) is { } searched)
                         {
                             Happened?.Invoke(new ChatEvent.Web(searched));

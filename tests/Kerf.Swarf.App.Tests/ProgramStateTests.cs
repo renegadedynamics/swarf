@@ -238,4 +238,23 @@ public sealed class ProgramStateTests
         var part = Assert.IsType<PartValue>(pumped.State.ResultOf(cylinder)).Part;
         Assert.Equal(Math.PI * 4 * 10, part.Volume, 3);
     }
+
+    [Fact]
+    public void A_name_inside_an_object_is_qualified_by_the_object_for_the_picker()
+    {
+        // C7: names don't leak out of objects, so the inspector's picker shows a lid's body as lid.body beside the body
+        // at the top, and the two can't be mistaken.
+        var s = Add(AppState.Empty, "part.box", Flow.Object);
+        var body = s.Sheet.Rows[0];
+        var lid = s.Sheet.Rows[1];
+        s = Commands.Rename(s, body.Id, "body");
+        s = Commands.Rename(s, lid.Id, "lid");
+        s = Commands.AddInto(s, Registry, "part.box", lid.Id, "properties");
+        var inner = s.Sheet[lid.Id].Block("properties")!.Rows[0];
+        s = Commands.Rename(s, inner.Id, "body");
+
+        Assert.Equal("body", Tree.QualifiedName(s.Sheet, body.Id));
+        Assert.Equal("lid.body", Tree.QualifiedName(s.Sheet, inner.Id));
+        Assert.Equal("lid", Tree.QualifiedName(s.Sheet, lid.Id));
+    }
 }

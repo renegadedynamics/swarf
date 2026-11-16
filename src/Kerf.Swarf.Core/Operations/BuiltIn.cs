@@ -19,8 +19,8 @@ public static partial class BuiltIn
 
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
+        Number(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Extrude(), Shell(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -85,6 +85,53 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
         Export = e => $"new Sphere({e["radius"]})",
+    };
+
+    private static Operation Cone() => new()
+    {
+        Id = "part.cone", DisplayName = "Cone", Category = "Primitives", Icon = "cone", NameStem = "cone",
+        Documentation = "A cone along Z, centred on the origin: a top radius of 0 comes to a point; more makes a frustum.",
+        Parameters =
+        [
+            Length("bottom", "Bottom radius", 10), SignedLength("top", "Top radius", 0) with { Minimum = 0, Documentation = "0 for a point." },
+            Length("height", "Height", 20),
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
+            ? new ErrorValue("swarf.wrong-argument", "A cone needs a radius at one end at least.")
+            : new PartValue(new Kerf.Modeling.Cone(i.Number("bottom"), i.Number("top"), i.Number("height"))),
+        Export = e => $"new Cone({e["bottom"]}, {e["top"]}, {e["height"]})",
+    };
+
+    private static Operation Torus() => new()
+    {
+        Id = "part.torus", DisplayName = "Torus", Category = "Primitives", Icon = "donut", NameStem = "torus",
+        Documentation = "A ring round Z, centred on the origin: the major radius to the middle of the tube, the minor radius the tube's.",
+        Parameters = [Length("major", "Major radius", 20), Length("minor", "Minor radius", 4)],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("minor") >= i.Number("major")
+            ? new ErrorValue("swarf.wrong-argument", "The tube's radius must be less than the ring's, or the ring would pass through itself.")
+            : new PartValue(new Kerf.Modeling.Torus(i.Number("major"), i.Number("minor"))),
+        Export = e => $"new Torus({e["major"]}, {e["minor"]})",
+    };
+
+    /// <summary>A ramp, centred on the origin, Z up: Kerf's Wedge, which narrows along Y, turned so it narrows towards Z.</summary>
+    private static Operation Wedge() => new()
+    {
+        Id = "part.wedge", DisplayName = "Wedge", Category = "Primitives", Icon = "triangle-right", NameStem = "wedge",
+        Documentation = "A ramp centred on the origin: length along X, width along Y, height along Z, its top the top length long, from the -X end " +
+                        "(0 for a sharp ramp, the length for a box).",
+        Parameters =
+        [
+            Length("length", "Length", 40), Length("width", "Width", 10), Length("height", "Height", 20),
+            SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("top") > i.Number("length")
+            ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
+            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
+                new Rotation(90, 0, 0))),
+        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, new Rotation(90, 0, 0))",
     };
 
     // ----- Placing
@@ -197,6 +244,13 @@ public static partial class BuiltIn
             return ErrorValue.From(feature.Error!);
         }
 
+        return Combined(i, made, part);
+    }
+
+    /// <summary>What a feature made (a part, for operations of Kerf's that give one rather than a Result), combined as the
+    /// row says.</summary>
+    private static Value Combined(Inputs i, string made, Part part)
+    {
         var choice = i.Choice("result");
         if (choice == NewSolid)
         {
@@ -265,6 +319,29 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
         Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
+    };
+
+    /// <summary>
+    /// A solid hollowed to a wall thickness, the chosen faces left open (an enclosure, a box with no lid): Kerf's Offset
+    /// with openings. Inside keeps the outside as it is and makes the walls inwards; outside keeps the inside.
+    /// </summary>
+    private static Operation Shell() => new()
+    {
+        Id = "op.shell", DisplayName = "Shell", Category = "Features", Icon = "square-dashed", NameStem = "shell",
+        Documentation = "Hollows a solid to a wall thickness, leaving the chosen faces open: an enclosure, a box with no lid. Inside keeps the " +
+                        "outside's size; outside keeps the inside's.",
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true),
+            new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
+            Length("thickness", "Thickness", 2),
+            ChoiceOf("side", "Walls", ["Inside", "Outside"], "Inside") with { Documentation = "Which way the walls go from the shape's faces." },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "Outside" ? i.Number("thickness") : -i.Number("thickness"),
+            new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+        Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "Outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
     };
 
     private static Operation Extrude() => new()

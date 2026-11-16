@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Anthropic.Models.Beta.Messages;
 using Kerf.Swarf.Assist;
 
@@ -55,12 +56,18 @@ public static class ChatTools
         var properties = new Dictionary<string, JsonElement>();
         foreach (var (name, type, description, _) in spec.Parameters)
         {
-            properties[name] = type switch
+            var schema = new JsonObject { ["type"] = type, ["description"] = description };
+            switch (type)
             {
-                "object" => JsonSerializer.SerializeToElement(new { type, description, additionalProperties = new { type = "string" } }),
-                "array" => JsonSerializer.SerializeToElement(new { type, description, items = new { type = "string" } }),
-                _ => JsonSerializer.SerializeToElement(new { type, description }),
-            };
+                case "object":
+                    schema["additionalProperties"] = new JsonObject { ["type"] = "string" };
+                    break;
+                case "array":
+                    schema["items"] = new JsonObject { ["type"] = "string" };
+                    break;
+            }
+
+            properties[name] = JsonSerializer.SerializeToElement(schema, ChatJson.Default.JsonObject);
         }
 
         return new BetaTool

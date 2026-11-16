@@ -117,7 +117,11 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    *Done on a branch, 16 November 2026, on preview 3 (C20 says how it's built): the four classic sketches, the loud
    cases, export and the file in `ConstrainedSketchTests`; an example, a link whose length is a number at the top.
    The palette's row starts as a fully constrained 40 × 20 rectangle; the drawing is edited as text in the
-   inspector until sketch mode.*
+   inspector until sketch mode. Taken onto Kerf.Sketching 0.8.0 from nuget.org with `main` (release 0.1.0, step 1):
+   it already used 0.8.0's degrees of freedom and named conflicts and redundancy, so only a test changed (it hadn't
+   removed the slot's `equal` where lines end in `
+`, and passed only because the preview over-counted the slot's
+   freedoms, as 0.8.0 fixed).*
 2. **Seeing it.** The solved sketch in the view with glyphs and dimension labels, the inspector listing entities and
    constraints, the row's state. A failed solve's last positions in red.
    *Done on a branch, 16 November 2026 (C20 says how it's built): the viewer has marks and notes, which the app gives
@@ -140,8 +144,7 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
 - **One row with dimensions in the sheet** (recommended, above), or entities and constraints as rows of their own.
 - **Starting before Kerf reports degrees of freedom:** recommended, with the row saying plainly that whether the sketch
   is fully constrained isn't known yet. Parts 1 to 3 don't depend on it.
-- **The package source.** Kerf.Sketching's preview is in a local folder, so building needs `nuget.config` with that
-  source again, and CI can't restore it (as with Kerf 0.7.0's preview). Either keep the work on branches and merge
-  when Kerf.Sketching is on nuget.org, or merge as we go with CI unable to build until then.
+- ~~**The package source.**~~ *Settled:* the work stayed on branches until Kerf.Sketching was on nuget.org (0.8.0,
+  versioned with Kerf), and merges from release 0.1.0's step 1.
 - **C20's update.** When part 1 is approved, C20 gains an "as built" for the constrained sketch row, and probably a new
   convention for how sketch mode and dimensions in the sheet work, proposed first.

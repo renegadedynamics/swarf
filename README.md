@@ -2,6 +2,8 @@
 
 # Swarf
 
+[![CI](https://github.com/renegadedynamics/swarf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/renegadedynamics/swarf/actions/workflows/ci.yml)
+
 A CAD application for makers, built on [Kerf](https://github.com/renegadedynamics/kerf), the pure managed C# CAD
 kernel. It runs on the desktop, with the aim of running in the browser through WebAssembly too.
 
@@ -26,6 +28,10 @@ dotnet test Swarf.slnx -c Release
 dotnet run --project src/Kerf.Swarf.Desktop -c Release
 ```
 
+These work the same on Windows, Linux and macOS (so far run on Apple silicon). On a Mac the build makes `Swarf`, a plain
+program rather than an app bundle, in `src/Kerf.Swarf.Desktop/bin/Release/net10.0/`: run it from a terminal or with
+`dotnet run` as above.
+
 The browser head has two builds (conventions C4). Build each in a clean folder: switching between them over an old
 `obj/` gives a runtime that fails at start-up.
 
@@ -38,12 +44,16 @@ The browser head has two builds (conventions C4). Build each in a clean folder: 
 
 In the app, Ctrl+K (or Space) opens the command palette, which adds rows and runs every command; "Example: a bracket"
 opens a sheet to try. Up and Down select rows, Alt+Up and Alt+Down move them, Delete deletes one, Ctrl+Z and Ctrl+Y
-undo and redo, Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S are the file commands, and F fits the model in the view.
+undo and redo, Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S are the file commands, and F fits the model in the view. On a
+Mac, Cmd and Option take the places of Ctrl and Alt, and redo is Cmd+Shift+Z; the app's labels name them that way.
 
 To see what the browser build draws without a window on screen, `node tools/browser-screenshots.mjs
 <publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, opens the example,
 selects a row, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
-headless screenshots of the app in both themes in their output folder's `screenshots`.
+headless screenshots of the app in both themes in their output folder's `screenshots`. To capture the desktop app in a
+real window, optionally after one click, use `tools/desktop/capture.ps1` on Windows or `tools/desktop/capture.swift` on
+a Mac (`swift tools/desktop/capture.swift --exe <build folder>/Swarf --out shot.png`; it needs the Screen Recording
+permission, and Accessibility to click).
 
 ## Designing with Claude
 
@@ -51,14 +61,15 @@ Claude can work on the sheet open in Swarf, live, through MCP (C21, [docs/assist
 edits appear as it makes them, each one undoable, marked until you edit or accept them, with a banner while it's
 connected.
 
-- **Claude Desktop:** in Swarf, open the palette (Ctrl+K) and run **Add Swarf to Claude Desktop**; restart Claude
+- **Claude Desktop:** in Swarf, open the palette (Ctrl+K, or Cmd+K on a Mac) and run **Add Swarf to Claude Desktop**; restart Claude
   Desktop; then ask Claude to work on the sheet open in Swarf.
 - **Claude Code:** run **Use Swarf in Claude Code** in the palette for the exact command, which is
   `claude mcp add swarf -- <Swarf's folder>/cli/swarf mcp`.
 
 **In Swarf itself,** with your own Anthropic API key (paid per use, not a Claude.ai plan): click the sparkles button at the top
 right, or run **Chat with Claude** in the palette. Swarf uses the key in `ANTHROPIC_API_KEY` if there is one, or asks
-for it and keeps it in Windows Credential Manager. Choose the model (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost
+for it and keeps it in the system's own store: Windows Credential Manager, the macOS Keychain, or the Secret Service on
+Linux (through `secret-tool`; without it, Swarf keeps the key only until it closes). Choose the model (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 cost
 less); the panel shows what the conversation has cost so far. Claude can search the web for real-world sizes (a
 motor's mounting holes, say), at about a cent a search; the globe button at the top of the panel turns that off. To
 show Claude something, attach a photo, a drawing or a datasheet PDF with the paperclip, drop it on the panel, or paste

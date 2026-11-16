@@ -42,6 +42,9 @@ public sealed record SketchGrab(RowId Row, SketchDrawing Drawing, IReadOnlyList<
                                 ConstrainedSketch Start, SketchSolution Solution)
 {
     public ConstrainedSketch Last { get; init; } = Start;
+
+    /// <summary>The solution the grab started from, to tell on letting go whether anything moved.</summary>
+    public SketchSolution First { get; init; } = Solution;
 }
 
 /// <summary>A click in sketch mode: where, and the existing point it snapped to (bottom.end), if it did.</summary>
@@ -597,7 +600,26 @@ public static class SketchCommands
 
     /// <summary>Lets go: the drawing written with where the drag left everything, one undo step. Nothing if it didn't move.</summary>
     public static AppState Drop(AppState s, SketchGrab grab) =>
-        ReferenceEquals(grab.Solution.Sketch, grab.Start) ? s : Edit(s, grab.Row, d => SketchDrawing.Read(d).Drawing?.WithPositions(grab.Solution) ?? d);
+        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Row, d => SketchDrawing.Read(d).Drawing?.WithPositions(grab.Solution) ?? d);
+
+    /// <summary>
+    /// Whether every entity is where it was, to a millionth of a millimetre (the drawing is written to a thousandth). By
+    /// position, not by identity: Kerf's drag gives a new sketch even where the constraints hold everything still.
+    /// </summary>
+    private static bool Unmoved(SketchSolution before, SketchSolution after)
+    {
+        const double tolerance = 1e-6;
+        static bool Near(Point2D a, Point2D b) => Math.Abs(a.X - b.X) <= tolerance && Math.Abs(a.Y - b.Y) <= tolerance;
+        var was = before.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && (e, w) switch
+        {
+            (SketchPoint a, SketchPoint b) => Near(a.Position, b.Position),
+            (SketchLine a, SketchLine b) => Near(a.Start, b.Start) && Near(a.End, b.End),
+            (SketchCircle a, SketchCircle b) => Near(a.Center, b.Center) && Math.Abs(a.Radius - b.Radius) <= tolerance,
+            (SketchArc a, SketchArc b) => Near(a.Center, b.Center) && Near(a.Start, b.Start) && Near(a.End, b.End),
+            _ => false,
+        });
+    }
 
     // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
 
