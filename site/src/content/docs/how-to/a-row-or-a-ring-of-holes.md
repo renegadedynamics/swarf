@@ -2,7 +2,7 @@
 title: A row or a ring of holes
 description: Cut a line of holes along a plate, or a bolt circle round a disc, with a pattern of one hole.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 A pattern copies a solid in a line or round a circle. To make holes, pattern the hole's solid and cut the copies from

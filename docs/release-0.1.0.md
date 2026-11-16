@@ -82,6 +82,9 @@ In, decided:
     line's end points on their own; faces keeping up during a drag; the sketch's notes drawn sharp, as #47's labels are.
 11. **Holes:** counterbored, countersunk and plain holes at a constrained sketch's points (Kerf's MakeHole,
     MakeCounterBoreHole, MakeCounterSinkHole), with sizes for a few standard screws (M3 to M8) or given by hand.
+    *Done on a branch (`app/holes`): `op.hole`, its points from a constrained sketch's points (kept in its result
+    beside the faces), each hole into the face its point lies on; C20 and C22 say how it's built. The guide's
+    "Make holes for screws" page and its scene.*
 
 Then **feature freeze**: from here, fixes only.
 

@@ -23,7 +23,8 @@ namespace Kerf.Swarf.Core.Sketching;
 /// </code>
 /// Entities are <c>point ID (x, y)</c>, <c>line ID (x, y) (x, y)</c>, <c>circle ID (x, y) RADIUS</c> and
 /// <c>arc ID (centre) (start) (end)</c>, counter-clockwise. A line, circle or arc ending <c>construction</c> helps but
-/// isn't part of the sketch's faces. An entity's points are <c>ID.start</c>, <c>ID.end</c> and <c>ID.center</c>, as
+/// isn't part of the sketch's faces. A point is part of the sketch as a point (where a hole goes) unless it ends
+/// <c>construction</c> too. An entity's points are <c>ID.start</c>, <c>ID.end</c> and <c>ID.center</c>, as
 /// Kerf names them. Constraints: <c>coincident A B</c>, <c>on POINT CURVE [within]</c>, <c>horizontal LINE</c> or
 /// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
@@ -152,7 +153,7 @@ public sealed partial class Drawing
                 ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Entities)}; constraints: {string.Join(", ", Relations)}; " +
                   $"dimensions: {string.Join(", ", Dimensions)}."
                 : value is not null && !Dimensions.Contains(kind) ? $"only a dimension takes a value, and {kind} isn't one."
-                : construction && kind is not ("line" or "circle" or "arc") ? "only a line, circle or arc can be construction."
+                : construction && kind is not ("point" or "line" or "circle" or "arc") ? "only a point, line, circle or arc can be construction."
                 : Entities.Contains(kind) && words.Count == 0 ? $"a {kind} needs an id: {kind} ID …"
                 : null;
             if (problem is not null)
@@ -228,11 +229,11 @@ public sealed partial class Drawing
         return string.Join('\n', _text.Where((_, i) => !gone.Contains(i + 1)));
     }
 
-    /// <summary>The text with a line, circle or arc made construction, or not.</summary>
+    /// <summary>The text with a point, line, circle or arc made construction, or not.</summary>
     public string WithConstruction(string id, bool construction)
     {
         var text = (string[])_text.Clone();
-        foreach (var line in Lines.Where(l => l.Kind is "line" or "circle" or "arc" && l.Words[0] == id && l.Construction != construction))
+        foreach (var line in Lines.Where(l => Entities.Contains(l.Kind) && l.Words[0] == id && l.Construction != construction))
         {
             var raw = text[line.Number - 1];
             var comment = raw.IndexOf('#', StringComparison.Ordinal);
@@ -307,7 +308,7 @@ public sealed partial class Drawing
     [GeneratedRegex(@"\s+label\s*\([^)]*\)", RegexOptions.IgnoreCase)]
     private static partial Regex LabelWords();
 
-    /// <summary>Whether a line, circle or arc is construction.</summary>
+        /// <summary>Whether a point, line, circle or arc is construction.</summary>
     public bool IsConstruction(string id) => Lines.Any(l => l.Construction && l.Words[0] == id);
 
     /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
@@ -320,6 +321,10 @@ public sealed partial class Drawing
     /// <summary>The lines, circles and arcs that aren't construction: what the sketch's faces are made of.</summary>
     public IReadOnlySet<string> Profile =>
         Lines.Where(l => l.Kind is "line" or "circle" or "arc" && !l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The points that aren't construction, in the order drawn: kept in the sketch as points, where holes go.</summary>
+    public IReadOnlyList<string> Points =>
+        [.. Lines.Where(l => l.Kind == "point" && !l.Construction).Select(l => l.Words[0])];
 
     /// <summary>What a drawing has, in words: "4 lines, 1 arc; 9 constraints, 2 dimensions".</summary>
     public string Summary
@@ -532,9 +537,25 @@ public sealed partial class Drawing
 
     /// <summary>
     /// The drawing as C# (C9): the same calls on Kerf's ConstrainedSketch, each dimension given its row's identifier,
-    /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds.
+    /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
+    /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    public string CSharp(Func<string, string> row, string indent)
+    public string CSharp(Func<string, string> row, string indent) => $"MakeRegions({Edges(CSharpSolved(row, indent))}).Value";
+
+    /// <summary>
+    /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
+    /// makes them, and its points as vertices beside them, as the row's evaluation does (ConstrainedSketches).
+    /// </summary>
+    public string CSharpWithPoints(string solved)
+    {
+        var points = $"new[] {{ {string.Join(", ", Points.Select(p => $"\"{p}\""))} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
+        return Profile.Count == 0
+            ? $"new Sketch({points})"
+            : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f).Concat({points}))";
+    }
+
+    /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>.</summary>
+    public string CSharpSolved(Func<string, string> row, string indent)
     {
         static string N(double x)
         {
@@ -545,7 +566,7 @@ public sealed partial class Drawing
         static string P(string text) => Point(text) is { } p ? $"new Point2D({N(p.X)}, {N(p.Y)})" : throw new InvalidOperationException(text);
         static string Q(string word) => $"\"{word}\"";
 
-        var code = new StringBuilder("MakeRegions(new ConstrainedSketch(Plane.XY)");
+        var code = new StringBuilder("new ConstrainedSketch(Plane.XY)");
         foreach (var line in Lines)
         {
             var w = line.Words;
@@ -577,13 +598,14 @@ public sealed partial class Drawing
             code.Append('\n').Append(indent).Append("    ").Append(call);
         }
 
-        var construction = Lines.Where(l => l.Construction).Select(l => Q(l.Words[0])).ToList();
-        code.Append('\n').Append(indent).Append("    .Solve().Value.Edges()");
-        if (construction.Count > 0)
-        {
-            code.Append($".Where(e => e.Id is not ({string.Join(" or ", construction)}))");
-        }
+        return code.Append('\n').Append(indent).Append("    .Solve().Value").ToString();
+    }
 
-        return code.Append(".Select(e => (IShape)e.Edge)).Value").ToString();
+    // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).
+    private string Edges(string solution)
+    {
+        var construction = Lines.Where(l => l.Construction && l.Kind != "point").Select(l => $"\"{l.Words[0]}\"").ToList();
+        var which = construction.Count > 0 ? $".Where(e => e.Id is not ({string.Join(" or ", construction)}))" : "";
+        return $"{solution}.Edges(){which}.Select(e => (IShape)e.Edge)";
     }
 }

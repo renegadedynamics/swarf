@@ -89,6 +89,11 @@ public sealed class ModelView : UserControl
             {
                 _facesWanted = null;
                 var version = _version;
+                if (grab.Drawing.Profile.Count == 0)
+                {
+                    continue; // points alone (a hole row's): no faces to follow the drag
+                }
+
                 var (item, problem) = await Task.Run(() =>
                 {
                     var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);

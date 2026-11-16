@@ -100,6 +100,11 @@ public static partial class BuiltIn
             var direction = i.Choice("direction");
             var amount = direction == "In" ? -i.Number("thickness") : i.Number("thickness");
             var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == "Both ways" };
+            if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
+            {
+                return none;
+            }
+
             var thickened = i["faces"] switch
             {
                 SketchValue s => Kerf.Modeling.Operations.Thicken(s.Sketch.Shape, amount, options),

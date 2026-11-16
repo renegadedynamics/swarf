@@ -400,12 +400,18 @@ view, dragging, and inferring constraints while drawing.
   driven. Their names belong to the sketch, as an object's do (C7).
 - **Its result** is a sketch of every region its curves enclose (Kerf's `MakeRegions`, as the Regions row), construction
   lines, circles and arcs left out. Drawn in XY, placed as other sketches are.
+- **Points** (release 0.1.0, B11): a point that isn't construction is part of the result too, as a vertex of its own
+  beside the faces, so placing the sketch moves it and a Hole row finds it (the sketch's vertices that end no edge). A
+  sketch may be points alone. A point marked `construction` is a helper only. Extruding, revolving, sweeping,
+  thickening and lofting take the faces; a sketch with no faces is an error there (Kerf's extrude would give an empty
+  solid without a word), and sketch Booleans and Round corners refuse a sketch with points, saying what to do.
 - **Loud:** a drawing that can't be read or built names the line; a failed solve is the row's error in Kerf's words
   (conflicting constraints named, how far apart); a solve that isn't finished warns, with the degrees of freedom left
   and what's free; a redundant constraint or a flip warns; so does a dimension row the drawing doesn't use.
   Constraint ids in messages are a dimension's row name, or the kind and a count (`horizontal2`).
 - **Export:** the dimension rows as locals, then the same calls on Kerf's `ConstrainedSketch`, solved, and `MakeRegions`
-  of the curves that aren't construction (`using Kerf.Sketching` only when a sheet has one).
+  of the curves that aren't construction (`using Kerf.Sketching` only when a sheet has one). A sketch with points holds
+  the solution in a local, then makes a `Sketch` of the faces and a `Vertex` at each point's `GlobalPoint`.
 - **Seen in the view** (part 2), when its row is shown: the geometry fixed (the text colour) or free (blue), construction
   lighter, a conflict, or where a failed solve stopped, in red, worth-a-look in amber; a symbol for each constraint
   (H, V, ∥, ⊥, =, T, ◎, M, S, ∈, ⚓; coincident shows as the join itself); dimensions as lines with their values, a
@@ -487,6 +493,13 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
   needed and the operations' versions are unchanged.
 - **Export:** the feature's Kerf call combined with the target's, as the row combines them:
   `box1.Subtract(Extrude(…, -4.0).Value).Value`.
+- **Holes** (release 0.1.0, B11) always cut, so they have no Result; their solid is filled in the same way, from the
+  face their points' sketch is placed on (`Parameter.FilledFromSketch`). Each hole goes into the face of the solid its
+  point lies on, along that face's normal, so no direction is chosen: a point off the solid, or on an edge between
+  faces, is the row's error, naming the point. Standard sizes (M3 to M8) are in one table, `Holes.Screws`, citing the
+  standards; Custom takes them by hand. Sizes that would make another hole than the one asked for (a head no wider
+  than the hole, a counterbore as deep as a blind hole, a countersink cone poking out below one) are refused. The
+  export writes Kerf's hole calls at `HoleLocations(shape, sketch)`, a helper written into the exported class.
 
 ## Assistants
 

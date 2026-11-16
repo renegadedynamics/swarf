@@ -2,7 +2,7 @@
 title: Round and bevel edges
 description: Fillet or chamfer a solid's edges, picked in the view, and read the error that says the most that fits.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 A fillet rounds edges; a chamfer bevels them. You'll round the four upright edges of a 30 × 20 × 10 mm box, then bevel

@@ -81,6 +81,11 @@ public static partial class BuiltIn
             var path = wires[0];
             var frenet = ((BooleanValue)i["frenet"]).Boolean;
             var sketch = i.Sketch("sketch");
+            if (NoFaces(sketch, "sweep") is { } faceless)
+            {
+                return faceless;
+            }
+
             if (i.Choice("profile") == "At the start")
             {
                 sketch = path.LocationAt(0, frameMethod: frenet ? FrameMethod.Frenet : FrameMethod.Corrected) * sketch;

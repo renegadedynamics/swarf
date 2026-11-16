@@ -8,7 +8,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <summary>
 /// A constrained sketch row's result (C20, docs/constrained-sketches.md): its drawing solved by Kerf.Sketching with its
 /// dimension rows' values, and the faces its curves enclose (Kerf's MakeRegions, as the Regions row), construction left
-/// out. Wrong is loud: a solve that fails is the row's error, in Kerf's words; one that succeeds but isn't finished (free
+/// out, with its points (those that aren't construction) as points of the sketch, where holes go. Wrong is loud: a solve that fails is the row's error, in Kerf's words; one that succeeds but isn't finished (free
 /// geometry, a redundant constraint, a flip from the drawing) says so in a warning.
 /// </summary>
 public static class ConstrainedSketches
@@ -21,9 +21,10 @@ public static class ConstrainedSketches
             return new ErrorValue("swarf.drawing", unreadable!);
         }
 
-        if (drawing.Profile.Count == 0)
+        if (drawing.Profile.Count == 0 && drawing.Points.Count == 0)
         {
-            return new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces.");
+            return new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points " +
+                                                   "that aren't construction either.");
         }
 
         var (sketch, problem) = drawing.Build(rows);
@@ -53,14 +54,29 @@ public static class ConstrainedSketches
             warnings.Add($"The dimension row{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
         }
 
-        var regions = Faces(drawing, solution);
-        if (!regions.TryGetValue(out var faces))
+        var profile = drawing.Profile;
+        IEnumerable<Shape> faces = [];
+        if (profile.Count > 0)
         {
-            return ErrorValue.From(regions.Error!);
+            var regions = Faces(drawing, solution);
+            if (!regions.TryGetValue(out var made))
+            {
+                return ErrorValue.From(regions.Error!);
+            }
+
+            warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
+            if (drawing.Points.Count == 0)
+            {
+                return new SketchValue(made) { Warnings = warnings };
+            }
+
+            faces = made.Faces().Select(f => (Shape)f);
         }
 
-        warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
-        return new SketchValue(faces) { Warnings = warnings };
+        // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
+        // extruding ignores them (Kerf extrudes faces), and a hole row finds them (Holes.PointsOf). The C# export makes the
+        // same sketch (Drawing.CSharp).
+        return new SketchValue(new Sketch(faces.Concat(drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)))))) { Warnings = warnings };
     }
 
     /// <summary>

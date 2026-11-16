@@ -2,7 +2,7 @@
 title: Importing
 description: Swarf 0.1 can't import STEP, STL or other CAD files yet; what you can open instead.
 sidebar:
-  order: 12
+  order: 13
 ---
 
 **Swarf 0.1 can't import STEP or STL files yet**, nor 3MF, DXF, SVG or files from other CAD programs. There's no

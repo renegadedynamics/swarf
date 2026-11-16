@@ -43,6 +43,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
     public string? DefaultSteps { get; init; }
 
+    /// <summary>
+    /// For a solid: a new row fills it with the solid its sketch came from, through a sketch placed on a face, as C22
+    /// fills a target (a hole row's solid, from its points' sketch). Never a guess: if the sketch doesn't lead back to a
+    /// solid, it's left for the maker.
+    /// </summary>
+    public bool FilledFromSketch { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 
