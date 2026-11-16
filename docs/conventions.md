@@ -402,6 +402,8 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
 - **Loud:** the Booleans' checks apply, worded for the feature. A join that doesn't touch its target makes separate
   solids, a cut that removes nothing does nothing, and an intersection can be empty: each is a warning. If the
   combining fails, the error says the feature itself worked.
+- **Copies** (mirror and patterns): the target a new row finds is the solid it copies, so it joins it: half a part
+  mirrored becomes the whole; a pattern's copies become one part. For holes, Cut with the plate as the target.
 - **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
   needed and the operations' versions are unchanged.
 - **Export:** the feature's Kerf call combined with the target's, as the row combines them:

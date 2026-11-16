@@ -244,7 +244,8 @@ public static class Commands
             return sheet;
         }
 
-        var from = row.Arguments.GetValueOrDefault("faces") ?? row.Arguments.GetValueOrDefault("sketch");
+        // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
+        var from = row.Arguments.GetValueOrDefault("faces") ?? row.Arguments.GetValueOrDefault("sketch") ?? row.Arguments.GetValueOrDefault("shape");
         if (from is null || SolidBehind(sheet, registry, id, from, 0) is not { } solid || !Tree.Visible(sheet, id).Any(v => v.Row.Id == solid && !v.Owner))
         {
             return sheet;

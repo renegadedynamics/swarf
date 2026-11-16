@@ -155,6 +155,17 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public void A_new_mirror_or_pattern_joins_the_solid_it_copies()
+    {
+        foreach (var op in new[] { "op.mirror", "op.pattern-line", "op.pattern-circle" })
+        {
+            var row = Add(AppState.Empty, "part.box", op).Sheet.Rows[1];
+            Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(row.Arguments["result"]).Value);
+            Assert.IsType<Above>(row.Arguments["target"]);
+        }
+    }
+
+    [Fact]
     public void Undo_and_redo_walk_the_history_of_sheets()
     {
         var s = Add(AppState.Empty, "part.box", "part.sphere");

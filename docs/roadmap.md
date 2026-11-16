@@ -260,8 +260,9 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
 1. **Shell.** *Done:* `op.shell`, Kerf's Offset with openings: a solid hollowed to a wall thickness, inside (the
    outside kept) or outside (the inside kept), the chosen faces left open (the top by default). Picked faces offer
    **Shell** beside them and in the picks panel.
-2. **Mirror and patterns:** mirror about a plane; a line, a circle (PolarLocations) or a grid of copies; join, cut or
-   intersect the original (C22).
+2. **Mirror and patterns.** *Done:* `op.mirror` (about YZ, XZ or XY, moved along its normal), `op.pattern-line`
+   (a step and a count) and `op.pattern-circle` (a count, an axis, an angle: 360° all the way round), each with C22's
+   Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern.
 3. **Loft,** through sketches placed at different heights.
 4. **Text,** as a sketch, to extrude: emboss or engrave.
 5. **Cone, torus and wedge.**

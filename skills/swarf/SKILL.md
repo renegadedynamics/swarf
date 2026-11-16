@@ -100,6 +100,10 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
   `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
+- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
+  `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
+  (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
+  and `target=@plate`. A grid is a line pattern of a line pattern.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
