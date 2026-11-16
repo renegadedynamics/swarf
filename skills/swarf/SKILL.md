@@ -121,7 +121,8 @@ radius left = 8 mm                            # or a value written here
 ```
 
 - **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`, `point ID (x, y)`, with
-  `construction` at the end for helpers. Points are `ID.start`, `ID.end`, `ID.center`.
+  `construction` at the end for helpers. Points are `ID.start`, `ID.end`, `ID.center`. A `point` that isn't
+  construction stays in the result as a point, where `op.hole` puts a hole; a sketch may be points alone.
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`.
@@ -143,6 +144,11 @@ radius left = 8 mm                            # or a value written here
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
+- **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
+  `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
+  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.constrained` (`point a (-20, 0)`, `fix a`
+  …) and `sketch.on-face` it on the face to drill; each hole goes into the face its point lies on. Prefer it to a
+  cylinder cut for screw holes: the standard sizes are filled in.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
   `result=Cut` to engrave.

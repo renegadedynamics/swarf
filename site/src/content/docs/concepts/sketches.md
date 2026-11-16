@@ -53,7 +53,8 @@ tangent to that line, this length 40 mm. Kerf's solver moves the drawing to fit.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A) and Point (P), with Construction for helper lines
-that aren't part of the faces, and **Finish**. Select geometry, and the toolbar beside it offers the constraints that
+that aren't part of the faces, and **Finish**. Points that aren't construction stay in the sketch beside its faces:
+they're where a [Hole](/swarf/how-to/make-holes-for-screws/) row puts holes, and extruding ignores them. Select geometry, and the toolbar beside it offers the constraints that
 fit, such as horizontal, parallel, tangent, equal or midpoint, and a dimension for what you've selected. With the
 select tool you can drag points and lines, and the rest moves as the constraints allow.
 

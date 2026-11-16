@@ -57,6 +57,31 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
   ```
 - *Raised 16 November 2026.*
 
+### 12. Extruding a sketch with no faces gives an empty solid, quietly (a bug)
+
+- **What:** `Extrude` of a sketch that has no faces (only vertices, say) succeeds with an empty `Part`: volume 0, no
+  error and no diagnostic. It should fail, as `MakeRegions` does for no region, saying there's nothing to extrude.
+  Nearby, `Fillet` of a sketch that has a loose vertex as well as its faces throws an `ArgumentException`, "Invalid
+  object dimension", rather than returning a failed `Result` (as request 4 was for chamfers), and a sketch Boolean with
+  one fails with "Boolean operation of the given type is not allowed on the given inputs": loud, but neither says
+  which shape is the trouble.
+- **Why:** wrong must be loud. Swarf's constrained sketches keep their points as loose vertices beside their faces,
+  for holes (release 0.1.0, B11), so a sketch of points alone is now something a maker can extrude by mistake. Swarf
+  checks for it itself (`swarf.no-faces`), and refuses sketches with points before a sketch Boolean or Round corners
+  (`swarf.sketch-points`); a Kerf failure would make the first check unnecessary.
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  var points = new Sketch([(Shape)Vertex.Make(new Point3D(2, 2, 0))]);
+  var r = Extrude(points, 5);   // succeeds: volume 0, no diagnostics; expected a failure
+  var mixed = new Sketch([.. new Rectangle(10, 10).Faces().Select(f => (Shape)f), Vertex.Make(new Point3D(2, 2, 0))]);
+  Fillet(mixed, mixed.Vertices(), 1);   // throws "Invalid object dimension"
+  ```
+- **Also seen, not a bug:** a countersink's cone runs to its tip (as build123d's does), so a blind countersunk hole
+  shallower than the cone gets a conical dimple below its floor. Swarf refuses that depth. In algebra mode a hole needs
+  a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
+- *Raised 16 November 2026 (release 0.1.0, B11).*
+
 ## Done
 
 ### 10. A 2D constraint solver

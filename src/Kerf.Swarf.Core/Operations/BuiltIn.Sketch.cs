@@ -39,7 +39,8 @@ public static partial class BuiltIn
     {
         Id = Flow.ConstrainedSketch, DisplayName = "Constrained sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
         Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
-                        "dimension rows, in its block, are values like any other: a number, or a reference such as @inputs.width.",
+                        "dimension rows, in its block, are values like any other: a number, or a reference such as @inputs.width. Its points, " +
+                        "unless construction, stay in the sketch beside its faces, where a Hole row puts holes.",
         Parameters =
         [
             new Parameter("drawing", "Drawing", ValueKind.Text)

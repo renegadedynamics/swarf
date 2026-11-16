@@ -2,7 +2,7 @@
 title: Export for 3D printing and other CAD
 description: Write the sheet's result as STL or 3MF for a slicer, as STEP for other CAD programs, or as C# code.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 Swarf writes the sheet's result to a file for a slicer, another CAD program, or your own code. Every export is in the

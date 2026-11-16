@@ -61,6 +61,15 @@ public static class OperationPictures
             s = Add(s, r, "sketch.place", ("plane", new Literal(new ChoiceValue("XZ"))));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
+        ["op.hole"] = r =>
+        {
+            var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            var box = Last(s);
+            s = Add(s, r, "sketch.constrained", ("drawing", new Literal(new TextValue("point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b"))));
+            var top = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new RowReference(box));
+            s = Add(s, r, "sketch.on-face", ("face", top));
+            return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("Counterbored"))), ("size", new Literal(new ChoiceValue("M5"))));
+        },
         ["op.sweep"] = r =>
         {
             var s = Add(AppState.Empty, r, "sketch.circle", ("radius", Mm(1.5)));
