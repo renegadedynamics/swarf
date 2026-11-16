@@ -263,7 +263,9 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
 2. **Mirror and patterns.** *Done:* `op.mirror` (about YZ, XZ or XY, moved along its normal), `op.pattern-line`
    (a step and a count) and `op.pattern-circle` (a count, an axis, an angle: 360° all the way round), each with C22's
    Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern.
-3. **Loft,** through sketches placed at different heights.
+3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or ruled,
+   with C22's Result and Target. Fewer than two sections, a solid among them, or sections with different numbers of
+   holes are errors, in Kerf's words where they're Kerf's.
 4. **Text,** as a sketch, to extrude: emboss or engrave.
 5. **Cone, torus and wedge.**
 

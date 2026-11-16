@@ -197,6 +197,13 @@ public static partial class BuiltIn
             return ErrorValue.From(feature.Error!);
         }
 
+        return Combined(i, made, part);
+    }
+
+    /// <summary>What a feature made (a part, for operations of Kerf's that give one rather than a Result), combined as the
+    /// row says.</summary>
+    private static Value Combined(Inputs i, string made, Part part)
+    {
         var choice = i.Choice("result");
         if (choice == NewSolid)
         {

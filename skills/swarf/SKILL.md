@@ -108,7 +108,8 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
-  `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
+  `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
+  `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
 - **Join, cut or intersect in the same row:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:
