@@ -208,15 +208,26 @@ public sealed class Inspector : UserControl
         return panel;
     }
 
+    /// <summary>
+    /// A parameter: its name, what it means in small text under the name, and its editor. The meaning is in view,
+    /// rather than only in a tooltip on the name, which is hard to find and doesn't exist on touch (owner, 16 November
+    /// 2026: the documentation in view when changing a parameter).
+    /// </summary>
     private static Control Field(string label, Control editor, string? tip)
     {
-        var name = Ui.Label(label);
+        // Under the name, before the editor: an editor can be tall (a selector's own fields), and help below it would
+        // land far from the name it explains.
+        var field = new StackPanel { Spacing = 2, Children = { Ui.Label(label) } };
         if (!string.IsNullOrEmpty(tip))
         {
-            ToolTip.SetTip(name, tip);
+            var help = Ui.Text(tip, Tokens.TextSmall, Tokens.Muted);
+            help.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+            help.Classes.Add("ParameterHelp");
+            field.Children.Add(help);
         }
 
-        return new StackPanel { Spacing = 2, Children = { name, editor } };
+        field.Children.Add(editor);
+        return field;
     }
 
     private Control NameEditor(Row row)

@@ -7,8 +7,10 @@ using Kerf.Swarf.App.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
-/// <summary>One thing the palette can do: add a row of an operation, or run a command.</summary>
-public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null);
+/// <summary>One thing the palette can do: add a row of an operation, or run a command. The description, if any, shows
+/// under the list while the item is highlighted (an operation's own documentation), so a maker can tell what it does
+/// before adding it.</summary>
+public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null);
 
 /// <summary>
 /// The command palette (vision.md: the toolbox mainly as a palette, Ctrl+K or Space). A search box at the top of the
@@ -21,6 +23,8 @@ public sealed class Palette : UserControl
     private readonly TextBox _search;
     private readonly StackPanel _list = new();
     private readonly Border _results;
+    private readonly TextBlock _description;
+    private readonly Border _descriptionBox;
     private List<PaletteItem> _shown = [];
     private int _index;
 
@@ -44,9 +48,24 @@ public sealed class Palette : UserControl
             }
         });
         _search.KeyDown += OnKey;
+        _description = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _description.TextWrapping = TextWrapping.Wrap;
+        _description.Name = "PaletteDescription";
+        _descriptionBox = new Border
+        {
+            Child = _description,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceS, Tokens.SpaceS, Tokens.SpaceXs),
+            Margin = new Thickness(0, Tokens.SpaceXs, 0, 0),
+            IsVisible = false,
+        }.Token(Border.BorderBrushProperty, Tokens.Border);
+        var results = new DockPanel();
+        DockPanel.SetDock(_descriptionBox, Dock.Bottom);
+        results.Children.Add(_descriptionBox);
+        results.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 420 });
         _results = new Border
         {
-            Child = new ScrollViewer { Content = _list, MaxHeight = 420 },
+            Child = results,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(Tokens.RadiusM),
             Padding = new Thickness(Tokens.SpaceXs),
@@ -147,6 +166,9 @@ public sealed class Palette : UserControl
 
     private void Highlight()
     {
+        var description = _index < _shown.Count ? _shown[_index].Description : null;
+        _description.Text = description ?? "";
+        _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)
         {
             var b = (Border)_list.Children[i];
