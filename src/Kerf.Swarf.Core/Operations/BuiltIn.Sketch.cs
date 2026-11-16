@@ -26,7 +26,7 @@ public static partial class BuiltIn
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
-        MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(),
+        MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(),
     ];
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
@@ -407,6 +407,56 @@ public static partial class BuiltIn
             var distance = Into(e) && (e.Literal("both") as BooleanValue)?.Boolean != true ? Negated(e["distance"]) : e["distance"];
             return Combined(e, $"Extrude({e["sketch"]}, {distance}, new ExtrudeOptions {{ Both = {e["both"]} }}).Value");
         },
+    };
+
+    /// <summary>
+    /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.
+    /// Smooth by default; ruled joins neighbouring sections with straight sides.
+    /// </summary>
+    private static Operation Loft() => new()
+    {
+        Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
+        Documentation = "A solid through a list of sketches, in order, each placed where it belongs (sketch.place with an offset): a funnel, a " +
+                        "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
+                        "number of holes.",
+        Parameters =
+        [
+            new Parameter("sections", "Sections", ValueKind.List) { TakesAbove = true, Documentation = "The sketches to loft through, in order." },
+            new Parameter("ruled", "Ruled", ValueKind.Boolean) { Default = new BooleanValue(false), Documentation = "Straight sides between neighbouring sections." },
+            .. Combining("loft"),
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i =>
+        {
+            var items = ((ListValue)i["sections"]).Items;
+            if (items.Count < 2)
+            {
+                return new ErrorValue("swarf.loft", $"A loft needs at least two sections; the list has {items.Count}.");
+            }
+
+            var sections = new List<Kerf.Topology.Shape>();
+            for (var n = 0; n < items.Count; n++)
+            {
+                if (items[n] is not SketchValue sketch)
+                {
+                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be sketches; item {n} is {items[n].Summary}.");
+                }
+
+                sections.Add(sketch.Sketch.Shape);
+            }
+
+            try
+            {
+                return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
+            }
+            catch (ArgumentException e)
+            {
+                // Sections with different numbers of holes, which a maker's sketches can easily have: Kerf's words, as the
+                // row's error.
+                return new ErrorValue("swarf.loft", $"The sections can't be lofted: {e.Message}");
+            }
+        },
+        Export = e => Combined(e, $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),
     };
 
     private static Operation Revolve() => new()
