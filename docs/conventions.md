@@ -439,6 +439,11 @@ view, dragging, and inferring constraints while drawing.
   labels: each pill on whole pixels, its texture's cells exactly its size on screen, the text the app's small size
   (11 px) at medium weight. They were drawn three times too big and shrunk, which left them soft. `NoteLayout`, in the
   viewer, has the sizes, so the app can tell which note is under the pointer.
+- **A line's end selected by itself:** with the select tool, a click within 8 pixels of a point (a line's or an arc's
+  end, a centre, a point) selects that point (`bottom.end`), as a press there grabs it; further away, the entity. A
+  selected point is drawn as a small square in the selection's colour, and is offered what fits points (coincident,
+  horizontal, vertical, distance, on, midpoint, fix). Deleting it deletes its entity: taking away only the constraints
+  on it would quietly unjoin it, with nothing to see.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

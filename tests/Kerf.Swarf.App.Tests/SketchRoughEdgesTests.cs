@@ -83,6 +83,57 @@ public sealed class SketchRoughEdgesTests
     private static string Rectangle(params string[] without) =>
         string.Join('\n', SketchDrawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
 
+    // ----- 3. A line's end selected by itself
+
+    [Fact]
+    public async Task Near_a_lines_end_a_click_selects_the_end_and_it_can_be_constrained_by_itself()
+    {
+        var store = await StoreSketching(Rectangle("length left = 20 mm")); // its height free
+        await Click(store, 40.3, 20.2); // near the top right corner: right.end and top.start meet there
+        var corner = Assert.Single(store.State.Sketching!.Selected);
+        Assert.Contains(corner, new[] { "right.end", "top.start" });
+        var offers = SketchCommands.Offers(store.State).Select(o => o.Id).ToList();
+        Assert.Contains("fix", offers);
+        Assert.DoesNotContain("construction", offers); // that's for whole lines
+        // Drawn selected: a small square round the corner, in the selection's colour.
+        Assert.Contains(View(store.State).Lines, l => l.Kind == SketchMark.Selected && Vector3.Distance(l.From, new Vector3(40, 20, 0)) < 2);
+
+        // With the bottom's start added, a distance between the two points: the height is held again.
+        await Click(store, 0.2, -0.3, adding: true);
+        Assert.Equal(2, store.State.Sketching!.Selected.Count);
+        Assert.Contains("distance", SketchCommands.Offers(store.State).Select(o => o.Id));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
+        await store.Settle();
+        Assert.Contains($"distance {corner} ", Text(store.State));
+        Assert.Equal("Fully constrained.", View(store.State).State);
+
+        // In the middle of the line, the line.
+        await Click(store, 20, 0.2);
+        Assert.Equal(["bottom"], store.State.Sketching!.Selected);
+    }
+
+    [Fact]
+    public async Task Deleting_a_selected_end_deletes_its_line()
+    {
+        var store = await StoreSketching(Rectangle());
+        await Click(store, 40.2, -0.2);
+        var end = Assert.Single(store.State.Sketching!.Selected);
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "delete"));
+        await store.Settle();
+        Assert.DoesNotContain($"line {end.Split('.')[0]} ", Text(store.State));
+    }
+
+    [AvaloniaFact]
+    public async Task Clicking_in_the_view_near_a_corner_selects_the_corner_and_its_toolbar_offers_fix()
+    {
+        var view = await Sketching(Rectangle());
+        Click(view, Screen(view, 40, 0) + new Vector2(3, -2)); // three pixels off the corner
+        await Settle(view);
+        Assert.Contains(Assert.Single(view.Store.State.Sketching!.Selected), new[] { "bottom.end", "right.start" });
+        Assert.NotNull(view.Model.Session.ToolbarLayout());
+        Assert.Contains(SketchCommands.Offers(view.Store.State), o => o.Id == "fix");
+    }
+
     // ----- 5. The notes drawn sharp
 
     [AvaloniaFact]

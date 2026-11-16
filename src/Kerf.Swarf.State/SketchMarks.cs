@@ -169,6 +169,20 @@ public sealed record SketchView(
             }
         }
 
+        // A point selected by itself (a line's end, a centre): a small square round it, in the selection's colour, since
+        // its entity isn't selected. A selection left over from an edit that took the entity away is skipped.
+        var ids = solution.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var reference in selected.Where(r => r.Contains('.', StringComparison.Ordinal) && ids.Contains(r.Split('.')[0])))
+        {
+            var q = V(solution.Position(reference));
+            var r = gap / 4;
+            Vector3[] corners = [q + new Vector3(-r, -r, 0), q + new Vector3(r, -r, 0), q + new Vector3(r, r, 0), q + new Vector3(-r, r, 0)];
+            for (var i = 0; i < 4; i++)
+            {
+                lines.Add(new(corners[i], corners[(i + 1) % 4], SketchMark.Selected));
+            }
+        }
+
         // Where a reference is: a point (bottom.start), or an entity's middle (a line's midpoint, a point on a circle).
         Vector3 Where(string reference)
         {

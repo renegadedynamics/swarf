@@ -61,7 +61,7 @@ public sealed record SketchMode(RowId Row, SketchTool Tool, IReadOnlyList<Sketch
     public string Hint => (Tool, Clicks.Count) switch
     {
         (SketchTool.Select, _) when Selected.Count > 0 => "Choose a constraint or dimension for what's selected, or press Delete. Shift adds to the selection.",
-        (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them.",
+        (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them; near a line's end selects the end.",
         (SketchTool.Line, 0) => "Click where the line starts.",
         (SketchTool.Line, _) => "Click where it ends; click the same point again, or a point already there, to finish the chain.",
         (SketchTool.Rectangle, 0) => "Click one corner.",
@@ -170,6 +170,11 @@ public static class SketchCommands
         }
     }
 
+    /// <summary>The point nearest a point, within the tolerance (bottom.end, hole.center, point1), or null.</summary>
+    public static string? PointAt(SketchView view, Point2D at, double tolerance) =>
+        Points(view).Select(p => (p.Reference, Distance: Distance(p.At, at))).Where(p => p.Distance <= tolerance)
+                    .OrderBy(p => p.Distance).Select(p => p.Reference).FirstOrDefault();
+
     /// <summary>The entity under a point, within the tolerance: the nearest line, circle, arc or point.</summary>
     public static string? EntityAt(SketchView view, Point2D at, double tolerance) =>
         view.Solution.Entities.Select(e => (e.Id, Distance: e switch
@@ -227,7 +232,8 @@ public static class SketchCommands
                 return s;
             }
 
-            var hit = EntityAt(view, at, tolerance);
+            // Near a point (a line's end, a centre), the point by itself, as a press there grabs it; else the entity.
+            var hit = PointAt(view, at, tolerance) ?? EntityAt(view, at, tolerance);
             var selected = hit is null ? (adding ? m.Selected : [])
                 : adding ? (m.Selected.Contains(hit) ? [.. m.Selected.Where(x => x != hit)] : [.. m.Selected, hit])
                 : [hit];
@@ -435,7 +441,8 @@ public static class SketchCommands
         return offers;
     }
 
-    private static string KindOf(SketchView view, string id) => view.Solution.Entity(id) switch
+    // An entity's point (bottom.end) is a point; Kerf knows it only by its entity.
+    private static string KindOf(SketchView view, string id) => id.Contains('.', StringComparison.Ordinal) ? "point" : view.Solution.Entity(id) switch
     {
         SketchLine => "line",
         SketchCircle => "circle",
@@ -454,7 +461,10 @@ public static class SketchCommands
         var selected = m.Selected;
         if (offer == "delete")
         {
-            var deleted = Edit(s, m.Row, d => selected.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
+            // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
+            // constraints on the point would quietly unjoin it, with nothing to see.
+            var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
+            var deleted = Edit(s, m.Row, d => entities.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
             return deleted with { Sketching = (deleted.Sketching ?? m) with { Selected = [] } };
         }
 
@@ -484,7 +494,7 @@ public static class SketchCommands
     // sketch, named d1, d2: the maker changes its value there, or makes it refer to a row.
     private static AppState Dimension(AppState s, Registry registry, RowId row, SketchView view, string kind, string a, string? b)
     {
-        Point2D At(string id) => view.Solution.Entity(id) is SketchPoint p ? p.Position : default;
+        Point2D At(string id) => view.Solution.Position(id); // a point entity, or an entity's point (bottom.end)
         double value;
         switch (kind)
         {
@@ -498,7 +508,7 @@ public static class SketchCommands
             case "distance" when b is not null:
                 // Between two points, or from a point to a line's infinite line.
                 var (point, other) = KindOf(view, a) == "point" ? (a, b) : (b, a);
-                value = view.Solution.Entity(other) is SketchLine ln
+                value = KindOf(view, other) == "line" && view.Solution.Entity(other) is SketchLine ln
                     ? Math.Abs(((ln.End.X - ln.Start.X) * (ln.Start.Y - At(point).Y)) - ((ln.Start.X - At(point).X) * (ln.End.Y - ln.Start.Y))) / Math.Max(Distance(ln.Start, ln.End), 1e-12)
                     : Distance(At(a), At(b));
                 (a, b) = (point, other);
