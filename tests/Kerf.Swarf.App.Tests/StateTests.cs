@@ -137,6 +137,24 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public async Task Shell_for_picked_faces_leaves_them_open_on_the_solid_they_were_picked_from()
+    {
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Sheet.Rows[0].Id;
+        var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.SelectorOf.Faces, steps, "", box));
+        await store.Settle();
+        var shell = store.State.Sheet.Rows[1];
+        Assert.Equal("op.shell", shell.Operation);
+        Assert.IsType<Above>(shell.Arguments["shape"]);
+        Assert.Equal("select.faces", Assert.IsType<Call>(shell.Arguments["openings"]).Operation);
+        // The new row's 10 mm box, walls 2 mm in, open at the top.
+        Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
+    }
+
+    [Fact]
     public void Undo_and_redo_walk_the_history_of_sheets()
     {
         var s = Add(AppState.Empty, "part.box", "part.sphere");

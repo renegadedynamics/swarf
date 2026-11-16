@@ -20,7 +20,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
+        Extrude(), Shell(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -265,6 +265,29 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
         Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
+    };
+
+    /// <summary>
+    /// A solid hollowed to a wall thickness, the chosen faces left open (an enclosure, a box with no lid): Kerf's Offset
+    /// with openings. Inside keeps the outside as it is and makes the walls inwards; outside keeps the inside.
+    /// </summary>
+    private static Operation Shell() => new()
+    {
+        Id = "op.shell", DisplayName = "Shell", Category = "Features", Icon = "square-dashed", NameStem = "shell",
+        Documentation = "Hollows a solid to a wall thickness, leaving the chosen faces open: an enclosure, a box with no lid. Inside keeps the " +
+                        "outside's size; outside keeps the inside's.",
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true),
+            new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
+            Length("thickness", "Thickness", 2),
+            ChoiceOf("side", "Walls", ["Inside", "Outside"], "Inside") with { Documentation = "Which way the walls go from the shape's faces." },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "Outside" ? i.Number("thickness") : -i.Number("thickness"),
+            new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+        Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "Outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
     };
 
     private static Operation Extrude() => new()
