@@ -1,0 +1,51 @@
+---
+title: The window
+description: The sheet, the inspector, the view and the palette, and moving round the view.
+sidebar:
+  order: 2
+---
+
+![Swarf with the bracket example open: the sheet of rows at the top left, the selected row's inspector below it, and the bracket in the view on the right.](../../../assets/generated/screens/window.png)
+
+Swarf's window has four parts.
+
+- **The sheet,** top left: your model as a list of rows. Each row is one step (a box, a fillet, a cut), with its
+  name if it has one, its operation, and its result: a solid's volume, a sketch's area, a number. Rows work top to
+  bottom, and most take the row above as what they work on. Click a row to select it; **Up** and **Down** move
+  between rows.
+- **The inspector,** below the sheet: the selected row's parameters, each with what it means. Type a value and press
+  **Enter**; a length without a unit is in millimetres. The **?** beside the operation's name opens its page in this
+  guide, as **F1** does.
+- **The view,** on the right: the selected row's result. Pick faces and edges here to work on them.
+- **The palette,** the search box above the sheet: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
+  letters, and press **Enter**. It adds rows (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
+  with each one's shortcut beside it. The highlighted item's description shows underneath.
+
+![The palette searching for "fillet", with Fillet highlighted and its description under the list.](../../../assets/generated/screens/palette.png)
+
+A new row goes after the selected row. Every change can be undone: **Ctrl+Z** undoes, **Ctrl+Y** redoes
+(**Cmd+Z** and **Cmd+Shift+Z** on a Mac).
+
+## Moving round the view
+
+- **Orbit:** drag with the left button. Swarf turns about the point under the pointer.
+- **Pan:** drag with the right button, or the middle one.
+- **Zoom:** the wheel, towards the pointer.
+- **Fit:** **F** fits the whole model in the view.
+- **The view cube,** top right: click a face, edge or corner of it to look from there.
+
+## Picking
+
+Click a face or an edge to pick it; **Shift**+click adds or removes one, and **Shift**+drag picks everything in a
+box. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
+shell faces, and more. A long press shows a list of everything under the pointer, to pick one that's hidden. The
+first list under the view chooses what picking finds: faces, edges, or both.
+
+[Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
+("the top edges") rather than a list of numbers.
+
+## Under the view
+
+- **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it.
+- **Hidden edges** draws edges behind faces, dashed.
+- **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.

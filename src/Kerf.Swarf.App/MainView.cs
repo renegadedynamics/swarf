@@ -392,6 +392,7 @@ public sealed class MainView : UserControl
                 }
             }),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
+            new("Example: a parametric spacer, its sizes in an inputs object", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected row's, if a row is selected)."),

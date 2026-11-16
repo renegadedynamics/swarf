@@ -84,7 +84,9 @@ try {
       const timer = setTimeout(() => { listeners.delete(listen); reject(new Error(`the scene didn't say it was ready in 180 s`)); }, 180000);
       const listen = line => {
         if (line === `Swarf docs: ready ${scene}`) { clearTimeout(timer); listeners.delete(listen); resolve(); }
-        else if (line.startsWith('Swarf docs: no scene')) { clearTimeout(timer); listeners.delete(listen); reject(new Error(line)); }
+        else if (line.startsWith('Swarf docs: no scene') || line.startsWith(`Swarf docs: failed ${scene}:`)) {
+          clearTimeout(timer); listeners.delete(listen); reject(new Error(line));
+        }
       };
       listeners.add(listen);
     });
