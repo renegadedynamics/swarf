@@ -16,8 +16,8 @@ twenty minutes.
 2. Add a **Constrained sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
    horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
-   it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Point** (P),
-   **Construction**, and **Finish**.
+   it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
+   (T), **Point** (P), **Construction**, and **Finish**.
 
 ![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its rows in the sheet.](../../../assets/generated/screens/sketch-mode.png)
 
@@ -40,7 +40,8 @@ else moves, because the constraints hold it.
    **Length**, and so on. Click **Length**.
 
 A dimension row appears in the sketch's **dimensions** block, named `d1`, with the line's length now. The sketch is
-finished again, and the warning has gone.
+finished again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**:
+the dimension line follows it, and it stays there.
 
 6. Select `d1` in the sheet and set its **Value** to the row `length` (choose it in the value's list). The sketch is
    now 50 mm wide.

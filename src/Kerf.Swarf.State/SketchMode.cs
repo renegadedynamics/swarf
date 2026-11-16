@@ -29,6 +29,9 @@ public enum SketchTool
     /// <summary>The centre, the start, then the end, counter-clockwise.</summary>
     Arc,
 
+    /// <summary>From a line's end (or an arc's), an arc carrying on in its direction, joined and tangent, then its end.</summary>
+    TangentArc,
+
     /// <summary>A point.</summary>
     Point,
 }
@@ -47,6 +50,17 @@ public sealed record SketchGrab(RowId Row, SketchDrawing Drawing, IReadOnlyList<
     public SketchSolution First { get; init; } = Solution;
 }
 
+/// <summary>
+/// A dimension's label being dragged to a place of its own: the sketch row, the dimension's id, where its label was, the
+/// middle of what it measures (a placed label is kept relative to that, so it follows the geometry), and where the
+/// pointer pressed.
+/// </summary>
+public sealed record SketchLabelGrab(RowId Row, string Dimension, Point2D From, Point2D Anchor, Point2D At)
+{
+    /// <summary>How far the label is from the middle of what it measures with the pointer at a point.</summary>
+    public Point2D OffsetAt(Point2D pointer) => new(From.X + pointer.X - At.X - Anchor.X, From.Y + pointer.Y - At.Y - Anchor.Y);
+}
+
 /// <summary>A click in sketch mode: where, and the existing point it snapped to (bottom.end), if it did.</summary>
 public sealed record SketchClick(Point2D At, string? Reference);
 
@@ -61,7 +75,7 @@ public sealed record SketchMode(RowId Row, SketchTool Tool, IReadOnlyList<Sketch
     public string Hint => (Tool, Clicks.Count) switch
     {
         (SketchTool.Select, _) when Selected.Count > 0 => "Choose a constraint or dimension for what's selected, or press Delete. Shift adds to the selection.",
-        (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them.",
+        (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them; near a line's end selects the end.",
         (SketchTool.Line, 0) => "Click where the line starts.",
         (SketchTool.Line, _) => "Click where it ends; click the same point again, or a point already there, to finish the chain.",
         (SketchTool.Rectangle, 0) => "Click one corner.",
@@ -71,6 +85,8 @@ public sealed record SketchMode(RowId Row, SketchTool Tool, IReadOnlyList<Sketch
         (SketchTool.Arc, 0) => "Click the centre.",
         (SketchTool.Arc, 1) => "Click where the arc starts.",
         (SketchTool.Arc, _) => "Click where it ends, counter-clockwise from the start.",
+        (SketchTool.TangentArc, 0) => "Click the end of a line or an arc to carry on from.",
+        (SketchTool.TangentArc, _) => "Click where the arc ends: it leaves tangent to what it starts from. Click the same point again to finish.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
@@ -170,6 +186,11 @@ public static class SketchCommands
         }
     }
 
+    /// <summary>The point nearest a point, within the tolerance (bottom.end, hole.center, point1), or null.</summary>
+    public static string? PointAt(SketchView view, Point2D at, double tolerance) =>
+        Points(view).Select(p => (p.Reference, Distance: Distance(p.At, at))).Where(p => p.Distance <= tolerance)
+                    .OrderBy(p => p.Distance).Select(p => p.Reference).FirstOrDefault();
+
     /// <summary>The entity under a point, within the tolerance: the nearest line, circle, arc or point.</summary>
     public static string? EntityAt(SketchView view, Point2D at, double tolerance) =>
         view.Solution.Entities.Select(e => (e.Id, Distance: e switch
@@ -227,7 +248,8 @@ public static class SketchCommands
                 return s;
             }
 
-            var hit = EntityAt(view, at, tolerance);
+            // Near a point (a line's end, a centre), the point by itself, as a press there grabs it; else the entity.
+            var hit = PointAt(view, at, tolerance) ?? EntityAt(view, at, tolerance);
             var selected = hit is null ? (adding ? m.Selected : [])
                 : adding ? (m.Selected.Contains(hit) ? [.. m.Selected.Where(x => x != hit)] : [.. m.Selected, hit])
                 : [hit];
@@ -235,11 +257,31 @@ public static class SketchCommands
         }
 
         var click = Snap(view, at, tolerance, snapping);
+        if (m.Tool == SketchTool.TangentArc && m.Clicks.Count == 0)
+        {
+            // A tangent arc starts from the end of a line or an arc, or not at all: it needs a direction to carry on in.
+            click = Snap(view, at, tolerance, snapping: true);
+            if (view is null || Leaving(view, click.Reference) is null)
+            {
+                return s;
+            }
+        }
+
         var clicks = m.Clicks.Append(click).ToList();
-        var needed = m.Tool switch { SketchTool.Point => 1, SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle => 2, _ => 3 };
-        if (m.Tool == SketchTool.Line && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
+        var needed = m.Tool switch
+        {
+            SketchTool.Point => 1,
+            SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc => 2,
+            _ => 3,
+        };
+        if (m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
         {
             return s with { Sketching = m with { Clicks = [] } }; // the same point twice: the chain ends
+        }
+
+        if (m.Tool == SketchTool.TangentArc && clicks.Count == 2 && (view is null || TangentArcTo(view, clicks[0], clicks[1].At) is null))
+        {
+            return s; // straight on from the line: no arc goes there, so the click waits for another
         }
 
         if (clicks.Count < needed)
@@ -340,6 +382,20 @@ public static class SketchCommands
                 return (lines, []);
             }
 
+            case SketchTool.TangentArc:
+            {
+                // The click checked there's an arc from here to there.
+                var arc = TangentArcTo(SketchView.Of(s, m.Row)!, c[0], c[1].At)!.Value;
+                var id = Id("arc");
+                var (from, to) = arc.Reversed ? ($"{id}.end", $"{id}.start") : ($"{id}.start", $"{id}.end");
+                lines.Add($"arc {id} {P(arc.Centre)} {P(arc.Start)} {P(arc.End)}{construction}");
+                Join(c[0].Reference, from);
+                lines.Add($"tangent {c[0].Reference!.Split('.')[0]} {id}");
+                Join(c[1].Reference, to);
+                // Carry on from its far end, as a line chain does, unless that joined a point already there.
+                return (lines, c[1].Reference is null ? [new SketchClick(c[1].At, to)] : []);
+            }
+
             default:
             {
                 var id = Id("arc");
@@ -350,6 +406,62 @@ public static class SketchCommands
                 return (lines, []);
             }
         }
+    }
+
+    /// <summary>
+    /// Where a curve leaves from at one of its ends, and in which direction (a unit vector), for a tangent arc to carry on
+    /// from: a line's end going on along it, its start going back the other way; an arc's end going on round it
+    /// (counter-clockwise), its start going back. Null for anything else: a centre, a point, nothing.
+    /// </summary>
+    public static (Point2D At, Point2D Direction)? Leaving(SketchView view, string? reference)
+    {
+        if (reference?.Split('.') is not [var id, var end and ("start" or "end")] ||
+            view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { } entity)
+        {
+            return null;
+        }
+
+        static Point2D Unit(double x, double y) => Math.Sqrt(x * x + y * y) is var l && l > 0 ? new Point2D(x / l, y / l) : new Point2D(0, 0);
+        var atEnd = end == "end";
+        (Point2D, Point2D)? leaving = entity switch
+        {
+            SketchLine l when atEnd => (l.End, Unit(l.End.X - l.Start.X, l.End.Y - l.Start.Y)),
+            SketchLine l => (l.Start, Unit(l.Start.X - l.End.X, l.Start.Y - l.End.Y)),
+            // Counter-clockwise round an arc is its radius turned a quarter left; back from its start, a quarter right.
+            SketchArc a when atEnd => (a.End, Unit(-(a.End.Y - a.Center.Y), a.End.X - a.Center.X)),
+            SketchArc a => (a.Start, Unit(a.Start.Y - a.Center.Y, -(a.Start.X - a.Center.X))),
+            _ => null,
+        };
+        return leaving is { Item2: { X: 0, Y: 0 } } ? null : leaving; // a line of no length goes nowhere
+    }
+
+    /// <summary>
+    /// The arc that leaves the click's end tangent to its curve and ends at a point: its centre, start and end,
+    /// counter-clockwise as Kerf takes them, and whether that's reversed (an arc turning right, clockwise from the line,
+    /// is the counter-clockwise one from its far end back). Null if there's none: the point straight on along the line,
+    /// or straight behind it, where the arc would be a line.
+    /// </summary>
+    public static (Point2D Centre, Point2D Start, Point2D End, bool Reversed)? TangentArcTo(SketchView view, SketchClick from, Point2D to)
+    {
+        if (Leaving(view, from.Reference) is not var (p, d))
+        {
+            return null;
+        }
+
+        // The centre is on the line through the start square to the direction, as far along it as puts it as far from the
+        // end as from the start: t = |v|² / (2 v·n), with v from the start to the end and n the direction turned left.
+        var (vx, vy) = (to.X - p.X, to.Y - p.Y);
+        var (nx, ny) = (-d.Y, d.X);
+        var across = vx * nx + vy * ny;
+        var squared = vx * vx + vy * vy;
+        if (squared == 0 || Math.Abs(across) <= Math.Sqrt(squared) * 1e-3) // across is |v| sin θ: within about 0.06° of straight on
+        {
+            return null;
+        }
+
+        var t = squared / (2 * across);
+        var centre = new Point2D(p.X + nx * t, p.Y + ny * t);
+        return t > 0 ? (centre, p, to, false) : (centre, to, p, true);
     }
 
     /// <summary>"horizontal" or "vertical" for a line drawn within a few degrees of it, else null.</summary>
@@ -435,7 +547,8 @@ public static class SketchCommands
         return offers;
     }
 
-    private static string KindOf(SketchView view, string id) => view.Solution.Entity(id) switch
+    // An entity's point (bottom.end) is a point; Kerf knows it only by its entity.
+    private static string KindOf(SketchView view, string id) => id.Contains('.', StringComparison.Ordinal) ? "point" : view.Solution.Entity(id) switch
     {
         SketchLine => "line",
         SketchCircle => "circle",
@@ -454,7 +567,10 @@ public static class SketchCommands
         var selected = m.Selected;
         if (offer == "delete")
         {
-            var deleted = Edit(s, m.Row, d => selected.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
+            // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
+            // constraints on the point would quietly unjoin it, with nothing to see.
+            var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
+            var deleted = Edit(s, m.Row, d => entities.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
             return deleted with { Sketching = (deleted.Sketching ?? m) with { Selected = [] } };
         }
 
@@ -484,7 +600,7 @@ public static class SketchCommands
     // sketch, named d1, d2: the maker changes its value there, or makes it refer to a row.
     private static AppState Dimension(AppState s, Registry registry, RowId row, SketchView view, string kind, string a, string? b)
     {
-        Point2D At(string id) => view.Solution.Entity(id) is SketchPoint p ? p.Position : default;
+        Point2D At(string id) => view.Solution.Position(id); // a point entity, or an entity's point (bottom.end)
         double value;
         switch (kind)
         {
@@ -498,7 +614,7 @@ public static class SketchCommands
             case "distance" when b is not null:
                 // Between two points, or from a point to a line's infinite line.
                 var (point, other) = KindOf(view, a) == "point" ? (a, b) : (b, a);
-                value = view.Solution.Entity(other) is SketchLine ln
+                value = KindOf(view, other) == "line" && view.Solution.Entity(other) is SketchLine ln
                     ? Math.Abs(((ln.End.X - ln.Start.X) * (ln.Start.Y - At(point).Y)) - ((ln.Start.X - At(point).X) * (ln.End.Y - ln.Start.Y))) / Math.Max(Distance(ln.Start, ln.End), 1e-12)
                     : Distance(At(a), At(b));
                 (a, b) = (point, other);
@@ -621,6 +737,36 @@ public static class SketchCommands
         });
     }
 
+    // ----- Placing a dimension's label by hand: dragged with the select tool, kept in the drawing as "label (dx, dy)".
+
+    /// <summary>
+    /// Grabs a dimension's label (a note of the sketch's view that has a dimension) where the pointer pressed, with the
+    /// select tool; null for any other note, another tool, or a sketch that didn't solve (its labels aren't where they
+    /// belong).
+    /// </summary>
+    public static SketchLabelGrab? GrabLabel(AppState s, SketchNote note, Point2D at) =>
+        s.Sketching is { Tool: SketchTool.Select } m && note.Dimension is { } id &&
+        SketchView.Of(s, m.Row) is { } view && !view.State.StartsWith("Not solved", StringComparison.Ordinal)
+            ? new SketchLabelGrab(m.Row, id, new Point2D(note.At.X, note.At.Y), new Point2D(note.Anchor.X, note.Anchor.Y), at)
+            : null;
+
+    /// <summary>The sketch's view with a label dragged to the pointer, before it's written back; null if the sketch has
+    /// gone.</summary>
+    public static SketchView? DraggingLabel(AppState s, SketchLabelGrab grab, Point2D pointer)
+    {
+        if (SketchView.Of(s, grab.Row) is not { } view || SketchDrawing.Read(view.Drawing.WithLabel(grab.Dimension, grab.OffsetAt(pointer))).Drawing is not { } drawing)
+        {
+            return null;
+        }
+
+        var selected = s.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
+        return SketchView.OfDrag(drawing, view.Solution, selected);
+    }
+
+    /// <summary>Lets a dragged label go: its place written into the dimension's line of the drawing, one undo step.</summary>
+    public static AppState PlaceLabel(AppState s, SketchLabelGrab grab, Point2D pointer) =>
+        Edit(s, grab.Row, d => SketchDrawing.Read(d).Drawing?.WithLabel(grab.Dimension, grab.OffsetAt(pointer)) ?? d);
+
     // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
 
     /// <summary>The preview's strokes and notes: where the pointer would snap (a dot), whether a line would be made
@@ -671,6 +817,19 @@ public static class SketchCommands
             case SketchTool.Arc when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
                 break;
+            case SketchTool.TangentArc when c.Count == 1 && view is not null && TangentArcTo(view, c[0], at.At) is var (centre, start, end, _):
+            {
+                var from = Math.Atan2(start.Y - centre.Y, start.X - centre.X) * 180 / Math.PI;
+                var sweep = Math.Atan2(end.Y - centre.Y, end.X - centre.X) * 180 / Math.PI - from;
+                while (sweep <= 0)
+                {
+                    sweep += 360;
+                }
+
+                strokes.AddRange(Ring(centre, Distance(centre, start), from, sweep));
+                break;
+            }
+
             case SketchTool.Arc when c.Count == 2:
             {
                 var start = Math.Atan2(c[1].At.Y - c[0].At.Y, c[1].At.X - c[0].At.X) * 180 / Math.PI;

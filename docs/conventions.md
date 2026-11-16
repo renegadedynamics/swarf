@@ -414,7 +414,7 @@ view, dragging, and inferring constraints while drawing.
   viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
 - **Sketch mode** (part 3): in from the inspector's **Draw in the view** or the palette (the selected sketch, a
   dimension row's sketch, or the nearest above); the camera turns to look straight down; a bar above the view (not over
-  it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Point P), Construction, a hint
+  it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Tangent arc T, Point P), Construction, a hint
   and Finish. The viewer has a drawing plane: clicks on it are points, not picks, and the pointer's point is reported
   as it moves. Every tool edits the drawing's text, one undo step: a line chain joins its lines and carries on from
   its end (the same point twice, or joining a point already there, ends it); a rectangle is four lines, joined,
@@ -432,6 +432,40 @@ view, dragging, and inferring constraints while drawing.
   follow the drag; letting go writes every entity's position into the drawing (to the thousandth of a millimetre), one
   undo step, and the faces are worked out again. The viewer reports the grab (`CanGrab`, `PlaneDragged`,
   `PlaneDropped`) and doesn't orbit meanwhile.
+
+*As built (sketch mode's rough edges, release 0.1.0 B10):*
+
+- **Notes drawn sharp:** a sketch's notes (constraint symbols, dimension values) are drawn as #47 drew the toolbar's
+  labels: each pill on whole pixels, its texture's cells exactly its size on screen, the text the app's small size
+  (11 px) at medium weight. They were drawn three times too big and shrunk, which left them soft. `NoteLayout`, in the
+  viewer, has the sizes, so the app can tell which note is under the pointer.
+- **A line's end selected by itself:** with the select tool, a click within 8 pixels of a point (a line's or an arc's
+  end, a centre, a point) selects that point (`bottom.end`), as a press there grabs it; further away, the entity. A
+  selected point is drawn as a small square in the selection's colour, and is offered what fits points (coincident,
+  horizontal, vertical, distance, on, midpoint, fix). Deleting it deletes its entity: taking away only the constraints
+  on it would quietly unjoin it, with nothing to see.
+- **A tangent arc from a line's end:** the Tangent arc tool (T). The first click must snap to the end of a line or an
+  arc (else nothing happens); the second is where the arc ends. The arc leaves along the line (an arc's end: on round
+  it), its centre on the square to that direction at the point equidistant from both ends; it's written
+  counter-clockwise as Kerf takes arcs, so one turning right runs from its far end back. Added with `coincident` at the
+  start and `tangent LINE ARC`, joined at the far end if that snapped; the tool carries on from the far end, as a line
+  chain does. A point straight on along the line (within about 0.06°) has no arc, so the click waits. The preview
+  shows the arc to come.
+- **Faces keeping up with a drag:** each drag step's faces are worked out off the UI thread from that step's solution,
+  with the same call the row's result uses (`ConstrainedSketches.Faces`, Kerf's `MakeRegions`), so they're what
+  letting go will give; steps that come while one is being worked out are skipped, not queued. They stand in for the
+  row's faces until the row is worked out again, and are dropped if that starts first. A step whose curves enclose
+  nothing Kerf can make faces of says so on the view's status line, in the error colour, rather than keep showing the
+  last faces as if they were right.
+- **A dimension's label placed by hand:** with the select tool, a press on a dimension's value (its pill, as drawn;
+  before the geometry under it) drags the label, nothing solved; letting go writes `label (dx, dy)` into the
+  dimension's line of the drawing, before any value (`length bottom label (0, -8) = width`), one undo step. The offset
+  is from the middle of what it measures (a circle's or arc's centre), so the label follows the geometry. The
+  dimension line goes with it: along a length or distance, to the label's distance from what it measures, reaching
+  along to it past an end; a horizontal or vertical distance at its level; a radius or diameter pointing at it, out to
+  it beyond the rim. Drawings from before have no labels and read as they did; `label` followed by anything but a
+  bracket is left alone, as it may be an entity's id; a label on what isn't a dimension, or one that isn't an offset,
+  is an error naming the line. The C# export leaves labels out: they're the view's, not Kerf's.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

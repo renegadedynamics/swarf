@@ -13,6 +13,35 @@ public sealed record Mark(Vector3 From, Vector3 To, Vector3 Colour);
 /// value. Its edge is in its colour; it stays the same size on screen, and isn't picked.</summary>
 public sealed record Note(Vector3 At, string Text, Vector3 Colour);
 
+/// <summary>
+/// Where a note is drawn: a pill centred on its point, a symbol in a small one and longer text in a wider one, on whole
+/// pixels and drawn at exactly its size, so its text is as sharp as the toolbar's (#47). It was drawn three times too
+/// big and shrunk, which left it soft. The host uses the same sizes to tell whether the pointer is on a note.
+/// </summary>
+public static class NoteLayout
+{
+    /// <summary>Sizes in device-independent pixels; the text is the app's small text (Tokens.TextSmall).</summary>
+    public const float Height = 18, Narrow = 26, Wide = 110;
+
+    /// <summary>The text's size, in device-independent pixels.</summary>
+    public const double TextSize = 11;
+
+    /// <summary>A note's width, in device-independent pixels: narrow for a symbol or a short number.</summary>
+    public static float Width(string text) => text.Length <= 3 ? Narrow : Wide;
+
+    /// <summary>A note's size in whole device pixels at a scale: the same for every note of its width, so they share
+    /// one texture whose cells are exactly that size.</summary>
+    public static (int Width, int Height) Size(string text, double scale) =>
+        ((int)Math.Max(1, Math.Round(Width(text) * scale)), (int)Math.Max(1, Math.Round(Height * scale)));
+
+    /// <summary>The pill of a note whose point is at a pixel, on whole pixels.</summary>
+    public static PixelRect Rect(Vector2 at, string text, double scale)
+    {
+        var (w, h) = Size(text, scale);
+        return new PixelRect(MathF.Round(at.X - w / 2f), MathF.Round(at.Y - h / 2f), w, h);
+    }
+}
+
 /// <summary>A rectangle in device pixels, origin top left.</summary>
 public readonly record struct PixelRect(float X, float Y, float Width, float Height)
 {
