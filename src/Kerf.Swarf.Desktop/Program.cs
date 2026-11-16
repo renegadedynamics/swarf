@@ -24,6 +24,16 @@ internal static class Program
         // The chat panel's key, in the system's credential store (C21).
         view.KeyStore = KeyStores.ForThisSystem();
 
+        // The guide this install carries, served here when it's first opened; without it (a build that didn't make the
+        // guide), the published one.
+        if (GuideServer.In(Path.Combine(AppContext.BaseDirectory, "guide")) is { } guide)
+        {
+            view.GuideAddress = () => Task.Run(guide.Address);
+        }
+
+        // Preferences in the user's application data, and the welcome on the first run.
+        view.UsePreferences(new FilePreferences());
+
         // Assistants: an MCP server on a pipe only this user can open, working on the sheet open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
         var host = new AssistHost(() => workspace);

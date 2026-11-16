@@ -26,6 +26,7 @@ public sealed class MainView : UserControl
     private readonly TextBlock _title;
     private readonly Border _banner;
     private readonly Border _assistants;
+    private readonly Border _welcome;
     private readonly Button _undo, _redo;
 
     public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
@@ -45,7 +46,7 @@ public sealed class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
-        var inspector = new Inspector(store);
+        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -79,6 +80,12 @@ public sealed class MainView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
 
+        _welcome = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Welcome",
+        }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
+
         _assistants = new Border
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
@@ -103,7 +110,7 @@ public sealed class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _banner, _assistants })
+        foreach (var c in new Control[] { top, paletteBox, _welcome, _banner, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -228,6 +235,99 @@ public sealed class MainView : UserControl
         Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddRow(s, Store.Registry, operation));
     }
 
+    /// <summary>
+    /// Where the user guide is, as an address ending in a slash: the desktop head points it at the copy it carries,
+    /// served on this machine; otherwise the published guide.
+    /// </summary>
+    public Func<Task<Uri>> GuideAddress { get; set; } = () => Task.FromResult(new Uri(Guide.Site));
+
+    /// <summary>Opens a page of the user guide in the browser, by its path under the guide ("" for its front page).</summary>
+    public async Task OpenGuideAsync(string page)
+    {
+        Uri? address = null;
+        try
+        {
+            address = new Uri(await GuideAddress(), page);
+            if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchUriAsync(address))
+            {
+                ShowMessage($"The guide couldn't be opened in a browser; it's at {address}", error: false, warning: true);
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.HttpListenerException)
+        {
+            ShowMessage($"The guide couldn't be opened: {e.Message} It's also at {new Uri(new Uri(Guide.Site), page)}", error: false, warning: true);
+        }
+    }
+
+    /// <summary>F1: the selected row's operation in the guide, or the guide's front page.</summary>
+    private Task HelpAsync() =>
+        OpenGuideAsync(Store.State.SelectedRow is { } row && Store.Registry.Find(row.Operation) is { } op ? Guide.OperationPage(op) : "");
+
+    /// <summary>The maker's preferences, set by the head; without them (the tests) there's no welcome.</summary>
+    public IPreferences? Preferences { get; private set; }
+
+    private const string WelcomeSeen = "welcome-seen";
+
+    /// <summary>Keeps preferences, and shows the welcome if this is the first run.</summary>
+    public void UsePreferences(IPreferences preferences)
+    {
+        Preferences = preferences;
+        if (preferences.Get(WelcomeSeen) != "yes")
+        {
+            ShowWelcome();
+        }
+    }
+
+    /// <summary>
+    /// The welcome (docs/user-guide.md, decided: on first run, and from the palette after): what Swarf is, and four
+    /// ways to begin. In the sidebar, not over the view: in the browser the view's canvas covers anything drawn on it.
+    /// </summary>
+    public void ShowWelcome()
+    {
+        var heading = Ui.Text("Welcome to Swarf", Tokens.TextTitle, weight: FontWeight.SemiBold);
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        var about = Ui.Text("A model is a sheet of rows, each a step with its result. Change a size and everything after it follows.",
+            Tokens.TextSmall, Tokens.Muted);
+        about.TextWrapping = TextWrapping.Wrap;
+        Button Choice(string text, string icon, string name, Action run)
+        {
+            var b = new Button
+            {
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Icons.Create(icon, 14), Ui.Text(text) } },
+                HorizontalAlignment = HorizontalAlignment.Stretch, Name = name,
+            };
+            b.Click += (_, _) => run();
+            return b;
+        }
+
+        var close = Ui.IconButton(Icons.X, "Close the welcome", CloseWelcome, "WelcomeClose");
+        DockPanel.SetDock(close, Dock.Right);
+        var head = new DockPanel { Children = { close, heading } };
+        _welcome.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children =
+            {
+                head, about,
+                Choice("Open an example: a bracket", Icons.FolderOpen, "WelcomeExample", () =>
+                {
+                    CloseWelcome();
+                    _ = OpenExampleAsync();
+                }),
+                Choice("Start the first tutorial", Icons.BookOpen, "WelcomeTutorial", () => _ = OpenGuideAsync("tutorials/a-bracket/")),
+                Choice("Read the guide", Icons.BookOpen, "WelcomeGuide", () => _ = OpenGuideAsync("")),
+                Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => _ = OpenGuideAsync("claude/the-chat-panel/")),
+            },
+        };
+        _welcome.IsVisible = true;
+    }
+
+    private void CloseWelcome()
+    {
+        _welcome.IsVisible = false;
+        Preferences?.Set(WelcomeSeen, "yes");
+    }
+
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
     internal void ShowPalette(string text) => _palette.Show(text);
 
@@ -293,6 +393,9 @@ public sealed class MainView : UserControl
             }),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
+            new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
+                Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected row's, if a row is selected)."),
+            new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
             new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z)),
@@ -348,6 +451,7 @@ public sealed class MainView : UserControl
             (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),
             (Key.K, true, _, _, _) => () => _palette.Show(),
             (Key.Space, false, false, false, false) => () => _palette.Show(),
+            (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
             (Key.N, true, _, _, _) => () => _ = NewAsync(),
             (Key.O, true, _, _, _) => () => _ = OpenAsync(),
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
