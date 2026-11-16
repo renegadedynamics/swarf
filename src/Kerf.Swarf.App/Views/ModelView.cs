@@ -59,6 +59,57 @@ public sealed class ModelView : UserControl
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected));
+        _facesWanted = _grab;
+        if (!_facesBusy)
+        {
+            Shown = DragFaces();
+        }
+    }
+
+    // The faces keeping up with a drag: worked out off the UI thread from the newest step's solution (steps that come
+    // while one is being worked out are skipped, not queued), with the same call the row uses, so they're what letting go
+    // will give. They stand in for the row's faces until the row is worked out again; if that starts first, they're
+    // dropped. Where a step's curves enclose nothing Kerf can make faces of, the status line says so rather than keep
+    // showing the last faces as if they were right.
+    private SketchGrab? _facesWanted;
+    private bool _facesBusy;
+    private string? _dragProblem;
+
+    private async Task DragFaces()
+    {
+        _facesBusy = true;
+        try
+        {
+            while (_facesWanted is { } grab)
+            {
+                _facesWanted = null;
+                var version = _version;
+                var (item, problem) = await Task.Run(() =>
+                {
+                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
+                    return faces.TryGetValue(out var sketch)
+                        ? (SceneItem.FromMesh(grab.Row.Value, sketch.Triangulate()), (string?)null)
+                        : ((SceneItem?)null, faces.Error!.Message);
+                });
+                if (version != _version || _store.State.Sketching?.Row != grab.Row)
+                {
+                    continue; // the row's own result is on its way, or sketch mode has moved on
+                }
+
+                _dragProblem = problem is null ? null : $"While dragging, the sketch's faces can't be made: {problem}";
+                if (item is not null)
+                {
+                    _item = item;
+                    Session.Scene = new SceneModel([item]);
+                }
+
+                ShowStatus();
+            }
+        }
+        finally
+        {
+            _facesBusy = false;
+        }
     }
     private IReadOnlyList<Note> _sketchNotes = [];
 
@@ -178,6 +229,8 @@ public sealed class ModelView : UserControl
             DragStep(); // the last move, if it's still waiting
             var grab = _grab;
             _grab = null;
+            _dragProblem = null; // the row's own result says what's wrong from here
+
             if (moved && grab is not null)
             {
                 _sketchKey = null; // drawn afresh from the row once it's worked out
@@ -551,6 +604,11 @@ public sealed class ModelView : UserControl
             parts.Add(failure);
         }
 
+        if (_dragProblem is { } dragging)
+        {
+            parts.Add(dragging);
+        }
+
         if (_meshFailure is { } m)
         {
             parts.Add(m);
@@ -597,7 +655,7 @@ public sealed class ModelView : UserControl
         }
 
         _status.Text = parts.Count == 0 ? $"Add a row to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
-        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null ? Tokens.Error : Tokens.Muted);
+        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error : Tokens.Muted);
     }
 
     /// <summary>Looks at the whole model.</summary>

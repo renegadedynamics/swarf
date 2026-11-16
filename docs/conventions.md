@@ -451,6 +451,12 @@ view, dragging, and inferring constraints while drawing.
   start and `tangent LINE ARC`, joined at the far end if that snapped; the tool carries on from the far end, as a line
   chain does. A point straight on along the line (within about 0.06°) has no arc, so the click waits. The preview
   shows the arc to come.
+- **Faces keeping up with a drag:** each drag step's faces are worked out off the UI thread from that step's solution,
+  with the same call the row's result uses (`ConstrainedSketches.Faces`, Kerf's `MakeRegions`), so they're what
+  letting go will give; steps that come while one is being worked out are skipped, not queued. They stand in for the
+  row's faces until the row is worked out again, and are dropped if that starts first. A step whose curves enclose
+  nothing Kerf can make faces of says so on the view's status line, in the error colour, rather than keep showing the
+  last faces as if they were right.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

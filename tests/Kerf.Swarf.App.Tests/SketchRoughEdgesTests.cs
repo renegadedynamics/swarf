@@ -198,6 +198,43 @@ public sealed class SketchRoughEdgesTests
         Assert.Contains(SketchCommands.Offers(view.Store.State), o => o.Id == "fix");
     }
 
+    // ----- 4. The faces keeping up with a drag
+
+    [AvaloniaFact]
+    public async Task While_a_corner_is_dragged_the_faces_follow_before_it_is_let_go()
+    {
+        var view = await Sketching(Rectangle("length bottom = 40 mm")); // its width free
+        var session = view.Model.Session;
+        Assert.Equal(40, session.Scene.Bounds.Max.X, 3);
+
+        var corner = Screen(view, 40, 0);
+        var to = Screen(view, 60, 0);
+        session.PointerDown(corner.X, corner.Y, Viewer.PointerButton.Left);
+        session.PointerMove((corner.X + to.X) / 2, corner.Y);
+        session.PointerMove(to.X, to.Y);
+        await Settle(view); // the step, then its faces, worked out off the UI thread
+
+        // Still held, the sketch's faces are already 60 wide, not the row's 40.
+        Assert.Contains("(40, 0)", Text(view.Store.State)); // nothing written yet
+        Assert.Equal(60, session.Scene.Bounds.Max.X, 1);
+        Assert.Equal(20, session.Scene.Bounds.Max.Y, 3);
+
+        session.PointerUp(to.X, to.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Equal(60, session.Scene.Bounds.Max.X, 1);
+        Assert.Equal(60 * 20, ((SketchValue)view.Store.State.ResultOf(view.Store.State.Sheet.Rows[0].Id)!).Sketch.Area, 0);
+    }
+
+    [Fact]
+    public async Task The_faces_a_drag_shows_are_the_rows_own_from_the_same_solution()
+    {
+        var store = await StoreSketching(Rectangle("length bottom = 40 mm"));
+        var grab = SketchCommands.Grab(store.State, new Point2D(40, 0), tolerance: 1)!;
+        grab = SketchCommands.DragTo(grab, new Point2D(55, 0));
+        Assert.True(Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution).TryGetValue(out var faces));
+        Assert.Equal(55 * 20, faces.Area, 6);
+    }
+
     // ----- 5. The notes drawn sharp
 
     [AvaloniaFact]
