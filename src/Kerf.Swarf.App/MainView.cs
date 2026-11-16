@@ -234,7 +234,7 @@ public sealed class MainView : UserControl
         var state = Store.State;
         foreach (var op in Store.Registry.All)
         {
-            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id)));
+            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
         }
 
         // The sheet's functions (C8): a call, and editing each. A function can't call itself.

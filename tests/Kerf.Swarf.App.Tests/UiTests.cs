@@ -123,6 +123,54 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public void The_palette_says_what_the_highlighted_operation_does()
+    {
+        // Help in the app (docs/user-guide.md): the operation's own documentation under the list, before adding it.
+        var (window, view) = Open();
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
+        var search = Find<TextBox>(view, "PaletteSearch");
+        search.Text = "fillet";
+        Dispatcher.UIThread.RunJobs();
+        var description = Find<TextBlock>(view, "PaletteDescription");
+        Assert.Equal(view.Store.Registry.Find("op.fillet")!.Documentation, description.Text);
+        Assert.True(description.IsEffectivelyVisible);
+
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            frame.Save(Path.Combine(folder, "palette-description.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+
+        // A command has no description: the box goes, rather than showing the last one.
+        search.Text = "undo";
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(description.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task The_inspector_shows_what_each_parameter_means_under_it()
+    {
+        var (_, view) = Open();
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.shell"));
+        await Settle(view);
+        using (var frame = ((Window)TopLevel.GetTopLevel(view)!).CaptureRenderedFrame()!)
+        {
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            frame.Save(Path.Combine(folder, "inspector-parameter-help.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+
+        var shell = view.Store.Registry.Find("op.shell")!;
+        var help = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("ParameterHelp")).Select(t => t.Text).ToList();
+        foreach (var p in shell.Parameters.Where(p => p.Documentation.Length > 0 && p.OnlyWhen is null))
+        {
+            Assert.Contains(p.Documentation, help);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Text_that_isnt_a_number_changes_nothing_and_says_why()
     {
         var (window, view) = Open();
