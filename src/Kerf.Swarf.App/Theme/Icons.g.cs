@@ -77,6 +77,8 @@ public static partial class Icons
         ["triangle-right"] = "M22 18a2 2 0 0 1-2 2H3c-1.1 0-1.3-.6-.4-1.3L20.4 4.3c.9-.7 1.6-.4 1.6.7Z",
         ["paperclip"] = "M16 6 l-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
         ["file-text"] = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5 M10 9H8 M16 13H8 M16 17H8",
+        ["route"] = "M3 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15 M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z",
+        ["tornado"] = "M21 4H3 M18 8H6 M19 12H9 M16 16h-6 M11 20H9",
     };
 
     public const string Hash = "hash";
@@ -147,4 +149,6 @@ public static partial class Icons
     public const string TriangleRight = "triangle-right";
     public const string Paperclip = "paperclip";
     public const string FileText = "file-text";
+    public const string Route = "route";
+    public const string Tornado = "tornado";
 }

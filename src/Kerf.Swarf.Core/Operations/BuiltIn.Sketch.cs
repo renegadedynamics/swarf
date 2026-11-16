@@ -22,11 +22,11 @@ public static partial class BuiltIn
     private static IEnumerable<Operation> Sketches() =>
     [
         Rectangle(), RoundedRectangle(), Circle(), Polygon(), Slot(), Text(),
-        Line(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
+        Line(), Helix(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
-        MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(),
+        MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
     ];
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };

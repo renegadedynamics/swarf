@@ -534,7 +534,8 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                if (p.Kind == (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
+                // Its own kind or one it also takes: a sweep's path is an outline or edges.
+                if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
                 }
