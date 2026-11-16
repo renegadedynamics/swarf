@@ -97,7 +97,8 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
 
 ## Building blocks
 
-- **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
+- **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
+  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.union`, `op.cut`,
   `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
 - **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
