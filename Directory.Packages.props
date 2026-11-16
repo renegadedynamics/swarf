@@ -13,6 +13,8 @@
     <!-- Claude, for the chat panel with the maker's own key (C21): the official C# SDK, Apache 2.0 (C2) -->
     <PackageVersion Include="Anthropic" Version="13.8.0" />
     <!-- Avalonia: the latest stable (C4); keep every Avalonia package at the same version -->
+    <!-- The installers and updates (release-0.1.0.md, A): Velopack, MIT -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="Avalonia" Version="12.1.6" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.6" />
