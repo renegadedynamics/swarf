@@ -322,6 +322,38 @@ public sealed class MainView : UserControl
         _welcome.IsVisible = true;
     }
 
+    /// <summary>About Swarf (release-0.1.0.md, B1): the version and Kerf's, with the guide and a way to report a problem;
+    /// in the banner, so it can be copied into a report.</summary>
+    public void ShowAbout()
+    {
+        var text = new SelectableTextBlock { Text = About.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
+        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(About.Issues));
+        var close = Ui.IconButton(Icons.X, "Close", () => _banner.IsVisible = false);
+        DockPanel.SetDock(close, Dock.Right);
+        _banner.Child = new DockPanel
+        {
+            Children =
+            {
+                close,
+                new StackPanel
+                {
+                    Spacing = Tokens.SpaceS,
+                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } } },
+                },
+            },
+        };
+        _banner.IsVisible = true;
+    }
+
+    private async Task OpenAddressAsync(string address)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchUriAsync(new Uri(address)))
+        {
+            ShowMessage($"It couldn't be opened in a browser; it's at {address}", error: false, warning: true);
+        }
+    }
+
     private void CloseWelcome()
     {
         _welcome.IsVisible = false;
@@ -397,6 +429,7 @@ public sealed class MainView : UserControl
             new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected row's, if a row is selected)."),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
+            new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, and where to report a problem."),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
             new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z)),
