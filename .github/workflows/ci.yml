@@ -64,7 +64,8 @@ jobs:
       fail-fast: false
       matrix:
         # A pull request builds the web app's (multithreaded) build only; main and the weekly run build both.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"build": "multithreaded", "threads": true}]' || '[{"build": "single-threaded", "threads": false}, {"build": "multithreaded", "threads": true}]') }}
+        # (No space after a JSON colon: in an unquoted YAML value ": " would start a mapping.)
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"build":"multithreaded","threads":true}]' || '[{"build":"single-threaded","threads":false},{"build":"multithreaded","threads":true}]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
