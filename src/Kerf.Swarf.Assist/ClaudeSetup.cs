@@ -48,20 +48,28 @@ public static class ClaudeSetup
         return null;
     }
 
-    /// <summary>Claude Desktop's settings with Swarf's MCP server added (or brought up to date), everything else kept.</summary>
-    public static string WithSwarf(string? settings, string command, IReadOnlyList<string> arguments)
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    private static JsonObject Parse(string? settings)
     {
-        JsonObject root;
         try
         {
-            root = string.IsNullOrWhiteSpace(settings) ? [] : JsonNode.Parse(settings) as JsonObject
+            return string.IsNullOrWhiteSpace(settings) ? [] : JsonNode.Parse(settings) as JsonObject
                 ?? throw new AssistException("Claude Desktop's settings aren't a JSON object, so Swarf won't change them.");
         }
         catch (JsonException e)
         {
             throw new AssistException($"Claude Desktop's settings can't be read ({e.Message}), so Swarf won't change them.");
         }
+    }
 
+    /// <summary>Whether Claude Desktop's settings start Swarf's MCP server.</summary>
+    public static bool HasSwarf(string? settings) => Parse(settings)["mcpServers"] is JsonObject servers && servers.ContainsKey("swarf");
+
+    /// <summary>Claude Desktop's settings with Swarf's MCP server added (or brought up to date), everything else kept.</summary>
+    public static string WithSwarf(string? settings, string command, IReadOnlyList<string> arguments)
+    {
+        var root = Parse(settings);
         if (root["mcpServers"] is not JsonObject servers)
         {
             servers = [];
@@ -73,7 +81,24 @@ public static class ClaudeSetup
             ["command"] = command,
             ["args"] = new JsonArray([.. arguments.Select(a => (JsonNode?)JsonValue.Create(a))]),
         };
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return root.ToJsonString(Indented);
+    }
+
+    /// <summary>Claude Desktop's settings with Swarf's MCP server taken out (release-0.1.0.md, B9), everything else
+    /// kept, including what was added since Swarf was; an <c>mcpServers</c> left empty goes too.</summary>
+    public static string WithoutSwarf(string? settings)
+    {
+        var root = Parse(settings);
+        if (root["mcpServers"] is JsonObject servers)
+        {
+            servers.Remove("swarf");
+            if (servers.Count == 0)
+            {
+                root.Remove("mcpServers");
+            }
+        }
+
+        return root.ToJsonString(Indented);
     }
 
     /// <summary>Adds Swarf to Claude Desktop's settings file, keeping a copy of it as it was beside it; says what it did.</summary>
@@ -82,7 +107,8 @@ public static class ClaudeSetup
         var existing = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : null;
         var updated = WithSwarf(existing, command, arguments);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (existing is not null)
+        // The copy is of the file before Swarf was ever in it: adding Swarf again (after moving it, say) keeps that one.
+        if (existing is not null && !HasSwarf(existing))
         {
             await File.WriteAllTextAsync(path + ".before-swarf", existing).ConfigureAwait(false);
         }
@@ -90,6 +116,20 @@ public static class ClaudeSetup
         await File.WriteAllTextAsync(path, updated).ConfigureAwait(false);
         return $"Added Swarf to Claude Desktop's settings ({path}{(existing is null ? "" : "; the old file is beside it, ending .before-swarf")}). " +
                "Restart Claude Desktop, then ask Claude to work on the sheet open in Swarf.";
+    }
+
+    /// <summary>Takes Swarf out of Claude Desktop's settings file, keeping the rest of it as it is now (not the copy from
+    /// before Swarf was added, which would lose any change made since); says what it did.</summary>
+    public static async Task<string> RemoveFromClaudeDesktop(string path)
+    {
+        var existing = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : null;
+        if (existing is null || !HasSwarf(existing))
+        {
+            return $"Swarf isn't in Claude Desktop's settings ({path}), so there's nothing to remove.";
+        }
+
+        await File.WriteAllTextAsync(path, WithoutSwarf(existing)).ConfigureAwait(false);
+        return $"Removed Swarf from Claude Desktop's settings ({path}), keeping everything else there. Restart Claude Desktop.";
     }
 
     /// <summary>The command that adds Swarf to Claude Code, for the maker to run.</summary>

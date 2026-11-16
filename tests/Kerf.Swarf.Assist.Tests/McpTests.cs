@@ -120,6 +120,38 @@ public sealed class ClaudeSetupTests
     }
 
     [Fact]
+    public async Task Swarf_is_removed_from_Claude_Desktops_settings_keeping_the_rest_and_the_first_copy()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("swarf-desktop-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "claude_desktop_config.json");
+            const string original = """{ "mcpServers": { "other": { "command": "other.exe" } }, "theme": "dark" }""";
+            await File.WriteAllTextAsync(path, original, token);
+
+            await ClaudeSetup.AddToClaudeDesktop(path, "swarf", ["mcp"]);
+            await ClaudeSetup.AddToClaudeDesktop(path, "swarf2", ["mcp"]); // again, moved: the copy stays the original
+            Assert.Equal(original, await File.ReadAllTextAsync(path + ".before-swarf", token));
+            Assert.True(ClaudeSetup.HasSwarf(await File.ReadAllTextAsync(path, token)));
+
+            Assert.StartsWith("Removed Swarf", await ClaudeSetup.RemoveFromClaudeDesktop(path));
+            var json = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path, token))!;
+            Assert.Null(json["mcpServers"]!["swarf"]);
+            Assert.Equal("other.exe", (string?)json["mcpServers"]!["other"]!["command"]);
+            Assert.Equal("dark", (string?)json["theme"]);
+            Assert.Contains("nothing to remove", await ClaudeSetup.RemoveFromClaudeDesktop(path));
+
+            // Swarf the only server: mcpServers goes with it.
+            Assert.Equal("{}", ClaudeSetup.WithoutSwarf(ClaudeSetup.WithSwarf(null, "swarf", ["mcp"])));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_command_is_found_in_the_cli_folder_and_its_absence_said()
     {
         var folder = Directory.CreateTempSubdirectory("swarf-setup-").FullName;
