@@ -165,7 +165,9 @@ run: input failed", unless its operation handles errors.
 - A stable **id** (`part.box`, `op.fillet`) and a **version**, so old files can be migrated.
 - A display name, category, icon and documentation.
 - Typed inputs (and which one takes "the row above" by default).
-- Parameters, each with a unit, default and range.
+- Parameters, each with a unit, default and range. A parameter may be used only for some of a choice's options
+  (`OnlyWhen`: an extrusion's target only when it joins, cuts or intersects); otherwise it isn't needed, shown,
+  evaluated or exported (C22).
 - Its evaluation.
 - Its C# for export.
 
@@ -378,6 +380,25 @@ view, dragging, and inferring constraints while drawing.
   same curves. Since Kerf 0.7.0, Close's tails and dividing lines are Kerf's own error, `modeling.curves-left-out`.
 - **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
   Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.
+
+**C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
+the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
+**Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
+Pattern take the same choice when they arrive. Union, Cut and their "all" forms stay, for combining any solids.
+
+- **The target is an argument you can see, never a guess.** A new row (from the palette, from picks, or added by an
+  assistant) follows its faces or sketch back to a solid, through selectors and sketches placed on a face. If it
+  finds one, that solid is the target and the row joins; if not, it stays a new solid for the maker to choose.
+  Choosing Join, Cut or Intersect on a row with no target fills one in the same way, in the same undo step.
+- **Cut and Intersect go into the material:** against the faces' normals, or the sketch plane's normal (into the
+  face the sketch is on), so the distance is a depth. A negative distance goes the other way, and zero is an error.
+- **Loud:** the Booleans' checks apply, worded for the feature. A join that doesn't touch its target makes separate
+  solids, a cut that removes nothing does nothing, and an intersection can be empty: each is a warning. If the
+  combining fails, the error says the feature itself worked.
+- **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
+  needed and the operations' versions are unchanged.
+- **Export:** the feature's Kerf call combined with the target's, as the row combines them:
+  `box1.Subtract(Extrude(…, -4.0).Value).Value`.
 
 ## Assistants
 

@@ -386,23 +386,34 @@ public static partial class BuiltIn
     private static Operation ExtrudeSketch() => new()
     {
         Id = "op.extrude-sketch", DisplayName = "Extrude sketch", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes a sketch along its plane's normal into a solid; both ways, it goes the distance each way.",
+        Documentation = "Extrudes a sketch along its plane's normal: a new solid, or joined to the target, cut from it or intersected with it. " +
+                        "Both ways, it goes the distance each way. Cutting or intersecting goes against the normal, into the face the sketch " +
+                        "is on; a negative distance goes the other way.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true), Length("distance", "Distance", 10),
-            new Parameter("both", "Both ways", ValueKind.Boolean) { Default = new BooleanValue(false) },
+            SketchInput("sketch", "Sketch", above: true), SignedLength("distance", "Distance", 10),
+            new Parameter("both", "Both ways", ValueKind.Boolean) { Default = new BooleanValue(false) }, .. Combining("extrusion"),
         ],
         Output = ValueKind.Part,
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Extrude(i.Sketch("sketch"), i.Number("distance"),
-            new Kerf.Modeling.Operations.ExtrudeOptions { Both = ((BooleanValue)i["both"]).Boolean })),
-        Export = e => $"Extrude({e["sketch"]}, {e["distance"]}, new ExtrudeOptions {{ Both = {e["both"]} }}).Value",
+        Evaluate = i =>
+        {
+            var both = ((BooleanValue)i["both"]).Boolean;
+            var distance = Into(i) && !both ? -i.Number("distance") : i.Number("distance");
+            return NotZero(i, "distance") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Sketch("sketch"), distance,
+                new Kerf.Modeling.Operations.ExtrudeOptions { Both = both }));
+        },
+        Export = e =>
+        {
+            var distance = Into(e) && (e.Literal("both") as BooleanValue)?.Boolean != true ? Negated(e["distance"]) : e["distance"];
+            return Combined(e, $"Extrude({e["sketch"]}, {distance}, new ExtrudeOptions {{ Both = {e["both"]} }}).Value");
+        },
     };
 
     private static Operation Revolve() => new()
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
-        Documentation = "Turns a sketch about an axis through the origin into a solid. Place the sketch on a plane containing the axis, " +
-                        "to one side of it.",
+        Documentation = "Turns a sketch about an axis through the origin: a new solid, or joined to the target, cut from it or " +
+                        "intersected with it. Place the sketch on a plane containing the axis, to one side of it.",
         Parameters =
         [
             SketchInput("sketch", "Sketch", above: true), ChoiceOf("axis", "Axis", Axes, "Z"),
@@ -410,9 +421,10 @@ public static partial class BuiltIn
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
             },
+            .. Combining("revolution"),
         ],
         Output = ValueKind.Part,
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
-        Export = e => $"Revolve({e["sketch"]}, Axis.{e["axis"]}, {e["angle"]}).Value",
+        Evaluate = i => Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
+        Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{e["axis"]}, {e["angle"]}).Value"),
     };
 }

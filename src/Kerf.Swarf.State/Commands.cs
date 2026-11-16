@@ -80,14 +80,14 @@ public static class Commands
         if (s.SelectedRow is { } selected)
         {
             var row = NewRow(op, OperationOf(s.Sheet, registry, selected.Operation)?.Output, hasAbove: true);
-            return Edit(s, s.Sheet.InsertAfter(selected.Id, row), row.Id);
+            return Edit(s, WithTarget(s.Sheet.InsertAfter(selected.Id, row), registry, row.Id, keepResult: false), row.Id);
         }
 
         var rows = Tree.Rows(s);
         var last = rows.Count > 0 ? OperationOf(s.Sheet, registry, rows[^1].Operation)?.Output : null;
         var added = NewRow(op, last, rows.Count > 0);
         var sheet = s.Editing is { } f ? s.Sheet.InsertIntoFunction(f, rows.Count, added) : s.Sheet.Append(added);
-        return Edit(s, sheet, added.Id);
+        return Edit(s, WithTarget(sheet, registry, added.Id, keepResult: false), added.Id);
     }
 
     /// <summary>Adds a row of an operation at the end of one of a row's blocks, and selects it.</summary>
@@ -103,7 +103,7 @@ public static class Commands
         var aboveId = rows.Count > 0 ? rows[^1].Id : Tree.Above(s.Sheet, owner);
         var above = aboveId is { } a ? OperationOf(s.Sheet, registry, s.Sheet[a].Operation)?.Output : null;
         var row = NewRow(op, above, aboveId is not null);
-        return Edit(s, s.Sheet.InsertInto(owner, block, rows.Count, row), row.Id);
+        return Edit(s, WithTarget(s.Sheet.InsertInto(owner, block, rows.Count, row), registry, row.Id, keepResult: false), row.Id);
     }
 
     private static Argument? DefaultArgument(Parameter p, ValueKind? above, bool hasAbove)
@@ -203,8 +203,10 @@ public static class Commands
         return place.Row.Name == trimmed ? s : Edit(s, s.Sheet.Replace(place.Row.WithName(trimmed)));
     }
 
-    /// <summary>Sets one of a row's arguments (null removes it, so the parameter's default or a "missing" error shows).</summary>
-    public static AppState SetArgument(AppState s, RowId id, string parameter, Argument? argument)
+    /// <summary>Sets one of a row's arguments (null removes it, so the parameter's default or a "missing" error shows).
+    /// Given the registry, choosing to join, cut or intersect fills in a missing target as a new row would, in the same
+    /// step.</summary>
+    public static AppState SetArgument(AppState s, RowId id, string parameter, Argument? argument, Registry? registry = null)
     {
         if (s.Sheet.Find(id) is not { } place)
         {
@@ -221,7 +223,108 @@ public static class Commands
         var changed = argument is null
             ? row with { Arguments = row.Arguments.Remove(parameter) }
             : row.WithArgument(parameter, argument);
-        return Edit(s, s.Sheet.Replace(changed));
+        var sheet = s.Sheet.Replace(changed);
+        return Edit(s, registry is null ? sheet : WithTarget(sheet, registry, id, keepResult: true));
+    }
+
+    // ----- Joining, cutting or intersecting (Extrude, Extrude sketch and Revolve: owner, 16 November 2026)
+
+    /// <summary>
+    /// Gives a row that can join, cut or intersect, and has no target, the solid its faces or sketch came from: through
+    /// selectors (inline or rows of their own) and sketches placed on faces. A new row (keepResult false) is then set to
+    /// join, as most extrusions and revolutions are; with no such solid it stays a new solid, for the maker to choose.
+    /// Never a guess: if the faces or sketch don't lead back to a solid, nothing is filled in.
+    /// </summary>
+    private static Sheet WithTarget(Sheet sheet, Registry registry, RowId id, bool keepResult)
+    {
+        var row = sheet[id];
+        if (OperationOf(sheet, registry, row.Operation)?.Parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) is not
+            { OnlyWhen: { } when } target || row.Arguments.ContainsKey(target.Name))
+        {
+            return sheet;
+        }
+
+        var from = row.Arguments.GetValueOrDefault("faces") ?? row.Arguments.GetValueOrDefault("sketch");
+        if (from is null || SolidBehind(sheet, registry, id, from, 0) is not { } solid || !Tree.Visible(sheet, id).Any(v => v.Row.Id == solid && !v.Owner))
+        {
+            return sheet;
+        }
+
+        var (named, argument) = SolidFrom(sheet, registry, solid, id);
+        var changed = named[id].WithArgument(target.Name, argument);
+        if (!keepResult)
+        {
+            changed = changed.WithArgument(when.Choice, new Literal(new ChoiceValue(when.Options[0])));
+        }
+
+        return named.Replace(changed);
+    }
+
+    /// <summary>
+    /// For the assistant's tools, after it has set a new row's arguments: the target worked out again from the faces or
+    /// sketch it gave, unless it gave a target; and joining, unless it said what to do. A target given with no result
+    /// joins.
+    /// </summary>
+    public static AppState Retarget(AppState s, Registry registry, RowId id, bool targetGiven, bool resultGiven)
+    {
+        if (s.Sheet.Find(id) is not { } place ||
+            OperationOf(s.Sheet, registry, place.Row.Operation)?.Parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) is not
+                { OnlyWhen: { } when } target)
+        {
+            return s;
+        }
+
+        var row = place.Row;
+        if (!targetGiven)
+        {
+            row = row with { Arguments = row.Arguments.Remove(target.Name) };
+        }
+
+        if (!resultGiven)
+        {
+            row = row with { Arguments = row.Arguments.Remove(when.Choice) };
+            if (targetGiven)
+            {
+                row = row.WithArgument(when.Choice, new Literal(new ChoiceValue(when.Options[0])));
+            }
+        }
+
+        var sheet = s.Sheet.Replace(row);
+        sheet = targetGiven ? sheet : WithTarget(sheet, registry, id, keepResult: resultGiven);
+        return sheet.Equals(s.Sheet) ? s : Edit(s, sheet);
+    }
+
+    /// <summary>The row whose solid an argument of row <paramref name="at"/> comes from, if it comes from one.</summary>
+    private static RowId? SolidBehind(Sheet sheet, Registry registry, RowId at, Argument argument, int depth)
+    {
+        if (depth > 20)
+        {
+            return null; // a chain this long isn't one a maker built on purpose
+        }
+
+        return argument switch
+        {
+            Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(sheet, registry, at, shape, depth + 1),
+            Above => Tree.Above(sheet, at) is { } above ? SolidOf(above) : null,
+            RowReference r when sheet.Find(r.Row) is not null => SolidOf(r.Row),
+            _ => null,
+        };
+
+        RowId? SolidOf(RowId source)
+        {
+            var row = sheet[source];
+            if (OperationOf(sheet, registry, row.Operation)?.Output == ValueKind.Part)
+            {
+                return source;
+            }
+
+            if (Selectors.OfOperation(row.Operation) is not null && row.Arguments.TryGetValue("shape", out var shape))
+            {
+                return SolidBehind(sheet, registry, source, shape, depth + 1);
+            }
+
+            return row.Operation == "sketch.on-face" && row.Arguments.TryGetValue("face", out var face) ? SolidBehind(sheet, registry, source, face, depth + 1) : null;
+        }
     }
 
     /// <summary>Points an argument at another row it can see, naming that row first if it has no name (C7: a reference
@@ -447,7 +550,7 @@ public static class Commands
             row = Row.Create(op.Id, op.Version, [.. arguments]);
         }
 
-        return Edit(s, s.Sheet.InsertAfter(source, row), row.Id);
+        return Edit(s, WithTarget(s.Sheet.InsertAfter(source, row), registry, row.Id, keepResult: false), row.Id);
     }
 
     /// <summary>Uses a selection for one of a row's parameters: an inline selector of the solid the picks were made on.</summary>

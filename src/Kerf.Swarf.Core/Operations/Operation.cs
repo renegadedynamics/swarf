@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Sheets;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -33,6 +34,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public IReadOnlyList<string>? Choices { get; init; }
 
     public string Documentation { get; init; } = "";
+
+    /// <summary>Whether it's used only for some of a choice's options: an extrusion's target only when it joins, cuts or
+    /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
+    public UsedWhen? OnlyWhen { get; init; }
 
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
@@ -113,6 +118,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     };
 }
 
+/// <summary>A parameter used only when another, a choice, has one of these options.</summary>
+public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options);
+
 /// <summary>
 /// An operation (C11): a stable id and version, how it is shown, its typed parameters, how it evaluates and how it
 /// is written as C#. Everything that lists operations (the toolbox, the inspector, files, export, help) reads these.
@@ -151,6 +159,20 @@ public sealed class Operation
     public required Func<ExportInputs, string> Export { get; init; }
 
     public Parameter? Parameter(string name) => Parameters.FirstOrDefault(p => p.Name == name);
+
+    /// <summary>Whether a row with these arguments uses a parameter (see <see cref="Operations.Parameter.OnlyWhen"/>).</summary>
+    public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments)
+    {
+        if (parameter.OnlyWhen is not { } when)
+        {
+            return true;
+        }
+
+        var choice = arguments.GetValueOrDefault(when.Choice) is Literal { Value: ChoiceValue given }
+            ? given.Choice
+            : (Parameter(when.Choice)?.Default as ChoiceValue)?.Choice;
+        return choice is not null && when.Options.Contains(choice);
+    }
 
     public override string ToString() => $"{Id} v{Version}";
 }

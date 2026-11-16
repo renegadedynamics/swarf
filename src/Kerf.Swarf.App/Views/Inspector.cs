@@ -146,6 +146,10 @@ public sealed class Inspector : UserControl
             {
                 continue; // kept by the steps editor and the "remember" button, not typed
             }
+            else if (!op.Uses(p, row.Arguments))
+            {
+                continue; // not needed for this row's choice: a new solid has no target
+            }
             else
             {
                 _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(row, p), p.Documentation));
@@ -196,7 +200,7 @@ public sealed class Inspector : UserControl
         switch (p.Kind)
         {
             case ValueKind.Choice:
-                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, choice)), $"Edit.{p.Name}");
+                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Object:

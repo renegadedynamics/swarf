@@ -521,7 +521,7 @@ public static class CSharpExport
 
             var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
-            foreach (var parameter in operation.Parameters)
+            foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var argument = arguments.GetValueOrDefault(parameter.Name) ??
                                (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));

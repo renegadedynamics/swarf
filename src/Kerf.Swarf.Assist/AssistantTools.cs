@@ -140,7 +140,11 @@ public sealed class AssistantTools(IWorkspace workspace)
             parts.Add($"one of {string.Join(", ", choices)}");
         }
 
-        if (p.Default is { } value)
+        if (p.OnlyWhen is { } when)
+        {
+            parts.Add($"only when {when.Choice} is {string.Join(", ", when.Options)}; filled in with the solid the faces or sketch came from when Swarf can tell");
+        }
+        else if (p.Default is { } value)
         {
             parts.Add($"default {value.Summary}");
         }
@@ -180,6 +184,12 @@ public sealed class AssistantTools(IWorkspace workspace)
         text.AppendLine(CultureInfo.InvariantCulture, $"Operation {op.Id} ({op.DisplayName}): {op.Documentation}");
         foreach (var p in op.Parameters)
         {
+            if (!op.Uses(p, r.Arguments))
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name}: not used, as {p.OnlyWhen!.Choice} isn't {string.Join(", ", p.OnlyWhen.Options)}");
+                continue;
+            }
+
             var given = r.Arguments.TryGetValue(p.Name, out var a)
                 ? (RowText.Argument(Sheet, Registry, a) is { Length: > 0 } t ? t : "the row above")
                 : p.Default is { } d ? $"not given: its default, {d.Summary}" : p.TakesAbove ? "not given" : "MISSING";
@@ -319,6 +329,8 @@ public sealed class AssistantTools(IWorkspace workspace)
 
             added = a.Selected!.Value;
             a = SetAll(a, added.Value, op, arguments);
+            // The target follows the faces or sketch the assistant gave, not the ones a new row guessed.
+            a = Commands.Retarget(a, Registry, added.Value, Given("target"), Given("result"));
             if (name is not null)
             {
                 a = Rename(a, added.Value, name);
@@ -327,6 +339,8 @@ public sealed class AssistantTools(IWorkspace workspace)
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
         return await Report("Added", added!.Value, cancellationToken).ConfigureAwait(false);
+
+        bool Given(string parameter) => arguments?.Keys.Any(k => string.Equals(k, parameter, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
     /// <summary>Sets some of a row's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>

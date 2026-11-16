@@ -205,4 +205,28 @@ public sealed class AssistantToolsTests
         Assert.Contains("Fillet", either);
         Assert.StartsWith("No operation matches", tools.Operations("teapot"));
     }
+
+    [Fact]
+    public async Task An_extrusion_joins_the_solid_its_given_faces_came_from_and_cuts_when_asked()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
+
+        // Faces of the plate, given: the target follows them, not the sphere above that a new row would have guessed.
+        var joined = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm")), cancellationToken: Token);
+        Assert.Contains("joined to plate", joined);
+        Assert.Equal(30 * 20 * 14, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+
+        var cut = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "Cut")),
+                                  cancellationToken: Token);
+        Assert.Contains("cut from plate", cut);
+        Assert.Equal(30 * 20 * 6, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+
+        var kept = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "New solid")),
+                                   cancellationToken: Token);
+        Assert.Equal(30 * 20 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+        Assert.Contains("target: not used", await tools.Describe(w.State.Sheet.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Token));
+        Assert.DoesNotContain("joined", kept);
+    }
 }

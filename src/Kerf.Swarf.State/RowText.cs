@@ -150,8 +150,23 @@ public static class RowText
         }
 
         var parts = new List<string>();
+        var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
         foreach (var p in op.Parameters)
         {
+            if (p.Name == combining || !op.Uses(p, row.Arguments))
+            {
+                continue; // a new solid says nothing; joining and the rest read with their target, below
+            }
+
+            if (p.OnlyWhen is { } when)
+            {
+                var choice = (row.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
+                var how = choice switch { "Join" => "joined to", "Cut" => "cut from", "Intersect" => "intersected with", _ => choice.ToLowerInvariant() };
+                var to = row.Arguments.TryGetValue(p.Name, out var t) ? (t is Above ? "the row above" : Argument(sheet, registry, t)) : "no target yet";
+                parts.Add($"{how} {to}");
+                continue;
+            }
+
             if (!row.Arguments.TryGetValue(p.Name, out var a))
             {
                 continue;

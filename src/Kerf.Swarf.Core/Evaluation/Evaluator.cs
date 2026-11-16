@@ -470,7 +470,7 @@ public sealed class Evaluator
             var inline = new List<string>();
             for (var p = 0; p < values.Length; p++)
             {
-                if (values[p].Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call)
+                if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call)
                 {
                     inline.AddRange(values[p].Warnings.Select(w => $"{operation.Parameters[p].DisplayName}: {w}"));
                 }
@@ -497,6 +497,13 @@ public sealed class Evaluator
             for (var p = 0; p < operation.Parameters.Count; p++)
             {
                 var parameter = operation.Parameters[p];
+                if (!operation.Uses(parameter, arguments))
+                {
+                    // Not needed for this row's choice (a new solid's target): left out, whatever it says.
+                    (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
+                    continue;
+                }
+
                 if (!arguments.TryGetValue(parameter.Name, out var argument))
                 {
                     if (parameter.Default is null)
@@ -522,6 +529,11 @@ public sealed class Evaluator
 
             for (var p = 0; p < values.Length; p++)
             {
+                if (values[p] is null)
+                {
+                    continue; // not used
+                }
+
                 if (values[p] is ErrorValue error && !operation.Parameters[p].AcceptsErrors)
                 {
                     // A failed input: an inline call's own error says what failed; another row's says not run (C10).
@@ -750,7 +762,8 @@ public sealed class Evaluator
     {
         try
         {
-            var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).ToDictionary(x => x.Name, x => x.Value));
+            var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
+                                                   .ToDictionary(x => x.Name, x => x.Value));
             var value = await _schedule(() =>
             {
                 Interlocked.Increment(ref _computations);
