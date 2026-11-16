@@ -244,7 +244,8 @@ public static class Commands
             return sheet;
         }
 
-        var from = row.Arguments.GetValueOrDefault("faces") ?? row.Arguments.GetValueOrDefault("sketch");
+        // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
+        var from = row.Arguments.GetValueOrDefault("faces") ?? row.Arguments.GetValueOrDefault("sketch") ?? row.Arguments.GetValueOrDefault("shape");
         if (from is null || SolidBehind(sheet, registry, id, from, 0) is not { } solid || !Tree.Visible(sheet, id).Any(v => v.Row.Id == solid && !v.Owner))
         {
             return sheet;
@@ -536,7 +537,8 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                if (p.Kind == (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
+                // Its own kind or one it also takes: a sweep's path is an outline or edges.
+                if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
                 }

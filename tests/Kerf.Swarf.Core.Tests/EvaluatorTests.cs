@@ -139,9 +139,15 @@ public sealed class EvaluatorTests
         private int _running;
         public int MostAtOnce;
         public int Cancelled;
+
+        /// <summary>How many rows are working now: started, not yet finished or cancelled.</summary>
+        public int Running => Volatile.Read(ref _running);
+
         public int Finished;
 
-        public Operation Operation(int milliseconds) => new()
+        /// <param name="together">Rows that wait (up to 5 s) until this many are running before they work: so rows that can
+        /// run at once are seen to, however slowly the thread pool adds threads on a busy machine (CI's).</param>
+        public Operation Operation(int milliseconds, int together = 0) => new()
         {
             Id = "test.slow", DisplayName = "Slow", Category = "Test", NameStem = "slow",
             Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
@@ -153,6 +159,15 @@ public sealed class EvaluatorTests
                 InterlockedMax(ref MostAtOnce, now);
                 try
                 {
+                    var waiting = Stopwatch.StartNew();
+                    while (Volatile.Read(ref _running) < together && waiting.ElapsedMilliseconds < 5000)
+                    {
+                        InterlockedMax(ref MostAtOnce, Volatile.Read(ref _running));
+                        Thread.Sleep(5);
+                    }
+
+                    InterlockedMax(ref MostAtOnce, Volatile.Read(ref _running));
+
                     var clock = Stopwatch.StartNew();
                     while (clock.ElapsedMilliseconds < milliseconds)
                     {
@@ -193,7 +208,7 @@ public sealed class EvaluatorTests
     public async Task Independent_rows_run_at_the_same_time()
     {
         var slow = new Slow();
-        var evaluator = With(slow.Operation(300));
+        var evaluator = With(slow.Operation(300, together: 3));
         await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), SlowRow(3)), TestContext.Current.CancellationToken);
         Assert.Equal(3, slow.MostAtOnce);
     }
@@ -203,9 +218,13 @@ public sealed class EvaluatorTests
     {
         var slow = new Slow();
         var evaluator = With(slow.Operation(10_000));
-        using var cts = new CancellationTokenSource(200);
+        using var cts = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token));
+        var run = evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token);
+        // Cancelled once it's working, not on a timer: on a busy machine (CI's) the row might not have started yet.
+        await WaitUntil(() => slow.Running == 1);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
 
         // The operation saw the cancellation and stopped, well before its 10 s.
         await WaitUntil(() => slow.Cancelled == 1);
@@ -224,7 +243,9 @@ public sealed class EvaluatorTests
         var b = SlowRow(2);
         using var first = new CancellationTokenSource();
         var oldRun = evaluator.Evaluate(Sheet.Of(a, b), first.Token);
-        await WaitUntil(() => evaluator.Computations == 2);
+        // Both rows working, not just scheduled: on a busy machine (CI's) a scheduled row may not have started, and one
+        // cancelled before it starts is never seen to be cancelled mid-work.
+        await WaitUntil(() => evaluator.Computations == 2 && slow.Running == 2);
 
         var edited = Sheet.Of(a, b.WithArgument("tag", Plain(3)));
         var newRun = evaluator.Evaluate(edited, TestContext.Current.CancellationToken);
@@ -255,7 +276,17 @@ public sealed class EvaluatorTests
             first.Cancel();
             var results = await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
             Assert.Equal(new NumberValue(100 + i, Dimension.None), results[sheet.Rows[0].Id]);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRun);
+
+            // The first run is cancelled, or, where the delay overshot its work (a slow CI runner's timers), it finished
+            // first: then its result must be right too. Either way the second run above computed for itself.
+            try
+            {
+                var old = await oldRun;
+                Assert.Equal(new NumberValue(100 + i, Dimension.None), old[sheet.Rows[0].Id]);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
     }
 

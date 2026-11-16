@@ -1,10 +1,21 @@
 # Continuous integration (roadmap step 3): build and test on Windows, Linux and macOS, and build both browser heads.
+# Sized to the minutes a private repository gets (owner, 16 November 2026: nearly out). GitHub bills Linux at 1x,
+# Windows at 2x and macOS at 10x, each job rounded up to the minute, so a full run was about 60 minutes, 50 of them
+# macOS's. Now:
+#   a pull request: Linux, and the multithreaded browser build (the web app's): about 7 minutes;
+#   a merge to main: Linux and Windows, and both browser builds: about 18;
+#   weekly, or run by hand from the Actions tab: everything, macOS too.
+# Changes only to documents don't run it.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  schedule:
+    - cron: '0 5 * * 1' # Mondays, 05:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -17,11 +28,12 @@ concurrency:
 jobs:
   build-test:
     name: Build and test (${{ matrix.os }})
-    # Every platform must pass: Kerf's packages are portable since 0.7.0 (Swarf's request 1).
+    # Every platform must pass (Kerf's packages are portable since 0.7.0, Swarf's request 1); which ones run when is
+    # at the top.
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,11 +63,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - build: single-threaded
-            threads: false
-          - build: multithreaded
-            threads: true
+        # A pull request builds the web app's (multithreaded) build only; main and the weekly run build both.
+        # (No space after a JSON colon: in an unquoted YAML value ": " would start a mapping.)
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"build":"multithreaded","threads":true}]' || '[{"build":"single-threaded","threads":false},{"build":"multithreaded","threads":true}]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

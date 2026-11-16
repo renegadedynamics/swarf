@@ -7,6 +7,7 @@
     <ProjectReference Include="..\Kerf.Swarf.State\Kerf.Swarf.State.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Chat\Kerf.Swarf.Chat.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
+    <InternalsVisibleTo Include="Kerf.Swarf.App.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Swarf's icon, for the window (made by tools/logo.py). -->

@@ -12,6 +12,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- A single-file publish is compressed: half the size (about 60 MB on Windows x64), starting in half a second. -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Kerf's packages carry IL only since 0.8.0: publishing for a platform compiles Swarf and Kerf ahead of time
+         (ReadyToRun), so a fresh process doesn't wait for the JIT on its first operations (Kerf's CHANGELOG, 0.8.0). -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
