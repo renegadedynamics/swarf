@@ -99,7 +99,8 @@ A `web.yml` workflow: publish both browser builds, each in a clean folder (spike
 privacy pages; deploy with Azure's `static-web-apps-deploy` action, skipping its own build. The owner puts the
 deployment token in the repository's secrets.
 
-- **Pull requests** deploy to a preview at their own address (3 at once on Free), closed when the PR is.
+- **Pull requests labelled `web-preview`** deploy to a preview at their own address, closed when the PR is. Opt-in:
+  the Free plan has 3 preview environments, and five stacked PRs each deploying one ran out (16 November 2026).
 - **Production:** deployed only from a tag (`web-v0.1.0` and so on), as the command line's releases are (decided).
 - Previews of pull requests from forks get no secrets, so they don't deploy: that's right for an open-source repo.
 

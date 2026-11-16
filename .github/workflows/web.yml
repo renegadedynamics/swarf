@@ -1,6 +1,8 @@
 # The web app (docs/web-app.md, step 4): the browser head on Azure Static Web Apps, Free plan.
 #   A tag web-v* deploys to production (owner, 16 November 2026: only when tagging).
-#   A pull request that changes the app deploys to a preview at its own address, closed when the pull request is.
+#   A pull request labelled web-preview deploys to a preview at its own address, closed when the pull request is.
+#     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
+#     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
 #     Pull requests from forks get no secrets, so they don't deploy: right for an open-source repository.
 # The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json).
 name: Web app
@@ -9,23 +11,24 @@ on:
   push:
     tags: ['web-v*']
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, labeled, closed]
     paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json']
 
 permissions:
   contents: read
   pull-requests: write # the deploy action comments the preview's address on the pull request
 
-concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   deploy:
     name: Build and deploy
     if: >-
       github.event_name == 'push' ||
-      (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'web-preview'))
+    # A newer push replaces a deploy in progress.
+    concurrency:
+      group: web-deploy-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       # A clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
@@ -56,7 +59,12 @@ jobs:
     name: Close the preview
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'web-preview')
+    # Never cancelled: a cancelled close leaves the preview holding one of the three places (#37's and #38's did).
+    concurrency:
+      group: web-close-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Close
