@@ -1,0 +1,52 @@
+---
+title: A row or a ring of holes
+description: Cut a line of holes along a plate, or a bolt circle round a disc, with a pattern of one hole.
+sidebar:
+  order: 9
+---
+
+A pattern copies a solid in a line or round a circle. To make holes, pattern the hole's solid and cut the copies from
+the plate in the same row.
+
+## A row of holes
+
+1. Add a **Box** from the palette (**Ctrl+K**), 80 × 20 × 4 mm, and name it `plate`.
+2. Add a **Cylinder** for the hole: Radius 2 mm, Height 10 mm. Taller than the plate, so it goes right through (both
+   are centred on the origin).
+3. Add a **Move** with Offset (−30, 0, 0) to put the first hole where it belongs.
+4. Add **Pattern in a line**. Set Step to (20, 0, 0), the distance from one copy to the next, and Count to 4. The count
+   includes the first hole.
+5. A new pattern row joins the copies to the solid it copies, so its Target starts as the hole. For holes, set Result
+   to **Cut** and change Target to `plate`: both, or nothing is left.
+
+You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**
+of the first pattern, with a step along Y, before cutting: leave the first on Join, and cut with the second.
+
+<!-- screenshot: plate-row-of-holes: an 80 × 20 × 4 mm plate with four 4 mm holes 20 mm apart along X -->
+
+## A ring of holes
+
+1. Add a **Cylinder** for the disc, Radius 30 mm and Height 4 mm, and name it `disc`.
+2. Add a **Cylinder** for the hole, Radius 2.5 mm and Height 10 mm, and a **Move** with Offset (20, 0, 0): the bolt
+   circle's radius.
+3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
+   Z axis through the origin.
+4. Set Result to **Cut** and Target to `disc`.
+
+You should see six 5 mm holes on a 40 mm circle. With an angle less than 360°, the first copy and the last are that
+angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
+
+<!-- screenshot: disc-ring-of-holes: a 60 mm disc 4 mm thick with six 5 mm holes evenly round a 40 mm circle -->
+
+## If it goes wrong
+
+- **Nothing is left (a volume of 0 mm³):** Result is Cut but Target is still the hole, so the holes are cut from
+  themselves. Swarf 0.1 doesn't warn about this yet. Set Target to the plate.
+- **"The pattern doesn't touch the target: nothing was cut":** the holes are off the plate, or the target is the
+  wrong solid. Check Target and the Move.
+- **Only some holes appear:** the copies past the plate's edge cut nothing; there's no warning while at least one
+  hole cuts. Check the step and count against the plate's size.
+- **"The count must be a whole number; it is 2.5":** set a whole number, 1 to 1,000.
+
+See [Pattern in a line](/swarf/reference/operations/patterns/op-pattern-line/) and
+[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) in the reference.
