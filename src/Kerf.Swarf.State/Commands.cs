@@ -238,8 +238,10 @@ public static class Commands
     private static Sheet WithTarget(Sheet sheet, Registry registry, RowId id, bool keepResult)
     {
         var row = sheet[id];
-        if (OperationOf(sheet, registry, row.Operation)?.Parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) is not
-            { OnlyWhen: { } when } target || row.Arguments.ContainsKey(target.Name))
+        var parameters = OperationOf(sheet, registry, row.Operation)?.Parameters ?? [];
+        // A target used only when combining (C22), or a solid that's always used, filled from the sketch (a hole row's).
+        var target = parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) ?? parameters.FirstOrDefault(p => p.FilledFromSketch);
+        if (target is null || row.Arguments.ContainsKey(target.Name))
         {
             return sheet;
         }
@@ -253,7 +255,7 @@ public static class Commands
 
         var (named, argument) = SolidFrom(sheet, registry, solid, id);
         var changed = named[id].WithArgument(target.Name, argument);
-        if (!keepResult)
+        if (!keepResult && target.OnlyWhen is { } when)
         {
             changed = changed.WithArgument(when.Choice, new Literal(new ChoiceValue(when.Options[0])));
         }

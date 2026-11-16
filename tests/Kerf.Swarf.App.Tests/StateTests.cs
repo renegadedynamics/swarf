@@ -124,6 +124,21 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public void A_hole_row_drills_the_solid_whose_face_its_points_are_on_and_a_free_sketch_leaves_it_to_the_maker()
+    {
+        var s = Add(AppState.Empty, "part.box", "sketch.constrained", "sketch.on-face");
+        var box = s.Sheet.Rows[0].Id;
+        s = Commands.SetArgument(s, s.Sheet.Rows[2].Id, "face",
+            Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new RowReference(box)));
+        var hole = Add(s, "op.hole").Sheet.Rows[^1];
+        Assert.Equal(new RowReference(box), hole.Arguments["shape"]);
+        Assert.Equal(Above.Instance, hole.Arguments["sketch"]);
+
+        var free = Add(AppState.Empty, "part.box", "sketch.constrained", "op.hole").Sheet.Rows[^1];
+        Assert.False(free.Arguments.ContainsKey("shape"));
+    }
+
+    [Fact]
     public void Choosing_to_cut_fills_in_a_missing_target_in_the_same_step()
     {
         var s = OnTheBoxsTop();
