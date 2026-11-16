@@ -170,7 +170,10 @@ public sealed class ConstrainedSketchTests
     public async Task A_sketch_that_isnt_finished_says_what_is_free()
     {
         // The slot without equal radii: the right arc's size is free (my mistake in the first trial, shown now).
-        var unfinished = Slot.Replace("equal left right\n", "", StringComparison.Ordinal);
+        // By line, not by "…\n": checked out on Windows the text's lines end in "\r\n", and the equal stayed (it passed
+        // only because the preview over-counted the slot's freedoms, which Kerf 0.8.0 fixed).
+        var unfinished = string.Join('\n', Slot.Split('\n').Where(line => line.Trim() != "equal left right"));
+        Assert.DoesNotContain("equal", unfinished, StringComparison.Ordinal);
         var value = await Last(Sketch(unfinished, ("centres", Mm(52)), ("radius", Mm(7))));
         var warning = Assert.Single(value.Warnings);
         Assert.StartsWith("Not fully constrained: 1 degree of freedom left. Free: ", warning);

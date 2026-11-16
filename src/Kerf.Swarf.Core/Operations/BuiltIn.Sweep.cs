@@ -1,0 +1,102 @@
+using System.Collections.Immutable;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// Sweeping (owner's order, 16 November 2026): a sketch along a path, Kerf's Sweep, and a helix to start a path with,
+/// for springs and threads. The path is an outline (lines and arcs end to end) or edges picked on a solid.
+/// </summary>
+public static partial class BuiltIn
+{
+    private static string[] Profiles => ["At the start", "Where it is"];
+
+    private static string[] Corners => ["Transformed", "Round", "Right"];
+
+    private static Operation Helix() => new()
+    {
+        Id = "outline.helix", DisplayName = "Helix", Category = "Outlines", Icon = "tornado", NameStem = "outline",
+        Documentation = "Starts an outline with a helix about the Z axis, from the XY plane up: a path to sweep a spring's or a thread's " +
+                        "profile along. The pitch is the rise in one turn.",
+        Parameters = [Length("pitch", "Pitch", 5), Length("height", "Height", 20), Length("radius", "Radius", 8)],
+        Output = ValueKind.Outline,
+        Evaluate = i => new OutlineValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
+        Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {e["radius"]}))",
+    };
+
+    /// <summary>
+    /// A sketch swept along a path. Most makers draw the profile on XY about the origin, as for an extrusion, so by
+    /// default it's moved to the path's start and turned to face along it: its Z along the path, its X along the path's
+    /// normal. A profile already placed (sketch.place) can stay where it is.
+    /// </summary>
+    private static Operation Sweep() => new()
+    {
+        Id = "op.sweep", DisplayName = "Sweep", Category = "Features", Icon = "route", NameStem = "sweep",
+        Documentation = "A sketch swept along a path into a solid: a pipe, a handle, a spring. The path is an outline (lines and arcs end " +
+                        "to end, or a helix) or edges picked on a solid, which must join end to end. The sketch, drawn on XY about the " +
+                        "origin, is moved to the path's start and turned to face along it, unless it's left where it is.",
+        Parameters =
+        [
+            new Parameter("path", "Path", ValueKind.Outline) { TakesAbove = true, AlsoAccepts = [ValueKind.Edges], Documentation = "What the sketch follows." },
+            SketchInput("sketch", "Sketch", above: false) with { Documentation = "The profile to sweep." },
+            ChoiceOf("profile", "Profile", Profiles, "At the start") with
+            {
+                Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",
+            },
+            new Parameter("frenet", "Turn with the path", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(false),
+                Documentation = "Keep the profile turned towards the path's centre of curvature: on for a thread's profile on a helix, so " +
+                                "it keeps facing the axis. Off, it twists as little as it can.",
+            },
+            ChoiceOf("corners", "Corners", Corners, "Transformed") with
+            {
+                Documentation = "How the profile turns a sharp corner of the path: stretched round it, rounded, or mitred square.",
+            },
+            .. Combining("sweep"),
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i =>
+        {
+            var wires = Wire.Combine(PathOf(i["path"]));
+            if (wires.Count != 1)
+            {
+                // Two pieces of path would sweep two solids, or one with a jump: say so rather than pick one.
+                return new ErrorValue("swarf.sweep-path", $"The path must join end to end into one; it makes {wires.Count} separate pieces.");
+            }
+
+            var path = wires[0];
+            var frenet = ((BooleanValue)i["frenet"]).Boolean;
+            var sketch = i.Sketch("sketch");
+            if (i.Choice("profile") == "At the start")
+            {
+                sketch = path.LocationAt(0, frameMethod: frenet ? FrameMethod.Frenet : FrameMethod.Corrected) * sketch;
+            }
+
+            var options = new Kerf.Modeling.Operations.SweepOptions { IsFrenet = frenet, Transition = Enum.Parse<Transition>(i.Choice("corners")) };
+            return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options));
+        },
+        Export = e =>
+        {
+            // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
+            var path = $"Wire.Combine((System.Collections.Generic.IEnumerable<IShape1D>){e["path"]}).Single()";
+            var frenet = e["frenet"];
+            var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "Where it is"
+                ? e["sketch"]
+                : $"({path}.LocationAt(0, frameMethod: {frenet} ? FrameMethod.Frenet : FrameMethod.Corrected) * {e["sketch"]})";
+            var corners = (e.Literal("corners") as ChoiceValue)?.Choice ?? "Transformed";
+            return Combined(e, $"Sweep({sketch}, {path}, new SweepOptions {{ IsFrenet = {frenet}, Transition = Transition.{corners} }}).Value");
+        },
+    };
+
+    /// <summary>A path's curves: an outline's segments or picked edges.</summary>
+    private static IEnumerable<IShape1D> PathOf(Value value) => value switch
+    {
+        OutlineValue o => o.Segments,
+        EdgesValue e => e.Edges.Cast<IShape1D>(),
+        _ => throw new ArgumentException($"A path is an outline or edges, not {value.Summary}."),
+    };
+}

@@ -97,13 +97,23 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
 
 ## Building blocks
 
-- **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
-  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance).
+- **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
+  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.union`, `op.cut`,
+  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
+  `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
+- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
+  `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
+  (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
+  and `target=@plate`. A grid is a line pattern of a line pattern.
+- **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
+  across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
+  `result=Cut` to engrave.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
-  `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
+  `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
+  `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
 - **Join, cut or intersect in the same row:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:

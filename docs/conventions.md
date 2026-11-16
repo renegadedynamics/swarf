@@ -110,7 +110,8 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   they are visible.
 - **Names belong to their object** (owner, 16 November 2026). A name inside an object (`value.object`'s properties)
   is unique in that object, not the sheet, so a base and a lid can each have a row called `body`. It doesn't reach
-  out of the object unless qualified by the object's name: from outside, `lid.body`, a path from the object's row.
+  out of the object unless qualified by the object's name: from outside, `lid.body`, a path from the object's row. The
+  inspector's picker lists such rows by that qualified name, so the two bodies can't be mistaken.
   Inside, a name is the nearest row of that name the row can see, its own object's first. The blocks of ifs, loops and
   functions share the names around them, as before. Generated names (`box1`) count only the names where the row's
   lives. In C#, where an object's rows are locals of one method, a repeated name takes its object's in front
@@ -426,6 +427,8 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
 - **Loud:** the Booleans' checks apply, worded for the feature. A join that doesn't touch its target makes separate
   solids, a cut that removes nothing does nothing, and an intersection can be empty: each is a warning. If the
   combining fails, the error says the feature itself worked.
+- **Copies** (mirror and patterns): the target a new row finds is the solid it copies, so it joins it: half a part
+  mirrored becomes the whole; a pattern's copies become one part. For holes, Cut with the plate as the target.
 - **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
   needed and the operations' versions are unchanged.
 - **Export:** the feature's Kerf call combined with the target's, as the row combines them:

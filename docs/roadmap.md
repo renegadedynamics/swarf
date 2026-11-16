@@ -254,9 +254,50 @@ original, for $0.32. Pictures from the web are deferred (C21 says why).
 and Revolve make a new solid or join, cut or intersect a target in the same row, the target found from the faces or
 sketch, with the Booleans' loud checks. The sketched link example's boss joins this way.
 
+**More of Kerf 0.7.0's operations** (owner, 16 November 2026: on `main` while Kerf.Sketching is released, in this
+order). Kerf.Modeling 0.7.0 already has them; each is a pull request with hand-worked volumes, its C# export compiled and
+run, and its loud cases. Those that make a solid take C22's Result and Target where it fits.
+
+1. **Shell.** *Done:* `op.shell`, Kerf's Offset with openings: a solid hollowed to a wall thickness, inside (the
+   outside kept) or outside (the inside kept), the chosen faces left open (the top by default). Picked faces offer
+   **Shell** beside them and in the picks panel.
+2. **Mirror and patterns.** *Done:* `op.mirror` (about YZ, XZ or XY, moved along its normal), `op.pattern-line`
+   (a step and a count) and `op.pattern-circle` (a count, an axis, an angle: 360° all the way round), each with C22's
+   Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern.
+3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or ruled,
+   with C22's Result and Target. Fewer than two sections, a solid among them, or sections with different numbers of
+   holes are errors, in Kerf's words where they're Kerf's.
+4. **Text.** *Done:* `sketch.text`, Kerf's MakeText: the letters as a sketch (holes as holes), to extrude onto a face
+   or into it. Liberation Sans, which Kerf ships, unless another installed font is named; a font that isn't there is
+   replaced with a warning, and a character the font lacks or empty text is an error.
+5. **Cone, torus and wedge.** *Done:* `part.cone` (a point or a frustum), `part.torus`, and `part.wedge` as a ramp with Z
+   up (Kerf's Wedge narrows along Y; turned so its top is the top length long from the -X end). All centred on the
+   origin, as the other primitives.
+
+6. **Sweep.** *Done:* `op.sweep`, Kerf's Sweep of a sketch along a path: an outline (lines and arcs end to end) or
+   edges picked on a solid or a sketch (**Sweep along** in the picks panel), which must join into one piece. The
+   profile is drawn on XY about the origin, as for an extrusion, and moved to the path's start facing along it, unless
+   it's left where it is (already placed). Optionally turning with the path (Frenet, for a thread's profile), with
+   transformed, round or mitred corners, and C22's Result and Target. `outline.helix` starts a path for springs and
+   threads.
+
+7. **Draft, thicken and split.** *Done:* `op.draft` tilts a solid's faces about a neutral plane (XY, XZ or YZ moved
+   by an offset), a positive angle narrowing it the way the plane faces; flat, cylindrical and conical faces only, and
+   a zero angle is an error. `op.thicken` makes a sketch, or faces picked on a solid, solid: out, in or both ways,
+   with C22's Result and Target. `op.split` cuts a solid with a plane and keeps the top, the bottom or both (two
+   solids); nothing on the side kept is an error. Picked faces offer **Thicken**, and a solid's **Draft**.
+
+Later: holes (from a constrained sketch's points, once those are merged).
+
 ## Later
 
-- The browser head as a published web app.
+- ~~**Text in the view** (owner, 16 November 2026: "it's not pretty at the moment").~~ *Done, 16 November 2026:* the
+  toolbar beside the picks and the list of what's under the cursor are drawn at exactly their size on screen, on whole
+  pixels, at the app's body size and medium weight, with greyscale antialiasing asked for (on a transparent bitmap
+  the text had been drawn without it, hidden by shrinking oversized cells). A constrained sketch's notes follow when
+  those branches merge.
+
+- The browser head as a published web app: *planned,* see [web-app.md](web-app.md) (Azure Static Web Apps, Free plan).
 - The VS Code extension and `Kerf.Swarf.Show`.
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
   "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
