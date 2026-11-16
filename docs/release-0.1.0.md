@@ -59,6 +59,13 @@ isolated, with a banner; autosave to the browser's storage, and a warning before
 Save and Export in Firefox and Safari; the Content Security Policy; licence and privacy pages; a message where WebGL 2
 is missing. The chat panel stays desktop-only (decided).
 
+### 3a. The user guide, help in the app, tutorials and examples (owner, 16 November 2026)
+
+A complete guide as HTML with screenshots, the operation's documentation shown in the palette and the inspector,
+tutorials and example sheets, and a guide to Swarf with Claude Code: [user-guide.md](user-guide.md) has the plan.
+Its first two steps (the screenshot tool and site skeleton; help in the app) run beside the viewer and packaging; the
+tutorials follow the feature freeze, so their pictures show what ships.
+
 ### 4. Packaging, shared by both platforms (do first, on Windows; then the MacBook can start)
 
 **Proposed: Velopack** (MIT licence; `vpk`, a .NET tool) for both installers: on Windows a `Setup.exe` that installs
