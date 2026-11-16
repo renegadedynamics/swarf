@@ -120,6 +120,9 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    inspector until sketch mode.*
 2. **Seeing it.** The solved sketch in the view with glyphs and dimension labels, the inspector listing entities and
    constraints, the row's state. A failed solve's last positions in red.
+   *Done on a branch, 16 November 2026 (C20 says how it's built): the viewer has marks and notes, which the app gives
+   it when a constrained sketch row is shown; free geometry is coloured; the inspector's Sketch section gives the
+   state in words, every entity with what of it is free, and the constraints in conflict or worth a look.*
 3. **Sketch mode.** Drawing tools with inferring, constraining through the picks panel, the dimension tool, deleting,
    undo. Screenshots headless.
 4. **Dragging.** With the stand-in (move the drawn point, solve again) until Kerf offers a drag, measured.
