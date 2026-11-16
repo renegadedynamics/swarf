@@ -38,6 +38,20 @@ public static class McpTools
         them. A photo shows proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing
         or datasheet, which from a description, and which you estimated.
 
+        Constrained sketches (sketch.constrained): use one for a profile whose sizes and relations matter, so the maker can
+        change it by its dimensions (a slot, a bracket's outline, a plate with tabs). Its drawing is text, one item a line,
+        in millimetres on XY. Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
+        counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An
+        entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
+        points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
+        LINE; symmetric A B about L; fix POINT. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
+        C, diameter C, angle L1 L2, sweep ARC, each = 40 mm, or driven by a dimension row with `sketch_dimension` (its
+        value can be @inputs.width). Add the row with its drawing given whole (arguments drawing = the lines; a new row
+        otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined by coincident; then
+        constrain and dimension until `sketch` says "Fully constrained", fixing one point. A conflict names the constraints
+        that can't all hold: remove one with `sketch_remove`. Its result is the regions its curves enclose: extrude it, or
+        place it first (sketch.place, sketch.on-face).
+
         Keep the sheet tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in an object named inputs: add value.object (name inputs), then a
           value.number row for each into its properties block (into 1.properties, if it is row 1), named for what it is. Use them as
@@ -91,6 +105,27 @@ public static class McpTools
              [Description("The new name; leave out to clear it.")] string? name = null,
              [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Name(row, name)));
+        Add("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing. Check this after building a sketch: it's done when fully constrained.",
+            ([Description("The constrained sketch row: its name, or its place.")] string row,
+             [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.Sketch(row)));
+        Add("sketch_add", "Adds lines to a constrained sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+            ([Description("The constrained sketch row.")] string row,
+             [Description("The lines to add, one a line.")] string lines,
+             [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.SketchAdd(row, lines)));
+        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a constrained sketch, by its id (`sketch` lists them).",
+            ([Description("The constrained sketch row.")] string row,
+             [Description("The entity's, constraint's or dimension's id.")] string id,
+             [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.SketchRemove(row, id)));
+        Add("sketch_dimension", "Adds a dimension driven by a row under the sketch: a dimension row with a name and a value (40 mm, 30°, @inputs.width), and the drawing's line that uses it.",
+            ([Description("The constrained sketch row.")] string row,
+             [Description("What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.")] string dimension,
+             [Description("The dimension row's name, such as width.")] string name,
+             [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
+             [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.SketchDimension(row, dimension, name, value)));
         Add("delete", "Deletes a row, with its blocks.",
             ([Description("The row: its name, or its place.")] string row,
              [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>

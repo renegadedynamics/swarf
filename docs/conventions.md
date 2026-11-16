@@ -515,6 +515,15 @@ Claude comes to them through an app the maker already has:
   datasheets and dimensioned drawings for real objects, saying where each size came from, and for a tidy sheet:
   numbers the maker sets in an `inputs` object, values worked out from them in `derived`, and each independent part
   in an object of its own.
+- *Constrained sketches (C20, part 5):* four tools, in the panel, over MCP and on the command line. `sketch` gives a
+  sketch's state (fully constrained, or the degrees of freedom left and what's free, or what conflicts), every entity
+  where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing.
+  `sketch_add` adds lines to the drawing, checked first (a line that can't be read is refused by its number in what
+  was given, and nothing changes); `sketch_remove` removes an entity with what refers to it, or one constraint, by
+  id; `sketch_dimension` adds a dimension row (its value may refer to a row, @inputs.width) and the line that uses it,
+  one undo step. Each sketch edit reports the sketch's state in a line. The instructions and the skill teach the text
+  form and the habit: the drawing given whole, roughly to size, then constrained until `sketch` says fully
+  constrained.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 

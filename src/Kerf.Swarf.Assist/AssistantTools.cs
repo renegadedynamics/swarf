@@ -14,7 +14,7 @@ namespace Kerf.Swarf.Assist;
 /// adds or changes as the assistant's, and either happens whole or not at all: a mistake in any argument changes
 /// nothing and says why. Results are given loudly: every error and warning in words, naming the row.
 /// </summary>
-public sealed class AssistantTools(IWorkspace workspace)
+public sealed partial class AssistantTools(IWorkspace workspace)
 {
     // Things worth saying about the last edit, said with its report: a row named so it could be referred to, a number
     // given no unit where one is usual.
