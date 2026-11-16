@@ -433,6 +433,13 @@ view, dragging, and inferring constraints while drawing.
   undo step, and the faces are worked out again. The viewer reports the grab (`CanGrab`, `PlaneDragged`,
   `PlaneDropped`) and doesn't orbit meanwhile.
 
+*As built (sketch mode's rough edges, release 0.1.0 B10):*
+
+- **Notes drawn sharp:** a sketch's notes (constraint symbols, dimension values) are drawn as #47 drew the toolbar's
+  labels: each pill on whole pixels, its texture's cells exactly its size on screen, the text the app's small size
+  (11 px) at medium weight. They were drawn three times too big and shrunk, which left them soft. `NoteLayout`, in the
+  viewer, has the sizes, so the app can tell which note is under the pointer.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
