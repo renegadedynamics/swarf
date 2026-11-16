@@ -142,7 +142,7 @@ public sealed class ChatPanel : UserControl
         });
         _input.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            if (Ui.IsPaste(e))
             {
                 _ = PasteAttachment(); // the box pastes any text itself
             }

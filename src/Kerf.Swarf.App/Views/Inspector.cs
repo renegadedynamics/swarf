@@ -70,7 +70,7 @@ public sealed class Inspector : UserControl
         _parameters.Children.Clear();
         if (S.SelectedRow is not { } row)
         {
-            _parameters.Children.Add(Ui.Text(Tree.Rows(S).Count == 0 ? "Add a row to start: Ctrl+K, or the button above." : "Select a row to see its parameters.", colour: Tokens.Muted));
+            _parameters.Children.Add(Ui.Text(Tree.Rows(S).Count == 0 ? $"Add a row to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a row to see its parameters.", colour: Tokens.Muted));
             return;
         }
 

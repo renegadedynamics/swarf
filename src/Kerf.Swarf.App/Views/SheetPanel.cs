@@ -53,7 +53,7 @@ public sealed class SheetPanel : UserControl
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
-                Children = { Icons.Create(Icons.Plus, colour: Tokens.Muted), Ui.Text("Add a row", colour: Tokens.Muted), Ui.Text("Ctrl+K", Tokens.TextSmall, Tokens.Muted) },
+                Children = { Icons.Create(Icons.Plus, colour: Tokens.Muted), Ui.Text("Add a row", colour: Tokens.Muted), Ui.Text(Ui.Keys("Ctrl+K"), Tokens.TextSmall, Tokens.Muted) },
             },
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
