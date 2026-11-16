@@ -3,7 +3,8 @@
 *Written 16 November 2026, at the owner's request, for release 0.1.0: "a complete guide, probably HTML-based, including
 screenshots. Ideally the app should provide a way for users to view the documentation for an operation when selecting
 it from the dropdown, or changing the operation's parameters. Tutorials, examples, and anything else you think would
-help new users. A guide to setting up Swarf with Claude Code." A plan for the owner to approve; questions at the end.*
+help new users. A guide to setting up Swarf with Claude Code." The owner's decisions on its questions, the same day,
+are under "Decided".*
 
 ## The principles
 
@@ -37,8 +38,8 @@ help new users. A guide to setting up Swarf with Claude Code." A plan for the ow
 - **The inspector:** each parameter's description shown under its field, short, rather than only in a tooltip on its
   label (tooltips are hard to find, and don't exist on touch); the operation's description stays at the top.
 - **"Open in the guide"** on the inspector and **F1** for the selected row open that operation's page: in the
-  desktop app in the browser, in the web app in a new tab. The links name the release (`/0.1/ops/op-fillet`), so an
-  older install doesn't send its user to newer pages.
+  desktop app the copy of the guide installed with it, in the browser (decided: offline, and always the installed
+  version's); in the web app the hosted guide, in a new tab.
 - **A welcome panel** the first time Swarf opens (and from the palette after): open an example, start the first
   tutorial, open the guide, set up Claude.
 - **The descriptions get a pass** for consistency and completeness first: one sentence that says what it makes, then
@@ -102,10 +103,12 @@ palette under Examples, each with a thumbnail in the welcome panel; also in the 
 
 Steps 1 and 2 can run beside the multithreaded viewer and packaging; 3 and 4 need the features settled.
 
-## Questions for the owner
+## Decided (owner, 16 November 2026)
 
-1. **The generator:** Astro Starlight (proposed), or another?
-2. **Hosting:** GitHub Pages at `renegadedynamics.github.io/swarf` for now?
-3. **Offline help in the desktop app:** link to the site (proposed for 0.1.0), or ship the guide inside the app too?
-4. **Pictures:** light theme only (simpler, and what most guides show), or both, following the reader's theme?
-5. **The welcome panel** on first run: yes?
+1. **Astro Starlight** for the site, for now.
+2. **GitHub Pages** for hosting.
+3. **The desktop app carries the guide:** the built site ships inside the install, and "Open in the guide" and F1
+   open the local copy in the browser, so help works offline and always matches the version installed. The web app
+   links to the hosted guide.
+4. **Pictures in the light theme only.**
+5. **The welcome panel shows on first run** (and from the palette after).
