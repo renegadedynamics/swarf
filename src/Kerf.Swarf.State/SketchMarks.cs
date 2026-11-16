@@ -113,6 +113,10 @@ public sealed record SketchView(
         return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected) with { Solution = solution!, Drawing = drawing };
     }
 
+    /// <summary>The view of a solution being dragged (part 4): drawn as the row's would be, before it's written back.</summary>
+    public static SketchView OfDrag(SketchDrawing drawing, SketchSolution solution, IReadOnlySet<string> selected) =>
+        Make(drawing, solution.Sketch, solution, false, null, selected) with { Solution = solution, Drawing = drawing };
+
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
                                    IReadOnlySet<string> selected)
     {

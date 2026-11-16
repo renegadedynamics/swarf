@@ -194,6 +194,22 @@ public sealed class ViewerSession
     /// <summary>A left click on the drawing plane: the point clicked, and the keys held.</summary>
     public event Action<Vector3, Modifiers>? PlaneClicked;
 
+    /// <summary>
+    /// Whether a press at a point of the drawing plane grabs something to drag (a host command: sketch mode's points and
+    /// lines). If so, the press doesn't orbit: the drag is reported as <see cref="PlaneDragged"/>, and the release as
+    /// <see cref="PlaneDropped"/>. A press let go without moving is still a click.
+    /// </summary>
+    public Func<Vector3, bool>? CanGrab { get; set; }
+
+    /// <summary>Something grabbed on the drawing plane is being dragged: where the pointer is on the plane.</summary>
+    public event Action<Vector3>? PlaneDragged;
+
+    /// <summary>What was grabbed is let go: where (null if off the plane), and whether it moved; if not, it was a click,
+    /// and <see cref="PlaneClicked"/> follows.</summary>
+    public event Action<Vector3?, bool>? PlaneDropped;
+
+    private bool _grabbing, _grabMoved;
+
     /// <summary>The pointer's point on the drawing plane as it moves, or null when it leaves the view or the plane is
     /// edge-on.</summary>
     public event Action<Vector3?>? PlanePointer;
@@ -791,6 +807,14 @@ public sealed class ViewerSession
             return;
         }
 
+        if (button == PointerButton.Left && _drawingPlane is not null && CanGrab is { } canGrab && ToolbarButtonAt(x, y) is null &&
+            OnPlane(x, y) is { } grabbed && canGrab(grabbed))
+        {
+            // Sketch mode: a press on something that can be dragged drags it, not the camera.
+            (_button, _grabbing, _grabMoved, _downX, _downY) = (button, true, false, x, y);
+            return;
+        }
+
         if (button == PointerButton.Left && ToolbarButtonAt(x, y) is { } onToolbar)
         {
             // A press on the toolbar is for the toolbar: no orbit, no pick.
@@ -833,6 +857,17 @@ public sealed class ViewerSession
     {
         if (_toolbarDown is not null)
         {
+            return;
+        }
+
+        if (_grabbing)
+        {
+            _grabMoved |= Math.Abs(x - _downX) > ClickSlop || Math.Abs(y - _downY) > ClickSlop;
+            if (_grabMoved && OnPlane(x, y) is { } point)
+            {
+                PlaneDragged?.Invoke(point);
+            }
+
             return;
         }
 
@@ -903,6 +938,22 @@ public sealed class ViewerSession
     {
         if (_button != button)
         {
+            return;
+        }
+
+        if (_grabbing)
+        {
+            var moved = _grabMoved;
+            (_button, _grabbing, _grabMoved) = (null, false, false);
+            var at = OnPlane(x, y);
+            PlaneDropped?.Invoke(at, moved);
+            if (!moved && at is { } point)
+            {
+                PlaneClicked?.Invoke(point, modifiers);
+            }
+
+            UpdateHover(x, y);
+            Request();
             return;
         }
 

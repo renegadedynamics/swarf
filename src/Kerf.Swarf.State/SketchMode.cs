@@ -33,6 +33,20 @@ public enum SketchTool
     Point,
 }
 
+/// <summary>
+/// A drag under way in sketch mode (part 4): the sketch row, its drawing, the points grabbed and where they started, where
+/// the pointer pressed, the sketch the drag started from, and the last step's sketch and solution (each step starts
+/// from the last, as Kerf's drag is meant to be used).
+/// </summary>
+public sealed record SketchGrab(RowId Row, SketchDrawing Drawing, IReadOnlyList<string> Points, IReadOnlyList<Point2D> Starts, Point2D At,
+                                ConstrainedSketch Start, SketchSolution Solution)
+{
+    public ConstrainedSketch Last { get; init; } = Start;
+
+    /// <summary>The solution the grab started from, to tell on letting go whether anything moved.</summary>
+    public SketchSolution First { get; init; } = Solution;
+}
+
 /// <summary>A click in sketch mode: where, and the existing point it snapped to (bottom.end), if it did.</summary>
 public sealed record SketchClick(Point2D At, string? Reference);
 
@@ -348,7 +362,7 @@ public static class SketchCommands
             : null;
     }
 
-    private static string N(double x) => Math.Round(x, 3).ToString("0.###", CultureInfo.InvariantCulture);
+    private static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
 
     private static string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
 
@@ -540,6 +554,71 @@ public static class SketchCommands
         var before = Text(place.Row);
         var after = change(before);
         return after == before ? s : Commands.Edit(s, s.Sheet.Replace(place.Row.WithArgument("drawing", new Literal(new TextValue(after)))), row);
+    }
+
+    // ----- Dragging (part 4): a point or an entity pulled, the sketch following, written back when let go.
+
+    /// <summary>
+    /// What a press at a point grabs, in sketch mode with the select tool: the nearest point within the tolerance (a
+    /// line's end, a centre, a point), else the nearest entity's points (a line's two ends; a circle's centre; an
+    /// arc's centre and ends), which move together. Null if there's nothing there.
+    /// </summary>
+    public static SketchGrab? Grab(AppState s, Point2D at, double tolerance)
+    {
+        if (s.Sketching is not { Tool: SketchTool.Select } m || SketchView.Of(s, m.Row) is not { } view || view.State.StartsWith("Not solved", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var point = Points(view).Where(p => Distance(p.At, at) <= tolerance).OrderBy(p => Distance(p.At, at)).Select(p => p.Reference).FirstOrDefault();
+        IReadOnlyList<string> points = point is not null ? [point]
+            : EntityAt(view, at, tolerance) is { } entity ? view.Solution.Entity(entity) switch
+            {
+                SketchLine => [$"{entity}.start", $"{entity}.end"],
+                SketchCircle => [$"{entity}.center"],
+                SketchArc => [$"{entity}.center", $"{entity}.start", $"{entity}.end"],
+                _ => [entity],
+            }
+            : [];
+        return points.Count == 0
+            ? null
+            : new SketchGrab(m.Row, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution);
+    }
+
+    /// <summary>
+    /// One step of a drag: the grabbed points pulled after the pointer, from the last step's solution (as Kerf's drag is
+    /// meant to be used), each as near its target as the constraints allow and the rest moving as little as it can. A
+    /// step the solve refuses keeps the last one: the sketch stops where it can't go.
+    /// </summary>
+    public static SketchGrab DragTo(SketchGrab grab, Point2D to)
+    {
+        var (dx, dy) = (to.X - grab.At.X, to.Y - grab.At.Y);
+        var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy))).ToList();
+        var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
+        return solved.TryGetValue(out var solution) ? grab with { Last = solution.Sketch, Solution = solution } : grab;
+    }
+
+    /// <summary>Lets go: the drawing written with where the drag left everything, one undo step. Nothing if it didn't move.</summary>
+    public static AppState Drop(AppState s, SketchGrab grab) =>
+        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Row, d => SketchDrawing.Read(d).Drawing?.WithPositions(grab.Solution) ?? d);
+
+    /// <summary>
+    /// Whether every entity is where it was, to a millionth of a millimetre (the drawing is written to a thousandth). By
+    /// position, not by identity: Kerf's drag gives a new sketch even where the constraints hold everything still.
+    /// </summary>
+    private static bool Unmoved(SketchSolution before, SketchSolution after)
+    {
+        const double tolerance = 1e-6;
+        static bool Near(Point2D a, Point2D b) => Math.Abs(a.X - b.X) <= tolerance && Math.Abs(a.Y - b.Y) <= tolerance;
+        var was = before.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && (e, w) switch
+        {
+            (SketchPoint a, SketchPoint b) => Near(a.Position, b.Position),
+            (SketchLine a, SketchLine b) => Near(a.Start, b.Start) && Near(a.End, b.End),
+            (SketchCircle a, SketchCircle b) => Near(a.Center, b.Center) && Math.Abs(a.Radius - b.Radius) <= tolerance,
+            (SketchArc a, SketchArc b) => Near(a.Center, b.Center) && Near(a.Start, b.Start) && Near(a.End, b.End),
+            _ => false,
+        });
     }
 
     // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.

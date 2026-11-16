@@ -425,6 +425,13 @@ view, dragging, and inferring constraints while drawing.
   dimension at what it measures, as a new dimension row d1, d2; construction; fix; delete). Esc steps back (the clicks,
   the tool, the selection, then sketch mode); Delete deletes what's selected, never the row. The inspector lists
   every constraint with a × to remove it. Selecting another row leaves sketch mode.
+- **Dragging** (part 4), with the select tool: a press on a point (within 8 pixels) grabs it, else on an entity grabs
+  its points (a line's ends, a circle's centre, an arc's centre and ends), which move together; a press that doesn't
+  move is still a click. Each step solves with Kerf's drag from the last step's solution, the grabbed points as near
+  the pointer as the constraints allow and the rest moving as little as it can; what's held doesn't move. The marks
+  follow the drag; letting go writes every entity's position into the drawing (to the thousandth of a millimetre), one
+  undo step, and the faces are worked out again. The viewer reports the grab (`CanGrab`, `PlaneDragged`,
+  `PlaneDropped`) and doesn't orbit meanwhile.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

@@ -217,6 +217,41 @@ public sealed partial class Drawing
         return string.Join('\n', text);
     }
 
+    /// <summary>
+    /// The text with every entity drawn where a solution put it (dragging, part 4): its points and radius rewritten,
+    /// to the thousandth of a millimetre; construction, comments and every constraint and dimension kept as they were.
+    /// The next solve starts from here, so the sketch stays where it was dragged.
+    /// </summary>
+    public string WithPositions(SketchSolution solution)
+    {
+        static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
+        static string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
+        var text = (string[])_text.Clone();
+        foreach (var line in Lines.Where(l => Entities.Contains(l.Kind)))
+        {
+            var id = line.Words[0];
+            string? drawn = solution.Entities.FirstOrDefault(e => e.Id == id) switch
+            {
+                SketchPoint e => $"point {id} {P(e.Position)}",
+                SketchLine e => $"line {id} {P(e.Start)} {P(e.End)}",
+                SketchCircle e => $"circle {id} {P(e.Center)} {N(e.Radius)}",
+                SketchArc e => $"arc {id} {P(e.Center)} {P(e.Start)} {P(e.End)}",
+                _ => null,
+            };
+            if (drawn is null)
+            {
+                continue;
+            }
+
+            var raw = text[line.Number - 1];
+            var comment = raw.IndexOf('#', StringComparison.Ordinal);
+            var indent = raw[..(raw.Length - raw.TrimStart().Length)];
+            text[line.Number - 1] = indent + drawn + (line.Construction ? " construction" : "") + (comment >= 0 ? " " + raw[comment..] : "");
+        }
+
+        return string.Join('\n', text);
+    }
+
     /// <summary>Whether a line, circle or arc is construction.</summary>
     public bool IsConstruction(string id) => Lines.Any(l => l.Construction && l.Words[0] == id);
 

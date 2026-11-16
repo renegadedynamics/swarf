@@ -213,6 +213,34 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_grab_on_the_drawing_plane_drags_instead_of_orbiting_and_a_press_without_moving_is_still_a_click()
+    {
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, -5);
+        _session.CanGrab = _ => true;
+        var dragged = new List<Vector3>();
+        (Vector3? At, bool Moved)? dropped = null;
+        var clicks = 0;
+        _session.PlaneDragged += dragged.Add;
+        _session.PlaneDropped += (at, moved) => dropped = (at, moved);
+        _session.PlaneClicked += (_, _) => clicks++;
+        var pose = _session.Camera.Pose;
+        var a = At(new Vector3(0, 0, 5));
+        var b = At(new Vector3(8, 4, 5));
+        _session.PointerDown(a.X, a.Y, PointerButton.Left);
+        _session.PointerMove(b.X, b.Y);
+        _session.PointerUp(b.X, b.Y, PointerButton.Left, Modifiers.None);
+        Assert.Equal(pose, _session.Camera.Pose); // no orbit
+        Assert.Equal(8, Assert.Single(dragged).X, 2);
+        Assert.True(dropped?.Moved);
+        Assert.Equal(0, clicks);
+
+        _session.PointerDown(a.X, a.Y, PointerButton.Left);
+        _session.PointerUp(a.X, a.Y, PointerButton.Left, Modifiers.None);
+        Assert.False(dropped?.Moved);
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
     public void Highlighted_edges_are_drawn_thick()
     {
         _session.Highlighted = new HashSet<ElementRef> { new("box", ElementKind.Edge, 0) };
