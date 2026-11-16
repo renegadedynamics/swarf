@@ -41,6 +41,7 @@ internal static class Program
         host.Start();
 
         view.HeadCommands.Add(new PaletteItem("Add Swarf to Claude Desktop", "Assistants", Icons.Sparkles, () => _ = AddToClaudeDesktop(view)));
+        view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => _ = RemoveFromClaudeDesktop(view)));
         view.HeadCommands.Add(new PaletteItem("Use Swarf in Claude Code", "Assistants", Icons.Sparkles, () =>
         {
             try
@@ -80,6 +81,23 @@ internal static class Program
             if (await view.AskAsync($"Add Swarf to Claude Desktop's settings? Swarf adds itself as an MCP server in {path}, keeping everything else there, and saves a copy of the file as it was.", "Add"))
             {
                 view.ShowMessage(await ClaudeSetup.AddToClaudeDesktop(path, command, arguments), error: false);
+            }
+        }
+        catch (Exception e) when (e is AssistException or IOException or UnauthorizedAccessException)
+        {
+            view.ShowMessage(e.Message);
+        }
+    }
+
+    /// <summary>Takes Swarf out of Claude Desktop's settings, after asking.</summary>
+    private static async Task RemoveFromClaudeDesktop(MainView view)
+    {
+        try
+        {
+            var path = ClaudeSetup.DesktopConfigPath() ?? throw new AssistException("Claude Desktop isn't made for this platform.");
+            if (await view.AskAsync($"Remove Swarf from Claude Desktop's settings? Swarf takes its MCP server out of {path}, keeping everything else there.", "Remove"))
+            {
+                view.ShowMessage(await ClaudeSetup.RemoveFromClaudeDesktop(path), error: false);
             }
         }
         catch (Exception e) when (e is AssistException or IOException or UnauthorizedAccessException)

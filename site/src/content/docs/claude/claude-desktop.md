@@ -58,20 +58,20 @@ Where the file is:
 | Windows | `%APPDATA%\Claude\claude_desktop_config.json`, or, for Claude Desktop from the Microsoft Store, the copy under `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude\` (Swarf uses that one if it exists) |
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
-Running the command again brings the entry up to date, which is what to do if you move Swarf to another folder. It also
-replaces the `.before-swarf` copy with the file as it is then.
+Running the command again brings the entry up to date, which is what to do if you move Swarf to another folder. The
+`.before-swarf` copy stays as it was: the file before Swarf was first added.
 
 Nothing goes to Swarf's makers. `swarf mcp` talks to the running Swarf through a local pipe that only your own user
 account can open.
 
 ## Removing it
 
-Swarf has no command to undo this yet. To remove it, quit Claude Desktop, open `claude_desktop_config.json` in a text
-editor and delete the `"swarf": { … }` entry from `mcpServers` (and the comma before it, if it was the last entry), then
-start Claude Desktop again.
+Run **Remove Swarf from Claude Desktop** from the palette (**Ctrl+K**). Swarf asks first, then takes its `swarf` entry
+out of `mcpServers`, keeping everything else in the file as it is now, and the banner says so. Restart Claude Desktop.
 
-The `.before-swarf` copy is the file as it was before Swarf last changed it. You can put it back instead, but only if you
-haven't changed Claude Desktop's settings since: anything changed after that would be lost.
+The `.before-swarf` copy is the file as it was before Swarf was first added. You can put it back instead, but only if
+you haven't changed Claude Desktop's settings since: anything changed after that would be lost, which is why the
+command removes the entry rather than restoring the copy.
 
 ## If something goes wrong
 
