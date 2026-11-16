@@ -1,6 +1,7 @@
 using Anthropic;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -100,10 +101,52 @@ public sealed class ChatUiTests : IDisposable
 
         var row = Assert.Single(view.Store.State.Sheet.Rows);
         Assert.True(row.ByAssistant);
+        Assert.Equal(row.Id, view.Store.State.Selected); // nothing was selected, so the row Claude made is
+        Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
         var lines = view.Chat.GetVisualDescendants().OfType<Control>().Where(c => c.Tag is string).Select(c => (string)c.Tag!).ToList();
         Assert.Equal(["Mine", "Tool", "Said"], lines);
         Assert.Contains(view.Chat.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "I made a 40 mm plate."); // without the Markdown marks
         Assert.StartsWith("About $0.01 so far", Find<TextBlock>(view, "ChatCost").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task While_Claude_works_a_spinner_says_what_it_is_doing_and_the_selection_follows_its_edits()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-test-key");
+        _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","name":"plate"}}"""));
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Done."}"""));
+        var (window, view) = Open(keys);
+        await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+        var first = view.Store.State.Sheet.Rows[0].Id;
+        view.Store.Dispatch(s => Commands.Select(s, first));
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+        Assert.True(Find<ToggleButton>(view, "ChatWeb").IsChecked); // the web is on by default
+
+        var held = new SemaphoreSlim(0);
+        _api.Held = held;
+        var input = Find<TextBox>(view, "ChatInput");
+        input.Focus();
+        input.Text = "Add a plate at the end.";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Until(() => Find<DockPanel>(view, "ChatWorking").IsVisible && _api.Requests.Count == 1);
+        Assert.Equal("Claude is thinking…", Find<TextBlock>(view, "ChatStatus").Text);
+        Dispatcher.UIThread.RunJobs();
+        using (var frame = window.CaptureRenderedFrame()!)
+        {
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            frame.Save(Path.Combine(folder, "chat-working.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+
+        held.Release(2);
+        await Until(() => !view.Chat.IsWorking);
+        await Until(() => view.Store.Idle.IsCompleted);
+
+        // The plate went in below the selected first row, so it's what's selected at the end.
+        Assert.Equal("plate", view.Store.State.SelectedRow?.Name);
+        Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
     }
 
     [AvaloniaFact]
@@ -187,6 +230,7 @@ public sealed class ChatUiTests : IDisposable
             Click(Find<Button>(view, "ChatToggle"));
             await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
             view.Chat.ShowMine("Make the link's holes 8 mm across.");
+            view.Chat.Show(new ChatEvent.Web("Searched the web: M8 clearance hole size"));
             view.Chat.Show(new ChatEvent.Said("I'll change the hole's radius to 4 mm."));
             view.Chat.Show(new ChatEvent.UsedTool("set", "{}", new ToolOutcome("Changed 5 [yours, not yet looked over]: Circle: 4 mm -> sketch, 50.27 mm²")));
             view.Chat.Show(new ChatEvent.Said("Done: both holes are now 8 mm across, and Swarf shows no errors."));

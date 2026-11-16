@@ -424,6 +424,13 @@ Claude comes to them through an app the maker already has:
   a reply cut short is said, not hidden. The showcase is a real conversation, recorded, in which Opus 5.5 designs a
   link: its tool calls run again on a new sheet, so the rows and pictures are Swarf's own, and it says it's a
   recording. *Not yet:* the panel in the browser version.
+  Since (owner's feedback, 16 November 2026): a spinner says what Claude is doing while it works. The selection
+  follows Claude's edits, so the view shows the model being built. When Claude has finished, the selection goes back
+  to the maker's row if every change was above it; otherwise the changed row furthest down the sheet is selected.
+  If the maker selects something meanwhile, following stops. Claude may search the web and read pages (Anthropic's
+  own tools, which it runs), for real-world sizes, saying where a size came from. That's on by default, with a toggle
+  in the panel's header. A search costs a cent and counts in the cost shown; the organisation's Console settings can
+  turn the web off, and the panel says so if a request fails over it.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
 

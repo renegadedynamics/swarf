@@ -1,0 +1,71 @@
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.State;
+
+namespace Kerf.Swarf.Assist;
+
+/// <summary>
+/// A workspace whose selection follows the assistant's edits while it works, so the maker watches the model being built
+/// (owner, 16 November 2026): after each edit, the row it changed is selected, and the view shows its result. When the
+/// assistant has finished, <see cref="Finish"/> chooses where to leave the selection. If the maker selects something
+/// themselves meanwhile, following stops and their choice is left alone.
+/// </summary>
+public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
+{
+    private readonly RowId? _original = inner.State.Selected;
+    private readonly List<RowId> _changed = [];
+    private RowId? _lastSet = inner.State.Selected;
+    private bool _takenOver;
+
+    public Registry Registry => inner.Registry;
+
+    public AppState State => inner.State;
+
+    // The selection is set in the same command as the edit: one state change, and nothing extra to undo (the selection
+    // isn't part of the history).
+    public void Apply(Func<AppState, AppState> command) => inner.Apply(s => Follow(s, command(s)));
+
+    public Task Settle(CancellationToken cancellationToken = default) => inner.Settle(cancellationToken);
+
+    /// <summary>
+    /// Leaves the selection where the maker would expect it, once the assistant has finished. If every row it changed is
+    /// above the row the maker had selected, the maker goes back to that row: their place in the sheet. Otherwise the
+    /// changed row furthest down the sheet is selected, which is usually the finished result. With no change, or if the
+    /// maker took over, the selection stays as it is.
+    /// </summary>
+    public void Finish() => inner.Apply(s => _takenOver ? s : Commands.Select(s, Final(s, _original, _changed)));
+
+    private AppState Follow(AppState before, AppState after)
+    {
+        // A selection that isn't the one this last set is the maker's: from then on, leave it alone.
+        _takenOver |= before.Selected != _lastSet;
+        if (_takenOver)
+        {
+            return after;
+        }
+
+        var changed = Changed(before, after);
+        _changed.AddRange(changed);
+        var next = changed.Count > 0 ? Commands.Select(after, changed[^1]) : after;
+        _lastSet = next.Selected;
+        return next;
+    }
+
+    /// <summary>The rows a command added or changed, in reading order (a block's row before the rows inside it, so the
+    /// last is the most specific).</summary>
+    internal static IReadOnlyList<RowId> Changed(AppState before, AppState after)
+    {
+        var was = Tree.Flat(before).ToDictionary(r => r.Id);
+        // Rows are immutable: a row left alone is the same object after an edit.
+        return [.. Tree.Flat(after).Where(r => !was.TryGetValue(r.Id, out var old) || !ReferenceEquals(old, r)).Select(r => r.Id)];
+    }
+
+    /// <summary>Where the selection ends up (see <see cref="Finish"/>).</summary>
+    internal static RowId? Final(AppState s, RowId? original, IReadOnlyCollection<RowId> changed)
+    {
+        var flat = Tree.Flat(s).Select(r => r.Id).ToList();
+        var furthest = changed.Select(id => flat.IndexOf(id)).DefaultIfEmpty(-1).Max();
+        var at = original is { } o ? flat.IndexOf(o) : -1;
+        return furthest < 0 || (at >= 0 && furthest < at) ? (at >= 0 ? original : s.Selected) : flat[furthest];
+    }
+}

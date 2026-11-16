@@ -5,8 +5,14 @@ namespace Kerf.Swarf.Chat;
 /// shows (an estimate from the API's usage figures, not a bill). Cache writes are priced at 1.25 times input, the API's
 /// rate for five-minute caching.
 /// </summary>
-public sealed record ChatModel(string Id, string Name, decimal Input, decimal Output, decimal CacheRead)
+/// <param name="FilteredWeb">Whether it has the web tools that filter what they find before reading it (2026-02-09),
+/// which keep pages' clutter out of the conversation; Haiku has the plain ones.</param>
+public sealed record ChatModel(string Id, string Name, decimal Input, decimal Output, decimal CacheRead, bool FilteredWeb = true)
 {
+    /// <summary>A web search's list price in dollars ($10 per thousand), on top of the tokens of what it finds. Reading a
+    /// page costs only its tokens.</summary>
+    public const decimal WebSearch = 0.01m;
+
     public decimal CacheWrite => Input * 1.25m;
 
     /// <summary>The models offered, Opus 5.5 first: the default (owner, 15 November 2026).</summary>
@@ -14,7 +20,7 @@ public sealed record ChatModel(string Id, string Name, decimal Input, decimal Ou
     [
         new("claude-opus-5-5", "Opus 5.5", 4m, 20m, 0.20m),
         new("claude-sonnet-5-5", "Sonnet 5.5", 2m, 10m, 0.10m),
-        new("claude-haiku-5-5", "Haiku 5.5", 0.10m, 0.50m, 0.01m),
+        new("claude-haiku-5-5", "Haiku 5.5", 0.10m, 0.50m, 0.01m, FilteredWeb: false),
     ];
 
     public static ChatModel Default => All[0];
