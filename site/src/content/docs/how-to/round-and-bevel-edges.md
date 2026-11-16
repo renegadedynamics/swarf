@@ -1,0 +1,56 @@
+---
+title: Round and bevel edges
+description: Fillet or chamfer a solid's edges, picked in the view, and read the error that says the most that fits.
+sidebar:
+  order: 10
+---
+
+A fillet rounds edges; a chamfer bevels them. You'll round the four upright edges of a 30 × 20 × 10 mm box, then bevel
+its top.
+
+## Steps
+
+1. Add a **Box** from the palette (**Ctrl+K**), 30 × 20 × 10 mm.
+2. With the box's row selected, click one upright edge in the view, then **Shift**+click the other three
+   (**Shift**+click a picked edge to unpick it). Orbit to reach the back ones.
+3. The panel lists the selectors that pick exactly those edges, simplest first, such as "parallel to Z". Choose one:
+   a selector describes the edges, so it still finds them after you change the box.
+4. Choose **Fillet**. The new row is inserted straight after the box, and the rows that used the box now use the
+   rounded one.
+5. Set Radius, say 3 mm.
+6. Add a **Chamfer** from the palette. A Chamfer or Fillet row added from the palette starts with the top edges of the
+   row above, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
+
+To change which edges a row uses, select the row and edit its Edges input: add or remove selector steps, and press
+**Show what it selects** to see them highlighted, with a count.
+
+<!-- screenshot: filleted-box: a 30 × 20 × 10 mm box with its four upright edges rounded 3 mm and its top edges chamfered 1 mm -->
+
+## What you should see
+
+The box with rounded corners and a narrow bevel round its top, following the rounded corners.
+
+## The most that fits
+
+A radius or length too large for the edges is an error that says how large it can be, and why:
+
+> The fillet with a radius of 50 is too large for these 4 edges: the most that fits is 10, where it uses up the whole
+> width of a face beside the edge.
+
+That's the box's top edges with a 50 mm radius: the box is only 10 mm tall, so 10 mm is the limit, and 10 mm works.
+After the 3 mm fillet, a 20 mm chamfer says the most that fits is 3, the radius of the rounded corners. Use the number
+the error gives, or less.
+
+Rows below a failed row show "Not run: the row above failed" until you fix it.
+
+## Other errors
+
+- **"These edges are none: the selector selects nothing":** after a change above, the selector finds no edges. Edit
+  its steps, or pick the edges again.
+- **A warning that the edges have changed:** the selector now picks edges unlike those it picked when it was made.
+  Check them, then choose **Remember this selection** in the inspector if they're right.
+- **"Picked by number":** no selector picks exactly those edges. After a change above, the numbers can mean other
+  edges.
+
+See [Fillet](/swarf/reference/operations/features/op-fillet/), [Chamfer](/swarf/reference/operations/features/op-chamfer/)
+and [Edges](/swarf/reference/operations/selectors/select-edges/) in the reference.
