@@ -43,6 +43,25 @@ restore it yet); item 7 waits, as the preview has no .NET 11 builds.*
   with no degrees of freedom; one more angle fails, naming the constraints that conflict (the requirements' last
   section).
 - *Raised 15 November 2026 (roadmap step 10), in place of Swarf writing its own (constraint-solver-options.md).*
+- *Preview 1 (Kerf.Sketching 0.1.0-preview.1), tried 16 November 2026:* every entity and constraint asked for, driving
+  and driven dimensions, nearest to the drawing, identical bits on a repeat, edges by id; failures to converge and
+  degenerate results are loud and name what's wrong. The plan for Swarf's side is in
+  [constrained-sketches.md](constrained-sketches.md), with the trial's figures. Feedback, for Kerf's owner:
+  1. **Degrees of freedom, redundant, conflicting and flipped** (already planned, as the package says). The most
+     needed: an under-constrained slot (equal radii forgotten) solved silently to a tapered shape, so Swarf can't yet
+     tell a maker their sketch isn't finished.
+  2. **A conflict reads as "didn't converge":** the rectangle plus an 80° angle fails naming `v1`, `h1` and `a` as
+     furthest from holding, which is loud and points the right way; `sketching.conflicting` naming the group would be
+     better, as planned.
+  3. **Speed:** chains of lines, warmed up, Release: 10 lines (30 constraints) 3 ms, 50 lines (150) 65 to 74 ms, 200
+     lines (600) 4.5 to 5.6 s, whether from scratch or after one value changes. The requirement was well under 16 ms
+     at 50 entities, to drag. Splitting a sketch into independent groups, or sparse factorisation, may be what's
+     needed; a single connected chain is the worst case for the first.
+  4. **Dragging:** a way to pull points towards targets (requirements, "Interactive use"). Until then Swarf moves the
+     drawn point (`WithPoint`) and solves again, which behaves sensibly.
+  5. **Packaging:** the preview depends on Kerf.Modeling 0.7.0-preview.1; it restores against 0.7.0 from nuget.org,
+     which Swarf now uses. Swarf can't merge work on it to `main` until Kerf.Sketching is on nuget.org, or CI won't
+     restore.
 
 ## Done
 
