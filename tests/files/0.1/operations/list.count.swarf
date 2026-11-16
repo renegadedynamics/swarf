@@ -1,0 +1,12 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "r37mzwqhge",
+      "operation": "list.count",
+      "version": 1,
+      "arguments": {}
+    }
+  ]
+}

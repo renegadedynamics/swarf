@@ -1,0 +1,42 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "srmtgx2p2x",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "vxmskqhv4c",
+      "operation": "sketch.on-face",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "face": {
+          "call": "select.faces",
+          "version": 2,
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".GroupBy(Axis.Z).Last()"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        }
+      }
+    }
+  ]
+}

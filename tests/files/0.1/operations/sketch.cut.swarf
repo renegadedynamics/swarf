@@ -1,0 +1,29 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "dchqv4u9v5",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "p94zbfpv8e",
+      "operation": "sketch.cut",
+      "version": 1,
+      "arguments": {
+        "sketch": "above"
+      }
+    }
+  ]
+}

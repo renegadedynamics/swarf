@@ -1,0 +1,18 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "xw3ztqdsgg",
+      "operation": "value.object",
+      "version": 1,
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "properties",
+          "rows": []
+        }
+      ]
+    }
+  ]
+}

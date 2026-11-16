@@ -1,0 +1,36 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "qt9f2yrntc",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "3emzirugd4",
+      "operation": "sketch.place",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "plane": {
+          "choice": "XY"
+        },
+        "offset": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

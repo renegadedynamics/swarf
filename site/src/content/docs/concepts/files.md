@@ -17,8 +17,12 @@ keep it in Git if you use it.
 It doesn't hold results. When you open a file, Swarf works every row out again with Kerf, so what you see is always
 what the rows make now.
 
-Files from older versions of Swarf open in newer ones: rows are upgraded as the file is read, keeping their meaning
-exactly. A row that can't be upgraded is an error saying which row, rather than a guess.
+**A sheet saved by Swarf 0.1 opens in every later version, and gives the same results.** That's a promise, and it's
+tested: Swarf's tests keep sheets saved by each release (every example, and every operation as a new row makes it),
+and every later build must open them and get the same solids, sketches and numbers. Rows are upgraded as a file is
+read, keeping their meaning exactly; a row that can't be is an error saying which row, never a guess.
+
+A file saved by a newer Swarf than yours says so, and asks you to update, rather than opening wrongly.
 
 ## Saving
 

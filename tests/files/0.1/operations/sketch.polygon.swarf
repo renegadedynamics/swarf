@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "nzcd8ymhny",
+      "operation": "sketch.polygon",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "sides": {
+          "number": 6,
+          "unit": ""
+        }
+      }
+    }
+  ]
+}

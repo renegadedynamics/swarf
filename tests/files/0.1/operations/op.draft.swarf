@@ -1,0 +1,57 @@
+{
+  "format": "swarf",
+  "version": 2,
+  "rows": [
+    {
+      "id": "2q2h5sk8ut",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "r8ujxngcjp",
+      "operation": "op.draft",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "faces": {
+          "call": "select.faces",
+          "version": 2,
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".GroupBy(Axis.Z).Last()"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "angle": {
+          "number": 3,
+          "unit": "deg"
+        },
+        "plane": {
+          "choice": "XY"
+        },
+        "offset": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}
