@@ -30,6 +30,10 @@
          `swarf mcp`. Built and copied by the targets below, not referenced: a referenced program's .deps.json and
          .runtimeconfig.json land beside the app's, and on Windows swarf.* and Swarf.* are the same names. -->
   </ItemGroup>
+  <!-- The Swarf skill for Claude Code, beside the command line it teaches (release-0.1.0.md, B5): cli/skill/swarf. -->
+  <ItemGroup>
+    <Content Include="..\..\skills\swarf\**" LinkBase="cli\skill\swarf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <!-- The user guide, when it has been built (cd site; npm run build): carried as guide/ and served by GuideServer, so
        help works offline and matches this version. A build without it opens the published guide instead. -->
   <ItemGroup Condition="Exists('..\..\site\dist\index.html')">
