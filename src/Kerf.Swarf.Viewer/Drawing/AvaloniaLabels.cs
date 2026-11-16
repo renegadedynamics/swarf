@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media;
@@ -7,25 +7,32 @@ using Avalonia.Media.Imaging;
 namespace Kerf.Swarf.Viewer.Drawing;
 
 /// <summary>
-/// Draws the view cube's labels with Avalonia's own text rendering (Skia), which both heads have, so the labels use the
-/// app's typeface (Inter, C16). All the labels share one size: the largest at which the longest fits its cell.
+/// Draws the viewer's labels with Avalonia's own text rendering (Skia), which both heads have, so the labels use the
+/// app's typeface (Inter, C16). All the labels share one size. Given a size in pixels, that's it, at the app's own weight:
+/// the toolbar's and the lists' labels, drawn at exactly their size on screen, so they're as sharp as the app's text
+/// (owner, 16 November 2026: they were blurry and heavy, stretched from cells of another size). Without one, the
+/// largest at which the longest fits its cell, semi-bold: the view cube's face names, which turn with the cube.
 /// </summary>
 public static class AvaloniaLabels
 {
-    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight)
+    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null)
     {
-        var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+        var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
         FormattedText Text(string s, double size) =>
             new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);
-        // Wide cells (toolbar buttons, list rows) keep their text to a quarter of their width; a small square (a
-        // constraint's symbol) takes its height's worth. Either way it shrinks to fit the widest label below.
-        var size = cellWidth >= cellHeight * 3 ? Math.Min(cellHeight * 0.55, cellWidth * 0.24) : cellHeight * 0.55;
+        // Given a size, that size. Otherwise wide cells keep their text to a quarter of their width, and a small square
+        // (a constraint's symbol) takes its height's worth. Either way it shrinks to fit the widest label below.
+        var size = textPixels ?? (cellWidth >= cellHeight * 3 ? Math.Min(cellHeight * 0.55, cellWidth * 0.24) : cellHeight * 0.55);
         var widest = labels.Max(l => Text(l, size).Width);
         size *= Math.Min(1, cellWidth * 0.86 / Math.Max(widest, 1));
 
         var (width, height) = (cellWidth * labels.Count, cellHeight);
         using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
         using (var context = bitmap.CreateDrawingContext())
+        // Greyscale antialiasing, asked for: on a transparent bitmap the text is otherwise drawn without it, which only
+        // showed once the labels were no longer shrunk (shrinking had averaged the jagged edges away).
+        using (context.PushTextOptions(new TextOptions { TextRenderingMode = TextRenderingMode.Antialias }))
+        using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Antialias }))
         {
             for (var i = 0; i < labels.Count; i++)
             {

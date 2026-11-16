@@ -29,9 +29,25 @@ no .NET 11 builds either, so item 7 still waits.*
 8. Publish the browser head and run `tools/browser-screenshots.mjs`, then publish a fresh Release build of the desktop
    app to `artifacts/swarf-desktop` for the owner.
 
+## Taking Kerf 0.8.0
+
+*16 November 2026 (the Kerf agent's notes, from its CHANGELOGs): `Kerf.Modeling` and `Kerf.Sketching` 0.8.0 from
+nuget.org; the packages carry IL only, so the desktop app and the command line set `PublishReadyToRun` when published
+for a platform; fillets and chamfers build at their limits and refusals state the real limit; a fillet round a
+re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fails.*
+
 ## Open
 
+*None open.*
+
+## Done
+
 ### 10. A 2D constraint solver
+
+*Done in Kerf 0.8.0: Kerf.Sketching 0.8.0, its first published release, now versioned with Kerf. Degrees of freedom
+and free entities, `sketching.conflicting`, `.redundant`, `.flipped` and `.ambiguous`, dragging
+(`SketchSolveOptions.Drag`, and `Diagnose = false` for the cheapest frames), re-solving from `solution.Sketch`, and
+sparse solves: a chain of 200 lines re-solves in about 1 ms. Every point of the feedback below was taken up.*
 
 - **What:** a solver for sketches in a plane: points, lines, circles and arcs; coincident, on, horizontal, vertical,
   parallel, perpendicular, tangent, equal, concentric, symmetric, fix, distances, lengths, radii and angles, driving or
@@ -65,7 +81,6 @@ no .NET 11 builds either, so item 7 still waits.*
      which Swarf now uses. Swarf can't merge work on it to `main` until Kerf.Sketching is on nuget.org, or CI won't
      restore.
 
-## Done
 
 ### 1. Packages that run on every platform
 

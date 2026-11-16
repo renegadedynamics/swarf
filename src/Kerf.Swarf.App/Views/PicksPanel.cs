@@ -173,9 +173,22 @@ public sealed class PicksPanel : UserControl
             actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
             actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
         }
+
+        if (picks.Of == SelectorOf.Edges)
+        {
+            // A path to sweep a sketch along, which the new row then asks for (a solid's or a sketch's edges alike).
+            actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
+        }
         else if (picks.Of == SelectorOf.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
+            actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
+            if (picks.Part is not Sketch)
+            {
+                // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
+                actions.Children.Add(Action("Shell, open here", "square-dashed", () => Add("op.shell")));
+                actions.Children.Add(Action("Draft", "triangle-dashed", () => Add("op.draft")));
+            }
         }
 
         actions.Children.Add(Action("Selector row", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
@@ -185,7 +198,7 @@ public sealed class PicksPanel : UserControl
         if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Sheet, selected.Id).Any(v => v.Row.Id == picks.Source && !v.Owner))
         {
             var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
-            foreach (var p in op.Parameters.Where(p => p.Kind == kind))
+            foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
             {
                 actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
                     _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Fingerprint(), picks.Source))));
@@ -198,7 +211,7 @@ public sealed class PicksPanel : UserControl
 
     /// <summary>
     /// Does one of the toolbar's actions with the simplest selector of the picks, or by number if none fits (which
-    /// warns): "fillet", "chamfer", "extrude", "selector" or "similar". The panel offers the other selectors.
+    /// warns): "fillet", "chamfer", "extrude", "shell", "selector" or "similar". The panel offers the other selectors.
     /// </summary>
     public static void Act(AppStore store, Picks picks, string action)
     {
@@ -215,6 +228,7 @@ public sealed class PicksPanel : UserControl
             "fillet" => "op.fillet",
             "chamfer" => "op.chamfer",
             "extrude" => "op.extrude",
+            "shell" => "op.shell",
             _ => Selectors.OperationOf(picks.Of),
         };
         var fingerprint = Selectors.FingerprintOf(picks.Part, picks.Of, steps);

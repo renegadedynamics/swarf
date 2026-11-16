@@ -137,6 +137,83 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public async Task Shell_for_picked_faces_leaves_them_open_on_the_solid_they_were_picked_from()
+    {
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Sheet.Rows[0].Id;
+        var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.SelectorOf.Faces, steps, "", box));
+        await store.Settle();
+        var shell = store.State.Sheet.Rows[1];
+        Assert.Equal("op.shell", shell.Operation);
+        Assert.IsType<Above>(shell.Arguments["shape"]);
+        Assert.Equal("select.faces", Assert.IsType<Call>(shell.Arguments["openings"]).Operation);
+        // The new row's 10 mm box, walls 2 mm in, open at the top.
+        Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task Draft_and_thicken_for_picked_faces_work_on_the_solid_they_were_picked_from()
+    {
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Sheet.Rows[0].Id;
+        var of = Kerf.Swarf.Core.Selection.SelectorOf.Faces;
+
+        // The 10 mm box's four sides, tilted 3° about z = 0: narrower at the top, wider at the bottom.
+        var sides = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.draft", of, sides, "", box));
+        await store.Settle();
+        var draft = store.State.Sheet.Rows[1];
+        Assert.IsType<Above>(draft.Arguments["shape"]);
+        Assert.Equal("select.faces", Assert.IsType<Call>(draft.Arguments["faces"]).Operation);
+        var t = Math.Tan(3 * Math.PI / 180);
+        Assert.Equal(1000 + 4 * t * t * 250 / 3, ((PartValue)store.State.ResultOf(draft.Id)!).Part.Volume, 6);
+
+        // The box's top thickened joins the box it was picked from: 2 mm taller.
+        var top = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.thicken", of, top, "", box));
+        await store.Settle();
+        var thicken = store.State.Sheet.Rows[1];
+        Assert.Equal("op.thicken", thicken.Operation);
+        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(thicken.Arguments["result"]).Value);
+        Assert.Equal(10 * 10 * 12, ((PartValue)store.State.ResultOf(thicken.Id)!).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task Sweep_along_picked_edges_takes_them_as_its_path_and_asks_for_a_sketch()
+    {
+        // The path takes edges as well as an outline (AlsoAccepts), and the picks go there; the sketch to sweep is the
+        // user's to choose, so the row says it needs one rather than guessing.
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Sheet.Rows[0].Id;
+        var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.SelectorOf.Edges, steps, "", box));
+        await store.Settle();
+        var sweep = store.State.Sheet.Rows[1];
+        Assert.Equal("op.sweep", sweep.Operation);
+        Assert.Equal("select.edges", Assert.IsType<Call>(sweep.Arguments["path"]).Operation);
+        Assert.False(sweep.Arguments.ContainsKey("sketch"));
+        Assert.IsType<ErrorValue>(store.State.ResultOf(sweep.Id));
+    }
+
+    [Fact]
+    public void A_new_mirror_or_pattern_joins_the_solid_it_copies()
+    {
+        foreach (var op in new[] { "op.mirror", "op.pattern-line", "op.pattern-circle" })
+        {
+            var row = Add(AppState.Empty, "part.box", op).Sheet.Rows[1];
+            Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(row.Arguments["result"]).Value);
+            Assert.IsType<Above>(row.Arguments["target"]);
+        }
+    }
+
+    [Fact]
     public void Undo_and_redo_walk_the_history_of_sheets()
     {
         var s = Add(AppState.Empty, "part.box", "part.sphere");

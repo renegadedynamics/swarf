@@ -46,24 +46,28 @@ public sealed class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         var inspector = new Inspector(store);
-        Chat = new ChatPanel(store, () => KeyStore, key => ChatClient(key), () => EnvironmentKey()) { IsVisible = false };
+        Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
-        _undo = Ui.IconButton(Icons.Undo2, "Undo (Ctrl+Z)", () => store.Dispatch(Commands.Undo), "Undo");
-        _redo = Ui.IconButton(Icons.Redo2, "Redo (Ctrl+Y)", () => store.Dispatch(Commands.Redo), "Redo");
+        _undo = Ui.IconButton(Icons.Undo2, $"Undo ({Ui.Keys("Ctrl+Z")})", () => store.Dispatch(Commands.Undo), "Undo");
+        _redo = Ui.IconButton(Icons.Redo2, $"Redo ({Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")})", () => store.Dispatch(Commands.Redo), "Redo");
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, "New (Ctrl+N)", () => _ = NewAsync()),
-                Ui.IconButton(Icons.FolderOpen, "Open (Ctrl+O)", () => _ = OpenAsync()),
-                Ui.IconButton(Icons.Save, "Save (Ctrl+S)", () => _ = SaveAsync(false)),
+                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => _ = NewAsync()),
+                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => _ = OpenAsync()),
+                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => _ = SaveAsync(false)),
                 _undo, _redo,
-                Ui.IconButton(Icons.Sparkles, "Chat with Claude", ToggleChat, "ChatToggle"),
             },
         };
+        if (Chat is not null)
+        {
+            buttons.Children.Add(Ui.IconButton(Icons.Sparkles, "Chat with Claude", ToggleChat, "ChatToggle"));
+        }
+
         var top = new DockPanel { Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceS, Tokens.SpaceS) };
         DockPanel.SetDock(buttons, Dock.Right);
         top.Children.Add(buttons);
@@ -116,8 +120,12 @@ public sealed class MainView : UserControl
         layout.Children.Add(sideSplit);
         Grid.SetColumn(Model, 2);
         layout.Children.Add(Model);
-        Grid.SetColumn(Chat, 3);
-        layout.Children.Add(Chat);
+        if (Chat is not null)
+        {
+            Grid.SetColumn(Chat, 3);
+            layout.Children.Add(Chat);
+        }
+
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 
@@ -127,22 +135,35 @@ public sealed class MainView : UserControl
 
     public AppStore Store { get; }
 
-    /// <summary>Claude, beside the view, with the maker's own key (C21).</summary>
-    public ChatPanel Chat { get; }
+    /// <summary>
+    /// Makes the chat panel, for a head that has one: <see cref="ChatPanels.Enable"/> sets it (the desktop, and the
+    /// tests). Without it there's no panel, button or palette item, and nothing in the app reaches the Anthropic SDK, so
+    /// the browser build's trimming drops it (the web app's plan: the chat comes to the browser after the first beta).
+    /// </summary>
+    public static Func<MainView, ChatPanel>? Chats { get; set; }
 
-    /// <summary>Where the maker's API key is kept: the desktop head sets the system's credential store.</summary>
-    public global::Kerf.Swarf.Chat.IKeyStore KeyStore { get; set; } = new global::Kerf.Swarf.Chat.MemoryKeyStore();
+    /// <summary>Claude, beside the view, with the maker's own key (C21); null where the head has no chat.</summary>
+    public ChatPanel? Chat { get; }
 
-    /// <summary>Makes the API client for a key; tests point it at a stand-in server.</summary>
-    public Func<string, Anthropic.AnthropicClient> ChatClient { get; set; } = key => new Anthropic.AnthropicClient { ApiKey = key };
+    /// <summary>Where the maker's API key is kept: the desktop head sets the system's credential store; null keeps it in
+    /// memory.</summary>
+    public global::Kerf.Swarf.Chat.IKeyStore? KeyStore { get; set; }
 
-    /// <summary>ANTHROPIC_API_KEY from the environment, used when no key is stored; tests give none.</summary>
-    public Func<string?> EnvironmentKey { get; set; } = global::Kerf.Swarf.Chat.ApiKeys.FromEnvironment;
+    /// <summary>Makes the API client for a key; tests point it at a stand-in server. Null: the real API.</summary>
+    public Func<string, Anthropic.AnthropicClient>? ChatClient { get; set; }
+
+    /// <summary>The key from the environment, used when no key is stored; tests give none. Null: ANTHROPIC_API_KEY.</summary>
+    public Func<string?>? EnvironmentKey { get; set; }
 
     /// <summary>The showcase: a new sheet, the chat panel open, and a recorded conversation played on it.</summary>
     public async Task ShowcaseAsync(TimeSpan? pause = null)
     {
         if (!await ConfirmDiscardAsync("watch the showcase"))
+        {
+            return;
+        }
+
+        if (Chat is null)
         {
             return;
         }
@@ -155,7 +176,13 @@ public sealed class MainView : UserControl
     }
 
     /// <summary>Shows or hides the chat panel.</summary>
-    public void ToggleChat() => Chat.IsVisible = !Chat.IsVisible;
+    public void ToggleChat()
+    {
+        if (Chat is not null)
+        {
+            Chat.IsVisible = !Chat.IsVisible;
+        }
+    }
     public IDocumentFiles Files { get; }
     public ModelView Model { get; }
 
@@ -232,9 +259,8 @@ public sealed class MainView : UserControl
         [
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
-            new("Chat with Claude", "Assistants", Icons.Sparkles, ToggleChat),
-            new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => _ = ShowcaseAsync()),
-            new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), "Ctrl+Y"),
+            .. ChatCommands(),
+            new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
             new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
             new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),
             new("Move the row down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, 1)); }, "Alt+Down"),
@@ -545,6 +571,13 @@ public sealed class MainView : UserControl
 
     /// <summary>Commands a head adds to the palette: the desktop's registering of .swarf files and setting up Claude.</summary>
     public List<PaletteItem> HeadCommands { get; } = [];
+
+    /// <summary>The chat's palette items, where the head has a chat.</summary>
+    private PaletteItem[] ChatCommands() => Chat is null ? [] :
+    [
+        new("Chat with Claude", "Assistants", Icons.Sparkles, ToggleChat),
+        new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => _ = ShowcaseAsync()),
+    ];
 
     /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
     public Task<bool> AskAsync(string question, string yes)

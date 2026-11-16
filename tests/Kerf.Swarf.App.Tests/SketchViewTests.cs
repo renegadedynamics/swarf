@@ -47,7 +47,9 @@ public sealed class SketchViewTests
     [Fact]
     public async Task What_is_free_is_drawn_free_and_listed()
     {
-        var (s, id) = await Link(d => d.Replace("equal left right\n", "", StringComparison.Ordinal));
+        // By line, not by "…\n": checked out on Windows the example's lines end in "\r\n" (it passed only because the
+        // preview over-counted the slot's freedoms, which Kerf 0.8.0 fixed).
+        var (s, id) = await Link(d => string.Join('\n', d.Split('\n').Where(line => line.Trim() != "equal left right")));
         var view = Assert.IsType<SketchView>(SketchView.Of(s, id));
         Assert.StartsWith("1 degree of freedom left", view.State);
         Assert.Contains(view.Lines, l => l.Kind == SketchMark.Free);
