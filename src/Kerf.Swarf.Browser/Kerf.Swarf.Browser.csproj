@@ -10,6 +10,8 @@
     <OutputType>Exe</OutputType>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <RunAOTCompilation>false</RunAOTCompilation>
+    <!-- The JavaScript interop generator ([JSImport], BrowserPreferences) writes unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />

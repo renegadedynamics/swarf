@@ -82,6 +82,8 @@ public static partial class Icons
         ["triangle-dashed"] = "M10.17 4.193a2 2 0 0 1 3.666.013 M14 21h2 M15.874 7.743 l1 1.732 M18.849 12.952 l1 1.732 M21.824 18.18a2 2 0 0 1-1.835 2.824 M4.024 21a2 2 0 0 1-1.839-2.839 M5.136 12.952 l-1 1.732 M8 21h2 M8.102 7.743 l-1 1.732",
         ["layers-2"] = "M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74z M20 14.285 l1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845",
         ["scissors"] = "M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M8.12 8.12 12 12 M20 4 8.12 15.88 M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M14.8 14.8 20 20",
+        ["book-open"] = "M12 5v16 M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z",
+        ["circle-help"] = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
     };
 
     public const string Hash = "hash";
@@ -157,4 +159,6 @@ public static partial class Icons
     public const string TriangleDashed = "triangle-dashed";
     public const string Layers2 = "layers-2";
     public const string Scissors = "scissors";
+    public const string BookOpen = "book-open";
+    public const string CircleHelp = "circle-help";
 }

@@ -27,6 +27,9 @@ public sealed class Inspector : UserControl
     private readonly StackPanel _parameters = new() { Spacing = Tokens.SpaceS };
     private readonly StackPanel _properties = new() { Spacing = Tokens.SpaceXs };
 
+    /// <summary>Opens a page of the user guide, by its path under the guide (MainView.OpenGuideAsync).</summary>
+    public Action<string>? OpenGuide { get; set; }
+
     public Inspector(AppStore store)
     {
         _store = store;
@@ -86,6 +89,14 @@ public sealed class Inspector : UserControl
         label.VerticalAlignment = VerticalAlignment.Center;
         label.Name = "RowLabel";
         title.Children.Add(label);
+        if (op is not null && OpenGuide is { } open)
+        {
+            // The operation's page in the user guide: everything about it, with a picture (F1 does the same).
+            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide (F1)", () => open(Guide.OperationPage(op)), "OperationHelp");
+            help.VerticalAlignment = VerticalAlignment.Center;
+            title.Children.Add(help);
+        }
+
         _parameters.Children.Add(title);
         if (op is null)
         {

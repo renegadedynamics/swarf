@@ -21,6 +21,12 @@ public static class DocScenes
             await v.OpenExampleAsync();
             Select(v, "bracket");
         },
+        // The welcome, as a first run shows it.
+        ["welcome"] = v =>
+        {
+            v.ShowWelcome();
+            return Task.CompletedTask;
+        },
         // The palette, searching.
         ["palette"] = async v =>
         {

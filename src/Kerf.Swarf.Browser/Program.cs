@@ -20,6 +20,11 @@ internal static class Program
         {
             SwarfApp.Browser = view => _ = DocScenes.Run(view, scene);
         }
+        else
+        {
+            // Preferences in the page's storage, and the welcome on the first visit.
+            SwarfApp.Browser = view => view.UsePreferences(new BrowserPreferences());
+        }
 
         await AppBuilder.Configure<SwarfApp>().WithInterFont().StartBrowserAppAsync("out");
     }

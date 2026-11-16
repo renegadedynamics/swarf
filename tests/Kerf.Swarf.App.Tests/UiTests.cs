@@ -123,6 +123,51 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public void The_welcome_shows_on_the_first_run_and_not_once_closed()
+    {
+        var preferences = new MemoryPreferences();
+        var (_, view) = Open();
+        view.UsePreferences(preferences);
+        var welcome = Find<Border>(view, "Welcome");
+        Assert.True(welcome.IsVisible);
+
+        Click(Find<Button>(view, "WelcomeClose"));
+        Assert.False(welcome.IsVisible);
+        Assert.Equal("yes", preferences.Get("welcome-seen"));
+
+        // The next start, with the same preferences: no welcome, until the palette's Welcome asks for it.
+        var (_, again) = Open();
+        again.UsePreferences(preferences);
+        Assert.False(Find<Border>(again, "Welcome").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task F1_and_the_help_button_open_the_selected_operations_page_in_the_guide()
+    {
+        var (window, view) = Open();
+        var asked = 0;
+        view.GuideAddress = () =>
+        {
+            asked++;
+            return Task.FromResult(new Uri("http://localhost:1234/swarf/"));
+        };
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.fillet"));
+        await Settle(view);
+        const string page = "http://localhost:1234/swarf/reference/operations/features/op-fillet/";
+
+        // Headless there's no browser to open it in, so Swarf says where it is: the page the guide has for Fillet.
+        window.KeyPress(Key.F1, RawInputModifiers.None, PhysicalKey.F1, null);
+        await Settle(view);
+        Assert.Equal(1, asked);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains(page, StringComparison.Ordinal) == true);
+
+        Click(Find<Button>(view, "OperationHelp"));
+        await Settle(view);
+        Assert.Equal(2, asked);
+    }
+
+    [AvaloniaFact]
     public void The_palette_says_what_the_highlighted_operation_does()
     {
         // Help in the app (docs/user-guide.md): the operation's own documentation under the list, before adding it.

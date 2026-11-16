@@ -29,6 +29,11 @@
          `swarf mcp`. Built and copied by the targets below, not referenced: a referenced program's .deps.json and
          .runtimeconfig.json land beside the app's, and on Windows swarf.* and Swarf.* are the same names. -->
   </ItemGroup>
+  <!-- The user guide, when it has been built (cd site; npm run build): carried as guide/ and served by GuideServer, so
+       help works offline and matches this version. A build without it opens the published guide instead. -->
+  <ItemGroup Condition="Exists('..\..\site\dist\index.html')">
+    <Content Include="..\..\site\dist\**" LinkBase="guide" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CopySwarfCommandLine" AfterTargets="Build">
     <!-- Restored first, as it isn't referenced: in a fresh clone (CI's) nothing else restores it. A call of its own, with
          a property no other call has, so MSBuild doesn't reuse a project evaluated before the restore. -->
