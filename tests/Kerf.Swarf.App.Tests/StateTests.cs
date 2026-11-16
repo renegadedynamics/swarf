@@ -203,6 +203,21 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public async Task A_draft_added_from_the_palette_tilts_the_sides_and_works()
+    {
+        // A new Draft starts with the faces halfway up (a box's four sides), not the top, which can't be drafted about a
+        // plane it's parallel to: added after a box, it's a solid at once, narrower at the top.
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box", "op.draft"));
+        await store.Settle();
+        var draft = store.State.Sheet.Rows[1];
+        Assert.Equal(".GroupBy(Axis.Z)[1]", Kerf.Swarf.State.Selectors.StepsOf(Assert.IsType<Call>(draft.Arguments["faces"]).Arguments)!.ToString());
+        var part = Assert.IsType<PartValue>(store.State.ResultOf(draft.Id)).Part;
+        Assert.True(part.IsValid);
+        Assert.NotEqual(1000, part.Volume, 3);
+    }
+
+    [Fact]
     public void A_new_mirror_or_pattern_joins_the_solid_it_copies()
     {
         foreach (var op in new[] { "op.mirror", "op.pattern-line", "op.pattern-circle" })

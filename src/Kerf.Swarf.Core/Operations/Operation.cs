@@ -39,6 +39,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
     public UsedWhen? OnlyWhen { get; init; }
 
+    /// <summary>For edges or faces: the selector a new row starts with (Kerf's steps), in place of the row above's top.
+    /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
+    public string? DefaultSteps { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 

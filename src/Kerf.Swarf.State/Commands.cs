@@ -115,7 +115,8 @@ public static class Commands
             case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when hasAbove:
-                return Selectors.Inline(Selectors.Of(p.Kind), Selectors.Top, Above.Instance);
+                var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
+                return Selectors.Inline(Selectors.Of(p.Kind), steps, Above.Instance);
             default:
                 return p.Default is { } d ? new Literal(d) : null;
         }

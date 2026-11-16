@@ -31,7 +31,11 @@ public static partial class BuiltIn
         Parameters =
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid whose faces are tilted." },
-            new Parameter("faces", "Faces", ValueKind.Faces) { Documentation = "The faces to tilt: pick a solid's sides." },
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                Documentation = "The faces to tilt: pick a solid's sides. A new row starts with the faces halfway up (a block's sides).",
+                DefaultSteps = ".GroupBy(Axis.Z)[1]",
+            },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(3, Dimension.Angle), Minimum = -89, Maximum = 89,
