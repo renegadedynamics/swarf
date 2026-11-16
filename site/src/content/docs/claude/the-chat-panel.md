@@ -68,11 +68,15 @@ elsewhere, set it before starting Swarf. The top of the panel says which key it'
 
 ### Changing or removing the key
 
-The panel has no button for this yet. To change or remove a stored key, delete it from the store listed above (on
-Windows, in Credential Manager under **Windows Credentials**; on macOS, in Keychain Access; on Linux, with
-`secret-tool clear service Swarf account "Anthropic API key"`), then restart Swarf. The panel will ask for a key again.
+Under the cost, at the top of the panel:
 
-If the API refuses the key, the panel says "The API key was refused".
+- **Change key** asks for a new key; the old one stays in use until you keep the new one, and **Cancel** goes back.
+  Keeping a new key starts a new conversation.
+- **Forget key** removes the stored key from the store listed above, and the panel asks for one again. A key from the
+  `ANTHROPIC_API_KEY` environment variable can't be forgotten from the panel: it says it's still in use, and to remove
+  the variable and restart Swarf.
+
+If the API refuses the key, the panel says "The API key was refused": use **Change key** to enter it again.
 
 ## Talk to Claude
 

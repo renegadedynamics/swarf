@@ -33,6 +33,7 @@ public sealed class ChatPanel : UserControl
     private readonly StackPanel _messages = new() { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM) };
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _cost = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+    private readonly StackPanel _keyActions;
     private readonly TextBox _input;
     private readonly Button _send, _stop;
     private readonly ComboBox _model;
@@ -102,7 +103,17 @@ public sealed class ChatPanel : UserControl
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
             Children = { Icons.Create(Icons.Sparkles, 16, Tokens.Accent), Ui.Text("Claude", Tokens.TextTitle, weight: FontWeight.SemiBold) },
         });
-        var header = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceM, Tokens.SpaceS), Children = { title, _model, _cost } };
+        // The key: changed or forgotten here (release-0.1.0.md, B4), where before it could only be removed from the
+        // system's credential store by hand.
+        var change = Ui.Button("Change key", () => ShowSetup(cancellable: true));
+        change.Name = "ChangeKey";
+        var forget = Ui.Button("Forget key", ForgetKey);
+        forget.Name = "ForgetKey";
+        _keyActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { change, forget } };
+        var header = new StackPanel
+        {
+            Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceS, Tokens.SpaceM, Tokens.SpaceS), Children = { title, _model, _cost, _keyActions },
+        };
 
         _input = new TextBox
         {
@@ -262,8 +273,25 @@ public sealed class ChatPanel : UserControl
         _cost.Text = $"Using {from}. Each message is paid for by use; the cost so far shows here.";
     }
 
-    private void ShowSetup()
+    /// <summary>Forgets the stored key and asks for one again; a key from the environment can't be forgotten here, so
+    /// the panel says it's still in use and where it comes from.</summary>
+    private void ForgetKey()
     {
+        _running?.Cancel();
+        _keys().Forget();
+        _conversation = null;
+        Start();
+        if (_key is not null)
+        {
+            _cost.Text = "The stored key is forgotten, but ANTHROPIC_API_KEY is set in the environment, so Claude still uses that. " +
+                         "Remove it there, and restart Swarf, to stop.";
+        }
+    }
+
+    private void ShowSetup(bool cancellable = false)
+    {
+        _setup.IsVisible = true;
+        _chat.IsVisible = false;
         _setup.Children.Clear();
         var store = _keys();
         _setup.Children.Add(new StackPanel
@@ -299,7 +327,18 @@ public sealed class ChatPanel : UserControl
         save.Name = "SaveKey";
         _setup.Children.Add(box);
         _setup.Children.Add(problem);
-        _setup.Children.Add(save);
+        if (cancellable)
+        {
+            // Changing a key: the old one stays until a new one is kept.
+            var cancel = Ui.Button("Cancel", () => (_setup.IsVisible, _chat.IsVisible) = (false, true));
+            cancel.Name = "CancelKey";
+            _setup.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, cancel } });
+        }
+        else
+        {
+            _setup.Children.Add(save);
+        }
+
         _setup.Children.Add(Wrapped($"It's kept {store.Where}, never in a sheet.", Tokens.Muted, Tokens.TextSmall));
     }
 
