@@ -10,10 +10,10 @@ palette (**Ctrl+K**, or **Space**).
 
 ## Which result is exported
 
-The result of the **last row** of the sheet, at the top level (not a row inside a block). To export a different part,
-make it the last row: move rows with **Alt+Up** and **Alt+Down**, or add a **Move** at the end with its Shape set to
-that part and its Offset (0, 0, 0). If the sheet ends with a row that isn't a solid, such as a number, the export says
-so.
+The **selected row's** result, when it's a solid (or, for STEP, a sketch too): select a part on the way to the sheet's
+result, or one of several parts the sheet makes, and export it. Otherwise, with no row selected or a row selected that
+isn't a shape, the sheet's result: the **last row** of the sheet, at the top level. The banner names the row it wrote,
+as in "Exported Bracket's result as Bracket.stl.", so you can tell which one it was.
 
 ## For 3D printing: STL or 3MF
 
@@ -26,7 +26,7 @@ either. When it's done, the banner says "Exported … as …".
 ## For other CAD programs: STEP
 
 Run **Export as STEP… (for other CAD programs)**. STEP holds the exact geometry, not a mesh, so curved faces stay
-curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch, if the last row is one.
+curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch.
 
 ## As C# code
 
@@ -42,8 +42,8 @@ become the method's parameters. The C# gives the same result as the sheet, which
 
 ## If it goes wrong
 
-- **"The sheet's result, row 5, failed: …":** the last row has an error. Fix it first; the message repeats the row's
-  error.
+- **"The sheet's result, row 5, failed: …":** the last row has an error, and no solid row is selected. Fix it first;
+  the message repeats the row's error.
 - **"The sheet's result, row 4, is 10 mm; STL mesh needs a solid":** the last row isn't a solid. STEP takes a sketch
   too.
 - **"… is still being worked out; try again when it's done":** a row is still running. Wait for it, then export again.

@@ -61,6 +61,23 @@ public sealed class ShapeExportTests
     }
 
     [Fact]
+    public async Task A_chosen_row_is_written_rather_than_the_sheets_result()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (sheet, results) = await Evaluated(Box(30, 20, 10).Named("block"), Box(10, 10, 10), Row("sketch.circle", ("radius", Mm(5))));
+
+        var first = ShapeExport.Write(sheet, results, ShapeFormat.Stl, sheet.Rows[0].Id, token);
+        Assert.Equal(sheet.Rows[0].Id, first.Row);
+        Assert.Equal(6000, StlVolume(first.Data), 3);
+        Assert.Equal(1000, StlVolume(ShapeExport.Write(sheet, results, ShapeFormat.Stl, sheet.Rows[1].Id, token).Data), 3);
+
+        // The sheet's result is a sketch: STL refuses it, naming it as the sheet's result; a middle row is named by number.
+        Assert.Contains("The sheet's result, row 3,", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sheet, results, ShapeFormat.Stl, token)).Message);
+        var gone = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sheet, results, ShapeFormat.Stl, RowId.New(), token));
+        Assert.Contains("isn't in the sheet", gone.Message);
+    }
+
+    [Fact]
     public async Task What_cant_be_written_says_why()
     {
         var token = TestContext.Current.CancellationToken;
