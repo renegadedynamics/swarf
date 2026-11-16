@@ -19,7 +19,7 @@ public static partial class BuiltIn
 
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), Box(), Cylinder(), Sphere(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Number(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Shell(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
     ];
 
@@ -85,6 +85,53 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
         Export = e => $"new Sphere({e["radius"]})",
+    };
+
+    private static Operation Cone() => new()
+    {
+        Id = "part.cone", DisplayName = "Cone", Category = "Primitives", Icon = "cone", NameStem = "cone",
+        Documentation = "A cone along Z, centred on the origin: a top radius of 0 comes to a point; more makes a frustum.",
+        Parameters =
+        [
+            Length("bottom", "Bottom radius", 10), SignedLength("top", "Top radius", 0) with { Minimum = 0, Documentation = "0 for a point." },
+            Length("height", "Height", 20),
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
+            ? new ErrorValue("swarf.wrong-argument", "A cone needs a radius at one end at least.")
+            : new PartValue(new Kerf.Modeling.Cone(i.Number("bottom"), i.Number("top"), i.Number("height"))),
+        Export = e => $"new Cone({e["bottom"]}, {e["top"]}, {e["height"]})",
+    };
+
+    private static Operation Torus() => new()
+    {
+        Id = "part.torus", DisplayName = "Torus", Category = "Primitives", Icon = "donut", NameStem = "torus",
+        Documentation = "A ring round Z, centred on the origin: the major radius to the middle of the tube, the minor radius the tube's.",
+        Parameters = [Length("major", "Major radius", 20), Length("minor", "Minor radius", 4)],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("minor") >= i.Number("major")
+            ? new ErrorValue("swarf.wrong-argument", "The tube's radius must be less than the ring's, or the ring would pass through itself.")
+            : new PartValue(new Kerf.Modeling.Torus(i.Number("major"), i.Number("minor"))),
+        Export = e => $"new Torus({e["major"]}, {e["minor"]})",
+    };
+
+    /// <summary>A ramp, centred on the origin, Z up: Kerf's Wedge, which narrows along Y, turned so it narrows towards Z.</summary>
+    private static Operation Wedge() => new()
+    {
+        Id = "part.wedge", DisplayName = "Wedge", Category = "Primitives", Icon = "triangle-right", NameStem = "wedge",
+        Documentation = "A ramp centred on the origin: length along X, width along Y, height along Z, its top the top length long, from the -X end " +
+                        "(0 for a sharp ramp, the length for a box).",
+        Parameters =
+        [
+            Length("length", "Length", 40), Length("width", "Width", 10), Length("height", "Height", 20),
+            SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
+        ],
+        Output = ValueKind.Part,
+        Evaluate = i => i.Number("top") > i.Number("length")
+            ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
+            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
+                new Rotation(90, 0, 0))),
+        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, new Rotation(90, 0, 0))",
     };
 
     // ----- Placing

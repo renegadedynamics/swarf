@@ -269,7 +269,9 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
 4. **Text.** *Done:* `sketch.text`, Kerf's MakeText: the letters as a sketch (holes as holes), to extrude onto a face
    or into it. Liberation Sans, which Kerf ships, unless another installed font is named; a font that isn't there is
    replaced with a warning, and a character the font lacks or empty text is an error.
-5. **Cone, torus and wedge.**
+5. **Cone, torus and wedge.** *Done:* `part.cone` (a point or a frustum), `part.torus`, and `part.wedge` as a ramp with Z
+   up (Kerf's Wedge narrows along Y; turned so its top is the top length long from the -X end). All centred on the
+   origin, as the other primitives.
 
 Later: sweep (placing the profile on its path is a design question of its own), holes (from a constrained sketch's
 points, once those are merged), draft, thicken and split.
