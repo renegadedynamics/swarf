@@ -139,6 +139,10 @@ public sealed class EvaluatorTests
         private int _running;
         public int MostAtOnce;
         public int Cancelled;
+
+        /// <summary>How many rows are working now: started, not yet finished or cancelled.</summary>
+        public int Running => Volatile.Read(ref _running);
+
         public int Finished;
 
         /// <param name="together">Rows that wait (up to 5 s) until this many are running before they work: so rows that can
@@ -214,9 +218,13 @@ public sealed class EvaluatorTests
     {
         var slow = new Slow();
         var evaluator = With(slow.Operation(10_000));
-        using var cts = new CancellationTokenSource(200);
+        using var cts = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token));
+        var run = evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token);
+        // Cancelled once it's working, not on a timer: on a busy machine (CI's) the row might not have started yet.
+        await WaitUntil(() => slow.Running == 1);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
 
         // The operation saw the cancellation and stopped, well before its 10 s.
         await WaitUntil(() => slow.Cancelled == 1);
@@ -235,7 +243,9 @@ public sealed class EvaluatorTests
         var b = SlowRow(2);
         using var first = new CancellationTokenSource();
         var oldRun = evaluator.Evaluate(Sheet.Of(a, b), first.Token);
-        await WaitUntil(() => evaluator.Computations == 2);
+        // Both rows working, not just scheduled: on a busy machine (CI's) a scheduled row may not have started, and one
+        // cancelled before it starts is never seen to be cancelled mid-work.
+        await WaitUntil(() => evaluator.Computations == 2 && slow.Running == 2);
 
         var edited = Sheet.Of(a, b.WithArgument("tag", Plain(3)));
         var newRun = evaluator.Evaluate(edited, TestContext.Current.CancellationToken);
