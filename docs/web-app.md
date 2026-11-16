@@ -122,6 +122,16 @@ deployment token in the repository's secrets.
 3. If a domain: a CNAME record to the app's address.
 4. Invite the testers (Static Web Apps → Role management → Invite, role `beta`).
 
+## The trial (16 November 2026)
+
+The app was created (`swarf`, Free, East US 2; West Europe refused new apps) and PR #55's preview deployed by
+`.github/workflows/web.yml`. **Hosting works:** COOP and COEP make the page cross-origin isolated, Static Web Apps
+serves the build's own `.br` files (about 10.6 MB a first visit), the MIME types and caching are right. **But the 3D
+view is blank in the multithreaded build:** the viewer's frame loop calls C# synchronously from the browser's main
+thread, which multithreaded .NET forbids, and no runtime setting allows it (see [handover.md](handover.md)). The
+single-threaded build draws it. The owner chose to make the viewer work multithreaded before the first beta, rather
+than ship the single-threaded build first.
+
 ## Decided (owner, 16 November 2026)
 
 1. **The beta is invite-only:** Static Web Apps' sign-in and a `beta` role on every route, up to 25 testers.
