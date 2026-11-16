@@ -50,6 +50,7 @@ public sealed class McpTests : IDisposable
         Assert.Contains("add", tools);
         Assert.Contains("picture", tools);
         Assert.Contains("selection", tools);
+        Assert.Contains("sketch_dimension", tools);
 
         var added = await client.CallToolAsync("add", new Dictionary<string, object?>
         {

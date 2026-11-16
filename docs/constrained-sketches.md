@@ -132,6 +132,10 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    only the newest pointer position each time it's free: under a millisecond a step for a maker's sketch (preview 3's
    figures), so no worker thread is needed yet. Not measured in the browser.*
 5. **The assistants.** The text form, the tools, the skill, CLI and MCP.
+   *Done on a branch, 16 November 2026 (C21 says how it's built). Tried for real: asked for an L bracket profile with
+   its three sizes as inputs, fully constrained, Opus 5.5 built it right the first time ($0.11): an inputs object, the
+   profile drawn whole, three dimension rows referring to the inputs, an equal constraint for the second leg, fully
+   constrained, extruded to 4,440 mm³.*
 6. **The browser.** Timings interpreted and AOT; it should simply work, being managed.
 7. **Colouring what's free, conflicts and redundancy,** as soon as Kerf reports them (could come earlier, in 2).
 

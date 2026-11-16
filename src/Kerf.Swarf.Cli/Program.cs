@@ -36,6 +36,12 @@ public static class Program
           swarf case FILE ROW KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
+        Constrained sketches (a sketch.constrained row; its drawing one entity, constraint or dimension a line)
+          swarf sketch FILE ROW                its state, entities where solved, constraints and dimensions, drawing
+          swarf sketch-add FILE ROW "LINE"...  lines added to its drawing, such as "horizontal top"
+          swarf sketch-remove FILE ROW ID      an entity (with what refers to it), constraint or dimension
+          swarf sketch-dimension FILE ROW "length bottom" NAME VALUE   a dimension row, and the line that uses it
+
         For Claude Desktop, Claude Code and other MCP clients
           swarf mcp                            an MCP server: the sheet open in Swarf if it's running, else .swarf files
 
@@ -151,6 +157,11 @@ public static class Program
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a row"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
             "case" => await tools.AddCase(Need(rest, 0, "a row"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
             "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
+            "sketch" => await tools.Sketch(Need(rest, 0, "a row")).ConfigureAwait(false),
+            "sketch-add" => await tools.SketchAdd(Need(rest, 0, "a row"), string.Join('\n', rest.Skip(1))).ConfigureAwait(false),
+            "sketch-remove" => await tools.SketchRemove(Need(rest, 0, "a row"), Need(rest, 1, "an id")).ConfigureAwait(false),
+            "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a row"), Need(rest, 1, "what it measures, such as \"length bottom\""),
+                                                              Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
             "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),

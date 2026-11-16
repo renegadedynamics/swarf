@@ -95,6 +95,44 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
   (`@lid.body`), and a row to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A row uses only
   rows above it, in its block or the blocks around it.
 
+## Constrained sketches
+
+Use a `sketch.constrained` row for a profile whose sizes and relations matter, so the user can change it by its
+dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres on XY:
+
+```
+line top (0, 8) (50, 8)
+arc right (50, 0) (50, -8) (50, 8)        # centre, start, end: counter-clockwise
+line bottom (50, -8) (0, -8)
+arc left (0, 0) (0, 8) (0, -8)
+coincident top.end right.end
+coincident right.start bottom.start
+coincident bottom.end left.end
+coincident left.start top.start
+tangent top right
+tangent bottom right
+tangent bottom left
+tangent top left
+horizontal top
+equal left right
+fix left.center
+distance left.center right.center = centres   # a dimension row called centres
+radius left = 8 mm                            # or a value written here
+```
+
+- **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`, `point ID (x, y)`, with
+  `construction` at the end for helpers. Points are `ID.start`, `ID.end`, `ID.center`.
+- **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
+  `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
+  `symmetric A B about L`; `fix POINT`.
+- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `sweep`, each
+  `= 40 mm`, or driven by a dimension row: `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`.
+- **The habit:** add the row with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
+  row otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
+  dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the
+  constraints that can't all hold: `swarf sketch-remove F outline ID`. `swarf sketch-add F outline "horizontal top"`
+  adds lines. Its result is the regions its curves enclose: extrude it, or place it first.
+
 ## Building blocks
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,

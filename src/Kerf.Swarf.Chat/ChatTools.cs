@@ -45,6 +45,17 @@ public static class ChatTools
         new("picture", "A picture of a row's result, or of the sheet's result: look at it to check your work. A selector row shows its faces marked.",
             [("row", "string", "The row (name or place); leave out for the sheet's result.", false), ("view", "string", "iso, top, front or right.", false)]),
         new("selection", "What the maker has selected and picked in Swarf's view, with selectors that pick exactly those faces or edges.", []),
+        new("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing. Check this after building a sketch: it's done when fully constrained.",
+            [("row", "string", "The constrained sketch row: its name, or its place.", true)]),
+        new("sketch_add", "Adds lines to a constrained sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+            [("row", "string", "The constrained sketch row.", true), ("lines", "string", "The lines to add, one a line.", true)]),
+        new("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a constrained sketch, by its id (`sketch` lists them).",
+            [("row", "string", "The constrained sketch row.", true), ("id", "string", "The entity's, constraint's or dimension's id.", true)]),
+        new("sketch_dimension", "Adds a dimension driven by a row under the sketch: a dimension row with a name and a value (40 mm, 30°, @inputs.width), and the drawing's line that uses it.",
+            [("row", "string", "The constrained sketch row.", true),
+             ("dimension", "string", "What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.", true),
+             ("name", "string", "The dimension row's name, such as width.", true),
+             ("value", "string", "Its value, as text: 40 mm, 30°, @inputs.width.", true)]),
     ];
 
     /// <summary>The tools' definitions for the API.</summary>
@@ -99,6 +110,10 @@ public static class ChatTools
                 "new_function" => new(tools.NewFunction(Need("name"), input.TryGetValue("inputs", out var i) && i.ValueKind == JsonValueKind.Array ? [.. i.EnumerateArray().Select(x => x.GetString() ?? "")] : [])),
                 "picture" => await Picture(tools, Text("row"), Text("view") ?? "iso", cancellationToken).ConfigureAwait(false),
                 "selection" => new(McpTools.SelectionText(workspace)),
+                "sketch" => new(await tools.Sketch(Need("row"), cancellationToken).ConfigureAwait(false)),
+                "sketch_add" => new(await tools.SketchAdd(Need("row"), Need("lines"), cancellationToken).ConfigureAwait(false)),
+                "sketch_remove" => new(await tools.SketchRemove(Need("row"), Need("id"), cancellationToken).ConfigureAwait(false)),
+                "sketch_dimension" => new(await tools.SketchDimension(Need("row"), Need("dimension"), Need("name"), Need("value"), cancellationToken).ConfigureAwait(false)),
                 _ => new($"There is no tool \"{name}\".", IsError: true),
             };
         }

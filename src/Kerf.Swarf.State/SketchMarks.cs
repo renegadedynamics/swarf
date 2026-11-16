@@ -350,7 +350,7 @@ public sealed record SketchView(
 
         var state = failed ? $"Not solved: {error}"
             : solution.IsFullyConstrained ? "Fully constrained."
-            : $"{solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left: the parts in blue can still move.";
+            : $"{solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left: not fully constrained.";
         return new SketchView(lines, notes, state, entities, states);
     }
 
