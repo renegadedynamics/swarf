@@ -94,6 +94,31 @@ public static class Examples
     }
 
     /// <summary>
+    /// A parametric spacer (the guide's tutorial 4): the sizes a maker sets in an object named inputs, a value worked out
+    /// from them in one named derived, and every row using them by name (@inputs.length), so changing one changes the part.
+    /// </summary>
+    public static Sheet Spacer()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static Row Row(string operation, params (string, Argument)[] arguments) => Core.Sheets.Row.Create(operation, 1, arguments);
+        static Row Number(string name, Argument value) => Row("value.number", ("value", value)).WithName(name);
+        static Argument Of(Row owner, string property) =>
+            new PathReference(new RowReference(owner.Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new PropertyStep(property)));
+        static Call Edges(string steps) => Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Above.Instance);
+
+        var inputs = Row(Flow.Object).WithName("inputs").WithBlocks(Block.Of("properties",
+            Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
+        var derived = Row(Flow.Object).WithName("derived").WithBlocks(Block.Of("properties",
+            Row("math.calculate", ("a", Of(inputs, "hole")), ("operator", new Literal(new ChoiceValue("÷"))), ("b", Plain(2))).WithName("hole_radius")));
+        var plate = Row("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
+        var corners = Row("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
+        var bore = Row("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
+        var spacer = Row("op.cut", ("shape", new RowReference(corners.Id)), ("tool", Above.Instance)).WithName("spacer");
+        return Sheet.Of(inputs, derived, plate, corners, bore, spacer);
+    }
+
+    /// <summary>
     /// The sheet as a program (C8): a plate whose length is a parameter, and a row of holes along it, made by a loop
     /// that calls a function "Hole" (a cylinder, moved, cut from the shape) once a pass on its running result.
     /// </summary>

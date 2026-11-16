@@ -15,9 +15,15 @@ namespace Kerf.Swarf.Viewer.Drawing;
 /// </summary>
 public static class AvaloniaLabels
 {
+    /// <summary>
+    /// The app's typeface (C16), named: both heads register it (WithInterFont). The default family was the platform's,
+    /// which in the browser fell back to a heavy, square font unlike the app's text (seen in the guide's screenshots).
+    /// </summary>
+    private static readonly FontFamily Inter = new("fonts:Inter#Inter, $Default");
+
     public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null)
     {
-        var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
+        var typeface = new Typeface(Inter, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
         FormattedText Text(string s, double size) =>
             new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);
         // Given a size, that size. Otherwise wide cells keep their text to a quarter of their width, and a small square
