@@ -43,6 +43,23 @@ public sealed class ModelView : UserControl
     private System.Numerics.Vector3? _pointer;
     private Core.Sheets.RowId? _sketchRow;
     private IReadOnlyList<Mark> _sketchMarks = [];
+    private SketchGrab? _grab;
+    private Kerf.Geometry.Point2D? _dragTo;
+
+    // One step of a drag: the grabbed points pulled to the newest pointer position, the sketch drawn where it went.
+    private void DragStep()
+    {
+        if (_grab is not { } grab || _dragTo is not { } to)
+        {
+            _dragTo = null;
+            return;
+        }
+
+        _dragTo = null;
+        _grab = SketchCommands.DragTo(grab, to);
+        var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
+        Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected));
+    }
     private IReadOnlyList<Note> _sketchNotes = [];
 
     public ModelView(AppStore store)
@@ -136,6 +153,35 @@ public sealed class ModelView : UserControl
             var tolerance = Session.WorldPerPixel(point) * 8;
             _store.Dispatch(st => SketchCommands.Click(st, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance, !modifiers.HasFlag(Modifiers.Alt),
                                                        modifiers.HasFlag(Modifiers.Shift)));
+        };
+        // Dragging (part 4): a press on a point or an entity grabs it; the sketch follows the pointer, solved with Kerf's
+        // drag; letting go writes where it ended up, one undo step.
+        Session.CanGrab = point =>
+        {
+            var tolerance = Session.WorldPerPixel(point) * 8;
+            _grab = SketchCommands.Grab(_store.State, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance);
+            return _grab is not null;
+        };
+        Session.PlaneDragged += point =>
+        {
+            // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
+            var first = _dragTo is null;
+            _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
+            if (first)
+            {
+                Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
+            }
+        };
+        Session.PlaneDropped += (_, moved) =>
+        {
+            DragStep(); // the last move, if it's still waiting
+            var grab = _grab;
+            _grab = null;
+            if (moved && grab is not null)
+            {
+                _sketchKey = null; // drawn afresh from the row once it's worked out
+                _store.Dispatch(st => SketchCommands.Drop(st, grab));
+            }
         };
         Session.PlanePointer += point =>
         {
@@ -349,6 +395,12 @@ public sealed class ModelView : UserControl
             return;
         }
 
+        Draw(view);
+    }
+
+    /// <summary>A sketch's view as the viewer's marks and notes, in the theme's colours.</summary>
+    private void Draw(SketchView view)
+    {
         var c = Session.Colours;
         var dark = ActualThemeVariant == ThemeVariant.Dark;
         System.Numerics.Vector3 Colour(SketchMark kind) => kind switch

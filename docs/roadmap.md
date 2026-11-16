@@ -256,6 +256,11 @@ sketch, with the Booleans' loud checks. The sketched link example's boss joins t
 
 ## Later
 
+- **Text in the view** (owner, 16 November 2026: "it's not pretty at the moment"): the labels the viewer draws itself,
+  the toolbar's buttons beside picked vertices, edges and faces, and a constrained sketch's constraint symbols and
+  dimension values, are drawn into a texture and scaled, so they come out blurry and heavy. Draw them at the screen's
+  own pixel size (or as real text over the view on the desktop), with the app's font and weight.
+
 - The browser head as a published web app.
 - The VS Code extension and `Kerf.Swarf.Show`.
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
