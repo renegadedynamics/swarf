@@ -38,7 +38,24 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
 
 ## Open
 
-*None open.*
+### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
+
+- **What:** `Thicken` of a cylinder's round face inwards by more than its radius returns a valid solid with no error
+  or warning. On a cylinder of radius 5, 10 tall: inwards 1 gives 282.743 (π × (25 − 16) × 10, right), 4 gives
+  753.982 (π × (25 − 1) × 10, right), 5 is refused loudly ("The thickened solid isn't valid: Unorientable shape"),
+  but **6 gives 753.982 again**: the offset passes through the axis and comes out the other side as a radius of 1, the
+  same tube as 4. Thickening inwards by the radius or more can't be built, and should be refused as 5 is, saying the
+  most that fits (the face's smallest radius of curvature), as a fillet does.
+- **Why:** wrong must be loud. Swarf's Thicken row passes Kerf's result on, so a maker gets a tube they didn't ask for
+  and nothing says so. Found by the user guide's how-to pages (16 November 2026).
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  Part cylinder = new Cylinder(5, 10);
+  var round = cylinder.Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
+  var r = Thicken(round, -6);   // succeeds: volume 753.982, IsValid true, no diagnostics; expected a failure
+  ```
+- *Raised 16 November 2026.*
 
 ## Done
 
