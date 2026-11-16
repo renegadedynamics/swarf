@@ -62,11 +62,21 @@ public static class Flow
     public static IEnumerable<Operation> All()
     {
         yield return Op(If, "If", "split", "Runs its \"then\" rows if the condition is true, else its \"else\" rows; its result is the last row of the branch taken (an empty branch passes the row above through).",
-                        new Parameter("condition", "Condition", ValueKind.Boolean) { Default = new BooleanValue(true) });
+                        new Parameter("condition", "Condition", ValueKind.Boolean)
+                        {
+                            Default = new BooleanValue(true), Documentation = "True runs the \"then\" rows, false the \"else\" rows.",
+                        });
         yield return Op(Switch, "Switch", "list-tree", "Runs the rows of the case matching the value, or of \"default\"; its result is the last row of the case run.",
-                        new Parameter("value", "Value", ValueKind.Any));
+                        new Parameter("value", "Value", ValueKind.Any)
+                        {
+                            Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
+                        });
         yield return Op(For, "Repeat", "repeat", "Runs its rows a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
-                        new Parameter("count", "Count", ValueKind.Number) { Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0 });
+                        new Parameter("count", "Count", ValueKind.Number)
+                        {
+                            Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0,
+                            Documentation = "How many times the rows run; 0 runs them not at all.",
+                        });
         yield return Op(While, "While", "refresh-cw", "Tests its condition rows on the running result, and runs its rows while it is true, up to a limit of passes.",
                         Limit());
         yield return Op(Until, "Until", "refresh-ccw", "Runs its rows on the running result, then tests its condition rows, and stops when it is true, up to a limit of passes.",
@@ -89,7 +99,11 @@ public static class Flow
     };
 
     private static Parameter Limit() =>
-        new("limit", "Limit", ValueKind.Number) { Dimension = Dimension.None, Default = new NumberValue(1000, Dimension.None), Minimum = 1 };
+        new("limit", "Limit", ValueKind.Number)
+        {
+            Dimension = Dimension.None, Default = new NumberValue(1000, Dimension.None), Minimum = 1,
+            Documentation = "The most passes it makes. Reaching it is an error, so a loop that would never end says so.",
+        };
 
     private static Operation Op(string id, string name, string icon, string documentation, Parameter parameter) => new()
     {

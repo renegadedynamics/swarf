@@ -32,7 +32,12 @@ public static partial class BuiltIn
     {
         Id = "value.vector", DisplayName = "Offset", Category = "Values", Icon = "move-3d", NameStem = "offset",
         Documentation = "An offset made of three lengths, which can come from other rows: a loop's copies placed by its variable, say.",
-        Parameters = [Length0("x", "X"), Length0("y", "Y"), Length0("z", "Z")],
+        Parameters =
+        [
+            Length0("x", "X") with { Documentation = "The distance along X." },
+            Length0("y", "Y") with { Documentation = "The distance along Y." },
+            Length0("z", "Z") with { Documentation = "The distance along Z." },
+        ],
         Output = ValueKind.Vector,
         Evaluate = i => new VectorValue(i.Number("x"), i.Number("y"), i.Number("z")),
         Export = e => $"new Vector3D({e["x"]}, {e["y"]}, {e["z"]})",
@@ -46,7 +51,12 @@ public static partial class BuiltIn
         Id = "math.calculate", DisplayName = "Calculate", Category = "Values", Icon = "calculator", NameStem = "value",
         Documentation = "Adds, subtracts, multiplies or divides two numbers, keeping their units: a length and a length add to a length, " +
                         "a length times a plain number is a length, a length divided by a length is a plain number.",
-        Parameters = [AnyNumber("a", "A"), ChoiceOf("operator", "Operator", Operators, "+"), AnyNumber("b", "B")],
+        Parameters =
+        [
+            AnyNumber("a", "A") with { Documentation = "The first number." },
+            ChoiceOf("operator", "Operator", Operators, "+") with { Documentation = "Add, subtract, multiply or divide." },
+            AnyNumber("b", "B") with { Documentation = "The second number." },
+        ],
         Output = ValueKind.Number,
         Evaluate = i => Arithmetic((NumberValue)i["a"], i.Choice("operator"), (NumberValue)i["b"]),
         Export = e => $"({e["a"]} {e["operator"] switch { "−" => "-", "×" => "*", "÷" => "/", var o => o }} {e["b"]})",
@@ -80,7 +90,12 @@ public static partial class BuiltIn
     {
         Id = "math.compare", DisplayName = "Compare", Category = "Logic", Icon = "equal", NameStem = "test",
         Documentation = "Compares two numbers of the same unit: true or false, for an if or a loop's condition.",
-        Parameters = [AnyNumber("a", "A"), ChoiceOf("comparison", "Comparison", Comparisons, "<"), AnyNumber("b", "B")],
+        Parameters =
+        [
+            AnyNumber("a", "A") with { Documentation = "The first number." },
+            ChoiceOf("comparison", "Comparison", Comparisons, "<") with { Documentation = "How the first number is compared with the second." },
+            AnyNumber("b", "B") with { Documentation = "The second number, in the same kind of unit as the first." },
+        ],
         Output = ValueKind.Boolean,
         Evaluate = i =>
         {
@@ -109,7 +124,10 @@ public static partial class BuiltIn
     {
         Id = "logic.not", DisplayName = "Not", Category = "Logic", Icon = "toggle-left", NameStem = "test",
         Documentation = "True if the value is false, and false if it is true.",
-        Parameters = [new Parameter("value", "Value", ValueKind.Boolean) { TakesAbove = true }],
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Boolean) { Documentation = "The true or false value to turn round.", TakesAbove = true },
+        ],
         Output = ValueKind.Boolean,
         Evaluate = i => new BooleanValue(!((BooleanValue)i["value"]).Boolean),
         Export = e => $"!{e["value"]}",
@@ -119,7 +137,11 @@ public static partial class BuiltIn
     {
         Id = id, DisplayName = name, Category = "Logic", Icon = "toggle-right", NameStem = "test",
         Documentation = $"{name} of two true-or-false values.",
-        Parameters = [new Parameter("a", "A", ValueKind.Boolean) { TakesAbove = true }, new Parameter("b", "B", ValueKind.Boolean) { Default = new BooleanValue(true) }],
+        Parameters =
+        [
+            new Parameter("a", "A", ValueKind.Boolean) { TakesAbove = true, Documentation = "The first true or false value." },
+            new Parameter("b", "B", ValueKind.Boolean) { Default = new BooleanValue(true), Documentation = "The second true or false value." },
+        ],
         Output = ValueKind.Boolean,
         Evaluate = i => new BooleanValue(apply(((BooleanValue)i["a"]).Boolean, ((BooleanValue)i["b"]).Boolean)),
         Export = e => $"({e["a"]} {op} {e["b"]})",
@@ -129,7 +151,15 @@ public static partial class BuiltIn
     {
         Id = "value.is-error", DisplayName = "Is error", Category = "Logic", Icon = "circle-alert", NameStem = "failed",
         Documentation = "True if the value failed: an if can then try something else (C8, C10).",
-        Parameters = [new Parameter("value", "Value", ValueKind.Any) { TakesAbove = true, AcceptsErrors = true }],
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Any)
+            {
+                Documentation = "The row to test: true if it failed.",
+                TakesAbove = true,
+                AcceptsErrors = true,
+            },
+        ],
         Output = ValueKind.Boolean,
         Evaluate = i => new BooleanValue(i["value"] is ErrorValue),
         Export = e => $"{e["value"]}.Failed", // the exporter wraps the tested row in an Attempt
@@ -141,7 +171,15 @@ public static partial class BuiltIn
     {
         Id = "list.push", DisplayName = "Push", Category = "Lists", Icon = "list-plus", NameStem = "list",
         Documentation = "The list with a value added at the end (a new list; the old one is unchanged).",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { TakesAbove = true }, new Parameter("item", "Item", ValueKind.Any)],
+        Parameters =
+        [
+            new Parameter("list", "List", ValueKind.List)
+            {
+                Documentation = "The list to add to: the row above, unless another is chosen.",
+                TakesAbove = true,
+            },
+            new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },
+        ],
         Output = ValueKind.List,
         Evaluate = i => new ListValue(((ListValue)i["list"]).Items.Push(i["item"])),
         Export = e => $"{e["list"]}.Add({e["item"]})",
@@ -151,7 +189,7 @@ public static partial class BuiltIn
     {
         Id = "list.count", DisplayName = "Count", Category = "Lists", Icon = "hash", NameStem = "count",
         Documentation = "How many items a list has.",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { TakesAbove = true }],
+        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", TakesAbove = true }],
         Output = ValueKind.Number,
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),
         Export = e => $"(double){e["list"]}.Count",
@@ -162,7 +200,17 @@ public static partial class BuiltIn
     private static Operation AllOf(string id, string display, string icon, string documentation, Func<Part, Part, Result<Part>> apply, string method) => new()
     {
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = display.Split(' ')[0].ToLowerInvariant(), Documentation = documentation,
-        Parameters = [Solid("shape", "Shape", above: true), new Parameter("tools", "Tools", ValueKind.List)],
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true) with
+            {
+                Documentation = method == "Add" ? "The solid the list's solids are joined to." : "The solid the list's solids are cut from.",
+            },
+            new Parameter("tools", "Tools", ValueKind.List)
+            {
+                Documentation = method == "Add" ? "A list of solids, each joined to the shape." : "A list of solids, each cut from the shape.",
+            },
+        ],
         Output = ValueKind.Part,
         Evaluate = i =>
         {

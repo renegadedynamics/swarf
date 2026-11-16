@@ -21,7 +21,12 @@ public static partial class BuiltIn
         Id = "outline.helix", DisplayName = "Helix", Category = "Outlines", Icon = "tornado", NameStem = "outline",
         Documentation = "Starts an outline with a helix about the Z axis, from the XY plane up: a path to sweep a spring's or a thread's " +
                         "profile along. The pitch is the rise in one turn.",
-        Parameters = [Length("pitch", "Pitch", 5), Length("height", "Height", 20), Length("radius", "Radius", 8)],
+        Parameters =
+        [
+            Length("pitch", "Pitch", 5) with { Documentation = "How far it rises in one turn." },
+            Length("height", "Height", 20) with { Documentation = "How tall it is, from the XY plane up." },
+            Length("radius", "Radius", 8) with { Documentation = "How far it is from the Z axis." },
+        ],
         Output = ValueKind.Outline,
         Evaluate = i => new OutlineValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
         Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {e["radius"]}))",
@@ -40,7 +45,12 @@ public static partial class BuiltIn
                         "origin, is moved to the path's start and turned to face along it, unless it's left where it is.",
         Parameters =
         [
-            new Parameter("path", "Path", ValueKind.Outline) { TakesAbove = true, AlsoAccepts = [ValueKind.Edges], Documentation = "What the sketch follows." },
+            new Parameter("path", "Path", ValueKind.Outline)
+            {
+                TakesAbove = true,
+                AlsoAccepts = [ValueKind.Edges],
+                Documentation = "What the sketch follows.",
+            },
             SketchInput("sketch", "Sketch", above: false) with { Documentation = "The profile to sweep." },
             ChoiceOf("profile", "Profile", Profiles, "At the start") with
             {
