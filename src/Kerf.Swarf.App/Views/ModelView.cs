@@ -240,7 +240,9 @@ public sealed class ModelView : UserControl
             ? [new("selector", "Selector"), new("similar", "Similar")]
             : picks.Of == Core.Selection.SelectorOf.Edges
             ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
-            : [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")];
+            : picks.Part is Sketch
+            ? [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")]
+            : [new("extrude", "Extrude"), new("shell", "Shell"), new("selector", "Selector"), new("similar", "Similar")];
         Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Centre);
     }
 

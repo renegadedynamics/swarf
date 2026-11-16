@@ -98,7 +98,8 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
 ## Building blocks
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
-  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance).
+  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
+  `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,

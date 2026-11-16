@@ -253,6 +253,22 @@ original, for $0.32. Pictures from the web are deferred (C21 says why).
 and Revolve make a new solid or join, cut or intersect a target in the same row, the target found from the faces or
 sketch, with the Booleans' loud checks. The sketched link example's boss joins this way.
 
+**More of Kerf 0.7.0's operations** (owner, 16 November 2026: on `main` while Kerf.Sketching is released, in this
+order). Kerf.Modeling 0.7.0 already has them; each is a pull request with hand-worked volumes, its C# export compiled and
+run, and its loud cases. Those that make a solid take C22's Result and Target where it fits.
+
+1. **Shell.** *Done:* `op.shell`, Kerf's Offset with openings: a solid hollowed to a wall thickness, inside (the
+   outside kept) or outside (the inside kept), the chosen faces left open (the top by default). Picked faces offer
+   **Shell** beside them and in the picks panel.
+2. **Mirror and patterns:** mirror about a plane; a line, a circle (PolarLocations) or a grid of copies; join, cut or
+   intersect the original (C22).
+3. **Loft,** through sketches placed at different heights.
+4. **Text,** as a sketch, to extrude: emboss or engrave.
+5. **Cone, torus and wedge.**
+
+Later: sweep (placing the profile on its path is a design question of its own), holes (from a constrained sketch's
+points, once those are merged), draft, thicken and split.
+
 ## Later
 
 - The browser head as a published web app.

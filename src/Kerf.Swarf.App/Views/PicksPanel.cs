@@ -176,6 +176,11 @@ public sealed class PicksPanel : UserControl
         else if (picks.Of == SelectorOf.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
+            if (picks.Part is not Sketch)
+            {
+                // Shell: the picked faces left open (a solid's faces only).
+                actions.Children.Add(Action("Shell, open here", "square-dashed", () => Add("op.shell")));
+            }
         }
 
         actions.Children.Add(Action("Selector row", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
@@ -198,7 +203,7 @@ public sealed class PicksPanel : UserControl
 
     /// <summary>
     /// Does one of the toolbar's actions with the simplest selector of the picks, or by number if none fits (which
-    /// warns): "fillet", "chamfer", "extrude", "selector" or "similar". The panel offers the other selectors.
+    /// warns): "fillet", "chamfer", "extrude", "shell", "selector" or "similar". The panel offers the other selectors.
     /// </summary>
     public static void Act(AppStore store, Picks picks, string action)
     {
@@ -215,6 +220,7 @@ public sealed class PicksPanel : UserControl
             "fillet" => "op.fillet",
             "chamfer" => "op.chamfer",
             "extrude" => "op.extrude",
+            "shell" => "op.shell",
             _ => Selectors.OperationOf(picks.Of),
         };
         var fingerprint = Selectors.FingerprintOf(picks.Part, picks.Of, steps);
