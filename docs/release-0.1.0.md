@@ -14,14 +14,31 @@ the end. Kerf 0.8.0 and Kerf.Sketching 0.8.0 are taken (#58).*
 
 ## The work, in order
 
-### 1. What's in the app (proposed; the owner decides)
+### 1. What's in the app
 
-Kerf 0.8.0 unblocks what was waiting for it. Proposed for 0.1.0:
+Kerf 0.8.0 unblocks what was waiting for it.
 
-- **Constrained sketches** (#37–#41): retarget to `main` in order, take Kerf.Sketching 0.8.0, remove their
-  `nuget.config`, and use what 0.8.0 adds: degrees of freedom and free entities (colour free geometry), conflicting
-  and redundant constraints by name, `SketchSolveOptions.Drag` for dragging (`Diagnose = false` on the cheapest
-  frames), re-solving from `solution.Sketch` (sketching/docs/dragging.md says what to call when).
+**Constrained sketches, #37 to #41, are in 0.1.0 (owner, 16 November 2026),** to take advantage of Kerf.Sketching
+0.8.0. The five are stacked (each based on the one before), so, one at a time from #37:
+
+1. Bring the branch up to date with `main` (#37 merges `main` in; each later one merges the one before it), resolving
+   conflicts with what has landed since (operations, the chat panel, scoped names, Kerf 0.8.0's packages).
+2. Remove its `nuget.config` (the local folder for the 0.1.0 previews), and take `Kerf.Sketching` 0.8.0 from the
+   central versions (#58) in place of the preview.
+3. Use what 0.8.0 adds, where that part of the work needs it: in part 1 (the row), degrees of freedom and
+   `sketching.conflicting`, `.redundant`, `.flipped` and `.ambiguous` shown on the row, by name, as the requirements
+   asked; in part 2 (seeing it), `FreeEntities` to colour free geometry; in part 4 (dragging),
+   `SketchSolveOptions.Drag`, with `Diagnose = false` on the cheapest frames, re-solving from the last frame's
+   `solution.Sketch` (Kerf's sketching/docs/dragging.md, "What Swarf should call when"). The previews' workarounds go
+   (moving the drawn point with `WithPoint` and solving again, Swarf's own guesses at what's free).
+4. Run every test and the headless screenshots, take it out of draft, retarget it to `main` before the one below it
+   merges (a stacked pull request closes when its base branch is deleted), and merge.
+
+Part 6 of the sketch plan (constrained-sketches.md), the browser timings, follows, with the multithreaded build once
+step 2 is done.
+
+**Proposed besides (the owner decides):**
+
 - **Sketch mode's rough edges:** placing dimension labels by hand, a tangent arc from a line's end, selecting a line's
   end points, faces lagging during a drag, sketch notes drawn sharply.
 - **Holes** from a constrained sketch's points (Kerf's `MakeHole`, counterbore, countersink).
@@ -104,8 +121,7 @@ For the MacBook's agent, once it starts: read this plan and docs/handover.md; wo
 
 ## Questions for the owner
 
-1. **Scope:** constrained sketches, sketch mode's rough edges and holes in 0.1.0 (step 1)? Or 0.1.0 as main is now,
-   with those in 0.2.0?
+1. **Scope:** constrained sketches are in (decided). Sketch mode's rough edges and holes too, or in 0.2.0?
 2. **Velopack**, with updates from GitHub releases?
 3. **Windows signing:** Azure's own signing service (Artifact Signing, formerly Trusted Signing) was reported in 2026
    to have paused onboarding for individuals and to take only organisations in the US and Canada, so it may not be
