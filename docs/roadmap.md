@@ -266,7 +266,9 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
 3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or ruled,
    with C22's Result and Target. Fewer than two sections, a solid among them, or sections with different numbers of
    holes are errors, in Kerf's words where they're Kerf's.
-4. **Text,** as a sketch, to extrude: emboss or engrave.
+4. **Text.** *Done:* `sketch.text`, Kerf's MakeText: the letters as a sketch (holes as holes), to extrude onto a face
+   or into it. Liberation Sans, which Kerf ships, unless another installed font is named; a font that isn't there is
+   replaced with a warning, and a character the font lacks or empty text is an error.
 5. **Cone, torus and wedge.**
 
 Later: sweep (placing the profile on its path is a design question of its own), holes (from a constrained sketch's

@@ -21,7 +21,7 @@ public static partial class BuiltIn
 
     private static IEnumerable<Operation> Sketches() =>
     [
-        Rectangle(), RoundedRectangle(), Circle(), Polygon(), Slot(),
+        Rectangle(), RoundedRectangle(), Circle(), Polygon(), Slot(), Text(),
         Line(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
@@ -39,6 +39,60 @@ public static partial class BuiltIn
     /// <summary>A length that may be negative or zero: an offset inwards, a plane's offset behind it.</summary>
     private static Parameter SignedLength(string name, string display, double @default) =>
         new(name, display, ValueKind.Number) { Dimension = Dimension.Length, Default = new NumberValue(@default, Dimension.Length) };
+
+    /// <summary>
+    /// Text as a sketch of its letters' faces (holes as holes), to extrude: onto a face to emboss, into it to engrave
+    /// (C22's Join or Cut). Kerf's MakeText, in Liberation Sans unless another font is named; a font that isn't there is
+    /// replaced by Liberation Sans with a warning, and a character the font lacks is an error naming it.
+    /// </summary>
+    private static Operation Text() => new()
+    {
+        Id = "sketch.text", DisplayName = "Text", Category = "Sketches", Icon = "pen-line", NameStem = "text",
+        Documentation = "Text as a sketch of its letters, to extrude onto a face (emboss) or into it (engrave). The size is the font's em in " +
+                        "millimetres. Liberation Sans, which Kerf ships, is the same everywhere; another font is used if it's installed.",
+        Parameters =
+        [
+            new Parameter("text", "Text", ValueKind.Text) { Default = new TextValue("Swarf"), Documentation = "The words; a line feed starts a new line." },
+            Length("size", "Size", 10) with { Documentation = "The font's em, in millimetres: about the height of a capital and a bit." },
+            new Parameter("font", "Font", ValueKind.Text) { Default = new TextValue("Liberation Sans"), Documentation = "A font's family name." },
+            ChoiceOf("style", "Style", ["Regular", "Bold", "Italic", "Bold italic"], "Regular"),
+            ChoiceOf("across", "Across", ["Left", "Center", "Right"], "Center") with { Documentation = "Where the origin is across the text." },
+            ChoiceOf("down", "Down", ["Bottom", "Center", "Top"], "Center") with { Documentation = "Where the origin is up and down the text." },
+        ],
+        Output = ValueKind.Sketch,
+        Evaluate = i =>
+        {
+            var result = Kerf.Modeling.Operations.MakeText(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
+                textAlign: (AlignOf(i.Choice("across")), AlignOf(i.Choice("down"))));
+            if (!result.TryGetValue(out var sketch))
+            {
+                return ErrorValue.From(result.Error!);
+            }
+
+            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong).
+            return new SketchValue(sketch) { Warnings = [.. result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message)] };
+        },
+        Export = e => $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "Regular")}, " +
+                      $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? "Center")}, " +
+                      $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? "Center")})).Value",
+    };
+
+    private static Kerf.Fonts.FontStyle StyleOf(string style) => style switch
+    {
+        "Bold" => Kerf.Fonts.FontStyle.Bold,
+        "Italic" => Kerf.Fonts.FontStyle.Italic,
+        "Bold italic" => Kerf.Fonts.FontStyle.BoldItalic,
+        _ => Kerf.Fonts.FontStyle.Regular,
+    };
+
+    private static Kerf.Fonts.TextAlign AlignOf(string align) => align switch
+    {
+        "Left" => Kerf.Fonts.TextAlign.Left,
+        "Right" => Kerf.Fonts.TextAlign.Right,
+        "Bottom" => Kerf.Fonts.TextAlign.Bottom,
+        "Top" => Kerf.Fonts.TextAlign.Top,
+        _ => Kerf.Fonts.TextAlign.Center,
+    };
 
     private static Value From(Result<Sketch> result) =>
         result.TryGetValue(out var sketch) ? new SketchValue(sketch) : ErrorValue.From(result.Error!);
