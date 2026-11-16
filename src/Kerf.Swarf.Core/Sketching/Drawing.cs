@@ -165,6 +165,9 @@ public sealed partial class Drawing
         return ids;
     }
 
+    /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
+    public string IdOf(Line line) => _ids[line];
+
     /// <summary>The names of the dimension rows the drawing uses.</summary>
     public IReadOnlyList<string> DimensionNames =>
         [.. Lines.Where(l => l.Value is { } v && Literal(v) is null).Select(l => l.Value!).Distinct(StringComparer.Ordinal)];

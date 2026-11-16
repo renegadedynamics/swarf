@@ -1,0 +1,365 @@
+using System.Globalization;
+using System.Numerics;
+using Kerf;
+using Kerf.Geometry;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>How a mark or note is drawn: what it says about the sketch, not a colour (the view picks those).</summary>
+public enum SketchMark
+{
+    /// <summary>Held in place: fully constrained.</summary>
+    Fixed,
+
+    /// <summary>Still free to move.</summary>
+    Free,
+
+    /// <summary>A construction line, circle or arc: helps, isn't part of the faces.</summary>
+    Construction,
+
+    /// <summary>In a conflict, or where a failed solve left it.</summary>
+    Conflict,
+
+    /// <summary>Worth a look: redundant, or flipped from the drawing.</summary>
+    Warning,
+
+    /// <summary>A dimension's line and value.</summary>
+    Dimension,
+
+    /// <summary>A constraint's symbol.</summary>
+    Constraint,
+}
+
+/// <summary>A stroke of the sketch, in the sketch's coordinates (XY, millimetres).</summary>
+public sealed record SketchStroke(Vector3 From, Vector3 To, SketchMark Kind);
+
+/// <summary>A label pinned to a point of the sketch: a constraint's symbol, a dimension's value.</summary>
+public sealed record SketchNote(Vector3 At, string Text, SketchMark Kind);
+
+/// <summary>An entity as the inspector lists it: its id, kind, whether it's construction, and what of it is free.</summary>
+public sealed record SketchEntityState(string Id, string Kind, bool Construction, IReadOnlyList<string> Free);
+
+/// <summary>A constraint or dimension as the inspector lists it: its id, its line of the drawing, and how it stands.</summary>
+public sealed record SketchConstraintState(string Id, string Line, SketchMark Kind);
+
+/// <summary>
+/// A constrained sketch as the view shows it (C20, docs/constrained-sketches.md part 2): its geometry coloured by how
+/// it stands, its constraints' symbols, and its dimensions' lines and values; and for the inspector, its state in words
+/// and every entity and constraint. Worked out by solving the row's drawing again with its dimension rows' results,
+/// which gives exactly the row's own solution (Kerf's solve is the same, bit for bit). A failed solve shows where it
+/// stopped, the constraints in conflict in red.
+/// </summary>
+public sealed record SketchView(
+    IReadOnlyList<SketchStroke> Lines,
+    IReadOnlyList<SketchNote> Notes,
+    string State,
+    IReadOnlyList<SketchEntityState> Entities,
+    IReadOnlyList<SketchConstraintState> Constraints)
+{
+    /// <summary>The view of a row, if it's a constrained sketch whose drawing can be read and built.</summary>
+    public static SketchView? Of(AppState s, RowId id)
+    {
+        if (s.Sheet.Find(id) is not { Row: { Operation: Flow.ConstrainedSketch } row })
+        {
+            return null;
+        }
+
+        var text = (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue;
+        if (SketchDrawing.Read(text?.Text ?? SketchDrawing.Rectangle) is not ({ } drawing, _))
+        {
+            return null;
+        }
+
+        var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
+        foreach (var d in row.Block("dimensions")?.Rows ?? [])
+        {
+            if (d.Name is { } name && s.ResultOf(d.Id) is { } value)
+            {
+                dimensions[name] = value;
+            }
+        }
+
+        if (drawing.Build(dimensions) is not ({ } sketch, _))
+        {
+            return null;
+        }
+
+        var solved = sketch.Solve();
+        var failed = !solved.TryGetValue(out var solution);
+        if (failed && !solved.TryGetInvalid(out solution))
+        {
+            return null;
+        }
+
+        return Make(drawing, sketch, solution!, failed, solved.Error?.Message);
+    }
+
+    private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error)
+    {
+        var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
+        var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
+        var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
+        var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+
+        static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
+        var points = solution.Entities.SelectMany(e => e switch
+        {
+            SketchLine l => [l.Start, l.End],
+            SketchCircle c => [new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius), new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius)],
+            SketchArc a => [a.Center, a.Start, a.End],
+            SketchPoint p => [p.Position],
+            _ => Array.Empty<Point2D>(),
+        }).ToList();
+        var size = points.Count == 0 ? 10 : Math.Max(1, Math.Sqrt(Math.Pow(points.Max(p => p.X) - points.Min(p => p.X), 2) + Math.Pow(points.Max(p => p.Y) - points.Min(p => p.Y), 2)));
+        var gap = (float)(size * 0.05); // how far symbols and dimension lines stand off
+
+        var lines = new List<SketchStroke>();
+        SketchMark KindOf(string entity) =>
+            conflict.Contains(entity) || failed ? SketchMark.Conflict
+            : warned.Contains(entity) ? SketchMark.Warning
+            : construction.Contains(entity) ? SketchMark.Construction
+            : free.ContainsKey(entity) ? SketchMark.Free
+            : SketchMark.Fixed;
+
+        foreach (var entity in solution.Entities)
+        {
+            var kind = KindOf(entity.Id);
+            switch (entity)
+            {
+                case SketchLine l:
+                    lines.Add(new(V(l.Start), V(l.End), kind));
+                    break;
+                case SketchCircle c:
+                    lines.AddRange(Arc(c.Center, c.Radius, 0, 360, kind));
+                    break;
+                case SketchArc a:
+                    lines.AddRange(Arc(a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X) * 180 / Math.PI, a.SweepAngle, kind));
+                    break;
+                case SketchPoint p:
+                    var q = V(p.Position);
+                    var r = gap / 3;
+                    lines.Add(new(q - new Vector3(r, 0, 0), q + new Vector3(r, 0, 0), kind));
+                    lines.Add(new(q - new Vector3(0, r, 0), q + new Vector3(0, r, 0), kind));
+                    break;
+            }
+        }
+
+        // Where a reference is: a point (bottom.start), or an entity's middle (a line's midpoint, a point on a circle).
+        Vector3 Where(string reference)
+        {
+            if (reference.Contains('.', StringComparison.Ordinal))
+            {
+                return V(solution.Position(reference));
+            }
+
+            return solution.Entity(reference) switch
+            {
+                SketchLine l => (V(l.Start) + V(l.End)) / 2,
+                SketchCircle c => V(c.Center) + new Vector3((float)(c.Radius * 0.7071), (float)(c.Radius * 0.7071), 0),
+                SketchArc a => V(Along(a, 0.5)),
+                SketchPoint p => V(p.Position),
+                _ => Vector3.Zero,
+            };
+        }
+
+        // A little off a line, to its left, so a symbol doesn't sit on it.
+        Vector3 Beside(string reference)
+        {
+            if (!reference.Contains('.', StringComparison.Ordinal) && solution.Entity(reference) is SketchLine l)
+            {
+                var d = V(l.End) - V(l.Start);
+                var n = d.Length() > 0 ? Vector3.Normalize(new Vector3(-d.Y, d.X, 0)) : Vector3.UnitY;
+                return Where(reference) + n * gap;
+            }
+
+            return Where(reference) + new Vector3(gap, gap, 0) * 0.7f;
+        }
+
+        var notes = new List<SketchNote>();
+        var states = new List<SketchConstraintState>();
+        foreach (var c in solution.Sketch.Constraints)
+        {
+            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Entities.Contains(l.Kind) && Id(drawing, l) == c.Id);
+            var kind = conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;
+            states.Add(new(c.Id, line is null ? c.Kind.ToString() : $"{line.Kind} {string.Join(' ', line.Words)}{(line.Value is { } v ? $" = {v}" : "")}", kind));
+            var r = c.References;
+            if (c.IsDimension)
+            {
+                Dimension(c, r, kind == SketchMark.Constraint ? SketchMark.Dimension : kind, line?.Value);
+                continue;
+            }
+
+            string? symbol = c.Kind switch
+            {
+                SketchConstraintKind.Horizontal => "H",
+                SketchConstraintKind.Vertical => "V",
+                SketchConstraintKind.Parallel => "∥",
+                SketchConstraintKind.Perpendicular => "⊥",
+                SketchConstraintKind.Collinear => "—",
+                SketchConstraintKind.Tangent => "T",
+                SketchConstraintKind.Equal => "=",
+                SketchConstraintKind.Concentric => "◎",
+                SketchConstraintKind.Midpoint => "M",
+                SketchConstraintKind.Symmetric => "S",
+                SketchConstraintKind.Fix => "⚓",
+                SketchConstraintKind.On => "∈",
+                _ => null, // coincident: the joins show it
+            };
+            if (symbol is null)
+            {
+                continue;
+            }
+
+            switch (c.Kind)
+            {
+                case SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical when r.Length == 2:
+                case SketchConstraintKind.Symmetric:
+                    notes.Add(new((Where(r[0]) + Where(r[1])) / 2 + new Vector3(0, gap, 0), symbol, kind));
+                    break;
+                case SketchConstraintKind.Midpoint or SketchConstraintKind.On or SketchConstraintKind.Fix:
+                    notes.Add(new(Where(r[0]) + new Vector3(gap, -gap, 0) * 0.7f, symbol, kind));
+                    break;
+                case SketchConstraintKind.Tangent:
+                    notes.Add(new(Contact(r[0], r[1]), symbol, kind));
+                    break;
+                default:
+                    foreach (var reference in r)
+                    {
+                        notes.Add(new(Beside(reference), symbol, kind));
+                    }
+
+                    break;
+            }
+        }
+
+        void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, string? written)
+        {
+            var measured = solution.Measure(c.Id);
+            var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+            var number = (angle ? $"{Round(measured)}°" : Round(measured)) ;
+            var named = written is not null && !char.IsDigit(written.TrimStart('-')[0]) ? written : null;
+            var text = c.IsDriven ? $"({number})" : named is not null ? $"{named} {number}" : number;
+            if (c.Kind == SketchConstraintKind.Diameter)
+            {
+                text = "⌀" + text;
+            }
+
+            switch (c.Kind)
+            {
+                case SketchConstraintKind.Length when solution.Entity(r[0]) is SketchLine l:
+                    Along2(V(l.Start), V(l.End), text, kind);
+                    break;
+                case SketchConstraintKind.Distance:
+                    Along2(Where(r[0]), Where(r[1]), text, kind);
+                    break;
+                case SketchConstraintKind.HorizontalDistance or SketchConstraintKind.VerticalDistance:
+                {
+                    var (a, b) = (Where(r[0]), Where(r[1]));
+                    var horizontal = c.Kind == SketchConstraintKind.HorizontalDistance;
+                    var level = horizontal ? Math.Max(a.Y, b.Y) + gap * 2 : Math.Max(a.X, b.X) + gap * 2;
+                    var (a2, b2) = horizontal ? (a with { Y = level }, b with { Y = level }) : (a with { X = level }, b with { X = level });
+                    lines.Add(new(a, a2, kind));
+                    lines.Add(new(b, b2, kind));
+                    lines.Add(new(a2, b2, kind));
+                    notes.Add(new((a2 + b2) / 2, text, kind));
+                    break;
+                }
+
+                case SketchConstraintKind.Radius or SketchConstraintKind.Diameter:
+                {
+                    var (centre, radius) = solution.Entity(r[0]) switch
+                    {
+                        SketchCircle ci => (V(ci.Center), ci.Radius),
+                        SketchArc ar => (V(ar.Center), ar.Radius),
+                        _ => (Where(r[0]), 0d),
+                    };
+                    var toward = solution.Entity(r[0]) is SketchArc arc ? Vector3.Normalize(V(Along(arc, 0.5)) - centre) : Vector3.Normalize(new Vector3(1, 1, 0));
+                    var rim = centre + toward * (float)radius;
+                    lines.Add(new(c.Kind == SketchConstraintKind.Diameter ? centre - toward * (float)radius : centre, rim, kind));
+                    notes.Add(new(rim + toward * gap * 1.5f, text, kind));
+                    break;
+                }
+
+                case SketchConstraintKind.Sweep:
+                    notes.Add(new(Beside(r[0]), text, kind));
+                    break;
+                default: // an angle, between its lines' middles
+                    notes.Add(new((Where(r[0]) + Where(r[1])) / 2, text, kind));
+                    break;
+            }
+        }
+
+        // A dimension along two points: a line beside them, joined to them, its value in the middle.
+        void Along2(Vector3 a, Vector3 b, string text, SketchMark kind)
+        {
+            var d = b - a;
+            var n = d.Length() > 0 ? Vector3.Normalize(new Vector3(-d.Y, d.X, 0)) : Vector3.UnitY;
+            var (a2, b2) = (a + n * gap * 2, b + n * gap * 2);
+            lines.Add(new(a, a2, kind));
+            lines.Add(new(b, b2, kind));
+            lines.Add(new(a2, b2, kind));
+            notes.Add(new((a2 + b2) / 2, text, kind));
+        }
+
+        // Where two curves meet: their nearest ends, or the first's middle.
+        Vector3 Contact(string a, string b)
+        {
+            Vector3[] Ends(string id) => solution.Entity(id) switch
+            {
+                SketchLine l => [V(l.Start), V(l.End)],
+                SketchArc arc => [V(arc.Start), V(arc.End)],
+                _ => [],
+            };
+
+            var pairs = Ends(a).SelectMany(p => Ends(b), (p, q) => (p, q)).ToList();
+            return pairs.Count == 0 ? Beside(a) : pairs.MinBy(x => Vector3.Distance(x.p, x.q)) is var (p1, q1) ? (p1 + q1) / 2 + new Vector3(gap, gap, 0) * 0.5f : Beside(a);
+        }
+
+        var entities = solution.Entities.Select(e => new SketchEntityState(e.Id, e switch
+        {
+            SketchLine => "line",
+            SketchCircle => "circle",
+            SketchArc => "arc",
+            _ => "point",
+        }, construction.Contains(e.Id), free.TryGetValue(e.Id, out var f) ? [.. f.Select(x => x.StartsWith(e.Id + ".", StringComparison.Ordinal) ? x[(e.Id.Length + 1)..] : x)] : [])).ToList();
+
+        var state = failed ? $"Not solved: {error}"
+            : solution.IsFullyConstrained ? "Fully constrained."
+            : $"{solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left: the parts in blue can still move.";
+        return new SketchView(lines, notes, state, entities, states);
+    }
+
+    // The constraint's id as the drawing gives it: built the same way the drawing does, so they match.
+    private static string Id(SketchDrawing drawing, SketchDrawing.Line line) => drawing.IdOf(line);
+
+    private static Point2D Along(SketchArc a, double t)
+    {
+        var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
+        var angle = start + a.SweepAngle * Math.PI / 180 * t;
+        return new Point2D(a.Center.X + a.Radius * Math.Cos(angle), a.Center.Y + a.Radius * Math.Sin(angle));
+    }
+
+    // A circle or arc as short segments, from a start angle round a sweep, in degrees.
+    private static IEnumerable<SketchStroke> Arc(Point2D centre, double radius, double startDegrees, double sweepDegrees, SketchMark kind)
+    {
+        var segments = Math.Max(8, (int)Math.Ceiling(Math.Abs(sweepDegrees) / 6));
+        Vector3 At(int i)
+        {
+            var a = (startDegrees + sweepDegrees * i / segments) * Math.PI / 180;
+            return new Vector3((float)(centre.X + radius * Math.Cos(a)), (float)(centre.Y + radius * Math.Sin(a)), 0);
+        }
+
+        for (var i = 0; i < segments; i++)
+        {
+            yield return new SketchStroke(At(i), At(i + 1), kind);
+        }
+    }
+
+    private static string Round(double x) => Math.Round(x, 2).ToString("0.##", CultureInfo.InvariantCulture);
+}

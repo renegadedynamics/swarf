@@ -20,7 +20,9 @@ public static class AvaloniaLabels
         var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
         FormattedText Text(string s, double size) =>
             new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.White);
-        var size = textPixels ?? Math.Min(cellHeight * 0.55, cellWidth * 0.24);
+        // Given a size, that size. Otherwise wide cells keep their text to a quarter of their width, and a small square
+        // (a constraint's symbol) takes its height's worth. Either way it shrinks to fit the widest label below.
+        var size = textPixels ?? (cellWidth >= cellHeight * 3 ? Math.Min(cellHeight * 0.55, cellWidth * 0.24) : cellHeight * 0.55);
         var widest = labels.Max(l => Text(l, size).Width);
         size *= Math.Min(1, cellWidth * 0.86 / Math.Max(widest, 1));
 

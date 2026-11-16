@@ -65,6 +65,12 @@ public sealed record FrameState(
     /// <summary>Faces not drawn (peeled), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 
+    /// <summary>Lines in the host's colours, over the model.</summary>
+    public IReadOnlyList<Mark> Marks { get; init; } = [];
+
+    /// <summary>Labels pinned to points in the scene.</summary>
+    public IReadOnlyList<Note> Notes { get; init; } = [];
+
     public SectionPlane? Section { get; init; }
 
     /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
@@ -769,7 +775,7 @@ public sealed class Renderer
 
     private void DrawOverlays(FrameState s)
     {
-        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handle is null)
+        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handle is null && s.Notes.Count == 0)
         {
             return;
         }
@@ -795,6 +801,11 @@ public sealed class Renderer
             {
                 OverlayRect(s, side, colour, 0, dashed: !box.Inside);
             }
+        }
+
+        if (s.Notes.Count > 0)
+        {
+            DrawNotes(s, edge);
         }
 
         if (s.Handle is { } handle)
@@ -837,11 +848,38 @@ public sealed class Renderer
     private static PixelRect Snap(PixelRect r) =>
         new(MathF.Round(r.X), MathF.Round(r.Y), MathF.Max(1, MathF.Round(r.Width)), MathF.Max(1, MathF.Round(r.Height)));
 
+    /// <summary>Notes, centred on their points: a symbol in a small square, longer text in a wider pill.</summary>
+    private void DrawNotes(FrameState s, Vector3 edge)
+    {
+        // Each cell is drawn the shape of its pill, at three times its size, so the text is drawn large and sharp: a cell
+        // much wider than its pill would shrink the text to a dot.
+        const float height = 18, narrow = 26, wide = 110;
+        foreach (var group in s.Notes.GroupBy(n => n.Text.Length <= 3))
+        {
+            var notes = group.ToList();
+            var texts = notes.Select(n => n.Text).Distinct().ToList();
+            var width = group.Key ? narrow : wide;
+            var labels = LabelTexture(texts, (int)(width * 3), (int)(height * 3));
+            foreach (var note in notes)
+            {
+                if (s.Camera.Project(note.At, s.Width, s.Height) is not { } at)
+                {
+                    continue; // behind the camera
+                }
+
+                var (w, h) = (width * (float)s.Scale, height * (float)s.Scale);
+                var rect = new PixelRect(at.X - w / 2, at.Y - h / 2, w, h);
+                OverlayPanel(s, rect, note.Colour == default ? edge : note.Colour, s.Colours.CubeFace, h / 2);
+                OverlayRect(s, rect, s.Colours.CubeFace, h / 2, labels, texts.IndexOf(note.Text), texts.Count);
+            }
+        }
+    }
+
     /// <summary>A panel: a one-pixel edge, then the panel inside it.</summary>
-    private void OverlayPanel(FrameState s, PixelRect r, Vector3 edge, Vector3 fill)
+    private void OverlayPanel(FrameState s, PixelRect r, Vector3 edge, Vector3 fill, float? rounded = null)
     {
         var px = (float)s.Scale;
-        var radius = (float)(Toolbar.Radius * s.Scale);
+        var radius = rounded ?? (float)(Toolbar.Radius * s.Scale);
         OverlayRect(s, r with { X = r.X - px, Y = r.Y - px, Width = r.Width + 2 * px, Height = r.Height + 2 * px }, edge, radius);
         OverlayRect(s, r, fill, radius);
     }
@@ -904,7 +942,7 @@ public sealed class Renderer
 
     private void UpdateOverlay(FrameState s, List<GpuItem> shown)
     {
-        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts);
+        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks);
         if (Equals(key, _overlayKey))
         {
             return;
@@ -924,6 +962,11 @@ public sealed class Renderer
         }
 
         var lines = new List<float>();
+        foreach (var mark in s.Marks)
+        {
+            AddThick(lines, mark.From, mark.To, mark.Colour);
+        }
+
         foreach (var (e, colour) in Emphasised(s, ElementKind.Edge))
         {
             var item = shown.FirstOrDefault(g => g.Item.Id == e.Item)?.Item;

@@ -406,6 +406,12 @@ view, dragging, and inferring constraints while drawing.
   Constraint ids in messages are a dimension's row name, or the kind and a count (`horizontal2`).
 - **Export:** the dimension rows as locals, then the same calls on Kerf's `ConstrainedSketch`, solved, and `MakeRegions`
   of the curves that aren't construction (`using Kerf.Sketching` only when a sheet has one).
+- **Seen in the view** (part 2), when its row is shown: the geometry fixed (the text colour) or free (blue), construction
+  lighter, a conflict, or where a failed solve stopped, in red, worth-a-look in amber; a symbol for each constraint
+  (H, V, ∥, ⊥, =, T, ◎, M, S, ∈, ⚓; coincident shows as the join itself); dimensions as lines with their values, a
+  dimension row's name beside its value, a driven one in brackets. The state (`SketchView`, in State) comes from
+  solving the drawing again with the dimension rows' results, which gives the row's own solution bit for bit. The
+  viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

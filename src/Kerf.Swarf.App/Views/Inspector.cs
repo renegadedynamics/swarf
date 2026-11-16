@@ -156,10 +156,40 @@ public sealed class Inspector : UserControl
             }
         }
 
+        if (op.Id == Flow.ConstrainedSketch && SketchView.Of(S, row.Id) is { } sketch)
+        {
+            _parameters.Children.Add(Field("Sketch", SketchState(sketch), "How the sketch stands after solving: what's free, what conflicts."));
+        }
+
         if (focused is not null && this.FindDescendantOfType<Control>(c => c.Name == focused) is { } again)
         {
             again.Focus();
         }
+    }
+
+    // A constrained sketch's state (C20, part 2): in words, then each entity with what of it is free, then each
+    // constraint, those in conflict or redundant in their colours.
+    private static Control SketchState(SketchView sketch)
+    {
+        var panel = new StackPanel { Spacing = 2, Name = "SketchState" };
+        var state = Ui.Text(sketch.State, Tokens.TextSmall, sketch.State.StartsWith("Not solved", StringComparison.Ordinal) ? Tokens.Error : Tokens.Text);
+        state.TextWrapping = TextWrapping.Wrap;
+        panel.Children.Add(state);
+        foreach (var e in sketch.Entities)
+        {
+            var text = $"{e.Id}: {e.Kind}{(e.Construction ? ", construction" : "")}{(e.Free.Count > 0 ? $", free: {string.Join(", ", e.Free)}" : "")}";
+            panel.Children.Add(Ui.Text(text, Tokens.TextSmall, e.Free.Count > 0 ? Tokens.Accent : Tokens.Muted));
+        }
+
+        foreach (var c in sketch.Constraints.Where(c => c.Kind is SketchMark.Conflict or SketchMark.Warning))
+        {
+            var line = Ui.Text($"{c.Id}: {c.Line}{(c.Kind == SketchMark.Conflict ? " (in conflict)" : " (worth a look)")}", Tokens.TextSmall,
+                               c.Kind == SketchMark.Conflict ? Tokens.Error : Tokens.Warning);
+            line.TextWrapping = TextWrapping.Wrap;
+            panel.Children.Add(line);
+        }
+
+        return panel;
     }
 
     private static Control Field(string label, Control editor, string? tip)
