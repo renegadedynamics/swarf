@@ -62,6 +62,11 @@ restore it yet); item 7 waits, as the preview has no .NET 11 builds.*
   5. **Packaging:** the preview depends on Kerf.Modeling 0.7.0-preview.1; it restores against 0.7.0 from nuget.org,
      which Swarf now uses. Swarf can't merge work on it to `main` until Kerf.Sketching is on nuget.org, or CI won't
      restore.
+- *Preview 3, tried 16 November 2026:* all five answered. Conflicts are `sketching.conflicting`, naming the
+  constraints and how far apart; redundancy is a warning; under-constrained sketches give their degrees of freedom and
+  free entities (the slot mistake now shows); 50 lines solve in under a millisecond and 200 in about 4 ms; `Solve`
+  takes drags; and the package depends on Kerf.Modeling 0.7.0. The figures are in
+  [constrained-sketches.md](constrained-sketches.md). What remains is for it to be on nuget.org.
 
 ## Done
 

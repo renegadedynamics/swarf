@@ -1,10 +1,33 @@
 # Constrained sketches: a plan
 
-*Written 16 November 2026, on Kerf.Sketching 0.1.0-preview.1 (Kerf's answer to request 10). A plan for the owner to
-approve or change; nothing here is built yet. It finishes roadmap step 10, as C20 orders: construction first (done),
-then constraints.*
+*Written 16 November 2026, on Kerf.Sketching 0.1.0-preview.1 (Kerf's answer to request 10), and brought up to date the
+same day for preview 3, which answers everything the first trial found missing (below). A plan for the owner to approve
+or change; nothing here is built yet. It finishes roadmap step 10, as C20 orders: construction first (done), then
+constraints.*
 
-## What preview 1 gives, tried
+## Preview 3, tried again
+
+The same trial, on preview 3 (Release, warmed up, the owner's machine). Everything preview 1 lacked is there, and does
+what its notes say:
+
+| Case | Preview 1 | Preview 3 |
+|---|---|---|
+| The rectangle plus an 80° angle | Failed as "didn't converge" | Fails as `sketching.conflicting`: "The constraints 'a', 'h1' and 'v1' conflict … 'a' is 6.599 mm from holding" |
+| A redundant constraint | Nothing said | A warning, `sketching.redundant`: "'h3' is redundant: it follows from 'c4' and 'h1'" |
+| The rectangle without its height | Solved, nothing said | Solved, 1 degree of freedom, `left`, `right` and `top` named with their free coordinates |
+| The slot without equal radii (my mistake) | Solved silently to a tapered shape | Solved, 1 degree of freedom, the free entities named: the mistake shows |
+| The fully constrained rectangle and slot | Solved | Solved, 0 degrees of freedom, `IsFullyConstrained` |
+| 10 lines (30 constraints) | 3 ms | 0.2 ms |
+| 50 lines (150 constraints) | 65 to 74 ms | 0.7 to 0.8 ms |
+| 200 lines (600 constraints) | 4.5 to 5.6 s | 3.6 to 4.3 ms |
+| Dragging the free end of a 10-line chain | No way to | `Solve(new SketchSolveOptions { Drag = … })`, 1.5 ms |
+| Solving the same sketch twice | Identical bits | Identical bits |
+| The package's dependency | Kerf.Modeling 0.7.0-preview.1 | Kerf.Modeling 0.7.0, from nuget.org |
+
+So nothing in the plan below waits on Kerf any more, except the package being on nuget.org. The preview 1 trial
+follows, as it was.
+
+## What preview 1 gave, tried
 
 Kerf.Sketching is a package of its own (Apache 2.0, managed only, depending on Kerf.Modeling 0.7.0). A
 `ConstrainedSketch` is an immutable value: points, lines, circles and arcs drawn roughly, each with an id we choose;
@@ -37,7 +60,7 @@ first (the package's own docs list `sketching.conflicting`, `sketching.redundant
 3. **Speed:** a 50-line sketch is four times slower than a frame, and 200 lines take seconds. Fine for evaluating a
    sheet; not for dragging bigger sketches.
 
-These go to Kerf as feedback on request 10 (kerf-requests.md). None of them blocks starting.
+These went to Kerf as feedback on request 10 (kerf-requests.md), and preview 3 has all three (above).
 
 ## How it appears in the sheet
 
@@ -60,8 +83,9 @@ is edited in the view, not typed. Its dimensions are what the maker types, so th
   crossing circles work as the Regions row does, and Extrude with a face selector picks among them. Curves that enclose
   nothing are named in a warning, as in the Regions row. Construction lines (helpers that aren't profile) are left out
   of it.
-- **The row's state, loudly:** fully constrained, or how many degrees of freedom remain and what's free (once Kerf
-  reports it; until then the row says plainly that this isn't known yet), or Kerf's error, naming the constraints.
+- **The row's state, loudly:** fully constrained, or how many degrees of freedom remain and what's free (a warning on
+  the row, so an unfinished sketch is never taken for a finished one), redundant constraints as warnings, or Kerf's
+  error, naming the constraints that conflict.
   A failed solve is an error on the row; its last positions are drawn in red in the view to look at, never passed on.
 - **Saved** in the `.swarf` file: each entity with its drawn position (the last solved one, so reopening solves to the
   same bits) and each constraint with its id and references; dimensions as their expressions.
@@ -92,9 +116,9 @@ action is one undo step (C15).
 - **Seeing constraints:** small glyphs beside the geometry (‖ ⊥ = and so on), dimensions as labels with arrows; click a
   glyph or a label to select it and delete or edit it.
 - **Colour:** free geometry in one colour, fully constrained in another (Fusion's blue and black), conflicting
-  constraints in red with Kerf's message. Until Kerf reports what's free, one colour for all, and the row's state says
-  it isn't known.
-- **Dragging:** drag a point or an edge and the sketch follows, keeping its constraints. Solves run off the UI thread,
+  constraints in red with Kerf's message, from the solution's free entities and issues.
+- **Dragging:** drag a point or an edge and the sketch follows, keeping its constraints, through Kerf's drag (each
+  frame solves the last frame's solution towards the pointer). Solves run off the UI thread,
   latest wins: a frame shows the newest finished solve, never an old one after a newer one. On release, one undo step.
 
 ## The assistants
@@ -115,21 +139,20 @@ Each part is a pull request with its tests, xUnit for Core and Avalonia headless
    radius. A test file of Swarf's own solver cases (the requirements' "how Swarf will judge it"), run against each
    Kerf.Sketching preview.
 2. **Seeing it.** The solved sketch in the view with glyphs and dimension labels, the inspector listing entities and
-   constraints, the row's state. A failed solve's last positions in red.
+   constraints, the row's state. Free geometry coloured, conflicting constraints in red, a failed solve's last
+   positions in red.
 3. **Sketch mode.** Drawing tools with inferring, constraining through the picks panel, the dimension tool, deleting,
    undo. Screenshots headless.
-4. **Dragging.** With the stand-in (move the drawn point, solve again) until Kerf offers a drag, measured.
+4. **Dragging.** Through Kerf's drag, measured at frame rate on the desktop and in the browser.
 5. **The assistants.** The text form, the tools, the skill, CLI and MCP.
 6. **The browser.** Timings interpreted and AOT; it should simply work, being managed.
-7. **Colouring what's free, conflicts and redundancy,** as soon as Kerf reports them (could come earlier, in 2).
 
 ## What needs deciding
 
 - **One row with dimensions in the sheet** (recommended, above), or entities and constraints as rows of their own.
-- **Starting before Kerf reports degrees of freedom:** recommended, with the row saying plainly that whether the sketch
-  is fully constrained isn't known yet. Parts 1 to 3 don't depend on it.
-- **The package source.** Kerf.Sketching's preview is in a local folder, so building needs `nuget.config` with that
-  source again, and CI can't restore it (as with Kerf 0.7.0's preview). Either keep the work on branches and merge
+- **The package source.** Kerf.Sketching's preview is in a local folder (preview 3 now depends on Kerf.Modeling 0.7.0
+  from nuget.org, so only the solver itself is local), so building needs `nuget.config` with that source again, and CI
+  can't restore it. Either keep the work on branches and merge
   when Kerf.Sketching is on nuget.org, or merge as we go with CI unable to build until then.
 - **C20's update.** When part 1 is approved, C20 gains an "as built" for the constrained sketch row, and probably a new
   convention for how sketch mode and dimensions in the sheet work, proposed first.
