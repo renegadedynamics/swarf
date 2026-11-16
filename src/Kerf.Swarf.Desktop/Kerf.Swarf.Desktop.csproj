@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Velopack" />
     <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
     <!-- The swarf command line ships with Swarf, in a cli folder beside it (C21): Claude Desktop and Claude Code start
@@ -46,7 +47,22 @@
     </ItemGroup>
     <Copy SourceFiles="@(SwarfCommandLine)" DestinationFiles="@(SwarfCommandLine->'$(OutDir)cli\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="PublishSwarfCommandLine" AfterTargets="Publish" DependsOnTargets="CopySwarfCommandLine">
+  <!-- Published for no platform (a framework-dependent publish): the command line as built, beside it. -->
+  <Target Name="PublishSwarfCommandLine" AfterTargets="Publish" DependsOnTargets="CopySwarfCommandLine" Condition="'$(RuntimeIdentifier)' == ''">
     <Copy SourceFiles="@(SwarfCommandLine)" DestinationFiles="@(SwarfCommandLine->'$(PublishDir)cli\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- Published for a platform (an installer's): the command line as one self-contained file in cli/, so it runs on a
+       machine without .NET (the framework-dependent build can't), ReadyToRun as the app is; and no .pdb files, which
+       were 100 MB of SkiaSharp's and HarfBuzz's symbols that a maker never needs. -->
+  <Target Name="PublishSwarfCommandLineForPlatform" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <SwarfCommandLineProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;PublishSingleFile=true;DebugType=none;PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)cli'))\</SwarfCommandLineProperties>
+    </PropertyGroup>
+    <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Restore" Properties="$(SwarfCommandLineProperties);SwarfRestoring=true" />
+    <MSBuild Projects="..\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" Targets="Publish" Properties="$(SwarfCommandLineProperties)" />
+    <ItemGroup>
+      <SwarfSymbols Include="$(PublishDir)**\*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(SwarfSymbols)" />
   </Target>
 </Project>

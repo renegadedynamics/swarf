@@ -517,6 +517,24 @@ public sealed class MainView : UserControl
     }
 
     /// <summary>Shows a message in the banner (a failed open or save: loud, and it stays until dismissed).</summary>
+    /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later.</summary>
+    public void ShowOffer(string message, string action, Action run, string name)
+    {
+        var text = Ui.Text(message);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "BannerText";
+        var go = Ui.Button(action, () =>
+        {
+            _banner.IsVisible = false;
+            run();
+        }, accent: true);
+        go.Name = $"Offer.{name}";
+        var later = Ui.Button("Later", () => _banner.IsVisible = false);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, later } };
+        _banner.Child = new StackPanel { Children = { text, buttons } };
+        _banner.IsVisible = true;
+    }
+
     public void ShowMessage(string message, bool error = true, bool warning = false)
     {
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.

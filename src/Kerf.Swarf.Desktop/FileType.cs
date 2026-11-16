@@ -46,6 +46,29 @@ internal static partial class FileType
         return $".swarf files now open with Swarf ({program}), with Swarf's document icon.";
     }
 
+    /// <summary>Removes the keys this Swarf wrote (the uninstaller's), if .swarf files still point at it; another
+    /// program's claim on .swarf is left alone.</summary>
+    public static void Unregister()
+    {
+        using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", writable: true);
+        if (classes is null)
+        {
+            return;
+        }
+
+        using (var extension = classes.OpenSubKey(Extension))
+        {
+            if (extension?.GetValue("") is not string progId || progId != ProgId)
+            {
+                return;
+            }
+        }
+
+        classes.DeleteSubKeyTree(Extension, throwOnMissingSubKey: false);
+        classes.DeleteSubKeyTree(ProgId, throwOnMissingSubKey: false);
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED, SHCNF_IDLIST
+    }
+
     [LibraryImport("shell32.dll")]
     private static partial void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 }
