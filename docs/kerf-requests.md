@@ -8,7 +8,9 @@ make sense (15 November 2026). Mark a request done, with the Kerf version, rathe
 
 *A checklist, written 15 November 2026 while 0.7.0 was being made. Taken with 0.7.0-preview.1 the same day: items 1 to
 6 and 8 done (the preview comes from a local folder through `nuget.config` until it's on nuget.org, so CI can't
-restore it yet); item 7 waits, as the preview has no .NET 11 builds.*
+restore it yet); item 7 waits, as the preview has no .NET 11 builds. Kerf 0.7.0 from nuget.org taken on 16 November
+2026: the local source is gone, every test passes, and a fresh Release build is in `artifacts/swarf-desktop`. It has
+no .NET 11 builds either, so item 7 still waits.*
 
 1. Set `Kerf.Modeling` to 0.7.0 in `Directory.Packages.props`. Build with warnings as errors, and run every test.
 2. **Request 1 (portable packages):** if it's fixed, remove `continue-on-error` from the Linux and macOS jobs in
