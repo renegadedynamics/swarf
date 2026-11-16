@@ -90,7 +90,9 @@ The shared part, one pull request:
 
 `dotnet publish src/Kerf.Swarf.Desktop -c Release -r win-x64 --self-contained` (ReadyToRun, from #58), then
 `vpk pack`, in a `windows` job of `release.yml`. Start menu entry, the `.swarf` file type and its icon, uninstall from
-Settings. Win-arm64 too if the owner wants it (the command line already ships it).
+Settings. Win-arm64 too if the owner wants it (the command line already ships it). **Build the guide first**
+(`cd site && npm ci && npm run build`): the desktop build carries `site/dist` as `guide/` when it's there, for F1 and
+the help button, offline; without it the app falls back to the published guide. The same goes for the macOS job.
 
 - **Signing:** an unsigned installer works, but Windows SmartScreen warns "Windows protected your PC" until enough
   people have run it. Options for the owner, below; Velopack signs with whichever is chosen.

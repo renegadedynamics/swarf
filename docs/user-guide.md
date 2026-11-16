@@ -103,6 +103,30 @@ palette under Examples, each with a thumbnail in the welcome panel; also in the 
 
 Steps 1 and 2 can run beside the multithreaded viewer and packaging; 3 and 4 need the features settled.
 
+## As built (16 November 2026)
+
+Steps 1 to 4 are done (#63 to #73). The guide is `site/`: Getting started, six tutorials (each ending in an example
+sheet in the palette), twelve how-to guides, eight concepts, four pages on Claude, help, and the reference generated
+from the code (every operation with a picture drawn by Kerf, the shortcuts, the command line, the assistants' tools).
+
+- **Pictures:** 37 screenshots of the whole app are made by documentation scenes (`DocScenes`, App) in the browser
+  build, in headless Chrome (`tools/web/guide-screens.mjs`); the how-to scenes run each page's own recipe through the
+  assistants' tools. Pictures of the chat panel and Claude Desktop can't be made that way (the browser build has
+  neither), so those pages are text.
+- **Checks:** `DocumentationTests` (every operation and parameter described), `ExampleTests` (every example evaluates
+  cleanly), and the site build's link check (`tools/web/check-guide-links.mjs`). CI builds the whole guide.
+- **In the app:** descriptions in the palette and the inspector, F1 and the help button, the guide carried by the
+  desktop app and served on this machine (`GuideServer`), the welcome on first run.
+- **Published:** GitHub Pages is on (from Actions); `guide.yml` publishes on a release tag or by hand.
+- **Found while writing it,** for 0.1.0 or after: no version shown in the app (an About); no way in the chat panel to
+  change or forget a stored API key; no command to take Swarf out of Claude Desktop; the Swarf skill isn't shipped
+  with the app or the releases; the command line's release files are named by platform (swarf-win-x64.exe), so makers
+  rename them; a new Draft row starts with the top faces, which always fails; there's no way to export a chosen row
+  rather than the sheet's result; the inspector doesn't say how many solids a result is. Two wrong-and-silent cases
+  were fixed or raised: a cut leaving nothing is an error (#72), and thickening past a centre is Kerf's request 11.
+
+Step 5, a read-through by someone new to Swarf, is the owner's.
+
 ## Decided (owner, 16 November 2026)
 
 1. **Astro Starlight** for the site, for now.
