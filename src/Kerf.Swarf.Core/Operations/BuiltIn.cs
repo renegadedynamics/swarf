@@ -237,6 +237,15 @@ public static partial class BuiltIn
         }
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+
+        // A cut that leaves nothing is an error, not an empty solid passed on: it was silent, and is almost always a
+        // target that's the wrong solid, such as a pattern's copies cut from the solid they copy (the guide's how-to
+        // pages found it, 16 November 2026).
+        if (id == "op.cut" && part.Solids().Count == 0 || id == "op.cut" && Same(part.Volume, 0))
+        {
+            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {shapeName} leaves nothing. {hint}");
+        }
+
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, shape.Volume) =>
@@ -311,8 +320,10 @@ public static partial class BuiltIn
             return new ErrorValue(combined.Error!.Code.Value, $"The {made} worked; {doing} failed: {combined.Error.Message}");
         }
 
-        return Checked(id, target, part, new PartValue(result), made, "target",
-                       "Is the target the right solid, and the distance the right way?");
+        var hint = made is "pattern" or "mirror"
+            ? $"Is the target the right solid? It must be another solid, not the one the {made} copies (a new {made} row starts with that one, to join)."
+            : "Is the target the right solid, and the distance the right way?";
+        return Checked(id, target, part, new PartValue(result), made, "target", hint);
     }
 
     /// <summary>The feature's C# combined with the target's, as the row combines them.</summary>

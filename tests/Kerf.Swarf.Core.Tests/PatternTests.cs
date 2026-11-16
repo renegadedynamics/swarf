@@ -121,4 +121,18 @@ public sealed class PatternTests
             Assert.Equal(expected.Volume, part.Volume, 9);
         }
     }
+
+    [Fact]
+    public async Task Copies_cut_from_the_solid_they_copy_are_an_error_not_an_empty_solid()
+    {
+        // A new pattern starts joined to the solid it copies; set to Cut, its target is still that solid, and the cut
+        // leaves nothing. That was silent (an empty solid); it's the row's error, saying what to change.
+        var cylinder = Row("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
+        var pattern = Row("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+                          ("result", Choice("Cut")), ("target", Ref(cylinder)));
+        var results = await new Evaluator().Evaluate(Sheet.Of(cylinder, pattern), TestContext.Current.CancellationToken);
+        var error = Assert.IsType<ErrorValue>(results[pattern.Id]);
+        Assert.Equal("swarf.empty-cut", error.Code);
+        Assert.Contains("not the one the pattern copies", error.Message, StringComparison.Ordinal);
+    }
 }
