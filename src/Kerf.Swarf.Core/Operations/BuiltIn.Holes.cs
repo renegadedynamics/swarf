@@ -135,7 +135,7 @@ public static partial class BuiltIn
         }
 
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();
-        return Checked("op.cut", shape, hole, Results.From(shape.Subtract(tools)), points.Count == 1 ? "hole" : "holes", "solid",
+        return Checked("op.cut", shape, hole, Results.From(shape.Subtract(tools)), "hole", "solid",
                        "Are the points on the solid, and the depth right?");
     }
 

@@ -40,11 +40,15 @@ public static class Holes
     /// A sketch's points: its vertices that aren't the ends of any of its edges. A constrained sketch keeps its points so
     /// (ConstrainedSketches); a rectangle or a circle has none.
     /// </summary>
-    public static IReadOnlyList<Point3D> PointsOf(Sketch sketch)
+    public static IReadOnlyList<Point3D> PointsOf(Sketch sketch) => Found.GetValue(sketch, s =>
     {
-        var ends = sketch.Edges().SelectMany(e => e.Vertices()).ToList();
-        return [.. sketch.Vertices().Where(v => !ends.Any(e => e.IsSame(v))).Select(v => v.Center())];
-    }
+        var ends = s.Edges().SelectMany(e => e.Vertices()).ToList();
+        return [.. s.Vertices().Where(v => !ends.Any(e => e.IsSame(v))).Select(v => v.Center())];
+    });
+
+    // Kept for each sketch, which is immutable: the output column and the summary ask on every redraw, and a long text's
+    // hundreds of vertices take milliseconds to compare.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Sketch, IReadOnlyList<Point3D>> Found = [];
 
     /// <summary>
     /// Where each hole goes: at the point, on the face of the solid it's on, Z out of the solid, so a hole (which Kerf
