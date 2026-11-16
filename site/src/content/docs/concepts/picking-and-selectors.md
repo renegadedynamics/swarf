@@ -19,7 +19,7 @@ the solid, and what you can do with them: Fillet or Chamfer for edges, Extrude, 
 selector row of its own, or **Use for…** the selected row's own edges or faces. **Select similar** picks every edge
 in the same direction or of the same radius, or every face facing the same way.
 
-<!-- screenshot: picks-panel: the top edges of a box picked in the view, the picks panel showing the suggested selectors with "top edges" chosen and the Fillet and Chamfer actions -->
+![The top edges of a box picked in the view, the picks panel showing the suggested selectors with "top edges" chosen and the Fillet and Chamfer actions.](../../../assets/generated/screens/picks-panel.png)
 
 ## Why a selector, not a number
 

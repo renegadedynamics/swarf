@@ -35,7 +35,7 @@ Joined, a box's top thickened 2 mm makes the box 2 mm taller. For a separate ski
 set Result to **New solid**: a cylinder of radius 5 mm with its round face thickened 1 mm out is a tube from radius 5
 to 6 mm.
 
-<!-- screenshot: thickened-skin: a cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder -->
+![A cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder.](../../../assets/generated/screens/thickened-skin.png)
 
 ## If it goes wrong
 

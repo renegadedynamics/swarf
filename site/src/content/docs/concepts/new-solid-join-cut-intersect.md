@@ -61,4 +61,4 @@ Each of these is a **warning** on the row, not a quiet result:
 If the combining itself fails, the error says that the feature worked and the joining (or cutting) didn't, so you know
 where to look.
 
-<!-- screenshot: extrude-join: a sketch placed on a plate's top face and extruded, the inspector showing Result set to Join and Target set to the plate -->
+![A sketch placed on a plate's top face and extruded, the inspector showing Result set to Join and Target set to the plate.](../../../assets/generated/screens/link-finished.png)

@@ -22,7 +22,7 @@ the plate in the same row.
 You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**
 of the first pattern, with a step along Y, before cutting: leave the first on Join, and cut with the second.
 
-<!-- screenshot: plate-row-of-holes: an 80 × 20 × 4 mm plate with four 4 mm holes 20 mm apart along X -->
+![An 80 × 20 × 4 mm plate with four 4 mm holes 20 mm apart along X.](../../../assets/generated/screens/plate-row-of-holes.png)
 
 ## A ring of holes
 
@@ -36,7 +36,7 @@ of the first pattern, with a step along Y, before cutting: leave the first on Jo
 You should see six 5 mm holes on a 40 mm circle. With an angle less than 360°, the first copy and the last are that
 angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
 
-<!-- screenshot: disc-ring-of-holes: a 60 mm disc 4 mm thick with six 5 mm holes evenly round a 40 mm circle -->
+![A 60 mm disc 4 mm thick with six 5 mm holes evenly round a 40 mm circle.](../../../assets/generated/screens/disc-ring-of-holes.png)
 
 ## If it goes wrong
 

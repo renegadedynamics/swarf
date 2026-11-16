@@ -53,7 +53,7 @@ you):
 One or two numbers can just be plain named rows at the top; it's when there are many that the objects pay off. To make
 a design wider, you then change one row in `inputs` and watch every part follow.
 
-<!-- screenshot: inputs-derived: a sheet with an inputs object and a derived object expanded at the top, then a base and a lid object, each with a body row -->
+![A sheet with an inputs object and a derived object expanded at the top, then a base and a lid object, each with a body row.](../../../assets/generated/screens/inputs-derived.png)
 
 ## Parameters
 

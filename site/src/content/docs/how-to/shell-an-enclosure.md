@@ -23,7 +23,7 @@ To leave a different face open, or more than one, select the box's row, click th
 to add more), and choose **Shell, open here** in the panel that appears. Swarf offers the selectors that pick exactly
 those faces; the simplest is chosen.
 
-<!-- screenshot: shell-open-box: a 60 × 40 × 25 mm box shelled with 2 mm walls, open at the top, the Shell row selected -->
+![A 60 × 40 × 25 mm box shelled with 2 mm walls, open at the top, the Shell row selected.](../../../assets/generated/screens/shell-open-box.png)
 
 ## What you should see
 

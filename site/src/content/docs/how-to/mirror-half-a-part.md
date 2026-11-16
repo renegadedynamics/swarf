@@ -18,7 +18,7 @@ mirror a block that sits on the +X side of the origin to make a block twice as l
    origin.
 4. If the half's flat side isn't on the plane, set Offset to move the plane along its normal to meet it.
 
-<!-- screenshot: mirrored-half: a 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror row selected -->
+![A 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror row selected.](../../../assets/generated/screens/mirrored-half.png)
 
 ## What you should see
 

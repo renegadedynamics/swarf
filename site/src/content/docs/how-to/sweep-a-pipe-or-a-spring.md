@@ -19,7 +19,7 @@ lines and arcs, a helix, or edges picked on a solid.
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
 pipe, make the profile a **Sketch cut** of a 2 mm circle from the 3 mm one before sweeping.
 
-<!-- screenshot: swept-pipe: a 6 mm rod swept along a line, a tangent arc and a line, the Sweep row selected -->
+![A 6 mm rod swept along a line, a tangent arc and a line, the Sweep row selected.](../../../assets/generated/screens/swept-pipe.png)
 
 ## A spring
 

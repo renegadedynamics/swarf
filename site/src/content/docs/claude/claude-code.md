@@ -65,7 +65,6 @@ With this, Claude works on the sheet open in the desktop app, and you watch its 
 
 3. Copy the command Swarf showed, and run it in a terminal, in the folder you'll start Claude Code from.
 
-<!-- screenshot: claude-code-command: Swarf's message after "Use Swarf in Claude Code", showing the claude mcp add command -->
 
 If you downloaded `swarf` on its own and it's on your PATH, the command is simply `claude mcp add swarf -- swarf mcp`.
 
@@ -76,7 +75,7 @@ instead, and how to list or remove servers (`claude mcp list`, `claude mcp remov
 While Claude is connected, Swarf shows a banner: "An assistant is connected: its edits show here as it makes them, each
 one undoable, marked until you accept them." Its **Disconnect** button ends the connection.
 
-<!-- screenshot: assistant-banner: the banner across the top of the sheet saying an assistant is connected, with the Disconnect button -->
+![The banner across the top of the sheet saying an assistant is connected, with the Disconnect button.](../../../assets/generated/screens/assistant-banner.png)
 
 If Swarf isn't running, `swarf mcp` still works, on `.swarf` files: Claude names the file in each request, and you open
 it in Swarf afterwards.

@@ -53,7 +53,7 @@ inspector. A warning means Swarf did what you asked, but the result may not be w
 
 A warning stays on the row it belongs to: the rows after it don't repeat it, so it's easy to find where it started.
 
-<!-- screenshot: errors-and-warnings: a sheet with a fillet row in red saying the most that fits, two grey "Not run" rows below it, and an amber warning on a selector row -->
+![A sheet with a fillet row in red saying the most that fits, two grey "Not run" rows below it, and an amber warning on a selector row.](../../../assets/generated/screens/errors-and-warnings.png)
 
 ## Messages in the banner
 
