@@ -361,7 +361,7 @@ public sealed class ModelView : UserControl
             parts.Add($"picked: {s.Picked.Count}");
         }
 
-        _status.Text = parts.Count == 0 ? "Add a row to make a solid: Ctrl+K." : string.Join(" · ", parts);
+        _status.Text = parts.Count == 0 ? $"Add a row to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null ? Tokens.Error : Tokens.Muted);
     }
 

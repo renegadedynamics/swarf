@@ -50,16 +50,16 @@ public sealed class MainView : UserControl
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
-        _undo = Ui.IconButton(Icons.Undo2, "Undo (Ctrl+Z)", () => store.Dispatch(Commands.Undo), "Undo");
-        _redo = Ui.IconButton(Icons.Redo2, "Redo (Ctrl+Y)", () => store.Dispatch(Commands.Redo), "Redo");
+        _undo = Ui.IconButton(Icons.Undo2, $"Undo ({Ui.Keys("Ctrl+Z")})", () => store.Dispatch(Commands.Undo), "Undo");
+        _redo = Ui.IconButton(Icons.Redo2, $"Redo ({Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")})", () => store.Dispatch(Commands.Redo), "Redo");
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, "New (Ctrl+N)", () => _ = NewAsync()),
-                Ui.IconButton(Icons.FolderOpen, "Open (Ctrl+O)", () => _ = OpenAsync()),
-                Ui.IconButton(Icons.Save, "Save (Ctrl+S)", () => _ = SaveAsync(false)),
+                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => _ = NewAsync()),
+                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => _ = OpenAsync()),
+                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => _ = SaveAsync(false)),
                 _undo, _redo,
             },
         };
@@ -260,7 +260,7 @@ public sealed class MainView : UserControl
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             .. ChatCommands(),
-            new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), "Ctrl+Y"),
+            new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
             new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
             new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),
             new("Move the row down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, 1)); }, "Alt+Down"),
