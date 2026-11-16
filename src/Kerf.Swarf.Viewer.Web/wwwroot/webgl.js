@@ -1,7 +1,12 @@
 // The viewer's WebGL2 layer (C19, A2): C# drives the drawing and each function here is one WebGL call, or a few that
 // always go together. WebGL objects go back to C# as small integer handles. Each viewer has a canvas of its own, which
 // Avalonia hosts; the canvas covers Avalonia's surface there (airspace), so Avalonia never sees its pointer events, and
-// they are forwarded to C# here. C# imports this module as "SwarfGl" (BrowserViewer.LoadAsync).
+// they are queued here for C#. C# imports this module as "SwarfGl" (BrowserViewer.LoadAsync).
+//
+// Nothing here calls C#. In the multithreaded build .NET runs on a worker (the "deputy" thread) and this module on the
+// page's main thread, and the runtime forbids the main thread calling C# synchronously (a callback on every animation
+// frame failed with "Cannot call synchronous C# methods"). So C# asks: it awaits nextFrame's promise, takes the events
+// queued since with one call, and draws. The same works on one thread, in the single-threaded build.
 
 let gl = null;           // the context being drawn into: the current canvas's
 const objects = [null];  // handle → WebGL object; 0 is none
@@ -12,8 +17,12 @@ const keep = o => { objects.push(o); return objects.length - 1; };
 const modifiers = e => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
 const button = e => e.button === 0 ? 0 : e.button === 1 ? 1 : 2;
 
-export function createCanvas(onPointer, onWheel) {
+// Four numbers an event, for takeEvents: 0, the packed pointer code, x, y; or 1, x, y, and the wheel's steps + 1000 *
+// modifiers.
+export function createCanvas() {
   const canvas = document.createElement('canvas');
+  const queue = [];
+  canvas.swarfEvents = queue;
   canvas.className = 'swarf-viewer';
   Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block', touchAction: 'none', outline: 'none' });
   const dpr = () => window.devicePixelRatio || 1;
@@ -21,7 +30,11 @@ export function createCanvas(onPointer, onWheel) {
   // bubble up, and the button's release would never reach the canvas.
   const send = (kind, e) => {
     e.stopPropagation();
-    onPointer(kind | (button(e) << 4) | (modifiers(e) << 8), e.offsetX * dpr(), e.offsetY * dpr());
+    const code = kind | (button(e) << 4) | (modifiers(e) << 8);
+    // Moves between frames are only the last one's worth drawing: replace a queued move with the newer one.
+    const last = queue.length - 4;
+    if (kind === 1 && last >= 0 && queue[last] === 0 && (queue[last + 1] & 0xF) === 1) queue.length = last;
+    queue.push(0, code, e.offsetX * dpr(), e.offsetY * dpr());
   };
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); send(0, e); });
   canvas.addEventListener('pointermove', e => send(1, e));
@@ -34,16 +47,20 @@ export function createCanvas(onPointer, onWheel) {
     // held ride along in thousands (a callback takes three numbers): steps + 1000 * modifiers, the steps kept small.
     const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
     const steps = Math.max(-50, Math.min(50, -pixels / 100));
-    onWheel(e.offsetX * dpr(), e.offsetY * dpr(), steps + 1000 * modifiers(e));
+    queue.push(1, e.offsetX * dpr(), e.offsetY * dpr(), steps + 1000 * modifiers(e));
   }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   return canvas;
 }
 
-// Makes the canvas's WebGL2 context (24-bit depth, a stencil, multisampled) and returns a description of it.
+// Makes the canvas's WebGL2 context (24-bit depth, a stencil, multisampled) and returns a description of it. The
+// drawing buffer is preserved: a frame that makes a new mesh or label texture is replayed in two parts (BrowserGl
+// flushes before the call that returns its handle), and in the multithreaded build the browser may show the canvas
+// between them. Unpreserved, the buffer would be cleared to black when shown, and the second part drawn on that (a
+// black view with only the highlights, seen in testing); preserved, it's drawn over the first part.
 export function init(canvas) {
   const context = canvas.getContext('webgl2', { alpha: false, depth: true, stencil: true, antialias: true,
-                                                preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+                                                preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!context) throw new Error('This browser has no WebGL2 (canvas.getContext("webgl2") returned null).');
   canvas.swarfGl = context;
   gl = context;
@@ -66,16 +83,21 @@ export function resize(canvas) {
 
 export const devicePixelRatio = () => window.devicePixelRatio || 1;
 
-// Calls onFrame on every animation frame until the canvas leaves the page; C# draws only when something changed.
-export function startLoop(canvas, onFrame) {
-  let seen = false;
-  const step = () => {
-    if (canvas.isConnected) seen = true;
-    else if (seen) return;
-    if (seen) onFrame();
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+// Resolves on the next animation frame: 1 with the canvas in the page, 0 before it has been put there, −1 once it has
+// left it (C# stops asking then).
+export function nextFrame(canvas) {
+  return new Promise(resolve => requestAnimationFrame(() => {
+    if (canvas.isConnected) canvas.swarfSeen = true;
+    resolve(canvas.isConnected ? 1 : canvas.swarfSeen ? -1 : 0);
+  }));
+}
+
+// The events queued since the last call, four numbers each (see createCanvas), and an empty queue.
+export function takeEvents(canvas) {
+  const queue = canvas.swarfEvents;
+  const events = queue.slice();
+  queue.length = 0;
+  return events;
 }
 
 export function program(vs, fs) {
@@ -172,3 +194,40 @@ export function uniformMatrix4fv(l, view) {
 export const drawElements = (mode, count, first) => gl.drawElements(mode, count, gl.UNSIGNED_INT, first * 4);
 export const drawArrays = (mode, first, count) => gl.drawArrays(mode, first, count);
 export const getError = () => gl.getError();
+
+// A frame's calls, recorded by C# (BrowserGl) as numbers: an operation's number, then its arguments. Replayed here in
+// one call, so the browser never shows the canvas half drawn (in the multithreaded build each call from C# is a task of
+// its own on this thread). The numbers match BrowserGl's Op.
+export function replay(canvas, view) {
+  gl = canvas.swarfGl;
+  const c = new Float64Array(view.slice().buffer);
+  for (let i = 0; i < c.length;) {
+    switch (c[i++]) {
+      case 1: bindTexture(c[i++]); break;
+      case 2: useProgram(c[i++]); break;
+      case 3: bindVertexArray(c[i++]); break;
+      case 4: gl.viewport(c[i], c[i + 1], c[i + 2], c[i + 3]); i += 4; break;
+      case 5: gl.clearColor(c[i], c[i + 1], c[i + 2], c[i + 3]); i += 4; break;
+      case 6: gl.clear(c[i++]); break;
+      case 7: gl.enable(c[i++]); break;
+      case 8: gl.disable(c[i++]); break;
+      case 9: gl.depthFunc(c[i++]); break;
+      case 10: gl.depthMask(c[i++] !== 0); break;
+      case 11: gl.colorMask(c[i] !== 0, c[i + 1] !== 0, c[i + 2] !== 0, c[i + 3] !== 0); i += 4; break;
+      case 12: gl.cullFace(c[i++]); break;
+      case 13: gl.blendFunc(c[i], c[i + 1]); i += 2; break;
+      case 14: gl.stencilFunc(c[i], c[i + 1], c[i + 2]); i += 3; break;
+      case 15: gl.stencilOp(c[i], c[i + 1], c[i + 2]); i += 3; break;
+      case 16: gl.polygonOffset(c[i], c[i + 1]); i += 2; break;
+      case 17: gl.uniform1f(objects[c[i]], c[i + 1]); i += 2; break;
+      case 18: gl.uniform2f(objects[c[i]], c[i + 1], c[i + 2]); i += 3; break;
+      case 19: gl.uniform3f(objects[c[i]], c[i + 1], c[i + 2], c[i + 3]); i += 4; break;
+      case 20: gl.uniform4f(objects[c[i]], c[i + 1], c[i + 2], c[i + 3], c[i + 4]); i += 5; break;
+      case 21: matrix.set(c.subarray(i + 1, i + 17)); gl.uniformMatrix4fv(objects[c[i]], false, matrix); i += 17; break;
+      case 22: gl.drawElements(c[i], c[i + 1], gl.UNSIGNED_INT, c[i + 2] * 4); i += 3; break;
+      case 23: gl.drawArrays(c[i], c[i + 1], c[i + 2]); i += 3; break;
+      case 24: deleteVertexArray(c[i++]); break;
+      default: throw new Error(`replay: no operation ${c[i - 1]} at ${i - 1} (webgl.js and BrowserGl.cs disagree)`);
+    }
+  }
+}

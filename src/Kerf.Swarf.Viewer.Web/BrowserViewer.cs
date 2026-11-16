@@ -10,10 +10,16 @@ namespace Kerf.Swarf.Viewer.Web;
 /// context through webgl.js. The canvas's pointer events come through webgl.js too, as Avalonia doesn't see them
 /// (airspace). Call <see cref="LoadAsync"/> once before making one.
 /// </summary>
+/// <remarks>
+/// C# drives the frames: a loop awaits each animation frame from webgl.js, then takes the pointer's events queued since
+/// and draws. webgl.js never calls C#, which the multithreaded build forbids (its .NET runs on a worker and the page's
+/// main thread may not call it synchronously); the same loop runs on one thread in the single-threaded build.
+/// </remarks>
 public sealed class BrowserViewer : NativeControlHost
 {
     private readonly ViewerSession _session;
     private JSObject? _canvas;
+    private BrowserGl? _gl;
     private bool _ready;
 
     public BrowserViewer(ViewerSession session) => _session = session;
@@ -26,31 +32,70 @@ public sealed class BrowserViewer : NativeControlHost
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
-        var canvas = Js.CreateCanvas(OnPointer, OnWheel);
+        var canvas = Js.CreateCanvas();
         _canvas = canvas;
-        // The context is made on the first animation frame with the canvas in the page.
-        Js.StartLoop(canvas, () => Frame(canvas));
+        _ = RunAsync(canvas);
         return new JSObjectControlHandle(canvas);
     }
 
     protected override void DestroyNativeControlCore(IPlatformHandle control)
     {
         _session.GlLost();
-        (_ready, _canvas) = (false, null);
+        (_ready, _canvas, _gl) = (false, null, null);
         base.DestroyNativeControlCore(control);
+    }
+
+    /// <summary>Draws on every animation frame until the canvas leaves the page or this control lets it go. The
+    /// awaits come back to Avalonia's UI thread, where the session lives.</summary>
+    private async Task RunAsync(JSObject canvas)
+    {
+        try
+        {
+            while (ReferenceEquals(canvas, _canvas))
+            {
+                var state = await Js.NextFrame(canvas);
+                if (state < 0 || !ReferenceEquals(canvas, _canvas))
+                {
+                    return;
+                }
+
+                // The context is made on the first animation frame with the canvas in the page.
+                if (state > 0)
+                {
+                    Events(Js.TakeEvents(canvas));
+                    Frame(canvas);
+                }
+            }
+        }
+        catch (Exception e) when (e is JSException or InvalidOperationException)
+        {
+            // Wrong must be loud: a viewer that stops drawing says why in the console, rather than freezing silently.
+            Console.Error.WriteLine($"Swarf viewer: stopped drawing: {e}");
+        }
+    }
+
+    private void Events(double[] events)
+    {
+        for (var i = 0; i + 3 < events.Length; i += 4)
+        {
+            if (events[i] == 0)
+            {
+                OnPointer((int)events[i + 1], events[i + 2], events[i + 3]);
+            }
+            else
+            {
+                OnWheel(events[i + 1], events[i + 2], events[i + 3]);
+            }
+        }
     }
 
     private void Frame(JSObject canvas)
     {
-        if (!ReferenceEquals(canvas, _canvas))
-        {
-            return; // a canvas this control has let go of
-        }
-
         if (!_ready)
         {
             Console.WriteLine("Swarf viewer: WebGL2 on " + Js.Init(canvas));
-            _session.GlReady(new BrowserGl());
+            _gl = new BrowserGl(canvas);
+            _session.GlReady(_gl);
             _ready = true;
         }
 
@@ -59,7 +104,15 @@ public sealed class BrowserViewer : NativeControlHost
         if (_session.FramePending)
         {
             Js.MakeCurrent(canvas);
-            _session.Render();
+            try
+            {
+                _session.Render();
+            }
+            finally
+            {
+                // The frame, drawn in one call (BrowserGl).
+                _gl?.Flush();
+            }
         }
     }
 

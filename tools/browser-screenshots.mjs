@@ -20,7 +20,7 @@ const width = 1280, height = 800, port = 8650, debugPort = 9350;
 const chrome = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 await mkdir(out, { recursive: true });
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
                 '.css': 'text/css', '.dat': 'application/octet-stream', '.ico': 'image/x-icon', '.png': 'image/png' };
 const server = createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
@@ -118,7 +118,11 @@ try {
 
   await click(240, 600); // the sidebar, so the keys go to the app
   let shown = waitFor('Swarf view: showing row 11', 120000);
-  await palette('bracket');
+  // The welcome panel shows on a first run (this profile is always new), and its first button opens the bracket.
+  // The first clicks after the view starts can be missed while the app finishes starting (seen in the multithreaded
+  // build), so wait a little first.
+  await sleep(5000);
+  await click(240, 182);
   console.log(await shown);
   await shoot('2-bracket');
 
