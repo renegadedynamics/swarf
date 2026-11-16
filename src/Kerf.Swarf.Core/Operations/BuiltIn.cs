@@ -20,7 +20,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
+        Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Flow.All(),
     ];
 
     // Parameters, briefly.

@@ -60,6 +60,11 @@ public static class CSharpExport
             code.Append(AttemptCode);
         }
 
+        if (writer.UsesHoles)
+        {
+            code.Append(Holes.ExportedCode);
+        }
+
         code.AppendLine("}");
         return code.ToString();
     }
@@ -136,6 +141,9 @@ public static class CSharpExport
         }
 
         public bool UsesAttempt { get; private set; }
+
+        /// <summary>Whether a Hole row is written, so the code needs its helpers (Holes.ExportedCode).</summary>
+        public bool UsesHoles { get; private set; }
 
         /// <summary>Whether a constrained sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
@@ -315,6 +323,7 @@ public static class CSharpExport
             var expression = row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
                 ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, row.Arguments, inner, rows, index, where).Expression))})"
                 : Expression(operation, row.Arguments, inner, rows, index, where);
+            UsesHoles |= operation.Id == "op.hole";
             var shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
             _shapes[row.Id] = shape;
             if (_attempts.Contains(row.Id))
@@ -362,7 +371,16 @@ public static class CSharpExport
                     dimensions.FirstOrDefault(r => r.Name == name) is { } d ? Use(d.Id) : throw new ExportException($"{where}: there's no dimension row called {name}.");
                 UsesSketching = true;
                 _shapes[row.Id] = new Shape(ValueKind.Sketch);
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
+                if (drawing.Points.Count == 0)
+                {
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
+                    return;
+                }
+
+                // Its points need the solution as well as its faces, so the solution is held first.
+                var solved = Unique(id + "Solved", numberFirst: false);
+                s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent)).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharpWithPoints(solved)).AppendLine(";");
                 return;
             }
 

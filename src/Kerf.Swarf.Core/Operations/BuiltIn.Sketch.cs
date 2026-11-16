@@ -127,6 +127,25 @@ public static partial class BuiltIn
         _ => Kerf.Fonts.TextAlign.Center,
     };
 
+    /// <summary>
+    /// A sketch with no faces, only points (where holes go), makes nothing: said, rather than passed on as the empty
+    /// solid Kerf's extrude gives for it without a word.
+    /// </summary>
+    private static ErrorValue? NoFaces(Sketch sketch, string doing) =>
+        sketch.Faces().Count == 0
+            ? new ErrorValue("swarf.no-faces", $"The sketch has no faces{(Holes.PointsOf(sketch).Count > 0 ? ", only points (where holes go)" : "")}, so there's nothing to {doing}.")
+            : null;
+
+    /// <summary>
+    /// A sketch with points (where holes go) given to what works on faces alone: Kerf's sketch Booleans and rounded corners
+    /// refuse one, in words that don't say why, so this says why and what to do.
+    /// </summary>
+    private static ErrorValue? HasPoints(Sketch sketch, string which, string operation) =>
+        Holes.PointsOf(sketch).Count > 0
+            ? new ErrorValue("swarf.sketch-points", $"The {which} has points (where holes go), which {operation} can't take. Make them construction " +
+                                                    "(point p (x, y) construction), or draw them in a sketch of their own.")
+            : null;
+
     private static Value From(Result<Sketch> result) =>
         result.TryGetValue(out var sketch) ? new SketchValue(sketch) : ErrorValue.From(result.Error!);
 
@@ -422,6 +441,11 @@ public static partial class BuiltIn
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
+            if ((HasPoints(i.Sketch("sketch"), "sketch", display) ?? HasPoints(i.Sketch("tool"), "tool sketch", display)) is { } points)
+            {
+                return points;
+            }
+
             // As for solids: a cut that removed nothing, or an intersection with nothing in common, is worth a look.
             var result = From(apply(i.Sketch("sketch"), i.Sketch("tool")));
             static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
@@ -478,6 +502,11 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var sketch = i.Sketch("sketch");
+            if (HasPoints(sketch, "sketch", "Round corners") is { } points)
+            {
+                return points;
+            }
+
             var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
             if (!result.TryGetValue(out var shape))
             {
@@ -561,7 +590,7 @@ public static partial class BuiltIn
         {
             var both = ((BooleanValue)i["both"]).Boolean;
             var distance = Into(i) && !both ? -i.Number("distance") : i.Number("distance");
-            return NotZero(i, "distance") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Sketch("sketch"), distance,
+            return NotZero(i, "distance") ?? NoFaces(i.Sketch("sketch"), "extrude") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Sketch("sketch"), distance,
                 new Kerf.Modeling.Operations.ExtrudeOptions { Both = both }));
         },
         Export = e =>
@@ -608,6 +637,11 @@ public static partial class BuiltIn
                     return new ErrorValue("swarf.wrong-argument", $"Sections must all be sketches; item {n} is {items[n].Summary}.");
                 }
 
+                if (NoFaces(sketch.Sketch, $"loft through (section {n})") is { } faceless)
+                {
+                    return faceless;
+                }
+
                 sections.Add(sketch.Sketch.Shape);
             }
 
@@ -644,7 +678,7 @@ public static partial class BuiltIn
             .. Combining("revolution"),
         ],
         Output = ValueKind.Part,
-        Evaluate = i => Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
+        Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{e["axis"]}, {e["angle"]}).Value"),
     };
 }

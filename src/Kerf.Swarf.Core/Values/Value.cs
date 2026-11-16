@@ -123,7 +123,9 @@ public sealed record SketchValue(Sketch Sketch) : Value
         get
         {
             var faces = Sketch.Faces().Count;
-            return $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²";
+            var points = Operations.Holes.PointsOf(Sketch).Count;
+            return $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" +
+                   (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points");
         }
     }
 
