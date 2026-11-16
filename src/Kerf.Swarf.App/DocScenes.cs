@@ -107,7 +107,7 @@ public static class DocScenes
             "op.thicken | faces=faces(.Where(GeomType.Cylinder)); thickness=1 mm; direction=Out; result=New solid"),
         ["drafted-block"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
-            "op.draft | faces=faces(.GroupBy(Axis.Z)[1]); angle=3°"),
+            "op.draft | angle=3°; offset=-5 mm"),
         ["split-box-both"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
             "op.split | plane=XY; offset=2 mm; keep=Both"),
