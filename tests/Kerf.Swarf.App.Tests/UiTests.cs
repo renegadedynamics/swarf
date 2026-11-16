@@ -321,6 +321,26 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task The_inspector_counts_a_results_separate_solids()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "part.box"));
+        await Settle(view);
+        Assert.Equal("1", Find<TextBlock>(view, "Property.Solids").Text);
+
+        // A line of three boxes spaced wider than they are: three pieces that don't touch.
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, "op.pattern-line"));
+        view.Store.Dispatch(s =>
+        {
+            var pattern = s.Sheet.Rows[1].WithArgument("step", new Core.Sheets.Literal(new VectorValue(100, 0, 0)));
+            return Commands.Edit(s, s.Sheet.Replace(pattern));
+        });
+        await Settle(view);
+        Assert.Equal("3, separate pieces that don't touch", Find<TextBlock>(view, "Property.Solids").Text);
+    }
+
+    [AvaloniaFact]
     public async Task A_file_given_by_its_path_opens_and_a_missing_one_says_so()
     {
         // As a double-click on a .swarf file does: the desktop passes its path on the command line.

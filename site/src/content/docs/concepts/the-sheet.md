@@ -56,7 +56,9 @@ as `×3`.
 
 Every row's result is kept. Select a row and the view shows the model **as it stood at that row**, so you can step
 back through a design to see how it was made. The output column gives a short summary: a solid's volume, a sketch's
-area, a number with its unit. The inspector gives the result's properties in full.
+area, a number with its unit. The inspector gives the result's properties in full: for a solid, its volume, surface
+area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
+as loose pieces), and its faces, edges and vertices.
 
 The sheet's result is its **last row's**: that's what you export for printing.
 
