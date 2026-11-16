@@ -1,0 +1,52 @@
+---
+title: Reporting a problem
+description: How to report a bug or ask for a feature on GitHub, and what to include so it can be fixed.
+sidebar:
+  order: 2
+---
+
+Swarf is young, and reports from makers using it are how it gets better. If something's wrong, or something you need
+is missing, please say so.
+
+## Where
+
+Open an issue at **[github.com/renegadedynamics/swarf/issues](https://github.com/renegadedynamics/swarf/issues)**. You
+need a free GitHub account. Search the open issues first: if someone has already reported the same thing, add what you
+know to theirs.
+
+Issues are public, so don't attach anything you'd rather not share.
+
+## What to include
+
+The more of these a report has, the quicker it can be fixed:
+
+1. **The version of Swarf**: the release you downloaded (its name on the releases page), or for the web app, the
+   date you used it.
+2. **Your platform**: Windows, macOS or Linux, and its version; for the web app, which browser and its version.
+3. **The `.swarf` file**, if the problem is with a sheet. GitHub doesn't accept every kind of file, so either zip it,
+   or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your sheet's rows, which
+   you can read in any text editor before you share it.
+4. **The steps**: what you did, from opening the file, one step a line.
+5. **What you expected, and what happened instead.**
+6. **The exact message**, if there was one. Hover over a row's error to see all of it, with its code in brackets,
+   such as `(modeling.fillet-failed)`; copying the words is better than retyping them.
+7. **A screenshot**, if the problem is something you can see.
+
+A small sheet that shows the problem is the most useful thing of all. If you can, delete rows until the problem only
+just still happens, and attach that.
+
+## An example
+
+> **A fillet on a shelled box fails with a radius that should fit**
+>
+> Swarf 0.1.0, Windows 11. File attached (`box.swarf.txt`).
+>
+> 1. Open the file. Row 4 is a fillet of the top edges, 1 mm.
+> 2. Its error ends "the most that fits is 0.5" (`modeling.fillet-failed`).
+>
+> I expected 1 mm to fit, because the wall is 2 mm thick.
+
+## Ideas and questions
+
+Feature requests are welcome as issues too. Say what you're trying to make and what stops you; that helps more than a
+description of a button.

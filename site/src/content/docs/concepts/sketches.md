@@ -1,0 +1,80 @@
+---
+title: Sketches
+description: Flat shapes to extrude, revolve or sweep, built from ready-made shapes and outlines, or drawn freely and held by constraints and dimensions.
+sidebar:
+  order: 6
+---
+
+A **sketch** is a flat shape: one or more faces, with no thickness. Most parts start as one. You sketch a profile,
+then [extrude](/swarf/reference/operations/features/op-extrude-sketch/) it into a solid,
+[revolve](/swarf/reference/operations/features/op-revolve/) it round an axis, or
+[sweep](/swarf/reference/operations/features/op-sweep/) it along a path. Swarf has two ways to make one: building it
+from shapes and lines, row by row, and drawing it freely and holding it in place with constraints.
+
+## Plain sketches
+
+Ready-made shapes, such as [Rectangle](/swarf/reference/operations/sketches/sketch-rectangle/),
+[Circle](/swarf/reference/operations/sketches/sketch-circle/),
+[Slot](/swarf/reference/operations/sketches/sketch-slot/),
+[Polygon](/swarf/reference/operations/sketches/sketch-polygon/) and
+[Text](/swarf/reference/operations/sketches/sketch-text/), are each one row, drawn centred on the origin in the XY
+plane. You combine them as you would solids, with
+[Sketch union](/swarf/reference/operations/sketches/sketch-union/),
+[Sketch cut](/swarf/reference/operations/sketches/sketch-cut/) and
+[Sketch intersection](/swarf/reference/operations/sketches/sketch-intersect/), and put each where it belongs with
+[Move sketch](/swarf/reference/operations/sketches/sketch-move/). A plate with a hole is a rectangle, a circle moved
+to where the hole goes, and a sketch cut.
+
+## Outlines
+
+For a shape of your own, draw an **outline** a segment at a time. [Line](/swarf/reference/operations/outlines/outline-line/)
+starts one; each later row, such as [Line to](/swarf/reference/operations/outlines/outline-line-to/) or
+[Tangent arc to](/swarf/reference/operations/outlines/outline-tangent-arc-to/), carries on from where the last one ended.
+[Close](/swarf/reference/operations/outlines/outline-close/) adds a line back to the start if needed and makes the
+face inside. An outline that crosses itself is an error, not a strange face.
+
+[Regions](/swarf/reference/operations/outlines/sketch-regions/) is the other way to finish: give it outlines, sketches,
+or a list of them, crossing or dividing each other, and it makes a face of every region they enclose, largest first.
+Curves that enclose nothing are named in a warning.
+
+## Placing on planes and faces
+
+Sketches are drawn in XY. [Place on a plane](/swarf/reference/operations/sketches/sketch-place/) stands one on the XZ
+or YZ plane instead, moved along the plane's normal by an offset. [Place on a face](/swarf/reference/operations/sketches/sketch-on-face/)
+puts it on a flat face of a solid, its origin at the face's centre. Extrude a sketch placed on a face and Swarf joins
+the result to that solid, or cuts it in if you choose Cut (see
+[new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
+
+## Constrained sketches
+
+A [Constrained sketch](/swarf/reference/operations/sketches/sketch-constrained/) is one row for a whole drawing of
+lines, circles and arcs. You draw it roughly, then say how it must be: this line horizontal, these two equal, this arc
+tangent to that line, this length 40 mm. Kerf's solver moves the drawing to fit.
+
+Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
+tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A) and Point (P), with Construction for helper lines
+that aren't part of the faces, and **Finish**. Select geometry, and the toolbar beside it offers the constraints that
+fit, such as horizontal, parallel, tangent, equal or midpoint, and a dimension for what you've selected. With the
+select tool you can drag points and lines, and the rest moves as the constraints allow.
+
+**Dimensions are rows.** Each one is a named row in the sketch's *dimensions* block, a number like any other, so it
+can refer to a row above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open
+**Example: a constrained sketch, a link** to see this.
+
+<!-- screenshot: constrained-link: the constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free -->
+
+## Degrees of freedom: what's free
+
+Every point, line and circle can move in certain ways: a point left and right, and up and down; a circle can also
+grow. Each of those is a **degree of freedom**. Each constraint or dimension takes some away. A sketch is
+**fully constrained** when nothing is left free, so its shape and place are settled.
+
+A sketch that isn't fully constrained still gives a result, but its row **warns**, saying how many degrees of freedom
+are left and what's free, such as an arc whose radius nothing fixes. In the view, fixed geometry is drawn in the text
+colour and free geometry in blue; the inspector lists each item and what of it is free. That matters because an
+under-constrained sketch can look right today and slide into a different shape when you change a dimension. Add
+constraints or dimensions, and **fix** one point, until the inspector says "Fully constrained."
+
+Constraints that can't all hold are the row's **error**, naming them, and are drawn in red; remove one with the ×
+beside it in the inspector. A constraint that adds nothing (it's already implied by others) is a warning, as is a
+dimension row the drawing doesn't use.
