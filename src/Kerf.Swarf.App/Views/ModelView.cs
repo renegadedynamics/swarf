@@ -217,7 +217,51 @@ public sealed class ModelView : UserControl
         ApplyView();
         Highlight();
         UpdateToolbar();
+        ShowSketch();
         ShowStatus();
+    }
+
+    private (Core.Sheets.RowId?, Core.Sheets.Sheet, IReadOnlyDictionary<Core.Sheets.RowId, Core.Values.Value>, ThemeVariant)? _sketchKey;
+
+    /// <summary>
+    /// A constrained sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
+    /// construction lighter, conflicts in red; its constraints' symbols; its dimensions' lines and values. Worked out
+    /// again only when the sheet, its results or the theme change.
+    /// </summary>
+    private void ShowSketch()
+    {
+        var s = _store.State;
+        var target = s.SelectedRow?.Id ?? Tree.Rows(s).LastOrDefault()?.Id;
+        var key = (target, s.Sheet, s.Results, ActualThemeVariant);
+        if (_sketchKey is { } last && last.Item1 == key.target && ReferenceEquals(last.Item2, key.Sheet) && ReferenceEquals(last.Item3, key.Results) &&
+            last.Item4 == key.ActualThemeVariant)
+        {
+            return;
+        }
+
+        _sketchKey = key;
+        var view = target is { } id ? SketchView.Of(s, id) : null;
+        if (view is null)
+        {
+            Session.Marks = [];
+            Session.Notes = [];
+            return;
+        }
+
+        var c = Session.Colours;
+        var dark = ActualThemeVariant == ThemeVariant.Dark;
+        System.Numerics.Vector3 Colour(SketchMark kind) => kind switch
+        {
+            SketchMark.Free => dark ? new(0.35f, 0.62f, 1f) : new(0.1f, 0.42f, 0.9f),
+            SketchMark.Construction => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.55f),
+            SketchMark.Conflict => new(0.86f, 0.16f, 0.12f),
+            SketchMark.Warning => new(0.88f, 0.58f, 0.05f),
+            SketchMark.Dimension => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.2f),
+            SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
+            _ => c.CubeText,
+        };
+        Session.Marks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
+        Session.Notes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
     }
 
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>

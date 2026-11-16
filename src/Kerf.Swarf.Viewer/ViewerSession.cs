@@ -149,6 +149,32 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>Lines drawn over the model in the host's colours (a host command), such as a constrained sketch's
+    /// geometry, free or fixed.</summary>
+    public IReadOnlyList<Mark> Marks
+    {
+        get => _marks;
+        set
+        {
+            _marks = value;
+            Request();
+        }
+    }
+
+    /// <summary>Labels pinned to points in the scene (a host command): constraint symbols, dimension values.</summary>
+    public IReadOnlyList<Note> Notes
+    {
+        get => _notes;
+        set
+        {
+            _notes = value;
+            Request();
+        }
+    }
+
+    private IReadOnlyList<Mark> _marks = [];
+    private IReadOnlyList<Note> _notes = [];
+
     /// <summary>Faces not drawn and not picked (a host command: peeling), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled
     {
@@ -662,7 +688,7 @@ public sealed class ViewerSession
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handle = handle,
-                Ghosts = _ghosts, Peeled = _peeled, Section = _section, HiddenEdges = _hiddenEdges,
+                Ghosts = _ghosts, Peeled = _peeled, Section = _section, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
             });
         }
         catch (Exception e)
