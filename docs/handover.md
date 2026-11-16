@@ -58,6 +58,12 @@ multithreaded build's facts.
   screenshot. An empty sheet should show the view cube top right; open an example (Ctrl+K, "Example: a bracket") to
   see a solid. Use real time, not headless Chrome's `--screenshot`, whose virtual time never lets the runtime finish
   loading.
+- **A scripted session:** `node tools/browser-screenshots.mjs <out>/wwwroot <folder>` serves the build (now with the
+  isolation headers), opens the bracket example and screenshots hovering, clicking, the view cube and a drag. It waits
+  for the viewer's console lines ("Swarf viewer: WebGL2", "Swarf view: showing row …"), so it also shows whether
+  frames and pointer events work multithreaded.
+- **The desktop app in a real window:** `tools/desktop/capture.ps1` opens Swarf on a sheet, optionally clicks once
+  (after checking Swarf is the foreground window), captures the window and closes it.
 - **On Azure:** a pull request that changes `src/**` deploys a preview automatically (`.github/workflows/web.yml`),
   and the deploy action comments its address on the pull request. The preview is public until sign-in is configured.
 

@@ -14,7 +14,7 @@ param(
 # DPI-aware so Windows doesn't scale the coordinates.
 #
 #   powershell -File tools/desktop/capture.ps1 -Exe src\Kerf.Swarf.Desktop\bin\Release\net10.0\Swarf.exe `
-#       -File examples\bracket.swarf -Out shot.png -ClickX 0.66 -ClickY 0.42
+#       -File my-sheet.swarf -Out shot.png -ClickX 0.66 -ClickY 0.42
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
