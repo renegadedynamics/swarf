@@ -12,6 +12,9 @@
     <Project Path="src/Kerf.Swarf.Desktop/Kerf.Swarf.Desktop.csproj" />
     <Project Path="src/Kerf.Swarf.Browser/Kerf.Swarf.Browser.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Kerf.Swarf.Docs/Kerf.Swarf.Docs.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kerf.Swarf.Core.Tests/Kerf.Swarf.Core.Tests.csproj" />
     <Project Path="tests/Kerf.Swarf.Scene.Tests/Kerf.Swarf.Scene.Tests.csproj" />

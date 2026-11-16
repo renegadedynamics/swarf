@@ -1,0 +1,16 @@
+{
+  "name": "swarf-guide",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "reference": "dotnet run --project ../tools/Kerf.Swarf.Docs -c Release -- reference src/content/docs/reference src/reference-sidebar.json",
+    "dev": "npm run reference && astro dev",
+    "build": "npm run reference && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.42.8",
+    "astro": "7.3.8",
+    "sharp": "0.35.5"
+  }
+}

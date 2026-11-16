@@ -1,0 +1,11 @@
+/* Swarf's accent (C16: one accent, the app's orange, Tokens.Accent: #E8690F light, #FF8A3D dark). */
+:root {
+  --sl-color-accent-low: #3d1f0b;
+  --sl-color-accent: #ff8a3d;
+  --sl-color-accent-high: #ffd6b8;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #fde3cf;
+  --sl-color-accent: #c4560b;
+  --sl-color-accent-high: #5c2a06;
+}

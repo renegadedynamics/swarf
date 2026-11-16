@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The user guide's generated parts (docs/user-guide.md): the reference pages from the code, and the pictures from the
+       headless app, so the guide always shows this build of Swarf. Run by site/'s npm scripts. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
+    <ProjectReference Include="..\..\src\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" />
+  </ItemGroup>
+</Project>

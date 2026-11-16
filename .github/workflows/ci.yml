@@ -5,15 +5,16 @@
 #   a pull request: Linux, and the multithreaded browser build (the web app's): about 7 minutes;
 #   a merge to main: Linux and Windows, and both browser builds: about 18;
 #   weekly, or run by hand from the Actions tab: everything, macOS too.
-# Changes only to documents don't run it.
+# Changes only to the design documents (docs/) or the top-level Markdown files don't run it; the guide's pages
+# (site/) do, as the guide is built here.
 name: CI
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '*.md']
   schedule:
     - cron: '0 5 * * 1' # Mondays, 05:00 UTC
   workflow_dispatch:
@@ -87,3 +88,25 @@ jobs:
           name: browser-${{ matrix.build }}
           path: artifacts/browser/wwwroot
           retention-days: 7
+
+  guide:
+    name: The user guide
+    # The guide's generated pages come from the code (tools/Kerf.Swarf.Docs), so a change to an operation or a command
+    # can break it: built on every run, as the app is.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install
+        working-directory: site
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        working-directory: site
+        run: npm run build

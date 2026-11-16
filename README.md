@@ -55,6 +55,19 @@ real window, optionally after one click, use `tools/desktop/capture.ps1` on Wind
 a Mac (`swift tools/desktop/capture.swift --exe <build folder>/Swarf --out shot.png`; it needs the Screen Recording
 permission, and Accessibility to click).
 
+## The user guide
+
+The guide is in `site/`: Astro Starlight pages, with its reference pages (every operation, the shortcuts, the command
+line and the assistants' tools) generated from the code by `tools/Kerf.Swarf.Docs`. To build it (Node 22.12 or later):
+
+```
+cd site
+npm ci
+npm run build      # or npm run dev, to work on it with live reloading
+```
+
+It's published at https://renegadedynamics.github.io/swarf/ on each release, and ships inside the desktop app.
+
 ## Designing with Claude
 
 Claude can work on the sheet open in Swarf, live, through MCP (C21, [docs/assistants.md](docs/assistants.md)): its

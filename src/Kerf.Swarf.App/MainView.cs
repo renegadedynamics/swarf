@@ -228,6 +228,9 @@ public sealed class MainView : UserControl
         Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddRow(s, Store.Registry, operation));
     }
 
+    /// <summary>Everything the palette offers now, as it would list it: the guide's reference takes the shortcuts from here.</summary>
+    public IReadOnlyList<PaletteItem> PaletteCommands() => PaletteItems();
+
     private IReadOnlyList<PaletteItem> PaletteItems()
     {
         var items = new List<PaletteItem>();
