@@ -1,10 +1,13 @@
 using Anthropic;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Assist;
@@ -31,6 +34,11 @@ public sealed class ChatPanel : UserControl
     private readonly TextBox _input;
     private readonly Button _send, _stop;
     private readonly ComboBox _model;
+    private readonly ToggleButton _web;
+    private readonly Control _spinner = Icons.Create(Icons.LoaderCircle, 14, Tokens.Accent);
+    private readonly TextBlock _status = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+    private readonly DockPanel _working = new() { Margin = new Thickness(Tokens.SpaceM, 0, Tokens.SpaceM, 0), IsVisible = false, Name = "ChatWorking" };
+    private CancellationTokenSource? _spinning;
     private readonly Panel _setup = new StackPanel { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM), Name = "ChatSetup" };
     private readonly DockPanel _chat = new();
     private Conversation? _conversation;
@@ -65,6 +73,24 @@ public sealed class ChatPanel : UserControl
         var fresh = Ui.IconButton(Icons.FilePlus, "New conversation", NewConversation, "NewConversation");
         DockPanel.SetDock(fresh, Dock.Right);
         title.Children.Add(fresh);
+        // The web: Anthropic's own search and page reading, which it runs. On by default (owner, 16 November 2026).
+        _web = new ToggleButton
+        {
+            Content = Icons.Create(Icons.Globe, 16, Tokens.Text), IsChecked = true, Name = "ChatWeb", Padding = new Thickness(6), Margin = new Thickness(0, 0, Tokens.SpaceXs, 0),
+            Background = Brushes.Transparent, CornerRadius = new CornerRadius(Tokens.RadiusS),
+        };
+        ToolTip.SetTip(_web, WebTip(true));
+        _web.IsCheckedChanged += (_, _) =>
+        {
+            var on = _web.IsChecked == true;
+            ToolTip.SetTip(_web, WebTip(on));
+            if (_conversation is not null)
+            {
+                _conversation.Web = on;
+            }
+        };
+        DockPanel.SetDock(_web, Dock.Right);
+        title.Children.Add(_web);
         title.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
@@ -93,11 +119,23 @@ public sealed class ChatPanel : UserControl
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } };
         var input = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM), Children = { _input, buttons } };
 
+        // A spinner and what Claude is doing, while it works.
+        _spinner.RenderTransform = new RotateTransform();
+        _spinner.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
+        _spinner.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(_spinner, Dock.Left);
+        _status.Name = "ChatStatus";
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _working.Children.Add(_spinner);
+        _working.Children.Add(_status);
+        DockPanel.SetDock(_working, Dock.Bottom);
+
         _scroll = new ScrollViewer { Content = _messages, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(input, Dock.Bottom);
         _chat.Children.Add(header);
         _chat.Children.Add(input);
+        _chat.Children.Add(_working);
         _chat.Children.Add(_scroll);
 
         Content = new Border
@@ -129,6 +167,12 @@ public sealed class ChatPanel : UserControl
                 break;
             case ChatEvent.UsedTool used:
                 AddTool(used);
+                break;
+            case ChatEvent.Web web:
+                AddLine(Icons.Globe, web.Text, Tokens.Muted, "Web");
+                break;
+            case ChatEvent.Busy busy:
+                _status.Text = busy.Text;
                 break;
             case ChatEvent.Cost cost:
                 _cost.Text = $"About ${cost.Total:0.00} so far, at {cost.Model}'s list prices (an estimate from the API's usage figures).";
@@ -168,9 +212,9 @@ public sealed class ChatPanel : UserControl
             return;
         }
 
-        _conversation = new Conversation(new StoreWorkspace(_store, action => Dispatcher.UIThread.Invoke(action)), _client(key))
+        _conversation = new Conversation(Workspace(), _client(key))
         {
-            Model = ChatModel.All[Math.Max(0, _model.SelectedIndex)],
+            Model = ChatModel.All[Math.Max(0, _model.SelectedIndex)], Web = _web.IsChecked == true,
         };
         _conversation.Happened += e => Dispatcher.UIThread.Post(() => Show(e));
         _cost.Text = $"Using {from}. Each message is paid for by use; the cost so far shows here.";
@@ -231,16 +275,19 @@ public sealed class ChatPanel : UserControl
         _running = running;
         Working(true);
         var conversation = _conversation;
+        // The selection follows Claude's edits, so the maker watches it build; where it ends up is decided at the end.
+        var following = new FollowingWorkspace(Workspace());
         _ = Task.Run(async () =>
         {
             try
             {
-                await conversation.Send(text, running.Token).ConfigureAwait(false);
+                await conversation.Send(text, running.Token, following).ConfigureAwait(false);
             }
             finally
             {
                 Dispatcher.UIThread.Post(() =>
                 {
+                    following.Finish();
                     _running = null;
                     running.Dispose();
                     Working(false);
@@ -277,7 +324,8 @@ public sealed class ChatPanel : UserControl
         var running = new CancellationTokenSource();
         _running = running;
         Working(true);
-        var workspace = new StoreWorkspace(_store, action => Dispatcher.UIThread.Invoke(action));
+        _status.Text = "Playing the recording…";
+        var workspace = new FollowingWorkspace(Workspace());
         try
         {
             await Task.Run(() => Kerf.Swarf.Chat.Showcase.Play(steps, workspace,
@@ -290,10 +338,41 @@ public sealed class ChatPanel : UserControl
         }
         finally
         {
+            workspace.Finish();
             _running = null;
             running.Dispose();
             Working(false);
         }
+    }
+
+    // The open sheet, changed on the UI thread (the assistant works on another).
+    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action));
+
+    private static string WebTip(bool on) => on
+        ? "Claude may search the web and read pages, for real-world sizes (Anthropic runs these; a search costs about a cent). Click to turn it off."
+        : "Claude can't use the web. Click to let it search and read pages.";
+
+    // Turns the spinner while Claude works; stopped when it's done.
+    private void Spin(bool on)
+    {
+        _spinning?.Cancel();
+        _spinning = null;
+        if (!on)
+        {
+            return;
+        }
+
+        _spinning = new CancellationTokenSource();
+        var turn = new Animation
+        {
+            Duration = TimeSpan.FromSeconds(1), IterationCount = IterationCount.Infinite,
+            Children =
+            {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(RotateTransform.AngleProperty, 0d) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(RotateTransform.AngleProperty, 360d) } },
+            },
+        };
+        _ = turn.RunAsync(_spinner, _spinning.Token);
     }
 
     /// <summary>Whether a message is being worked on (for tests and the showcase).</summary>
@@ -304,6 +383,16 @@ public sealed class ChatPanel : UserControl
         _send.IsVisible = !working;
         _stop.IsVisible = working;
         _input.IsEnabled = !working;
+        _working.IsVisible = working;
+        Spin(working);
+        if (working && string.IsNullOrEmpty(_status.Text))
+        {
+            _status.Text = "Claude is thinking…";
+        }
+        else if (!working)
+        {
+            _status.Text = "";
+        }
         if (!working)
         {
             _input.Focus();
@@ -320,6 +409,19 @@ public sealed class ChatPanel : UserControl
         _conversation?.Clear();
         _messages.Children.Clear();
         _cost.Text = "";
+    }
+
+    // One muted line with an icon: a web search, a page read.
+    private void AddLine(string icon, string text, string colour, string kind)
+    {
+        var line = new DockPanel();
+        var mark = Icons.Create(icon, 12, colour);
+        mark.Margin = new Thickness(0, 2, Tokens.SpaceXs, 0);
+        mark.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(mark, Dock.Left);
+        line.Children.Add(mark);
+        line.Children.Add(Wrapped(text, colour, Tokens.TextSmall));
+        Add(line, kind);
     }
 
     private void AddTool(ChatEvent.UsedTool used)

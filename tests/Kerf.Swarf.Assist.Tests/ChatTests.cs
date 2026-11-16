@@ -54,11 +54,81 @@ public sealed class ChatTests : IDisposable
         Assert.Equal("claude-opus-5-5", (string?)second["model"]);
         Assert.Equal("high", (string?)second["output_config"]!["effort"]);
         Assert.Contains(second["messages"]!.AsArray().Last()!["content"]!.AsArray(), b => (string?)b!["type"] == "tool_result" && (string?)b["tool_use_id"] == "toolu_1");
-        Assert.Equal(14, second["tools"]!.AsArray().Count);
+        // The 14 assistant tools, and the web search and page read, which the API runs.
+        Assert.Equal(16, second["tools"]!.AsArray().Count);
+        Assert.Contains(second["tools"]!.AsArray(), t => (string?)t!["type"] == "web_search_20260209");
 
         // The cost from usage at Opus 5.5's list prices: (1000 × 4 + 100 × 20) + (2000 × 4 + 50 × 20 + 1500 × 0.2), per million.
         Assert.Equal((6000m + 9300m) / 1_000_000m, conversation.Cost);
         Assert.Equal(conversation.Cost, events.OfType<ChatEvent.Cost>().Last().Total);
+    }
+
+    [Fact]
+    public async Task A_web_search_is_shown_paid_for_and_passed_back_as_it_came()
+    {
+        const string search = """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"NEMA 17 hole spacing"}}""";
+        const string found = """{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://example.com/nema17","title":"NEMA 17","encrypted_content":"opaque-1","page_age":null}]}""";
+        // A pause in the API's own tool loop, then the answer: the pause is resumed by sending the conversation again.
+        _api.Reply(StandInApi.Message("pause_turn", search + "," + found, searches: 1));
+        // The answer in pieces, as text citing a page comes: shown as one message.
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"The holes are "},{"type":"text","text":"31 mm"},{"type":"text","text":" apart."}"""));
+        var (_, conversation, events) = Start();
+        await conversation.Send("How far apart are a NEMA 17's mounting holes?", Token);
+
+        Assert.Equal("Searched the web: NEMA 17 hole spacing", Assert.Single(events.OfType<ChatEvent.Web>()).Text);
+        Assert.Equal("The holes are 31 mm apart.", Assert.Single(events.OfType<ChatEvent.Said>()).Text);
+        var messages = _api.Requests[1]["messages"]!.AsArray();
+        Assert.Equal("assistant", (string?)messages.Last()!["role"]); // resumed as it was, with no "carry on" added
+        var passed = messages.Last()!["content"]!.AsArray();
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(search), passed[0]), passed[0]!.ToJsonString());
+        Assert.Equal("opaque-1", (string?)passed[1]!["content"]![0]!["encrypted_content"]);
+        Assert.Contains("real-world sizes", _api.Requests[0]["system"]!.ToJsonString());
+        // Two responses at 1000 in and 100 out, and one search at a cent.
+        Assert.Equal(2 * 6000m / 1_000_000m + 0.01m, conversation.Cost);
+    }
+
+    /// <summary>
+    /// A real conversation that uses the web, with Opus 5.5 and the key in the environment: opt-in, as it costs a little
+    /// (a few cents), with SWARF_LIVE_CLAUDE=1. It shows that the web tools' blocks, passed back as they came, are
+    /// accepted by the real API.
+    /// </summary>
+    [Fact]
+    public async Task Live_a_conversation_that_looks_something_up()
+    {
+        if (Environment.GetEnvironmentVariable("SWARF_LIVE_CLAUDE") != "1" || ApiKeys.FromEnvironment() is not { } key)
+        {
+            Assert.Skip("Set SWARF_LIVE_CLAUDE=1, with ANTHROPIC_API_KEY, to talk to Claude for real (it costs a few cents).");
+            return;
+        }
+
+        var workspace = new FileWorkspace(Sheet.Empty);
+        var conversation = new Conversation(workspace, new AnthropicClient { ApiKey = key });
+        var events = new List<ChatEvent>();
+        conversation.Happened += events.Add;
+        await conversation.Send("Look up the spacing of a NEMA 17 stepper motor's mounting holes, then make a square plate 42.3 mm across " +
+                                "and 4 mm thick with those four holes, 3.4 mm across.", Token);
+
+        foreach (var e in events.Where(e => e is not ChatEvent.Busy))
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(e.ToString());
+        }
+
+        Assert.Empty(events.OfType<ChatEvent.Failed>());
+        Assert.NotEmpty(events.OfType<ChatEvent.Web>());
+        var part = Assert.IsType<PartValue>(workspace.ResultOf(workspace.State.Sheet.Rows[^1].Id)).Part;
+        // 31 mm between the holes' centres is the standard; the volume says only that four holes went through.
+        Assert.Equal((42.3 * 42.3 - 4 * Math.PI * 1.7 * 1.7) * 4, part.Volume, 0);
+    }
+
+    [Fact]
+    public async Task With_the_web_off_there_are_no_web_tools()
+    {
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Hello."}"""));
+        var (_, conversation, _) = Start();
+        conversation.Web = false;
+        await conversation.Send("Hello.", Token);
+        Assert.Equal(14, _api.Requests[0]["tools"]!.AsArray().Count);
+        Assert.DoesNotContain("search the web", _api.Requests[0]["system"]!.ToJsonString());
     }
 
     [Fact]

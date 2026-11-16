@@ -33,6 +33,9 @@ internal sealed class StandInApi : IDisposable
 
     public void Reply(string body, int status = 200) => _responses.Enqueue((status, body));
 
+    /// <summary>When set, each reply waits for it to be released: to see what the panel shows while Claude works.</summary>
+    public SemaphoreSlim? Held { get; set; }
+
     private async Task Serve()
     {
         while (!_stop.IsCancellationRequested)
@@ -53,6 +56,11 @@ internal sealed class StandInApi : IDisposable
                 Requests.Add(JsonNode.Parse(reader.ReadToEnd())!.AsObject());
             }
 
+            if (Held is { } held)
+            {
+                await held.WaitAsync(_stop.Token);
+            }
+
             var (status, body) = _responses.Count > 0 ? _responses.Dequeue() : (500, """{"type":"error","error":{"type":"api_error","message":"no more canned responses"}}""");
             context.Response.StatusCode = status;
             context.Response.ContentType = "application/json";
@@ -69,8 +77,9 @@ internal sealed class StandInApi : IDisposable
     }
 
     /// <summary>A response from Claude, as the API sends it.</summary>
-    public static string Message(string stop, string content, int input = 1000, int output = 100, int cacheRead = 0) =>
+    public static string Message(string stop, string content, int input = 1000, int output = 100, int cacheRead = 0, int searches = 0) =>
         "{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[" + content + "]," +
         "\"stop_reason\":\"" + stop + "\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":" + input + ",\"output_tokens\":" + output +
-        ",\"cache_read_input_tokens\":" + cacheRead + ",\"cache_creation_input_tokens\":0}}";
+        ",\"cache_read_input_tokens\":" + cacheRead + ",\"cache_creation_input_tokens\":0" +
+        (searches > 0 ? ",\"server_tool_use\":{\"web_search_requests\":" + searches + ",\"web_fetch_requests\":0}" : "") + "}}";
 }
