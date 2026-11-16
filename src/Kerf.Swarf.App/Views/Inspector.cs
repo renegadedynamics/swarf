@@ -998,6 +998,15 @@ public sealed class Inspector : UserControl
         _properties.Children.Add(Property("Surface area", $"{NumberValue.Format(part.Area)} mm²"));
         var b = part.Bounds();
         _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+        // How many separate solids (release-0.1.0.md, B8): a union of parts that don't touch is several pieces, which
+        // looks like one part on screen but prints, and exports, as loose pieces.
+        var solids = part.Solids().Count;
+        _properties.Children.Add(Property("Solids", solids switch
+        {
+            1 => "1",
+            0 => "0: no closed solid, only faces",
+            _ => $"{solids}, separate pieces that don't touch",
+        }));
         _properties.Children.Add(Property("Faces, edges, vertices", $"{part.Faces().Count}, {part.Edges().Count}, {part.Vertices().Count}"));
     }
 
