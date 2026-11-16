@@ -104,6 +104,9 @@ The sheet's dependencies should be easy to follow, so don't scatter numbers and 
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
+- **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
+  across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
+  `result=Cut` to engrave.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
