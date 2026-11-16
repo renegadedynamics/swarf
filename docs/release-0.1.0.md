@@ -1,144 +1,122 @@
 # Plan: Swarf 0.1.0
 
-*Written 16 November 2026, at the owner's request: "make a plan for an initial v0.1.0 release of Swarf. We'll want this
-to include a Windows installer and the multi-threaded web app." A plan for the owner to approve; the questions are at
-the end. Kerf 0.8.0 and Kerf.Sketching 0.8.0 are taken (#58).*
+*First written 16 November 2026, at the owner's request; rewritten the same evening with the owner's decisions and what
+has been done since. Kerf request 11 (thickening past a centre) is left for now (owner).*
 
 ## What 0.1.0 is
 
-- **The desktop app for Windows, as an installer**, and for macOS (the MacBook's part, below), from a GitHub release
-  tagged `v0.1.0`, with the `swarf` command line beside it.
-- **The web app**, multithreaded, invite-only, on Azure Static Web Apps (web-app.md), deployed from the same tag.
-- **The command line** for Windows, macOS and Linux, as releases already attach it.
-- Release notes (a `CHANGELOG.md`, started with 0.1.0), and the README saying how to install.
+- **The desktop app** for Windows x64 and Apple silicon, as installers (Velopack), updating itself from GitHub releases,
+  with the guide and the `swarf` command line inside.
+- **The web app**, multithreaded, invite-only, on Azure Static Web Apps.
+- **The guide** on GitHub Pages, matching the release.
+- **One tag,** `v0.1.0`, builds and publishes all of it.
 
-## The work, in order
+## Decided (owner, 16 November 2026)
 
-### 1. What's in the app
+1. **Sketch mode's rough edges and holes are in 0.1.0**, with the constrained sketches (merged, #37 to #41).
+2. **Velopack** for both installers, updates from GitHub releases.
+3. **Windows unsigned** for 0.1: SmartScreen warns on first run, and the guide says how to get past it.
+4. **macOS signed and notarised:** the owner has an Apple Developer membership. Bundle id `uk.co.renegadedynamics.swarf`.
+5. **Windows x64 and Apple silicon only** for now, for the installers. The command line keeps `linux-x64` too (for
+   Claude Code on Linux) and drops `win-arm64`.
+6. **One tag for everything:** the installers, the command line, the web app and the guide.
+7. **Every "should" and "could"** from the review of 16 November is in (listed under track B), except Kerf request 11.
 
-Kerf 0.8.0 unblocks what was waiting for it.
+## Done
 
-**Constrained sketches, #37 to #41, are in 0.1.0 (owner, 16 November 2026),** to take advantage of Kerf.Sketching
-0.8.0. The five are stacked (each based on the one before), so, one at a time from #37:
+- Kerf 0.8.0 and Kerf.Sketching 0.8.0; ReadyToRun for platform publishes (#58).
+- Constrained sketches, parts 1 to 5 (#37 to #41).
+- The user guide, in full: the site, generated reference, pictures, help in the app, the welcome, every page (#62 to
+  #74); a cut that leaves nothing is an error (#72); CI green on every platform (#52, #53, #61, #75).
+- Azure: the Static Web App `swarf`, its token, the owner invited (web-app.md). GitHub Pages on.
 
-1. Bring the branch up to date with `main` (#37 merges `main` in; each later one merges the one before it), resolving
-   conflicts with what has landed since (operations, the chat panel, scoped names, Kerf 0.8.0's packages).
-2. Remove its `nuget.config` (the local folder for the 0.1.0 previews), and take `Kerf.Sketching` 0.8.0 from the
-   central versions (#58) in place of the preview.
-3. Use what 0.8.0 adds, where that part of the work needs it: in part 1 (the row), degrees of freedom and
-   `sketching.conflicting`, `.redundant`, `.flipped` and `.ambiguous` shown on the row, by name, as the requirements
-   asked; in part 2 (seeing it), `FreeEntities` to colour free geometry; in part 4 (dragging),
-   `SketchSolveOptions.Drag`, with `Diagnose = false` on the cheapest frames, re-solving from the last frame's
-   `solution.Sketch` (Kerf's sketching/docs/dragging.md, "What Swarf should call when"). The previews' workarounds go
-   (moving the drawn point with `WithPoint` and solving again, Swarf's own guesses at what's free).
-4. Run every test and the headless screenshots, take it out of draft, retarget it to `main` before the one below it
-   merges (a stacked pull request closes when its base branch is deleted), and merge.
+## The work: four tracks
 
-Part 6 of the sketch plan (constrained-sketches.md), the browser timings, follows, with the multithreaded build once
-step 2 is done.
+Tracks A, B and C can run at once; D comes last. Each item is a pull request, tested, with the guide updated in the
+same pull request where it changes what a maker sees (the pages, the scenes, the reference).
 
-**Proposed besides (the owner decides):**
+### A. Installers (Windows here, macOS on the MacBook)
 
-- **Sketch mode's rough edges:** placing dimension labels by hand, a tangent arc from a line's end, selecting a line's
-  end points, faces lagging during a drag, sketch notes drawn sharply.
-- **Holes** from a constrained sketch's points (Kerf's `MakeHole`, counterbore, countersink).
+1. **Shared packaging,** one pull request, first:
+   - Velopack 1.2.161 in the desktop app: `VelopackApp.Build()…Run()` first in `Main`, its Windows hooks registering and
+     removing the `.swarf` file type at install and uninstall (FileType), with no UI in them, as Velopack requires.
+   - **Updates:** at start, if installed, check GitHub's releases in the background; if there's a newer one, a banner
+     offers **Update and restart** or **Later**. Nothing is downloaded without asking.
+   - **The version** from the tag (`v0.1.0` → `0.1.0`), stamped into every assembly; shown in **About Swarf** (B1).
+   - **The command line in the install** as its own self-contained file in `cli/`, so it runs without .NET installed
+     (today's `cli/` is framework-dependent, which an install without .NET can't run).
+   - **Smaller:** no `.pdb` files in the publish (100 MB of SkiaSharp's and HarfBuzz's symbols).
+   - `release.yml` restructured: a **guide** job (Linux) whose built site the installer jobs download, so F1 works
+     offline in both; one job per platform.
+2. **The Windows installer:** a `windows` job: publish win-x64 self-contained ReadyToRun, `vpk pack`, attach to the
+   release. Per user, no administrator; Start menu; uninstall from Settings. Tried on a clean Windows (Windows Sandbox):
+   install, open a `.swarf` by double-click, update from `0.1.0-rc.1` to `-rc.2`, uninstall.
+3. **The macOS installer** (the MacBook, once A1 is merged): the `.app` bundle (Info.plist with the bundle id and the
+   `.swarf` document type, an `.icns` from assets/logo/swarf-1024.png), signed with the owner's Developer ID and
+   notarised by `vpk pack`, in a `macos` job on a macOS runner. The signing certificate and an app-specific password go
+   in the repository's secrets (the owner's to add). Tried on a Mac that hasn't run Swarf.
 
-Then a feature freeze: from here only fixes go into 0.1.0.
+### B. The app (here)
 
-### 2. The multithreaded viewer (the web app's blocker)
+Must:
+1. **About Swarf** in the palette: the version, Kerf's version, the licence, and links to the guide and to reporting a
+   problem. The guide's "reporting a problem" page asks for it.
 
-docs/handover.md has the problem and the directions: the view is blank in the multithreaded build because its frame
-loop calls C# synchronously from the browser's main thread. Make C# drive the frames (and drain pointer events once a
-frame), keeping the single-threaded build working. Done when the bracket example draws, orbits, picks and drags in
-the multithreaded build, locally and on a pull request's preview.
+Should:
+2. **A promise about `.swarf` files:** sheets saved by 0.1 open in every later version. A test opens a saved sheet of
+   every example and every operation, kept in `tests/files/0.1/`, and each later release adds its own; the guide's Files
+   page says so.
+3. **A new Draft starts with the sides** (the faces parallel to the pull, not the top), so it works as added.
+4. **The chat panel can change or forget the stored API key.**
+5. **The Swarf skill ships:** in the release's assets, and in the install beside the command line.
+6. **The command line's release files are named `swarf`,** one archive per platform, so nothing needs renaming.
 
-### 3. The web app's step 2 (web-app.md)
+Could:
+7. **Export a chosen row,** not only the sheet's result: the palette's exports work on the selected row's solid when
+   one is selected, and say which row they wrote.
+8. **The inspector says how many solids a result is** ("2 solids"), as a split kept Both is.
+9. **Remove Swarf from Claude Desktop,** from the palette, restoring the settings as they were.
 
-Sign-in on every route for the `beta` role; the single-threaded build as the fallback where the page can't be
-isolated, with a banner; autosave to the browser's storage, and a warning before closing with unsaved changes; Open,
-Save and Export in Firefox and Safari; the Content Security Policy; licence and privacy pages; a message where WebGL 2
-is missing. The chat panel stays desktop-only (decided).
+In, decided:
+10. **Sketch mode's rough edges:** placing a dimension's label by hand; a tangent arc from a line's end; selecting a
+    line's end points on their own; faces keeping up during a drag; the sketch's notes drawn sharp, as #47's labels are.
+11. **Holes:** counterbored, countersunk and plain holes at a constrained sketch's points (Kerf's MakeHole,
+    MakeCounterBoreHole, MakeCounterSinkHole), with sizes for a few standard screws (M3 to M8) or given by hand.
 
-### 3a. The user guide, help in the app, tutorials and examples (owner, 16 November 2026)
+Then **feature freeze**: from here, fixes only.
 
-A complete guide as HTML with screenshots, the operation's documentation shown in the palette and the inspector,
-tutorials and example sheets, and a guide to Swarf with Claude Code: [user-guide.md](user-guide.md) has the plan.
-Its first two steps (the screenshot tool and site skeleton; help in the app) run beside the viewer and packaging; the
-tutorials follow the feature freeze, so their pictures show what ships.
+### C. The web app (here)
 
-### 4. Packaging, shared by both platforms (do first, on Windows; then the MacBook can start)
+1. **The multithreaded viewer** (handover.md): C# drives the frames and drains the pointer's events once a frame,
+   keeping the single-threaded build working; checked locally and on a `web-preview` pull request.
+2. **The web app's step 2** (web-app.md): sign-in for the `beta` role on every route; the single-threaded fallback where
+   the page can't be isolated, with a banner; autosave to the browser's storage and a warning before closing with
+   unsaved changes; Open, Save and Export in Firefox and Safari; the Content Security Policy; licence and privacy pages;
+   a message where WebGL 2 is missing.
+3. **Deploy on `v*`** with everything else (decided), in place of `web-v*`.
 
-**Proposed: Velopack** (MIT licence; `vpk`, a .NET tool) for both installers: on Windows a `Setup.exe` that installs
-per user with no administrator prompt; on macOS an `.app` bundle in a signed, notarised `.pkg`; Linux later if wanted
-(an AppImage). It also gives **updates** from the GitHub releases (checked at start, applied on the next restart, the
-maker asked first), and runs Velopack's hooks at install and uninstall, where Swarf registers and removes the `.swarf`
-file type (today a palette command). Alternatives considered: Inno Setup or WiX (Windows only, two tools to keep), MSIX
-(needs signing even to try, and the Store's rules).
+### D. Release (after the freeze)
 
-The shared part, one pull request:
+1. **A read-through of the guide** by someone new to Swarf, following each tutorial on Windows, a Mac and the web app
+   (the owner's).
+2. `CHANGELOG.md`, and the README's install section (Windows, macOS, the web app, the command line).
+3. **`v0.1.0-rc.1`:** the whole pipeline once, end to end: CI on every platform (run by hand: macOS is weekly), the
+   installers, an update from rc.1 to rc.2, the guide published, the web app deployed. Fixes, then `-rc.2` if needed.
+4. **`v0.1.0`.**
 
-- `VelopackApp.Build().Run()` first thing in the desktop's `Main`, with the install and uninstall hooks.
-- The version from the tag (`v0.1.0` → `0.1.0`) stamped into the build, and shown in an About item in the palette.
-- **The command line in the install:** today `cli/` is a second copy of Kerf and much else (98 MB of the 395 MB
-  publish). Publish it per platform beside the app, ReadyToRun, and have the app's "Add Swarf to Claude Desktop" and
-  "Use Swarf in Claude Code" commands point at it there; measure, and share files where it's safe.
-- Trim the publish: no `.pdb` files (100 MB of SkiaSharp's and HarfBuzz's symbols), and the Anthropic SDK only once.
-- `packaging/` for each platform's files; a `release.yml` with one job per platform, so Windows and macOS work in
-  separate files and jobs.
+## Order, and when the MacBook can start
 
-### 5. The Windows installer
+1. **A1, shared packaging,** first (here): it changes the desktop's `Main`, its project file and `release.yml`, which the
+   macOS work builds on. **The MacBook starts A3 as soon as A1 is merged;** until then it can make the `.icns` and the
+   Info.plist in `packaging/macos/`, which nothing else touches.
+2. **A2, the Windows installer,** then **B1, About**, so an rc can be tried early.
+3. **B2 to B9,** smallest first; then **B10 and B11**, the largest, with their guide pages and scenes.
+4. **C1 and C2** alongside B (they touch the browser head and the viewer, not the same files).
+5. **The freeze, then D.**
 
-`dotnet publish src/Kerf.Swarf.Desktop -c Release -r win-x64 --self-contained` (ReadyToRun, from #58), then
-`vpk pack`, in a `windows` job of `release.yml`. Start menu entry, the `.swarf` file type and its icon, uninstall from
-Settings. Win-arm64 too if the owner wants it (the command line already ships it). **Build the guide first**
-(`cd site && npm ci && npm run build`): the desktop build carries `site/dist` as `guide/` when it's there, for F1 and
-the help button, offline; without it the app falls back to the published guide. The same goes for the macOS job.
+## For the owner
 
-- **Signing:** an unsigned installer works, but Windows SmartScreen warns "Windows protected your PC" until enough
-  people have run it. Options for the owner, below; Velopack signs with whichever is chosen.
-- Tested on a clean Windows (a VM or Windows Sandbox): install, open a `.swarf` by double-click, update from a
-  `0.1.0-beta.1` to a `0.1.0-beta.2`, uninstall leaving nothing behind but the maker's files.
+- **Apple signing:** a Developer ID Application certificate exported as a `.p12` with its password, and an
+  app-specific password for notarisation, into the repository's secrets (names given in A3's pull request).
 
-### 6. The macOS installer (the MacBook)
-
-`dotnet publish -r osx-arm64` (and `osx-x64` if wanted), an `.app` bundle (Info.plist with the bundle id, the
-`.swarf` document type, an `.icns` made from assets/logo/swarf-1024.png), signed with a Developer ID and notarised by
-`vpk pack` (codesign and notarytool), in a `macos` job of `release.yml` on a macOS runner. Tested on a Mac that has
-never run Swarf: Gatekeeper opens it without a warning, Cmd shortcuts, the Keychain for the chat panel's key, opening
-a `.swarf` from Finder.
-
-### 7. Release
-
-- `CHANGELOG.md`; the README's install section (Windows, macOS, the web app's invitation, the command line).
-- **One tag for everything:** `v0.1.0` builds and attaches the installers and the command line, and deploys the web
-  app (today the web app deploys on `web-v*`; proposed: the same tag, so a release is one thing).
-- Before tagging: CI on every platform (run by hand: macOS is weekly), the browser screenshots, a pass through the
-  examples on each platform, and a `v0.1.0-rc.1` tag first to try the whole pipeline (Velopack treats it as a
-  prerelease channel).
-
-## When the MacBook can start
-
-**After step 4's shared pull request is merged** (and #58, Kerf 0.8.0 with ReadyToRun). Before that, the Mac and
-Windows work would both change the desktop's `Main`, its project file and `release.yml`, and decide the packaging
-twice. If the owner wants the MacBook busy sooner, the safe part to start now is the bundle itself: the `.icns`, the
-Info.plist with the `.swarf` document type, and checking `dotnet publish -r osx-arm64` runs from Finder as an `.app`,
-in files under `packaging/macos/` that nothing else touches.
-
-For the MacBook's agent, once it starts: read this plan and docs/handover.md; work in `packaging/macos/` and the
-`macos` job of `release.yml`; the bundle id and signing identity are the owner's (below); test with
-`tools/desktop/capture.swift`.
-
-## Questions for the owner
-
-1. **Scope:** constrained sketches are in (decided). Sketch mode's rough edges and holes too, or in 0.2.0?
-2. **Velopack**, with updates from GitHub releases?
-3. **Windows signing:** Azure's own signing service (Artifact Signing, formerly Trusted Signing) was reported in 2026
-   to have paused onboarding for individuals and to take only organisations in the US and Canada, so it may not be
-   open to you. Options: **SignPath Foundation** (free code signing for open-source projects, after an application), a
-   cloud certificate from a certificate authority (Certum's open-source certificate is the cheapest, SSL.com's eSigner
-   another), or **unsigned for 0.1.0**, with the README saying how to get past SmartScreen.
-4. **macOS signing:** an Apple Developer Program membership ($99 a year) for a Developer ID and notarisation. Without
-   one, macOS refuses to open the app until the maker overrides it in System Settings. Do you have one, and as yourself
-   or as Renegade Dynamics? And the bundle id (proposed `uk.co.renegadedynamics.swarf`).
-5. **Platforms:** Windows x64 and macOS Apple silicon; also Windows on Arm, Intel Macs, Linux?
-6. **One tag** for the desktop, the command line and the web app?
+- **Invitations** to the web app's testers, when C is done.
