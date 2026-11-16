@@ -127,6 +127,8 @@ radius left = 8 mm                            # or a value written here
   `symmetric A B about L`; `fix POINT`.
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `sweep`, each
   `= 40 mm`, or driven by a dimension row: `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`.
+  A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
+  when rewriting a drawing.
 - **The habit:** add the row with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
   row otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
   dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the

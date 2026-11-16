@@ -50,6 +50,17 @@ public sealed record SketchGrab(RowId Row, SketchDrawing Drawing, IReadOnlyList<
     public SketchSolution First { get; init; } = Solution;
 }
 
+/// <summary>
+/// A dimension's label being dragged to a place of its own: the sketch row, the dimension's id, where its label was, the
+/// middle of what it measures (a placed label is kept relative to that, so it follows the geometry), and where the
+/// pointer pressed.
+/// </summary>
+public sealed record SketchLabelGrab(RowId Row, string Dimension, Point2D From, Point2D Anchor, Point2D At)
+{
+    /// <summary>How far the label is from the middle of what it measures with the pointer at a point.</summary>
+    public Point2D OffsetAt(Point2D pointer) => new(From.X + pointer.X - At.X - Anchor.X, From.Y + pointer.Y - At.Y - Anchor.Y);
+}
+
 /// <summary>A click in sketch mode: where, and the existing point it snapped to (bottom.end), if it did.</summary>
 public sealed record SketchClick(Point2D At, string? Reference);
 
@@ -725,6 +736,36 @@ public static class SketchCommands
             _ => false,
         });
     }
+
+    // ----- Placing a dimension's label by hand: dragged with the select tool, kept in the drawing as "label (dx, dy)".
+
+    /// <summary>
+    /// Grabs a dimension's label (a note of the sketch's view that has a dimension) where the pointer pressed, with the
+    /// select tool; null for any other note, another tool, or a sketch that didn't solve (its labels aren't where they
+    /// belong).
+    /// </summary>
+    public static SketchLabelGrab? GrabLabel(AppState s, SketchNote note, Point2D at) =>
+        s.Sketching is { Tool: SketchTool.Select } m && note.Dimension is { } id &&
+        SketchView.Of(s, m.Row) is { } view && !view.State.StartsWith("Not solved", StringComparison.Ordinal)
+            ? new SketchLabelGrab(m.Row, id, new Point2D(note.At.X, note.At.Y), new Point2D(note.Anchor.X, note.Anchor.Y), at)
+            : null;
+
+    /// <summary>The sketch's view with a label dragged to the pointer, before it's written back; null if the sketch has
+    /// gone.</summary>
+    public static SketchView? DraggingLabel(AppState s, SketchLabelGrab grab, Point2D pointer)
+    {
+        if (SketchView.Of(s, grab.Row) is not { } view || SketchDrawing.Read(view.Drawing.WithLabel(grab.Dimension, grab.OffsetAt(pointer))).Drawing is not { } drawing)
+        {
+            return null;
+        }
+
+        var selected = s.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
+        return SketchView.OfDrag(drawing, view.Solution, selected);
+    }
+
+    /// <summary>Lets a dragged label go: its place written into the dimension's line of the drawing, one undo step.</summary>
+    public static AppState PlaceLabel(AppState s, SketchLabelGrab grab, Point2D pointer) =>
+        Edit(s, grab.Row, d => SketchDrawing.Read(d).Drawing?.WithLabel(grab.Dimension, grab.OffsetAt(pointer)) ?? d);
 
     // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
 

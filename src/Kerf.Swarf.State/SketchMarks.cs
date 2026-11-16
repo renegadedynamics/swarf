@@ -46,7 +46,14 @@ public enum SketchMark
 public sealed record SketchStroke(Vector3 From, Vector3 To, SketchMark Kind);
 
 /// <summary>A label pinned to a point of the sketch: a constraint's symbol, a dimension's value.</summary>
-public sealed record SketchNote(Vector3 At, string Text, SketchMark Kind);
+public sealed record SketchNote(Vector3 At, string Text, SketchMark Kind)
+{
+    /// <summary>For a dimension's value, the dimension's id, so its label can be dragged to a place of its own.</summary>
+    public string? Dimension { get; init; }
+
+    /// <summary>For a dimension's value, the middle of what it measures: a label placed by hand is kept relative to it.</summary>
+    public Vector3 Anchor { get; init; }
+}
 
 /// <summary>An entity as the inspector lists it: its id, kind, whether it's construction, and what of it is free.</summary>
 public sealed record SketchEntityState(string Id, string Kind, bool Construction, IReadOnlyList<string> Free);
@@ -224,7 +231,7 @@ public sealed record SketchView(
             var r = c.References;
             if (c.IsDimension)
             {
-                Dimension(c, r, kind == SketchMark.Constraint ? SketchMark.Dimension : kind, line?.Value);
+                Dimension(c, r, kind == SketchMark.Constraint ? SketchMark.Dimension : kind, line);
                 continue;
             }
 
@@ -271,8 +278,9 @@ public sealed record SketchView(
             }
         }
 
-        void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, string? written)
+        void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, SketchDrawing.Line? line)
         {
+            var written = line?.Value;
             var measured = solution.Measure(c.Id);
             var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
             var number = (angle ? $"{Round(measured)}°" : Round(measured)) ;
@@ -283,61 +291,94 @@ public sealed record SketchView(
                 text = "⌀" + text;
             }
 
+            // The middle of what it measures, which a label placed by hand is kept relative to, so it follows the
+            // geometry as it moves; and that label, if there is one.
+            var anchor = c.Kind switch
+            {
+                SketchConstraintKind.Length when solution.Entity(r[0]) is SketchLine l => (V(l.Start) + V(l.End)) / 2,
+                SketchConstraintKind.Radius or SketchConstraintKind.Diameter => solution.Entity(r[0]) switch
+                {
+                    SketchCircle ci => V(ci.Center),
+                    SketchArc ar => V(ar.Center),
+                    _ => Where(r[0]),
+                },
+                SketchConstraintKind.Sweep => Where(r[0]),
+                _ when r.Length >= 2 => (Where(r[0]) + Where(r[1])) / 2,
+                _ => Where(r[0]),
+            };
+            Vector3? placed = line?.Label is { } offset ? anchor + new Vector3((float)offset.X, (float)offset.Y, 0) : null;
+            void Note(Vector3 at) => notes.Add(new(placed ?? at, text, kind) { Dimension = c.Id, Anchor = anchor });
+
             switch (c.Kind)
             {
                 case SketchConstraintKind.Length when solution.Entity(r[0]) is SketchLine l:
-                    Along2(V(l.Start), V(l.End), text, kind);
+                    Along2(V(l.Start), V(l.End), kind, placed, Note);
                     break;
                 case SketchConstraintKind.Distance:
-                    Along2(Where(r[0]), Where(r[1]), text, kind);
+                    Along2(Where(r[0]), Where(r[1]), kind, placed, Note);
                     break;
                 case SketchConstraintKind.HorizontalDistance or SketchConstraintKind.VerticalDistance:
                 {
                     var (a, b) = (Where(r[0]), Where(r[1]));
                     var horizontal = c.Kind == SketchConstraintKind.HorizontalDistance;
-                    var level = horizontal ? Math.Max(a.Y, b.Y) + gap * 2 : Math.Max(a.X, b.X) + gap * 2;
+                    // A label placed by hand takes the dimension line to its level.
+                    var level = horizontal ? placed?.Y ?? Math.Max(a.Y, b.Y) + gap * 2 : placed?.X ?? Math.Max(a.X, b.X) + gap * 2;
                     var (a2, b2) = horizontal ? (a with { Y = level }, b with { Y = level }) : (a with { X = level }, b with { X = level });
                     lines.Add(new(a, a2, kind));
                     lines.Add(new(b, b2, kind));
                     lines.Add(new(a2, b2, kind));
-                    notes.Add(new((a2 + b2) / 2, text, kind));
+                    Note((a2 + b2) / 2);
                     break;
                 }
 
                 case SketchConstraintKind.Radius or SketchConstraintKind.Diameter:
                 {
-                    var (centre, radius) = solution.Entity(r[0]) switch
+                    var radius = solution.Entity(r[0]) switch { SketchCircle ci => ci.Radius, SketchArc ar => ar.Radius, _ => 0d };
+                    // Towards a label placed by hand, else an arc's middle, else up and to the right.
+                    var toward = placed is { } p && Vector3.Distance(p, anchor) > 1e-6f ? Vector3.Normalize(p - anchor)
+                        : solution.Entity(r[0]) is SketchArc arc ? Vector3.Normalize(V(Along(arc, 0.5)) - anchor)
+                        : Vector3.Normalize(new Vector3(1, 1, 0));
+                    var rim = anchor + toward * (float)radius;
+                    lines.Add(new(c.Kind == SketchConstraintKind.Diameter ? anchor - toward * (float)radius : anchor, rim, kind));
+                    if (placed is { } q && Vector3.Distance(q, anchor) > radius)
                     {
-                        SketchCircle ci => (V(ci.Center), ci.Radius),
-                        SketchArc ar => (V(ar.Center), ar.Radius),
-                        _ => (Where(r[0]), 0d),
-                    };
-                    var toward = solution.Entity(r[0]) is SketchArc arc ? Vector3.Normalize(V(Along(arc, 0.5)) - centre) : Vector3.Normalize(new Vector3(1, 1, 0));
-                    var rim = centre + toward * (float)radius;
-                    lines.Add(new(c.Kind == SketchConstraintKind.Diameter ? centre - toward * (float)radius : centre, rim, kind));
-                    notes.Add(new(rim + toward * gap * 1.5f, text, kind));
+                        lines.Add(new(rim, q, kind)); // out to a label placed beyond the rim
+                    }
+
+                    Note(rim + toward * gap * 1.5f);
                     break;
                 }
 
                 case SketchConstraintKind.Sweep:
-                    notes.Add(new(Beside(r[0]), text, kind));
+                    Note(Beside(r[0]));
                     break;
                 default: // an angle, between its lines' middles
-                    notes.Add(new((Where(r[0]) + Where(r[1])) / 2, text, kind));
+                    Note(anchor);
                     break;
             }
         }
 
-        // A dimension along two points: a line beside them, joined to them, its value in the middle.
-        void Along2(Vector3 a, Vector3 b, string text, SketchMark kind)
+        // A dimension along two points: a line beside them, joined to them, its value in the middle. A label placed by
+        // hand takes the line to its distance from them, and the line reaches along to it if it's beyond an end.
+        void Along2(Vector3 a, Vector3 b, SketchMark kind, Vector3? placed, Action<Vector3> note)
         {
             var d = b - a;
             var n = d.Length() > 0 ? Vector3.Normalize(new Vector3(-d.Y, d.X, 0)) : Vector3.UnitY;
-            var (a2, b2) = (a + n * gap * 2, b + n * gap * 2);
+            var off = placed is { } p ? Vector3.Dot(p - a, n) : gap * 2;
+            var (a2, b2) = (a + n * off, b + n * off);
             lines.Add(new(a, a2, kind));
             lines.Add(new(b, b2, kind));
             lines.Add(new(a2, b2, kind));
-            notes.Add(new((a2 + b2) / 2, text, kind));
+            if (placed is { } q && d.Length() > 0)
+            {
+                var along = Vector3.Dot(q - a, Vector3.Normalize(d));
+                if (along < 0 || along > d.Length())
+                {
+                    lines.Add(new(along < 0 ? a2 : b2, a2 + Vector3.Normalize(d) * along, kind));
+                }
+            }
+
+            note((a2 + b2) / 2);
         }
 
         // Where two curves meet: their nearest ends, or the first's middle.

@@ -44,6 +44,11 @@ public sealed class ModelView : UserControl
     private Core.Sheets.RowId? _sketchRow;
     private IReadOnlyList<Mark> _sketchMarks = [];
     private SketchGrab? _grab;
+    private SketchLabelGrab? _labelGrab;
+    private Kerf.Geometry.Point2D? _labelTo;
+
+    // The notes of the sketch as drawn, in the order the viewer has them, so a press on one finds its dimension.
+    private IReadOnlyList<SketchNote> _sketchNoteSources = [];
     private Kerf.Geometry.Point2D? _dragTo;
 
     // One step of a drag: the grabbed points pulled to the newest pointer position, the sketch drawn where it went.
@@ -210,12 +215,35 @@ public sealed class ModelView : UserControl
         // drag; letting go writes where it ended up, one undo step.
         Session.CanGrab = point =>
         {
+            var at = new Kerf.Geometry.Point2D(point.X, point.Y);
+            // A dimension's label first: it's drawn over the geometry, so a press on it is for it.
+            _labelGrab = Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count
+                ? SketchCommands.GrabLabel(_store.State, _sketchNoteSources[note], at)
+                : null;
+            if (_labelGrab is not null)
+            {
+                _grab = null;
+                return true;
+            }
+
             var tolerance = Session.WorldPerPixel(point) * 8;
-            _grab = SketchCommands.Grab(_store.State, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance);
+            _grab = SketchCommands.Grab(_store.State, at, tolerance);
             return _grab is not null;
         };
         Session.PlaneDragged += point =>
         {
+            if (_labelGrab is { } label)
+            {
+                // A label moves with the pointer, nothing solved: drawn where it would go, written back when let go.
+                _labelTo = new Kerf.Geometry.Point2D(point.X, point.Y);
+                if (SketchCommands.DraggingLabel(_store.State, label, _labelTo.Value) is { } dragged)
+                {
+                    Draw(dragged);
+                }
+
+                return;
+            }
+
             // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
             var first = _dragTo is null;
             _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
@@ -224,8 +252,22 @@ public sealed class ModelView : UserControl
                 Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
             }
         };
-        Session.PlaneDropped += (_, moved) =>
+        Session.PlaneDropped += (at, moved) =>
         {
+            if (_labelGrab is { } label)
+            {
+                _labelGrab = null;
+                var to = at is { } a ? new Kerf.Geometry.Point2D(a.X, a.Y) : _labelTo;
+                _labelTo = null;
+                if (moved && to is { } placed)
+                {
+                    _sketchKey = null; // drawn afresh from the row
+                    _store.Dispatch(st => SketchCommands.PlaceLabel(st, label, placed));
+                }
+
+                return;
+            }
+
             DragStep(); // the last move, if it's still waiting
             var grab = _grab;
             _grab = null;
@@ -446,6 +488,7 @@ public sealed class ModelView : UserControl
         {
             Session.Marks = [];
             Session.Notes = [];
+            _sketchNoteSources = [];
             return;
         }
 
@@ -471,6 +514,7 @@ public sealed class ModelView : UserControl
         };
         _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
+        _sketchNoteSources = view.Notes;
         ShowPreview();
     }
 

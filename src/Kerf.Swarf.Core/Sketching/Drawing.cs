@@ -28,7 +28,10 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
 /// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
-/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>sweep ARC</c>.
+/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>sweep ARC</c>. A
+/// dimension may say where its value's label goes, placed by hand in sketch mode: <c>label (dx, dy)</c> before any
+/// value, how far the label is from the middle of what it measures (a circle's centre), in millimetres; without it the
+/// label goes beside what it measures.
 /// </summary>
 public sealed partial class Drawing
 {
@@ -45,7 +48,12 @@ public sealed partial class Drawing
 
     /// <summary>One line of the drawing: its number (from 1), its kind, its words, its value after "=", and whether
     /// it's construction.</summary>
-    public sealed record Line(int Number, string Kind, IReadOnlyList<string> Words, string? Value, bool Construction);
+    public sealed record Line(int Number, string Kind, IReadOnlyList<string> Words, string? Value, bool Construction)
+    {
+        /// <summary>A dimension's label placed by hand: how far it is from the middle of what it measures. Null: beside
+        /// it, where the view puts it.</summary>
+        public Point2D? Label { get; init; }
+    }
 
     public IReadOnlyList<Line> Lines { get; }
 
@@ -119,6 +127,27 @@ public sealed partial class Drawing
                 words.RemoveAt(words.Count - 1);
             }
 
+            // A dimension's label, placed by hand: "label (dx, dy)", anywhere among its words. Drawings from before it
+            // have none, and read as they always did. "label" followed by anything but a bracket is left alone: it may
+            // be an entity's id.
+            Point2D? label = null;
+            var labelAt = words.FindIndex(w => w.Equals("label", StringComparison.OrdinalIgnoreCase));
+            if (labelAt >= 0 && labelAt + 1 < words.Count && words[labelAt + 1].StartsWith('('))
+            {
+                if (!Dimensions.Contains(kind))
+                {
+                    return (null, $"Line {number}: only a dimension has a label, and {kind} isn't one.");
+                }
+
+                if (Point(words[labelAt + 1]) is not { } offset)
+                {
+                    return (null, $"Line {number}: label takes how far the label is from what it measures: label (dx, dy), in millimetres.");
+                }
+
+                label = offset;
+                words.RemoveRange(labelAt, 2);
+            }
+
             var problem = !Entities.Contains(kind) && !Relations.Contains(kind) && !Dimensions.Contains(kind)
                 ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Entities)}; constraints: {string.Join(", ", Relations)}; " +
                   $"dimensions: {string.Join(", ", Dimensions)}."
@@ -131,7 +160,7 @@ public sealed partial class Drawing
                 return (null, $"Line {number}: {problem}");
             }
 
-            lines.Add(new Line(number, kind, words, value, construction));
+            lines.Add(new Line(number, kind, words, value, construction) { Label = label });
         }
 
         return (new Drawing(lines, text), null);
@@ -251,6 +280,32 @@ public sealed partial class Drawing
 
         return string.Join('\n', text);
     }
+
+    /// <summary>
+    /// The text with a dimension's label placed by hand (by the dimension's id), <paramref name="offset"/> from the middle
+    /// of what it measures, to the thousandth of a millimetre; or put back beside it (null). The dimension's words, value
+    /// and comment are kept.
+    /// </summary>
+    public string WithLabel(string id, Point2D? offset)
+    {
+        static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
+        var text = (string[])_text.Clone();
+        foreach (var line in Lines.Where(l => Dimensions.Contains(l.Kind) && _ids[l] == id))
+        {
+            var raw = text[line.Number - 1];
+            var comment = raw.IndexOf('#', StringComparison.Ordinal);
+            var (body, rest) = comment >= 0 ? (raw[..comment].TrimEnd(), " " + raw[comment..]) : (raw.TrimEnd(), "");
+            var equals = body.IndexOf('=', StringComparison.Ordinal);
+            var (words, value) = equals >= 0 ? (body[..equals].TrimEnd(), " " + body[equals..]) : (body, "");
+            words = LabelWords().Replace(words, "").TrimEnd();
+            text[line.Number - 1] = words + (offset is { } o ? $" label ({N(o.X)}, {N(o.Y)})" : "") + value + rest;
+        }
+
+        return string.Join('\n', text);
+    }
+
+    [GeneratedRegex(@"\s+label\s*\([^)]*\)", RegexOptions.IgnoreCase)]
+    private static partial Regex LabelWords();
 
     /// <summary>Whether a line, circle or arc is construction.</summary>
     public bool IsConstruction(string id) => Lines.Any(l => l.Construction && l.Words[0] == id);

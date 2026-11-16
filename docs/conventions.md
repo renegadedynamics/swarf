@@ -457,6 +457,15 @@ view, dragging, and inferring constraints while drawing.
   row's faces until the row is worked out again, and are dropped if that starts first. A step whose curves enclose
   nothing Kerf can make faces of says so on the view's status line, in the error colour, rather than keep showing the
   last faces as if they were right.
+- **A dimension's label placed by hand:** with the select tool, a press on a dimension's value (its pill, as drawn;
+  before the geometry under it) drags the label, nothing solved; letting go writes `label (dx, dy)` into the
+  dimension's line of the drawing, before any value (`length bottom label (0, -8) = width`), one undo step. The offset
+  is from the middle of what it measures (a circle's or arc's centre), so the label follows the geometry. The
+  dimension line goes with it: along a length or distance, to the label's distance from what it measures, reaching
+  along to it past an end; a horizontal or vertical distance at its level; a radius or diameter pointing at it, out to
+  it beyond the rim. Drawings from before have no labels and read as they did; `label` followed by anything but a
+  bracket is left alone, as it may be an entity's id; a label on what isn't a dimension, or one that isn't an offset,
+  is an error naming the line. The C# export leaves labels out: they're the view's, not Kerf's.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a

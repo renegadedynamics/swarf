@@ -40,7 +40,8 @@ else moves, because the constraints hold it.
    **Length**, and so on. Click **Length**.
 
 A dimension row appears in the sketch's **dimensions** block, named `d1`, with the line's length now. The sketch is
-finished again, and the warning has gone.
+finished again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**:
+the dimension line follows it, and it stays there.
 
 6. Select `d1` in the sheet and set its **Value** to the row `length` (choose it in the value's list). The sketch is
    now 50 mm wide.

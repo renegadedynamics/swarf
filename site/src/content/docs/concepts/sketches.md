@@ -59,7 +59,8 @@ carries on from its own end, so a run of lines and arcs can be drawn in one go; 
 fit, such as horizontal, parallel, tangent, equal or midpoint, and a dimension for what you've selected. A click
 near a line's end selects just that point, to fix it, join it to another point or dimension the distance between two
 points; deleting a selected end deletes its line. With the select tool you can drag points and lines, and the rest
-moves as the constraints allow; the sketch's faces follow as you drag.
+moves as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to put its label
+somewhere clearer: the dimension line follows it, and the place is saved with the sheet.
 
 **Dimensions are rows.** Each one is a named row in the sketch's *dimensions* block, a number like any other, so it
 can refer to a row above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open

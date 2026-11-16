@@ -83,6 +83,78 @@ public sealed class SketchRoughEdgesTests
     private static string Rectangle(params string[] without) =>
         string.Join('\n', SketchDrawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
 
+    // ----- 1. A dimension's label placed by hand
+
+    [Fact]
+    public void A_dimensions_label_is_read_written_and_put_back_and_older_drawings_read_as_before()
+    {
+        var (old, _) = SketchDrawing.Read(SketchDrawing.Rectangle);
+        Assert.All(old!.Lines, l => Assert.Null(l.Label)); // drawings from before labels have none
+
+        var (drawing, problem) = SketchDrawing.Read("line bottom (0, 0) (40, 0)\nlength bottom label (3, -8) = 40 mm  # the width");
+        Assert.Null(problem);
+        var length = drawing!.Lines[1];
+        Assert.Equal(new Point2D(3, -8), length.Label);
+        Assert.Equal(["bottom"], length.Words); // the label isn't a reference
+        Assert.NotNull(drawing.Build(new Dictionary<string, Value>()).Sketch);
+        Assert.DoesNotContain("label", drawing.CSharp(n => n, ""), StringComparison.Ordinal); // a view's matter, not Kerf's
+
+        // Moved again, then put back beside what it measures; the value and the comment stay.
+        var moved = drawing.WithLabel("length1", new Point2D(-2.5, 6));
+        Assert.EndsWith("length bottom label (-2.5, 6) = 40 mm # the width", moved, StringComparison.Ordinal);
+        Assert.EndsWith("length bottom = 40 mm # the width", SketchDrawing.Read(moved).Drawing!.WithLabel("length1", null), StringComparison.Ordinal);
+        // A driven dimension, with no value, takes one too.
+        Assert.Equal("length bottom label (1, 2)", SketchDrawing.Read("line bottom (0, 0) (40, 0)\nlength bottom").Drawing!.WithLabel("length1", new Point2D(1, 2)).Split('\n')[1]);
+
+        // Wrong is loud: a label on what isn't a dimension, or one that isn't an offset.
+        Assert.Contains("only a dimension has a label", SketchDrawing.Read("horizontal bottom label (1, 2)").Problem);
+        Assert.Contains("label (dx, dy)", SketchDrawing.Read("length bottom label (1) = 4 mm").Problem);
+    }
+
+    [AvaloniaFact]
+    public async Task A_dimensions_label_dragged_stays_where_it_was_put_one_undo_step_and_follows_the_geometry()
+    {
+        var view = await Sketching(Rectangle());
+        var note = View(view.Store.State).Notes.Single(n => n.Dimension == "length1"); // the bottom's 40 mm
+        var from = Screen(view, note.At.X, note.At.Y);
+        var undos = view.Store.State.History.Undo.Count;
+
+        // Pressed on the label and dragged 150 pixels down, below the bottom line: the label goes, nothing else moves.
+        var session = view.Model.Session;
+        session.PointerDown(from.X, from.Y, Viewer.PointerButton.Left);
+        session.PointerMove(from.X, from.Y + 75);
+        session.PointerMove(from.X, from.Y + 150);
+        session.PointerUp(from.X, from.Y + 150, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+
+        var perPixel = session.WorldPerPixel(note.At);
+        var text = Text(view.Store.State);
+        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(text, @"length bottom label \(0, -[\d.]+\) = 40 mm"), text);
+        Assert.Contains("line bottom (0, 0) (40, 0)", text); // the geometry didn't move
+        Assert.Equal(undos + 1, view.Store.State.History.Undo.Count);
+        var placed = View(view.Store.State).Notes.Single(n => n.Dimension == "length1");
+        Assert.Equal(note.At.X, placed.At.X, 3);
+        Assert.Equal(note.At.Y - 150 * perPixel, placed.At.Y, 1);
+        // The dimension line went with it: it now runs at the label's height, below the rectangle.
+        Assert.Contains(View(view.Store.State).Lines, l => l.Kind == SketchMark.Dimension && Math.Abs(l.From.Y - placed.At.Y) < 1e-3 && Math.Abs(l.To.Y - placed.At.Y) < 1e-3);
+        Assert.Equal(placed.At, view.Model.Session.Notes[View(view.Store.State).Notes.ToList().IndexOf(placed)].At); // and the view shows it there
+
+        // Saved with the sheet and read back, it's still there.
+        var saved = Core.Files.SheetFile.Write(view.Store.State.Sheet);
+        Assert.Contains("label (0, -", Text(view.Store.State with { Sheet = Core.Files.SheetFile.Read(saved) }));
+
+        // The geometry moves (the width made 60 mm): the label keeps its place below the bottom's middle.
+        view.Store.Dispatch(s => Commands.Edit(s, s.Sheet.Replace(s.Sheet.Rows[0].WithArgument("drawing",
+            new Literal(new TextValue(text.Replace("= 40 mm", "= 60 mm", StringComparison.Ordinal))))), s.Sheet.Rows[0].Id));
+        await Settle(view);
+        Assert.Equal(30, View(view.Store.State).Notes.Single(n => n.Dimension == "length1").At.X, 3);
+
+        view.Store.Dispatch(Commands.Undo);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+        Assert.DoesNotContain("label", Text(view.Store.State), StringComparison.Ordinal);
+    }
+
     // ----- 2. A tangent arc from a line's end
 
     // A line along X from the origin, held, to carry on from.
