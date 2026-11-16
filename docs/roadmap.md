@@ -278,6 +278,12 @@ points, once those are merged), draft, thicken and split.
 
 ## Later
 
+- ~~**Text in the view** (owner, 16 November 2026: "it's not pretty at the moment").~~ *Done, 16 November 2026:* the
+  toolbar beside the picks and the list of what's under the cursor are drawn at exactly their size on screen, on whole
+  pixels, at the app's body size and medium weight, with greyscale antialiasing asked for (on a transparent bitmap
+  the text had been drawn without it, hidden by shrinking oversized cells). A constrained sketch's notes follow when
+  those branches merge.
+
 - The browser head as a published web app.
 - The VS Code extension and `Kerf.Swarf.Show`.
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
