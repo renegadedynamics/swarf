@@ -30,14 +30,17 @@ public static partial class BuiltIn
                         "the way the plane faces: up for XY, -Y for XZ, +X for YZ. Flat, cylindrical and conical faces only.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose faces are tilted." },
             new Parameter("faces", "Faces", ValueKind.Faces) { Documentation = "The faces to tilt: pick a solid's sides." },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(3, Dimension.Angle), Minimum = -89, Maximum = 89,
                 Documentation = "How far each face tilts; negative widens instead.",
             },
-            ChoiceOf("plane", "Neutral plane", ["XY", "XZ", "YZ"], "XY") with { Documentation = "Where the faces keep their place: they turn about it." },
+            ChoiceOf("plane", "Neutral plane", ["XY", "XZ", "YZ"], "XY") with
+            {
+                Documentation = "Where the faces keep their place: they turn about it.",
+            },
             SignedLength("offset", "Offset", 0) with { Documentation = "The neutral plane moved along its normal." },
         ],
         Output = ValueKind.Part,
@@ -74,8 +77,13 @@ public static partial class BuiltIn
                         "the target, cut from it or intersected with it.",
         Parameters =
         [
-            new Parameter("faces", "Faces", ValueKind.Faces) { TakesAbove = true, AlsoAccepts = [ValueKind.Sketch], Documentation = "A sketch, or faces picked on a solid." },
-            Length("thickness", "Thickness", 2),
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                TakesAbove = true,
+                AlsoAccepts = [ValueKind.Sketch],
+                Documentation = "A sketch, or faces picked on a solid.",
+            },
+            Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; both ways, this much on each side." },
             ChoiceOf("direction", "Direction", Thickenings, "Out") with
             {
                 Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or both ways.",
@@ -117,8 +125,11 @@ public static partial class BuiltIn
                         "(two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y for XZ, +X for YZ.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
-            ChoiceOf("plane", "Plane", ["XY", "XZ", "YZ"], "XY"),
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to cut in two." },
+            ChoiceOf("plane", "Plane", ["XY", "XZ", "YZ"], "XY") with
+            {
+                Documentation = "The plane that cuts it, through the origin before the offset moves it.",
+            },
             SignedLength("offset", "Offset", 0) with { Documentation = "The plane moved along its normal." },
             ChoiceOf("keep", "Keep", Keeps, "Top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],

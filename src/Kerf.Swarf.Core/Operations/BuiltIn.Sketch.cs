@@ -56,7 +56,8 @@ public static partial class BuiltIn
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
 
-    private static Parameter OutlineInput() => new("outline", "Outline", ValueKind.Outline) { TakesAbove = true };
+    private static Parameter OutlineInput() =>
+        new("outline", "Outline", ValueKind.Outline) { TakesAbove = true, Documentation = "The outline to carry on: the row above, unless another is chosen." };
 
     private static Parameter Point(string name, string display, double x, double y) =>
         new(name, display, ValueKind.Vector) { Default = new VectorValue(x, y, 0), Documentation = "A point, in millimetres." };
@@ -77,10 +78,17 @@ public static partial class BuiltIn
                         "millimetres. Liberation Sans, which Kerf ships, is the same everywhere; another font is used if it's installed.",
         Parameters =
         [
-            new Parameter("text", "Text", ValueKind.Text) { Default = new TextValue("Swarf"), Documentation = "The words; a line feed starts a new line." },
+            new Parameter("text", "Text", ValueKind.Text)
+            {
+                Default = new TextValue("Swarf"),
+                Documentation = "The words; a line feed starts a new line.",
+            },
             Length("size", "Size", 10) with { Documentation = "The font's em, in millimetres: about the height of a capital and a bit." },
             new Parameter("font", "Font", ValueKind.Text) { Default = new TextValue("Liberation Sans"), Documentation = "A font's family name." },
-            ChoiceOf("style", "Style", ["Regular", "Bold", "Italic", "Bold italic"], "Regular"),
+            ChoiceOf("style", "Style", ["Regular", "Bold", "Italic", "Bold italic"], "Regular") with
+            {
+                Documentation = "Regular, bold, italic, or bold and italic.",
+            },
             ChoiceOf("across", "Across", ["Left", "Center", "Right"], "Center") with { Documentation = "Where the origin is across the text." },
             ChoiceOf("down", "Down", ["Bottom", "Center", "Top"], "Center") with { Documentation = "Where the origin is up and down the text." },
         ],
@@ -128,7 +136,11 @@ public static partial class BuiltIn
     {
         Id = "sketch.rectangle", DisplayName = "Rectangle", Category = "Sketches", Icon = "rectangle-horizontal", NameStem = "rectangle",
         Documentation = "A rectangle in the XY plane, centred on the origin.",
-        Parameters = [Length("width", "Width", 20), Length("height", "Height", 10)],
+        Parameters =
+        [
+            Length("width", "Width", 20) with { Documentation = "The size along X." },
+            Length("height", "Height", 10) with { Documentation = "The size along Y." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new Rectangle(i.Number("width"), i.Number("height"))),
         Export = e => $"new Rectangle({e["width"]}, {e["height"]})",
@@ -138,7 +150,12 @@ public static partial class BuiltIn
     {
         Id = "sketch.rounded-rectangle", DisplayName = "Rounded rectangle", Category = "Sketches", Icon = "square-round-corner", NameStem = "rectangle",
         Documentation = "A rectangle with rounded corners in the XY plane, centred on the origin.",
-        Parameters = [Length("width", "Width", 20), Length("height", "Height", 10), Length("radius", "Radius", 2)],
+        Parameters =
+        [
+            Length("width", "Width", 20) with { Documentation = "The size along X." },
+            Length("height", "Height", 10) with { Documentation = "The size along Y." },
+            Length("radius", "Radius", 2) with { Documentation = "The corners' radius." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new RectangleRounded(i.Number("width"), i.Number("height"), i.Number("radius"))),
         Export = e => $"new RectangleRounded({e["width"]}, {e["height"]}, {e["radius"]})",
@@ -148,7 +165,7 @@ public static partial class BuiltIn
     {
         Id = "sketch.circle", DisplayName = "Circle", Category = "Sketches", Icon = "circle", NameStem = "circle",
         Documentation = "A circle in the XY plane, centred on the origin.",
-        Parameters = [Length("radius", "Radius", 5)],
+        Parameters = [Length("radius", "Radius", 5) with { Documentation = "The circle's radius." }],
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new Circle(i.Number("radius"))),
         Export = e => $"new Circle({e["radius"]})",
@@ -166,7 +183,7 @@ public static partial class BuiltIn
                 Dimension = Dimension.Length, Default = new NumberValue(20, Dimension.Length), Minimum = 0,
                 Documentation = "The distance between the centres of the two round ends.",
             },
-            Length("width", "Width", 8),
+            Length("width", "Width", 8) with { Documentation = "The slot's width: the diameter of its round ends." },
         ],
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new SlotCenterToCenter(i.Number("centres"), i.Number("width"))),
@@ -179,8 +196,14 @@ public static partial class BuiltIn
         Documentation = "A regular polygon in the XY plane, centred on the origin, its corners on a circle of the radius.",
         Parameters =
         [
-            Length("radius", "Radius", 10),
-            new Parameter("sides", "Sides", ValueKind.Number) { Dimension = Dimension.None, Default = new NumberValue(6, Dimension.None), Minimum = 3 },
+            Length("radius", "Radius", 10) with { Documentation = "The radius of the circle its corners lie on." },
+            new Parameter("sides", "Sides", ValueKind.Number)
+            {
+                Documentation = "How many sides: a whole number, 3 or more.",
+                Dimension = Dimension.None,
+                Default = new NumberValue(6, Dimension.None),
+                Minimum = 3,
+            },
         ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
@@ -253,7 +276,15 @@ public static partial class BuiltIn
         Id = "outline.radius-arc-to", DisplayName = "Radius arc to", Category = "Outlines", Icon = "radius", NameStem = "outline",
         Documentation = "Adds an arc of a radius from where the outline ends to a point: the shorter of the two such arcs. " +
                         "A radius less than half the distance can't join them, and says so.",
-        Parameters = [OutlineInput(), Point("to", "To", 20, 10), Length("radius", "Radius", 10)],
+        Parameters =
+        [
+            OutlineInput(),
+            Point("to", "To", 20, 10),
+            Length("radius", "Radius", 10) with
+            {
+                Documentation = "The arc's radius: at least half the distance to the point, or no arc can join them.",
+            },
+        ],
         Output = ValueKind.Outline,
         Evaluate = i =>
         {
@@ -304,7 +335,15 @@ public static partial class BuiltIn
         Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: outlines open or closed, crossing or " +
                         "dividing one another, sketches' edges, or a list of them. Curves that enclose nothing are left out, with a " +
                         "warning. Choose regions with a face selector (pick them in the view) and extrude just those.",
-        Parameters = [new Parameter("curves", "Curves", ValueKind.List) { TakesAbove = true, AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch] }],
+        Parameters =
+        [
+            new Parameter("curves", "Curves", ValueKind.List)
+            {
+                Documentation = "Outlines, sketches, or a list of them: every region they enclose becomes a face.",
+                TakesAbove = true,
+                AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch],
+            },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
@@ -365,7 +404,21 @@ public static partial class BuiltIn
                                            Func<Sketch, Sketch, Result<Sketch>> apply, string method) => new()
     {
         Id = id, DisplayName = display, Category = "Sketches", Icon = icon, NameStem = stem, Documentation = documentation,
-        Parameters = [SketchInput("sketch", "Sketch", above: true), SketchInput("tool", "Tool", above: false)],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = method switch
+            {
+                "Add" => "The sketch the tool is joined to.",
+                "Subtract" => "The sketch the tool is cut from.",
+                _ => "One of the two sketches; what they share is kept.",
+            } },
+            SketchInput("tool", "Tool", above: false) with { Documentation = method switch
+            {
+                "Add" => "The sketch joined to the first.",
+                "Subtract" => "The sketch cut from the first.",
+                _ => "The other sketch.",
+            } },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
@@ -388,7 +441,11 @@ public static partial class BuiltIn
     {
         Id = "sketch.move", DisplayName = "Move sketch", Category = "Sketches", Icon = "move", NameStem = "moved",
         Documentation = "Moves a sketch by an offset: to put a shape, which is drawn centred on the origin, where it belongs.",
-        Parameters = [SketchInput("sketch", "Sketch", above: true), new Parameter("offset", "Offset", ValueKind.Vector) { Default = new VectorValue(10, 0, 0) }],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to move." },
+            new Parameter("offset", "Offset", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i => new SketchValue(new Location(i.Vector("offset").ToVector()) * i.Sketch("sketch")),
         Export = e => $"new Location({e["offset"]}) * {e["sketch"]}",
@@ -398,7 +455,11 @@ public static partial class BuiltIn
     {
         Id = "sketch.offset", DisplayName = "Offset sketch", Category = "Sketches", Icon = "square-dashed", NameStem = "offset",
         Documentation = "Grows a sketch outwards by a distance, rounding its outside corners; a negative distance shrinks it.",
-        Parameters = [SketchInput("sketch", "Sketch", above: true), SignedLength("distance", "Distance", 2)],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to grow or shrink." },
+            SignedLength("distance", "Distance", 2) with { Documentation = "How far outwards; negative shrinks it." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("sketch"), i.Number("distance"))),
         Export = e => $"Offset({e["sketch"]}, {e["distance"]}).Value",
@@ -408,7 +469,11 @@ public static partial class BuiltIn
     {
         Id = "sketch.round-corners", DisplayName = "Round corners", Category = "Sketches", Icon = "square-round-corner", NameStem = "rounded",
         Documentation = "Rounds every corner of a sketch to a radius.",
-        Parameters = [SketchInput("sketch", "Sketch", above: true), Length("radius", "Radius", 2)],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch whose corners are rounded." },
+            Length("radius", "Radius", 2) with { Documentation = "The radius of each rounded corner." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
@@ -430,7 +495,12 @@ public static partial class BuiltIn
         Id = "sketch.place", DisplayName = "Place on a plane", Category = "Sketches", Icon = "layers", NameStem = "placed",
         Documentation = "Moves a sketch drawn in XY onto the XY, XZ or YZ plane, offset along the plane's normal " +
                         "(XY's is +Z, XZ's is −Y, YZ's is +X).",
-        Parameters = [SketchInput("sketch", "Sketch", above: true), ChoiceOf("plane", "Plane", Planes, "XY"), SignedLength("offset", "Offset", 0)],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch, drawn in XY about the origin." },
+            ChoiceOf("plane", "Plane", Planes, "XY") with { Documentation = "The plane to put it on, through the origin." },
+            SignedLength("offset", "Offset", 0) with { Documentation = "Moves it along the plane's normal." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
@@ -445,7 +515,11 @@ public static partial class BuiltIn
         Id = "sketch.on-face", DisplayName = "Place on a face", Category = "Sketches", Icon = "scan-line", NameStem = "placed",
         Documentation = "Moves a sketch drawn in XY onto a flat face of a solid, its origin at the face's centre; extrude it to add to the " +
                         "solid, or cut it in.",
-        Parameters = [SketchInput("sketch", "Sketch", above: true), new Parameter("face", "Face", ValueKind.Faces)],
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch, drawn in XY about the origin." },
+            new Parameter("face", "Face", ValueKind.Faces) { Documentation = "The flat face to put it on: pick it in the view." },
+        ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
@@ -470,8 +544,17 @@ public static partial class BuiltIn
                         "is on; a negative distance goes the other way.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true), SignedLength("distance", "Distance", 10),
-            new Parameter("both", "Both ways", ValueKind.Boolean) { Default = new BooleanValue(false) }, .. Combining("extrusion"),
+            SketchInput("sketch", "Sketch", above: true) with
+            {
+                Documentation = "The sketch to extrude, placed where the solid should start (on a plane or a face).",
+            },
+            SignedLength("distance", "Distance", 10) with { Documentation = "How far, along the sketch's normal; negative goes the other way." },
+            new Parameter("both", "Both ways", ValueKind.Boolean)
+            {
+                Documentation = "The distance each way from the sketch, so the solid is twice as long.",
+                Default = new BooleanValue(false),
+            },
+            .. Combining("extrusion"),
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
@@ -501,7 +584,11 @@ public static partial class BuiltIn
         Parameters =
         [
             new Parameter("sections", "Sections", ValueKind.List) { TakesAbove = true, Documentation = "The sketches to loft through, in order." },
-            new Parameter("ruled", "Ruled", ValueKind.Boolean) { Default = new BooleanValue(false), Documentation = "Straight sides between neighbouring sections." },
+            new Parameter("ruled", "Ruled", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(false),
+                Documentation = "Straight sides between neighbouring sections.",
+            },
             .. Combining("loft"),
         ],
         Output = ValueKind.Part,
@@ -545,9 +632,13 @@ public static partial class BuiltIn
                         "intersected with it. Place the sketch on a plane containing the axis, to one side of it.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true), ChoiceOf("axis", "Axis", Axes, "Z"),
-            new Parameter("angle", "Angle", ValueKind.Number)
+            SketchInput("sketch", "Sketch", above: true) with
             {
+                Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
+            },
+            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis it turns about, through the origin." },
+            new Parameter("angle", "Angle", ValueKind.Number)
+            { Documentation = "How far round: 360° makes a whole turn.",
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
             },
             .. Combining("revolution"),

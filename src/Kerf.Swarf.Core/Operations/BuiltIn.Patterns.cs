@@ -21,7 +21,12 @@ public static partial class BuiltIn
                         "its normal by the offset: joined to the solid by default, so half a part becomes the whole.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true), ChoiceOf("plane", "Plane", ["YZ", "XZ", "XY"], "YZ"), SignedLength("offset", "Offset", 0),
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to mirror." },
+            ChoiceOf("plane", "Plane", ["YZ", "XZ", "XY"], "YZ") with
+            {
+                Documentation = "The plane it's mirrored about, through the origin: YZ mirrors across X, XZ across Y, XY across Z.",
+            },
+            SignedLength("offset", "Offset", 0) with { Documentation = "Moves the plane along its normal." },
             .. Combining("mirror"),
         ],
         Output = ValueKind.Part,
@@ -40,8 +45,12 @@ public static partial class BuiltIn
                         "from a target (a row of holes in a plate). A pattern of a pattern makes a grid.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
-            new Parameter("step", "Step", ValueKind.Vector) { Default = new VectorValue(10, 0, 0), Documentation = "From one copy to the next, in millimetres." },
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to copy." },
+            new Parameter("step", "Step", ValueKind.Vector)
+            {
+                Default = new VectorValue(10, 0, 0),
+                Documentation = "From one copy to the next, in millimetres.",
+            },
             Count(), .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
@@ -68,7 +77,9 @@ public static partial class BuiltIn
                         "way round): joined to it by default, or cut from a target (a bolt circle).",
         Parameters =
         [
-            Solid("shape", "Shape", above: true), Count(6), ChoiceOf("axis", "Axis", Axes, "Z"),
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to copy." },
+            Count(6),
+            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis the copies turn about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,

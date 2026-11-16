@@ -49,7 +49,14 @@ public static partial class BuiltIn
     {
         Id = "value.number", DisplayName = "Number", Category = "Values", Icon = "hash", NameStem = "number",
         Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other rows.",
-        Parameters = [new Parameter("value", "Value", ValueKind.Number) { Default = new NumberValue(10, Dimension.Length) }],
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Number)
+            {
+                Documentation = "The number and its unit: 10 mm, 30°, or a plain 3.",
+                Default = new NumberValue(10, Dimension.Length),
+            },
+        ],
         Output = ValueKind.Number,
         Evaluate = i => i["value"],
         Export = e => e["value"],
@@ -61,7 +68,12 @@ public static partial class BuiltIn
     {
         Id = "part.box", DisplayName = "Box", Category = "Primitives", Icon = "box", NameStem = "box",
         Documentation = "A box centred on the origin.",
-        Parameters = [Length("length", "Length", 10), Length("width", "Width", 10), Length("height", "Height", 10)],
+        Parameters =
+        [
+            Length("length", "Length", 10) with { Documentation = "The size along X." },
+            Length("width", "Width", 10) with { Documentation = "The size along Y." },
+            Length("height", "Height", 10) with { Documentation = "The size along Z." },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(new Box(i.Number("length"), i.Number("width"), i.Number("height"))),
         Export = e => $"new Box({e["length"]}, {e["width"]}, {e["height"]})",
@@ -71,7 +83,11 @@ public static partial class BuiltIn
     {
         Id = "part.cylinder", DisplayName = "Cylinder", Category = "Primitives", Icon = "cylinder", NameStem = "cylinder",
         Documentation = "A cylinder along Z, centred on the origin.",
-        Parameters = [Length("radius", "Radius", 5), Length("height", "Height", 10)],
+        Parameters =
+        [
+            Length("radius", "Radius", 5) with { Documentation = "The radius of its round faces." },
+            Length("height", "Height", 10) with { Documentation = "The size along Z." },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(new Cylinder(i.Number("radius"), i.Number("height"))),
         Export = e => $"new Cylinder({e["radius"]}, {e["height"]})",
@@ -81,7 +97,7 @@ public static partial class BuiltIn
     {
         Id = "part.sphere", DisplayName = "Sphere", Category = "Primitives", Icon = "circle", NameStem = "sphere",
         Documentation = "A sphere centred on the origin.",
-        Parameters = [Length("radius", "Radius", 5)],
+        Parameters = [Length("radius", "Radius", 5) with { Documentation = "The sphere's radius." }],
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
         Export = e => $"new Sphere({e["radius"]})",
@@ -93,8 +109,9 @@ public static partial class BuiltIn
         Documentation = "A cone along Z, centred on the origin: a top radius of 0 comes to a point; more makes a frustum.",
         Parameters =
         [
-            Length("bottom", "Bottom radius", 10), SignedLength("top", "Top radius", 0) with { Minimum = 0, Documentation = "0 for a point." },
-            Length("height", "Height", 20),
+            Length("bottom", "Bottom radius", 10) with { Documentation = "The radius at the bottom." },
+            SignedLength("top", "Top radius", 0) with { Minimum = 0, Documentation = "The radius at the top: 0 comes to a point." },
+            Length("height", "Height", 20) with { Documentation = "The size along Z." },
         ],
         Output = ValueKind.Part,
         Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
@@ -107,7 +124,11 @@ public static partial class BuiltIn
     {
         Id = "part.torus", DisplayName = "Torus", Category = "Primitives", Icon = "donut", NameStem = "torus",
         Documentation = "A ring round Z, centred on the origin: the major radius to the middle of the tube, the minor radius the tube's.",
-        Parameters = [Length("major", "Major radius", 20), Length("minor", "Minor radius", 4)],
+        Parameters =
+        [
+            Length("major", "Major radius", 20) with { Documentation = "From the centre to the middle of the tube." },
+            Length("minor", "Minor radius", 4) with { Documentation = "The tube's radius, less than the major radius." },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => i.Number("minor") >= i.Number("major")
             ? new ErrorValue("swarf.wrong-argument", "The tube's radius must be less than the ring's, or the ring would pass through itself.")
@@ -123,7 +144,9 @@ public static partial class BuiltIn
                         "(0 for a sharp ramp, the length for a box).",
         Parameters =
         [
-            Length("length", "Length", 40), Length("width", "Width", 10), Length("height", "Height", 20),
+            Length("length", "Length", 40) with { Documentation = "The size along X: the bottom's length." },
+            Length("width", "Width", 10) with { Documentation = "The size along Y." },
+            Length("height", "Height", 20) with { Documentation = "The size along Z." },
             SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
         ],
         Output = ValueKind.Part,
@@ -142,8 +165,8 @@ public static partial class BuiltIn
         Documentation = "Moves a solid by an offset.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
-            new Parameter("offset", "Offset", ValueKind.Vector) { Default = new VectorValue(10, 0, 0) },
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to move." },
+            new Parameter("offset", "Offset", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
@@ -160,9 +183,14 @@ public static partial class BuiltIn
         Documentation = "Rotates a solid about an axis through the origin.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
-            ChoiceOf("axis", "Axis", Axes, "Z"),
-            new Parameter("angle", "Angle", ValueKind.Number) { Dimension = Dimension.Angle, Default = new NumberValue(90, Dimension.Angle) },
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to rotate." },
+            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis it turns about, through the origin." },
+            new Parameter("angle", "Angle", ValueKind.Number)
+            {
+                Documentation = "How far it turns; positive is anticlockwise, seen from the axis's positive end.",
+                Dimension = Dimension.Angle,
+                Default = new NumberValue(90, Dimension.Angle),
+            },
         ],
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(i.Part("shape").Rotate(AxisOf(i.Choice("axis")), i.Number("angle"))),
@@ -175,7 +203,21 @@ public static partial class BuiltIn
                                      Func<Part, Part, Result<Part>> apply, string method) => new()
     {
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
-        Parameters = [Solid("shape", "Shape", above: true), Solid("tool", "Tool", above: false)],
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true) with { Documentation = method switch
+            {
+                "Add" => "The solid the tool is joined to.",
+                "Subtract" => "The solid the tool is cut from.",
+                _ => "One of the two solids; what they share is kept.",
+            } },
+            Solid("tool", "Tool", above: false) with { Documentation = method switch
+            {
+                "Add" => "The solid joined to the shape.",
+                "Subtract" => "The solid cut from the shape.",
+                _ => "The other solid.",
+            } },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool"))),
                                 "tool", "shape", "Is the tool the right row, in the right place?"),
@@ -305,7 +347,15 @@ public static partial class BuiltIn
     {
         Id = "op.fillet", DisplayName = "Fillet", Category = "Features", Icon = "squircle", NameStem = "fillet",
         Documentation = "Rounds edges of a solid.",
-        Parameters = [Solid("shape", "Shape", above: true), new Parameter("edges", "Edges", ValueKind.Edges), Length("radius", "Radius", 1)],
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose edges are rounded." },
+            new Parameter("edges", "Edges", ValueKind.Edges)
+            {
+                Documentation = "The edges to round: pick them in the view, or write a selector.",
+            },
+            Length("radius", "Radius", 1) with { Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Fillet(i.Part("shape"), i.Edges("edges").Edges, i.Number("radius"))),
         Export = e => $"Fillet({e["shape"]}, {e["edges"]}, {e["radius"]}).Value",
@@ -315,7 +365,18 @@ public static partial class BuiltIn
     {
         Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
         Documentation = "Bevels edges of a solid.",
-        Parameters = [Solid("shape", "Shape", above: true), new Parameter("edges", "Edges", ValueKind.Edges), Length("length", "Length", 1)],
+        Parameters =
+        [
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose edges are bevelled." },
+            new Parameter("edges", "Edges", ValueKind.Edges)
+            {
+                Documentation = "The edges to bevel: pick them in the view, or write a selector.",
+            },
+            Length("length", "Length", 1) with
+            {
+                Documentation = "How far the bevel cuts back along each face from the edge. Too long is an error that says the most that fits.",
+            },
+        ],
         Output = ValueKind.Part,
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
         Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
@@ -332,9 +393,9 @@ public static partial class BuiltIn
                         "outside's size; outside keeps the inside's.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true),
+            Solid("shape", "Shape", above: true) with { Documentation = "The solid to hollow." },
             new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
-            Length("thickness", "Thickness", 2),
+            Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
             ChoiceOf("side", "Walls", ["Inside", "Outside"], "Inside") with { Documentation = "Which way the walls go from the shape's faces." },
         ],
         Output = ValueKind.Part,
@@ -351,7 +412,16 @@ public static partial class BuiltIn
                         "Cutting or intersecting goes into the material; a negative distance goes the other way.",
         Parameters =
         [
-            new Parameter("faces", "Faces", ValueKind.Faces) { TakesAbove = true }, SignedLength("distance", "Distance", 5), .. Combining("extrusion"),
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                Documentation = "The faces to extrude: pick them in the view, or write a selector.",
+                TakesAbove = true,
+            },
+            SignedLength("distance", "Distance", 5) with
+            {
+                Documentation = "How far, along each face's normal; negative goes the other way. Cut and intersect go into the material.",
+            },
+            .. Combining("extrusion"),
         ],
         Output = ValueKind.Part,
         Evaluate = i => NotZero(i, "distance") ??
@@ -376,8 +446,12 @@ public static partial class BuiltIn
                         "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { AlsoAccepts = [ValueKind.Sketch] },
-            new Parameter("steps", "Steps", ValueKind.Text) { Default = new TextValue(""), Documentation = "Kerf's selector steps, as C# writes them." },
+            Solid("shape", "Shape", above: true) with { AlsoAccepts = [ValueKind.Sketch], Documentation = "The solid or sketch to select from." },
+            new Parameter("steps", "Steps", ValueKind.Text)
+            {
+                Default = new TextValue(""),
+                Documentation = "Kerf's selector steps, as C# writes them.",
+            },
             new Parameter("fingerprint", "Fingerprint", ValueKind.Text)
             {
                 Default = new TextValue(""),
