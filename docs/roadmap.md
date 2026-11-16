@@ -238,6 +238,11 @@ well with Kerf; this lets it design in Swarf, on a maker's ordinary Claude.ai pl
    store) and the same tools through the Anthropic C# SDK's tool runner. The model is the maker's choice, with prices
    shown, and each conversation's cost is shown as it goes. It works in the browser version too, the only way to have
    an assistant there. A scripted showcase session, so it can be demonstrated without a live key.
+   *Done on the desktop, 15 November 2026* (C21 says how it's built): the panel, the key in Windows Credential Manager
+   or `ANTHROPIC_API_KEY`, the three models with their prices and the running cost, and the showcase, a recorded
+   conversation whose edits run again for real. Tried for real: a link from a sentence for $0.13 with Opus 5.5, a
+   rounded cube for about $0.06. Still to do: the panel in the browser version, and trying the macOS and Linux key
+   stores.
 
 ## Later
 

@@ -74,7 +74,8 @@ about it.
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`; `op.move`, `op.rotate`; `op.union`, `op.cut`,
   `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance).
-- **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.circle`, `sketch.polygon`; outlines drawn a
+- **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
+  slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
   segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch` or `op.revolve`. Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)

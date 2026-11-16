@@ -1,0 +1,205 @@
+using Anthropic;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Modeling;
+using Kerf.Swarf.Chat;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Tests;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>The chat panel (C21, roadmap step 11 part 4) through its controls, against the stand-in for the API: setting up
+/// a key, and a conversation whose edits arrive on the open sheet.</summary>
+public sealed class ChatUiTests : IDisposable
+{
+    private readonly StandInApi _api = new();
+
+    public void Dispose() => _api.Dispose();
+
+    private (Window Window, MainView View) Open(IKeyStore keys)
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles())
+        {
+            KeyStore = keys,
+            EnvironmentKey = () => null, // not this machine's own key
+            ChatClient = key => new AnthropicClient { ApiKey = key, BaseUrl = _api.Url, MaxRetries = 0 },
+        };
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static T Find<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    // Null until the control exists: the panel's controls appear once it's first laid out.
+    private static T? Maybe<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name);
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static async Task Until(Func<bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!done())
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("It didn't happen.");
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task With_no_key_the_panel_asks_for_one_and_keeps_it()
+    {
+        var keys = new MemoryKeyStore();
+        var (_, view) = Open(keys);
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<Panel>(view, "ChatSetup")?.IsVisible == true);
+
+        Find<TextBox>(view, "ApiKey").Text = "not a key";
+        Click(Find<Button>(view, "SaveKey"));
+        Assert.Null(keys.Load());
+
+        Find<TextBox>(view, "ApiKey").Text = "sk-ant-test-key";
+        Click(Find<Button>(view, "SaveKey"));
+        Assert.Equal("sk-ant-test-key", keys.Load());
+        Assert.False(Find<Panel>(view, "ChatSetup").IsVisible);
+        Assert.Contains("your key, kept only until Swarf closes", Find<TextBlock>(view, "ChatCost").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task A_message_builds_on_the_open_sheet_and_the_panel_shows_what_happened()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-test-key");
+        _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","arguments":{"length":"40 mm"},"name":"plate"}}"""));
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"I made a **40 mm** plate."}"""));
+        var (window, view) = Open(keys);
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+
+        var input = Find<TextBox>(view, "ChatInput");
+        input.Focus();
+        input.Text = "A plate 40 mm long, please.";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Until(() => !view.Chat.IsWorking && _api.Requests.Count == 2);
+        await Until(() => view.Store.Idle.IsCompleted);
+
+        var row = Assert.Single(view.Store.State.Sheet.Rows);
+        Assert.True(row.ByAssistant);
+        var lines = view.Chat.GetVisualDescendants().OfType<Control>().Where(c => c.Tag is string).Select(c => (string)c.Tag!).ToList();
+        Assert.Equal(["Mine", "Tool", "Said"], lines);
+        Assert.Contains(view.Chat.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "I made a 40 mm plate."); // without the Markdown marks
+        Assert.StartsWith("About $0.01 so far", Find<TextBlock>(view, "ChatCost").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task The_showcase_builds_the_link_for_real_from_a_recording()
+    {
+        var (_, view) = Open(new MemoryKeyStore());
+        var playing = view.ShowcaseAsync(TimeSpan.Zero);
+        await Until(() => playing.IsCompleted);
+        await playing;
+        await Until(() => view.Store.Idle.IsCompleted);
+        var s = view.Store.State;
+        var result = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id)).Part;
+        // 50 mm between centres, 16 mm wide, two 6 mm holes, 4 mm thick: as a fresh Claude built it in the trial.
+        Assert.Equal((50 * 16 + Math.PI * 64 - 2 * Math.PI * 9) * 4, result.Volume, 3);
+        Assert.Empty(_api.Requests); // no API calls: it's a recording
+        Assert.All(s.Sheet.Rows, r => Assert.True(r.ByAssistant));
+    }
+
+    /// <summary>
+    /// A real conversation through the panel, with Opus 5.5 and the key in the environment: opt-in, as it costs a little
+    /// (about ten cents), with SWARF_LIVE_CLAUDE=1. Headless: nothing on screen. Saves a screenshot.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Live_a_real_conversation_through_the_panel()
+    {
+        if (Environment.GetEnvironmentVariable("SWARF_LIVE_CLAUDE") != "1" || ApiKeys.FromEnvironment() is not { } key)
+        {
+            Assert.Skip("Set SWARF_LIVE_CLAUDE=1, with ANTHROPIC_API_KEY, to talk to Claude for real (it costs about ten cents).");
+            return;
+        }
+
+        var keys = new MemoryKeyStore();
+        keys.Save(key);
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { KeyStore = keys, EnvironmentKey = () => null };
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        Click(Find<Button>(view, "ChatToggle"));
+        await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+        var input = Find<TextBox>(view, "ChatInput");
+        input.Focus();
+        input.Text = "Make a 30 mm cube with its top edges rounded to 3 mm.";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        var deadline = DateTime.UtcNow.AddMinutes(5);
+        while (!view.Chat.IsWorking && DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        while (view.Chat.IsWorking && DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        await Until(() => view.Store.Idle.IsCompleted);
+        var s = view.Store.State;
+        var part = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id)).Part;
+        // A 30 mm cube less its four rounded top edges: between the cube and the cube less a 3 mm skin.
+        Assert.InRange(part.Volume, 26000, 27000);
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame()!;
+        var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+        Directory.CreateDirectory(folder);
+        frame.Save(Path.Combine(folder, "chat-live.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+
+    /// <summary>Screenshots of the panel, light and dark, mid-conversation (in the tests' screenshots folder).</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public async Task Screenshots(string theme)
+    {
+        Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            var keys = new MemoryKeyStore();
+            keys.Save("sk-ant-test-key");
+            var (window, view) = Open(keys);
+            await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+            Click(Find<Button>(view, "ChatToggle"));
+            await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+            view.Chat.ShowMine("Make the link's holes 8 mm across.");
+            view.Chat.Show(new ChatEvent.Said("I'll change the hole's radius to 4 mm."));
+            view.Chat.Show(new ChatEvent.UsedTool("set", "{}", new ToolOutcome("Changed 5 [yours, not yet looked over]: Circle: 4 mm -> sketch, 50.27 mm²")));
+            view.Chat.Show(new ChatEvent.Said("Done: both holes are now 8 mm across, and Swarf shows no errors."));
+            view.Chat.Show(new ChatEvent.Cost(0.04m, "Opus 5.5"));
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame()!;
+            var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+            Directory.CreateDirectory(folder);
+            frame.Save(Path.Combine(folder, $"chat-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+        }
+    }
+}

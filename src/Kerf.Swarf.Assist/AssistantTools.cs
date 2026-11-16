@@ -92,10 +92,18 @@ public sealed class AssistantTools(IWorkspace workspace)
     public string Operations(string? filter = null)
     {
         var words = (filter ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool Matches(Operation op) => words.All(w => op.Id.Contains(w, StringComparison.OrdinalIgnoreCase) ||
-                                                     op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
-                                                     op.Category.Contains(w, StringComparison.OrdinalIgnoreCase));
-        var ops = Registry.All.Concat(Sheet.Functions.Select(Functions.AsOperation)).Where(Matches).ToList();
+        static bool Matches(Operation op, string w) => op.Id.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+                                                       op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+                                                       op.Category.Contains(w, StringComparison.OrdinalIgnoreCase);
+        bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
+        var all = Registry.All.Concat(Sheet.Functions.Select(Functions.AsOperation)).ToList();
+        var ops = all.Where(MatchesAll).ToList();
+        if (ops.Count == 0 && words.Length > 1)
+        {
+            // "box fillet" is two searches: every operation matching any of the words.
+            ops = [.. all.Where(op => words.Any(w => Matches(op, w)))];
+        }
+
         if (ops.Count == 0)
         {
             return $"No operation matches \"{filter}\". Run `operations` with no words to see them all.";

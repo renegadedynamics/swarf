@@ -6,6 +6,7 @@
     <Project Path="src/Kerf.Swarf.Viewer.Web/Kerf.Swarf.Viewer.Web.csproj" />
     <Project Path="src/Kerf.Swarf.State/Kerf.Swarf.State.csproj" />
     <Project Path="src/Kerf.Swarf.Assist/Kerf.Swarf.Assist.csproj" />
+    <Project Path="src/Kerf.Swarf.Chat/Kerf.Swarf.Chat.csproj" />
     <Project Path="src/Kerf.Swarf.Cli/Kerf.Swarf.Cli.csproj" />
     <Project Path="src/Kerf.Swarf.App/Kerf.Swarf.App.csproj" />
     <Project Path="src/Kerf.Swarf.Desktop/Kerf.Swarf.Desktop.csproj" />
