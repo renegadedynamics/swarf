@@ -90,7 +90,10 @@ Must:
    problem. The guide's "reporting a problem" page asks for it.
 
 Should:
-2. **A promise about `.swarf` files:** sheets saved by 0.1 open in every later version. A test opens a saved sheet of
+2. **A promise about `.swarf` files:** sheets saved by 0.1 open in every later version. *Changed* (owner, 17
+   November 2026): only in every 0.1 release. Swarf 0.2 renames sheets to graphs and rows to nodes in the file format
+   too, and refuses 0.1's files; only the owner and one tester have used 0.1, and the old names shouldn't be carried
+   for good. A test opens a saved sheet of
    every example and every operation, kept in `tests/files/0.1/`, and each later release adds its own; the guide's Files
    page says so.
 3. **A new Draft starts with the sides** (the faces parallel to the pull, not the top), so it works as added.

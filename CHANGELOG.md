@@ -44,8 +44,8 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
 
 ### Files
 
-- **`.swarf` sheets** are plain text, so they work in Git. Sheets saved by 0.1 will open in every later version of
-  Swarf, and a test keeps that promise.
+- **`.swarf` sheets** are plain text, so they work in Git. Sheets saved by 0.1 open in every 0.1 release. Swarf 0.2
+  changes the file format (sheets become graphs, rows become nodes) and won't open 0.1's files.
 - **Export** to STL, 3MF and STEP, either the sheet's result or the selected row's solid, and to readable C# using
   Kerf.Modeling.
 - Swarf doesn't import STEP, STL or other CAD files yet.
