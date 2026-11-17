@@ -17,9 +17,17 @@ Spike write-ups go in `docs/spikes/`.
   one. When work settles or changes a convention, update conventions.md in the same change.
 - **Wrong must be loud.** A result that might be wrong is an error or a warning, never quietly shown as right. This is
   the owner's standing rule for Kerf, and it applies here too.
-- **Commits:** work on a branch, never directly on `main`, and commit in sensible pieces. When a task is done, push the
-  branch and open a pull request on GitHub without asking first (owner, 17 November 2026). Spikes go on `spike/…`
-  branches and aren't merged; their write-ups are.
+- **Commits:** work on a branch, never directly on `main` or a release branch, and commit in sensible pieces. When a
+  task is done, push the branch and open a pull request on GitHub without asking first (owner, 17 November 2026).
+  Spikes go on `spike/…` branches and aren't merged; their write-ups are.
+- **Release branches** (owner, 17 November 2026): `main` is the next version (0.2.0 now); `release/0.1` is 0.1.x,
+  fixes only. Each version's tags (`v0.1.0-rc.3`, `v0.1.0`, `v0.1.1`) are made on its release branch.
+  - A fix for a release branches from the release branch (`fix/…`), and its pull request targets that branch. Once it's
+    merged, merge the release branch into `main` with a pull request of its own, so `main` has every fix. Never
+    cherry-pick from `main` into a release.
+  - Everything else branches from `main` and targets it.
+  - A tag without a hyphen is a release: it deploys the web app to production and publishes the guide. A tag with a
+    hyphen deploys the web app to the `prerelease` preview and publishes no guide.
 - **Tests:** xUnit, and Avalonia headless for UI. Don't open real windows on the owner's machine unless they ask; take
   screenshots headlessly.
 - **Style:** British English in documents and messages. Comments explain why, in plain English. Warnings are errors.
