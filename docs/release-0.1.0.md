@@ -17,6 +17,8 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
 2. **Velopack** for both installers, updates from GitHub releases.
 3. **Windows unsigned** for 0.1: SmartScreen warns on first run, and the guide says how to get past it.
 4. **macOS signed and notarised:** the owner has an Apple Developer membership. Bundle id `uk.co.renegadedynamics.swarf`.
+   Release candidates may go out unsigned until the certificates are ready (owner, 17 November 2026; may be reversed):
+   only a tag without a hyphen must be signed.
 5. **Windows x64 and Apple silicon only** for now, for the installers. The command line keeps `linux-x64` too (for
    Claude Code on Linux) and drops `win-arm64`.
 6. **One tag for everything:** the installers, the command line, the web app and the guide.
