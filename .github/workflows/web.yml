@@ -1,9 +1,9 @@
 # The web app (docs/web-app.md, step 4): the browser head on Azure Static Web Apps, Free plan.
-#   A version tag (v0.1.0, v0.1.0-rc.1, …) deploys to production, with the release's other files (owner, 16 November
-#   2026: one tag for everything: release-0.1.0.md).
-#   Run by hand on main (Actions → Web app → Run workflow), it deploys main to production on its own: no tag, no
-#   release, nothing else built (owner, 17 November 2026, for a demo before the first tag). Run on another branch, it
-#   refuses: production is only ever main or a tag.
+#   A release's tag (v0.1.0) deploys to production, with the release's other files (owner, 16 November 2026: one tag
+#   for everything: release-0.1.0.md). A tag with a hyphen (v0.1.0-rc.3, v0.2.0-alpha.1) deploys to the preview called
+#   "prerelease" instead, so production stays the latest release while another is being made (owner, 17 November
+#   2026, with release branches). Production is never deployed from a branch: deploying main by hand, for a demo
+#   before the first tag, is gone.
 #   A pull request labelled web-preview deploys to a preview at its own address, closed when the pull request is.
 #     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
 #     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
@@ -14,7 +14,6 @@ name: Web app
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, labeled, closed]
     paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json', 'tools/web/site.mjs']
@@ -27,7 +26,7 @@ jobs:
   deploy:
     name: Build and deploy
     if: >-
-      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'push' ||
       (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository &&
        contains(github.event.pull_request.labels.*.name, 'web-preview'))
     # A newer push replaces a deploy in progress.
@@ -36,11 +35,6 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
-      - name: Production is main or a tag
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Run by hand, this deploys to production, which is only ever main or a tag; this run was on ${{ github.ref }}. Label a pull request web-preview for a preview instead."
-          exit 1
       # A clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -63,8 +57,12 @@ jobs:
         run: |
           node tools/web/site.mjs artifacts/web/wwwroot artifacts/basic/wwwroot
           echo "Files: $(find artifacts/web/wwwroot -type f | wc -l); size: $(du -sh artifacts/web/wwwroot | cut -f1)"
+      # The action is pinned to its v1 branch's commit (11 September 2024): "@v1" finds its 2021 tag, which doesn't
+      # declare deployment_environment (nor skip_api_build, which warned). Both run the same client container.
+      # A pull request's preview is named by the action; a tag with a hyphen names "prerelease"; a release's tag is
+      # production (an empty name).
       - name: Deploy
-        uses: Azure/static-web-apps-deploy@v1
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
@@ -72,6 +70,7 @@ jobs:
           app_location: artifacts/web/wwwroot
           skip_app_build: true
           output_location: ''
+          deployment_environment: ${{ github.event_name == 'push' && contains(github.ref_name, '-') && 'prerelease' || '' }}
 
   close:
     name: Close the preview
@@ -86,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Close
-        uses: Azure/static-web-apps-deploy@v1
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: close
