@@ -48,6 +48,7 @@ public sealed class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
+        _graph.Dropped = (node, to, mode) => _ = MoveToAsync(node, to, mode);
         var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
         Chat = Chats?.Invoke(this);
 
@@ -808,14 +809,15 @@ public sealed class MainView : UserControl
     private static readonly string[] Questions = [AskRelink];
 
     /// <summary>Moves the selected node one place, as the mode allows: a refusal says why; re-linking asks first.</summary>
-    public async Task MoveAsync(int by, MoveMode mode)
-    {
-        if (Store.State.Selected is not { } id)
-        {
-            return;
-        }
+    public Task MoveAsync(int by, MoveMode mode) =>
+        Store.State.Selected is { } id ? ApplyMoveAsync(s => Moves.Step(s, id, by, mode)) : Task.CompletedTask;
 
-        var outcome = Moves.Step(Store.State, id, by, mode);
+    /// <summary>Moves a node to a place in its block, as a drag drops it.</summary>
+    public Task MoveToAsync(NodeId id, int to, MoveMode mode) => ApplyMoveAsync(s => Moves.To(s, id, to, mode));
+
+    private async Task ApplyMoveAsync(Func<AppState, MoveOutcome> move)
+    {
+        var outcome = move(Store.State);
         if (outcome.Refused is { } refused)
         {
             ShowMessage(refused, error: false, warning: true);
@@ -835,7 +837,11 @@ public sealed class MainView : UserControl
         }
 
         // Worked out again on the state when it's applied: the graph may have changed while asking.
-        Store.Dispatch(s => Moves.Step(s, id, by, mode).State);
+        Store.Dispatch(s => move(s).State);
+        if (outcome.Note is { } note)
+        {
+            ShowMessage(note, error: false, warning: true);
+        }
     }
 
     /// <summary>Asks first, unless the maker said not to ask this again: the banner, with "Don't ask again", kept in the

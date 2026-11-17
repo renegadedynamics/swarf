@@ -37,6 +37,20 @@ public sealed class GraphPanel : UserControl
     // Each node's mark, and the nodes a collapsed node hides, which it marks for them.
     private readonly List<(NodeId Id, Border Bar, IReadOnlyList<NodeId> Hidden)> _bars = [];
     private Dependencies _dependencies = new(Graph.Empty);
+
+    // Dragging a node within its block (release-0.2.0.md): tracked here, by id, as pressing a node selects it and so
+    // rebuilds the views. Each view, and the nodes of its block in order, as last built.
+    private readonly Dictionary<NodeId, Border> _views = [];
+    private readonly Dictionary<NodeId, IReadOnlyList<NodeId>> _siblings = [];
+    private (NodeId Node, Point Start)? _press;
+    private int? _drop;
+
+    /// <summary>A node dropped at a place in its block (the index it should end at), with the mode its modifiers chose:
+    /// Shift carries, Ctrl (Cmd on a Mac) re-links.</summary>
+    public Action<NodeId, int, MoveMode>? Dropped { get; set; }
+
+    /// <summary>Whether a node is being dragged.</summary>
+    public bool Dragging => _drop is not null;
     private NodeId? _hovered;
 
     /// <param name="store">The store.</param>
@@ -94,6 +108,8 @@ public sealed class GraphPanel : UserControl
                 Rebuild();
             }
         };
+        _nodes.PointerMoved += (_, e) => DragMoved(e);
+        _nodes.PointerReleased += (_, e) => DragReleased(e);
         Rebuild();
     }
 
@@ -118,6 +134,8 @@ public sealed class GraphPanel : UserControl
         _dependencies = new Dependencies(s.Graph);
         _nodes.Children.Clear();
         _bars.Clear();
+        _views.Clear();
+        _siblings.Clear();
         _function.Children.Clear();
         var function = Tree.Editing(s);
         _function.IsVisible = function is not null;
@@ -130,6 +148,7 @@ public sealed class GraphPanel : UserControl
 
         AddNodes(s, Tree.Nodes(s), "", 0);
         Mark();
+        ShowDrop();
     }
 
     /// <summary>Adds a block's nodes, each followed by its own blocks. <paramref name="path"/> names the controls (for
@@ -140,7 +159,10 @@ public sealed class GraphPanel : UserControl
         {
             var node = nodes[i];
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
-            _nodes.Children.Add(NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count));
+            var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
+            _nodes.Children.Add(view);
+            _views[node.Id] = (Border)view;
+            _siblings[node.Id] = [.. nodes.Select(n => n.Id)];
             if (!s.Expanded.Contains(node.Id))
             {
                 continue;
@@ -552,10 +574,93 @@ public sealed class GraphPanel : UserControl
         {
             if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
+                _press = (node.Id, e.GetPosition(_nodes));
+                _drop = null;
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
         return border;
+    }
+
+    // ----- Dragging
+
+    /// <summary>Follows a drag: past a few pixels it becomes one, and the place it would drop at is marked.</summary>
+    private void DragMoved(PointerEventArgs e)
+    {
+        if (_press is not { } press || !e.GetCurrentPoint(_nodes).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var at = e.GetPosition(_nodes);
+        if (_drop is null && Math.Abs(at.Y - press.Start.Y) < 4)
+        {
+            return;
+        }
+
+        _drop = DropIndex(press.Node, at.Y);
+        ShowDrop();
+    }
+
+    /// <summary>Ends a drag, handing the node, its place and the mode to <see cref="Dropped"/>.</summary>
+    private void DragReleased(PointerReleasedEventArgs e)
+    {
+        var (press, drop) = (_press, _drop);
+        _press = null;
+        _drop = null;
+        ShowDrop();
+        if (press is not { } p || drop is not { } to)
+        {
+            return;
+        }
+
+        var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        var mode = e.KeyModifiers.HasFlag(command) ? MoveMode.Relink : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? MoveMode.Carry : MoveMode.Keep;
+        Dropped?.Invoke(p.Node, to, mode);
+    }
+
+    /// <summary>Where in its block a node dropped at a height would end: before the first sibling whose middle is below
+    /// the pointer, as the index the node should have once moved.</summary>
+    private int DropIndex(NodeId node, double y)
+    {
+        var siblings = _siblings.GetValueOrDefault(node) ?? [node];
+        var from = Math.Max(0, siblings.ToList().IndexOf(node));
+        var before = siblings.Count;
+        for (var i = 0; i < siblings.Count; i++)
+        {
+            if (_views.GetValueOrDefault(siblings[i]) is { } view && view.TranslatePoint(new Point(0, view.Bounds.Height / 2), _nodes) is { } middle && y < middle.Y)
+            {
+                before = i;
+                break;
+            }
+        }
+
+        return before > from ? before - 1 : before;
+    }
+
+    /// <summary>Marks where a dragged node would land, a line at the edge of the node it would take the place of.</summary>
+    private void ShowDrop()
+    {
+        foreach (var view in _views.Values)
+        {
+            view.BorderThickness = new Thickness(0);
+            view.Tag = null;
+        }
+
+        if (_press is not { } press || _drop is not { } to || _siblings.GetValueOrDefault(press.Node) is not { } siblings)
+        {
+            return;
+        }
+
+        var from = siblings.ToList().IndexOf(press.Node);
+        if (to == from || _views.GetValueOrDefault(siblings[to]) is not { } target)
+        {
+            return;
+        }
+
+        target.Token(Border.BorderBrushProperty, Tokens.Accent);
+        target.BorderThickness = to < from ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
+        target.Tag = "drop"; // for tests: where it would land
     }
 
     /// <summary>Every node inside a node's blocks, at any depth.</summary>

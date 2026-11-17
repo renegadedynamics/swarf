@@ -56,6 +56,10 @@ further:
   naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
   turns the question back on.
 
+You can also **drag** a node to a new place in its block: a line shows where it will land. The same keys apply as you
+let go: on its own a drag keeps the graph, with **Shift** it carries (as far as it can, saying where it stopped), and
+with **Ctrl** (**Cmd** on a Mac) it re-links.
+
 No move can put a node below a node that uses it by name: that would leave the graph unable to work out, so it's
 refused whichever keys you use.
 
