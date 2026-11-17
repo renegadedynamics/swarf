@@ -41,6 +41,21 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
   and while running. **Waiting on the owner:** the Developer ID Application and Developer ID Installer certificates
   and the notarisation secrets (A3's pull request names them); then a signed run, and a try on a Mac that hasn't run
   Swarf: install, double-click a sheet, update from one rc to the next.
+- 17 November, later: the first release candidates.
+  - Release candidates may build the macOS installer unsigned (#93), and production can be deployed from main by hand
+    (#94). The guide check takes its screenshots four at a time, about 8 minutes down to 4 (#95).
+  - **`v0.1.0-rc.1` failed twice.** First, the workflow's `VERSION` became every project's MSBuild `Version`, and
+    `v0.1.0-rc.1` isn't valid, so the guide's restore failed (#96). Then the release was published before its files
+    were uploaded, and the repository's immutable releases refused them (#97: a draft, filled, then published). rc.1
+    is a published, empty and locked release; its tag can't be reused. The owner has since turned immutable releases
+    off.
+  - **`v0.1.0-rc.2`** is the first complete release: both installers, the command line for three platforms, the skill
+    and the update files. The web app deployed to production on the same tag.
+  - **The guide is on GitHub Pages** at last: the `github-pages` environment allowed only `main`, and the owner added
+    `v*` tags.
+  - The workflows' actions moved to Node.js 24, and the site builds on Node.js 26 (#98).
+  - CI now runs every platform and both browser builds on every pull request and merge, as the repository is public.
+    `CHANGELOG.md` and the README's install section are written.
 
 ## The work: four tracks
 
@@ -115,8 +130,9 @@ Then **feature freeze**: from here, fixes only.
 1. **A read-through of the guide** by someone new to Swarf, following each tutorial on Windows, a Mac and the web app
    (the owner's).
 2. `CHANGELOG.md`, and the README's install section (Windows, macOS, the web app, the command line).
-3. **`v0.1.0-rc.1`:** the whole pipeline once, end to end: CI on every platform (run by hand: macOS is weekly), the
-   installers, an update from rc.1 to rc.2, the guide published, the web app deployed. Fixes, then `-rc.2` if needed.
+3. **`v0.1.0-rc.1`:** the whole pipeline once, end to end: CI on every platform, the installers, an update from rc.1
+   to rc.2, the guide published, the web app deployed. *rc.2 did all but the update, which waits for rc.3: rc.1 has no
+   files.* Fixes, then `-rc.2` if needed.
 4. **`v0.1.0`.**
 
 ## Order, and when the MacBook can start
@@ -133,5 +149,14 @@ Then **feature freeze**: from here, fixes only.
 
 - **Apple signing:** a Developer ID Application certificate exported as a `.p12` with its password, and an
   app-specific password for notarisation, into the repository's secrets (names given in A3's pull request).
+- **Windows signing:** the owner is arranging a certificate (17 November), which would reverse decision 3. The windows
+  job doesn't sign yet: how depends on the kind of certificate, and the job is a small change once that's known.
+- **Left before `v0.1.0`:**
+  - Install on a clean Windows, and on a Mac that hasn't run Swarf.
+  - Update from rc.2 to rc.3.
+  - Look over the web app in production, and invite its testers.
+  - The guide's read-through (D1).
+  - The certificates, then a signed rc.
+  - Then the freeze, and the tag.
 
 - **Invitations** to the web app's testers, when C is done.
