@@ -38,19 +38,24 @@ public sealed class GraphPanel : UserControl
     private readonly List<(NodeId Id, Border Bar, IReadOnlyList<NodeId> Hidden)> _bars = [];
     private Dependencies _dependencies = new(Graph.Empty);
 
-    // Dragging a node within its block (release-0.2.0.md): tracked here, by id, as pressing a node selects it and so
-    // rebuilds the views. Each view, and the nodes of its block in order, as last built.
+    // Dragging a node anywhere among the nodes shown (release-0.2.0.md): tracked here, by id, as pressing a node
+    // selects it and so rebuilds the views. Each view as last built; and, in the order shown, each row a node could be
+    // dropped before (a node, or a block's header, for its start), with the ends of blocks just above it.
     private readonly Dictionary<NodeId, Border> _views = [];
-    private readonly Dictionary<NodeId, IReadOnlyList<NodeId>> _siblings = [];
+    private readonly List<DropRow> _rows = [];
+    private readonly List<(Slot Slot, int Depth)> _ends = [];
     private (NodeId Node, Point Start)? _press;
-    private int? _drop;
+    private bool _dragging;
+    private (Slot Slot, int Row, bool Top)? _drop;
 
-    /// <summary>A node dropped at a place in its block (the index it should end at), with the mode its modifiers chose:
-    /// Shift carries, Ctrl (Cmd on a Mac) re-links.</summary>
-    public Action<NodeId, int, MoveMode>? Dropped { get; set; }
+    private sealed record DropRow(Control View, NodeId? Node, Slot Before, int Depth, IReadOnlyList<(Slot Slot, int Depth)> Ends);
+
+    /// <summary>A node dropped at a place (in any block shown), with the mode its modifiers chose: carrying, as plain;
+    /// Shift moves it alone; Ctrl (Cmd on a Mac) re-links.</summary>
+    public Action<NodeId, Slot, MoveMode>? Dropped { get; set; }
 
     /// <summary>Whether a node is being dragged.</summary>
-    public bool Dragging => _drop is not null;
+    public bool Dragging => _dragging;
     private NodeId? _hovered;
 
     /// <param name="store">The store.</param>
@@ -135,7 +140,8 @@ public sealed class GraphPanel : UserControl
         _nodes.Children.Clear();
         _bars.Clear();
         _views.Clear();
-        _siblings.Clear();
+        _rows.Clear();
+        _ends.Clear();
         _function.Children.Clear();
         var function = Tree.Editing(s);
         _function.IsVisible = function is not null;
@@ -146,14 +152,16 @@ public sealed class GraphPanel : UserControl
 
         Parameters(s, function is null);
 
-        AddNodes(s, Tree.Nodes(s), "", 0);
+        var top = Tree.Nodes(s);
+        AddNodes(s, top, "", 0, null, null);
+        _ends.Add((new Slot(null, null, top.Count), 0));
         Mark();
         ShowDrop();
     }
 
     /// <summary>Adds a block's nodes, each followed by its own blocks. <paramref name="path"/> names the controls (for
     /// tests): Node3 at the top, Node3.then.1 inside it.</summary>
-    private void AddNodes(AppState s, IReadOnlyList<Node> nodes, string path, int depth)
+    private void AddNodes(AppState s, IReadOnlyList<Node> nodes, string path, int depth, NodeId? owner, string? blockName)
     {
         for (var i = 0; i < nodes.Count; i++)
         {
@@ -162,7 +170,7 @@ public sealed class GraphPanel : UserControl
             var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
             _nodes.Children.Add(view);
             _views[node.Id] = (Border)view;
-            _siblings[node.Id] = [.. nodes.Select(n => n.Id)];
+            AddRow(view, node.Id, new Slot(owner, blockName, i), depth);
             if (!s.Expanded.Contains(node.Id))
             {
                 continue;
@@ -171,10 +179,20 @@ public sealed class GraphPanel : UserControl
             foreach (var block in node.Blocks)
             {
                 var blockPath = $"{at}.{block.Name.Replace(' ', '-')}";
-                _nodes.Children.Add(BlockHeader(node, block, blockPath, depth + 1));
-                AddNodes(s, block.Nodes, blockPath, depth + 1);
+                var header = BlockHeader(node, block, blockPath, depth + 1);
+                _nodes.Children.Add(header);
+                AddRow(header, null, new Slot(node.Id, block.Name, 0), depth + 1);
+                AddNodes(s, block.Nodes, blockPath, depth + 1, node.Id, block.Name);
+                _ends.Add((new Slot(node.Id, block.Name, block.Nodes.Count), depth + 1));
             }
         }
+    }
+
+    /// <summary>A row a node could be dropped before, taking the ends of blocks that came just above it.</summary>
+    private void AddRow(Control view, NodeId? node, Slot before, int depth)
+    {
+        _rows.Add(new DropRow(view, node, before, depth, [.. _ends]));
+        _ends.Clear();
     }
 
     /// <summary>A block's name, and a button to add a node at its end.</summary>
@@ -200,7 +218,7 @@ public sealed class GraphPanel : UserControl
         var add = Ui.IconButton(Icons.Plus, $"Add a node to {block.Name}", () => _addNode((owner.Id, block.Name)), $"Add{path}");
         add.Padding = new Thickness(2);
         panel.Children.Add(add);
-        return panel;
+        return new Border { Child = panel }; // a border to mark a drop at the block's start
     }
 
     /// <summary>The graph's parameters together, for quick changes (C8): each number's name and value, typed in place.</summary>
@@ -575,6 +593,7 @@ public sealed class GraphPanel : UserControl
             if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
                 _press = (node.Id, e.GetPosition(_nodes));
+                _dragging = false;
                 _drop = null;
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
@@ -593,12 +612,13 @@ public sealed class GraphPanel : UserControl
         }
 
         var at = e.GetPosition(_nodes);
-        if (_drop is null && Math.Abs(at.Y - press.Start.Y) < 4)
+        if (!_dragging && Math.Abs(at.Y - press.Start.Y) < 4)
         {
             return;
         }
 
-        _drop = DropIndex(press.Node, at.Y);
+        _dragging = true;
+        _drop = DropAt(press, at);
         ShowDrop();
     }
 
@@ -607,6 +627,7 @@ public sealed class GraphPanel : UserControl
     {
         var (press, drop) = (_press, _drop);
         _press = null;
+        _dragging = false;
         _drop = null;
         ShowDrop();
         if (press is not { } p || drop is not { } to)
@@ -615,52 +636,81 @@ public sealed class GraphPanel : UserControl
         }
 
         var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-        var mode = e.KeyModifiers.HasFlag(command) ? MoveMode.Relink : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? MoveMode.Carry : MoveMode.Keep;
-        Dropped?.Invoke(p.Node, to, mode);
+        var mode = e.KeyModifiers.HasFlag(command) ? MoveMode.Relink : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? MoveMode.Keep : MoveMode.Carry;
+        Dropped?.Invoke(p.Node, to.Slot, mode);
     }
 
-    /// <summary>Where in its block a node dropped at a height would end: before the first sibling whose middle is below
-    /// the pointer, as the index the node should have once moved.</summary>
-    private int DropIndex(NodeId node, double y)
+    /// <summary>
+    /// Where a node dropped at a point would go: before the first row whose middle is below the pointer. Where blocks end
+    /// just above that row, how far the pointer has moved sideways since the drag began chooses how deep: straight down
+    /// keeps the depth the node started at, a step right goes into the block ending there, a step left out of it. Null
+    /// for no move: its own place, or inside itself.
+    /// </summary>
+    private (Slot Slot, int Row, bool Top)? DropAt((NodeId Node, Point Start) press, Point at)
     {
-        var siblings = _siblings.GetValueOrDefault(node) ?? [node];
-        var from = Math.Max(0, siblings.ToList().IndexOf(node));
-        var before = siblings.Count;
-        for (var i = 0; i < siblings.Count; i++)
+        if (_rows.FirstOrDefault(r => r.Node == press.Node) is not { } mine)
         {
-            if (_views.GetValueOrDefault(siblings[i]) is { } view && view.TranslatePoint(new Point(0, view.Bounds.Height / 2), _nodes) is { } middle && y < middle.Y)
+            return null;
+        }
+
+        var r = _rows.FindIndex(row => row.View.TranslatePoint(new Point(0, row.View.Bounds.Height / 2), _nodes) is { } middle && at.Y < middle.Y);
+        var ends = r >= 0 ? _rows[r].Ends : _ends;
+        var choices = new List<(Slot Slot, int Depth, bool Top)>();
+        if (r >= 0)
+        {
+            choices.Add((_rows[r].Before, _rows[r].Depth, true));
+        }
+
+        choices.AddRange(ends.Select(e => (e.Slot, e.Depth, false)));
+        var want = mine.Depth + (int)Math.Round((at.X - press.Start.X) / Indent);
+        var pick = choices.Where(c => c.Depth <= want).OrderByDescending(c => c.Depth).ThenByDescending(c => c.Top).Cast<(Slot, int, bool)?>().FirstOrDefault()
+                   ?? choices.MinBy(c => c.Depth);
+        var (slot, _, top) = pick;
+        var inside = _store.State.Graph.Find(press.Node) is { } place ? Inside(place.Node) : [];
+        if (slot.Owner is { } o && (o == press.Node || inside.Contains(o)))
+        {
+            return null;
+        }
+
+        if (slot.Owner == mine.Before.Owner && slot.Block == mine.Before.Block && (slot.Index == mine.Before.Index || slot.Index == mine.Before.Index + 1))
+        {
+            return null; // where it is already
+        }
+
+        // Marked at the top of the row it goes before, or at the bottom of the row just above a block's end.
+        var row = top ? r : (r >= 0 ? r : _rows.Count) - 1;
+        return row < 0 ? null : (slot, row, top);
+    }
+
+    /// <summary>Marks where a dragged node would land: a line at the edge of the row it would go before, or after.</summary>
+    private void ShowDrop()
+    {
+        foreach (var row in _rows)
+        {
+            if (row.View is Border view)
             {
-                before = i;
-                break;
+                view.BorderThickness = new Thickness(0);
+                view.Tag = null;
+            }
+            else
+            {
+                row.View.Tag = null;
             }
         }
 
-        return before > from ? before - 1 : before;
-    }
-
-    /// <summary>Marks where a dragged node would land, a line at the edge of the node it would take the place of.</summary>
-    private void ShowDrop()
-    {
-        foreach (var view in _views.Values)
-        {
-            view.BorderThickness = new Thickness(0);
-            view.Tag = null;
-        }
-
-        if (_press is not { } press || _drop is not { } to || _siblings.GetValueOrDefault(press.Node) is not { } siblings)
+        if (_press is null || _drop is not { } drop || drop.Row >= _rows.Count)
         {
             return;
         }
 
-        var from = siblings.ToList().IndexOf(press.Node);
-        if (to == from || _views.GetValueOrDefault(siblings[to]) is not { } target)
-        {
-            return;
-        }
-
-        target.Token(Border.BorderBrushProperty, Tokens.Accent);
-        target.BorderThickness = to < from ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
+        var target = _rows[drop.Row].View;
         target.Tag = "drop"; // for tests: where it would land
+        if (target is Border border)
+        {
+            border.Token(Border.BorderBrushProperty, Tokens.Accent);
+            // A block's header marks its start below it, as the first node there will be.
+            border.BorderThickness = drop.Top && _rows[drop.Row].Node is not null ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
+        }
     }
 
     /// <summary>Every node inside a node's blocks, at any depth.</summary>

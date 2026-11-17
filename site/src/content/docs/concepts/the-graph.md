@@ -45,23 +45,26 @@ input a name instead.
 ## Moving nodes
 
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
-changes what any node uses: it stops at a node it uses, or one that uses it, and the message says why. Two keys go
-further:
+changes what any node uses, so the model stays exactly as it was. Instead, what has to move with the node comes too:
+going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes that use it; and a
+node joined to it as the node above comes either way. Two keys change that:
 
-- **Alt+Shift+Up** and **Alt+Shift+Down** carry. The node moves past the nearest node it doesn't need, and takes along
-  what it uses (going up) or what uses it (going down), and any node joined to it as the node above. Nothing any node
-  uses changes, so the model stays exactly as it was.
+- **Alt+Shift+Up** and **Alt+Shift+Down** move the node on its own, one place. It stops at a node it uses, or one that
+  uses it, and the message says why.
 - **Alt+Ctrl+Up** and **Alt+Ctrl+Down** (**Option+Cmd** on a Mac) re-link. The node moves one place on its own, and
   nodes that take the node above take whichever node is above them now, so their results may change. Swarf asks first,
   naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
   turns the question back on.
 
-You can also **drag** a node to a new place in its block: a line shows where it will land. The same keys apply as you
-let go: on its own a drag keeps the graph, with **Shift** it carries (as far as it can, saying where it stopped), and
-with **Ctrl** (**Cmd** on a Mac) it re-links.
+You can also **drag** a node to a new place, in its own block or another: a line shows where it will land. Where a
+block ends, move the pointer a step right to drop inside it, or left to drop after it. The same keys apply as you let
+go: on its own a drag carries what has to come too (and the message names what came), with **Shift** it moves the
+node alone, and with **Ctrl** (**Cmd** on a Mac) it re-links. Dragged into a group, the nodes that come with it go in
+too.
 
 **Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
-to just after the node that held it. References keep working: a node moved into a group is reached from outside as
+to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to move it
+alone. References keep working: a node moved into a group is reached from outside as
 `group.node` (Swarf names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain
 again. Moving into or out of a list, an if or a loop changes what that node makes, so it's refused unless you hold
 **Ctrl** (**Cmd** on a Mac) to re-link. Inside an if or a loop there's no way to reach a node from outside, so nodes

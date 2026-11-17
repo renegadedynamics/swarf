@@ -403,24 +403,28 @@ public sealed class MainView : UserControl
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
             new("Delete the node", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteNode(s, id)); }, "Delete"),
-            new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Keep), "Alt+Up",
-                Description: "Up one place, as long as nothing any node uses changes."),
-            new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Keep), "Alt+Down",
-                Description: "Down one place, as long as nothing any node uses changes."),
-            new("Move the node up, carrying what it uses", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Alt+Shift+Up",
+            new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Alt+Up",
                 Description: "Up past the nearest node it doesn't need, taking what it uses, and anything joined to it by the node above, along."),
-            new("Move the node down, carrying what uses it", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Shift+Down",
-                Description: "Down past the nearest node that doesn't need it, taking what uses it, and anything joined to it by the node above, along."),
+            new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Down",
+                Description: "Down past the nearest node that doesn't need it, pushing what uses it, and anything joined to it by the node above, along."),
+            new("Move the node up on its own", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Keep), "Alt+Shift+Up",
+                Description: "Up one place, alone, as long as nothing any node uses changes."),
+            new("Move the node down on its own", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Keep), "Alt+Shift+Down",
+                Description: "Down one place, alone, as long as nothing any node uses changes."),
             new("Move the node up, re-linking", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Relink), "Alt+Ctrl+Up",
                 Description: "Up one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
             new("Move the node down, re-linking", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Ctrl+Down",
                 Description: "Down one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
                 Description: "Turns back on every question you chose not to be asked again, such as before re-linking."),
-            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Keep), "Alt+Right",
-                Description: "Into the last block of the node above it, at its end, its references kept working (group.node, list[2])."),
-            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Keep), "Alt+Left",
-                Description: "Out to just after the node holding it, its references kept working."),
+            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Carry), "Alt+Right",
+                Description: "Into the last block of the node above it, at its end, with anything joined to it by the node above; references kept working (group.node, list[2])."),
+            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Carry), "Alt+Left",
+                Description: "Out to just after the node holding it, with what uses it there; references kept working."),
+            new("Move the node into the block above on its own", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Keep), "Alt+Shift+Right",
+                Description: "Into the block above, alone, as long as nothing any node uses changes."),
+            new("Move the node out of its block on its own", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Keep), "Alt+Shift+Left",
+                Description: "Out of its block, alone, as long as nothing any node uses changes."),
             new("Move the node into the block above, re-linking", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Relink), "Alt+Ctrl+Right",
                 Description: "Into the block above even where what nodes use changes: into an if or a loop, nodes outside use its output instead. Asks first."),
             new("Move the node out of its block, re-linking", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Relink), "Alt+Ctrl+Left",
@@ -520,12 +524,11 @@ public sealed class MainView : UserControl
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
             (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteNode(s, id)),
-            // Moving within a block (release-0.2.0.md): Alt keeps the graph, Shift carries, Ctrl (Cmd) re-links.
+            // Moving (release-0.2.0.md): Alt carries what must come too, Shift moves the node alone, Ctrl (Cmd) re-links.
             (Key.Up or Key.Down, var c, var sh, true, false) when selected is not null =>
-                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, c ? MoveMode.Relink : sh ? MoveMode.Carry : MoveMode.Keep),
-            // Into and out of blocks: Alt keeps the graph, Ctrl (Cmd) re-links (release-0.2.0.md).
-            (Key.Right or Key.Left, var c, _, true, false) when selected is not null =>
-                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, c ? MoveMode.Relink : MoveMode.Keep),
+                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, c ? MoveMode.Relink : sh ? MoveMode.Keep : MoveMode.Carry),
+            (Key.Right or Key.Left, var c, var sh, true, false) when selected is not null =>
+                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, c ? MoveMode.Relink : sh ? MoveMode.Keep : MoveMode.Carry),
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).
@@ -823,8 +826,8 @@ public sealed class MainView : UserControl
     public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, MoveOutcome> move, MoveMode mode) =>
         Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode)) : Task.CompletedTask;
 
-    /// <summary>Moves a node to a place in its block, as a drag drops it.</summary>
-    public Task MoveToAsync(NodeId id, int to, MoveMode mode) => ApplyMoveAsync(s => Moves.To(s, id, to, mode));
+    /// <summary>Moves a node to a place, in its block or another, as a drag drops it.</summary>
+    public Task MoveToAsync(NodeId id, Slot to, MoveMode mode) => ApplyMoveAsync(s => Moves.Into(s, id, to, mode));
 
     private async Task ApplyMoveAsync(Func<AppState, MoveOutcome> move)
     {
@@ -851,7 +854,8 @@ public sealed class MainView : UserControl
         Store.Dispatch(s => move(s).State);
         if (outcome.Note is { } note)
         {
-            ShowMessage(note, error: false, warning: true);
+            // What came with it is news; a carry that stopped short is a warning.
+            ShowMessage(note, error: false, warning: outcome.Carried.Count == 0);
         }
     }
 

@@ -15,12 +15,12 @@ how to use it all.
 
 ### Exploring a large graph
 
-- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node only where nothing any node uses
-  changes, and say why when they can't. Add Shift to carry what the node needs (or what needs it) along; add Ctrl (Cmd
-  on a Mac) to re-link on purpose, after a question naming the nodes that will take a different input. No move can
-  put a node below one that uses it by name. **Ask again before surprises**, in the palette, turns back on any
-  question you chose not to see again. Nodes can be **dragged** within their block too, with the same keys held as
-  you let go.
+- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
+  going up it collects what it uses, going down it pushes along what uses it, and nodes joined to it as the node above
+  come too. Add Shift to move it alone (it says why when it can't); add Ctrl (Cmd on a Mac) to re-link on purpose,
+  after a question naming the nodes that will take a different input. No move can put a node below one that uses it
+  by name. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
+  Nodes can be **dragged** too, into and out of blocks, with the same keys held as you let go.
 - **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
   group is reached as `group.node`, one in a list as `list[2]`. Reordering a list's items keeps `list[2]` on the same
   item.
