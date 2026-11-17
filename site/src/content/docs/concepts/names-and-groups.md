@@ -1,6 +1,6 @@
 ---
-title: Names and objects
-description: Names let rows use each other's results, and objects group rows so each part of a design keeps its own names.
+title: Names and groups
+description: Names let rows use each other's results, and groups gather rows so each part of a design keeps its own names.
 sidebar:
   order: 2
 ---
@@ -13,24 +13,24 @@ above. Name a row when something further down will use it, or when it's a size y
 Type a name in the inspector's name box. A name:
 
 - is unique where it lives. Two rows in the same place can't share one, and Swarf says which row already has it.
-- can't contain a dot or a bracket, because those reach into objects and lists (below).
+- can't contain a dot or a bracket, because those reach into groups and lists (below).
 - can be changed at any time. Rows that use it follow, because they refer to the row, not the text.
 
 A good name says what the thing is: `plate`, `wall`, `top edges`, `hole spacing`. It also becomes the variable's name
 when you [export the sheet as C#](/swarf/concepts/files/).
 
-## Objects: rows grouped, with names of their own
+## Groups: rows together, with names of their own
 
-An **[Object](/swarf/reference/operations/structure/value-object/)** row holds a block of rows, shown indented beneath
-it. Its named rows are its **properties**, and rows outside reach them with a dot: `bracket.width`. Objects can hold
-objects, as deep as you like.
+A **[Group](/swarf/reference/operations/structure/value-object/)** row holds a block of rows, shown indented beneath
+it. Its named rows are its **properties**, and rows outside reach them with a dot: `bracket.width`. Groups can hold
+groups, as deep as you like. (Before Swarf 0.2, a group was called an object.)
 
-Names inside an object **belong to that object**. A base and a lid can each have a row called `body`, and nothing gets
-confused: from outside, they are `base.body` and `lid.body`. The inspector's list of sources shows rows inside objects by
-those full names, so you can't pick the wrong one. Inside an object, `body` means that object's own `body` first.
+Names inside a group **belong to that group**. A base and a lid can each have a row called `body`, and nothing gets
+confused: from outside, they are `base.body` and `lid.body`. The inspector's list of sources shows rows inside groups by
+those full names, so you can't pick the wrong one. Inside a group, `body` means that group's own `body` first.
 
 Rows inside a block can see out: a row in the lid can use `width` from above the lid. Rows outside can't see in,
-except through the object's name.
+except through the group's name.
 
 A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each row is an item,
 reached by its position from 0, as `holes[0]`, `holes[1]`.
@@ -41,19 +41,19 @@ A design with more than a couple of sizes is easier to follow, and to change, wh
 rather than scattered through the rows. A habit that works well (and the one Claude follows when it builds a sheet for
 you):
 
-1. **An object called `inputs`** at the top, holding the numbers you set: `inputs.width`, `inputs.height`,
+1. **A group called `inputs`** at the top, holding the numbers you set: `inputs.width`, `inputs.height`,
    `inputs.wall`.
-2. **An object called `derived`** after it, holding the numbers worked out from them with
+2. **A group called `derived`** after it, holding the numbers worked out from them with
    [Calculate](/swarf/reference/operations/values/math-calculate/) rows. A Calculate does one sum, so the inside width
    is two rows: `walls` as `inputs.wall` × 2, then `inner_width` as `inputs.width` − `walls`.
-3. **An object for each part**, such as `base` and `lid`, each with its own rows and its own `body`.
-4. **The finished design at the end**, outside the objects, putting the parts together, so the sheet's last row is
+3. **A group for each part**, such as `base` and `lid`, each with its own rows and its own `body`.
+4. **The finished design at the end**, outside the groups, putting the parts together, so the sheet's last row is
    the whole thing.
 
-One or two numbers can just be plain named rows at the top; it's when there are many that the objects pay off. To make
+One or two numbers can just be plain named rows at the top; it's when there are many that the groups pay off. To make
 a design wider, you then change one row in `inputs` and watch every part follow.
 
-![A sheet with an inputs object and a derived object expanded at the top, then a base and a lid object, each with a body row.](../../../assets/generated/screens/inputs-derived.png)
+![A sheet with an inputs group and a derived group expanded at the top, then a base and a lid group, each with a body row.](../../../assets/generated/screens/inputs-derived.png)
 
 ## Parameters
 

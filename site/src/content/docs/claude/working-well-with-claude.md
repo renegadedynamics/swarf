@@ -35,14 +35,14 @@ volumes. It's asked to do this as it goes, but it helps to ask outright: "render
 A picture from the front or top often shows a mistake the isometric view hides. Every error and warning Swarf gives
 reaches Claude in words, and it's asked to fix the cause rather than carry on.
 
-## Ask for an inputs object
+## Ask for an inputs group
 
-If you'll want to change the design later, ask Claude to put the numbers you set in an object named `inputs` (width,
+If you'll want to change the design later, ask Claude to put the numbers you set in a group named `inputs` (width,
 length, hole size), and values worked out from them in one named `derived`. Claude is asked to do this when there are
 more than two such numbers, but saying so makes sure. Then changing the design is a matter of changing a row at the
 top, and everything below follows.
 
-For a design of several parts, ask for each part in an object of its own (`base`, `lid`), put together at the end.
+For a design of several parts, ask for each part in a group of its own (`base`, `lid`), put together at the end.
 
 Ask for constrained sketches where a profile's sizes matter, so you can change it by its dimensions later.
 
