@@ -12,6 +12,7 @@ internal sealed class RecordingGl : IGl
     public int Error { get; set; }
     public string? BadShader { get; set; }
     public HashSet<int> LiveVertexArrays { get; } = [];
+    public List<string> Shaders { get; } = [];
 
     private int Next() => _next++;
 
@@ -22,6 +23,8 @@ internal sealed class RecordingGl : IGl
             throw new InvalidOperationException("a fragment shader doesn't compile: ERROR: 0:1: syntax error");
         }
 
+        Shaders.Add(vertexShader);
+        Shaders.Add(fragmentShader);
         return Next();
     }
 

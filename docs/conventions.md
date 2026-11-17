@@ -52,6 +52,12 @@ because Avalonia links SkiaSharp's native library into the WebAssembly binary; w
 Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
 presented at about 40 fps where ANGLE reached 60.
 
+*Found on the first run on macOS* (17 November 2026): Avalonia's default there is Metal, which can't host the viewer's
+OpenGL control, so the view stayed blank and only Avalonia's trace said why. The desktop head asks for OpenGL on a Mac
+(software as the fallback), and a Mac's OpenGL is desktop 4.1 core, which refuses GLSL ES: the shaders stay GLSL ES
+3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
+warnings now go to standard error, not only to the trace.
+
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching

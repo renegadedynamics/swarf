@@ -8,5 +8,6 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Viewer.Tests" />
   </ItemGroup>
 </Project>

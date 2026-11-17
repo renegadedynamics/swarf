@@ -5,13 +5,21 @@ using static Avalonia.OpenGL.GlConsts;
 namespace Kerf.Swarf.Viewer.Desktop;
 
 /// <summary>
-/// <see cref="IGl"/> over Avalonia's OpenGL interface (OpenGL ES 3.0 through ANGLE on Windows, C4). What
-/// <see cref="GlInterface"/> lacks is loaded with GetProcAddress, as GlInterface loads its own.
+/// <see cref="IGl"/> over Avalonia's OpenGL interface: OpenGL ES 3.0 through ANGLE on Windows (C4), desktop OpenGL 3.3
+/// or later on a Mac (4.1 core) and wherever else the platform gives desktop OpenGL. What <see cref="GlInterface"/>
+/// lacks is loaded with GetProcAddress, as GlInterface loads its own.
 /// </summary>
 internal sealed unsafe class DesktopGl : IGl
 {
     private const int UnsignedInt = 0x1405, Rgba8 = 0x8058, TextureMinFilter = 0x2801, TextureMagFilter = 0x2800;
     private const int TextureWrapS = 0x2802, TextureWrapT = 0x2803, ClampToEdge = 0x812F, Linear = 0x2601, LinearMipmapLinear = 0x2703;
+
+    // GLSL ES 3.00's version line, and desktop GLSL's equivalent: the renderer's shaders are written for ES (C4, and
+    // WebGL2), and desktop OpenGL refuses ES shaders on a Mac. Everything else in them is valid GLSL 3.30 too.
+    private const string EsVersion = "#version 300 es", DesktopVersion = "#version 330 core";
+
+    /// <summary>GL_PROGRAM_POINT_SIZE: desktop OpenGL ignores a shader's gl_PointSize without it (ES always obeys).</summary>
+    private const int ProgramPointSize = 0x8642;
 
     private readonly GlInterface _gl;
     private readonly delegate* unmanaged<float, float, void> _polygonOffset;
@@ -31,6 +39,7 @@ internal sealed unsafe class DesktopGl : IGl
     public DesktopGl(GlInterface gl)
     {
         _gl = gl;
+        IsDesktopGl = gl.ContextInfo.Version.Type == GlProfileType.OpenGL;
         _polygonOffset = (delegate* unmanaged<float, float, void>)Load("glPolygonOffset");
         _uniform2f = (delegate* unmanaged<int, float, float, void>)Load("glUniform2f");
         _uniform3f = (delegate* unmanaged<int, float, float, float, void>)Load("glUniform3f");
@@ -45,6 +54,30 @@ internal sealed unsafe class DesktopGl : IGl
         _renderbufferStorageMultisample = (delegate* unmanaged<int, int, int, int, int, void>)Load("glRenderbufferStorageMultisample");
     }
 
+    /// <summary>True for desktop OpenGL, false for OpenGL ES (ANGLE's, for one).</summary>
+    public bool IsDesktopGl { get; }
+
+    /// <summary>State every frame needs that the shared renderer can't set, being the same for ES and WebGL2.</summary>
+    public void BeginFrame()
+    {
+        if (IsDesktopGl)
+        {
+            _gl.Enable(ProgramPointSize);
+        }
+    }
+
+    private string ForThisGl(string shader) => IsDesktopGl ? ToDesktopGlsl(shader) : shader;
+
+    /// <summary>A GLSL ES 3.00 shader as desktop GLSL 3.30. Loud if a shader ever starts differently: one silently left
+    /// unconverted would fail later with a stranger message.</summary>
+    internal static string ToDesktopGlsl(string shader)
+    {
+        var s = shader.TrimStart();
+        return s.StartsWith(EsVersion, StringComparison.Ordinal)
+            ? DesktopVersion + s[EsVersion.Length..]
+            : throw new InvalidOperationException($"A shader doesn't start with \"{EsVersion}\", so it can't be made desktop GLSL.");
+    }
+
     private IntPtr Load(string name)
     {
         var p = _gl.GetProcAddress(name);
@@ -54,9 +87,9 @@ internal sealed unsafe class DesktopGl : IGl
     public int Program(string vertexShader, string fragmentShader)
     {
         var v = _gl.CreateShader(GL_VERTEX_SHADER);
-        Check(_gl.CompileShaderAndGetError(v, vertexShader), "a vertex shader doesn't compile");
+        Check(_gl.CompileShaderAndGetError(v, ForThisGl(vertexShader)), "a vertex shader doesn't compile");
         var f = _gl.CreateShader(GL_FRAGMENT_SHADER);
-        Check(_gl.CompileShaderAndGetError(f, fragmentShader), "a fragment shader doesn't compile");
+        Check(_gl.CompileShaderAndGetError(f, ForThisGl(fragmentShader)), "a fragment shader doesn't compile");
         var p = _gl.CreateProgram();
         _gl.AttachShader(p, v);
         _gl.AttachShader(p, f);

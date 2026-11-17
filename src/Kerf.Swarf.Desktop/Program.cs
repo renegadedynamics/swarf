@@ -141,6 +141,10 @@ internal static class Program
         }
     }
 
-    // Also used by Avalonia's designer. Windows keeps Avalonia's default rendering, ANGLE (C4).
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect().WithInterFont().LogToTrace();
+    // Also used by Avalonia's designer. Windows keeps Avalonia's default rendering, ANGLE (C4). On a Mac, Avalonia's
+    // default is Metal, which can't host the viewer's OpenGL control: the view stayed blank, so OpenGL comes first there.
+    // Software is the fallback if a Mac has no OpenGL, and then the view says it can't draw.
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
+        .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
+        .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
 }

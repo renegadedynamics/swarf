@@ -28,9 +28,13 @@ dotnet test Swarf.slnx -c Release
 dotnet run --project src/Kerf.Swarf.Desktop -c Release
 ```
 
-These work the same on Windows, Linux and macOS (so far run on Apple silicon). On a Mac the build makes `Swarf`, a plain
-program rather than an app bundle, in `src/Kerf.Swarf.Desktop/bin/Release/net10.0/`: run it from a terminal or with
-`dotnet run` as above.
+These work the same on Windows, Linux and macOS (so far run on Apple silicon). On a Mac, start a build with
+`dotnet run` as above, or `dotnet src/Kerf.Swarf.Desktop/bin/Release/net10.0/Swarf.dll`. The `Swarf` program beside it
+only finds .NET where Microsoft's installer puts it, so with .NET from Homebrew it stops with "You must install .NET"
+(setting `DOTNET_ROOT` to `$(brew --prefix dotnet)/libexec` also works). To build one that needs no .NET at all, as the
+installers do, publish it self-contained:
+`dotnet publish src/Kerf.Swarf.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/swarf-osx`, then run
+`artifacts/swarf-osx/Swarf` (`win-x64` and `linux-x64` too).
 
 The browser head has two builds (conventions C4). Build each in a clean folder: switching between them over an old
 `obj/` gives a runtime that fails at start-up.

@@ -64,6 +64,7 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         _session.Resize(w, h, Scale);
         EnsureFramebuffer(gl, w, h);
         gl.BindFramebuffer(GL_FRAMEBUFFER, _fbo);
+        _gl?.BeginFrame();
         _session.Render();
         gl.BindFramebuffer(GL_READ_FRAMEBUFFER, _fbo);
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, fb);

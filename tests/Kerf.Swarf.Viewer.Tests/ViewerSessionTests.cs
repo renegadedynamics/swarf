@@ -489,4 +489,22 @@ public sealed class ViewerSessionTests
         session.GlReady(gl);
         Assert.Contains("doesn't compile", failed);
     }
+
+    // A Mac's OpenGL is desktop 4.1 and refuses GLSL ES, so the desktop head converts every shader (DesktopGl).
+    [Fact]
+    public void Every_shader_the_renderer_compiles_converts_to_desktop_glsl()
+    {
+        Assert.NotEmpty(_gl.Shaders);
+        foreach (var shader in _gl.Shaders.Distinct())
+        {
+            var desktop = Desktop.DesktopGl.ToDesktopGlsl(shader);
+            Assert.StartsWith("#version 330 core\n", desktop.ReplaceLineEndings("\n"));
+            Assert.DoesNotContain(" es", desktop.Split('\n')[0]);
+            Assert.Equal(shader.TrimStart()["#version 300 es".Length..], desktop["#version 330 core".Length..]);
+        }
+    }
+
+    [Fact]
+    public void A_shader_not_written_for_glsl_es_is_refused_not_passed_on() =>
+        Assert.Throws<InvalidOperationException>(() => Desktop.DesktopGl.ToDesktopGlsl("#version 100\nvoid main() {}"));
 }
