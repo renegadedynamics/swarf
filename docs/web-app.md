@@ -127,8 +127,9 @@ deployment token in the repository's secrets.
 
 - **Pull requests labelled `web-preview`** deploy to a preview at their own address, closed when the PR is. Opt-in:
   the Free plan has 3 preview environments, and five stacked PRs each deploying one ran out (16 November 2026).
-- **Production:** deployed only from a version tag (`v0.1.0` and so on), the same tag as the installers and the command
-  line's releases (decided: one tag for everything, release-0.1.0.md).
+- **Production:** deployed from a version tag (`v0.1.0` and so on), the same tag as the installers and the command
+  line's releases (decided: one tag for everything, release-0.1.0.md); or by hand from `main` (Actions → Web app → Run
+  workflow), which deploys the web app alone, for a demo before the first tag (owner, 17 November 2026).
 - Previews of pull requests from forks get no secrets, so they don't deploy: that's right for an open-source repo.
 
 ### 5. The beta (ongoing)
@@ -174,7 +175,8 @@ multithreaded build, the palette's search box sometimes starts with the "k" of C
 1. **The beta is invite-only:** Static Web Apps' sign-in and a `beta` role on every route, up to 25 testers.
 2. **The Azure address for now** (`<name>.azurestaticapps.net`); a domain later.
 3. **The chat panel comes after the first beta:** step 3 waits. The first beta's site connects to nothing but itself.
-4. **Production deploys only from a tag** (as the command line's releases do); pull requests still get previews.
+4. **Production deploys from a tag** (as the command line's releases do); pull requests still get previews. *Changed*
+   (owner, 17 November 2026): also by hand from `main`, for a demo before the first tag.
 5. **CI's fixes go first** (step 0), ahead of the rest.
 
 ## Risks
