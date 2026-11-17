@@ -12,10 +12,31 @@ on the row above unless it names another, so a model reads top to bottom like a 
 it to. Because Kerf's values never change, every row's result is kept: you can look at the model as it was at any row,
 and editing a row recalculates only what depends on it. A sheet can be exported as readable C# using Kerf.Modeling.
 
-**Status:** a working desktop app (Windows, Linux and macOS) and browser app, at roadmap step 11: sheets with programs
-(blocks, loops, functions), selectors from picks, sketches, export to C#, STL, 3MF and STEP, and the `swarf` command
-line for Claude Code. Start with [docs/vision.md](docs/vision.md), then [docs/conventions.md](docs/conventions.md) and
-[docs/roadmap.md](docs/roadmap.md).
+**Status:** heading for 0.1.0, the first release ([docs/release-0.1.0.md](docs/release-0.1.0.md)); release
+candidates are on the [releases page](https://github.com/renegadedynamics/swarf/releases), and
+[CHANGELOG.md](CHANGELOG.md) says what's in them. The [user guide](https://renegadedynamics.github.io/swarf/) is for
+makers using Swarf. This README is for building it: start with [docs/vision.md](docs/vision.md), then
+[docs/conventions.md](docs/conventions.md) and [docs/roadmap.md](docs/roadmap.md).
+
+## Installing
+
+Each release on the [releases page](https://github.com/renegadedynamics/swarf/releases) has the following.
+
+- **Windows x64:** `Swarf-win-Setup.exe`. It installs just for you, with no administrator's prompt, and adds Swarf to
+  the Start menu. `Swarf-win-Portable.zip` runs without installing. The installer isn't signed yet, so the first time,
+  SmartScreen says "Windows protected your PC": choose **More info**, then **Run anyway**.
+- **macOS, Apple silicon:** `Swarf-osx-Setup.pkg` puts Swarf in Applications. `Swarf-osx-Portable.zip` is the app on
+  its own. Release candidates may be unsigned, and then macOS won't open them at first. Try once, then go to
+  System Settings › Privacy & Security and choose **Open Anyway**.
+- **The command line:** `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz` and `swarf-linux-x64.tar.gz`, each a single
+  file, `swarf` (`swarf.exe` on Windows), that needs no .NET. The desktop app includes it too, in its `cli` folder.
+- **The Swarf skill** for Claude Code: `swarf-skill.zip`.
+- **The web app** runs in a browser, by invitation while it's in beta: ask the owner.
+
+An installed Swarf offers to update itself when a newer release comes out. The other files on a release
+(`releases.*.json`, `RELEASES*` and the `.nupkg` files) are what those updates read.
+
+There's no installer for Linux yet. Build the desktop app as below.
 
 ## Building
 
