@@ -96,8 +96,8 @@ No gesture can make the graph invalid: a named reference never ends up below wha
 
 | Gesture | What happens to the graph |
 | --- | --- |
-| **Drag**, or **Alt+↑↓** (Option on a Mac) | Never changes. Stops at a node it uses or that uses it, by name or as "the node above". |
-| **Shift+drag**, **Alt+Shift+↑↓** | Never changes, and carries: whatever must move with it comes too (what it uses moving up, what uses it moving down, and nodes joined to it by "the node above"). |
+| **Drag**, or **Alt+↑↓** (Option on a Mac) | Never changes, and carries: whatever must move with it comes too (what it uses moving up, what uses it moving down, and nodes joined to it by "the node above"). Into a group, they all go in. |
+| **Shift+drag**, **Alt+Shift+↑↓** | Never changes, and the node moves alone. Stops at a node it uses or that uses it, by name or as "the node above". |
 | **Ctrl/Cmd+drag**, **Alt+Ctrl/Cmd+↑↓** | Re-links on purpose: "the node above" follows the new order, and the message says which nodes now take a different input. |
 
 A refused move says why, and which modifier would allow it.
@@ -136,8 +136,20 @@ Then what each node uses is compared with references resolved, so a path counts 
 value is its named nodes, reached by name, so moving into or out of a group keeps the graph; a list's value is its
 items in order, and an if's or a loop's is its blocks' last nodes, so moving into or out of those (and reordering a
 list's items) changes them, and needs Ctrl/Cmd. An unnamed node moved into a group that something outside uses is
-named. Shift has no carrying across blocks yet: it moves as Alt does. `parent` and `root` in written references are
-the next pull request: references are stored by id, so moves don't need them.
+named. `parent` and `root` in written references are the next pull request: references are stored by id, so moves
+don't need them.
+
+*Carrying by default, and across blocks (owner, 17 November 2026):* the owner asked that dragging collect
+dependencies going up and push dependants going down, into and out of blocks, "and see how it feels". So carrying is
+now the plain gesture, and Shift moves the node alone (the old plain behaviour). `Moves.Into` takes a slot (a block
+and a place in it, or the top). Across blocks, `Moves.Place` works in reading order: the nodes passed between the
+node and the slot (each whole, not those holding either) are collected if the moving nodes use them, going up, or
+pushed if they use the moving nodes, going down, with their runs joined by "the node above"; they all land together
+at the slot, in order. Whether that keeps the graph isn't assumed: references are written again and checked as for
+any move, and a carry that would change what a node uses is refused. Alt+Right and Alt+Left carry the same way.
+Within one block, a drag still steps (as before). The graph panel offers every node and block start shown as a drop
+place; where blocks end, sideways movement since the drag began picks the depth. The message names what came with
+it.
 
 ## Sketch (owner, 17 November 2026)
 

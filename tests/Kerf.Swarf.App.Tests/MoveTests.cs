@@ -52,7 +52,7 @@ public sealed class MoveTests
         var outcome = Moves.Step(State(a, box), box.Id, -1, MoveMode.Keep);
         Assert.False(outcome.Moved);
         Assert.Contains("uses a", outcome.Refused);
-        Assert.Contains("Hold Shift", outcome.Refused);
+        Assert.Contains("Let go of Shift", outcome.Refused);
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class MoveUiTests
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, key, modifiers, key == Avalonia.Input.Key.Up ? Avalonia.Input.PhysicalKey.ArrowUp : Avalonia.Input.PhysicalKey.ArrowDown, null);
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task Alt_up_refuses_saying_why_and_Ctrl_asks_before_re_linking_unless_told_not_to()
+    public async Task Alt_up_carries_Shift_refuses_saying_why_and_Ctrl_asks_before_re_linking_unless_told_not_to()
     {
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
@@ -254,10 +254,19 @@ public sealed class MoveUiTests
             ctrl = Avalonia.Input.RawInputModifiers.Meta; // Cmd, as the platform's command key
         }
 
-        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt);
+        // Alone (Shift), it can't pass the fillet, which would take it as the node above.
+        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | Avalonia.Input.RawInputModifiers.Shift);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id); // not moved
         Assert.Contains("takes the node above", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
+
+        // Plain Alt carries: it passes the box and its fillet together, and back again.
+        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt);
+        await Settle(view);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[0].Id);
+        Press(window, Avalonia.Input.Key.Down, Avalonia.Input.RawInputModifiers.Alt);
+        await Settle(view);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
 
         Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | ctrl);
         await Settle(view);
@@ -327,6 +336,49 @@ public sealed class DragUiTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(["c", "a", "b"], view.Store.State.Graph.Nodes.Select(n => n.Name));
         Assert.Null(Node("Node1").Tag); // the mark is gone
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Dragged_onto_a_groups_start_a_node_goes_in_carrying_what_it_uses()
+    {
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var group = Node.Create(Flow.Object, 1).WithName("parts").WithBlocks(Block.Of("properties"));
+        var size = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(10, Dimension.Length))))
+            .WithName("size");
+        var plate = Node.Create("part.box", 1, ("length", new NodeReference(size.Id)), ("width", new NodeReference(size.Id)), ("height", new NodeReference(size.Id)))
+            .WithName("plate");
+        view.Store.Dispatch(s => Commands.Expand(s with { Graph = Graph.Of(group, size, plate) }, group.Id, true));
+        for (var i = 0; i < 50 && !view.Store.Idle.IsCompleted; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Controls.Control Named(string name) =>
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Control>().First(b => b.Name == name);
+        Avalonia.Point At(Avalonia.Controls.Control c, double y) => Avalonia.VisualExtensions.TranslatePoint(c, new Avalonia.Point(c.Bounds.Width / 2, y), window)!.Value;
+
+        var from = At(Named("Node3"), Named("Node3").Bounds.Height / 2);
+        var to = At(Named("Block1.properties"), 1); // the top of the group's block: its start
+        var none = Avalonia.Input.RawInputModifiers.None;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, new Avalonia.Point(from.X, to.Y), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, new Avalonia.Point(from.X, to.Y), Avalonia.Input.MouseButton.Left, none);
+        for (var i = 0; i < 20; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        var graph = view.Store.State.Graph;
+        Assert.Equal([group.Id], graph.Nodes.Select(n => n.Id));
+        Assert.Equal([size.Id, plate.Id], graph[group.Id].Blocks[0].Nodes.Select(n => n.Id)); // size came too
         window.Close();
     }
 }
