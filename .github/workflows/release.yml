@@ -6,7 +6,8 @@
 #   windows       the Windows installer (Velopack): Swarf-win-Setup.exe, and the files its updates read;
 #   macos         the macOS installer (Velopack, release-0.1.0.md, A3): Swarf-osx-Setup.pkg, Swarf-osx-Portable.zip
 #                 and the files its updates read; signed and notarised (packaging/macos/pack.sh);
-#   attach        all of it on the GitHub release for the tag; a tag with a hyphen (-rc.1) is a prerelease.
+#   attach        all of it on the GitHub release for the tag, made as a draft and published once filled (releases
+#                 here are immutable); a tag with a hyphen (-rc.1) is a prerelease.
 # Run by hand, it builds everything and attaches nothing, as a check; the macOS installer is then signed only if the
 # signing secrets are there. A release tag (v0.1.0) refuses to build it unsigned; a release candidate's (v0.1.0-rc.1)
 # builds it unsigned when there are no secrets, with a warning on the run (owner, 17 November 2026: candidates before
@@ -229,13 +230,26 @@ jobs:
           pattern: swarf-*
           path: dist
           merge-multiple: true
-      - name: Create or update the release
+      # The repository's releases are immutable (GitHub's setting): once published, nothing can be added to one, and its
+      # tag can't move. So the release is made as a draft, filled, and published last. A re-run picks up the draft; a
+      # tag whose release is already published fails, saying so, rather than leaving it half-filled
+      # (v0.1.0-rc.1, 17 November 2026: published first, then refused its files).
+      - name: Create the release, fill it and publish it
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           prerelease=""
-          case "${{ github.ref_name }}" in *-*) prerelease="--prerelease" ;; esac
-          gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "Swarf ${{ github.ref_name }}" \
-              --notes "Swarf ${{ github.ref_name }}. See the CHANGELOG." $prerelease
-          gh release upload "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --clobber
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          if draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then
+              echo "::error::The release $TAG is already published, and published releases are immutable: its files can't be added. Release under a new tag."
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "Swarf $TAG" \
+              --notes "Swarf $TAG. See the CHANGELOG." $prerelease
+          fi
+          gh release upload "$TAG" dist/* --repo "$REPO" --clobber
+          gh release edit "$TAG" --repo "$REPO" --draft=false
