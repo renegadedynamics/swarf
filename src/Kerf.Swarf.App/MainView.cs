@@ -734,6 +734,16 @@ public sealed class MainView : UserControl
         }
     }
 
+    /// <summary>Opens a sheet the system hands Swarf while it may already have one open (Finder on a Mac): asks first
+    /// if there are unsaved changes.</summary>
+    public async Task OpenFromSystemAsync(string path)
+    {
+        if (await ConfirmDiscardAsync($"open {Path.GetFileName(path)}"))
+        {
+            await OpenPathAsync(path);
+        }
+    }
+
     /// <summary>Commands a head adds to the palette: the desktop's registering of .swarf files and setting up Claude.</summary>
     public List<PaletteItem> HeadCommands { get; } = [];
 

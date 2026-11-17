@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
 using Avalonia.Themes.Fluent;
 using Kerf.Swarf.App.Theme;
 
@@ -23,7 +24,9 @@ public sealed class SwarfApp : Application
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                desktop.MainWindow = MainWindow(desktop.Args?.FirstOrDefault(a => a.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase)));
+                var window = MainWindow(desktop.Args?.FirstOrDefault(IsSheet));
+                desktop.MainWindow = window;
+                OpenWhatTheSystemOpens(window);
                 break;
             case ISingleViewApplicationLifetime single:
                 var view = new MainView();
@@ -33,6 +36,49 @@ public sealed class SwarfApp : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static bool IsSheet(string path) => path.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A sheet opened from Finder (a double-click, or one dropped on the Dock's icon). macOS doesn't put it on
+    /// the command line: it sends the app an event, at start-up or while it runs, and Avalonia passes it on here.
+    /// Windows and Linux start Swarf with the file on its command line instead.</summary>
+    private void OpenWhatTheSystemOpens(Window window)
+    {
+        if (TryGetFeature(typeof(IActivatableLifetime)) is not IActivatableLifetime activatable)
+        {
+            return;
+        }
+
+        activatable.Activated += (_, e) =>
+        {
+            if (e is not FileActivatedEventArgs files || window.Content is not MainView view)
+            {
+                return;
+            }
+
+            var paths = files.Files.Select(f => f.TryGetLocalPath()).OfType<string>().Where(IsSheet).ToList();
+            if (paths.Count == 0)
+            {
+                return;
+            }
+
+            if (paths.Count > 1)
+            {
+                // One window, one sheet: say so rather than opening one of them quietly.
+                view.ShowMessage($"Swarf opens one sheet at a time, so it opened {Path.GetFileName(paths[0])} of the {paths.Count} given.");
+            }
+
+            // At start-up the event can come before the window is shown; the sheet then opens as the window does.
+            if (window.IsVisible)
+            {
+                _ = view.OpenFromSystemAsync(paths[0]);
+            }
+            else
+            {
+                window.Opened += (_, _) => _ = view.OpenFromSystemAsync(paths[0]);
+            }
+        };
     }
 
     /// <summary>What the desktop head adds to the window (registering .swarf files on Windows), set before it starts.</summary>
