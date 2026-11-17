@@ -370,19 +370,32 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return $"Deleted {said}\n{Summary()}";
     }
 
-    /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's owner).</summary>
+    /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's
+    /// owner). Up and down re-link, as an assistant's move is meant: nodes taking "the node above" take the new one,
+    /// and the reply names them; a move that would put a named reference below what it names is refused.</summary>
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        Edit(s => how.ToLowerInvariant() switch
+        IReadOnlyList<NodeId> relinked = [];
+        Edit(s =>
         {
-            "up" => Commands.MoveNode(s, id, -1),
-            "down" => Commands.MoveNode(s, id, 1),
-            "in" => Commands.MoveIn(s, id),
-            "out" => Commands.MoveOut(s, id),
-            _ => throw new AssistException($"Move up, down, in or out; not \"{how}\"."),
+            switch (how.ToLowerInvariant())
+            {
+                case "up" or "down":
+                    var outcome = Moves.Step(s, id, how.Equals("up", StringComparison.OrdinalIgnoreCase) ? -1 : 1, MoveMode.Relink);
+                    relinked = outcome.Relinked;
+                    return outcome.Refused is { } refused ? throw new AssistException(refused) : outcome.State;
+                case "in":
+                    return Commands.MoveIn(s, id);
+                case "out":
+                    return Commands.MoveOut(s, id);
+                default:
+                    throw new AssistException($"Move up, down, in or out; not \"{how}\".");
+            }
         }, mustChange: $"Node {node} can't move {how} from where it is.");
-        return await Report("Moved", id, cancellationToken).ConfigureAwait(false);
+        var report = await Report("Moved", id, cancellationToken).ConfigureAwait(false);
+        return relinked.Count == 0 ? report
+            : $"{report}\nNow taking a different node above: {string.Join(", ", relinked.Select(r => Addresses.Of(Graph, r)))}.";
     }
 
     /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>

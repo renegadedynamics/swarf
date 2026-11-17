@@ -136,17 +136,7 @@ public static class Commands
         return Edit(s, s.Graph.Remove(id), next) with { Selected = next };
     }
 
-    /// <summary>Moves a node up (negative) or down among the nodes of its block. References keep pointing at the same
-    /// nodes, so a move that puts a node below one it uses shows that loudly, as the evaluator's "node-below" error.</summary>
-    public static AppState MoveNode(AppState s, NodeId id, int by)
-    {
-        if (s.Graph.Find(id) is not { } place || by == 0 || place.Index + by < 0 || place.Index + by >= place.Nodes.Count)
-        {
-            return s;
-        }
-
-        return Edit(s, s.Graph.Move(id, by), id);
-    }
+    // Moving up and down within a block is Moves.Step, which never leaves the graph invalid.
 
     /// <summary>Moves a node out of its block, to just after the block's owner (Alt+Left). References keep pointing at
     /// the same nodes, so one that can no longer be seen shows loudly, as the evaluator's error.</summary>

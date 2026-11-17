@@ -275,7 +275,7 @@ public sealed class CommandsTests
         var s = Add(AppState.Empty, "part.box");
         var id = s.Graph.Nodes[0].Id;
         Assert.Same(s, Commands.SetArgument(s, id, "length", s.Graph[id].Arguments["length"]));
-        Assert.Same(s, Commands.MoveNode(s, id, -1));
+        Assert.Same(s, Moves.Step(s, id, -1, MoveMode.Keep).State);
         Assert.Same(s, Commands.Rename(s, id, null));
         Assert.Same(s, Commands.Select(s, id));
     }
@@ -310,7 +310,8 @@ public sealed class CommandsTests
     {
         var s = Add(AppState.Empty, "part.box", "part.sphere", "part.cylinder");
         var last = s.Graph.Nodes[2].Id;
-        s = Commands.MoveNode(s, last, -2);
+        s = Moves.Step(s, last, -1, MoveMode.Keep).State; // three shapes using nothing: each step keeps the graph
+        s = Moves.Step(s, last, -1, MoveMode.Keep).State;
         Assert.Equal(last, s.Graph.Nodes[0].Id);
         Assert.Equal(last, s.Selected);
     }

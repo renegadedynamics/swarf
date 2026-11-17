@@ -402,8 +402,20 @@ public sealed class MainView : UserControl
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
             new("Delete the node", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteNode(s, id)); }, "Delete"),
-            new("Move the node up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveNode(s, id, -1)); }, "Alt+Up"),
-            new("Move the node down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveNode(s, id, 1)); }, "Alt+Down"),
+            new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Keep), "Alt+Up",
+                Description: "Up one place, as long as nothing any node uses changes."),
+            new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Keep), "Alt+Down",
+                Description: "Down one place, as long as nothing any node uses changes."),
+            new("Move the node up, carrying what it uses", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Alt+Shift+Up",
+                Description: "Up past the nearest node it doesn't need, taking what it uses, and anything joined to it by the node above, along."),
+            new("Move the node down, carrying what uses it", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Shift+Down",
+                Description: "Down past the nearest node that doesn't need it, taking what uses it, and anything joined to it by the node above, along."),
+            new("Move the node up, re-linking", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Relink), "Alt+Ctrl+Up",
+                Description: "Up one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
+            new("Move the node down, re-linking", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Ctrl+Down",
+                Description: "Down one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
+            new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
+                Description: "Turns back on every question you chose not to be asked again, such as before re-linking."),
             new("Move the node into the block above", "Edit", Icons.ArrowRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveIn(s, id)); }, "Alt+Right"),
             new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveOut(s, id)); }, "Alt+Left"),
             new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
@@ -501,8 +513,9 @@ public sealed class MainView : UserControl
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
             (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteNode(s, id)),
-            (Key.Up, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveNode(s, id, -1)),
-            (Key.Down, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveNode(s, id, 1)),
+            // Moving within a block (release-0.2.0.md): Alt keeps the graph, Shift carries, Ctrl (Cmd) re-links.
+            (Key.Up or Key.Down, var c, var sh, true, false) when selected is not null =>
+                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, c ? MoveMode.Relink : sh ? MoveMode.Carry : MoveMode.Keep),
             (Key.Right, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveIn(s, id)),
             (Key.Left, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveOut(s, id)),
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
@@ -785,6 +798,93 @@ public sealed class MainView : UserControl
         };
         _banner.IsVisible = true;
         return answer.Task;
+    }
+
+    // ----- Moving nodes, and asking first
+
+    /// <summary>The questions a maker can choose not to be asked again (C: what a maker mightn't expect is asked first).</summary>
+    private const string AskRelink = "ask.relink";
+
+    private static readonly string[] Questions = [AskRelink];
+
+    /// <summary>Moves the selected node one place, as the mode allows: a refusal says why; re-linking asks first.</summary>
+    public async Task MoveAsync(int by, MoveMode mode)
+    {
+        if (Store.State.Selected is not { } id)
+        {
+            return;
+        }
+
+        var outcome = Moves.Step(Store.State, id, by, mode);
+        if (outcome.Refused is { } refused)
+        {
+            ShowMessage(refused, error: false, warning: true);
+            return;
+        }
+
+        if (outcome.Relinked.Count > 0)
+        {
+            var graph = Store.State.Graph;
+            var names = string.Join(", ", outcome.Relinked.Select(n => graph.Find(n)?.Node.Name ?? Tree.Label(graph, n)));
+            var question = $"Re-link? Moving it changes what {(outcome.Relinked.Count == 1 ? "this node takes" : "these nodes take")} as the node above: {names}. " +
+                           "Each will take whichever node is above it now, and its result may change. Undo puts it back.";
+            if (!await AskOnceAsync(AskRelink, question, "Move and re-link"))
+            {
+                return;
+            }
+        }
+
+        // Worked out again on the state when it's applied: the graph may have changed while asking.
+        Store.Dispatch(s => Moves.Step(s, id, by, mode).State);
+    }
+
+    /// <summary>Asks first, unless the maker said not to ask this again: the banner, with "Don't ask again", kept in the
+    /// preferences until <see cref="AskAgain"/>.</summary>
+    public async Task<bool> AskOnceAsync(string key, string question, string yes)
+    {
+        if (Preferences?.Get(key) == "no")
+        {
+            return true;
+        }
+
+        var answer = new TaskCompletionSource<bool>();
+        var again = new CheckBox { Content = Ui.Text("Don't ask again", Tokens.TextSmall), Name = "BannerDontAsk" };
+        void Answer(bool said)
+        {
+            _banner.IsVisible = false;
+            if (said && again.IsChecked == true)
+            {
+                Preferences?.Set(key, "no");
+            }
+
+            answer.TrySetResult(said);
+        }
+
+        var text = Ui.Text(question);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "BannerText";
+        var ok = Ui.Button(yes, () => Answer(true), accent: true);
+        ok.Name = "BannerYes";
+        var cancel = Ui.Button("Cancel", () => Answer(false));
+        cancel.Name = "BannerNo";
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, cancel, again } } },
+        };
+        _banner.IsVisible = true;
+        return await answer.Task;
+    }
+
+    /// <summary>Every question the maker chose not to be asked again is asked again.</summary>
+    public void AskAgain()
+    {
+        foreach (var key in Questions)
+        {
+            Preferences?.Set(key, "");
+        }
+
+        ShowMessage("Swarf will ask again before anything you'd chosen not to be asked about.", error: false);
     }
 
     /// <summary>Shows whether assistants are connected to this graph (C21), with a button to disconnect them.</summary>

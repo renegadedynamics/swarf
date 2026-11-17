@@ -35,7 +35,7 @@ public static class ChatTools
         new("name", "Names a node, or clears its name.",
             [("node", "string", "The node: its name, or its place.", true), ("name", "string", "The new name; leave out to clear it.", false)]),
         new("delete", "Deletes a node, with its blocks.", [("node", "string", "The node: its name, or its place.", true)]),
-        new("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner).",
+        new("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). Up and down re-link: nodes that take the node above take whichever is above them now, and the reply names them; a move that would put a named reference below what it names is refused.",
             [("node", "string", "The node: its name, or its place.", true), ("how", "string", "up, down, in or out.", true)]),
         new("parameter", "Makes a top-level number node one of the graph's parameters, or not.",
             [("node", "string", "The node.", true), ("on", "boolean", "true to make it a parameter, false to stop.", true)]),

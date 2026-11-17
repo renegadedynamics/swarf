@@ -42,6 +42,23 @@ no wiring at all: they read like a recipe, each step taking what the last one ma
 new node. That's deliberate: it's how a recipe reads. When a node must keep its input whatever you insert, give that
 input a name instead.
 
+## Moving nodes
+
+Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
+changes what any node uses: it stops at a node it uses, or one that uses it, and the message says why. Two keys go
+further:
+
+- **Alt+Shift+Up** and **Alt+Shift+Down** carry. The node moves past the nearest node it doesn't need, and takes along
+  what it uses (going up) or what uses it (going down), and any node joined to it as the node above. Nothing any node
+  uses changes, so the model stays exactly as it was.
+- **Alt+Ctrl+Up** and **Alt+Ctrl+Down** (**Option+Cmd** on a Mac) re-link. The node moves one place on its own, and
+  nodes that take the node above take whichever node is above them now, so their results may change. Swarf asks first,
+  naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
+  turns the question back on.
+
+No move can put a node below a node that uses it by name: that would leave the graph unable to work out, so it's
+refused whichever keys you use.
+
 ## Names and references
 
 Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, rather than

@@ -15,6 +15,12 @@ how to use it all.
 
 ### Exploring a large graph
 
+- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node only where nothing any node uses
+  changes, and say why when they can't. Add Shift to carry what the node needs (or what needs it) along; add Ctrl (Cmd
+  on a Mac) to re-link on purpose, after a question naming the nodes that will take a different input. No move can
+  put a node below one that uses it by name. **Ask again before surprises**, in the palette, turns back on any
+  question you chose not to see again.
+
 - **Collapse and expand nodes:** the arrow beside a node with blocks (an if, a loop, a group or a list) hides or shows
   them; **Right** and **Left** do the same for the selected node, and the palette can expand or collapse every node. A
   graph opens collapsed. A collapsed node marks nodes inside that failed, have warnings, are still being worked out or
