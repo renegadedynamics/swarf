@@ -372,6 +372,30 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task A_file_opened_from_Finder_while_a_sheet_has_unsaved_changes_asks_first()
+    {
+        // On a Mac a double-click sends the running Swarf the file (SwarfApp.OpenWhatTheSystemOpens).
+        var (_, view) = Open();
+        await OpenBracket(view);
+        Assert.True(view.Store.State.Dirty);
+        _files.ToOpen = ("other.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        var banner = Find<Border>(view, "Banner");
+
+        var opening = view.OpenFromSystemAsync("/Users/maker/other.swarf");
+        Assert.True(banner.IsVisible);
+        Assert.Contains(banner.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Discard them and open other.swarf?") == true);
+        Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Cancel"));
+        await opening;
+        Assert.NotEqual("other.swarf", view.Store.State.FileName);
+
+        opening = view.OpenFromSystemAsync("/Users/maker/other.swarf");
+        Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Discard"));
+        await opening;
+        await Settle(view);
+        Assert.Equal("other.swarf", view.Store.State.FileName);
+    }
+
+    [AvaloniaFact]
     public async Task A_file_changed_on_disk_is_offered_for_reloading_with_its_marks()
     {
         // As when the swarf command line adds a row to the file open in Swarf (C21).

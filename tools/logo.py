@@ -125,6 +125,7 @@ def main():
     for size in (16, 32, 48, 64, 128, 256, 512, 1024):
         render(size).save(f"{OUT}/swarf-{size}.png")
     render(256, document=True).save(f"{OUT}/swarf-document-256.png")
+    render(1024, document=True).save(f"{OUT}/swarf-document-1024.png")  # the macOS sheet icon (packaging/macos)
     sizes = [16, 24, 32, 48, 64, 128, 256]
     # Each size drawn for itself, not scaled from the largest, so small icons stay crisp.
     render(256).save(f"{OUT}/swarf.ico", sizes=[(n, n) for n in sizes], append_images=[render(n) for n in sizes])

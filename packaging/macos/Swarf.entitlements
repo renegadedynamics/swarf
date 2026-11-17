@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The hardened runtime's exceptions Swarf needs, which notarisation requires it to declare. These are the ones
+     Microsoft gives for a .NET app (learn.microsoft.com, "macOS notarization issues"), written here so what Swarf asks
+     for is in the repository rather than left to a tool's default.
+     - allow-jit and allow-unsigned-executable-memory: .NET compiles code as it runs (ReadyToRun covers only some).
+     - disable-library-validation: Swarf loads native libraries (SkiaSharp's, HarfBuzz's, Avalonia's) through .NET's
+       loader, which library validation would refuse unless every one were signed by the same team. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

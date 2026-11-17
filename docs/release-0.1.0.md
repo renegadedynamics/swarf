@@ -33,6 +33,12 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
   built every job; not yet tried on a clean Windows); B1 to B9 (#78 to #85); B11, holes (#87, open: merge after #86);
   B10, sketch mode's rough edges (#86, open); C1, the multithreaded viewer (#88, open, checked on its Azure preview);
   C2 and C3 (#89, open, stacked on #88; its preview is behind the sign-in).
+- 17 November, on the MacBook: the first run on macOS. Cmd and Option in the labels (#57); the 3D view, blank on a Mac
+  until Avalonia rendered with OpenGL and the shaders were converted for desktop OpenGL (#91). A3, the macOS installer,
+  built and tried unsigned (`packaging/macos`, the `macos` job): Swarf.app opens a `.swarf` from Finder, at start-up
+  and while running. **Waiting on the owner:** the Developer ID Application and Developer ID Installer certificates
+  and the notarisation secrets (A3's pull request names them); then a signed run, and a try on a Mac that hasn't run
+  Swarf: install, double-click a sheet, update from one rc to the next.
 
 ## The work: four tracks
 
