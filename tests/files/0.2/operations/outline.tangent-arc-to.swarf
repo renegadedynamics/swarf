@@ -1,0 +1,45 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "t6mxdtb88h",
+      "operation": "outline.line",
+      "version": 1,
+      "arguments": {
+        "from": {
+          "vector": [
+            0,
+            0,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            20,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "x2wwhn6hhp",
+      "operation": "outline.tangent-arc-to",
+      "version": 1,
+      "arguments": {
+        "outline": "above",
+        "to": {
+          "vector": [
+            20,
+            10,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

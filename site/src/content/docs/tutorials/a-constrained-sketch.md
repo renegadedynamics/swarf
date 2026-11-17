@@ -12,14 +12,14 @@ twenty minutes.
 
 ## A rectangle to start
 
-1. Start a new sheet and add a **Number**, **Value** `50`, named `length`. You'll use it to drive the sketch.
+1. Start a new graph and add a **Number**, **Value** `50`, named `length`. You'll use it to drive the sketch.
 2. Add a **Constrained sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
    horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
    it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
    (T), **Point** (P), **Construction**, and **Finish**.
 
-![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its rows in the sheet.](../../../assets/generated/screens/sketch-mode.png)
+![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-mode.png)
 
 Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal),
 and each dimension as a line with its value.
@@ -28,22 +28,22 @@ and each dimension as a line with its value.
 
 4. In the inspector's list of constraints, remove the bottom line's length with its **×**.
 
-The sketch is no longer finished: the row warns **Not fully constrained: 1 degree of freedom left**, and the lines
+The sketch is no longer finished: the node warns **Not fully constrained: 1 degree of freedom left**, and the lines
 that can still move turn **blue**. With **Select**, drag the right-hand side: the rectangle stretches, and nothing
 else moves, because the constraints hold it.
 
-![A sketch with something free: the free geometry drawn blue, and the row's warning in the sheet.](../../../assets/generated/screens/sketch-free.png)
+![A sketch with something free: the free geometry drawn blue, and the node's warning in the graph.](../../../assets/generated/screens/sketch-free.png)
 
 ## A dimension that follows a number
 
 5. With **Select**, click the bottom line. The toolbar beside it offers what fits a line: **Horizontal**,
    **Length**, and so on. Click **Length**.
 
-A dimension row appears in the sketch's **dimensions** block, named `d1`, with the line's length now. The sketch is
+A dimension node appears in the sketch's **dimensions** block, named `d1`, with the line's length now. The sketch is
 finished again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**:
 the dimension line follows it, and it stays there.
 
-6. Select `d1` in the sheet and set its **Value** to the row `length` (choose it in the value's list). The sketch is
+6. Select `d1` in the graph and set its **Value** to the node `length` (choose it in the value's list). The sketch is
    now 50 mm wide.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
 
@@ -55,7 +55,7 @@ Open the palette's **Example: a constrained sketch, a link**. Its outline is a s
 the lines tangent to the arcs, the arcs equal, the left arc's centre fixed, and two dimensions: `centres`, which
 refers to the number `length` at the top, and `radius`.
 
-![The constrained link extruded, its sheet showing the length at the top and the sketch's dimension rows.](../../../assets/generated/screens/constrained-link.png)
+![The constrained link extruded, its graph showing the length at the top and the sketch's dimension nodes.](../../../assets/generated/screens/constrained-link.png)
 
 Try it: remove **equal** from the drawing's constraints, and the right arc's size becomes free; put it back with
 **Equal**, selecting both arcs.
@@ -64,7 +64,7 @@ Try it: remove **equal** from the drawing's constraints, and the right arc's siz
 
 - Draw near the shape you want: the solver starts from your drawing and goes to the nearest shape that fits.
 - Fix one point, or the whole sketch is free to slide.
-- When a constraint can't hold with the others, the row's error names them all, and the sketch shows where the
+- When a constraint can't hold with the others, the node's error names them all, and the sketch shows where the
   solver stopped, in red. Remove one of them.
 
 [Sketches](/swarf/concepts/sketches/) explains more, and the

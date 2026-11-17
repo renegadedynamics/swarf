@@ -10,14 +10,14 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// A constrained sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
-/// or dimension a line, in the sketch's XY, in millimetres and degrees. The row keeps it as text, so it saves, compares
+/// or dimension a line, in the sketch's XY, in millimetres and degrees. The node keeps it as text, so it saves, compares
 /// and can be written by an assistant as it is; sketch mode will edit it for the maker.
 /// <code>
 /// line bottom (0, 0) (40, 0)
 /// line right (40, 0) (40, 20)
 /// coincident bottom.end right.start
 /// horizontal bottom
-/// length bottom = width        # a dimension row under the sketch, called width
+/// length bottom = width        # a dimension node under the sketch, called width
 /// radius hole = 4 mm           # or a value written here
 /// length right                 # no value: driven, it measures
 /// </code>
@@ -71,7 +71,7 @@ public sealed partial class Drawing
         "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "sweep",
     };
 
-    /// <summary>A new row's drawing: a 40 × 20 rectangle, fully constrained, its corner at the origin.</summary>
+    /// <summary>A new node's drawing: a 40 × 20 rectangle, fully constrained, its corner at the origin.</summary>
     public const string Rectangle = """
         line bottom (0, 0) (40, 0)
         line right (40, 0) (40, 20)
@@ -115,7 +115,7 @@ public sealed partial class Drawing
                 content = content[..equals].Trim();
                 if (value.Length == 0)
                 {
-                    return (null, $"Line {number}: nothing after \"=\": give a dimension row's name, or a value such as 40 mm.");
+                    return (null, $"Line {number}: nothing after \"=\": give a dimension node's name, or a value such as 40 mm.");
                 }
             }
 
@@ -167,7 +167,7 @@ public sealed partial class Drawing
         return (new Drawing(lines, text), null);
     }
 
-    // Each constraint's id, as Kerf's messages will name it: a dimension by its row's name (width), else its kind and a
+    // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else its kind and a
     // count (horizontal1, horizontal2); the same every time the drawing is read, so a message keeps naming the same one.
     private static Dictionary<Line, string> Ids(IReadOnlyList<Line> lines)
     {
@@ -314,7 +314,7 @@ public sealed partial class Drawing
     /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
     public string IdOf(Line line) => _ids[line];
 
-    /// <summary>The names of the dimension rows the drawing uses.</summary>
+    /// <summary>The names of the dimension nodes the drawing uses.</summary>
     public IReadOnlyList<string> DimensionNames =>
         [.. Lines.Where(l => l.Value is { } v && Literal(v) is null).Select(l => l.Value!).Distinct(StringComparer.Ordinal)];
 
@@ -339,7 +339,7 @@ public sealed partial class Drawing
         }
     }
 
-    // A value written in the drawing: 40 mm, 40 (millimetres), 30°, 30 deg; null if it's a row's name.
+    // A value written in the drawing: 40 mm, 40 (millimetres), 30°, 30 deg; null if it's a node's name.
     private static NumberValue? Literal(string text)
     {
         var t = text.Trim();
@@ -363,11 +363,11 @@ public sealed partial class Drawing
     };
 
     /// <summary>
-    /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension row's, by name, or one written in
-    /// the drawing. Or why not, naming the line: a value of the wrong kind, a row that isn't there, an id Kerf doesn't
+    /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension node's, by name, or one written in
+    /// the drawing. Or why not, naming the line: a value of the wrong kind, a node that isn't there, an id Kerf doesn't
     /// know.
     /// </summary>
-    public (ConstrainedSketch? Sketch, string? Problem) Build(IReadOnlyDictionary<string, Value> rows)
+    public (ConstrainedSketch? Sketch, string? Problem) Build(IReadOnlyDictionary<string, Value> nodes)
     {
         var sketch = new ConstrainedSketch(Plane.XY);
         foreach (var line in Lines)
@@ -380,7 +380,7 @@ public sealed partial class Drawing
 
             try
             {
-                var (added, refused) = Add(sketch, line, next!, rows);
+                var (added, refused) = Add(sketch, line, next!, nodes);
                 if (refused is not null)
                 {
                     return (null, $"Line {line.Number}: {refused}");
@@ -449,7 +449,7 @@ public sealed partial class Drawing
         _ => $"{kind} bottom = 40 mm",
     };
 
-    private (ConstrainedSketch? Sketch, string? Problem) Add(ConstrainedSketch s, Line line, Parsed read, IReadOnlyDictionary<string, Value> rows)
+    private (ConstrainedSketch? Sketch, string? Problem) Add(ConstrainedSketch s, Line line, Parsed read, IReadOnlyDictionary<string, Value> nodes)
     {
         var w = line.Words;
         var p = read.Points;
@@ -490,10 +490,10 @@ public sealed partial class Drawing
         if (line.Value is { } text)
         {
             var written = Literal(text);
-            var given = written ?? (rows.TryGetValue(text, out var row) ? row as NumberValue : null);
+            var given = written ?? (nodes.TryGetValue(text, out var node) ? node as NumberValue : null);
             if (given is null)
             {
-                return (null, rows.ContainsKey(text) ? $"the dimension row {text} isn't a number." : $"there's no dimension row called {text} under the sketch.");
+                return (null, nodes.ContainsKey(text) ? $"the dimension node {text} isn't a number." : $"there's no dimension node called {text} under the sketch.");
             }
 
             var wanted = TakesAngle(line.Kind) ? Dimension.Angle : Dimension.Length;
@@ -536,15 +536,15 @@ public sealed partial class Drawing
     }
 
     /// <summary>
-    /// The drawing as C# (C9): the same calls on Kerf's ConstrainedSketch, each dimension given its row's identifier,
+    /// The drawing as C# (C9): the same calls on Kerf's ConstrainedSketch, each dimension given its node's identifier,
     /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
     /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    public string CSharp(Func<string, string> row, string indent) => $"MakeRegions({Edges(CSharpSolved(row, indent))}).Value";
+    public string CSharp(Func<string, string> node, string indent) => $"MakeRegions({Edges(CSharpSolved(node, indent))}).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
-    /// makes them, and its points as vertices beside them, as the row's evaluation does (ConstrainedSketches).
+    /// makes them, and its points as vertices beside them, as the node's evaluation does (ConstrainedSketches).
     /// </summary>
     public string CSharpWithPoints(string solved)
     {
@@ -555,7 +555,7 @@ public sealed partial class Drawing
     }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>.</summary>
-    public string CSharpSolved(Func<string, string> row, string indent)
+    public string CSharpSolved(Func<string, string> node, string indent)
     {
         static string N(double x)
         {
@@ -584,7 +584,7 @@ public sealed partial class Drawing
             else
             {
                 var references = string.Join(", ", w.Where(x => x is not ("about" or "at" or "within")).Select(x => x.StartsWith('(') ? P(x) : Q(x)));
-                var value = line.Value is { } v ? ", " + (Literal(v) is { } literal ? N(literal.Number) : row(v)) : "";
+                var value = line.Value is { } v ? ", " + (Literal(v) is { } literal ? N(literal.Number) : node(v)) : "";
                 var method = line.Kind switch
                 {
                     "hdistance" => "HorizontalDistance",

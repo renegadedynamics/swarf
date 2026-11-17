@@ -2,7 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Modeling.Operations;
@@ -113,13 +113,13 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public async Task A_selector_whose_selection_changes_a_lot_warns_on_its_row()
+    public async Task A_selector_whose_selection_changes_a_lot_warns_on_its_node()
     {
         var then = Fingerprint.Of(SelectorSteps.Parse(".GroupBy(Axis.Z).Last()").Edges(Box)).ToString();
-        var box = Row("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        var round = Row("op.fillet", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Z)")))), ("radius", Mm(3)));
-        var top = Row("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")), ("fingerprint", new Literal(new TextValue(then))));
-        var results = await new Evaluator().Evaluate(Sheet.Of(box, round, top), TestContext.Current.CancellationToken);
+        var box = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+        var round = Node("op.fillet", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Z)")))), ("radius", Mm(3)));
+        var top = Node("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")), ("fingerprint", new Literal(new TextValue(then))));
+        var results = await new Evaluator().Evaluate(Graph.Of(box, round, top), TestContext.Current.CancellationToken);
         var edges = Assert.IsType<EdgesValue>(results[top.Id]);
         Assert.Equal(8, edges.Edges.Count);
         Assert.Contains("unlike when it was made", Assert.Single(edges.Warnings));
@@ -127,25 +127,11 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public async Task An_inline_selectors_warnings_show_on_the_row_it_is_written_in()
+    public async Task An_inline_selectors_warnings_show_on_the_node_it_is_written_in()
     {
-        var box = Row("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        var chamfer = Row("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0)")))), ("length", Mm(1)));
-        var results = await new Evaluator().Evaluate(Sheet.Of(box, chamfer), TestContext.Current.CancellationToken);
+        var box = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+        var chamfer = Node("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0)")))), ("length", Mm(1)));
+        var results = await new Evaluator().Evaluate(Graph.Of(box, chamfer), TestContext.Current.CancellationToken);
         Assert.StartsWith("Edges: Picked by number", Assert.Single(Assert.IsType<PartValue>(results[chamfer.Id]).Warnings));
-    }
-
-    [Fact]
-    public void A_version_1_selector_is_upgraded_to_the_same_steps()
-    {
-        var v1 = Sheets.Row.Create("select.faces", 1, ("shape", Up), ("type", Choice("plane")), ("parallel", Choice("Z")), ("group", Choice("Z")), ("pick", Choice("first")));
-        var upgraded = Migrations.Upgrade(v1);
-        Assert.Equal(2, upgraded.Version);
-        Assert.Equal(new Literal(new TextValue(".Where(GeomType.Plane).ParallelTo(Axis.Z).GroupBy(Axis.Z).First()")), upgraded.Arguments["steps"]);
-        Assert.Equal(["shape", "steps"], upgraded.Arguments.Keys.Order());
-
-        var fillet = Sheets.Row.Create("op.fillet", 1, ("edges", new Call("select.edges", 1, Sheets.Row.Args(("shape", Up), ("parallel", Choice("X"))))));
-        var inline = Assert.IsType<Call>(Migrations.Upgrade(fillet).Arguments["edges"]);
-        Assert.Equal((2, new Literal(new TextValue(".ParallelTo(Axis.X)"))), (inline.Version, inline.Arguments["steps"]));
     }
 }

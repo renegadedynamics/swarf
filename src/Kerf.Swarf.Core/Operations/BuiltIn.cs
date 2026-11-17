@@ -10,7 +10,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>
 /// The built-in operations (roadmap step 4): a number, three primitives, moving and rotating, the three Booleans,
 /// fillet, chamfer, extruding faces, and selecting edges and faces. Each evaluates with Kerf.Modeling and exports as
-/// the same Kerf.Modeling call (C9), so the C# gives the sheet's result.
+/// the same Kerf.Modeling call (C9), so the C# gives the graph's result.
 /// </summary>
 public static partial class BuiltIn
 {
@@ -48,7 +48,7 @@ public static partial class BuiltIn
     private static Operation Number() => new()
     {
         Id = "value.number", DisplayName = "Number", Category = "Values", Icon = "hash", NameStem = "number",
-        Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other rows.",
+        Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other nodes.",
         Parameters =
         [
             new Parameter("value", "Value", ValueKind.Number)
@@ -220,14 +220,14 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool"))),
-                                "tool", "shape", "Is the tool the right row, in the right place?"),
+                                "tool", "shape", "Is the tool the right node, in the right place?"),
         Export = e => $"{e["shape"]}.{method}({e["tool"]}).Value",
     };
 
     /// <summary>
     /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
     /// nothing, an intersection with nothing in common, a union of solids that don't touch. Often the tool is the
-    /// wrong row, or in the wrong place.
+    /// wrong node, or in the wrong place.
     /// </summary>
     private static Value Checked(string id, Part shape, Part tool, Value result, string toolName, string shapeName, string hint)
     {
@@ -260,7 +260,7 @@ public static partial class BuiltIn
     }
 
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
-    // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same row.
+    // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same node.
 
     private const string NewSolid = "New solid";
 
@@ -272,7 +272,7 @@ public static partial class BuiltIn
         ChoiceOf("result", "Result", Combinations, NewSolid) with
         {
             Documentation = $"A new solid, or the {made} joined to the target, cut from it or intersected with it. Swarf picks Join for a new " +
-                            "row when it can tell which solid the faces or sketch came from.",
+                            "node when it can tell which solid the faces or sketch came from.",
         },
         Solid("target", "Target", above: false) with
         {
@@ -286,7 +286,7 @@ public static partial class BuiltIn
 
     private static bool Into(ExportInputs e) => (e.Literal("result") as ChoiceValue)?.Choice is "Cut" or "Intersect";
 
-    /// <summary>What a feature made, as the row's result: on its own, or combined with the target, with the Booleans'
+    /// <summary>What a feature made, as the node's result: on its own, or combined with the target, with the Booleans'
     /// loud checks. A failure says which half failed.</summary>
     private static Value Combined(Inputs i, string made, Result<Part> feature)
     {
@@ -299,7 +299,7 @@ public static partial class BuiltIn
     }
 
     /// <summary>What a feature made (a part, for operations of Kerf's that give one rather than a Result), combined as the
-    /// row says.</summary>
+    /// node says.</summary>
     private static Value Combined(Inputs i, string made, Part part)
     {
         var choice = i.Choice("result");
@@ -321,12 +321,12 @@ public static partial class BuiltIn
         }
 
         var hint = made is "pattern" or "mirror"
-            ? $"Is the target the right solid? It must be another solid, not the one the {made} copies (a new {made} row starts with that one, to join)."
+            ? $"Is the target the right solid? It must be another solid, not the one the {made} copies (a new {made} node starts with that one, to join)."
             : "Is the target the right solid, and the distance the right way?";
         return Checked(id, target, part, new PartValue(result), made, "target", hint);
     }
 
-    /// <summary>The feature's C# combined with the target's, as the row combines them.</summary>
+    /// <summary>The feature's C# combined with the target's, as the node combines them.</summary>
     private static string Combined(ExportInputs e, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
     {
         "Join" => $"{e["target"]}.Add({feature}).Value",
@@ -473,7 +473,7 @@ public static partial class BuiltIn
         Evaluate = i => Select(i.Shape("shape"), i.Text("steps"), i.Text("fingerprint"), of),
         Export = e => e.Literal("steps") is TextValue steps
             ? SelectorSteps.Parse(steps.Text).CSharp(e["shape"], of)
-            : throw new InvalidOperationException("A selector's steps must be written in the row."),
+            : throw new InvalidOperationException("A selector's steps must be written in the node."),
     };
 
     private static Value Select(ModelShape part, string text, string fingerprint, SelectorOf of)

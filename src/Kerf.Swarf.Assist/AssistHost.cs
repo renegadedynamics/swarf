@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Assist;
 
 /// <summary>
 /// The desktop app's door for assistants (C21): an MCP server on a local pipe that only this user can open, working on
-/// the sheet open in Swarf. <c>swarf mcp</c>, which Claude Desktop and Claude Code start, passes their messages
+/// the graph open in Swarf. <c>swarf mcp</c>, which Claude Desktop and Claude Code start, passes their messages
 /// through it. Nothing listens beyond this machine.
 /// </summary>
 public sealed class AssistHost : IAsyncDisposable
@@ -17,7 +17,7 @@ public sealed class AssistHost : IAsyncDisposable
     private readonly Lock _gate = new();
     private Task? _listening;
 
-    /// <param name="live">The open sheet.</param>
+    /// <param name="live">The open graph.</param>
     /// <param name="pipe">The pipe's name; <see cref="PipeName"/> unless a test gives another.</param>
     public AssistHost(Func<IWorkspace?> live, string? pipe = null)
     {

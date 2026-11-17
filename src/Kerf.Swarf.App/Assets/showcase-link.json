@@ -76,7 +76,7 @@
     "text": "",
     "tool": "parameter",
     "input": {
-      "row": "centres",
+      "node": "centres",
       "on": true
     }
   },
@@ -85,7 +85,7 @@
     "text": "",
     "tool": "parameter",
     "input": {
-      "row": "width",
+      "node": "width",
       "on": true
     }
   },
@@ -94,7 +94,7 @@
     "text": "",
     "tool": "parameter",
     "input": {
-      "row": "hole",
+      "node": "hole",
       "on": true
     }
   },
@@ -103,7 +103,7 @@
     "text": "",
     "tool": "parameter",
     "input": {
-      "row": "thickness",
+      "node": "thickness",
       "on": true
     }
   },
@@ -272,7 +272,7 @@
     "text": "",
     "tool": "describe",
     "input": {
-      "row": "link"
+      "node": "link"
     }
   },
   {
@@ -283,7 +283,7 @@
   },
   {
     "kind": "said",
-    "text": "I\u0027ve made the link: it\u0027s 66 \u00D7 16 \u00D7 4 mm overall, with its two holes 50 mm apart. The volume matches what it should be, and Swarf showed no errors or warnings.\n\n**To change the sizes,** edit these four parameter rows:\n- **centres** (row 1): distance between the hole centres, 50 mm\n- **width** (row 2): 16 mm\n- **hole** (row 3): hole diameter, 6 mm\n- **thickness** (row 4): 4 mm\n\n**How it\u0027s built:**\n- **outline** (row 13) is a 2D slot shape with rounded ends, sized from centres and width.\n- **right_hole** and **left_hole** (rows 11\u201312) are two circles, each placed half the centre distance from the middle. They\u0027re cut out of the outline, giving **profile** (row 15).\n- **link** (row 16) raises that profile to the thickness to make the solid part.\n\nRows 5\u20139 just work out the hole radius and where the holes go.",
+    "text": "I\u0027ve made the link: it\u0027s 66 \u00D7 16 \u00D7 4 mm overall, with its two holes 50 mm apart. The volume matches what it should be, and Swarf showed no errors or warnings.\n\n**To change the sizes,** edit these four parameter nodes:\n- **centres** (node 1): distance between the hole centres, 50 mm\n- **width** (node 2): 16 mm\n- **hole** (node 3): hole diameter, 6 mm\n- **thickness** (node 4): 4 mm\n\n**How it\u0027s built:**\n- **outline** (node 13) is a 2D slot shape with rounded ends, sized from centres and width.\n- **right_hole** and **left_hole** (nodes 11\u201312) are two circles, each placed half the centre distance from the middle. They\u0027re cut out of the outline, giving **profile** (node 15).\n- **link** (node 16) raises that profile to the thickness to make the solid part.\n\nNodes 5\u20139 just work out the hole radius and where the holes go.",
     "tool": null,
     "input": null
   }

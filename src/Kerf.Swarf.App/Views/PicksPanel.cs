@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Scene;
 
 namespace Kerf.Swarf.App.Views;
@@ -15,8 +15,8 @@ namespace Kerf.Swarf.App.Views;
 /// <summary>
 /// What was picked in the view, and what to do with it (C14: selectors, not indices). It offers the selectors that
 /// select exactly the picks, simplest first, each proved against the solid; the user chooses one, then an action:
-/// fillet or chamfer edges, extrude faces, make a selector row, or use them for the selected row's input. Where no
-/// selector fits, it picks by number, which the row warns about (the owner's last resort).
+/// fillet or chamfer edges, extrude faces, make a selector node, or use them for the selected node's input. Where no
+/// selector fits, it picks by number, which the node warns about (the owner's last resort).
 /// </summary>
 public sealed class PicksPanel : UserControl
 {
@@ -42,8 +42,8 @@ public sealed class PicksPanel : UserControl
         Update();
     }
 
-    /// <summary>The picks, made sense of: on which row's solid or sketch, edges or faces, and their numbers.</summary>
-    public sealed record Picks(RowId Source, ModelShape Part, SelectorOf Of, int[] Numbers);
+    /// <summary>The picks, made sense of: on which node's solid or sketch, edges or faces, and their numbers.</summary>
+    public sealed record Picks(NodeId Source, ModelShape Part, SelectorOf Of, int[] Numbers);
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
@@ -55,10 +55,10 @@ public sealed class PicksPanel : UserControl
 
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
         // A solid's or a sketch's (C20: a sketch's regions are picked to extrude them); an outline has no faces.
-        var shape = items.Count == 1 && s.Sheet.Find(new RowId(items[0])) is not null ? Shown.ShapeOf(s.ResultOf(new RowId(items[0]))) : null;
+        var shape = items.Count == 1 && s.Graph.Find(new NodeId(items[0])) is not null ? Shown.ShapeOf(s.ResultOf(new NodeId(items[0]))) : null;
         if (shape is not (Part or Sketch))
         {
-            return (null, "The picks aren't all on one solid or sketch in the sheet.");
+            return (null, "The picks aren't all on one solid or sketch in the graph.");
         }
 
         var kinds = s.Picked.Select(p => p.Kind).Distinct().ToList();
@@ -70,7 +70,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var of = kinds[0] == ElementKind.Edge ? SelectorOf.Edges : SelectorOf.Faces;
-        return (new Picks(new RowId(items[0]), shape, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
+        return (new Picks(new NodeId(items[0]), shape, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
     }
 
     private void Update()
@@ -96,7 +96,7 @@ public sealed class PicksPanel : UserControl
         }
 
         var what = picks.Of == SelectorOf.Edges ? "edge" : "face";
-        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Sheet, picks.Source)}", Tokens.TextBody, weight: FontWeight.SemiBold));
+        _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Graph, picks.Source)}", Tokens.TextBody, weight: FontWeight.SemiBold));
         var choices = new StackPanel { Spacing = 2, Name = "Suggestions" };
         choices.Children.Add(Ui.Text("Finding selectors…", Tokens.TextSmall, Tokens.Muted));
         _panel.Children.Add(choices);
@@ -137,7 +137,7 @@ public sealed class PicksPanel : UserControl
         var options = found.Count > 0 ? found : [SelectorSteps.Numbered(picks.Numbers)];
         if (found.Count == 0)
         {
-            choices.Children.Add(Wrapped("No selector selects exactly these. They can be picked by number, which the row will warn about: " +
+            choices.Children.Add(Wrapped("No selector selects exactly these. They can be picked by number, which the node will warn about: " +
                                          "after a change above, the numbers can mean other edges or faces.", Tokens.Warning));
         }
 
@@ -176,7 +176,7 @@ public sealed class PicksPanel : UserControl
 
         if (picks.Of == SelectorOf.Edges)
         {
-            // A path to sweep a sketch along, which the new row then asks for (a solid's or a sketch's edges alike).
+            // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
             actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
         }
         else if (picks.Of == SelectorOf.Faces)
@@ -191,11 +191,11 @@ public sealed class PicksPanel : UserControl
             }
         }
 
-        actions.Children.Add(Action("Selector row", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
+        actions.Children.Add(Action("Selector node", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
 
-        // The selected row's own input of this kind, if it is below the picked solid and so can use it (C7).
+        // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
         var s = _store.State;
-        if (s.SelectedRow is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Sheet, selected.Id).Any(v => v.Row.Id == picks.Source && !v.Owner))
+        if (s.SelectedNode is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Graph, selected.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
         {
             var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
             foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))

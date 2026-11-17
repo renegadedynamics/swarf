@@ -1,18 +1,18 @@
 using System.Diagnostics;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 
 namespace Kerf.Swarf.Core.Evaluation;
 
-/// <summary>A row's result as it arrives (C12): the value, whether it came from the cache, and how long it took.</summary>
-public sealed record RowResult(RowId Row, Value Value, bool FromCache, TimeSpan Time);
+/// <summary>A node's result as it arrives (C12): the value, whether it came from the cache, and how long it took.</summary>
+public sealed record NodeResult(NodeId Node, Value Value, bool FromCache, TimeSpan Time);
 
-/// <summary>The inputs a call of one of the sheet's functions was given (C8), for previewing the function with them. A
+/// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them. A
 /// call in a loop gives its last pass's.</summary>
-public sealed record CallInputs(RowId Row, string Function, IReadOnlyDictionary<string, Value> Inputs);
+public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionary<string, Value> Inputs);
 
 /// <summary>
 /// Where the evaluator runs an operation (C6): on the thread pool by default; one thread in a single-threaded browser
@@ -21,9 +21,9 @@ public sealed record CallInputs(RowId Row, string Function, IReadOnlyDictionary<
 public delegate Task<Value> Scheduler(Func<Value> work, CancellationToken cancellationToken);
 
 /// <summary>
-/// Evaluates sheets (C12). Pure and cached by inputs: the key is the operation, its version and its argument values
-/// (shapes by identity, the rest by value). Rows on independent paths run at once, as tasks, off the caller's thread.
-/// Every row runs inside Kerf's <see cref="Cancellation.Use"/>, so cancelling stops Kerf's work within milliseconds.
+/// Evaluates graphs (C12). Pure and cached by inputs: the key is the operation, its version and its argument values
+/// (shapes by identity, the rest by value). Nodes on independent paths run at once, as tasks, off the caller's thread.
+/// Every node runs inside Kerf's <see cref="Cancellation.Use"/>, so cancelling stops Kerf's work within milliseconds.
 /// A computation in progress is shared by every run that needs it and cancelled only when none still does, so a new
 /// run for an edit, with the old one cancelled, carries on with what the edit didn't change.
 /// </summary>
@@ -73,84 +73,84 @@ public sealed class Evaluator
     }
 
     /// <summary>
-    /// Evaluates every row, giving each result to <paramref name="onResult"/> as it arrives, and returns them all. A
+    /// Evaluates every node, giving each result to <paramref name="onResult"/> as it arrives, and returns them all. A
     /// cancelled run throws <see cref="OperationCanceledException"/>; computations other runs still need carry on.
     /// </summary>
-    public async Task<IReadOnlyDictionary<RowId, Value>> Evaluate(Sheet sheet, CancellationToken cancellationToken = default,
-                                                                   Action<RowResult>? onResult = null, Action<CallInputs>? onCall = null)
+    public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
+                                                                   Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null)
     {
-        var run = new Run(this, sheet, cancellationToken, onResult) { OnCall = onCall };
-        await run.Block(new Scope { Rows = sheet.Rows }).ConfigureAwait(false);
-        return new Dictionary<RowId, Value>(run.Results);
+        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall };
+        await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
+        return new Dictionary<NodeId, Value>(run.Results);
     }
 
     /// <summary>
-    /// A preview of a function's body with its inputs' defaults, so its rows show results while it is edited (C8). An
-    /// input with no default has no value to preview with: the rows using it say so.
+    /// A preview of a function's body with its inputs' defaults, so its nodes show results while it is edited (C8). An
+    /// input with no default has no value to preview with: the nodes using it say so.
     /// </summary>
-    public Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, CancellationToken cancellationToken = default,
-                                                            Action<RowResult>? onResult = null) =>
-        Preview(sheet, function, null, cancellationToken, onResult);
+    public Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, CancellationToken cancellationToken = default,
+                                                            Action<NodeResult>? onResult = null) =>
+        Preview(graph, function, null, cancellationToken, onResult);
 
     /// <summary>
     /// A preview of a function's body with given inputs (a call's, from <see cref="CallInputs"/>), and the defaults for
     /// any not given.
     /// </summary>
-    public async Task<IReadOnlyDictionary<RowId, Value>> Preview(Sheet sheet, Function function, IReadOnlyDictionary<string, Value>? given,
-                                                                  CancellationToken cancellationToken = default, Action<RowResult>? onResult = null)
+    public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
+                                                                  CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.Default ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, sheet, cancellationToken, onResult);
-        await run.Block(new Scope { Rows = function.Body, Inputs = inputs }).ConfigureAwait(false);
-        return new Dictionary<RowId, Value>(run.Results);
+        var run = new Run(this, graph, cancellationToken, onResult);
+        await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
+        return new Dictionary<NodeId, Value>(run.Results);
     }
 
     /// <summary>
-    /// The rows of one block being evaluated (C7, C8): their tasks, what the first row's "row above" is (the row above
+    /// The nodes of one block being evaluated (C7, C8): their tasks, what the first node's "node above" is (the node above
     /// the block's owner, or a loop's running result), where the block sits in the block around it (for what is visible,
     /// C7), and what it binds: a loop's variable, or a function's inputs.
     /// </summary>
     private sealed class Scope
     {
-        public required ISchematiqList<Row> Rows { get; init; }
+        public required ISchematiqList<Node> Nodes { get; init; }
         public Task<Value>[] Tasks { get; set; } = [];
         public Scope? Parent { get; init; }
         public int ParentIndex { get; init; }
         public Task<Value>? Seed { get; init; }
-        public RowId? Loop { get; init; }
+        public NodeId? Loop { get; init; }
         public int Pass { get; init; }
         public IReadOnlyDictionary<string, Value>? Inputs { get; init; }
 
-        /// <summary>Whether its rows' results are the sheet's (not a function's body).</summary>
+        /// <summary>Whether its nodes' results are the graph's (not a function's body).</summary>
         public bool Reported { get; init; } = true;
 
         public int Depth { get; init; }
     }
 
-    /// <summary>One evaluation of one sheet.</summary>
-    private sealed class Run(Evaluator evaluator, Sheet sheet, CancellationToken token, Action<RowResult>? onResult)
+    /// <summary>One evaluation of one graph.</summary>
+    private sealed class Run(Evaluator evaluator, Graph graph, CancellationToken token, Action<NodeResult>? onResult)
     {
         private const int MaxDepth = 32;
 
-        // Every row's latest result: for a row in a loop's block, the last pass's (C8).
-        public System.Collections.Concurrent.ConcurrentDictionary<RowId, Value> Results { get; } = new();
+        // Every node's latest result: for a node in a loop's block, the last pass's (C8).
+        public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
 
-        /// <summary>Told each call's inputs, for calls whose results are the sheet's (not ones inside a function).</summary>
+        /// <summary>Told each call's inputs, for calls whose results are the graph's (not ones inside a function).</summary>
         public Action<CallInputs>? OnCall { get; init; }
 
-        /// <summary>Evaluates a block's rows, each as a task, and gives the block's result: its last row's, or what it
-        /// started from if it has no rows (an empty branch passes the row above through).</summary>
+        /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
+        /// started from if it has no nodes (an empty branch passes the node above through).</summary>
         public async Task<Value> Block(Scope scope)
         {
-            scope.Tasks = new Task<Value>[scope.Rows.Count];
-            for (var i = 0; i < scope.Rows.Count; i++)
+            scope.Tasks = new Task<Value>[scope.Nodes.Count];
+            for (var i = 0; i < scope.Nodes.Count; i++)
             {
-                scope.Tasks[i] = Row(scope, i);
+                scope.Tasks[i] = Node(scope, i);
             }
 
             await Task.WhenAll(scope.Tasks).ConfigureAwait(false);
-            if (scope.Rows.Count > 0)
+            if (scope.Nodes.Count > 0)
             {
                 return await scope.Tasks[^1].ConfigureAwait(false);
             }
@@ -160,42 +160,42 @@ public sealed class Evaluator
                 : new ErrorValue("swarf.empty-block", "An empty block with nothing above it has no result.");
         }
 
-        private async Task<Value> Row(Scope scope, int index)
+        private async Task<Value> Node(Scope scope, int index)
         {
-            var row = scope.Rows[index];
+            var node = scope.Nodes[index];
             var clock = Stopwatch.StartNew();
             (Value Value, bool FromCache) result;
-            if (row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
+            if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                result = (await FunctionCall(row, scope, index).ConfigureAwait(false), false);
+                result = (await FunctionCall(node, scope, index).ConfigureAwait(false), false);
             }
-            else if (evaluator._registry.Find(row.Operation) is { } flow && Flow.HasBlocks(flow))
+            else if (evaluator._registry.Find(node.Operation) is { } flow && Flow.HasBlocks(flow))
             {
-                result = (await RunFlow(row, flow, scope, index).ConfigureAwait(false), false);
+                result = (await RunFlow(node, flow, scope, index).ConfigureAwait(false), false);
             }
             else
             {
-                result = await Operation(row.Operation, row.Version, row.Arguments, scope, index).ConfigureAwait(false);
+                result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
             if (scope.Reported)
             {
-                Results[row.Id] = result.Value;
-                onResult?.Invoke(new RowResult(row.Id, result.Value, result.FromCache, clock.Elapsed));
+                Results[node.Id] = result.Value;
+                onResult?.Invoke(new NodeResult(node.Id, result.Value, result.FromCache, clock.Elapsed));
             }
 
             return result.Value;
         }
 
-        /// <summary>Gives every row in some blocks the same result: the rows of a branch not taken, or of a loop that
+        /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
         /// didn't run.</summary>
         private void Mark(IEnumerable<Block> blocks, Value value)
         {
-            foreach (var row in blocks.SelectMany(b => b.Rows))
+            foreach (var node in blocks.SelectMany(b => b.Nodes))
             {
-                Results[row.Id] = value;
-                onResult?.Invoke(new RowResult(row.Id, value, false, TimeSpan.Zero));
-                Mark(row.Blocks, value);
+                Results[node.Id] = value;
+                onResult?.Invoke(new NodeResult(node.Id, value, false, TimeSpan.Zero));
+                Mark(node.Blocks, value);
             }
         }
 
@@ -203,12 +203,12 @@ public sealed class Evaluator
 
         // ----- Control flow (C8)
 
-        private async Task<Value> RunFlow(Row row, Operation operation, Scope scope, int index)
+        private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
-            var (values, failure) = await Arguments(operation, row.Arguments, scope, index).ConfigureAwait(false);
+            var (values, failure) = await Arguments(operation, node.Arguments, scope, index).ConfigureAwait(false);
             if (failure is not null)
             {
-                Mark(row.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input"));
+                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input"));
                 return failure;
             }
 
@@ -221,21 +221,21 @@ public sealed class Evaluator
             var loops = operation.Id is Flow.For or Flow.While or Flow.Until;
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
-                Rows = block?.Rows ?? SchematiqList.Empty<Row>(), Parent = scope, ParentIndex = index, Seed = start,
-                Loop = loops ? row.Id : null, Pass = pass, Reported = scope.Reported, Depth = scope.Depth + 1,
+                Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
+                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Depth = scope.Depth + 1,
             };
 
             switch (operation.Id)
             {
                 case Flow.Object:
                 {
-                    // An object: its block's named rows are its properties (C8); a failed one fails the object, saying which.
-                    var block = Inner(row.Block("properties"), seed);
+                    // An object: its block's named nodes are its properties (C8); a failed one fails the object, saying which.
+                    var block = Inner(node.Block("properties"), seed);
                     await Block(block).ConfigureAwait(false);
                     var properties = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);
-                    for (var i = 0; i < block.Rows.Count; i++)
+                    for (var i = 0; i < block.Nodes.Count; i++)
                     {
-                        if (block.Rows[i].Name is not { } name)
+                        if (block.Nodes[i].Name is not { } name)
                         {
                             continue;
                         }
@@ -254,13 +254,13 @@ public sealed class Evaluator
 
                 case Flow.ConstrainedSketch:
                 {
-                    // Its dimension rows first, a value each by name; then the drawing solved with them (C20).
-                    var block = Inner(row.Block("dimensions"), seed);
+                    // Its dimension nodes first, a value each by name; then the drawing solved with them (C20).
+                    var block = Inner(node.Block("dimensions"), seed);
                     await Block(block).ConfigureAwait(false);
                     var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
-                    for (var i = 0; i < block.Rows.Count; i++)
+                    for (var i = 0; i < block.Nodes.Count; i++)
                     {
-                        if (block.Rows[i].Name is not { } name)
+                        if (block.Nodes[i].Name is not { } name)
                         {
                             continue;
                         }
@@ -280,11 +280,11 @@ public sealed class Evaluator
 
                 case Flow.List:
                 {
-                    // A list: every row of its block is an item, in order (C8); a failed one fails the list, saying which.
-                    var block = Inner(row.Block("items"), seed);
+                    // A list: every node of its block is an item, in order (C8); a failed one fails the list, saying which.
+                    var block = Inner(node.Block("items"), seed);
                     await Block(block).ConfigureAwait(false);
                     var items = new List<Value>();
-                    for (var i = 0; i < block.Rows.Count; i++)
+                    for (var i = 0; i < block.Nodes.Count; i++)
                     {
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
@@ -301,21 +301,21 @@ public sealed class Evaluator
                 case Flow.If:
                 {
                     var taken = ((BooleanValue)values[0]).Boolean ? "then" : "else";
-                    Mark(row.Blocks.Where(b => b.Name != taken), Flow.NotTaken);
-                    return await Block(Inner(row.Block(taken), seed)).ConfigureAwait(false);
+                    Mark(node.Blocks.Where(b => b.Name != taken), Flow.NotTaken);
+                    return await Block(Inner(node.Block(taken), seed)).ConfigureAwait(false);
                 }
 
                 case Flow.Switch:
                 {
                     var key = Flow.CaseKey(values[0]);
-                    var block = row.Block(Flow.CasePrefix + key) ?? row.Block(Flow.Default);
+                    var block = node.Block(Flow.CasePrefix + key) ?? node.Block(Flow.Default);
                     if (block is null)
                     {
-                        Mark(row.Blocks, Flow.NotTaken);
+                        Mark(node.Blocks, Flow.NotTaken);
                         return new ErrorValue("swarf.no-case", $"No case matches {values[0].Summary}, and there is no default.");
                     }
 
-                    Mark(row.Blocks.Where(b => b != block), Flow.NotTaken);
+                    Mark(node.Blocks.Where(b => b != block), Flow.NotTaken);
                     return await Block(Inner(block, seed)).ConfigureAwait(false);
                 }
 
@@ -324,19 +324,19 @@ public sealed class Evaluator
                     var count = ((NumberValue)values[0]).Number;
                     if (count < 0 || count != Math.Floor(count))
                     {
-                        Mark(row.Blocks, ErrorValue.NotRun("the count"));
+                        Mark(node.Blocks, ErrorValue.NotRun("the count"));
                         return new ErrorValue("swarf.bad-count", $"A loop's count must be a whole number, 0 or more; it is {NumberValue.Format(count)}.");
                     }
 
                     if (count == 0)
                     {
-                        Mark(row.Blocks, new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
+                        Mark(node.Blocks, new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
                     }
 
                     var current = seed;
                     for (var pass = 0; pass < count; pass++)
                     {
-                        var result = await Block(Inner(row.Block("body"), current, pass)).ConfigureAwait(false);
+                        var result = await Block(Inner(node.Block("body"), current, pass)).ConfigureAwait(false);
                         if (result is ErrorValue e)
                         {
                             return Failed(e, pass);
@@ -358,7 +358,7 @@ public sealed class Evaluator
                     {
                         if (!until)
                         {
-                            if (await Condition(Inner(row.Block("condition"), current, passes)).ConfigureAwait(false) is { } stop)
+                            if (await Condition(Inner(node.Block("condition"), current, passes)).ConfigureAwait(false) is { } stop)
                             {
                                 if (stop is ErrorValue e)
                                 {
@@ -378,7 +378,7 @@ public sealed class Evaluator
                                 $"The loop reached its limit of {NumberValue.Format(limit)} passes without its condition {(until ? "coming true" : "turning false")}.");
                         }
 
-                        var result = await Block(Inner(row.Block("body"), current, passes)).ConfigureAwait(false);
+                        var result = await Block(Inner(node.Block("body"), current, passes)).ConfigureAwait(false);
                         if (result is ErrorValue failed)
                         {
                             return Failed(failed, passes);
@@ -388,7 +388,7 @@ public sealed class Evaluator
                         passes++;
                         if (until)
                         {
-                            var done = await Condition(Inner(row.Block("condition"), current, passes - 1)).ConfigureAwait(false);
+                            var done = await Condition(Inner(node.Block("condition"), current, passes - 1)).ConfigureAwait(false);
                             if (done is ErrorValue e)
                             {
                                 return Failed(e, passes - 1, "condition");
@@ -403,7 +403,7 @@ public sealed class Evaluator
 
                     if (passes == 0)
                     {
-                        Mark(row.Blocks.Where(b => b.Name == "body"), new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
+                        Mark(node.Blocks.Where(b => b.Name == "body"), new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
                     }
 
                     return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has nothing above it.") : await current.ConfigureAwait(false);
@@ -414,7 +414,7 @@ public sealed class Evaluator
             }
         }
 
-        // A loop's condition block: its last row's result, which must be true or false.
+        // A loop's condition block: its last node's result, which must be true or false.
         private async Task<Value> Condition(Scope scope)
         {
             var value = await Block(scope).ConfigureAwait(false);
@@ -428,11 +428,11 @@ public sealed class Evaluator
 
         // ----- Functions (C8)
 
-        private async Task<Value> FunctionCall(Row row, Scope scope, int index)
+        private async Task<Value> FunctionCall(Node node, Scope scope, int index)
         {
-            if (sheet.Function(row.Operation) is not { } function)
+            if (graph.Function(node.Operation) is not { } function)
             {
-                return new ErrorValue("swarf.unknown-operation", $"There is no function \"{row.Operation}\".");
+                return new ErrorValue("swarf.unknown-operation", $"There is no function \"{node.Operation}\".");
             }
 
             if (scope.Depth >= MaxDepth)
@@ -441,7 +441,7 @@ public sealed class Evaluator
             }
 
             var operation = Functions.AsOperation(function);
-            var (values, failure) = await Arguments(operation, row.Arguments, scope, index).ConfigureAwait(false);
+            var (values, failure) = await Arguments(operation, node.Arguments, scope, index).ConfigureAwait(false);
             if (failure is not null)
             {
                 return failure;
@@ -455,11 +455,11 @@ public sealed class Evaluator
 
             if (scope.Reported)
             {
-                OnCall?.Invoke(new CallInputs(row.Id, function.Id, inputs));
+                OnCall?.Invoke(new CallInputs(node.Id, function.Id, inputs));
             }
 
-            // A function's body sees its inputs, not the sheet's rows: what it uses comes in through its inputs.
-            var body = new Scope { Rows = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
+            // A function's body sees its inputs, not the graph's nodes: what it uses comes in through its inputs.
+            var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
             var result = await Block(body).ConfigureAwait(false);
             return result is ErrorValue e && !e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal)
                 ? new ErrorValue(e.Code, $"In {function.Name}: {e.Message}")
@@ -468,7 +468,7 @@ public sealed class Evaluator
 
         // ----- Operations
 
-        // Evaluates an operation with its arguments, for a row or an inline call within the row at `index`.
+        // Evaluates an operation with its arguments, for a node or an inline call within the node at `index`.
         private async Task<(Value Value, bool FromCache)> Operation(string id, int version, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index)
         {
             token.ThrowIfCancellationRequested();
@@ -481,7 +481,7 @@ public sealed class Evaluator
             if (version != operation.Version)
             {
                 return (new ErrorValue("swarf.wrong-version",
-                    $"{operation.DisplayName} is at version {operation.Version}, but this row is at version {version}; the file's loader should have migrated it."), false);
+                    $"{operation.DisplayName} is at version {operation.Version}, but this node is at version {version}; the file's loader should have migrated it."), false);
             }
 
             var (values, failure) = await Arguments(operation, arguments, scope, index).ConfigureAwait(false);
@@ -492,7 +492,7 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, values, token).ConfigureAwait(false);
 
-            // An inline selector's warnings belong to the row it is written in, or nobody would see them (C14).
+            // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
             var inline = new List<string>();
             for (var p = 0; p < values.Length; p++)
             {
@@ -525,7 +525,7 @@ public sealed class Evaluator
                 var parameter = operation.Parameters[p];
                 if (!operation.Uses(parameter, arguments))
                 {
-                    // Not needed for this row's choice (a new solid's target): left out, whatever it says.
+                    // Not needed for this node's choice (a new solid's target): left out, whatever it says.
                     (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
                     continue;
                 }
@@ -542,7 +542,7 @@ public sealed class Evaluator
 
                 if (parameter.Kind == ValueKind.Choice && argument is not Literal)
                 {
-                    return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another row."));
+                    return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another node."));
                 }
 
                 (pending[p], sources[p]) = Resolve(argument, parameter, scope, index);
@@ -562,7 +562,7 @@ public sealed class Evaluator
 
                 if (values[p] is ErrorValue error && !operation.Parameters[p].AcceptsErrors)
                 {
-                    // A failed input: an inline call's own error says what failed; another row's says not run (C10).
+                    // A failed input: an inline call's own error says what failed; another node's says not run (C10).
                     return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p]));
                 }
 
@@ -583,11 +583,11 @@ public sealed class Evaluator
                 case Literal literal:
                     return (Task.FromResult(literal.Value), parameter.DisplayName);
                 case Above when Seed(scope, index) is { } above:
-                    return (above, "the row above");
+                    return (above, "the node above");
                 case Above:
-                    return (Fail("swarf.no-row-above", $"{parameter.DisplayName} takes the row above, but this is the first row."), "");
-                case RowReference reference:
-                    return Reference(reference.Row, parameter, scope, index);
+                    return (Fail("swarf.no-node-above", $"{parameter.DisplayName} takes the node above, but this is the first node."), "");
+                case NodeReference reference:
+                    return Reference(reference.Node, parameter, scope, index);
                 case LoopVariable variable:
                     for (var s = scope; s is not null; s = s.Parent)
                     {
@@ -597,7 +597,7 @@ public sealed class Evaluator
                         }
                     }
 
-                    return (Fail("swarf.not-in-loop", $"{parameter.DisplayName} takes a loop's variable, but this row isn't in that loop."), "");
+                    return (Fail("swarf.not-in-loop", $"{parameter.DisplayName} takes a loop's variable, but this node isn't in that loop."), "");
                 case Input input:
                     for (var s = scope; s is not null; s = s.Parent)
                     {
@@ -609,7 +609,7 @@ public sealed class Evaluator
                         }
                     }
 
-                    return (Fail("swarf.not-in-function", $"{parameter.DisplayName} takes a function's input, but this row isn't in a function."), "");
+                    return (Fail("swarf.not-in-function", $"{parameter.DisplayName} takes a function's input, but this node isn't in a function."), "");
                 case Call call:
                     return (Inline(call, scope, index), "");
                 case PathReference path:
@@ -625,40 +625,40 @@ public sealed class Evaluator
         }
 
         /// <summary>
-        /// A reference to a row, visible as C7 says: a row above in the same block, or above the block's owner in an
-        /// enclosing block. A row below isn't visible (which also keeps references free of cycles), nor is a row inside
-        /// another row's block.
+        /// A reference to a node, visible as C7 says: a node above in the same block, or above the block's owner in an
+        /// enclosing block. A node below isn't visible (which also keeps references free of cycles), nor is a node inside
+        /// another node's block.
         /// </summary>
-        private (Task<Value>, string) Reference(RowId id, Parameter parameter, Scope scope, int index)
+        private (Task<Value>, string) Reference(NodeId id, Parameter parameter, Scope scope, int index)
         {
             var position = index;
             for (var s = scope; s is not null; position = s.ParentIndex, s = s.Parent)
             {
                 // From inside a block, its own owner (a loop, an if) means what the block works on: a loop's running
-                // result, or the row above an if (C8); in C# that is the loop's running variable.
-                if (s.Parent is { } parent && parent.Rows[s.ParentIndex].Id == id)
+                // result, or the node above an if (C8); in C# that is the loop's running variable.
+                if (s.Parent is { } parent && parent.Nodes[s.ParentIndex].Id == id)
                 {
                     return s.Seed is { } seed
-                        ? (seed, Describe(parent.Rows[s.ParentIndex], s.ParentIndex) + "'s running result")
-                        : (Fail("swarf.no-row-above", $"{parameter.DisplayName} refers to the block's owner, which has nothing above it."), "");
+                        ? (seed, Describe(parent.Nodes[s.ParentIndex], s.ParentIndex) + "'s running result")
+                        : (Fail("swarf.no-node-above", $"{parameter.DisplayName} refers to the block's owner, which has nothing above it."), "");
                 }
 
-                for (var i = 0; i < s.Rows.Count; i++)
+                for (var i = 0; i < s.Nodes.Count; i++)
                 {
-                    if (s.Rows[i].Id != id)
+                    if (s.Nodes[i].Id != id)
                     {
                         continue;
                     }
 
                     return i < position
-                        ? (s.Tasks[i], Describe(s.Rows[i], i))
-                        : (Fail("swarf.row-below", $"{parameter.DisplayName} refers to {Describe(s.Rows[i], i)}, which isn't above this row."), "");
+                        ? (s.Tasks[i], Describe(s.Nodes[i], i))
+                        : (Fail("swarf.node-below", $"{parameter.DisplayName} refers to {Describe(s.Nodes[i], i)}, which isn't above this node."), "");
                 }
             }
 
-            return sheet.Contains(id)
-                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a row inside another row's block, which can't be seen from here."), "")
-                : (Fail("swarf.missing-row", $"{parameter.DisplayName} refers to a row that isn't in the sheet."), "");
+            return graph.Contains(id)
+                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block, which can't be seen from here."), "")
+                : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph."), "");
         }
 
         /// <summary>Steps into an object or list (C8): a missing property or an index past the end is an error saying
@@ -711,7 +711,7 @@ public sealed class Evaluator
         private async Task<Value> Inline(Call call, Scope scope, int index) =>
             (await Operation(call.Operation, call.Version, call.Arguments, scope, index).ConfigureAwait(false)).Value;
 
-        private static string Describe(Row row, int index) => row.Name is { } name ? $"\"{name}\"" : $"row {index + 1}";
+        private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 
         private static Task<Value> Fail(string code, string message) => Task.FromResult<Value>(new ErrorValue(code, message));
     }

@@ -1,13 +1,13 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
 
-/// <summary>The assistant tools (C21): building and editing a sheet through the app's commands, as text; marks; one undo
+/// <summary>The assistant tools (C21): building and editing a graph through the app's commands, as text; marks; one undo
 /// step a call; loud refusals that change nothing; pictures.</summary>
 public sealed class AssistantToolsTests
 {
@@ -17,7 +17,7 @@ public sealed class AssistantToolsTests
 
     private static (FileWorkspace Workspace, AssistantTools Tools) Empty()
     {
-        var w = new FileWorkspace(Sheet.Empty);
+        var w = new FileWorkspace(Graph.Empty);
         return (w, new AssistantTools(w));
     }
 
@@ -36,38 +36,38 @@ public sealed class AssistantToolsTests
 
         // 80 × 50 × 8, less four vertical corners of radius 6 (each 36 − 9π mm² across), less a bore of radius 7.
         var expected = (4000 - 4 * (36 - 9 * Math.PI) - Math.PI * 49) * 8;
-        var result = Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part;
+        var result = Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part;
         Assert.Equal(expected, result.Volume, 6);
-        Assert.Equal("fillet1", w.State.Sheet.Rows[1].Name); // named when referred to by place (C7)
+        Assert.Equal("fillet1", w.State.Graph.Nodes[1].Name); // named when referred to by place (C7)
 
         var shown = await tools.Show(Token);
-        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: shape: the row above, edges › parallel to Z, 6 mm", shown);
-        Assert.Contains("4 rows are marked as yours", shown);
+        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: shape: the node above, edges › parallel to Z, 6 mm", shown);
+        Assert.Contains("4 nodes are marked as yours", shown);
     }
 
     [Fact]
-    public async Task Each_call_is_one_undo_step_and_the_maker_touching_a_row_clears_its_mark()
+    public async Task Each_call_is_one_undo_step_and_the_maker_touching_a_node_clears_its_mark()
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
-        var box = w.State.Sheet.Rows[0];
+        var box = w.State.Graph.Nodes[0];
         Assert.True(box.ByAssistant);
 
         await tools.Set("block", Args(("length", "40")), Token);
         w.Apply(Commands.Undo); // the Set, whole
-        Assert.Equal(new Literal(new NumberValue(30, Dimension.Length)), w.State.Sheet.Rows[0].Arguments["length"]);
+        Assert.Equal(new Literal(new NumberValue(30, Dimension.Length)), w.State.Graph.Nodes[0].Arguments["length"]);
         w.Apply(Commands.Undo); // the Add, with its arguments and name
-        Assert.Empty(w.State.Sheet.Rows);
+        Assert.Empty(w.State.Graph.Nodes);
         w.Apply(Commands.Redo);
 
-        // The maker edits the row: it's theirs now.
+        // The maker edits the node: it's theirs now.
         w.Apply(s => Commands.SetArgument(s, box.Id, "height", new Literal(new NumberValue(12, Dimension.Length))));
-        Assert.False(w.State.Sheet.Rows[0].ByAssistant);
+        Assert.False(w.State.Graph.Nodes[0].ByAssistant);
 
         await tools.Set("block", Args(("width", "25")), Token);
-        Assert.True(w.State.Sheet.Rows[0].ByAssistant);
+        Assert.True(w.State.Graph.Nodes[0].ByAssistant);
         w.Apply(Commands.AcceptAll);
-        Assert.False(w.State.Sheet.Rows[0].ByAssistant);
+        Assert.False(w.State.Graph.Nodes[0].ByAssistant);
     }
 
     [Fact]
@@ -75,11 +75,11 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", cancellationToken: Token);
-        var before = w.State.Sheet;
+        var before = w.State.Graph;
 
         var bad = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Cylinder", Args(("radius", "5 mm"), ("height", "tall")), cancellationToken: Token));
         Assert.Contains("a length, such as 40 mm", bad.Message);
-        Assert.Same(before, w.State.Sheet); // the cylinder wasn't added half-made
+        Assert.Same(before, w.State.Graph); // the cylinder wasn't added half-made
 
         var unknown = await Assert.ThrowsAsync<AssistException>(() => tools.Set("1", Args(("depth", "5")), Token));
         Assert.Contains("its parameters are length, width, height", unknown.Message);
@@ -88,14 +88,14 @@ public sealed class AssistantToolsTests
         var op = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Teapot", cancellationToken: Token)); // (Torus is one now)
         Assert.Contains("no operation", op.Message);
 
-        // A row can't use one below it (C7).
+        // A node can't use one below it (C7).
         await tools.Add("Sphere", name: "ball", cancellationToken: Token);
         var below = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.cut", Args(("shape", "@1"), ("tool", "@ball")), after: "1", cancellationToken: Token));
         Assert.Contains("can't refer to @ball", below.Message);
     }
 
     [Fact]
-    public async Task Failures_are_reported_loudly_with_the_row()
+    public async Task Failures_are_reported_loudly_with_the_node()
     {
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "10"), ("width", "10"), ("height", "10")), cancellationToken: Token);
@@ -107,16 +107,16 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
-    public async Task Rows_are_found_by_name_or_by_place_in_blocks_and_functions()
+    public async Task Nodes_are_found_by_name_or_by_place_in_blocks_and_functions()
     {
         var w = new FileWorkspace(Examples.HolePlate());
         var tools = new AssistantTools(w);
-        var sheet = w.State.Sheet;
-        Assert.Equal(sheet.Rows[^1].Block("body")!.Rows[1].Id, Addresses.Find(sheet, "6.body.2"));
-        Assert.Equal("6.body.2", Addresses.Of(sheet, sheet.Rows[^1].Block("body")!.Rows[1].Id));
-        Assert.Equal(sheet.Function("fn.hole")!.Body[0].Id, Addresses.Find(sheet, "hole:1"));
-        Assert.Equal(sheet.Rows[0].Id, Addresses.Find(sheet, "length"));
-        var missing = Assert.Throws<AssistException>(() => Addresses.Find(sheet, "6.lid.1"));
+        var graph = w.State.Graph;
+        Assert.Equal(graph.Nodes[^1].Block("body")!.Nodes[1].Id, Addresses.Find(graph, "6.body.2"));
+        Assert.Equal("6.body.2", Addresses.Of(graph, graph.Nodes[^1].Block("body")!.Nodes[1].Id));
+        Assert.Equal(graph.Function("fn.hole")!.Body[0].Id, Addresses.Find(graph, "hole:1"));
+        Assert.Equal(graph.Nodes[0].Id, Addresses.Find(graph, "length"));
+        var missing = Assert.Throws<AssistException>(() => Addresses.Find(graph, "6.lid.1"));
         Assert.Contains("its blocks are body", missing.Message);
 
         var described = await tools.Describe("6.body.5", Token);
@@ -136,13 +136,13 @@ public sealed class AssistantToolsTests
         var called = await tools.Add("Peg", Args(("radius", "4 mm")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", called);
         // The peg is centred as the box is: 5 mm of it stands out above, and 5 mm below.
-        Assert.Equal(9000 + Math.PI * 16 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+        Assert.Equal(9000 + Math.PI * 16 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
     }
 
     [Fact]
     public async Task A_cut_that_misses_and_a_union_of_separate_solids_warn_but_touching_parts_join_quietly()
     {
-        // Found by a trial run: a cut of the wrong row passed without a word (wrong must be loud).
+        // Found by a trial run: a cut of the wrong node passed without a word (wrong must be loud).
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
         await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
@@ -162,7 +162,7 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
-    public async Task A_bare_number_where_a_unit_is_usual_and_a_row_named_by_reference_are_noted()
+    public async Task A_bare_number_where_a_unit_is_usual_and_a_node_named_by_reference_are_noted()
     {
         var (_, tools) = Empty();
         var number = await tools.Add("value.number", Args(("value", "100")), name: "length", cancellationToken: Token);
@@ -173,7 +173,7 @@ public sealed class AssistantToolsTests
         await tools.Add("Box", cancellationToken: Token);
         await tools.Add("Sphere", cancellationToken: Token);
         var cut = await tools.Add("Cut", Args(("shape", "@2"), ("tool", "above")), cancellationToken: Token);
-        Assert.Contains("Note: row 2 was named box1, so 4 can refer to it.", cut);
+        Assert.Contains("Note: node 2 was named box1, so 4 can refer to it.", cut);
     }
 
     [Fact]
@@ -190,8 +190,8 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", cancellationToken: Token);
-        var read = SheetFile.Read(SheetFile.Write(w.State.Sheet));
-        Assert.True(read.Rows[0].ByAssistant);
+        var read = GraphFile.Read(GraphFile.Write(w.State.Graph));
+        Assert.True(read.Nodes[0].ByAssistant);
         Assert.DoesNotContain("assistant", Core.Export.CSharpExport.Export(read), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -213,20 +213,20 @@ public sealed class AssistantToolsTests
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
 
-        // Faces of the plate, given: the target follows them, not the sphere above that a new row would have guessed.
+        // Faces of the plate, given: the target follows them, not the sphere above that a new node would have guessed.
         var joined = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm")), cancellationToken: Token);
         Assert.Contains("joined to plate", joined);
-        Assert.Equal(30 * 20 * 14, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+        Assert.Equal(30 * 20 * 14, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
 
         var cut = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "Cut")),
                                   cancellationToken: Token);
         Assert.Contains("cut from plate", cut);
-        Assert.Equal(30 * 20 * 6, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+        Assert.Equal(30 * 20 * 6, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
 
         var kept = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "New solid")),
                                    cancellationToken: Token);
-        Assert.Equal(30 * 20 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
-        Assert.Contains("target: not used", await tools.Describe(w.State.Sheet.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Token));
+        Assert.Equal(30 * 20 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+        Assert.Contains("target: not used", await tools.Describe(w.State.Graph.Nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Token));
         Assert.DoesNotContain("joined", kept);
     }
 
@@ -239,8 +239,8 @@ public sealed class AssistantToolsTests
         await tools.Add("sketch.on-face", Args(("face", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
         await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
 
-        // The placed points, given: the solid follows them, not the sphere above that a new row would have guessed.
+        // The placed points, given: the solid follows them, not the sphere above that a new node would have guessed.
         await tools.Add("op.hole", Args(("sketch", "@placed"), ("size", "M4")), cancellationToken: Token);
-        Assert.Equal(40 * 20 * 5 - 2 * Math.PI * 2.25 * 2.25 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+        Assert.Equal(40 * 20 * 5 - 2 * Math.PI * 2.25 * 2.25 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
     }
 }

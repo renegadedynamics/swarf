@@ -5,16 +5,24 @@ how to use it all.
 
 ## 0.2.0 (not yet released)
 
-### Exploring a large sheet
+### A graph of nodes
 
-- **Collapse and expand rows:** the arrow beside a row with blocks (an if, a loop, a group or a list) hides or shows
-  them; **Right** and **Left** do the same for the selected row, and the palette can expand or collapse every row. A
-  sheet opens collapsed. A collapsed row marks rows inside that failed, have warnings, are still being worked out or
-  were added by an assistant, and selecting a row inside, from the view or an error, say, expands what holds it.
+- **Sheets are now graphs, and rows are nodes:** on screen, in the guide, on the command line, for the assistants and
+  in the file. A Swarf model is a graph of steps that use each other's results, shown as a list; "sheet" suggested a
+  spreadsheet, which it isn't.
+- **0.2 doesn't open 0.1's files.** The file format changed with the names (version 3). A 0.1 file is refused with a
+  message saying so, never opened wrongly. Only Swarf's owner and one tester had used 0.1.
+
+### Exploring a large graph
+
+- **Collapse and expand nodes:** the arrow beside a node with blocks (an if, a loop, a group or a list) hides or shows
+  them; **Right** and **Left** do the same for the selected node, and the palette can expand or collapse every node. A
+  graph opens collapsed. A collapsed node marks nodes inside that failed, have warnings, are still being worked out or
+  were added by an assistant, and selecting a node inside, from the view or an error, say, expands what holds it.
 - **Select a group or a list to see it.** A list shows all its items together, each where it is; a group shows its
   last shape, or all its shapes if its new **Shows** setting says so. Exporting with one selected writes what's shown.
-  While several shapes are shown, a click on one selects its row, for picking on it.
-- **Objects are now called groups.** Only the name has changed: sheets from 0.1 open as before, and `bracket.width`
+  While several shapes are shown, a click on one selects its node, for picking on it.
+- **Objects are now called groups.** Only the name has changed: `bracket.width`
   works as it did. The command line and the assistant tools still call the operation `value.object`.
 
 ## 0.1.0 (not yet released)

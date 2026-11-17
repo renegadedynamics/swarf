@@ -19,8 +19,8 @@ using Kerf.Swarf.State;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// Claude in Swarf (C21, roadmap step 11 part 4): a conversation beside the sheet, using the maker's own API key. Claude
-/// works through the assistant tools on the open sheet, so its rows appear as it adds them, each undoable and marked
+/// Claude in Swarf (C21, roadmap step 11 part 4): a conversation beside the graph, using the maker's own API key. Claude
+/// works through the assistant tools on the open graph, so its nodes appear as it adds them, each undoable and marked
 /// until the maker accepts them. The panel shows what Claude says, each tool it uses (and the pictures it looks at), and
 /// the conversation's estimated cost; a refusal or a failure is said in words, in its colour.
 /// </summary>
@@ -52,7 +52,7 @@ public sealed class ChatPanel : UserControl
     private string? _key;
     private CancellationTokenSource? _running;
 
-    /// <param name="store">The app's store: the open sheet.</param>
+    /// <param name="store">The app's store: the open graph.</param>
     /// <param name="keys">Where the maker's key is kept (the desktop's credential store, or memory).</param>
     /// <param name="client">Makes the API client for a key (tests point it at a stand-in server).</param>
     /// <param name="environment">ANTHROPIC_API_KEY from the environment, used when no key is stored (tests give none).</param>
@@ -299,7 +299,7 @@ public sealed class ChatPanel : UserControl
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
             Children = { Icons.Create(Icons.Sparkles, 16, Tokens.Accent), Ui.Text("Claude in Swarf", Tokens.TextTitle, weight: FontWeight.SemiBold) },
         });
-        _setup.Children.Add(Wrapped("Claude can design and change the open sheet with you: its rows appear as it adds them, each one undoable, marked until you accept them.", Tokens.Text));
+        _setup.Children.Add(Wrapped("Claude can design and change the open graph with you: its nodes appear as it adds them, each one undoable, marked until you accept them.", Tokens.Text));
         _setup.Children.Add(Wrapped("It uses your own Anthropic API key, and each message is paid for by use (the panel shows the cost as it goes). Make a key at console.anthropic.com.", Tokens.Muted, Tokens.TextSmall));
         var box = new TextBox { PasswordChar = '•', PlaceholderText = "sk-ant-…", Name = "ApiKey" };
         var problem = Wrapped("", Tokens.Error, Tokens.TextSmall);
@@ -339,7 +339,7 @@ public sealed class ChatPanel : UserControl
             _setup.Children.Add(save);
         }
 
-        _setup.Children.Add(Wrapped($"It's kept {store.Where}, never in a sheet.", Tokens.Muted, Tokens.TextSmall));
+        _setup.Children.Add(Wrapped($"It's kept {store.Where}, never in a graph.", Tokens.Muted, Tokens.TextSmall));
     }
 
     private void Send()
@@ -500,7 +500,7 @@ public sealed class ChatPanel : UserControl
 
     /// <summary>
     /// Plays the showcase: a real conversation, recorded, in which Claude designs a link. Its tool calls run again on the
-    /// open sheet (so the rows and pictures are real); its words are the recording's. Said plainly to be a recording.
+    /// open graph (so the nodes and pictures are real); its words are the recording's. Said plainly to be a recording.
     /// </summary>
     public async Task PlayShowcase(TimeSpan pause)
     {
@@ -547,7 +547,7 @@ public sealed class ChatPanel : UserControl
         }
     }
 
-    // The open sheet, changed on the UI thread (the assistant works on another).
+    // The open graph, changed on the UI thread (the assistant works on another).
     private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action));
 
     private static string WebTip(bool on) => on
@@ -628,7 +628,7 @@ public sealed class ChatPanel : UserControl
 
     private void AddTool(ChatEvent.UsedTool used)
     {
-        // The sheet shows which rows are the assistant's, so the panel leaves that note out.
+        // The graph shows which nodes are the assistant's, so the panel leaves that note out.
         var first = used.Outcome.Text.Split('\n')[0].Replace(" [yours, not yet looked over]", "", StringComparison.Ordinal);
         var line = new DockPanel();
         var mark = Icons.Create(Icons.Sparkles, 12, used.Outcome.IsError ? Tokens.Error : Tokens.Muted);

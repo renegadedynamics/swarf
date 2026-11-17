@@ -42,36 +42,36 @@ Most computers from the last several years have it. If the app doesn't start, or
 Without WebGL 2, Swarf says so on a page of its own rather than starting with a blank view.
 
 The web app is **slower than the desktop app** at Kerf's work: every change is worked out in your browser, and that
-takes many times longer than on the desktop. Small parts are fine; large sheets may take seconds after each change.
+takes many times longer than on the desktop. Small parts are fine; large graphs may take seconds after each change.
 For bigger designs, use the desktop app.
 
-In the web app, Swarf keeps a copy of a sheet with unsaved changes in your browser, and offers it back the next time
+In the web app, Swarf keeps a copy of a graph with unsaved changes in your browser, and offers it back the next time
 you open the app; closing the tab with unsaved changes asks first. That copy is a safety net, not a file: save your
-sheet to keep it.
+graph to keep it.
 
 ## A fillet or chamfer refuses
 
 A fillet or chamfer that's too large for its edges fails, and its error says **the most that fits**, such as "the most
-that fits is 10". The other rows after it then say "Not run". To fix it:
+that fits is 10". The other nodes after it then say "Not run". To fix it:
 
 - **Make the radius or length smaller** than the most that fits. A rounding can't be wider than the faces either side
   of the edge.
-- **Check which edges it rounds.** Select the row and click **Show what it selects** on its edges in the inspector.
+- **Check which edges it rounds.** Select the node and click **Show what it selects** on its edges in the inspector.
   A selector that has picked up an extra edge, a short one, say, can make a fillet impossible. See
   [picking and selectors](/swarf/concepts/picking-and-selectors/).
-- **Round fewer edges at once**, in two rows, or round the larger edges first.
+- **Round fewer edges at once**, in two nodes, or round the larger edges first.
 - **Change the order.** Rounding edges before a cut or a join, rather than after, often gives simpler edges to round.
 
 ## The view is blank
 
 The line at the foot of the view says what it's showing, or why it's showing nothing. Some common reasons:
 
-- **There are no rows yet**: "Add a row to make a solid". Open the palette with Ctrl+K (Cmd+K on a Mac), or try an
+- **There are no nodes yet**: "Add a node to make a solid". Open the palette with Ctrl+K (Cmd+K on a Mac), or try an
   example from the palette.
 - **Swarf is still working**: "Working it out…". Wait a moment; in the web app, longer.
-- **No solid yet**: "No solid at or above the selected row yet". The selected row and those above it give numbers,
-  not shapes. Select a row that makes a solid or a sketch.
-- **The row failed.** Its output is red in the sheet: see [errors and warnings](/swarf/concepts/errors-and-warnings/).
+- **No solid yet**: "No solid at or above the selected node yet". The selected node and those above it give numbers,
+  not shapes. Select a node that makes a solid or a sketch.
+- **The node failed.** Its output is red in the graph: see [errors and warnings](/swarf/concepts/errors-and-warnings/).
 - **The model is out of sight.** Press **F** to fit it in the view.
 - **Something is hidden.** A section plane may be cutting it away (choose **No section** in the palette), or faces may
   be peeled away (press **A** to show all faces).

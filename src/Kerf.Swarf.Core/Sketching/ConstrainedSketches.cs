@@ -6,14 +6,14 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
-/// A constrained sketch row's result (C20, docs/constrained-sketches.md): its drawing solved by Kerf.Sketching with its
-/// dimension rows' values, and the faces its curves enclose (Kerf's MakeRegions, as the Regions row), construction left
-/// out, with its points (those that aren't construction) as points of the sketch, where holes go. Wrong is loud: a solve that fails is the row's error, in Kerf's words; one that succeeds but isn't finished (free
+/// A constrained sketch node's result (C20, docs/constrained-sketches.md): its drawing solved by Kerf.Sketching with its
+/// dimension nodes' values, and the faces its curves enclose (Kerf's MakeRegions, as the Regions node), construction left
+/// out, with its points (those that aren't construction) as points of the sketch, where holes go. Wrong is loud: a solve that fails is the node's error, in Kerf's words; one that succeeds but isn't finished (free
 /// geometry, a redundant constraint, a flip from the drawing) says so in a warning.
 /// </summary>
 public static class ConstrainedSketches
 {
-    public static Value Evaluate(string text, IReadOnlyDictionary<string, Value> rows)
+    public static Value Evaluate(string text, IReadOnlyDictionary<string, Value> nodes)
     {
         var (drawing, unreadable) = Drawing.Read(text);
         if (drawing is null)
@@ -27,7 +27,7 @@ public static class ConstrainedSketches
                                                    "that aren't construction either.");
         }
 
-        var (sketch, problem) = drawing.Build(rows);
+        var (sketch, problem) = drawing.Build(nodes);
         if (sketch is null)
         {
             return new ErrorValue("swarf.drawing", problem!);
@@ -48,10 +48,10 @@ public static class ConstrainedSketches
                          $"Free: {string.Join("; ", free)}.");
         }
 
-        var unused = rows.Keys.Except(drawing.DimensionNames, StringComparer.Ordinal).ToList();
+        var unused = nodes.Keys.Except(drawing.DimensionNames, StringComparer.Ordinal).ToList();
         if (unused.Count > 0)
         {
-            warnings.Add($"The dimension row{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
+            warnings.Add($"The dimension node{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
         }
 
         var profile = drawing.Profile;
@@ -74,13 +74,13 @@ public static class ConstrainedSketches
         }
 
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
-        // extruding ignores them (Kerf extrudes faces), and a hole row finds them (Holes.PointsOf). The C# export makes the
+        // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
         return new SketchValue(new Sketch(faces.Concat(drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)))))) { Warnings = warnings };
     }
 
     /// <summary>
-    /// The faces a solution's curves enclose, construction left out: the row's result, and the faces sketch mode shows
+    /// The faces a solution's curves enclose, construction left out: the node's result, and the faces sketch mode shows
     /// as a drag goes (the same call, so what's seen while dragging is what letting go will give).
     /// </summary>
     public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution)

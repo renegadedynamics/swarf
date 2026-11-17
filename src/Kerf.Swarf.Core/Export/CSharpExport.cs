@@ -1,42 +1,42 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Export;
 
-/// <summary>A sheet that can't be exported, saying which row and why.</summary>
+/// <summary>A graph that can't be exported, saying which node and why.</summary>
 public sealed class ExportException(string message) : Exception(message);
 
 /// <summary>
-/// Exports a sheet as readable C# over Kerf.Modeling (C9): one row is one statement (<c>Part topEdges = …;</c>), named
-/// as the row is, the sheet one static method returning the last row's result. Control flow maps one to one (C8): an
+/// Exports a graph as readable C# over Kerf.Modeling (C9): one node is one statement (<c>Part topEdges = …;</c>), named
+/// as the node is, the graph one static method returning the last node's result. Control flow maps one to one (C8): an
 /// if is an if, a switch a switch, a loop a for loop over a running variable, a function a static method, parameters
 /// the method's parameters with their values as defaults; objects and lists are immutable dictionaries and lists,
-/// reached by indexers. It compiles and gives the sheet's result; the tests check both. One-way: importing C# isn't a
+/// reached by indexers. It compiles and gives the graph's result; the tests check both. One-way: importing C# isn't a
 /// goal.
 /// </summary>
 public static class CSharpExport
 {
-    public static string Export(Sheet sheet, string className = "Model", Registry? registry = null)
+    public static string Export(Graph graph, string className = "Model", Registry? registry = null)
     {
         registry ??= Registry.Default;
-        if (sheet.Rows.Count == 0)
+        if (graph.Nodes.Count == 0)
         {
-            throw new ExportException("An empty sheet has nothing to export.");
+            throw new ExportException("An empty graph has nothing to export.");
         }
 
-        var writer = new Writer(sheet, registry);
+        var writer = new Writer(graph, registry);
         var methods = new StringBuilder();
-        foreach (var function in sheet.Functions)
+        foreach (var function in graph.Functions)
         {
             methods.Append(writer.Method(function));
         }
 
         var build = writer.Build();
         var code = new StringBuilder();
-        code.AppendLine("// Exported from a Swarf sheet: one statement a row, in the sheet's order.");
+        code.AppendLine("// Exported from a Swarf graph: one statement a node, in the graph's order.");
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
         code.AppendLine("using System.Linq;");
@@ -69,8 +69,8 @@ public static class CSharpExport
         return code.ToString();
     }
 
-    // A row an "is error" row tests can't simply throw where it is computed, as C# would; it is kept as an attempt,
-    // whose Value rethrows Kerf's own failure for the rows that use it, and whose Failed the test reads (C8, C10).
+    // A node an "is error" node tests can't simply throw where it is computed, as C# would; it is kept as an attempt,
+    // whose Value rethrows Kerf's own failure for the nodes that use it, and whose Failed the test reads (C8, C10).
     private const string AttemptCode = """
 
             /// <summary>A value that may have failed: <c>Failed</c> says whether; <c>Value</c> rethrows the failure.</summary>
@@ -118,59 +118,59 @@ public static class CSharpExport
         public static Shape Unknown { get; } = new(ValueKind.Any);
     }
 
-    /// <summary>What "the row above", a loop's variable, a block's owner and an input mean where a block's rows are
+    /// <summary>What "the node above", a loop's variable, a block's owner and an input mean where a block's nodes are
     /// written.</summary>
-    private sealed record Context(string? Seed, Shape? SeedShape, IReadOnlyDictionary<RowId, string> Loops,
-                                  IReadOnlyDictionary<RowId, (string Expression, Shape Shape)> Owners,
+    private sealed record Context(string? Seed, Shape? SeedShape, IReadOnlyDictionary<NodeId, string> Loops,
+                                  IReadOnlyDictionary<NodeId, (string Expression, Shape Shape)> Owners,
                                   IReadOnlyDictionary<string, (string Name, Shape Shape)>? Inputs, string Where);
 
     private sealed class Writer
     {
-        private readonly Sheet _sheet;
+        private readonly Graph _graph;
         private readonly Registry _registry;
-        private readonly Dictionary<RowId, string> _ids = [];
+        private readonly Dictionary<NodeId, string> _ids = [];
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
-        private readonly HashSet<RowId> _attempts = [];
-        private readonly Dictionary<RowId, Shape> _shapes = [];
+        private readonly HashSet<NodeId> _attempts = [];
+        private readonly Dictionary<NodeId, Shape> _shapes = [];
 
-        public Writer(Sheet sheet, Registry registry)
+        public Writer(Graph graph, Registry registry)
         {
-            (_sheet, _registry) = (sheet, registry);
-            Name(sheet.AllRows());
-            FindAttempts(sheet.Rows);
+            (_graph, _registry) = (graph, registry);
+            Name(graph.AllNodes());
+            FindAttempts(graph.Nodes);
         }
 
         public bool UsesAttempt { get; private set; }
 
-        /// <summary>Whether a Hole row is written, so the code needs its helpers (Holes.ExportedCode).</summary>
+        /// <summary>Whether a Hole node is written, so the code needs its helpers (Holes.ExportedCode).</summary>
         public bool UsesHoles { get; private set; }
 
         /// <summary>Whether a constrained sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
 
-        // ----- Names: every row's identifier, unique across a method, as C# needs for locals in nested blocks.
+        // ----- Names: every node's identifier, unique across a method, as C# needs for locals in nested blocks.
 
-        private void Name(IEnumerable<Row> rows)
+        private void Name(IEnumerable<Node> nodes)
         {
-            var all = rows.ToList();
-            foreach (var row in all.Where(r => r.Name is not null))
+            var all = nodes.ToList();
+            foreach (var node in all.Where(r => r.Name is not null))
             {
                 // Names repeat in different objects (C7, scoped names): a repeat takes its object's name in front,
                 // lid.body as lidBody, before a number.
-                var plain = Identifier(row.Name!, "row");
-                var qualified = Identifier($"{Qualifier(row.Id)} {row.Name}", "row");
-                _ids[row.Id] = _taken.Contains(plain) && qualified != plain && _taken.Add(qualified) ? qualified : Unique(plain, numberFirst: false);
+                var plain = Identifier(node.Name!, "node");
+                var qualified = Identifier($"{Qualifier(node.Id)} {node.Name}", "node");
+                _ids[node.Id] = _taken.Contains(plain) && qualified != plain && _taken.Add(qualified) ? qualified : Unique(plain, numberFirst: false);
             }
 
-            foreach (var row in all.Where(r => r.Name is null))
+            foreach (var node in all.Where(r => r.Name is null))
             {
-                _ids[row.Id] = Unique(Identifier(Operation(row)?.NameStem ?? "row", "row"), numberFirst: true);
+                _ids[node.Id] = Unique(Identifier(Operation(node)?.NameStem ?? "node", "node"), numberFirst: true);
             }
         }
 
-        // The objects a row is in, outermost first, as words: "base" for base.body.
-        private string Qualifier(RowId id) =>
-            _sheet.Find(id) is { } place
+        // The objects a node is in, outermost first, as words: "base" for base.body.
+        private string Qualifier(NodeId id) =>
+            _graph.Find(id) is { } place
                 ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "object"))
                 : "";
 
@@ -185,23 +185,23 @@ public static class CSharpExport
             return candidate;
         }
 
-        private Operation? Operation(Row row) =>
-            row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && _sheet.Function(row.Operation) is { } f
+        private Operation? Operation(Node node) =>
+            node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && _graph.Function(node.Operation) is { } f
                 ? Functions.AsOperation(f)
-                : _registry.Find(row.Operation);
+                : _registry.Find(node.Operation);
 
-        // The rows "is error" rows test, which are kept as attempts.
-        private void FindAttempts(IEnumerable<Row> rows)
+        // The nodes "is error" nodes test, which are kept as attempts.
+        private void FindAttempts(IEnumerable<Node> nodes)
         {
-            var list = rows.ToList();
+            var list = nodes.ToList();
             for (var i = 0; i < list.Count; i++)
             {
-                var row = list[i];
-                if (row.Operation == "value.is-error" && row.Arguments.TryGetValue("value", out var a))
+                var node = list[i];
+                if (node.Operation == "value.is-error" && node.Arguments.TryGetValue("value", out var a))
                 {
-                    if (a is RowReference r)
+                    if (a is NodeReference r)
                     {
-                        _attempts.Add(r.Row);
+                        _attempts.Add(r.Node);
                     }
                     else if (a is Above && i > 0)
                     {
@@ -209,29 +209,29 @@ public static class CSharpExport
                     }
                     else
                     {
-                        throw new ExportException($"{Describe(row)}: \"is error\" can be exported only of a row in the sheet.");
+                        throw new ExportException($"{Describe(node)}: \"is error\" can be exported only of a node in the graph.");
                     }
                 }
 
-                foreach (var block in row.Blocks)
+                foreach (var block in node.Blocks)
                 {
-                    FindAttempts(block.Rows);
+                    FindAttempts(block.Nodes);
                 }
             }
         }
 
-        private string Describe(Row row) => row.Name is { } n ? $"\"{n}\"" : $"A {Operation(row)?.DisplayName ?? row.Operation} row";
+        private string Describe(Node node) => node.Name is { } n ? $"\"{n}\"" : $"A {Operation(node)?.DisplayName ?? node.Operation} node";
 
         // ----- The build method and functions' methods
 
         public string Build()
         {
             var signature = new List<string>();
-            foreach (var p in _sheet.Rows.Where(r => r.IsParameter))
+            foreach (var p in _graph.Nodes.Where(r => r.IsParameter))
             {
                 if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n })
                 {
-                    throw new ExportException($"{Describe(p)}: only a number written in its row can be a parameter.");
+                    throw new ExportException($"{Describe(p)}: only a number written in its node can be a parameter.");
                 }
 
                 signature.Add($"double {_ids[p.Id]} = {Results.CSharp(n.Number)}");
@@ -239,8 +239,8 @@ public static class CSharpExport
             }
 
             var body = new StringBuilder();
-            var context = new Context(null, null, new Dictionary<RowId, string>(), new Dictionary<RowId, (string, Shape)>(), null, "Row");
-            var last = Rows(_sheet.Rows, context, body, "        ");
+            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string, Shape)>(), null, "Node");
+            var last = Nodes(_graph.Nodes, context, body, "        ");
             var s = new StringBuilder();
             s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
@@ -250,20 +250,20 @@ public static class CSharpExport
             return s.ToString();
         }
 
-        /// <summary>A function as a static method: its inputs the parameters, its body's last row returned.</summary>
+        /// <summary>A function as a static method: its inputs the parameters, its body's last node returned.</summary>
         public string Method(Function function)
         {
             if (function.Body.Count == 0)
             {
-                throw new ExportException($"The function \"{function.Name}\" has no rows.");
+                throw new ExportException($"The function \"{function.Name}\" has no nodes.");
             }
 
-            Name(new Sheet(function.Body).AllRows());
+            Name(new Graph(function.Body).AllNodes());
             FindAttempts(function.Body);
             var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), new Shape(i.Kind)), StringComparer.Ordinal);
             var body = new StringBuilder();
-            var context = new Context(null, null, new Dictionary<RowId, string>(), new Dictionary<RowId, (string, Shape)>(), inputs, $"In {function.Name}, row");
-            var last = Rows(function.Body, context, body, "        ");
+            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string, Shape)>(), inputs, $"In {function.Name}, node");
+            var last = Nodes(function.Body, context, body, "        ");
             var signature = function.Inputs.Select(i =>
                 $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is { } d ? $" = {Literal(d, function.Name)}" : ""));
             var s = new StringBuilder();
@@ -277,19 +277,19 @@ public static class CSharpExport
             return s.ToString();
         }
 
-        // ----- Rows and blocks
+        // ----- Nodes and blocks
 
-        /// <summary>Writes a block's rows; gives its result: its last row's, or what it started from if it has none.</summary>
-        private (string Expression, Shape Shape) Rows(IReadOnlyList<Row> rows, Context context, StringBuilder s, string indent)
+        /// <summary>Writes a block's nodes; gives its result: its last node's, or what it started from if it has none.</summary>
+        private (string Expression, Shape Shape) Nodes(IReadOnlyList<Node> nodes, Context context, StringBuilder s, string indent)
         {
-            for (var i = 0; i < rows.Count; i++)
+            for (var i = 0; i < nodes.Count; i++)
             {
-                Row(rows, i, context, s, indent);
+                Node(nodes, i, context, s, indent);
             }
 
-            if (rows.Count > 0)
+            if (nodes.Count > 0)
             {
-                return (Use(rows[^1].Id), _shapes[rows[^1].Id]);
+                return (Use(nodes[^1].Id), _shapes[nodes[^1].Id]);
             }
 
             return context.Seed is { } seed
@@ -297,36 +297,36 @@ public static class CSharpExport
                 : throw new ExportException($"{context.Where}s: an empty block with nothing above it has no result.");
         }
 
-        private string Use(RowId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
+        private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
-        private Shape ShapeOf(RowId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
+        private Shape ShapeOf(NodeId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
 
-        private void Row(IReadOnlyList<Row> rows, int index, Context context, StringBuilder s, string indent)
+        private void Node(IReadOnlyList<Node> nodes, int index, Context context, StringBuilder s, string indent)
         {
-            var row = rows[index];
-            var where = $"{context.Where} \"{row.Name ?? Operation(row)?.DisplayName ?? row.Operation}\"";
-            var operation = Operation(row) ?? throw new ExportException($"{where}: there is no operation \"{row.Operation}\".");
-            var (above, aboveShape) = index > 0 ? (Use(rows[index - 1].Id), ShapeOf(rows[index - 1].Id)) : (context.Seed, context.SeedShape);
-            var id = _ids[row.Id];
-            if (row.IsParameter && context.Inputs is null)
+            var node = nodes[index];
+            var where = $"{context.Where} \"{node.Name ?? Operation(node)?.DisplayName ?? node.Operation}\"";
+            var operation = Operation(node) ?? throw new ExportException($"{where}: there is no operation \"{node.Operation}\".");
+            var (above, aboveShape) = index > 0 ? (Use(nodes[index - 1].Id), ShapeOf(nodes[index - 1].Id)) : (context.Seed, context.SeedShape);
+            var id = _ids[node.Id];
+            if (node.IsParameter && context.Inputs is null)
             {
                 return; // a parameter of the build method, declared in its signature
             }
 
             if (Flow.HasBlocks(operation))
             {
-                Blocks(row, operation, rows, index, context with { Seed = above, SeedShape = aboveShape }, s, indent);
+                Blocks(node, operation, nodes, index, context with { Seed = above, SeedShape = aboveShape }, s, indent);
                 return;
             }
 
             var inner = context with { Seed = above, SeedShape = aboveShape };
-            var expression = row.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
-                ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, row.Arguments, inner, rows, index, where).Expression))})"
-                : Expression(operation, row.Arguments, inner, rows, index, where);
+            var expression = node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
+                ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})"
+                : Expression(operation, node.Arguments, inner, nodes, index, where);
             UsesHoles |= operation.Id == "op.hole";
             var shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
-            _shapes[row.Id] = shape;
-            if (_attempts.Contains(row.Id))
+            _shapes[node.Id] = shape;
+            if (_attempts.Contains(node.Id))
             {
                 UsesAttempt = true;
                 s.Append(indent).Append("var ").Append(id).Append(" = Try(() => ").Append(expression).AppendLine(");");
@@ -338,28 +338,28 @@ public static class CSharpExport
         }
 
         /// <summary>
-        /// A row with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
-        /// a loop, the running result, which the block's rows see as the row above and as the loop's own name. An
-        /// object or list: its rows, then the dictionary or list made of them.
+        /// A node with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
+        /// a loop, the running result, which the block's nodes see as the node above and as the loop's own name. An
+        /// object or list: its nodes, then the dictionary or list made of them.
         /// </summary>
-        private void Blocks(Row row, Operation operation, IReadOnlyList<Row> rows, int index, Context context, StringBuilder s, string indent)
+        private void Blocks(Node node, Operation operation, IReadOnlyList<Node> nodes, int index, Context context, StringBuilder s, string indent)
         {
-            var id = _ids[row.Id];
-            var where = $"{context.Where} \"{row.Name ?? operation.DisplayName}\"";
-            string Arg(string name) => Argument(operation, operation.Parameter(name)!, row.Arguments, context, rows, index, where).Expression;
+            var id = _ids[node.Id];
+            var where = $"{context.Where} \"{node.Name ?? operation.DisplayName}\"";
+            string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var inner = indent + "    ";
-            var ownerAsSeed = With(context.Owners, row.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
+            var ownerAsSeed = With(context.Owners, node.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
 
             if (operation.Id == Operations.Flow.ConstrainedSketch)
             {
-                // Its dimension rows in place, as an object's are; then the same calls on Kerf's ConstrainedSketch (C20).
-                var dimensions = row.Block("dimensions")?.Rows ?? [];
+                // Its dimension nodes in place, as an object's are; then the same calls on Kerf's ConstrainedSketch (C20).
+                var dimensions = node.Block("dimensions")?.Nodes ?? [];
                 for (var i = 0; i < dimensions.Count; i++)
                 {
-                    Row(dimensions, i, context with { Owners = ownerAsSeed }, s, indent);
+                    Node(dimensions, i, context with { Owners = ownerAsSeed }, s, indent);
                 }
 
-                var text = (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ??
+                var text = (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ??
                            (TextValue)operation.Parameter("drawing")!.Default!;
                 var (drawing, problem) = Sketching.Drawing.Read(text.Text);
                 if (drawing is null)
@@ -368,9 +368,9 @@ public static class CSharpExport
                 }
 
                 string Dimension(string name) =>
-                    dimensions.FirstOrDefault(r => r.Name == name) is { } d ? Use(d.Id) : throw new ExportException($"{where}: there's no dimension row called {name}.");
+                    dimensions.FirstOrDefault(r => r.Name == name) is { } d ? Use(d.Id) : throw new ExportException($"{where}: there's no dimension node called {name}.");
                 UsesSketching = true;
-                _shapes[row.Id] = new Shape(ValueKind.Sketch);
+                _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 if (drawing.Points.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
@@ -386,19 +386,19 @@ public static class CSharpExport
 
             if (operation.Id is Operations.Flow.Object or Operations.Flow.List)
             {
-                // The rows are written in place (their names are unique in the method, so no braces are needed); the
+                // The nodes are written in place (their names are unique in the method, so no braces are needed); the
                 // structure is made from them.
-                var block = row.Block(operation.Id == Operations.Flow.Object ? "properties" : "items")?.Rows ?? [];
+                var block = node.Block(operation.Id == Operations.Flow.Object ? "properties" : "items")?.Nodes ?? [];
                 for (var i = 0; i < block.Count; i++)
                 {
-                    Row(block, i, context with { Owners = ownerAsSeed }, s, indent); // an empty object or list is fine
+                    Node(block, i, context with { Owners = ownerAsSeed }, s, indent); // an empty object or list is fine
                 }
 
                 if (operation.Id == Operations.Flow.Object)
                 {
                     var named = block.Where(r => r.Name is not null).ToList();
                     var properties = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
-                    _shapes[row.Id] = new Shape(ValueKind.Object, properties);
+                    _shapes[node.Id] = new Shape(ValueKind.Object, properties);
                     var make = new StringBuilder("ImmutableDictionary<string, object>.Empty");
                     foreach (var r in named)
                     {
@@ -410,7 +410,7 @@ public static class CSharpExport
                 else
                 {
                     var shapes = block.Select(r => ShapeOf(r.Id)).Distinct().ToList();
-                    _shapes[row.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
+                    _shapes[node.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
                     s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
                      .Append(string.Join(", ", block.Select(r => Use(r.Id)))).AppendLine(");");
                 }
@@ -425,9 +425,9 @@ public static class CSharpExport
                 case Operations.Flow.If:
                 {
                     var then = new StringBuilder();
-                    var a = Rows(row.Block("then")?.Rows ?? [], context with { Owners = ownerAsSeed }, then, inner);
+                    var a = Nodes(node.Block("then")?.Nodes ?? [], context with { Owners = ownerAsSeed }, then, inner);
                     var other = new StringBuilder();
-                    var b = Rows(row.Block("else")?.Rows ?? [], context with { Owners = ownerAsSeed }, other, inner);
+                    var b = Nodes(node.Block("else")?.Nodes ?? [], context with { Owners = ownerAsSeed }, other, inner);
                     shape = Unify(a.Shape, b.Shape, where);
                     body.Append(indent).Append("if (").Append(Arg("condition")).AppendLine(")");
                     body.Append(indent).AppendLine("{").Append(then).Append(inner).Append(id).Append(" = ").Append(a.Expression).AppendLine(";");
@@ -439,12 +439,12 @@ public static class CSharpExport
 
                 case Operations.Flow.Switch:
                 {
-                    var value = row.Arguments.TryGetValue("value", out var v) && v is Literal { Value: var literal } ? CaseLiteral(literal) : Arg("value");
+                    var value = node.Arguments.TryGetValue("value", out var v) && v is Literal { Value: var literal } ? CaseLiteral(literal) : Arg("value");
                     body.Append(indent).Append("switch (").Append(value).AppendLine(")");
                     body.Append(indent).AppendLine("{");
                     shape = Shape.Unknown;
                     var first = true;
-                    foreach (var block in row.Blocks)
+                    foreach (var block in node.Blocks)
                     {
                         var label = block.Name == Operations.Flow.Default
                             ? "default:"
@@ -452,7 +452,7 @@ public static class CSharpExport
                                 ? $"case {CaseKeyLiteral(block.Name[Operations.Flow.CasePrefix.Length..])}:"
                                 : throw new ExportException($"{where}: a switch's block \"{block.Name}\" is neither a case nor default.");
                         var caseBody = new StringBuilder();
-                        var r = Rows(block.Rows, context with { Owners = ownerAsSeed }, caseBody, inner + "    ");
+                        var r = Nodes(block.Nodes, context with { Owners = ownerAsSeed }, caseBody, inner + "    ");
                         shape = first ? r.Shape : Unify(shape, r.Shape, where);
                         first = false;
                         body.Append(inner).AppendLine(label).Append(inner).AppendLine("{").Append(caseBody);
@@ -460,7 +460,7 @@ public static class CSharpExport
                         body.Append(inner).AppendLine("    break;").Append(inner).AppendLine("}");
                     }
 
-                    if (row.Block(Operations.Flow.Default) is null)
+                    if (node.Block(Operations.Flow.Default) is null)
                     {
                         body.Append(inner).AppendLine("default:");
                         body.Append(inner).AppendLine("    throw new InvalidOperationException(\"No case matches, and there is no default.\");");
@@ -476,10 +476,10 @@ public static class CSharpExport
                     var seedShape = context.SeedShape ?? Shape.Unknown;
                     var loopContext = context with
                     {
-                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, row.Id, pass), Owners = With(context.Owners, row.Id, (id, seedShape)),
+                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, node.Id, pass), Owners = With(context.Owners, node.Id, (id, seedShape)),
                     };
                     var loopBody = new StringBuilder();
-                    var r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
+                    var r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
                     shape = Unify(seedShape, r.Shape, where);
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(Arg("count")).Append("; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
@@ -493,7 +493,7 @@ public static class CSharpExport
                     var seedShape = context.SeedShape ?? Shape.Unknown;
                     var loopContext = context with
                     {
-                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, row.Id, pass), Owners = With(context.Owners, row.Id, (id, seedShape)),
+                        Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, node.Id, pass), Owners = With(context.Owners, node.Id, (id, seedShape)),
                     };
                     var condition = new StringBuilder();
                     var loopBody = new StringBuilder();
@@ -501,13 +501,13 @@ public static class CSharpExport
                     var r = default((string Expression, Shape Shape));
                     if (operation.Id == Operations.Flow.While)
                     {
-                        c = Rows(row.Block("condition")?.Rows ?? [], loopContext, condition, inner);
-                        r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
+                        c = Nodes(node.Block("condition")?.Nodes ?? [], loopContext, condition, inner);
+                        r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
                     }
                     else
                     {
-                        r = Rows(row.Block("body")?.Rows ?? [], loopContext, loopBody, inner);
-                        c = Rows(row.Block("condition")?.Rows ?? [], loopContext, condition, inner);
+                        r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
+                        c = Nodes(node.Block("condition")?.Nodes ?? [], loopContext, condition, inner);
                     }
 
                     shape = Unify(seedShape, r.Shape, where);
@@ -535,23 +535,23 @@ public static class CSharpExport
                     throw new ExportException($"{where}: Swarf can't export {operation.DisplayName} yet.");
             }
 
-            // A loop starts from the row above; an if or switch is assigned in every branch.
+            // A loop starts from the node above; an if or switch is assigned in every branch.
             var isLoop = operation.Id is Operations.Flow.For or Operations.Flow.While or Operations.Flow.Until;
-            _shapes[row.Id] = shape;
+            _shapes[node.Id] = shape;
             s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id);
             if (isLoop)
             {
-                s.Append(" = ").Append(context.Seed ?? throw new ExportException($"{where}: a loop needs a row above to start from."));
+                s.Append(" = ").Append(context.Seed ?? throw new ExportException($"{where}: a loop needs a node above to start from."));
             }
 
             s.AppendLine(";").Append(body);
         }
 
-        private static IReadOnlyDictionary<RowId, (string, Shape)> With(IReadOnlyDictionary<RowId, (string Expression, Shape Shape)> map, RowId key, (string, Shape) value) =>
-            new Dictionary<RowId, (string, Shape)>(map) { [key] = value };
+        private static IReadOnlyDictionary<NodeId, (string, Shape)> With(IReadOnlyDictionary<NodeId, (string Expression, Shape Shape)> map, NodeId key, (string, Shape) value) =>
+            new Dictionary<NodeId, (string, Shape)>(map) { [key] = value };
 
-        private static IReadOnlyDictionary<RowId, string> WithLoop(IReadOnlyDictionary<RowId, string> map, RowId key, string value) =>
-            new Dictionary<RowId, string>(map) { [key] = value };
+        private static IReadOnlyDictionary<NodeId, string> WithLoop(IReadOnlyDictionary<NodeId, string> map, NodeId key, string value) =>
+            new Dictionary<NodeId, string>(map) { [key] = value };
 
         private static string PassName(Context context) => context.Loops.Count switch { 0 => "i", 1 => "j", 2 => "k", var n => $"i{n}" };
 
@@ -573,7 +573,7 @@ public static class CSharpExport
 
         // ----- Expressions
 
-        private string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Row> rows, int index, string where)
+        private string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             if (arguments.Keys.FirstOrDefault(k => operation.Parameter(k) is null) is { } unknown)
             {
@@ -591,35 +591,35 @@ public static class CSharpExport
                     literals[parameter.Name] = literal.Value;
                 }
 
-                expressions[parameter.Name] = Argument(operation, parameter, arguments, context, rows, index, where).Expression;
+                expressions[parameter.Name] = Argument(operation, parameter, arguments, context, nodes, index, where).Expression;
             }
 
             return operation.Export(new ExportInputs(expressions, literals));
         }
 
         private (string Expression, Shape Shape) Argument(Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments,
-                                                          Context context, IReadOnlyList<Row> rows, int index, string where)
+                                                          Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
                            (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
-            return Value(argument, operation.Id == "value.is-error", context, rows, index, where);
+            return Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
         }
 
         // An argument as C#, and what it is. "Is error" reads an attempt's Failed, not its Value (raw).
-        private (string Expression, Shape Shape) Value(Argument argument, bool raw, Context context, IReadOnlyList<Row> rows, int index, string where)
+        private (string Expression, Shape Shape) Value(Argument argument, bool raw, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             switch (argument)
             {
                 case Literal l:
                     return (Literal(l.Value, where), new Shape(l.Value.Kind));
                 case Above when context.Seed is null && index == 0:
-                    throw new ExportException($"{where}: takes the row above, but this is the first row.");
+                    throw new ExportException($"{where}: takes the node above, but this is the first node.");
                 case Above when index > 0:
-                    return (raw ? _ids[rows[index - 1].Id] : Use(rows[index - 1].Id), ShapeOf(rows[index - 1].Id));
+                    return (raw ? _ids[nodes[index - 1].Id] : Use(nodes[index - 1].Id), ShapeOf(nodes[index - 1].Id));
                 case Above:
                     return (context.Seed!, context.SeedShape ?? Shape.Unknown);
-                case RowReference r:
-                    return Reference(r.Row, context, rows, index, where, raw);
+                case NodeReference r:
+                    return Reference(r.Node, context, nodes, index, where, raw);
                 case LoopVariable v:
                     return context.Loops.TryGetValue(v.Loop, out var pass)
                         ? ($"(double){pass}", new Shape(ValueKind.Number))
@@ -630,7 +630,7 @@ public static class CSharpExport
                         : throw new ExportException($"{where}: takes the input \"{i.Name}\" outside a function that has it.");
                 case PathReference p:
                 {
-                    var (expression, shape) = Value(p.Root, false, context, rows, index, where);
+                    var (expression, shape) = Value(p.Root, false, context, nodes, index, where);
                     foreach (var step in p.Steps)
                     {
                         // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
@@ -651,7 +651,7 @@ public static class CSharpExport
                 case Call c:
                 {
                     var op = _registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\".");
-                    return (Expression(op, c.Arguments, context, rows, index, where), new Shape(op.Output));
+                    return (Expression(op, c.Arguments, context, nodes, index, where), new Shape(op.Output));
                 }
 
                 default:
@@ -659,25 +659,25 @@ public static class CSharpExport
             }
         }
 
-        private (string, Shape) Reference(RowId id, Context context, IReadOnlyList<Row> rows, int index, string where, bool raw)
+        private (string, Shape) Reference(NodeId id, Context context, IReadOnlyList<Node> nodes, int index, string where, bool raw)
         {
             if (context.Owners.TryGetValue(id, out var owner))
             {
-                return owner; // the block's owner: a loop's running variable, or the row above an if
+                return owner; // the block's owner: a loop's running variable, or the node above an if
             }
 
-            for (var i = 0; i < rows.Count; i++)
+            for (var i = 0; i < nodes.Count; i++)
             {
-                if (rows[i].Id == id)
+                if (nodes[i].Id == id)
                 {
-                    return i < index ? (raw ? _ids[id] : Use(id), ShapeOf(id)) : throw new ExportException($"{where}: refers to a row that isn't above it.");
+                    return i < index ? (raw ? _ids[id] : Use(id), ShapeOf(id)) : throw new ExportException($"{where}: refers to a node that isn't above it.");
                 }
             }
 
-            // A row above an enclosing block: already written, and visible in C# as in the sheet (C7).
+            // A node above an enclosing block: already written, and visible in C# as in the graph (C7).
             return _shapes.ContainsKey(id)
                 ? (raw ? _ids[id] : Use(id), ShapeOf(id))
-                : throw new ExportException($"{where}: refers to a row that isn't above it.");
+                : throw new ExportException($"{where}: refers to a node that isn't above it.");
         }
     }
 
@@ -755,7 +755,7 @@ public static class CSharpExport
         return Keywords.Contains(s) ? "@" + s : s;
     }
 
-    // C#'s reserved keywords, and var (a row named "var" would read badly), which take an @ as identifiers.
+    // C#'s reserved keywords, and var (a node named "var" would read badly), which take an @ as identifiers.
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const",

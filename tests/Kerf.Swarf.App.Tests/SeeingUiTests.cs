@@ -50,11 +50,11 @@ public sealed class SeeingUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_cut_row_shows_its_tool_ghosted_in_red_and_the_toggle_hides_it()
+    public async Task A_cut_node_shows_its_tool_ghosted_in_red_and_the_toggle_hides_it()
     {
         var (_, view) = Open();
         await Bracket(view);
-        var cut = view.Store.State.Sheet.Rows[10]; // the bracket: row 8 cut by the slot
+        var cut = view.Store.State.Graph.Nodes[10]; // the bracket: node 8 cut by the slot
         view.Store.Dispatch(s => Commands.Select(s, cut.Id));
         await Settle(view);
 
@@ -99,18 +99,18 @@ public sealed class SeeingUiTests
     {
         var (_, view) = Open();
         await Bracket(view);
-        var row = view.Store.State.Sheet.Rows[^1].Id.Value;
-        var top = new ElementRef(row, ElementKind.Face, 0);
+        var node = view.Store.State.Graph.Nodes[^1].Id.Value;
+        var top = new ElementRef(node, ElementKind.Face, 0);
         view.Store.Dispatch(s => Commands.Peel(s, top));
         await Settle(view);
         Assert.Contains(top, view.Model.Session.Peeled);
         Assert.True(Find<Button>(view, "ShowAll").IsVisible);
 
-        var keep = new ElementRef(row, ElementKind.Face, 3);
+        var keep = new ElementRef(node, ElementKind.Face, 3);
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef> { keep }));
         view.Model.IsolatePicked();
         await Settle(view);
-        var faces = view.Model.Session.Scene.Find(row)!.FaceCount;
+        var faces = view.Model.Session.Scene.Find(node)!.FaceCount;
         Assert.Equal(faces - 1, view.Store.State.View.Peeled.Count);
         Assert.DoesNotContain(keep, view.Store.State.View.Peeled);
 

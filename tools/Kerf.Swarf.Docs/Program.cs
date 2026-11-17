@@ -170,7 +170,7 @@ public static class Reference
         if (picture is not null)
         {
             var after = op.Parameters.Any(p => p.TakesAbove) ? ", after a 30 × 20 × 10 mm box, a rectangle or a line" : "";
-            text.Append($"![{Md(op.DisplayName)}, as a new row makes it with its defaults{after}.]({picture})\n\n");
+            text.Append($"![{Md(op.DisplayName)}, as a new node makes it with its defaults{after}.]({picture})\n\n");
         }
 
         text.Append($"**Makes:** {Parameter.Describe(op.Output)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
@@ -186,7 +186,7 @@ public static class Reference
 
         if (Exported(op) is { } code)
         {
-            text.Append("\n## In C#\n\nExporting a sheet as C# (the palette's **Export as C#…**) writes this row as Kerf's call, with ")
+            text.Append("\n## In C#\n\nExporting a graph as C# (the palette's **Export as C#…**) writes this node as Kerf's call, with ")
                 .Append("the parameters' values in place of their names:\n\n```csharp\n").Append(code).Append("\n```\n");
         }
 
@@ -215,15 +215,15 @@ public static class Reference
         return range.Count == 0 ? kind : $"{kind}, {string.Join(" and ", range)}";
     }
 
-    /// <summary>What a new row starts with: as Commands.AddRow fills it in (a selector of the row above's top for edges
+    /// <summary>What a new node starts with: as Commands.AddNode fills it in (a selector of the node above's top for edges
     /// and faces).</summary>
     private static string Default(Parameter p) => p switch
     {
         { Default: { } value } => value.Summary,
-        { TakesAbove: true } => "the row above",
-        { DefaultSteps: { } steps } => $"the row above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
-        { Kind: ValueKind.Edges } => "the top edges of the row above",
-        { Kind: ValueKind.Faces } => "the top faces of the row above",
+        { TakesAbove: true } => "the node above",
+        { DefaultSteps: { } steps } => $"the node above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
+        { Kind: ValueKind.Edges } => "the top edges of the node above",
+        { Kind: ValueKind.Faces } => "the top faces of the node above",
         { OnlyWhen: not null } => "found for you",
         _ => "none: give one",
     };
@@ -259,7 +259,7 @@ public static class Reference
             text.Append($"| {Md(c.Title)} | {Md(Ui.Keys(c.Shortcut, cmd: false))} | {Md(mac)} |\n");
         }
 
-        text.Append("\nIn the sheet, **Up** and **Down** select the row above or below. In the view, the mouse orbits (left button), ")
+        text.Append("\nIn the graph, **Up** and **Down** select the node above or below. In the view, the mouse orbits (left button), ")
             .Append("pans (right button, or the middle) and zooms (the wheel, towards the pointer); see ")
             .Append("[moving round the view](/swarf/start/the-window/#moving-round-the-view).\n");
         return text.ToString();
@@ -267,8 +267,8 @@ public static class Reference
 
     private static string CommandLine()
     {
-        var text = new StringBuilder(Front("The command line", "The swarf command: build and edit sheets from a terminal, or for Claude Code.", order: 3));
-        text.Append("`swarf` builds and edits `.swarf` sheets from a terminal: for Claude Code ([Swarf with Claude Code](/swarf/claude/claude-code/)), ")
+        var text = new StringBuilder(Front("The command line", "The swarf command: build and edit graphs from a terminal, or for Claude Code.", order: 3));
+        text.Append("`swarf` builds and edits `.swarf` graphs from a terminal: for Claude Code ([Swarf with Claude Code](/swarf/claude/claude-code/)), ")
             .Append("or for a maker who likes one. It ships with Swarf; each release also has it on its own for Windows, macOS and Linux. ")
             .Append("Each command opens the file, does one thing, prints what it did, and saves it if it changed; a mistake changes nothing ")
             .Append("and says why.\n\n```text\n").Append(Kerf.Swarf.Cli.Program.Usage.TrimEnd()).Append("\n```\n");
@@ -278,7 +278,7 @@ public static class Reference
     private static string AssistantTools()
     {
         var text = new StringBuilder(Front("The assistants' tools", "What Claude can do in Swarf: the tools of the chat panel, MCP and the command line.", order: 4));
-        text.Append("Claude works on a sheet through these tools, whether in Swarf's chat panel, in Claude Desktop or Claude Code over ")
+        text.Append("Claude works on a graph through these tools, whether in Swarf's chat panel, in Claude Desktop or Claude Code over ")
             .Append("MCP (`swarf mcp`), or through the command line. Each edit is one undo step, and marked as the assistant's until you ")
             .Append("look it over.\n");
         var options = McpTools.Options(() => null);

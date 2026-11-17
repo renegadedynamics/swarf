@@ -1,29 +1,29 @@
 ---
 title: The window
-description: The sheet, the inspector, the view and the palette, and moving round the view.
+description: The graph, the inspector, the view and the palette, and moving round the view.
 sidebar:
   order: 2
 ---
 
-![Swarf with the bracket example open: the sheet of rows at the top left, the selected row's inspector below it, and the bracket in the view on the right.](../../../assets/generated/screens/window.png)
+![Swarf with the bracket example open: the graph of nodes at the top left, the selected node's inspector below it, and the bracket in the view on the right.](../../../assets/generated/screens/window.png)
 
 Swarf's window has four parts.
 
-- **The sheet,** top left: your model as a list of rows. Each row is one step (a box, a fillet, a cut), with its
-  name if it has one, its operation, and its result: a solid's volume, a sketch's area, a number. Rows work top to
-  bottom, and most take the row above as what they work on. Click a row to select it; **Up** and **Down** move
-  between rows.
-- **The inspector,** below the sheet: the selected row's parameters, each with what it means. Type a value and press
+- **The graph,** top left: your model as a list of nodes. Each node is one step (a box, a fillet, a cut), with its
+  name if it has one, its operation, and its result: a solid's volume, a sketch's area, a number. Nodes work top to
+  bottom, and most take the node above as what they work on. Click a node to select it; **Up** and **Down** move
+  between nodes.
+- **The inspector,** below the graph: the selected node's parameters, each with what it means. Type a value and press
   **Enter**; a length without a unit is in millimetres. The **?** beside the operation's name opens its page in this
   guide, as **F1** does.
-- **The view,** on the right: the selected row's result. Pick faces and edges here to work on them.
-- **The palette,** the search box above the sheet: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
-  letters, and press **Enter**. It adds rows (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
+- **The view,** on the right: the selected node's result. Pick faces and edges here to work on them.
+- **The palette,** the search box above the graph: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
+  letters, and press **Enter**. It adds nodes (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
   with each one's shortcut beside it. The highlighted item's description shows underneath.
 
 ![The palette searching for "fillet", with Fillet highlighted and its description under the list.](../../../assets/generated/screens/palette.png)
 
-A new row goes after the selected row. Every change can be undone: **Ctrl+Z** undoes, **Ctrl+Y** redoes
+A new node goes after the selected node. Every change can be undone: **Ctrl+Z** undoes, **Ctrl+Y** redoes
 (**Cmd+Z** and **Cmd+Shift+Z** on a Mac).
 
 ## Moving round the view

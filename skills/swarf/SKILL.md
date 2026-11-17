@@ -1,41 +1,41 @@
 ---
 name: swarf
-description: Build and edit Swarf CAD sheets (.swarf files) with the swarf command line, so a maker can open them in Swarf and carry on by hand. Use when asked to design or change a part, plate, bracket, enclosure or other model in Swarf, or to work on a .swarf file.
+description: Build and edit Swarf CAD graphs (.swarf files) with the swarf command line, so a maker can open them in Swarf and carry on by hand. Use when asked to design or change a part, plate, bracket, enclosure or other model in Swarf, or to work on a .swarf file.
 ---
 
 # Swarf
 
-Swarf is a CAD application for makers, over Kerf (the C# port of build123d). A design is a **sheet**: rows, each one
-operation (a box, a fillet, a cut, a sketch, a loop) with its arguments and its result. You build and edit sheets with
-the `swarf` command line; the maker opens the same file in Swarf, sees your rows marked as yours, and edits on.
+Swarf is a CAD application for makers, over Kerf (the C# port of build123d). A design is a **graph**: nodes, each one
+operation (a box, a fillet, a cut, a sketch, a loop) with its arguments and its result. You build and edit graphs with
+the `swarf` command line; the maker opens the same file in Swarf, sees your nodes marked as yours, and edits on.
 
-**Never edit a .swarf file's JSON by hand.** Use `swarf`: it checks every value, works out every row, says what went
+**Never edit a .swarf file's JSON by hand.** Use `swarf`: it checks every value, works out every node, says what went
 wrong in words, and keeps the file one Swarf will open.
 
 ## The habit
 
-1. `swarf show FILE` to see the sheet (or `swarf new FILE` to start one).
+1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few rows (`add`, `set`, `name`, `move`, `delete`). Each command prints the row's result, and the
-   sheet's errors and warnings.
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`). Each command prints the node's result, and the
+   graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
-   Check sizes and volumes with `swarf describe FILE ROW`. Fix anything wrong before going on.
+   Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
 
-An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right row).
+An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Watch the volumes too: a cut whose tool misses the shape warns, but a cut of the wrong shape (a cylinder instead of the
-plate) is only visible as a volume that's suddenly far too small. `swarf show` says "the row above" wherever a row uses
-it, so check each row works on what you meant.
+plate) is only visible as a volume that's suddenly far too small. `swarf show` says "the node above" wherever a node uses
+it, so check each node works on what you meant.
 
-## The sheet
+## The graph
 
-- **Rows run top to bottom.** Most operations take **the row above** as their shape by default: a box, then a fillet,
-  then a cut is a chain. So add rows in the order you'd build the part.
-- **Names** let rows use each other: `--name plate` when adding, then `@plate` in another row's argument. Name the rows
-  a maker would look for (plate, boss, bore, slot). Referring to an unnamed row by place (`@3`) names it for you.
-- **A row can use only rows above it** (in its block, or the blocks around it).
-- **Rows are named by name or place**: `3`, `6.body.2` (row 2 of row 6's block "body"), `hole:1` (row 1 of the
-  function hole). `swarf show` prints each row's place first.
+- **Nodes run top to bottom.** Most operations take **the node above** as their shape by default: a box, then a fillet,
+  then a cut is a chain. So add nodes in the order you'd build the part.
+- **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
+  a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
+- **A node can use only nodes above it** (in its block, or the blocks around it).
+- **Nodes are named by name or place**: `3`, `6.body.2` (node 2 of node 6's block "body"), `hole:1` (node 1 of the
+  function hole). `swarf show` prints each node's place first.
 - **Shapes are centred on the origin**, Z up, in millimetres. Move them with `op.move` (solids) or `sketch.move`.
 
 ## Values
@@ -47,16 +47,16 @@ it, so check each row works on what you meant.
 | `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
 | `yes`, `no` | yes or no |
 | `Z` | a choice, by name (`swarf ops` lists them) |
-| `above` | the row above |
-| `@plate`, `@3` | another row, by name or place |
+| `above` | the node above |
+| `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a property of a group, an item of a list (from 0) |
 | `pass(@drilled)` | a loop's pass, counting from 0 |
 | `input(radius)` | a function's input, inside its body |
-| `edges(.GroupBy(Axis.Z).Last())` | a selector of the row above's edges |
+| `edges(.GroupBy(Axis.Z).Last())` | a selector of the node above's edges |
 | `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
 | `default` | the parameter's default |
 
-**Write the unit for a Number row** (`value.number value="100 mm"`) and for `math.calculate`: they take any kind of
+**Write the unit for a Number node** (`value.number value="100 mm"`) and for `math.calculate`: they take any kind of
 number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
 when it happens.
 
@@ -77,28 +77,28 @@ drawings and all) beats a description; use the user's own pictures or drawings w
 proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing or datasheet, which from a
 description, and which you estimated.
 
-## Keeping the sheet tidy
+## Keeping the graph tidy
 
-The sheet's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
+The graph's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
 
-- **More than two numbers the user sets** go in a group named `inputs` (a `value.object` row, which Swarf shows as
+- **More than two numbers the user sets** go in a group named `inputs` (a `value.object` node, which Swarf shows as
   a Group): `swarf add F value.object --name inputs`,
-  then each one `swarf add F value.number value="40 mm" --into 1.properties --name width` (if `inputs` is row 1). Use
+  then each one `swarf add F value.number value="40 mm" --into 1.properties --name width` (if `inputs` is node 1). Use
   them as `@inputs.width`.
 - **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`). Calculate does
-  one operation a row, so a sum of several steps is several rows: all of them belong in `derived`.
-- **One or two** inputs or derived values can stay as plain rows at the top.
-- **Several independent parts:** build each in a group named for the part (`base`, `lid`), its rows in the group's
-  properties, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last row is the
+  one operation a node, so a sum of several steps is several nodes: all of them belong in `derived`.
+- **One or two** inputs or derived values can stay as plain nodes at the top.
+- **Several independent parts:** build each in a group named for the part (`base`, `lid`), its nodes in the group's
+  properties, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
 - **Names belong to their group:** each part can have its own `body`, and the finished lid is `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
-  (`@lid.body`), and a row to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A row uses only
-  rows above it, in its block or the blocks around it.
+  (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
+  nodes above it, in its block or the blocks around it.
 
 ## Constrained sketches
 
-Use a `sketch.constrained` row for a profile whose sizes and relations matter, so the user can change it by its
+Use a `sketch.constrained` node for a profile whose sizes and relations matter, so the user can change it by its
 dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres on XY:
 
 ```
@@ -117,7 +117,7 @@ tangent top left
 horizontal top
 equal left right
 fix left.center
-distance left.center right.center = centres   # a dimension row called centres
+distance left.center right.center = centres   # a dimension node called centres
 radius left = 8 mm                            # or a value written here
 ```
 
@@ -128,11 +128,11 @@ radius left = 8 mm                            # or a value written here
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`.
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `sweep`, each
-  `= 40 mm`, or driven by a dimension row: `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`.
+  `= 40 mm`, or driven by a dimension node: `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
-- **The habit:** add the row with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
-  row otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
+- **The habit:** add the node with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
+  node otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
   dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the
   constraints that can't all hold: `swarf sketch-remove F outline ID`. `swarf sketch-add F outline "horizontal top"`
   adds lines. Its result is the regions its curves enclose: extrude it, or place it first.
@@ -157,29 +157,29 @@ radius left = 8 mm                            # or a value written here
   `result=Cut` to engrave.
 - **Sketches:** `sketch.rectangle`, `sketch.rounded-rectangle`, `sketch.slot` (a stadium: centres and width, for links and
   slotted holes), `sketch.circle`, `sketch.polygon`; outlines drawn a
-  segment a row (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
+  segment a node (`outline.line`, then `outline.line-to`, `outline.arc-to`, `outline.tangent-arc-to`,
   `outline.radius-arc-to`) and closed (`outline.close`); `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
   `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
-- **Join, cut or intersect in the same row:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
+- **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the
   material (against the face's or sketch plane's normal), so the distance is a depth; a negative distance goes the
   other way. When the faces or sketch lead back to a solid (faces of it, or a sketch placed on one of its faces), Swarf
   fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
   pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
-- **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE ROW on` makes it a parameter of the
-  sheet), `math.calculate`, `math.compare`.
+- **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE NODE on` makes it a parameter of the
+  graph), `math.calculate`, `math.compare`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
-  `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add rows into a block with `--into 6.body`.
-- **Loops in practice:** the row above the loop is what the first pass starts from. Inside the body, the loop's own
+  `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
+- **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
-  `pass(@drilled)` counts the passes from 0. The loop's result is its body's last row, so while the body is half built
-  the sheet's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
-- **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its rows with
+  `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
+  the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
+- **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its nodes with
   `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
-  its rows that use an input with no default say "no default to preview with": that's expected, and goes once a call
+  its nodes that use an input with no default say "no default to preview with": that's expected, and goes once a call
   gives them values (Swarf previews a function with its first call's inputs).
 
 ## Example: a plate with rounded corners and a hole
@@ -196,5 +196,5 @@ swarf check plate.swarf
 
 ## Handing over
 
-Tell the maker what you built, the rows that matter (by name), and anything Swarf warned about. Your rows show in Swarf
+Tell the maker what you built, the nodes that matter (by name), and anything Swarf warned about. Your nodes show in Swarf
 with a mark until the maker edits or accepts them; if the file is open in Swarf, it offers to reload it.

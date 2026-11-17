@@ -5,8 +5,8 @@ sidebar:
   order: 6
 ---
 
-Claude can work on your sheet with you: add rows, change them, look at the result, and check its own work. It uses
-the same rows you do, so everything it makes can be read, changed and undone. This tutorial uses the chat panel in
+Claude can work on your graph with you: add nodes, change them, look at the result, and check its own work. It uses
+the same nodes you do, so everything it makes can be read, changed and undone. This tutorial uses the chat panel in
 the desktop app; [Swarf with Claude Code](/swarf/claude/claude-code/) works with Claude in a terminal instead.
 
 ## Watch first
@@ -14,8 +14,8 @@ the desktop app; [Swarf with Claude Code](/swarf/claude/claude-code/) works with
 1. Open the palette and run **Showcase: watch Claude design a link (a recording)**.
 
 The chat panel opens and plays a recorded conversation: a maker asks for a link, and Claude builds it. Claude's
-words are as recorded, but its changes run again for real on your sheet, so the rows and the part are Swarf's own.
-Watch how it works: it looks at what operations there are, adds a few rows, looks at a picture of the result, checks a
+words are as recorded, but its changes run again for real on your graph, so the nodes and the part are Swarf's own.
+Watch how it works: it looks at what operations there are, adds a few nodes, looks at a picture of the result, checks a
 size, and says what it did.
 
 The recording costs nothing and needs no key.
@@ -34,7 +34,7 @@ The panel shows what Claude says as it works, and what each conversation has cos
 
 ## Look over what it did
 
-Rows Claude adds or changes are **marked** in the sheet until you look at them. Select one: the inspector says it was
+Nodes Claude adds or changes are **marked** in the graph until you look at them. Select one: the inspector says it was
 added or changed by an assistant. Change it if you like, which accepts it, or accept everything with **Accept the
 assistant's changes** in the palette. Every change Claude made is an undo step, so **Ctrl+Z** takes them back one by
 one.

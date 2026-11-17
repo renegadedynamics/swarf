@@ -11,15 +11,15 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// The inspector (vision.md): the selected row's parameters at the top, the properties of its result underneath, in
-/// one panel, since selecting a row selects both. Every edit is a command, so it can be undone. An input that isn't a
-/// number doesn't change anything and says why; a number out of range is applied and the row shows the error loudly.
+/// The inspector (vision.md): the selected node's parameters at the top, the properties of its result underneath, in
+/// one panel, since selecting a node selects both. Every edit is a command, so it can be undone. An input that isn't a
+/// number doesn't change anything and says why; a number out of range is applied and the node shows the error loudly.
 /// </summary>
 public sealed class Inspector : UserControl
 {
@@ -46,13 +46,13 @@ public sealed class Inspector : UserControl
         store.Changed += (before, after) =>
         {
             // Again when an evaluation finishes too: the steps editor's counts depend on the solid above.
-            if (!ReferenceEquals(before.Sheet, after.Sheet) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
+            if (!ReferenceEquals(before.Graph, after.Graph) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
                 (before.Evaluating && !after.Evaluating))
             {
                 BuildParameters();
             }
 
-            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Sheet, after.Sheet))
+            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph))
             {
                 BuildProperties();
             }
@@ -71,23 +71,23 @@ public sealed class Inspector : UserControl
         // Rebuilding replaces the editors; if one had the focus, give it to its replacement so Tab keeps working.
         var focused = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control)?.Name;
         _parameters.Children.Clear();
-        if (S.SelectedRow is not { } row)
+        if (S.SelectedNode is not { } node)
         {
-            _parameters.Children.Add(Ui.Text(Tree.Rows(S).Count == 0 ? $"Add a row to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a row to see its parameters.", colour: Tokens.Muted));
+            _parameters.Children.Add(Ui.Text(Tree.Nodes(S).Count == 0 ? $"Add a node to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a node to see its parameters.", colour: Tokens.Muted));
             return;
         }
 
-        var op = Commands.OperationOf(S.Sheet, Registry, row.Operation);
+        var op = Commands.OperationOf(S.Graph, Registry, node.Operation);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS };
         if (op is not null && Icons.Has(op.Icon))
         {
             title.Children.Add(Icons.Create(op.Icon, 18));
         }
 
-        title.Children.Add(Ui.Text($"{op?.DisplayName ?? row.Operation}", Tokens.TextTitle, weight: FontWeight.SemiBold));
-        var label = Ui.Text(Tree.Label(S.Sheet, row.Id), Tokens.TextSmall, Tokens.Muted);
+        title.Children.Add(Ui.Text($"{op?.DisplayName ?? node.Operation}", Tokens.TextTitle, weight: FontWeight.SemiBold));
+        var label = Ui.Text(Tree.Label(S.Graph, node.Id), Tokens.TextSmall, Tokens.Muted);
         label.VerticalAlignment = VerticalAlignment.Center;
-        label.Name = "RowLabel";
+        label.Name = "NodeLabel";
         title.Children.Add(label);
         if (op is not null && OpenGuide is { } open)
         {
@@ -100,7 +100,7 @@ public sealed class Inspector : UserControl
         _parameters.Children.Add(title);
         if (op is null)
         {
-            _parameters.Children.Add(Ui.Text($"Swarf doesn't know the operation \"{row.Operation}\".", colour: Tokens.Error));
+            _parameters.Children.Add(Ui.Text($"Swarf doesn't know the operation \"{node.Operation}\".", colour: Tokens.Error));
             return;
         }
 
@@ -111,31 +111,31 @@ public sealed class Inspector : UserControl
             _parameters.Children.Add(doc);
         }
 
-        if (row.ByAssistant)
+        if (node.ByAssistant)
         {
-            // The assistant's row, not yet looked over (C21): say so, with a way to accept it as it is.
+            // The assistant's node, not yet looked over (C21): say so, with a way to accept it as it is.
             var note = Ui.Text("Added or changed by an assistant. Editing it accepts it too.", Tokens.TextSmall, Tokens.Accent);
             note.TextWrapping = TextWrapping.Wrap;
             note.VerticalAlignment = VerticalAlignment.Center;
-            var accept = Ui.Button("Accept", () => _store.Dispatch(s => Commands.Accept(s, row.Id)));
+            var accept = Ui.Button("Accept", () => _store.Dispatch(s => Commands.Accept(s, node.Id)));
             accept.Name = "Accept";
             DockPanel.SetDock(accept, Dock.Right);
             _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
-        _parameters.Children.Add(Field("Name", NameEditor(row), null));
-        if (op.Id == "value.number" && S.Sheet.Find(row.Id) is { Owners.Count: 0, Function: null })
+        _parameters.Children.Add(Field("Name", NameEditor(node), null));
+        if (op.Id == "value.number" && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
         {
             // Only a top-level number can be a parameter: it becomes an argument of the exported method (C8).
-            var parameter = new CheckBox { IsChecked = row.IsParameter, Content = Ui.Text("A parameter of the sheet"), Name = "Edit.parameter" };
+            var parameter = new CheckBox { IsChecked = node.IsParameter, Content = Ui.Text("A parameter of the graph"), Name = "Edit.parameter" };
             ToolTip.SetTip(parameter, "Exported as an argument of the C# method, with this value as its default.");
-            parameter.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.SetParameter(s, row.Id, parameter.IsChecked == true));
+            parameter.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.SetParameter(s, node.Id, parameter.IsChecked == true));
             _parameters.Children.Add(parameter);
         }
 
         if (op.Id == Flow.Switch)
         {
-            _parameters.Children.Add(Field("Cases", CasesEditor(row), "The rows of the case whose name matches the value run; else the default's."));
+            _parameters.Children.Add(Field("Cases", CasesEditor(node), "The nodes of the case whose name matches the value run; else the default's."));
         }
 
         if (op.Id.StartsWith(Function.Prefix, StringComparison.Ordinal))
@@ -145,38 +145,38 @@ public sealed class Inspector : UserControl
             edit.HorizontalAlignment = HorizontalAlignment.Left;
             _parameters.Children.Add(edit);
         }
-        var selectorRow = Selectors.OfOperation(op.Id);
+        var selectorNode = Selectors.OfOperation(op.Id);
         foreach (var p in op.Parameters)
         {
-            if (selectorRow is { } of && p.Name == "steps")
+            if (selectorNode is { } of && p.Name == "steps")
             {
-                var input = row.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, row.Id, shape) : null;
-                _parameters.Children.Add(Field("Steps", StepsEditor(row, null, row.Arguments, of, input), p.Documentation));
+                var input = node.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, node.Id, shape) : null;
+                _parameters.Children.Add(Field("Steps", StepsEditor(node, null, node.Arguments, of, input), p.Documentation));
             }
-            else if (selectorRow is not null && p.Name == "fingerprint")
+            else if (selectorNode is not null && p.Name == "fingerprint")
             {
                 continue; // kept by the steps editor and the "remember" button, not typed
             }
-            else if (!op.Uses(p, row.Arguments))
+            else if (!op.Uses(p, node.Arguments))
             {
-                continue; // not needed for this row's choice: a new solid has no target
+                continue; // not needed for this node's choice: a new solid has no target
             }
             else
             {
-                _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(row, p), p.Documentation));
+                _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
             }
         }
 
-        if (op.Id == Flow.ConstrainedSketch && SketchView.Of(S, row.Id) is { } sketch)
+        if (op.Id == Flow.ConstrainedSketch && SketchView.Of(S, node.Id) is { } sketch)
         {
             // Sketch mode (part 3): drawing it in the view, or finishing.
-            var drawing = S.Sketching?.Row == row.Id;
+            var drawing = S.Sketching?.Node == node.Id;
             var draw = Ui.Button(drawing ? "Finish drawing" : "Draw in the view",
-                                 () => _store.Dispatch(st => drawing ? SketchCommands.Exit(st) : SketchCommands.Enter(st, row.Id)), accent: !drawing);
+                                 () => _store.Dispatch(st => drawing ? SketchCommands.Exit(st) : SketchCommands.Enter(st, node.Id)), accent: !drawing);
             draw.Name = "SketchMode";
             draw.HorizontalAlignment = HorizontalAlignment.Left;
             _parameters.Children.Add(draw);
-            _parameters.Children.Add(Field("Sketch", SketchState(sketch, id => _store.Dispatch(st => SketchCommands.Remove(st, row.Id, id))),
+            _parameters.Children.Add(Field("Sketch", SketchState(sketch, id => _store.Dispatch(st => SketchCommands.Remove(st, node.Id, id))),
                                            "How the sketch stands after solving: what's free, what conflicts. × removes a constraint."));
         }
 
@@ -241,19 +241,19 @@ public sealed class Inspector : UserControl
         return field;
     }
 
-    private Control NameEditor(Row row)
+    private Control NameEditor(Node node)
     {
-        var box = new TextBox { Text = row.Name ?? "", PlaceholderText = "No name (optional)", Name = "Edit.name" };
+        var box = new TextBox { Text = node.Name ?? "", PlaceholderText = "No name (optional)", Name = "Edit.name" };
         var error = Ui.Text("", Tokens.TextSmall, Tokens.Error);
         error.IsVisible = false;
         void Commit()
         {
-            var problem = Commands.CheckName(S.Sheet, row.Id, box.Text);
+            var problem = Commands.CheckName(S.Graph, node.Id, box.Text);
             error.Text = problem ?? "";
             error.IsVisible = problem is not null;
             if (problem is null)
             {
-                _store.Dispatch(s => Commands.Rename(s, row.Id, box.Text));
+                _store.Dispatch(s => Commands.Rename(s, node.Id, box.Text));
             }
         }
 
@@ -262,22 +262,22 @@ public sealed class Inspector : UserControl
     }
 
     /// <summary>Runs <paramref name="commit"/> on Enter and when the box loses the focus.</summary>
-    private Control ParameterEditor(Row row, Parameter p)
+    private Control ParameterEditor(Node node, Parameter p)
     {
-        var argument = row.Arguments.TryGetValue(p.Name, out var a) ? a : null;
+        var argument = node.Arguments.TryGetValue(p.Name, out var a) ? a : null;
         switch (p.Kind)
         {
             case ValueKind.Choice:
-                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
+                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Object:
-                return SourcedEditor(row, p, argument);
+                return SourcedEditor(node, p, argument);
             default:
             {
                 var text = argument is Literal { Value: TextValue t } ? t.Text : (p.Default as TextValue)?.Text ?? "";
                 var box = new TextBox { Text = text, Name = $"Edit.{p.Name}" };
-                void Commit() => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, new Literal(new TextValue(box.Text ?? ""))));
+                void Commit() => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(new TextValue(box.Text ?? ""))));
                 if (p.Default is TextValue { Text: var usual } && usual.Contains('\n', StringComparison.Ordinal))
                 {
                     // Text of many lines (a constrained sketch's drawing): Enter is a new line; leaving the box, or
@@ -319,33 +319,33 @@ public sealed class Inspector : UserControl
         return combo;
     }
 
-    /// <summary>Where an input comes from: a value typed here, an inline selector, the row above, a row it can see by
+    /// <summary>Where an input comes from: a value typed here, an inline selector, the node above, a node it can see by
     /// name (C7), a property or item of an object or list it can see, a loop's variable, or a function's input (C8).
-    /// Rows are offered only if their operation gives the right kind of result.</summary>
-    private sealed record Source(string Label, Func<Argument?>? Make, RowId? Row, IReadOnlyList<PathStep>? Path = null, Argument? Is = null)
+    /// Nodes are offered only if their operation gives the right kind of result.</summary>
+    private sealed record Source(string Label, Func<Argument?>? Make, NodeId? Node, IReadOnlyList<PathStep>? Path = null, Argument? Is = null)
     {
         public override string ToString() => Label;
     }
 
-    private bool Gives(Row r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
-        kind == ValueKind.Any || Commands.OperationOf(S.Sheet, Registry, r.Operation)?.Output is { } output &&
+    private bool Gives(Node r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
+        kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Output is { } output &&
         (output == kind || output == ValueKind.Any || also?.Contains(output) == true);
 
     /// <summary>What can feed a parameter of a kind (and any it also accepts: a selector takes a solid or a sketch), seen
-    /// from a row.</summary>
-    private List<Source> Sources(Row row, ValueKind kind, IReadOnlyList<ValueKind>? also = null)
+    /// from a node.</summary>
+    private List<Source> Sources(Node node, ValueKind kind, IReadOnlyList<ValueKind>? also = null)
     {
         var sources = new List<Source>();
-        if (Tree.Above(S.Sheet, row.Id) is not null)
+        if (Tree.Above(S.Graph, node.Id) is not null)
         {
-            sources.Add(new Source("The row above", () => Above.Instance, null));
+            sources.Add(new Source("The node above", () => Above.Instance, null));
         }
 
-        foreach (var (r, owner) in Tree.Visible(S.Sheet, row.Id))
+        foreach (var (r, owner) in Tree.Visible(S.Graph, node.Id))
         {
-            // Named rows by their name from outside their objects (lid.body), so two bodies can't be mistaken.
-            var name = Tree.QualifiedName(S.Sheet, r.Id) ?? RowText.Describe(S.Sheet, Registry, r);
-            var where = Tree.Label(S.Sheet, r.Id);
+            // Named nodes by their name from outside their objects (lid.body), so two bodies can't be mistaken.
+            var name = Tree.QualifiedName(S.Graph, r.Id) ?? NodeText.Describe(S.Graph, Registry, r);
+            var where = Tree.Label(S.Graph, r.Id);
             if (owner)
             {
                 // Inside a block, its owner means what the block works on: a loop's running result (C8).
@@ -370,14 +370,14 @@ public sealed class Inspector : UserControl
 
         if (kind is ValueKind.Number or ValueKind.Any)
         {
-            foreach (var loop in Tree.Loops(S.Sheet, row.Id))
+            foreach (var loop in Tree.Loops(S.Graph, node.Id))
             {
                 var variable = new LoopVariable(loop.Id);
-                sources.Add(new Source($"Pass of {loop.Name ?? Tree.Label(S.Sheet, loop.Id)}, from 0", () => variable, null, null, variable));
+                sources.Add(new Source($"Pass of {loop.Name ?? Tree.Label(S.Graph, loop.Id)}, from 0", () => variable, null, null, variable));
             }
         }
 
-        if (Tree.FunctionOf(S.Sheet, row.Id) is { } function)
+        if (Tree.FunctionOf(S.Graph, node.Id) is { } function)
         {
             foreach (var input in function.Inputs.Where(i => kind == ValueKind.Any || i.Kind == kind || also?.Contains(i.Kind) == true))
             {
@@ -389,17 +389,17 @@ public sealed class Inspector : UserControl
         return sources;
     }
 
-    /// <summary>The properties of an object row and the items of a list row, as deep as they go (C8), that give a kind.</summary>
-    private void Paths(Row structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, IReadOnlyList<ValueKind>? also, List<Source> into, RowId root)
+    /// <summary>The properties of an object node and the items of a list node, as deep as they go (C8), that give a kind.</summary>
+    private void Paths(Node structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, IReadOnlyList<ValueKind>? also, List<Source> into, NodeId root)
     {
-        var rows = structure.Blocks.SelectMany(b => b.Rows).ToList();
-        for (var i = 0; i < rows.Count; i++)
+        var nodes = structure.Blocks.SelectMany(b => b.Nodes).ToList();
+        for (var i = 0; i < nodes.Count; i++)
         {
-            var r = rows[i];
+            var r = nodes[i];
             PathStep step = structure.Operation == Flow.Object ? new PropertyStep(r.Name ?? "") : new IndexStep(i);
             if (step is PropertyStep { Name: "" })
             {
-                continue; // an unnamed row in an object isn't a property
+                continue; // an unnamed node in an object isn't a property
             }
 
             var deeper = path.Append(step).ToList();
@@ -420,14 +420,14 @@ public sealed class Inspector : UserControl
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
         Call => sources.FirstOrDefault(x => x.Label == "A selector"),
-        Above => sources.FirstOrDefault(x => x.Label == "The row above"),
-        RowReference r => sources.FirstOrDefault(x => x.Row == r.Row && x.Path is null),
-        PathReference { Root: RowReference r } p => sources.FirstOrDefault(x => x.Row == r.Row && x.Path is { } path && path.SequenceEqual(p.Steps)),
+        Above => sources.FirstOrDefault(x => x.Label == "The node above"),
+        NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
+        PathReference { Root: NodeReference r } p => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } path && path.SequenceEqual(p.Steps)),
         LoopVariable or Input => sources.FirstOrDefault(x => Equals(x.Is, argument)),
         _ => null,
     };
 
-    private Control SourcedEditor(Row row, Parameter p, Argument? argument)
+    private Control SourcedEditor(Node node, Parameter p, Argument? argument)
     {
         var sources = new List<Source>();
         var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any;
@@ -446,10 +446,10 @@ public sealed class Inspector : UserControl
         if (selector)
         {
             sources.Add(new Source("A selector", () => new Call(p.Kind == ValueKind.Edges ? "select.edges" : "select.faces", 1,
-                Core.Sheets.Row.Args(("shape", Above.Instance), ("group", new Literal(new ChoiceValue("Z"))), ("pick", new Literal(new ChoiceValue("last"))))), null));
+                Core.Graphs.Node.Args(("shape", Above.Instance), ("group", new Literal(new ChoiceValue("Z"))), ("pick", new Literal(new ChoiceValue("last"))))), null));
         }
 
-        sources.AddRange(Sources(row, p.Kind, p.AlsoAccepts));
+        sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         if (sources.Count > 1 || current is null)
@@ -463,15 +463,15 @@ public sealed class Inspector : UserControl
             {
                 if (combo.SelectedItem is Source chosen && chosen != current)
                 {
-                    _store.Dispatch(s => chosen.Row is { } target
-                        ? Commands.Reference(s, Registry, row.Id, p.Name, target, chosen.Path)
-                        : Commands.SetArgument(s, row.Id, p.Name, chosen.Make!()));
+                    _store.Dispatch(s => chosen.Node is { } target
+                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path)
+                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!()));
                 }
             };
             panel.Children.Add(combo);
         }
 
-        void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, row.Id, p.Name, new Literal(v)));
+        void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
         switch (argument)
         {
             case Literal { Value: NumberValue n }:
@@ -504,7 +504,7 @@ public sealed class Inspector : UserControl
             }
 
             case Call call:
-                panel.Children.Add(SelectorEditor(row, p, call));
+                panel.Children.Add(SelectorEditor(node, p, call));
                 break;
             case null when p.Default is null:
                 panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
@@ -518,14 +518,14 @@ public sealed class Inspector : UserControl
     }
 
     /// <summary>A switch's cases (C8): each with a button to remove it, and a box to add one. The default stays.</summary>
-    private Control CasesEditor(Row row)
+    private Control CasesEditor(Node node)
     {
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
-        foreach (var block in row.Blocks.Where(b => b.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal)))
+        foreach (var block in node.Blocks.Where(b => b.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal)))
         {
             var key = block.Name[Flow.CasePrefix.Length..];
             var line = new DockPanel();
-            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its rows", () => _store.Dispatch(s => Commands.RemoveBlock(s, row.Id, block.Name)), $"RemoveCase.{key}");
+            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its nodes", () => _store.Dispatch(s => Commands.RemoveBlock(s, node.Id, block.Name)), $"RemoveCase.{key}");
             DockPanel.SetDock(remove, Dock.Right);
             line.Children.Add(remove);
             line.Children.Add(Ui.Text(key).Also(t => t.VerticalAlignment = VerticalAlignment.Center));
@@ -538,7 +538,7 @@ public sealed class Inspector : UserControl
             var key = box.Text?.Trim() ?? "";
             if (key.Length > 0)
             {
-                _store.Dispatch(s => Commands.AddCase(s, row.Id, key));
+                _store.Dispatch(s => Commands.AddCase(s, node.Id, key));
             }
         }
 
@@ -631,7 +631,7 @@ public sealed class Inspector : UserControl
     }
 
     /// <summary>An inline selector's own inputs (C14): which solid it selects from, and its steps.</summary>
-    private Control SelectorEditor(Row row, Parameter p, Call call)
+    private Control SelectorEditor(Node node, Parameter p, Call call)
     {
         var panel = new StackPanel { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceM, Tokens.SpaceXs, 0, 0) };
         if (Selectors.OfOperation(call.Operation) is not { } of)
@@ -640,12 +640,12 @@ public sealed class Inspector : UserControl
             return panel;
         }
 
-        var options = Sources(row, ValueKind.Part, [ValueKind.Sketch]).Where(o => o.Path is null && o.Is is null).ToList();
+        var options = Sources(node, ValueKind.Part, [ValueKind.Sketch]).Where(o => o.Path is null && o.Is is null).ToList();
         var current = call.Arguments.TryGetValue("shape", out var a) ? a : null;
         var selected = current switch
         {
             Above => options.FirstOrDefault(o => o.Make is not null),
-            RowReference rr => options.FirstOrDefault(o => o.Row == rr.Row),
+            NodeReference rr => options.FirstOrDefault(o => o.Node == rr.Node),
             _ => null,
         };
         var combo = new ComboBox { ItemsSource = options, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Source.{p.Name}.shape" };
@@ -656,19 +656,19 @@ public sealed class Inspector : UserControl
                 return;
             }
 
-            // Name a row first if it needs a name (C7), then point the selector at it, as one undo step.
+            // Name a node first if it needs a name (C7), then point the selector at it, as one undo step.
             _store.Dispatch(s =>
             {
-                var sheet = chosen.Row is { } target ? s.Sheet.EnsureNamed(target, Commands.OperationOf(s.Sheet, Registry, s.Sheet[target].Operation)?.NameStem ?? "row") : s.Sheet;
-                Argument shape = chosen.Row is { } t ? new RowReference(t) : chosen.Make!()!;
-                var changed = sheet[row.Id].WithArgument(p.Name, call with { Arguments = call.Arguments.SetItem("shape", shape) });
-                return Commands.Edit(s, sheet.Replace(changed));
+                var graph = chosen.Node is { } target ? s.Graph.EnsureNamed(target, Commands.OperationOf(s.Graph, Registry, s.Graph[target].Operation)?.NameStem ?? "node") : s.Graph;
+                Argument shape = chosen.Node is { } t ? new NodeReference(t) : chosen.Make!()!;
+                var changed = graph[node.Id].WithArgument(p.Name, call with { Arguments = call.Arguments.SetItem("shape", shape) });
+                return Commands.Edit(s, graph.Replace(changed));
             });
         };
         panel.Children.Add(Field("Of", combo, "The solid it selects from."));
 
-        var input = current is null ? null : Shown.SolidOf(S, row.Id, current);
-        panel.Children.Add(StepsEditor(row, p.Name, call.Arguments, of, input));
+        var input = current is null ? null : Shown.SolidOf(S, node.Id, current);
+        panel.Children.Add(StepsEditor(node, p.Name, call.Arguments, of, input));
 
         var inspecting = S.Inspecting == p.Name;
         var show = new ToggleButton
@@ -692,7 +692,7 @@ public sealed class Inspector : UserControl
     /// to remove it, a list of steps to add, each with what it would leave, and the steps' text for typing them.
     /// Every edit re-remembers the fingerprint, since the user meant the new selection.
     /// </summary>
-    private Control StepsEditor(Row row, string? parameter, IReadOnlyDictionary<string, Argument> arguments, SelectorOf of, (RowId Row, ModelShape Part)? input)
+    private Control StepsEditor(Node node, string? parameter, IReadOnlyDictionary<string, Argument> arguments, SelectorOf of, (NodeId Node, ModelShape Part)? input)
     {
         var what = of == SelectorOf.Edges ? "edges" : "faces";
         var name = parameter ?? "steps";
@@ -701,7 +701,7 @@ public sealed class Inspector : UserControl
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
         void Set(SelectorSteps changed) => _store.Dispatch(s =>
-            Commands.SetSteps(s, row.Id, parameter, changed, input is { } i ? Selectors.FingerprintOf(i.Part, of, changed) : ""));
+            Commands.SetSteps(s, node.Id, parameter, changed, input is { } i ? Selectors.FingerprintOf(i.Part, of, changed) : ""));
 
         int? Count(SelectorSteps candidate)
         {
@@ -861,14 +861,14 @@ public sealed class Inspector : UserControl
     private void BuildProperties()
     {
         _properties.Children.Clear();
-        if (S.SelectedRow is not { } row)
+        if (S.SelectedNode is not { } node)
         {
             return;
         }
 
         _properties.Children.Add(Ui.Rule());
         _properties.Children.Add(Ui.Text("Result", Tokens.TextBody, weight: FontWeight.SemiBold));
-        switch (S.ResultOf(row.Id))
+        switch (S.ResultOf(node.Id))
         {
             case null:
                 _properties.Children.Add(Ui.Text("Working it out…", colour: Tokens.Muted));
@@ -889,7 +889,7 @@ public sealed class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
-                Warnings(row, part);
+                Warnings(node, part);
                 break;
             case SketchValue sketch:
             {
@@ -898,7 +898,7 @@ public sealed class Inspector : UserControl
                 var b = k.Bounds();
                 _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
-                Warnings(row, sketch);
+                Warnings(node, sketch);
                 break;
             }
 
@@ -910,7 +910,7 @@ public sealed class Inspector : UserControl
                 _properties.Children.Add(Property("Ends at", At(outline.End)));
                 var closed = outline.End.IsEqual(outline.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
                 _properties.Children.Add(Property("Closed", closed ? "yes" : "no: Close adds a line back to the start"));
-                Warnings(row, outline);
+                Warnings(node, outline);
                 break;
             }
 
@@ -921,26 +921,26 @@ public sealed class Inspector : UserControl
                     _properties.Children.Add(Property($".{name}", v.Summary));
                 }
 
-                Warnings(row, o);
+                Warnings(node, o);
                 break;
             case ListValue l:
                 _properties.Children.Add(Property("Items", l.Summary));
                 for (var i = 0; i < l.Items.Count && i < 50; i++)
                 {
-                    _properties.Children.Add(Property($"[{i}]", l.Items[i] is PartValue lp ? RowText.Output(lp) : l.Items[i].Summary));
+                    _properties.Children.Add(Property($"[{i}]", l.Items[i] is PartValue lp ? NodeText.Output(lp) : l.Items[i].Summary));
                 }
 
-                Warnings(row, l);
+                Warnings(node, l);
                 break;
             case var value:
                 _properties.Children.Add(Property(value.Kind.ToString(), value.Summary));
-                Warnings(row, value);
+                Warnings(node, value);
                 break;
         }
     }
 
     /// <summary>The result's warnings (loud, not wrong), and for a selection that has changed, a way to accept it.</summary>
-    private void Warnings(Row row, Value value)
+    private void Warnings(Node node, Value value)
     {
         foreach (var warning in value.Warnings)
         {
@@ -955,33 +955,33 @@ public sealed class Inspector : UserControl
 
         if (value.Warnings.Any(w => w.Contains("unlike when it was made", StringComparison.Ordinal)))
         {
-            var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, row.Id)));
+            var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, node.Id)));
             remember.Name = "Remember";
             ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
             _properties.Children.Add(remember);
         }
     }
 
-    /// <summary>Re-remembers the fingerprints of a row's selectors (its own, or those in its parameters), as one step.</summary>
-    private AppState Remember(AppState s, RowId id)
+    /// <summary>Re-remembers the fingerprints of a node's selectors (its own, or those in its parameters), as one step.</summary>
+    private AppState Remember(AppState s, NodeId id)
     {
-        if (s.Sheet.Find(id) is not { } place)
+        if (s.Graph.Find(id) is not { } place)
         {
             return s;
         }
 
-        var row = place.Row;
+        var node = place.Node;
         string Print(IReadOnlyDictionary<string, Argument> arguments, SelectorOf of) =>
             arguments.TryGetValue("shape", out var shape) && Shown.SolidOf(s, id, shape) is { } input && Selectors.StepsOf(arguments) is { } steps
                 ? Selectors.FingerprintOf(input.Part, of, steps)
                 : "";
-        var changed = row;
-        if (Selectors.OfOperation(row.Operation) is { } own)
+        var changed = node;
+        if (Selectors.OfOperation(node.Operation) is { } own)
         {
-            changed = changed.WithArgument("fingerprint", new Literal(new TextValue(Print(row.Arguments, own))));
+            changed = changed.WithArgument("fingerprint", new Literal(new TextValue(Print(node.Arguments, own))));
         }
 
-        foreach (var (name, argument) in row.Arguments)
+        foreach (var (name, argument) in node.Arguments)
         {
             if (argument is Call call && Selectors.OfOperation(call.Operation) is { } of)
             {
@@ -989,7 +989,7 @@ public sealed class Inspector : UserControl
             }
         }
 
-        return Commands.Edit(s, s.Sheet.Replace(changed));
+        return Commands.Edit(s, s.Graph.Replace(changed));
     }
 
     private void PartProperties(Part part)

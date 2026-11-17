@@ -119,7 +119,7 @@ try {
   await shoot('1-empty');
 
   await click(240, 600); // the sidebar, so the keys go to the app
-  let shown = waitFor('Swarf view: showing row 11', 120000);
+  let shown = waitFor('Swarf view: showing node 11', 120000);
   // The welcome panel shows on a first run (this profile is always new), and its first button opens the bracket.
   // The first clicks after the view starts can be missed while the app finishes starting (seen in the multithreaded
   // build), so wait a little first.
@@ -128,13 +128,13 @@ try {
   console.log(await shown);
   await shoot('2-bracket');
 
-  // Row 8 of the sheet (in Chrome, rows are 27 px apart from y = 123): the model as it stood there.
-  shown = waitFor('Swarf view: showing row 8', 60000);
+  // Node 8 of the graph (in Chrome, nodes are 27 px apart from y = 123): the model as it stood there.
+  shown = waitFor('Swarf view: showing node 8', 60000);
   await click(200, 123 + 27 * 7);
   console.log(await shown);
   const view = [480 + (width - 480) / 2, (height - 40) / 2];
   await mouse('mouseMoved', view[0], view[1]);
-  await shoot('3-row-8-hover');
+  await shoot('3-node-8-hover');
 
   // Click what is under the cursor: the picks panel offers selectors, and the toolbar appears beside the pick.
   await click(view[0], view[1]);
@@ -142,7 +142,7 @@ try {
   await shoot('4-picked');
   await key('Escape', 'Escape', 27);
 
-  // A selector after it: the view keeps row 8's solid and marks the edges the new row selects.
+  // A selector after it: the view keeps node 8's solid and marks the edges the new node selects.
   await click(240, 600);
   await palette('edges');
   await sleep(2500);
@@ -157,7 +157,7 @@ try {
   await sleep(600);
   await shoot('7-top');
 
-  // Seeing inside and behind (step 8): back to the isometric corner, the bracket's last row with its tool ghosted, a
+  // Seeing inside and behind (step 8): back to the isometric corner, the bracket's last node with its tool ghosted, a
   // section with hatched caps, hidden edges dashed, the list under the cursor and a selection box.
   await click(width - 12 - 110 + 82, 12 + 82); // the top face's front-right corner: the isometric view
   await sleep(700);
@@ -184,7 +184,7 @@ try {
   await sleep(1500);
   await shoot('13-boxed');
 
-  // The sheet as a program (step 9): the hole plate example, a loop calling a function. The sheet has changes, so
+  // The graph as a program (step 9): the hole plate example, a loop calling a function. The graph has changes, so
   // the banner asks first, and its Discard button answers it.
   const discard = [55, 130];
   await click(240, 600);
@@ -193,32 +193,32 @@ try {
   await palette('plate of holes');
   await sleep(500);
   await shoot('14-discard');
-  shown = waitFor('Swarf view: showing row 6', 120000);
+  shown = waitFor('Swarf view: showing node 6', 120000);
   await click(...discard);
   console.log(await shown);
   await sleep(1000);
   await shoot('15-hole-plate');
 
-  // Sketching (step 10): the link example, then its outline as drawn so far (row 2) and its sketch with the hole (row 7).
+  // Sketching (step 10): the link example, then its outline as drawn so far (node 2) and its sketch with the hole (node 7).
   await click(240, 600);
-  shown = waitFor('Swarf view: showing row 13', 120000);
+  shown = waitFor('Swarf view: showing node 13', 120000);
   await palette('link sketched');
   await sleep(500);
   await click(...discard);
   console.log(await shown);
   await sleep(1000);
   await shoot('16-link');
-  shown = waitFor('Swarf view: showing row 7', 60000);
+  shown = waitFor('Swarf view: showing node 7', 60000);
   await click(200, 123 + 27 * 6);
   console.log(await shown);
   await sleep(500);
   await shoot('17-sketch');
-  shown = waitFor('Swarf view: showing row 2', 60000);
+  shown = waitFor('Swarf view: showing node 2', 60000);
   await click(200, 123 + 27 * 1);
   console.log(await shown);
   await sleep(500);
   await shoot('18-outline');
-  shown = waitFor('Swarf view: showing row 4', 60000);
+  shown = waitFor('Swarf view: showing node 4', 60000);
   await click(200, 123 + 27 * 3);
   console.log(await shown);
   await sleep(500);

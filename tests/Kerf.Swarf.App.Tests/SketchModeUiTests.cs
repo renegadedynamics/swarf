@@ -47,11 +47,11 @@ public sealed class SketchModeUiTests
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     [AvaloniaFact]
-    public async Task In_from_the_inspector_the_bar_shows_keys_choose_tools_and_Delete_leaves_the_row_alone()
+    public async Task In_from_the_inspector_the_bar_shows_keys_choose_tools_and_Delete_leaves_the_node_alone()
     {
         var (window, view) = Open();
         await view.OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example");
-        view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[1].Id));
+        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[1].Id));
         await Settle(view);
         Click(Find<Button>(view, "SketchMode"));
         await Settle(view);
@@ -66,10 +66,10 @@ public sealed class SketchModeUiTests
         Assert.Equal(SketchTool.Line, view.Store.State.Sketching!.Tool);
         Assert.True(Find<ToggleButton>(view, "SketchLine").IsChecked);
 
-        var rows = view.Store.State.Sheet.Rows.Count;
+        var nodes = view.Store.State.Graph.Nodes.Count;
         window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         await Settle(view);
-        Assert.Equal(rows, view.Store.State.Sheet.Rows.Count); // the row is still there
+        Assert.Equal(nodes, view.Store.State.Graph.Nodes.Count); // the node is still there
 
         Click(Find<Button>(view, "SketchFinish"));
         await Settle(view);
@@ -83,14 +83,14 @@ public sealed class SketchModeUiTests
     {
         var (_, view) = Open();
         await view.OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example");
-        view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[1].Id));
+        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[1].Id));
         await Settle(view);
         Click(Find<Button>(view, "Remove.horizontal1"));
         await Settle(view);
-        var row = view.Store.State.Sheet.Rows[1];
-        var text = ((Kerf.Swarf.Core.Values.TextValue)((Kerf.Swarf.Core.Sheets.Literal)row.Arguments["drawing"]).Value).Text;
+        var node = view.Store.State.Graph.Nodes[1];
+        var text = ((Kerf.Swarf.Core.Values.TextValue)((Kerf.Swarf.Core.Graphs.Literal)node.Arguments["drawing"]).Value).Text;
         Assert.DoesNotContain("horizontal top", text);
         // Without it the slot can turn: said.
-        Assert.Contains(view.Store.State.ResultOf(row.Id)!.Warnings, w => w.StartsWith("Not fully constrained", StringComparison.Ordinal));
+        Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.StartsWith("Not fully constrained", StringComparison.Ordinal));
     }
 }

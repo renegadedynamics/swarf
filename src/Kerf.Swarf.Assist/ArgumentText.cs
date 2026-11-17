@@ -2,15 +2,15 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
 
-/// <summary>What an argument's text means: an argument to set, a row to refer to (named first if need be, C7), or the
+/// <summary>What an argument's text means: an argument to set, a node to refer to (named first if need be, C7), or the
 /// parameter's default.</summary>
-public sealed record Given(Argument? Argument, RowId? Target = null, IReadOnlyList<PathStep>? Path = null)
+public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyList<PathStep>? Path = null)
 {
     public static Given Default { get; } = new((Argument?)null);
 
@@ -18,20 +18,20 @@ public sealed record Given(Argument? Argument, RowId? Target = null, IReadOnlyLi
 }
 
 /// <summary>
-/// Arguments written as text, as the sheet shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
+/// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
 /// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
-/// row above; <c>@plate</c> for a row by name or <c>@6.body.2</c> by place, with a path into an object or a list
+/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into an object or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
 /// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
-/// selector (of the row above unless a solid is named); and <c>default</c> (or nothing) for the parameter's default.
+/// selector (of the node above unless a solid is named); and <c>default</c> (or nothing) for the parameter's default.
 /// </summary>
 public static partial class ArgumentText
 {
     public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, pass(@loop), " +
                                    "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
 
-    /// <param name="from">The row the argument is for: a name is the nearest that row can see (C7, scoped names).</param>
-    public static Given Parse(Sheet sheet, Parameter p, string text, RowId? from = null)
+    /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
+    public static Given Parse(Graph graph, Parameter p, string text, NodeId? from = null)
     {
         var t = text.Trim();
         if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase))
@@ -46,7 +46,7 @@ public static partial class ArgumentText
 
         if (t.StartsWith('@'))
         {
-            return Reference(sheet, t[1..], from);
+            return Reference(graph, t[1..], from);
         }
 
         if (Call().Match(t) is { Success: true } call)
@@ -55,14 +55,14 @@ public static partial class ArgumentText
             switch (what)
             {
                 case "pass":
-                    var loop = Addresses.Find(sheet, inside);
-                    return sheet[loop].Operation is Flow.For or Flow.While or Flow.Until
+                    var loop = Addresses.Find(graph, inside);
+                    return graph[loop].Operation is Flow.For or Flow.While or Flow.Until
                         ? new Given(new LoopVariable(loop))
-                        : throw new AssistException($"pass({inside}): row {Addresses.Of(sheet, loop)} isn't a loop (repeat, while or until).");
+                        : throw new AssistException($"pass({inside}): node {Addresses.Of(graph, loop)} isn't a loop (repeat, while or until).");
                 case "input":
                     return new Given(new Input(inside));
                 case "edges" or "faces":
-                    return Selector(sheet, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p, from);
+                    return Selector(graph, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p, from);
             }
         }
 
@@ -75,9 +75,9 @@ public static partial class ArgumentText
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(new Literal(TryNumber(t, null) ?? (Value)new TextValue(Unquote(t)))),
             ValueKind.Edges or ValueKind.Faces => throw new AssistException(
-                $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(.GroupBy(Axis.Z).Last()), or a selector row, as @edges1; not \"{t}\"."),
+                $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(.GroupBy(Axis.Z).Last()), or a selector node, as @edges1; not \"{t}\"."),
             _ => throw new AssistException(
-                $"{p.DisplayName} takes {Describe(p)} from another row: above, or @name (a row's name or place, such as @3); not \"{t}\"."),
+                $"{p.DisplayName} takes {Describe(p)} from another node: above, or @name (a node's name or place, such as @3); not \"{t}\"."),
         };
     }
 
@@ -85,11 +85,11 @@ public static partial class ArgumentText
 
     // ----- References: @name, @3, @6.body.2, @design.plate.length, @radii[1]
 
-    private static Given Reference(Sheet sheet, string text, RowId? from = null)
+    private static Given Reference(Graph graph, string text, NodeId? from = null)
     {
         var segments = Segment().Matches(text).Select(m => m.Groups[1].Success ? (Name: m.Groups[1].Value, Index: (int?)null)
             : (Name: (string?)null, Index: int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))).ToList();
-        // The longest start that is a row (by name, or by place, which has dots of its own); the rest is a path into it.
+        // The longest start that is a node (by name, or by place, which has dots of its own); the rest is a path into it.
         for (var k = segments.Count; k >= 1; k--)
         {
             if (segments.Take(k).Any(s => s.Name is null))
@@ -97,11 +97,11 @@ public static partial class ArgumentText
                 continue;
             }
 
-            RowId row;
+            NodeId node;
             try
             {
-                // Not qualified: lid.body is the object lid, then its property body, a path a row outside can follow.
-                row = Addresses.Find(sheet, string.Join('.', segments.Take(k).Select(s => s.Name)), from, qualified: false);
+                // Not qualified: lid.body is the object lid, then its property body, a path a node outside can follow.
+                node = Addresses.Find(graph, string.Join('.', segments.Take(k).Select(s => s.Name)), from, qualified: false);
             }
             catch (AssistException) when (k > 1)
             {
@@ -109,15 +109,15 @@ public static partial class ArgumentText
             }
 
             var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
-            return new Given(null, row, path.Count > 0 ? path : null);
+            return new Given(null, node, path.Count > 0 ? path : null);
         }
 
-        throw new AssistException($"@{text} isn't a row: give a row's name, or its place (3, 6.body.2, hole:1).");
+        throw new AssistException($"@{text} isn't a node: give a node's name, or its place (3, 6.body.2, hole:1).");
     }
 
     // ----- Selectors: edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), edges() for all
 
-    private static Given Selector(Sheet sheet, SelectorOf of, string inside, Parameter p, RowId? from)
+    private static Given Selector(Graph graph, SelectorOf of, string inside, Parameter p, NodeId? from)
     {
         var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
         if (p.Kind != wanted)
@@ -129,8 +129,8 @@ public static partial class ArgumentText
         var steps = inside;
         if (inside.StartsWith('@') && inside.IndexOf(':', StringComparison.Ordinal) is var colon and > 0)
         {
-            var target = Reference(sheet, inside[1..colon].Trim(), from);
-            shape = new RowReference(target.Target!.Value);
+            var target = Reference(graph, inside[1..colon].Trim(), from);
+            shape = new NodeReference(target.Target!.Value);
             steps = inside[(colon + 1)..].Trim();
         }
 

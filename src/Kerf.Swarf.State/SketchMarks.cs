@@ -4,7 +4,7 @@ using Kerf;
 using Kerf.Geometry;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
@@ -64,8 +64,8 @@ public sealed record SketchConstraintState(string Id, string Line, SketchMark Ki
 /// <summary>
 /// A constrained sketch as the view shows it (C20, docs/constrained-sketches.md part 2): its geometry coloured by how
 /// it stands, its constraints' symbols, and its dimensions' lines and values; and for the inspector, its state in words
-/// and every entity and constraint. Worked out by solving the row's drawing again with its dimension rows' results,
-/// which gives exactly the row's own solution (Kerf's solve is the same, bit for bit). A failed solve shows where it
+/// and every entity and constraint. Worked out by solving the node's drawing again with its dimension nodes' results,
+/// which gives exactly the node's own solution (Kerf's solve is the same, bit for bit). A failed solve shows where it
 /// stopped, the constraints in conflict in red.
 /// </summary>
 public sealed record SketchView(
@@ -81,22 +81,22 @@ public sealed record SketchView(
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
 
-    /// <summary>The view of a row, if it's a constrained sketch whose drawing can be read and built.</summary>
-    public static SketchView? Of(AppState s, RowId id)
+    /// <summary>The view of a node, if it's a constrained sketch whose drawing can be read and built.</summary>
+    public static SketchView? Of(AppState s, NodeId id)
     {
-        if (s.Sheet.Find(id) is not { Row: { Operation: Flow.ConstrainedSketch } row })
+        if (s.Graph.Find(id) is not { Node: { Operation: Flow.ConstrainedSketch } node })
         {
             return null;
         }
 
-        var text = (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue;
+        var text = (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue;
         if (SketchDrawing.Read(text?.Text ?? SketchDrawing.Rectangle) is not ({ } drawing, _))
         {
             return null;
         }
 
         var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
-        foreach (var d in row.Block("dimensions")?.Rows ?? [])
+        foreach (var d in node.Block("dimensions")?.Nodes ?? [])
         {
             if (d.Name is { } name && s.ResultOf(d.Id) is { } value)
             {
@@ -116,11 +116,11 @@ public sealed record SketchView(
             return null;
         }
 
-        var selected = s.Sketching is { } mode && mode.Row == id ? mode.Selected.ToHashSet(StringComparer.Ordinal) : [];
+        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal) : [];
         return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected) with { Solution = solution!, Drawing = drawing };
     }
 
-    /// <summary>The view of a solution being dragged (part 4): drawn as the row's would be, before it's written back.</summary>
+    /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
     public static SketchView OfDrag(SketchDrawing drawing, SketchSolution solution, IReadOnlySet<string> selected) =>
         Make(drawing, solution.Sketch, solution, false, null, selected) with { Solution = solution, Drawing = drawing };
 

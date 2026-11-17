@@ -12,20 +12,20 @@ mirror a block that sits on the +X side of the origin to make a block twice as l
 
 1. Model the half so that the mirror plane is its flat side. To try it: add a **Box** from the palette (**Ctrl+K**),
    10 × 20 × 8 mm, then a **Move** with Offset (5, 0, 0), so the half runs from X 0 to 10.
-2. With the last row of the half selected, add a **Mirror**. A new Mirror row takes the row above as its Shape, sets
+2. With the last node of the half selected, add a **Mirror**. A new Mirror node takes the node above as its Shape, sets
    Result to **Join**, and sets the Target to the same solid, so the half and its mirror image become one solid.
 3. Choose the Plane: **YZ** (the default) mirrors across X, **XZ** across Y, **XY** across Z. Each goes through the
    origin.
 4. If the half's flat side isn't on the plane, set Offset to move the plane along its normal to meet it.
 
-![A 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror row selected.](../../../assets/generated/screens/mirrored-half.png)
+![A 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror node selected.](../../../assets/generated/screens/mirrored-half.png)
 
 ## What you should see
 
 One solid, 20 × 20 × 8 mm, running from X −10 to 10, with a volume of 3,200 mm³: twice the half's.
 
-Change the Box's size or add features to the half above the Mirror row, and the mirror follows. Features that cross
-the middle, such as a slot along the whole part, are easier after the Mirror row.
+Change the Box's size or add features to the half above the Mirror node, and the mirror follows. Features that cross
+the middle, such as a slot along the whole part, are easier after the Mirror node.
 
 For the mirror image on its own, set Result to **New solid**. Cut and Intersect work too, with another solid as the
 Target.

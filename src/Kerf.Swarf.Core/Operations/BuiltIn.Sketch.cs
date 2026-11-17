@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// Sketches, construction first (C20, roadmap step 10): shapes on the XY plane, outlines drawn a segment a row and
+/// Sketches, construction first (C20, roadmap step 10): shapes on the XY plane, outlines drawn a segment a node and
 /// closed into a face, 2D Booleans, offsets and rounded corners, placing a sketch on a plane or a face, and extruding
 /// or revolving it into a solid. Each evaluates with Kerf.Modeling and exports as the same call (C9).
 /// </summary>
@@ -32,34 +32,34 @@ public static partial class BuiltIn
 
     /// <summary>
     /// A constrained sketch (C20, docs/constrained-sketches.md): points, lines, circles and arcs with constraints and
-    /// dimensions, solved by Kerf.Sketching. The evaluator runs it (its dimension rows, then the solve:
+    /// dimensions, solved by Kerf.Sketching. The evaluator runs it (its dimension nodes, then the solve:
     /// Sketching.ConstrainedSketches), so its own Evaluate is never called.
     /// </summary>
     private static Operation ConstrainedSketch() => new()
     {
         Id = Flow.ConstrainedSketch, DisplayName = "Constrained sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
         Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
-                        "dimension rows, in its block, are values like any other: a number, or a reference such as @inputs.width. Its points, " +
-                        "unless construction, stay in the sketch beside its faces, where a Hole row puts holes.",
+                        "dimension nodes, in its block, are values like any other: a number, or a reference such as @inputs.width. Its points, " +
+                        "unless construction, stay in the sketch beside its faces, where a Hole node puts holes.",
         Parameters =
         [
             new Parameter("drawing", "Drawing", ValueKind.Text)
             {
                 Default = new TextValue(Sketching.Drawing.Rectangle),
                 Documentation = "The entities, constraints and dimensions, one a line: line bottom (0, 0) (40, 0); coincident bottom.end " +
-                                "right.start; horizontal bottom; length bottom = width (a dimension row) or = 40 mm. A dimension's " +
+                                "right.start; horizontal bottom; length bottom = width (a dimension node) or = 40 mm. A dimension's " +
                                 "label placed by hand in sketch mode is kept as label (dx, dy) before its value.",
             },
         ],
         Output = ValueKind.Sketch,
-        Evaluate = _ => new ErrorValue("swarf.internal", "A constrained sketch is run by the evaluator, with its dimension rows."),
-        Export = _ => throw new InvalidOperationException("A constrained sketch is written by the exporter, with its dimension rows."),
+        Evaluate = _ => new ErrorValue("swarf.internal", "A constrained sketch is run by the evaluator, with its dimension nodes."),
+        Export = _ => throw new InvalidOperationException("A constrained sketch is written by the exporter, with its dimension nodes."),
     };
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
 
     private static Parameter OutlineInput() =>
-        new("outline", "Outline", ValueKind.Outline) { TakesAbove = true, Documentation = "The outline to carry on: the row above, unless another is chosen." };
+        new("outline", "Outline", ValueKind.Outline) { TakesAbove = true, Documentation = "The outline to carry on: the node above, unless another is chosen." };
 
     private static Parameter Point(string name, string display, double x, double y) =>
         new(name, display, ValueKind.Vector) { Default = new VectorValue(x, y, 0), Documentation = "A point, in millimetres." };
@@ -238,12 +238,12 @@ public static partial class BuiltIn
         Export = e => $"new RegularPolygon({e["radius"]}, (int){e["sides"]})",
     };
 
-    // ----- Outlines: a segment a row, each starting where the last ended
+    // ----- Outlines: a segment a node, each starting where the last ended
 
     private static Operation Line() => new()
     {
         Id = "outline.line", DisplayName = "Line", Category = "Outlines", Icon = "pen-line", NameStem = "outline",
-        Documentation = "Starts an outline with a line from one point to another. Rows after it add segments; Close makes it a sketch.",
+        Documentation = "Starts an outline with a line from one point to another. Nodes after it add segments; Close makes it a sketch.",
         Parameters = [Point("from", "From", 0, 0), Point("to", "To", 20, 0)],
         Output = ValueKind.Outline,
         Evaluate = i => new OutlineValue(ImmutableList.Create<Curve>(new Line(i.Vector("from").ToVector().ToPoint(), i.Vector("to").ToVector().ToPoint()))),
@@ -329,7 +329,7 @@ public static partial class BuiltIn
             var (end, start) = (segments[^1].PositionAt(1), segments[0].PositionAt(0));
             var closed = end.IsEqual(start, ClosedTolerance) ? segments : segments.Add(new Line(end, start));
             // Since Kerf 0.7.0, MakeFace refuses segments it would leave out of the face (a tail, a line across) with
-            // modeling.curves-left-out, rather than dropping them (Swarf's request 8); the evaluator makes that the row's
+            // modeling.curves-left-out, rather than dropping them (Swarf's request 8); the evaluator makes that the node's
             // error.
             try
             {
@@ -454,7 +454,7 @@ public static partial class BuiltIn
             var warning = (id, result) switch
             {
                 ("sketch.cut", SketchValue k) when Same(k.Sketch.Area, i.Sketch("sketch").Area) =>
-                    "The tool doesn't touch the sketch: nothing was cut. Is the tool the right row, in the right place?",
+                    "The tool doesn't touch the sketch: nothing was cut. Is the tool the right node, in the right place?",
                 ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) => "The sketch and the tool have nothing in common: the result is empty.",
                 _ => null,
             };
@@ -654,7 +654,7 @@ public static partial class BuiltIn
             catch (ArgumentException e)
             {
                 // Sections with different numbers of holes, which a maker's sketches can easily have: Kerf's words, as the
-                // row's error.
+                // node's error.
                 return new ErrorValue("swarf.loft", $"The sections can't be lofted: {e.Message}");
             }
         },

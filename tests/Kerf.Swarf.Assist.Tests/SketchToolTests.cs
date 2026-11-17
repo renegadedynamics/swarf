@@ -1,6 +1,6 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Cli;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
@@ -37,7 +37,7 @@ public sealed class SketchToolTests : IDisposable
 
     private static async Task<(FileWorkspace Workspace, AssistantTools Tools)> Started()
     {
-        var w = new FileWorkspace(Sheet.Empty);
+        var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await tools.Add("value.number", Args(("value", "8 mm")), name: "r", cancellationToken: Token);
         await tools.Add("sketch.constrained", Args(("drawing", Slot)), name: "outline", cancellationToken: Token);
@@ -60,11 +60,11 @@ public sealed class SketchToolTests : IDisposable
         var undos = w.State.History.Undo.Count;
         var dimensioned = await tools.SketchDimension("outline", "radius left", "radius", "@r", Token);
         Assert.Contains("Sketch: Fully constrained.", dimensioned);
-        Assert.Equal(undos + 1, w.State.History.Undo.Count); // the row and the line: one step
-        var sketch = w.State.Sheet.Rows[1];
-        var radius = Assert.Single(sketch.Block("dimensions")!.Rows);
+        Assert.Equal(undos + 1, w.State.History.Undo.Count); // the node and the line: one step
+        var sketch = w.State.Graph.Nodes[1];
+        var radius = Assert.Single(sketch.Block("dimensions")!.Nodes);
         Assert.Equal("radius", radius.Name);
-        Assert.IsType<RowReference>(radius.Arguments["value"]); // driven by the row r above
+        Assert.IsType<NodeReference>(radius.Arguments["value"]); // driven by the node r above
         Assert.Equal(50 * 16 + Math.PI * 64, ((SketchValue)w.ResultOf(sketch.Id)!).Sketch.Area, 6);
     }
 
@@ -72,10 +72,10 @@ public sealed class SketchToolTests : IDisposable
     public async Task A_line_that_cant_be_read_is_refused_by_its_number_in_what_was_given_and_nothing_changes()
     {
         var (w, tools) = await Started();
-        var before = w.State.Sheet;
+        var before = w.State.Graph;
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("outline", "equal left right\nspline s (0, 0)", Token));
         Assert.StartsWith("Nothing added. Line 2 of what you added: \"spline\" isn't part of a sketch.", refused.Message);
-        Assert.Same(before, w.State.Sheet);
+        Assert.Same(before, w.State.Graph);
     }
 
     [Fact]
@@ -83,16 +83,16 @@ public sealed class SketchToolTests : IDisposable
     {
         var (w, tools) = await Started();
         await tools.SketchRemove("outline", "horizontal1", Token);
-        var drawing = ((TextValue)((Literal)w.State.Sheet.Rows[1].Arguments["drawing"]).Value).Text;
+        var drawing = ((TextValue)((Literal)w.State.Graph.Nodes[1].Arguments["drawing"]).Value).Text;
         Assert.DoesNotContain("horizontal top", drawing);
         await tools.SketchRemove("outline", "right", Token);
-        drawing = ((TextValue)((Literal)w.State.Sheet.Rows[1].Arguments["drawing"]).Value).Text;
+        drawing = ((TextValue)((Literal)w.State.Graph.Nodes[1].Arguments["drawing"]).Value).Text;
         Assert.DoesNotContain("right", drawing);
         await Assert.ThrowsAsync<AssistException>(() => tools.SketchRemove("outline", "nothing", Token));
     }
 
     [Fact]
-    public async Task A_row_that_isnt_a_sketch_and_a_dimension_given_a_value_are_refused()
+    public async Task A_node_that_isnt_a_sketch_and_a_dimension_given_a_value_are_refused()
     {
         var (_, tools) = await Started();
         Assert.Contains("isn't a constrained sketch", (await Assert.ThrowsAsync<AssistException>(() => tools.Sketch("r", Token))).Message);
@@ -102,12 +102,12 @@ public sealed class SketchToolTests : IDisposable
     [Fact]
     public async Task The_command_line_has_the_same_tools()
     {
-        var sheet = Path.Combine(_folder, "slot.swarf");
-        await Program.Run(["new", sheet]);
-        await Program.Run(["add", sheet, "sketch.constrained", $"drawing={Slot}", "--name", "outline"]);
-        await Program.Run(["sketch-add", sheet, "outline", "equal left right", "fix left.center", "distance left.center right.center = 50 mm"]);
-        var done = await Program.Run(["sketch-dimension", sheet, "outline", "radius left", "radius", "8 mm"]);
+        var graph = Path.Combine(_folder, "slot.swarf");
+        await Program.Run(["new", graph]);
+        await Program.Run(["add", graph, "sketch.constrained", $"drawing={Slot}", "--name", "outline"]);
+        await Program.Run(["sketch-add", graph, "outline", "equal left right", "fix left.center", "distance left.center right.center = 50 mm"]);
+        var done = await Program.Run(["sketch-dimension", graph, "outline", "radius left", "radius", "8 mm"]);
         Assert.Contains("Sketch: Fully constrained.", done);
-        Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", sheet, "outline"]));
+        Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", graph, "outline"]));
     }
 }

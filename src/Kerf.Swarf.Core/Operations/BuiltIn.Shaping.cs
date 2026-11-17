@@ -33,7 +33,7 @@ public static partial class BuiltIn
             Solid("shape", "Shape", above: true) with { Documentation = "The solid whose faces are tilted." },
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                Documentation = "The faces to tilt: pick a solid's sides. A new row starts with the faces halfway up (a block's sides).",
+                Documentation = "The faces to tilt: pick a solid's sides. A new node starts with the faces halfway up (a block's sides).",
                 DefaultSteps = ".GroupBy(Axis.Z)[1]",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
@@ -62,7 +62,7 @@ public static partial class BuiltIn
             }
             catch (ArgumentException e)
             {
-                // A sphere's or a spline's face, or faces of another solid: Kerf's words, as the row's error.
+                // A sphere's or a spline's face, or faces of another solid: Kerf's words, as the node's error.
                 return new ErrorValue("swarf.draft", $"Those faces can't be drafted: {e.Message}");
             }
         },

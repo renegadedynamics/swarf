@@ -2,48 +2,48 @@ using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
 
 /// <summary>
-/// The assistant tools (C21, docs/assistants.md): reading a sheet, editing it through the app's own commands, checking
-/// it and drawing it, all as text an assistant reads. Every edit is one command (so one undo step), marks the rows it
+/// The assistant tools (C21, docs/assistants.md): reading a graph, editing it through the app's own commands, checking
+/// it and drawing it, all as text an assistant reads. Every edit is one command (so one undo step), marks the nodes it
 /// adds or changes as the assistant's, and either happens whole or not at all: a mistake in any argument changes
-/// nothing and says why. Results are given loudly: every error and warning in words, naming the row.
+/// nothing and says why. Results are given loudly: every error and warning in words, naming the node.
 /// </summary>
 public sealed partial class AssistantTools(IWorkspace workspace)
 {
-    // Things worth saying about the last edit, said with its report: a row named so it could be referred to, a number
+    // Things worth saying about the last edit, said with its report: a node named so it could be referred to, a number
     // given no unit where one is usual.
     private readonly List<string> _notes = [];
 
-    private Sheet Sheet => workspace.State.Sheet;
+    private Graph Graph => workspace.State.Graph;
     private Registry Registry => workspace.Registry;
 
     // ----- Reading
 
-    /// <summary>The whole sheet: every row with its place, name, operation and result; then the functions; then how
+    /// <summary>The whole graph: every node with its place, name, operation and result; then the functions; then how
     /// many errors and warnings there are.</summary>
     public async Task<string> Show(CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var s = workspace.State;
         var text = new StringBuilder();
-        text.AppendLine(CultureInfo.InvariantCulture, $"Sheet{(s.FileName is { } f ? $" {f}" : "")}: {Count(s.Sheet.Rows)} rows{(s.Sheet.Functions.Count switch { 0 => "", 1 => ", 1 function", var n => $", {n} functions" })}.");
-        if (s.Sheet.Rows.Count == 0)
+        text.AppendLine(CultureInfo.InvariantCulture, $"Graph{(s.FileName is { } f ? $" {f}" : "")}: {Count(s.Graph.Nodes)} nodes{(s.Graph.Functions.Count switch { 0 => "", 1 => ", 1 function", var n => $", {n} functions" })}.");
+        if (s.Graph.Nodes.Count == 0)
         {
-            text.AppendLine("No rows yet. Add one: `operations` lists what there is.");
+            text.AppendLine("No nodes yet. Add one: `operations` lists what there is.");
         }
 
-        Rows(text, s.Sheet.Rows, 1);
-        foreach (var function in s.Sheet.Functions)
+        Nodes(text, s.Graph.Nodes, 1);
+        foreach (var function in s.Graph.Functions)
         {
             text.AppendLine();
             text.AppendLine(CultureInfo.InvariantCulture, $"Function {function.Name} ({function.Id[Function.Prefix.Length..]}): inputs {Inputs(function)}");
-            Rows(text, function.Body, 1);
+            Nodes(text, function.Body, 1);
         }
 
         text.AppendLine();
@@ -51,25 +51,25 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
-    private void Rows(StringBuilder text, IReadOnlyList<Row> rows, int depth)
+    private void Nodes(StringBuilder text, IReadOnlyList<Node> nodes, int depth)
     {
-        foreach (var row in rows)
+        foreach (var node in nodes)
         {
-            text.Append(new string(' ', depth * 2)).AppendLine(Line(row));
-            foreach (var block in row.Blocks)
+            text.Append(new string(' ', depth * 2)).AppendLine(Line(node));
+            foreach (var block in node.Blocks)
             {
                 text.Append(new string(' ', (depth + 1) * 2)).AppendLine(CultureInfo.InvariantCulture,
-                    $"{block.Name}:{(block.Rows.Count == 0 ? " (empty: passes the row above through)" : "")}");
-                Rows(text, block.Rows, depth + 2);
+                    $"{block.Name}:{(block.Nodes.Count == 0 ? " (empty: passes the node above through)" : "")}");
+                Nodes(text, block.Nodes, depth + 2);
             }
         }
     }
 
-    /// <summary>One row: its place, its name, what it does and what it gave.</summary>
-    private string Line(Row row)
+    /// <summary>One node: its place, its name, what it does and what it gave.</summary>
+    private string Line(Node node)
     {
-        var flags = (row.IsParameter ? " [parameter]" : "") + (row.ByAssistant ? " [yours, not yet looked over]" : "");
-        return $"{Addresses.Of(Sheet, row.Id)}{(row.Name is { } n ? $" {n}" : "")}{flags}: {RowText.Describe(Sheet, Registry, row, showAbove: true)} -> {Result(workspace.State.ResultOf(row.Id))}";
+        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "");
+        return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, showAbove: true)} -> {Result(workspace.State.ResultOf(node.Id))}";
     }
 
     private static string Result(Value? value) => value switch
@@ -85,9 +85,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         f.Inputs.Count == 0 ? "none" : string.Join(", ", f.Inputs.Select(i =>
             $"{i.Name} ({Parameter.Describe(i.Kind)}{(i.Dimension is { } d && i.Kind == ValueKind.Number ? $", {Parameter.Describe(d)}" : "")}{(i.Default is { } v ? $", default {v.Summary}" : ", no default")})"));
 
-    private static int Count(IEnumerable<Row> rows) => rows.Sum(r => 1 + r.Blocks.Sum(b => Count(b.Rows)));
+    private static int Count(IEnumerable<Node> nodes) => nodes.Sum(r => 1 + r.Blocks.Sum(b => Count(b.Nodes)));
 
-    /// <summary>The operations there are, by category, with their parameters; and the sheet's functions. Filtered by
+    /// <summary>The operations there are, by category, with their parameters; and the graph's functions. Filtered by
     /// words in their names, ids or categories, if given.</summary>
     public string Operations(string? filter = null)
     {
@@ -96,7 +96,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                                        op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        op.Category.Contains(w, StringComparison.OrdinalIgnoreCase);
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
-        var all = Registry.All.Concat(Sheet.Functions.Select(Functions.AsOperation)).ToList();
+        var all = Registry.All.Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var ops = all.Where(MatchesAll).ToList();
         if (ops.Count == 0 && words.Length > 1)
         {
@@ -150,7 +150,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         else if (p.TakesAbove)
         {
-            parts.Add("the row above unless given");
+            parts.Add("the node above unless given");
         }
         else
         {
@@ -165,14 +165,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return string.Join("; ", parts);
     }
 
-    /// <summary>One row in full: what it does, each parameter and what it's given, its result in detail, and the rows
+    /// <summary>One node in full: what it does, each parameter and what it's given, its result in detail, and the nodes
     /// it can refer to.</summary>
-    public async Task<string> Describe(string row, CancellationToken cancellationToken = default)
+    public async Task<string> Describe(string node, CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
-        var id = Addresses.Find(Sheet, row);
-        var r = Sheet[id];
-        var op = Commands.OperationOf(Sheet, Registry, r.Operation);
+        var id = Addresses.Find(Graph, node);
+        var r = Graph[id];
+        var op = Commands.OperationOf(Graph, Registry, r.Operation);
         var text = new StringBuilder();
         text.AppendLine(Line(r));
         if (op is null)
@@ -191,16 +191,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
-                ? (RowText.Argument(Sheet, Registry, a) is { Length: > 0 } t ? t : "the row above")
+                ? (NodeText.Argument(Graph, Registry, a) is { Length: > 0 } t ? t : "the node above")
                 : p.Default is { } d ? $"not given: its default, {d.Summary}" : p.TakesAbove ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(p)})");
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));
-        var visible = Tree.Visible(Sheet, id).Where(v => !v.Owner || v.Row.Operation is Flow.For or Flow.While or Flow.Until).ToList();
+        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.For or Flow.While or Flow.Until).ToList();
         if (visible.Count > 0)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{v.Row.Name ?? Addresses.Of(Sheet, v.Row.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{v.Node.Name ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
         }
 
         return text.ToString();
@@ -250,23 +250,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     // ----- Checking
 
-    /// <summary>Every error and warning in the sheet (and its functions' previews), naming each row; or that there are
-    /// none, with the sheet's result.</summary>
+    /// <summary>Every error and warning in the graph (and its functions' previews), naming each node; or that there are
+    /// none, with the graph's result.</summary>
     public async Task<string> Check(CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var text = new StringBuilder();
-        foreach (var row in AllRows())
+        foreach (var node in AllNodes())
         {
-            switch (workspace.State.ResultOf(row.Id))
+            switch (workspace.State.ResultOf(node.Id))
             {
                 case ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" }:
                     break;
                 case ErrorValue e:
-                    text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Addresses.Of(Sheet, row.Id)}{(row.Name is { } n ? $" ({n})" : "")}: {e.Message} ({e.Code})");
+                    text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" ({n})" : "")}: {e.Message} ({e.Code})");
                     break;
                 case { Warnings.Count: > 0 } v:
-                    text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Addresses.Of(Sheet, row.Id)}{(row.Name is { } m ? $" ({m})" : "")}: {string.Join(" ", v.Warnings)}");
+                    text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Addresses.Of(Graph, node.Id)}{(node.Name is { } m ? $" ({m})" : "")}: {string.Join(" ", v.Warnings)}");
                     break;
             }
         }
@@ -275,32 +275,32 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
-    private IEnumerable<Row> AllRows() => Sheet.AllRows().Concat(Sheet.Functions.SelectMany(f => new Sheet(f.Body).AllRows()));
+    private IEnumerable<Node> AllNodes() => Graph.AllNodes().Concat(Graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes()));
 
     private string Summary()
     {
-        var results = AllRows().Select(r => workspace.State.ResultOf(r.Id)).ToList();
+        var results = AllNodes().Select(r => workspace.State.ResultOf(r.Id)).ToList();
         var errors = results.Count(v => v is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
         var warnings = results.Count(v => v is not ErrorValue && v?.Warnings.Count > 0);
-        var marked = Marks.Marked(Sheet).Count;
-        var last = Sheet.Rows.Count > 0 ? Sheet.Rows[^1] : null;
-        var result = last is null ? "" : $" The sheet's result ({Addresses.Of(Sheet, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
+        var marked = Marks.Marked(Graph).Count;
+        var last = Graph.Nodes.Count > 0 ? Graph.Nodes[^1] : null;
+        var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
         var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
-        return $"{status}{result}{(marked > 0 ? $" {marked} row{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
+        return $"{status}{result}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
     // ----- Editing
 
     /// <summary>
-    /// Adds a row of an operation (by id, such as part.box, or name, such as Box; or a function's name): after a row,
-    /// into a block (<c>6.body</c>) or a function's body (<c>hole:</c>), or at the end of the sheet. Arguments by
+    /// Adds a node of an operation (by id, such as part.box, or name, such as Box; or a function's name): after a node,
+    /// into a block (<c>6.body</c>) or a function's body (<c>hole:</c>), or at the end of the graph. Arguments by
     /// parameter name, as text (<see cref="ArgumentText"/>); parameters not given take Swarf's usual guesses.
     /// </summary>
     public async Task<string> Add(string operation, IReadOnlyDictionary<string, string>? arguments = null, string? after = null, string? into = null,
                                   string? name = null, CancellationToken cancellationToken = default)
     {
         var op = FindOperation(operation);
-        RowId? added = null;
+        NodeId? added = null;
         Edit(s =>
         {
             AppState a;
@@ -308,28 +308,28 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 if (block.EndsWith(':'))
                 {
-                    var function = s.Sheet.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
+                    var function = s.Graph.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
-                    a = Commands.AddRow(s with { Editing = function.Id, Selected = null }, Registry, op.Id);
+                    a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id);
                 }
                 else
                 {
-                    var (owner, blockName) = Addresses.FindBlock(s.Sheet, block);
+                    var (owner, blockName) = Addresses.FindBlock(s.Graph, block);
                     a = Commands.AddInto(s, Registry, op.Id, owner, blockName);
                 }
             }
             else if (after is { } a1)
             {
-                a = Commands.AddRow(s with { Selected = Addresses.Find(s.Sheet, a1), Editing = null }, Registry, op.Id);
+                a = Commands.AddNode(s with { Selected = Addresses.Find(s.Graph, a1), Editing = null }, Registry, op.Id);
             }
             else
             {
-                a = Commands.AddRow(s with { Selected = null, Editing = null }, Registry, op.Id);
+                a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id);
             }
 
             added = a.Selected!.Value;
             a = SetAll(a, added.Value, op, arguments);
-            // The target (or a hole's solid) follows the faces or sketch the assistant gave, not the ones a new row guessed.
+            // The target (or a hole's solid) follows the faces or sketch the assistant gave, not the ones a new node guessed.
             a = Commands.Retarget(a, Registry, added.Value, Given);
             if (name is not null)
             {
@@ -343,72 +343,72 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         bool Given(string parameter) => arguments?.Keys.Any(k => string.Equals(k, parameter, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
-    /// <summary>Sets some of a row's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>
-    public async Task<string> Set(string row, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken = default)
+    /// <summary>Sets some of a node's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>
+    public async Task<string> Set(string node, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
-        var op = Commands.OperationOf(Sheet, Registry, Sheet[id].Operation) ?? throw new AssistException($"Swarf doesn't know row {row}'s operation.");
+        var id = Addresses.Find(Graph, node);
+        var op = Commands.OperationOf(Graph, Registry, Graph[id].Operation) ?? throw new AssistException($"Swarf doesn't know node {node}'s operation.");
         Edit(s => SetAll(s, id, op, arguments));
         return await Report("Changed", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Names a row (or clears its name, with nothing). Names are how rows refer to each other.</summary>
-    public async Task<string> Name(string row, string? name, CancellationToken cancellationToken = default)
+    /// <summary>Names a node (or clears its name, with nothing). Names are how nodes refer to each other.</summary>
+    public async Task<string> Name(string node, string? name, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
+        var id = Addresses.Find(Graph, node);
         Edit(s => Rename(s, id, name));
         return await Report("Named", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes a row, with its blocks. Rows that referred to it say so, loudly.</summary>
-    public async Task<string> Delete(string row, CancellationToken cancellationToken = default)
+    /// <summary>Deletes a node, with its blocks. Nodes that referred to it say so, loudly.</summary>
+    public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
-        var said = Line(Sheet[id]);
-        Edit(s => Commands.DeleteRow(s, id));
+        var id = Addresses.Find(Graph, node);
+        var said = Line(Graph[id]);
+        Edit(s => Commands.DeleteNode(s, id));
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         return $"Deleted {said}\n{Summary()}";
     }
 
-    /// <summary>Moves a row: up or down in its block, in (into the block shown above it) or out (after its block's owner).</summary>
-    public async Task<string> Move(string row, string how, CancellationToken cancellationToken = default)
+    /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's owner).</summary>
+    public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
+        var id = Addresses.Find(Graph, node);
         Edit(s => how.ToLowerInvariant() switch
         {
-            "up" => Commands.MoveRow(s, id, -1),
-            "down" => Commands.MoveRow(s, id, 1),
+            "up" => Commands.MoveNode(s, id, -1),
+            "down" => Commands.MoveNode(s, id, 1),
             "in" => Commands.MoveIn(s, id),
             "out" => Commands.MoveOut(s, id),
             _ => throw new AssistException($"Move up, down, in or out; not \"{how}\"."),
-        }, mustChange: $"Row {row} can't move {how} from where it is.");
+        }, mustChange: $"Node {node} can't move {how} from where it is.");
         return await Report("Moved", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Makes a top-level number one of the sheet's parameters (or not): exported as an argument of the C#.</summary>
-    public async Task<string> MakeParameter(string row, bool on, CancellationToken cancellationToken = default)
+    /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>
+    public async Task<string> MakeParameter(string node, bool on, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
-        if (Sheet[id].Operation != "value.number" || Sheet.Find(id) is not { Owners.Count: 0, Function: null })
+        var id = Addresses.Find(Graph, node);
+        if (Graph[id].Operation != "value.number" || Graph.Find(id) is not { Owners.Count: 0, Function: null })
         {
-            throw new AssistException("Only a number row at the top of the sheet can be a parameter.");
+            throw new AssistException("Only a number node at the top of the graph can be a parameter.");
         }
 
         Edit(s => Commands.SetParameter(s, id, on));
         return await Report(on ? "Made a parameter:" : "No longer a parameter:", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Adds a case to a switch row, before its default.</summary>
-    public async Task<string> AddCase(string row, string key, CancellationToken cancellationToken = default)
+    /// <summary>Adds a case to a switch node, before its default.</summary>
+    public async Task<string> AddCase(string node, string key, CancellationToken cancellationToken = default)
     {
-        var id = Addresses.Find(Sheet, row);
-        Edit(s => Commands.AddCase(s, id, key), mustChange: $"Row {row} isn't a switch, or already has the case \"{key}\".");
+        var id = Addresses.Find(Graph, node);
+        Edit(s => Commands.AddCase(s, id, key), mustChange: $"Node {node} isn't a switch, or already has the case \"{key}\".");
         return await Report("Added a case to", id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, offset,
-    /// yes-or-no, text, list, object), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its rows are added with
+    /// yes-or-no, text, list, object), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
     /// <c>into "name:"</c>; it is called like an operation, by its name.
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
@@ -419,11 +419,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var a = Commands.NewFunction(s, name);
             id = a.Editing!;
-            var f = a.Sheet.Function(id)!;
+            var f = a.Graph.Function(id)!;
             a = Commands.SetFunction(a, f with { Inputs = Schematiq.Collections.SchematiqList.Create(parsed.ToArray()) });
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
-        return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Sheet.Function(id)!)}. Add its rows with into \"{id[Function.Prefix.Length..]}:\".";
+        return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Graph.Function(id)!)}. Add its nodes with into \"{id[Function.Prefix.Length..]}:\".";
     }
 
     private static FunctionInput Input(string text)
@@ -448,7 +448,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (def is not null)
         {
             var probe = new Parameter(name, name, kind.Kind) { Dimension = kind.Dimension };
-            value = ArgumentText.Parse(Core.Sheets.Sheet.Empty, probe, def) is { Argument: Literal l } ? l.Value
+            value = ArgumentText.Parse(Core.Graphs.Graph.Empty, probe, def) is { Argument: Literal l } ? l.Value
                 : throw new AssistException($"The default of {name} must be a value, such as 3 mm; not \"{def}\".");
         }
 
@@ -456,13 +456,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     // Sets arguments within one command: all or nothing.
-    private AppState SetAll(AppState s, RowId id, Operation op, IReadOnlyDictionary<string, string>? arguments)
+    private AppState SetAll(AppState s, NodeId id, Operation op, IReadOnlyDictionary<string, string>? arguments)
     {
         foreach (var (parameter, text) in arguments ?? new Dictionary<string, string>())
         {
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
                     ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
-            var given = ArgumentText.Parse(s.Sheet, p, text, id);
+            var given = ArgumentText.Parse(s.Graph, p, text, id);
             if (given.Argument is Literal { Value: NumberValue { Dimension: Dimension.None } n } && p.Dimension is null &&
                 p.Default is NumberValue { Dimension: not Dimension.None } usual)
             {
@@ -471,17 +471,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             if (given.Target is { } target)
             {
-                var unnamed = s.Sheet[target].Name is null;
+                var unnamed = s.Graph[target].Name is null;
                 var before = s;
                 s = Commands.Reference(s, Registry, id, p.Name, target, given.Path);
-                if (ReferenceEquals(before, s) && !Equals(s.Sheet[id].Arguments.GetValueOrDefault(p.Name), Expected(target, given.Path)))
+                if (ReferenceEquals(before, s) && !Equals(s.Graph[id].Arguments.GetValueOrDefault(p.Name), Expected(target, given.Path)))
                 {
-                    throw new AssistException($"Row {Addresses.Of(s.Sheet, id)} can't refer to {text}: a row can use only rows above it, in its block or the blocks around it (C7).");
+                    throw new AssistException($"Node {Addresses.Of(s.Graph, id)} can't refer to {text}: a node can use only nodes above it, in its block or the blocks around it (C7).");
                 }
 
-                if (unnamed && s.Sheet[target].Name is { } named)
+                if (unnamed && s.Graph[target].Name is { } named)
                 {
-                    _notes.Add($"Note: row {Addresses.Of(s.Sheet, target)} was named {named}, so {Addresses.Of(s.Sheet, id)} can refer to it.");
+                    _notes.Add($"Note: node {Addresses.Of(s.Graph, target)} was named {named}, so {Addresses.Of(s.Graph, id)} can refer to it.");
                 }
             }
             else
@@ -493,12 +493,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return s;
     }
 
-    private static Argument Expected(RowId target, IReadOnlyList<PathStep>? path) =>
-        path is { Count: > 0 } ? new PathReference(new RowReference(target), Schematiq.Collections.SchematiqList.Create(path.ToArray())) : new RowReference(target);
+    private static Argument Expected(NodeId target, IReadOnlyList<PathStep>? path) =>
+        path is { Count: > 0 } ? new PathReference(new NodeReference(target), Schematiq.Collections.SchematiqList.Create(path.ToArray())) : new NodeReference(target);
 
-    private static AppState Rename(AppState s, RowId id, string? name)
+    private static AppState Rename(AppState s, NodeId id, string? name)
     {
-        if (Commands.CheckName(s.Sheet, id, name) is { } problem)
+        if (Commands.CheckName(s.Graph, id, name) is { } problem)
         {
             throw new AssistException(problem);
         }
@@ -509,7 +509,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private Operation FindOperation(string text)
     {
         var t = text.Trim();
-        var all = Registry.All.Concat(Sheet.Functions.Select(Functions.AsOperation)).ToList();
+        var all = Registry.All.Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var byId = all.FirstOrDefault(o => string.Equals(o.Id, t, StringComparison.OrdinalIgnoreCase) ||
                                            string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase));
         if (byId is not null)
@@ -526,7 +526,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         };
     }
 
-    // One command, one undo step: the rows it changes are marked as the assistant's (C21). A mistake anywhere throws
+    // One command, one undo step: the nodes it changes are marked as the assistant's (C21). A mistake anywhere throws
     // before anything changes.
     private void Edit(Func<AppState, AppState> command, string? mustChange = null)
     {
@@ -535,20 +535,20 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         workspace.Apply(s =>
         {
             var a = command(s);
-            changed = !ReferenceEquals(a.Sheet, s.Sheet);
+            changed = !ReferenceEquals(a.Graph, s.Graph);
             if (!changed)
             {
                 return a;
             }
 
-            // The commands inside a call each push an undo step; the call is one, back to the sheet before it.
-            var undo = s.History.Undo.Push(s.Sheet);
+            // The commands inside a call each push an undo step; the call is one, back to the graph before it.
+            var undo = s.History.Undo.Push(s.Graph);
             if (undo.Count > Commands.UndoDepth)
             {
                 undo = undo.RemoveAt(0);
             }
 
-            return a with { Sheet = Marks.ByAssistant(s.Sheet, a.Sheet), History = new History(undo, Schematiq.Collections.SchematiqList.Empty<Sheet>()) };
+            return a with { Graph = Marks.ByAssistant(s.Graph, a.Graph), History = new History(undo, Schematiq.Collections.SchematiqList.Empty<Graph>()) };
         });
         if (!changed && mustChange is not null)
         {
@@ -556,32 +556,32 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
-    private async Task<string> Report(string did, RowId id, CancellationToken cancellationToken)
+    private async Task<string> Report(string did, NodeId id, CancellationToken cancellationToken)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var notes = string.Concat(_notes.Select(n => n + "\n"));
-        return $"{did} {Line(Sheet[id])}\n{notes}{Summary()}";
+        return $"{did} {Line(Graph[id])}\n{notes}{Summary()}";
     }
 
     // ----- Seeing
 
-    /// <summary>A PNG of a row's result (the sheet's result if none is named), from a view; a selector row's
+    /// <summary>A PNG of a node's result (the graph's result if none is named), from a view; a selector node's
     /// selected faces marked on the shape it selects from.</summary>
-    public async Task<byte[]> Picture(string? row = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
+    public async Task<byte[]> Picture(string? node = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var s = workspace.State;
-        if (s.Sheet.Rows.Count == 0 && row is null)
+        if (s.Graph.Nodes.Count == 0 && node is null)
         {
-            throw new AssistException("There's nothing to draw: the sheet has no rows.");
+            throw new AssistException("There's nothing to draw: the graph has no nodes.");
         }
 
-        var id = row is null ? s.Sheet.Rows[^1].Id : Addresses.Find(s.Sheet, row);
-        var shown = Shown.For(s with { Selected = id, Editing = s.Sheet.Find(id)?.Function?.Id, Inspecting = null })
-                    ?? throw new AssistException($"Row {Addresses.Of(s.Sheet, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
-        if (shown.Row != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)
+        var id = node is null ? s.Graph.Nodes[^1].Id : Addresses.Find(s.Graph, node);
+        var shown = Shown.For(s with { Selected = id, Editing = s.Graph.Find(id)?.Function?.Id, Inspecting = null })
+                    ?? throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
+        if (shown.Node != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)
         {
-            throw new AssistException($"Row {Addresses.Of(s.Sheet, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
+            throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         }
 
         return Pictures.Png(shown.Shape, view, width, height, shown.Faces);

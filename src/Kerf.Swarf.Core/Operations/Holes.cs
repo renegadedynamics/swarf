@@ -8,7 +8,7 @@ namespace Kerf.Swarf.Core.Operations;
 public sealed record ScrewSize(double Clearance, double CounterboreDiameter, double CounterboreDepth, double CountersinkDiameter);
 
 /// <summary>
-/// What the Hole row needs besides Kerf's hole operations: the standard screw sizes, a sketch's points, and where each
+/// What the Hole node needs besides Kerf's hole operations: the standard screw sizes, a sketch's points, and where each
 /// hole goes on the solid. The C# export writes the same logic as <see cref="ExportedCode"/>, beside it here so the two
 /// are changed together; a test runs the export and compares.
 /// </summary>
@@ -89,11 +89,11 @@ public static class Holes
 
     /// <summary>
     /// The same as <see cref="PointsOf"/>, <see cref="Locations"/> and <see cref="ThroughDepth"/>, as C# for an exported
-    /// sheet that has a Hole row (C9: it runs without Swarf). A point that can't take a hole throws, as the row's error.
+    /// graph that has a Hole node (C9: it runs without Swarf). A point that can't take a hole throws, as the node's error.
     /// </summary>
     public const string ExportedCode = """
 
-            /// <summary>Where a hole goes at each of a sketch's points (Swarf's Hole row): on the face of the solid the point is
+            /// <summary>Where a hole goes at each of a sketch's points (Swarf's Hole node): on the face of the solid the point is
             /// on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
             private static Location[] HoleLocations(Part shape, Sketch sketch)
             {

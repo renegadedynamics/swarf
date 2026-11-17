@@ -7,7 +7,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// Mirror and patterns (roadmap: more of Kerf 0.7.0's operations; owner, 16 November 2026): copies of a solid, joined to
-/// it, cutting a target, or on their own (C22's Result and Target). A new row joins the solid it copies: model half and
+/// it, cutting a target, or on their own (C22's Result and Target). A new node joins the solid it copies: model half and
 /// mirror it; a row of bosses. For holes, choose Cut and the plate as the target.
 /// </summary>
 public static partial class BuiltIn

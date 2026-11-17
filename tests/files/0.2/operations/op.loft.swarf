@@ -1,0 +1,19 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "qiu5qez6h6",
+      "operation": "op.loft",
+      "version": 1,
+      "arguments": {
+        "ruled": {
+          "boolean": false
+        },
+        "result": {
+          "choice": "New solid"
+        }
+      }
+    }
+  ]
+}

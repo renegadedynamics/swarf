@@ -24,7 +24,7 @@ public sealed class SwarfApp : Application
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
-                var window = MainWindow(desktop.Args?.FirstOrDefault(IsSheet));
+                var window = MainWindow(desktop.Args?.FirstOrDefault(IsGraph));
                 desktop.MainWindow = window;
                 OpenWhatTheSystemOpens(window);
                 break;
@@ -38,9 +38,9 @@ public sealed class SwarfApp : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static bool IsSheet(string path) => path.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase);
+    private static bool IsGraph(string path) => path.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A sheet opened from Finder (a double-click, or one dropped on the Dock's icon). macOS doesn't put it on
+    /// <summary>A graph opened from Finder (a double-click, or one dropped on the Dock's icon). macOS doesn't put it on
     /// the command line: it sends the app an event, at start-up or while it runs, and Avalonia passes it on here.
     /// Windows and Linux start Swarf with the file on its command line instead.</summary>
     private void OpenWhatTheSystemOpens(Window window)
@@ -57,7 +57,7 @@ public sealed class SwarfApp : Application
                 return;
             }
 
-            var paths = files.Files.Select(f => f.TryGetLocalPath()).OfType<string>().Where(IsSheet).ToList();
+            var paths = files.Files.Select(f => f.TryGetLocalPath()).OfType<string>().Where(IsGraph).ToList();
             if (paths.Count == 0)
             {
                 return;
@@ -65,11 +65,11 @@ public sealed class SwarfApp : Application
 
             if (paths.Count > 1)
             {
-                // One window, one sheet: say so rather than opening one of them quietly.
-                view.ShowMessage($"Swarf opens one sheet at a time, so it opened {Path.GetFileName(paths[0])} of the {paths.Count} given.");
+                // One window, one graph: say so rather than opening one of them quietly.
+                view.ShowMessage($"Swarf opens one graph at a time, so it opened {Path.GetFileName(paths[0])} of the {paths.Count} given.");
             }
 
-            // At start-up the event can come before the window is shown; the sheet then opens as the window does.
+            // At start-up the event can come before the window is shown; the graph then opens as the window does.
             if (window.IsVisible)
             {
                 _ = view.OpenFromSystemAsync(paths[0]);
@@ -95,7 +95,7 @@ public sealed class SwarfApp : Application
         return new WindowIcon(stream);
     }
 
-    /// <summary>The desktop's window, opening a sheet given on the command line. Closing it with unsaved changes asks
+    /// <summary>The desktop's window, opening a graph given on the command line. Closing it with unsaved changes asks
     /// first.</summary>
     public static Window MainWindow(string? open = null)
     {

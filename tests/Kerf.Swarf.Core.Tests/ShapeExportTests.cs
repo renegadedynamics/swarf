@@ -3,21 +3,21 @@ using System.Numerics;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>A sheet's result written as STL, 3MF and STEP: each read back and checked by number, and each refusal
+/// <summary>A graph's result written as STL, 3MF and STEP: each read back and checked by number, and each refusal
 /// saying why.</summary>
 public sealed class ShapeExportTests
 {
-    private static async Task<(Sheet Sheet, IReadOnlyDictionary<RowId, Value> Results)> Evaluated(params Row[] rows)
+    private static async Task<(Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)> Evaluated(params Node[] nodes)
     {
-        var sheet = Sheet.Of(rows);
-        return (sheet, await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken));
+        var graph = Graph.Of(nodes);
+        return (graph, await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken));
     }
 
     /// <summary>The volume a binary STL's triangles enclose (the divergence theorem over the triangles).</summary>
@@ -39,19 +39,19 @@ public sealed class ShapeExportTests
     [Fact]
     public async Task A_solid_is_written_as_STL_3MF_and_STEP_and_reads_back_the_same()
     {
-        var (sheet, results) = await Evaluated(Box(30, 20, 10).Named("block"));
+        var (graph, results) = await Evaluated(Box(30, 20, 10).Named("block"));
         var token = TestContext.Current.CancellationToken;
 
-        var stl = ShapeExport.Write(sheet, results, ShapeFormat.Stl, token);
+        var stl = ShapeExport.Write(graph, results, ShapeFormat.Stl, token);
         Assert.Equal(6000, StlVolume(stl.Data), 3);
-        Assert.Equal(sheet.Rows[0].Id, stl.Row);
+        Assert.Equal(graph.Nodes[0].Id, stl.Node);
 
-        var step = ShapeExport.Write(sheet, results, ShapeFormat.Step, token);
+        var step = ShapeExport.Write(graph, results, ShapeFormat.Step, token);
         var read = Importers.ImportStep(new MemoryStream(step.Data), cancellationToken: token);
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(6000, Assert.IsType<Part>(read.Value, exactMatch: false).Volume, 6);
 
-        var threeMf = ShapeExport.Write(sheet, results, ShapeFormat.ThreeMf, token);
+        var threeMf = ShapeExport.Write(graph, results, ShapeFormat.ThreeMf, token);
         using var zip = new ZipArchive(new MemoryStream(threeMf.Data));
         var model = zip.Entries.Single(e => e.FullName.EndsWith(".model", StringComparison.Ordinal));
         using var reader = new StreamReader(model.Open());
@@ -61,37 +61,37 @@ public sealed class ShapeExportTests
     }
 
     [Fact]
-    public async Task A_chosen_row_is_written_rather_than_the_sheets_result()
+    public async Task A_chosen_node_is_written_rather_than_the_graphs_result()
     {
         var token = TestContext.Current.CancellationToken;
-        var (sheet, results) = await Evaluated(Box(30, 20, 10).Named("block"), Box(10, 10, 10), Row("sketch.circle", ("radius", Mm(5))));
+        var (graph, results) = await Evaluated(Box(30, 20, 10).Named("block"), Box(10, 10, 10), Node("sketch.circle", ("radius", Mm(5))));
 
-        var first = ShapeExport.Write(sheet, results, ShapeFormat.Stl, sheet.Rows[0].Id, token);
-        Assert.Equal(sheet.Rows[0].Id, first.Row);
+        var first = ShapeExport.Write(graph, results, ShapeFormat.Stl, graph.Nodes[0].Id, token);
+        Assert.Equal(graph.Nodes[0].Id, first.Node);
         Assert.Equal(6000, StlVolume(first.Data), 3);
-        Assert.Equal(1000, StlVolume(ShapeExport.Write(sheet, results, ShapeFormat.Stl, sheet.Rows[1].Id, token).Data), 3);
+        Assert.Equal(1000, StlVolume(ShapeExport.Write(graph, results, ShapeFormat.Stl, graph.Nodes[1].Id, token).Data), 3);
 
-        // The sheet's result is a sketch: STL refuses it, naming it as the sheet's result; a middle row is named by number.
-        Assert.Contains("The sheet's result, row 3,", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sheet, results, ShapeFormat.Stl, token)).Message);
-        var gone = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sheet, results, ShapeFormat.Stl, RowId.New(), token));
-        Assert.Contains("isn't in the sheet", gone.Message);
+        // The graph's result is a sketch: STL refuses it, naming it as the graph's result; a middle node is named by number.
+        Assert.Contains("The graph's result, node 3,", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(graph, results, ShapeFormat.Stl, token)).Message);
+        var gone = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(graph, results, ShapeFormat.Stl, NodeId.New(), token));
+        Assert.Contains("isn't in the graph", gone.Message);
     }
 
     [Fact]
     public async Task What_cant_be_written_says_why()
     {
         var token = TestContext.Current.CancellationToken;
-        var empty = Sheet.Empty;
-        Assert.Contains("no rows", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(empty, new Dictionary<RowId, Value>(), ShapeFormat.Stl, token)).Message);
+        var empty = Graph.Empty;
+        Assert.Contains("no nodes", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(empty, new Dictionary<NodeId, Value>(), ShapeFormat.Stl, token)).Message);
 
-        var (sketch, sketchResults) = await Evaluated(Row("sketch.circle", ("radius", Mm(5))));
+        var (sketch, sketchResults) = await Evaluated(Node("sketch.circle", ("radius", Mm(5))));
         Assert.Contains("needs a solid", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sketch, sketchResults, ShapeFormat.Stl, token)).Message);
         Assert.NotEmpty(ShapeExport.Write(sketch, sketchResults, ShapeFormat.Step, token).Data); // STEP takes a sketch's faces
 
-        var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         Assert.Contains("failed", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(failed, failedResults, ShapeFormat.Step, token)).Message);
 
-        var notYet = Sheet.Of(Box(10, 10, 10));
-        Assert.Contains("still being worked out", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(notYet, new Dictionary<RowId, Value>(), ShapeFormat.Stl, token)).Message);
+        var notYet = Graph.Of(Box(10, 10, 10));
+        Assert.Contains("still being worked out", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(notYet, new Dictionary<NodeId, Value>(), ShapeFormat.Stl, token)).Message);
     }
 }

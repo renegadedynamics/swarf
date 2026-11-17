@@ -6,7 +6,7 @@ namespace Kerf.Swarf.Core.Selection;
 
 /// <summary>
 /// What a selector selected when it was made (C14): how many, of which geometry types, and roughly where and how big.
-/// After an upstream change, a large difference is a warning on the row (loud, not wrong); the user accepts the new
+/// After an upstream change, a large difference is a warning on the node (loud, not wrong); the user accepts the new
 /// selection or fixes the selector. Stored as short text in the selector's arguments, so it travels with the file:
 /// <c>n=4;t=Line;c=0,0,5;s=30,20,0</c>.
 /// </summary>

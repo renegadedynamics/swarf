@@ -1,52 +1,52 @@
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.State;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Collapsing and expanding rows' blocks (C8, folding): a sheet opens collapsed, and the selected row is always
+/// <summary>Collapsing and expanding nodes' blocks (C8, folding): a graph opens collapsed, and the selected node is always
 /// in sight.</summary>
 public sealed class FoldingTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    /// <summary>The spacer example, opened: two objects (inputs and derived) and four rows after them. Each call makes
-    /// new row ids.</summary>
+    /// <summary>The spacer example, opened: two objects (inputs and derived) and four nodes after them. Each call makes
+    /// new node ids.</summary>
     private static AppState Spacer() => Commands.Opened(Examples.Spacer(), "spacer.swarf");
 
-    private static Row Inputs(AppState s) => s.Sheet.Rows[0];
+    private static Node Inputs(AppState s) => s.Graph.Nodes[0];
 
-    private static Row Length(AppState s) => Inputs(s).Block("properties")!.Rows[0];
+    private static Node Length(AppState s) => Inputs(s).Block("properties")!.Nodes[0];
 
     [Fact]
-    public void A_sheet_opens_with_every_row_collapsed()
+    public void A_graph_opens_with_every_node_collapsed()
     {
         var s = Spacer();
         Assert.Empty(s.Expanded);
-        Assert.Equal(s.Sheet.Rows.Select(r => r.Id), Tree.Showing(s).Select(r => r.Id)); // only the top level
+        Assert.Equal(s.Graph.Nodes.Select(r => r.Id), Tree.Showing(s).Select(r => r.Id)); // only the top level
         Assert.Empty(Commands.New().Expanded);
     }
 
     [Fact]
-    public void A_row_added_with_blocks_starts_expanded_to_be_filled()
+    public void A_node_added_with_blocks_starts_expanded_to_be_filled()
     {
-        var s = Commands.AddRow(Spacer(), Registry, Flow.For);
+        var s = Commands.AddNode(Spacer(), Registry, Flow.For);
         Assert.Contains(s.Selected!.Value, s.Expanded);
 
-        var plain = Commands.AddRow(s, Registry, "part.box");
+        var plain = Commands.AddNode(s, Registry, "part.box");
         Assert.DoesNotContain(plain.Selected!.Value, plain.Expanded);
     }
 
     [Fact]
-    public void Selecting_a_row_inside_a_collapsed_block_expands_what_holds_it()
+    public void Selecting_a_node_inside_a_collapsed_block_expands_what_holds_it()
     {
         var s = Spacer();
         var length = Length(s).Id;
         Assert.Contains(Inputs(s).Id, Commands.Reveal(Commands.Select(s, length)).Expanded);
         Assert.Same(s, Commands.Reveal(s)); // nothing hidden is selected: nothing changes
 
-        // The store does it after every command, however the row was selected.
+        // The store does it after every command, however the node was selected.
         var store = new AppStore(a => a());
         store.Dispatch(_ => s);
         store.Dispatch(st => Commands.Select(st, length));
@@ -54,7 +54,7 @@ public sealed class FoldingTests
     }
 
     [Fact]
-    public void Collapsing_the_row_holding_the_selection_selects_it()
+    public void Collapsing_the_node_holding_the_selection_selects_it()
     {
         var spacer = Spacer();
         var s = Commands.Reveal(Commands.Select(spacer, Length(spacer).Id));
@@ -62,42 +62,42 @@ public sealed class FoldingTests
         Assert.DoesNotContain(Inputs(s).Id, folded.Expanded);
         Assert.Equal(Inputs(s).Id, folded.Selected);
 
-        // A row elsewhere keeps its selection.
-        var other = Commands.Expand(Commands.Select(s, s.Sheet.Rows[2].Id), Inputs(s).Id, false);
-        Assert.Equal(s.Sheet.Rows[2].Id, other.Selected);
+        // A node elsewhere keeps its selection.
+        var other = Commands.Expand(Commands.Select(s, s.Graph.Nodes[2].Id), Inputs(s).Id, false);
+        Assert.Equal(s.Graph.Nodes[2].Id, other.Selected);
     }
 
     [Fact]
-    public void Expand_and_collapse_every_row()
+    public void Expand_and_collapse_every_node()
     {
         var s = Spacer();
         var all = Commands.ExpandAll(s);
-        Assert.Equal(new HashSet<RowId> { Inputs(s).Id, s.Sheet.Rows[1].Id }, all.Expanded);
+        Assert.Equal(new HashSet<NodeId> { Inputs(s).Id, s.Graph.Nodes[1].Id }, all.Expanded);
 
         var selected = Commands.Select(all, Length(s).Id);
         var folded = Commands.CollapseAll(selected);
         Assert.Empty(folded.Expanded);
-        Assert.Equal(Inputs(s).Id, folded.Selected); // the outermost row holding it
+        Assert.Equal(Inputs(s).Id, folded.Selected); // the outermost node holding it
     }
 
     [Fact]
-    public void Up_and_down_skip_a_collapsed_rows_blocks()
+    public void Up_and_down_skip_a_collapsed_nodes_blocks()
     {
         var spacer = Spacer();
         var s = Commands.Select(spacer, Inputs(spacer).Id);
-        Assert.Equal(s.Sheet.Rows[1].Id, Commands.SelectBy(s, 1).Selected);
+        Assert.Equal(s.Graph.Nodes[1].Id, Commands.SelectBy(s, 1).Selected);
 
         var open = Commands.Expand(s, Inputs(s).Id, true);
         Assert.Equal(Length(s).Id, Commands.SelectBy(open, 1).Selected);
     }
 
     [Fact]
-    public void Left_collapses_the_row_then_goes_up_to_the_row_holding_it()
+    public void Left_collapses_the_node_then_goes_up_to_the_node_holding_it()
     {
         var spacer = Spacer();
         var s = Commands.Reveal(Commands.Select(spacer, Length(spacer).Id));
         var up = Commands.CollapseOrUp(s);
-        Assert.Equal(Inputs(s).Id, up.Selected); // a plain row: up to its owner, still expanded
+        Assert.Equal(Inputs(s).Id, up.Selected); // a plain node: up to its owner, still expanded
         Assert.Contains(Inputs(s).Id, up.Expanded);
 
         var folded = Commands.CollapseOrUp(up);
@@ -107,14 +107,14 @@ public sealed class FoldingTests
     }
 
     [Fact]
-    public void A_row_moved_into_a_collapsed_block_stays_in_sight()
+    public void A_node_moved_into_a_collapsed_block_stays_in_sight()
     {
         var store = new AppStore(a => a());
         store.Dispatch(_ => Spacer());
-        var derived = store.State.Sheet.Rows[1].Id;
-        store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[2].Id)); // the plate, after derived
+        var derived = store.State.Graph.Nodes[1].Id;
+        store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[2].Id)); // the plate, after derived
         store.Dispatch(st => Commands.MoveIn(st, st.Selected!.Value));
-        Assert.True(store.State.Sheet.Find(store.State.Selected!.Value)!.Owners.Count > 0);
+        Assert.True(store.State.Graph.Find(store.State.Selected!.Value)!.Owners.Count > 0);
         Assert.Contains(derived, store.State.Expanded);
     }
 
@@ -123,7 +123,7 @@ public sealed class FoldingTests
     {
         var s = Spacer();
         var open = Commands.ExpandAll(s);
-        Assert.Same(s.Sheet, open.Sheet);
+        Assert.Same(s.Graph, open.Graph);
         Assert.False(open.Dirty);
         Assert.False(open.CanUndo);
     }

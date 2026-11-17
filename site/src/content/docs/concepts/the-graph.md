@@ -1,0 +1,79 @@
+---
+title: The graph
+description: A Swarf model is a graph of nodes, each an operation with its result, read top to bottom like a recipe.
+sidebar:
+  order: 1
+---
+
+A Swarf model is a **graph** of **nodes**. Each node is one step, such as a box, a fillet or a cut, and holds what
+that step made. A node uses the results of others: a fillet rounds the solid it's given, a cut takes a solid and a
+tool. Those links are what make it a graph, and they're why changing one node works out again exactly the nodes that
+depend on it.
+
+Swarf shows the graph as a list, in the order the nodes work, read top to bottom like a recipe. Nodes that hold other
+nodes, such as a group or a loop, show them indented beneath, and can be collapsed. Each node shows its name, its
+operation and its output:
+
+| Name | Operation | Output |
+| --- | --- | --- |
+| `plate` | Box: 80 × 50 × 8 mm | solid, 32,000 mm³ |
+| | Fillet: edges › parallel to Z, 6 mm | solid, 31,753 mm³ |
+| `boss` | Cylinder: 13 mm, 14 mm | solid, 7,433 mm³ |
+
+That is the start of the bracket you can open from the palette (**Example: a bracket**).
+
+![The bracket example open, the graph's nodes with their names, operations and outputs, one node selected.](../../../assets/generated/screens/window.png)
+
+## Each node is an operation with arguments
+
+A node's **operation** says what it does, and its **arguments** say how: a box's length, width and height, a fillet's
+edges and radius. Select a node and the inspector shows its arguments, each with a line saying what it means, and the
+properties of its result below them. Change an argument and the node, and every node after it that depends on it, works
+itself out again.
+
+Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's.
+
+## The node above
+
+Most nodes work on **the node above**. A fillet rounds the solid above it; a move moves it. That's why most models need
+no wiring at all: they read like a recipe, each step taking what the last one made.
+
+"The node above" means whatever node is above now. If you insert a node between two others, the lower one now takes the
+new node. That's deliberate: it's how a recipe reads. When a node must keep its input whatever you insert, give that
+input a name instead.
+
+## Names and references
+
+Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, rather than
+the node above. In the inspector, each argument has a list of where its value can come from: a value typed in, the node
+above, or any named node above it that gives the right kind of thing. In the bracket, a union joins `plate`'s rounded
+version to the raised boss, two nodes that aren't next to each other.
+
+The graph shows references by name, so renaming a node is safe: everything that uses it follows. If you refer to a node
+that has no name, Swarf gives it one (`box1`), which you can change. When nodes are written as text, by the
+[command line](/swarf/reference/command-line/) or an assistant, a reference is written with an at sign: `@plate`.
+
+A node can only use nodes **above** it. That keeps the graph free of loops, and means you can always read it from the top.
+Hover over a node to see the nodes it uses and the nodes that use it light up; a node used by several shows a count, such
+as `×3`.
+
+## A node's result
+
+Every node's result is kept. Select a node and the view shows the model **as it stood at that node**, so you can step
+back through a design to see how it was made. The output column gives a short summary: a solid's volume, a sketch's
+area, a number with its unit. The inspector gives the result's properties in full: for a solid, its volume, surface
+area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
+as loose pieces), and its faces, edges and vertices.
+
+The graph's result is its **last node's**: that's what you export for printing, unless you select another solid node
+to export that instead.
+
+## Errors and warnings on nodes
+
+A node that fails shows its **error** in red in its output column, in plain words: a fillet too large for its edges says
+so, and says the most that fits. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
+quieter grey, so the red node is the one to fix.
+
+A node that worked but deserves a look shows a **warning** in amber: a selector that now picks something quite
+different, say, or a join that didn't touch what it joined. The result is there, but Swarf won't let it pass quietly.
+[Errors and warnings](/swarf/concepts/errors-and-warnings/) says what each kind means and what to do.

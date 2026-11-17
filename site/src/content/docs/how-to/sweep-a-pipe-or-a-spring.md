@@ -19,7 +19,7 @@ lines and arcs, a helix, or edges picked on a solid.
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
 pipe, make the profile a **Sketch cut** of a 2 mm circle from the 3 mm one before sweeping.
 
-![A 6 mm rod swept along a line, a tangent arc and a line, the Sweep row selected.](../../../assets/generated/screens/swept-pipe.png)
+![A 6 mm rod swept along a line, a tangent arc and a line, the Sweep node selected.](../../../assets/generated/screens/swept-pipe.png)
 
 ## A spring
 
@@ -32,8 +32,8 @@ into each other. For a thread's profile, turn on **Turn with the path**, so the 
 
 ## Along a solid's edges
 
-Select a solid's row, click an edge in the view and **Shift**+click the others, then choose **Sweep along**. The new
-Sweep row's path is those edges; set its Sketch. Corners chooses how the profile goes round a sharp corner:
+Select a solid's node, click an edge in the view and **Shift**+click the others, then choose **Sweep along**. The new
+Sweep node's path is those edges; set its Sketch. Corners chooses how the profile goes round a sharp corner:
 stretched, rounded, or mitred square (**Right**).
 
 ## If it goes wrong

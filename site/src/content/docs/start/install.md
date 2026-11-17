@@ -28,7 +28,7 @@ The web app is slower than the desktop app at working out shapes, and has no cha
 
 ## The command line
 
-`swarf` builds and edits sheets from a terminal, and is how Claude Code works with Swarf. It's installed with the
+`swarf` builds and edits graphs from a terminal, and is how Claude Code works with Swarf. It's installed with the
 desktop app; each release also has it on its own for Windows, macOS and Linux.
 [Swarf with Claude Code](/swarf/claude/claude-code/) sets it up, and
 [the command line](/swarf/reference/command-line/) lists its commands.

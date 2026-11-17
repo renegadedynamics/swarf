@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "anytn4emes",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "iatdqtx95t",
+      "operation": "op.union",
+      "version": 1,
+      "arguments": {
+        "shape": "above"
+      }
+    }
+  ]
+}

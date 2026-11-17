@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "jtw8mhvw2y",
+      "operation": "value.number",
+      "version": 1,
+      "arguments": {
+        "value": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

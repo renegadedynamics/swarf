@@ -1,0 +1,49 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "pv6bwec6ee",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "4dnfjdsj2b",
+      "operation": "op.pattern-line",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "step": {
+          "vector": [
+            10,
+            0,
+            0
+          ],
+          "unit": "mm"
+        },
+        "count": {
+          "number": 3,
+          "unit": ""
+        },
+        "result": {
+          "choice": "Join"
+        },
+        "target": "above"
+      }
+    }
+  ]
+}

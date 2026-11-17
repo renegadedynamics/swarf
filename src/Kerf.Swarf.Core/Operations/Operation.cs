@@ -1,6 +1,6 @@
 using System.Globalization;
 using Kerf.Modeling;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -14,7 +14,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>For a number: what it measures; null accepts any.</summary>
     public Dimension? Dimension { get; init; }
 
-    /// <summary>The value a new row starts with; null if the user must give one.</summary>
+    /// <summary>The value a new node starts with; null if the user must give one.</summary>
     public Value? Default { get; init; }
 
     /// <summary>For a number: the smallest allowed; with <see cref="MinimumExclusive"/>, it must be more.</summary>
@@ -24,10 +24,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
 
     public double? Maximum { get; init; }
 
-    /// <summary>Whether a new row gives this parameter the row above (C7). At most one per operation.</summary>
+    /// <summary>Whether a new node gives this parameter the node above (C7). At most one per operation.</summary>
     public bool TakesAbove { get; init; }
 
-    /// <summary>Whether an error may be given, rather than the row not running (C8: "is error" tests one).</summary>
+    /// <summary>Whether an error may be given, rather than the node not running (C8: "is error" tests one).</summary>
     public bool AcceptsErrors { get; init; }
 
     /// <summary>For a choice: its options, in the order shown.</summary>
@@ -39,13 +39,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
     public UsedWhen? OnlyWhen { get; init; }
 
-    /// <summary>For edges or faces: the selector a new row starts with (Kerf's steps), in place of the row above's top.
+    /// <summary>For edges or faces: the selector a new node starts with (Kerf's steps), in place of the node above's top.
     /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
     public string? DefaultSteps { get; init; }
 
     /// <summary>
-    /// For a solid: a new row fills it with the solid its sketch came from, through a sketch placed on a face, as C22
-    /// fills a target (a hole row's solid, from its points' sketch). Never a guess: if the sketch doesn't lead back to a
+    /// For a solid: a new node fills it with the solid its sketch came from, through a sketch placed on a face, as C22
+    /// fills a target (a hole node's solid, from its points' sketch). Never a guess: if the sketch doesn't lead back to a
     /// solid, it's left for the maker.
     /// </summary>
     public bool FilledFromSketch { get; init; }
@@ -153,7 +153,7 @@ public sealed class Operation
 
     public string Documentation { get; init; } = "";
 
-    /// <summary>The start of names made for its rows, as in <c>box1</c> (C7), and of C# identifiers (C9).</summary>
+    /// <summary>The start of names made for its nodes, as in <c>box1</c> (C7), and of C# identifiers (C9).</summary>
     public required string NameStem { get; init; }
 
     public required IReadOnlyList<Parameter> Parameters { get; init; }
@@ -171,7 +171,7 @@ public sealed class Operation
 
     public Parameter? Parameter(string name) => Parameters.FirstOrDefault(p => p.Name == name);
 
-    /// <summary>Whether a row with these arguments uses a parameter (see <see cref="Operations.Parameter.OnlyWhen"/>).</summary>
+    /// <summary>Whether a node with these arguments uses a parameter (see <see cref="Operations.Parameter.OnlyWhen"/>).</summary>
     public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments)
     {
         if (parameter.OnlyWhen is not { } when)
@@ -217,7 +217,7 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 {
     public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
 
-    /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a row.</summary>
+    /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a node.</summary>
     public Value? Literal(string name) => literals?.GetValueOrDefault(name);
 }
 

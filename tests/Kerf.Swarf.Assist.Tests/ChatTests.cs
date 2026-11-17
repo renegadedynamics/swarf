@@ -5,14 +5,14 @@ using System.Text.Json.Nodes;
 using Anthropic;
 using Kerf.Modeling;
 using Kerf.Swarf.Chat;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Tests;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
 
-/// <summary>The chat panel's conversation (C21, roadmap step 11 part 4) against the stand-in: tools on the sheet, pictures
+/// <summary>The chat panel's conversation (C21, roadmap step 11 part 4) against the stand-in: tools on the graph, pictures
 /// sent back, the cost from usage, and refusals and failures said in words.</summary>
 public sealed class ChatTests : IDisposable
 {
@@ -24,7 +24,7 @@ public sealed class ChatTests : IDisposable
 
     private (FileWorkspace Workspace, Conversation Conversation, List<ChatEvent> Events) Start()
     {
-        var workspace = new FileWorkspace(Sheet.Empty);
+        var workspace = new FileWorkspace(Graph.Empty);
         var conversation = new Conversation(workspace, new AnthropicClient { ApiKey = "sk-ant-test", BaseUrl = _api.Url, MaxRetries = 0 });
         var events = new List<ChatEvent>();
         conversation.Happened += events.Add;
@@ -32,7 +32,7 @@ public sealed class ChatTests : IDisposable
     }
 
     [Fact]
-    public async Task Claude_adds_a_row_through_the_tools_then_says_what_it_made()
+    public async Task Claude_adds_a_node_through_the_tools_then_says_what_it_made()
     {
         _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","arguments":{"length":"40 mm"},"name":"plate"}}"""));
         _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"I made a 40 mm plate."}""", input: 2000, output: 50, cacheRead: 1500));
@@ -40,10 +40,10 @@ public sealed class ChatTests : IDisposable
 
         await conversation.Send("Make a plate 40 mm long.", Token);
 
-        var row = Assert.Single(workspace.State.Sheet.Rows);
-        Assert.Equal("plate", row.Name);
-        Assert.True(row.ByAssistant);
-        Assert.Equal(4000, Assert.IsType<PartValue>(workspace.ResultOf(row.Id)).Part.Volume, 6);
+        var node = Assert.Single(workspace.State.Graph.Nodes);
+        Assert.Equal("plate", node.Name);
+        Assert.True(node.ByAssistant);
+        Assert.Equal(4000, Assert.IsType<PartValue>(workspace.ResultOf(node.Id)).Part.Volume, 6);
 
         var used = Assert.Single(events.OfType<ChatEvent.UsedTool>());
         Assert.Contains("Added 1 plate", used.Outcome.Text);
@@ -101,7 +101,7 @@ public sealed class ChatTests : IDisposable
             return;
         }
 
-        var workspace = new FileWorkspace(Sheet.Empty);
+        var workspace = new FileWorkspace(Graph.Empty);
         var conversation = new Conversation(workspace, new AnthropicClient { ApiKey = key });
         var events = new List<ChatEvent>();
         conversation.Happened += events.Add;
@@ -115,7 +115,7 @@ public sealed class ChatTests : IDisposable
 
         Assert.Empty(events.OfType<ChatEvent.Failed>());
         Assert.NotEmpty(events.OfType<ChatEvent.Web>());
-        var part = Assert.IsType<PartValue>(workspace.ResultOf(workspace.State.Sheet.Rows[^1].Id)).Part;
+        var part = Assert.IsType<PartValue>(workspace.ResultOf(workspace.State.Graph.Nodes[^1].Id)).Part;
         // 31 mm between the holes' centres is the standard; the volume says only that four holes went through.
         Assert.Equal((42.3 * 42.3 - 4 * Math.PI * 1.7 * 1.7) * 4, part.Volume, 0);
     }
@@ -190,7 +190,7 @@ public sealed class ChatTests : IDisposable
         _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Sorry."}"""));
         var (workspace, conversation, _) = Start();
         await conversation.Send("A box.", Token);
-        Assert.Empty(workspace.State.Sheet.Rows);
+        Assert.Empty(workspace.State.Graph.Nodes);
         var result = _api.Requests[1]["messages"]!.AsArray().Last()!["content"]!.AsArray().Single()!;
         Assert.True((bool?)result["is_error"]);
         Assert.Contains("a length", (string?)result["content"]);

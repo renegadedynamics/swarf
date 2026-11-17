@@ -8,7 +8,7 @@ public sealed record ShowcaseStep(string Kind, string Text, string? Tool = null,
 
 /// <summary>
 /// A recorded conversation for showing the panel without a key (owner, 15 November 2026: a demo), clearly marked as a
-/// recording. Claude's words are as recorded; its tool calls run again, for real, on the open sheet, so the rows,
+/// recording. Claude's words are as recorded; its tool calls run again, for real, on the open graph, so the nodes,
 /// results and pictures are Swarf's own, not recorded ones.
 /// </summary>
 public static class Showcase
@@ -39,7 +39,7 @@ public static class Showcase
     public static IReadOnlyList<ShowcaseStep> Read(string json) =>
         JsonSerializer.Deserialize(json, ChatJson.Default.ListShowcaseStep) ?? throw new JsonException("The recording is empty.");
 
-    /// <summary>Plays a recording on the open sheet: the maker's messages and Claude's words shown, its tool calls run.</summary>
+    /// <summary>Plays a recording on the open graph: the maker's messages and Claude's words shown, its tool calls run.</summary>
     /// <param name="mine">Shows one of the maker's messages.</param>
     /// <param name="show">Shows what happened.</param>
     /// <param name="pause">The pause between steps, so it can be followed.</param>

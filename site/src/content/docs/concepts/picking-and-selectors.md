@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Fillets, chamfers, extrusions and shells work on part of a solid: some of its edges or faces. You choose them by
-picking in the view. What Swarf keeps in the row, though, isn't "edge 7": it's a **selector**, a short description of
+picking in the view. What Swarf keeps in the node, though, isn't "edge 7": it's a **selector**, a short description of
 which edges you meant, such as "the top edges".
 
 ## Picking
@@ -16,7 +16,7 @@ pick only edges or only faces, all on one solid or sketch. (Vertices can't be pi
 
 The picks panel then offers **selectors that select exactly what you picked**, simplest first, each checked against
 the solid, and what you can do with them: Fillet or Chamfer for edges, Extrude, Thicken, Shell or Draft for faces, a
-selector row of its own, or **Use for…** the selected row's own edges or faces. **Select similar** picks every edge
+selector node of its own, or **Use for…** the selected node's own edges or faces. **Select similar** picks every edge
 in the same direction or of the same radius, or every face facing the same way.
 
 ![The top edges of a box picked in the view, the picks panel showing the suggested selectors with "top edges" chosen and the Fillet and Chamfer actions.](../../../assets/generated/screens/picks-panel.png)
@@ -33,22 +33,22 @@ A selector is a list of Kerf's steps, read left to right. The top edges of a box
 .GroupBy(Axis.Z).Last()
 ```
 
-That is: group the edges by height, and take the last (highest) group. The sheet shows it in words, as "top edges".
+That is: group the edges by height, and take the last (highest) group. The graph shows it in words, as "top edges".
 Make the box taller, wider or rounder and the selector still finds the top edges, because it describes them by where
 they are, not by their place in a list. Other steps select by direction (`.ParallelTo(Axis.Z)`, "parallel to Z"), by
 kind (`.Where(GeomType.Circle)`, the round edges) or by size (`.GroupBy(ShapeKey.Radius).Last()`, the largest radius).
 The [Edges](/swarf/reference/operations/selectors/select-edges/) and
 [Faces](/swarf/reference/operations/selectors/select-faces/) reference pages list them all.
 
-A selector can be written inside the row that uses it, or be a row of its own, named, so several rows can use it.
+A selector can be written inside the node that uses it, or be a node of its own, named, so several nodes can use it.
 In the inspector you can build one a step at a time with **Add a step…**, seeing how many it selects as you go, and
 **Show what it selects** highlights them in the view.
 
 ## When no selector fits
 
-Sometimes no selector picks exactly what you want. Then Swarf picks them by number (`.Numbered(3, 7)`), and the row
+Sometimes no selector picks exactly what you want. Then Swarf picks them by number (`.Numbered(3, 7)`), and the node
 always warns that the numbers can mean other edges or faces after a change above. Treat it as a last resort, and check
-the row whenever you change something above it.
+the node whenever you change something above it.
 
 ## Fingerprints: noticing when a selection changes
 
@@ -57,7 +57,7 @@ Even a good selector can select something you didn't expect after a big change. 
 but not always.
 
 So a selector also remembers a **fingerprint** of what it selected when it was made: how many, what kind, and roughly
-where and how big. If a change above makes it select something quite different, its row shows a warning saying what
+where and how big. If a change above makes it select something quite different, its node shows a warning saying what
 changed, such as "This selector now selects 8 edges instead of 4, circle and line instead of line, unlike when it was
 made." The same edges moved or resized a little don't warn: only a move or a change of size larger than the
 selection itself does.

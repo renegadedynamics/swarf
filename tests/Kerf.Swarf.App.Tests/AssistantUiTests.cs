@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>An assistant on the sheet open in the app (C21): its edits arrive through the app's store on the UI thread,
+/// <summary>An assistant on the graph open in the app (C21): its edits arrive through the app's store on the UI thread,
 /// marked; the maker sees that it's connected, and can disconnect it.</summary>
 public sealed class AssistantUiTests
 {
@@ -37,7 +37,7 @@ public sealed class AssistantUiTests
     }
 
     [AvaloniaFact]
-    public async Task An_assistant_edits_the_open_sheet_and_the_maker_can_disconnect_it()
+    public async Task An_assistant_edits_the_open_graph_and_the_maker_can_disconnect_it()
     {
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Window { Width = 1200, Height = 800, Content = view };
@@ -61,11 +61,11 @@ public sealed class AssistantUiTests
         await Until(() => call.IsCompleted);
         var said = string.Concat((await call).Content.OfType<TextContentBlock>().Select(t => t.Text));
         Assert.Contains("Added 1 plate", said);
-        var row = Assert.Single(view.Store.State.Sheet.Rows);
-        Assert.True(row.ByAssistant);
-        Assert.Equal("plate", row.Name);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.True(node.ByAssistant);
+        Assert.Equal("plate", node.Name);
         view.Store.Dispatch(Commands.Undo); // the maker can undo it, as one step
-        Assert.Empty(view.Store.State.Sheet.Rows);
+        Assert.Empty(view.Store.State.Graph.Nodes);
 
         Find<Button>(view, "Disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => !Find<Border>(view, "Assistants").IsVisible);

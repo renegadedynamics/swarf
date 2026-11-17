@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "6mz6hhdycn",
+      "operation": "part.torus",
+      "version": 1,
+      "arguments": {
+        "major": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "minor": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

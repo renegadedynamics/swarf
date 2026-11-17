@@ -49,7 +49,7 @@ internal static class Program
         }
     }
 
-    /// <summary>What only the desktop has: assistants on the open sheet over MCP (C21), setting up Claude's apps, and
+    /// <summary>What only the desktop has: assistants on the open graph over MCP (C21), setting up Claude's apps, and
     /// registering .swarf files (Windows).</summary>
     private static void Desktop(MainView view)
     {
@@ -69,7 +69,7 @@ internal static class Program
         // A newer release, offered (only in an installed Swarf).
         Updates.CheckInBackground(view);
 
-        // Assistants: an MCP server on a pipe only this user can open, working on the sheet open here.
+        // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
         var host = new AssistHost(() => workspace);
         host.ConnectedChanged += n => Dispatcher.UIThread.Post(() => view.ShowAssistants(n, host.DisconnectAll));

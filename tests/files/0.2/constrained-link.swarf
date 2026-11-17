@@ -1,0 +1,72 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "7i9tgzc3x7",
+      "name": "length",
+      "operation": "value.number",
+      "version": 1,
+      "arguments": {
+        "value": {
+          "number": 50,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "da8jd9tbu5",
+      "name": "outline",
+      "operation": "sketch.constrained",
+      "version": 1,
+      "arguments": {
+        "drawing": {
+          "text": "line top (0, 8) (50, 8)\narc right (50, 0) (50, -8) (50, 8)\nline bottom (50, -8) (0, -8)\narc left (0, 0) (0, 8) (0, -8)\ncoincident top.end right.end\ncoincident right.start bottom.start\ncoincident bottom.end left.end\ncoincident left.start top.start\ntangent top right\ntangent bottom right\ntangent bottom left\ntangent top left\nhorizontal top\nequal left right\nfix left.center\ndistance left.center right.center = centres\nradius left = radius"
+        }
+      },
+      "blocks": [
+        {
+          "name": "dimensions",
+          "nodes": [
+            {
+              "id": "fxesz2b2cw",
+              "name": "centres",
+              "operation": "value.number",
+              "version": 1,
+              "arguments": {
+                "value": {
+                  "node": "7i9tgzc3x7"
+                }
+              }
+            },
+            {
+              "id": "4wn3i3x8zv",
+              "name": "radius",
+              "operation": "value.number",
+              "version": 1,
+              "arguments": {
+                "value": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6vsxnqdn4v",
+      "name": "link",
+      "operation": "op.extrude-sketch",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "distance": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -12,21 +12,21 @@ namespace Kerf.Swarf.App.Tests;
 /// the pointer as its constraints allow, and letting go writing it back, one undo step.</summary>
 public sealed class SketchDragTests
 {
-    // The new row's 40 × 20 rectangle, its corner fixed at the origin, with some of its lines taken out.
+    // The new node's 40 × 20 rectangle, its corner fixed at the origin, with some of its lines taken out.
     private static async Task<PumpedStore> Rectangle(params string[] without)
     {
         var drawing = string.Join('\n', Core.Sketching.Drawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
         var store = new PumpedStore();
-        var row = Row.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
-        store.Dispatch(_ => Commands.Opened(Sheet.Of(row), "sketch.swarf"));
-        store.Dispatch(s => SketchCommands.Enter(s, row.Id));
+        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         return store;
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Sheet.Rows[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
 
-    private static double Area(AppState s) => ((SketchValue)s.ResultOf(s.Sheet.Rows[0].Id)!).Sketch.Area;
+    private static double Area(AppState s) => ((SketchValue)s.ResultOf(s.Graph.Nodes[0].Id)!).Sketch.Area;
 
     [Fact]
     public async Task A_free_corner_dragged_makes_the_rectangle_wider_and_letting_go_is_one_undo_step()

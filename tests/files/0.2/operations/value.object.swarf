@@ -1,0 +1,22 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "2njkh5ajcv",
+      "operation": "value.object",
+      "version": 1,
+      "arguments": {
+        "shows": {
+          "choice": "Last shape"
+        }
+      },
+      "blocks": [
+        {
+          "name": "properties",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}

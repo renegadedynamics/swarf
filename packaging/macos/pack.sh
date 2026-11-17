@@ -53,7 +53,7 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# ----- Icons: the app's from the 1024 px logo, the sheet's from its document icon (tools/logo.py made both).
+# ----- Icons: the app's from the 1024 px logo, the graph's from its document icon (tools/logo.py made both).
 icns() { # <source png> <output .icns>
   local set="$work/$(basename "$2" .icns).iconset"
   mkdir -p "$set"
@@ -97,7 +97,7 @@ ditto -x -k "$portable" "$check"
 made="$check/Swarf.app"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$made/Contents/Info.plist")" == uk.co.renegadedynamics.swarf ]] ||
   fail "the packed app lost its bundle id."
-[[ -f "$made/Contents/Resources/SwarfDocument.icns" ]] || fail "the packed app lost the sheet's icon."
+[[ -f "$made/Contents/Resources/SwarfDocument.icns" ]] || fail "the packed app lost the graph's icon."
 [[ -x "$made/Contents/MacOS/cli/swarf" ]] || fail "the packed app lost the command line."
 "$made/Contents/MacOS/cli/swarf" ops box >/dev/null || fail "the packed command line doesn't run."
 

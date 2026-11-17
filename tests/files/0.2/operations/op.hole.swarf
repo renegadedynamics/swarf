@@ -1,0 +1,58 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "mzjevh49r6",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "d78nqe4pqy",
+      "operation": "op.hole",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "kind": {
+          "choice": "Plain"
+        },
+        "size": {
+          "choice": "M3"
+        },
+        "diameter": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "head": {
+          "number": 6.5,
+          "unit": "mm"
+        },
+        "bore": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "angle": {
+          "number": 90,
+          "unit": "deg"
+        },
+        "ends": {
+          "choice": "Through"
+        },
+        "depth": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

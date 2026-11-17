@@ -1,0 +1,186 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "687cjgcnf6",
+      "name": "outline",
+      "operation": "outline.line",
+      "version": 1,
+      "arguments": {
+        "from": {
+          "vector": [
+            0,
+            -10,
+            0
+          ],
+          "unit": "mm"
+        },
+        "to": {
+          "vector": [
+            50,
+            -10,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "bij6kmynzp",
+      "operation": "outline.tangent-arc-to",
+      "version": 1,
+      "arguments": {
+        "outline": "above",
+        "to": {
+          "vector": [
+            50,
+            10,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "gchnqf4khb",
+      "operation": "outline.line-to",
+      "version": 1,
+      "arguments": {
+        "outline": "above",
+        "to": {
+          "vector": [
+            0,
+            10,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zc9t2e6psx",
+      "name": "profile",
+      "operation": "outline.close",
+      "version": 1,
+      "arguments": {
+        "outline": "above"
+      }
+    },
+    {
+      "id": "56dhqgy35i",
+      "operation": "sketch.circle",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "q5xxv7s7nx",
+      "name": "hole",
+      "operation": "sketch.move",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "offset": {
+          "vector": [
+            50,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "bqzxt5qxim",
+      "operation": "sketch.cut",
+      "version": 1,
+      "arguments": {
+        "sketch": {
+          "node": "zc9t2e6psx"
+        },
+        "tool": "above"
+      }
+    },
+    {
+      "id": "5f56zz5gbx",
+      "name": "link",
+      "operation": "op.extrude-sketch",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "distance": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "3gt4fii89z",
+      "operation": "select.faces",
+      "version": 2,
+      "arguments": {
+        "shape": "above",
+        "steps": {
+          "text": ".GroupBy(Axis.Z).Last()"
+        },
+        "fingerprint": {
+          "text": ""
+        }
+      }
+    },
+    {
+      "id": "wme5gb3wyn",
+      "operation": "sketch.rounded-rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 14,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "radius": {
+          "number": 3,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "n932anwuef",
+      "operation": "sketch.on-face",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "face": {
+          "node": "3gt4fii89z"
+        }
+      }
+    },
+    {
+      "id": "wyh5cxjzth",
+      "name": "part",
+      "operation": "op.extrude-sketch",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "distance": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "Join"
+        },
+        "target": {
+          "node": "5f56zz5gbx"
+        }
+      }
+    }
+  ]
+}

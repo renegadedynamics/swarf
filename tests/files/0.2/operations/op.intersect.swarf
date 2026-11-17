@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "kap52s4aq3",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "g2wix4dea8",
+      "operation": "op.intersect",
+      "version": 1,
+      "arguments": {
+        "shape": "above"
+      }
+    }
+  ]
+}

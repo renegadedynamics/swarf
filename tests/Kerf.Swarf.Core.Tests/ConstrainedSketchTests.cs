@@ -2,7 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -10,23 +10,23 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// The constrained sketch row (C20, docs/constrained-sketches.md part 1): a drawing solved by Kerf.Sketching with its
-/// dimension rows, giving the faces its curves enclose; the classic sketches checked against geometry worked by hand,
+/// The constrained sketch node (C20, docs/constrained-sketches.md part 1): a drawing solved by Kerf.Sketching with its
+/// dimension nodes, giving the faces its curves enclose; the classic sketches checked against geometry worked by hand,
 /// and every way it can be wrong said loudly.
 /// </summary>
 public sealed class ConstrainedSketchTests
 {
     private static Literal Text(string t) => new(new TextValue(t));
 
-    /// <summary>A constrained sketch row with its drawing and dimension rows (name, value).</summary>
-    private static Row Sketch(string drawing, params (string Name, Argument Value)[] dimensions) =>
-        Row("sketch.constrained", ("drawing", Text(drawing))).WithBlocks(Block.Of("dimensions",
-            [.. dimensions.Select(d => Row("value.number", ("value", d.Value)).Named(d.Name))]));
+    /// <summary>A constrained sketch node with its drawing and dimension nodes (name, value).</summary>
+    private static Node Sketch(string drawing, params (string Name, Argument Value)[] dimensions) =>
+        Node("sketch.constrained", ("drawing", Text(drawing))).WithBlocks(Block.Of("dimensions",
+            [.. dimensions.Select(d => Node("value.number", ("value", d.Value)).Named(d.Name))]));
 
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
     private static Kerf.Modeling.Sketch SketchOf(Value v) => v is SketchValue s ? s.Sketch : throw new Xunit.Sdk.XunitException($"Not a sketch: {v}");
@@ -70,17 +70,17 @@ public sealed class ConstrainedSketchTests
         """;
 
     [Fact]
-    public async Task A_new_rows_rectangle_is_40_by_20_and_finished()
+    public async Task A_new_nodes_rectangle_is_40_by_20_and_finished()
     {
-        var value = await Last(Row("sketch.constrained").WithBlocks(Block.Of("dimensions")));
+        var value = await Last(Node("sketch.constrained").WithBlocks(Block.Of("dimensions")));
         Assert.Equal(800, SketchOf(value).Area, 9);
         Assert.Empty(value.Warnings);
     }
 
     [Fact]
-    public async Task A_rectangle_drawn_roughly_takes_its_sizes_from_its_dimension_rows_which_can_refer_to_rows_above()
+    public async Task A_rectangle_drawn_roughly_takes_its_sizes_from_its_dimension_nodes_which_can_refer_to_nodes_above()
     {
-        var width = Row("value.number", ("value", Mm(50))).Named("plate width");
+        var width = Node("value.number", ("value", Mm(50))).Named("plate width");
         var value = await Last(width, Sketch(Rectangle, ("width", Ref(width)), ("height", Mm(30))));
         Assert.Equal(1500, SketchOf(value).Area, 9);
         Assert.Empty(value.Warnings);
@@ -181,7 +181,7 @@ public sealed class ConstrainedSketchTests
     }
 
     [Fact]
-    public async Task Conflicting_constraints_are_the_rows_error_naming_them()
+    public async Task Conflicting_constraints_are_the_nodes_error_naming_them()
     {
         var value = await Last(Sketch(Rectangle + "\nangle bottom left = 80°", ("width", Mm(40)), ("height", Mm(20))));
         var error = Assert.IsType<ErrorValue>(value);
@@ -200,7 +200,7 @@ public sealed class ConstrainedSketchTests
     [InlineData("spline s (0, 0) (1, 1)", "Line 1: \"spline\" isn't part of a sketch.")]
     [InlineData("line l (0, 0)", "Line 1: line takes 2 values after its id, as in: line bottom (0, 0) (40, 0).")]
     [InlineData("line l (0, 0) (40, x)", "Line 1: \"(40, x)\" isn't a point")]
-    [InlineData("line l (0, 0) (40, 0)\nlength l = depth", "Line 2: there's no dimension row called depth under the sketch.")]
+    [InlineData("line l (0, 0) (40, 0)\nlength l = depth", "Line 2: there's no dimension node called depth under the sketch.")]
     [InlineData("line l (0, 0) (40, 0)\nangle l l = 40 mm", "Line 2: angle needs an angle, and 40 mm is 40 mm.")]
     [InlineData("line l (0, 0) (40, 0)\nhorizontal m", "Line 2 (horizontal m): ")]
     [InlineData("line l (0, 0) (40, 0) construction", "The sketch has no lines, circles or arcs that aren't construction")]
@@ -211,20 +211,20 @@ public sealed class ConstrainedSketchTests
     }
 
     [Fact]
-    public async Task A_dimension_row_the_drawing_doesnt_use_is_a_warning()
+    public async Task A_dimension_node_the_drawing_doesnt_use_is_a_warning()
     {
         var value = await Last(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7)), ("depth", Mm(3))));
-        Assert.Contains("The dimension row depth isn't used by the drawing.", value.Warnings);
+        Assert.Contains("The dimension node depth isn't used by the drawing.", value.Warnings);
     }
 
     [Fact]
-    public async Task It_exports_as_the_same_calls_on_Kerfs_ConstrainedSketch_and_gives_the_sheets_result()
+    public async Task It_exports_as_the_same_calls_on_Kerfs_ConstrainedSketch_and_gives_the_graphs_result()
     {
-        var radius = Row("value.number", ("value", Mm(7))).Named("end radius");
+        var radius = Node("value.number", ("value", Mm(7))).Named("end radius");
         var slot = Sketch(Slot, ("centres", Mm(52)), ("radius", Ref(radius))).Named("slot");
-        var sheet = Sheet.Of(radius, slot, Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
-        var expected = (PartValue)(await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id];
-        var code = CSharpExport.Export(sheet);
+        var graph = Graph.Of(radius, slot, Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
+        var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+        var code = CSharpExport.Export(graph);
         Assert.Contains("using Kerf.Sketching;", code);
         Assert.Contains(".Distance(\"centres\", \"left.center\", \"right.center\", centres)", code);
         var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
@@ -234,9 +234,9 @@ public sealed class ConstrainedSketchTests
     [Fact]
     public async Task It_survives_the_file()
     {
-        var sheet = Sheet.Of(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
-        var read = SheetFile.Read(SheetFile.Write(sheet));
-        var value = (await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken))[read.Rows[^1].Id];
+        var graph = Graph.Of(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
+        var read = GraphFile.Read(GraphFile.Write(graph));
+        var value = (await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken))[read.Nodes[^1].Id];
         Assert.Equal(52 * 14 + Math.PI * 49, SketchOf(value).Area, 9);
     }
 }

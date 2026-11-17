@@ -115,7 +115,7 @@ public static class ClaudeSetup
 
         await File.WriteAllTextAsync(path, updated).ConfigureAwait(false);
         return $"Added Swarf to Claude Desktop's settings ({path}{(existing is null ? "" : "; the old file is beside it, ending .before-swarf")}). " +
-               "Restart Claude Desktop, then ask Claude to work on the sheet open in Swarf.";
+               "Restart Claude Desktop, then ask Claude to work on the graph open in Swarf.";
     }
 
     /// <summary>Takes Swarf out of Claude Desktop's settings file, keeping the rest of it as it is now (not the copy from

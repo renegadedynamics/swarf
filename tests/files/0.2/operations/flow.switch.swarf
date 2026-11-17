@@ -1,0 +1,18 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "qgzy6iwv42",
+      "operation": "flow.switch",
+      "version": 1,
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "default",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}

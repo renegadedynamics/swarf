@@ -7,7 +7,7 @@ using Avalonia.VisualTree;
 using Kerf.Swarf.State;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Xunit;
@@ -50,17 +50,17 @@ public sealed class SelectorUiTests
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    /// <summary>A box (row 1) in the sheet, evaluated and shown.</summary>
-    private static async Task<(Row Box, Kerf.Modeling.Part Part)> Box(MainView view)
+    /// <summary>A box (node 1) in the graph, evaluated and shown.</summary>
+    private static async Task<(Node Box, Kerf.Modeling.Part Part)> Box(MainView view)
     {
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
         await Settle(view);
-        var box = view.Store.State.Sheet.Rows[0];
+        var box = view.Store.State.Graph.Nodes[0];
         return (box, ((PartValue)view.Store.State.ResultOf(box.Id)!).Part);
     }
 
-    private static void Pick(MainView view, Row row, ElementKind kind, IEnumerable<int> numbers) =>
-        view.Store.Dispatch(s => Commands.Pick(s, numbers.Select(n => new ElementRef(row.Id.Value, kind, n)).ToHashSet()));
+    private static void Pick(MainView view, Node node, ElementKind kind, IEnumerable<int> numbers) =>
+        view.Store.Dispatch(s => Commands.Pick(s, numbers.Select(n => new ElementRef(node.Id.Value, kind, n)).ToHashSet()));
 
     [AvaloniaFact]
     public async Task Picking_the_top_edges_suggests_their_selector_and_fillet_uses_it()
@@ -75,7 +75,7 @@ public sealed class SelectorUiTests
         Click(Find<Button>(view, "Action.Fillet"));
         await Settle(view);
 
-        var fillet = view.Store.State.Sheet.Rows[1];
+        var fillet = view.Store.State.Graph.Nodes[1];
         Assert.Equal("op.fillet", fillet.Operation);
         var edges = Assert.IsType<Call>(fillet.Arguments["edges"]);
         Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
@@ -86,7 +86,7 @@ public sealed class SelectorUiTests
     }
 
     [AvaloniaFact]
-    public async Task Picks_no_selector_fits_are_picked_by_number_and_the_row_warns()
+    public async Task Picks_no_selector_fits_are_picked_by_number_and_the_node_warns()
     {
         var (_, view) = Open();
         var (box, part) = await Box(view);
@@ -97,14 +97,14 @@ public sealed class SelectorUiTests
         await Settle(view, () => Has<RadioButton>(view, "Suggestion1"));
 
         Assert.Contains("(by number)", (string)Find<RadioButton>(view, "Suggestion1").Content!);
-        Click(Find<Button>(view, "Action.Selector row"));
+        Click(Find<Button>(view, "Action.Selector node"));
         await Settle(view);
 
-        var selector = view.Store.State.Sheet.Rows[1];
+        var selector = view.Store.State.Graph.Nodes[1];
         Assert.Equal($".Numbered({string.Join(", ", awkward)})", ((TextValue)((Literal)selector.Arguments["steps"]).Value).Text);
         var edges = Assert.IsType<EdgesValue>(view.Store.State.ResultOf(selector.Id));
         Assert.Contains("Picked by number", Assert.Single(edges.Warnings));
-        Assert.True(Has<DockPanel>(view, "Warned")); // marked in the sheet's output column
+        Assert.True(Has<DockPanel>(view, "Warned")); // marked in the graph's output column
         Assert.Contains("Picked by number", Find<TextBlock>(view, "Result.warning").Text);
     }
 
@@ -127,9 +127,9 @@ public sealed class SelectorUiTests
         view.Model.Session.PointerUp(x, y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
         await Settle(view);
 
-        var row = view.Store.State.Sheet.Rows[1];
-        Assert.Equal("op.chamfer", row.Operation);
-        Assert.Equal(new Literal(new TextValue(".ParallelTo(Axis.Z)")), ((Call)row.Arguments["edges"]).Arguments["steps"]);
+        var node = view.Store.State.Graph.Nodes[1];
+        Assert.Equal("op.chamfer", node.Operation);
+        Assert.Equal(new Literal(new TextValue(".ParallelTo(Axis.Z)")), ((Call)node.Arguments["edges"]).Arguments["steps"]);
         Assert.Null(view.Model.Session.ToolbarLayout()); // the picks went with the edit
     }
 
@@ -150,7 +150,7 @@ public sealed class SelectorUiTests
     {
         var (_, view) = Open();
         await Box(view);
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "select.edges"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "select.edges"));
         await Settle(view);
         Assert.Equal("Selects 12 edges.", Find<TextBlock>(view, "Count.steps").Text);
 
@@ -160,10 +160,10 @@ public sealed class SelectorUiTests
         add.SelectedItem = parallel;
         await Settle(view);
 
-        var steps = ((TextValue)((Literal)view.Store.State.Sheet.Rows[1].Arguments["steps"]).Value).Text;
+        var steps = ((TextValue)((Literal)view.Store.State.Graph.Nodes[1].Arguments["steps"]).Value).Text;
         Assert.Equal(".ParallelTo(Axis.Z)", steps);
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.steps").Text);
-        Assert.Equal(4, Assert.IsType<EdgesValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[1].Id)).Edges.Count);
+        Assert.Equal(4, Assert.IsType<EdgesValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[1].Id)).Edges.Count);
     }
 
     [AvaloniaFact]
@@ -171,14 +171,14 @@ public sealed class SelectorUiTests
     {
         var (_, view) = Open();
         var (box, _) = await Box(view);
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.fillet"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.fillet"));
         await Settle(view);
 
         Find<Avalonia.Controls.Primitives.ToggleButton>(view, "Show.edges").IsChecked = true;
         await Settle(view);
         var shown = Shown.For(view.Store.State)!;
-        Assert.Equal(box.Id, shown.Row);  // the box, not the fillet
+        Assert.Equal(box.Id, shown.Node);  // the box, not the fillet
         Assert.Equal(4, shown.Edges.Count); // its top edges, marked
-        Assert.Contains("What row 2's Edges selects, on row 1", Find<TextBlock>(view, "ViewStatus").Text);
+        Assert.Contains("What node 2's Edges selects, on node 1", Find<TextBlock>(view, "ViewStatus").Text);
     }
 }

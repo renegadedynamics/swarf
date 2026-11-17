@@ -7,14 +7,14 @@ using Kerf.Swarf.App.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
-/// <summary>One thing the palette can do: add a row of an operation, or run a command. The description, if any, shows
+/// <summary>One thing the palette can do: add a node of an operation, or run a command. The description, if any, shows
 /// under the list while the item is highlighted (an operation's own documentation), so a maker can tell what it does
 /// before adding it.</summary>
 public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null);
 
 /// <summary>
 /// The command palette (vision.md: the toolbox mainly as a palette, Ctrl+K or Space). A search box at the top of the
-/// sidebar; typing lists matching operations and commands below it, over the sheet. It stays in the sidebar, never over
+/// sidebar; typing lists matching operations and commands below it, over the graph. It stays in the sidebar, never over
 /// the view, because in the browser the view's canvas covers anything drawn over it (C17).
 /// </summary>
 public sealed class Palette : UserControl
@@ -33,7 +33,7 @@ public sealed class Palette : UserControl
         _items = items;
         _search = new TextBox
         {
-            PlaceholderText = $"Add a row or run a command…   {Ui.Keys("Ctrl+K")}",
+            PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
         };
@@ -77,7 +77,7 @@ public sealed class Palette : UserControl
         Content = _search;
     }
 
-    /// <summary>The list of results, which the main view places over the sheet.</summary>
+    /// <summary>The list of results, which the main view places over the graph.</summary>
     public Control Results { get; }
 
     public bool IsOpen => _results.IsVisible;
@@ -228,6 +228,6 @@ public sealed class Palette : UserControl
         Done?.Invoke();
     }
 
-    /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the sheet.</summary>
+    /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the graph.</summary>
     public event Action? Done;
 }

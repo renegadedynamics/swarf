@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The chat panel's conversation (C21, roadmap step 11 part 4): Claude, through the Anthropic C# SDK (Apache 2.0), with
-       the assistant tools on the open sheet, using the maker's own API key. Kept apart from the tools so the command line
+       the assistant tools on the open graph, using the maker's own API key. Kept apart from the tools so the command line
        doesn't carry the SDK. -->
   <ItemGroup>
     <ProjectReference Include="..\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />

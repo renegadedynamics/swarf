@@ -1,7 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -15,21 +15,21 @@ public sealed class SketchModeTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    // A constrained sketch with the given drawing (or the new row's rectangle), evaluated, in sketch mode.
+    // A constrained sketch with the given drawing (or the new node's rectangle), evaluated, in sketch mode.
     private static async Task<PumpedStore> Sketching(string? drawing = null)
     {
         var store = new PumpedStore();
-        var row = Row.Create(Flow.ConstrainedSketch, 1, drawing is null ? [] : [("drawing", new Literal(new TextValue(drawing)))])
+        var node = Node.Create(Flow.ConstrainedSketch, 1, drawing is null ? [] : [("drawing", new Literal(new TextValue(drawing)))])
                      .WithBlocks(Block.Of("dimensions"));
-        store.Dispatch(_ => Commands.Opened(Sheet.Of(row), "sketch.swarf"));
-        store.Dispatch(s => SketchCommands.Enter(s, row.Id));
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         return store;
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Sheet.Rows[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
 
-    private static RowId Row0(AppState s) => s.Sheet.Rows[0].Id;
+    private static NodeId Node0(AppState s) => s.Graph.Nodes[0].Id;
 
     private static async Task Click(PumpedStore store, double x, double y, bool snapping = true, bool adding = false)
     {
@@ -38,14 +38,14 @@ public sealed class SketchModeTests
     }
 
     [Fact]
-    public async Task Entering_selects_the_sketch_and_selecting_another_row_leaves_it()
+    public async Task Entering_selects_the_sketch_and_selecting_another_node_leaves_it()
     {
         var store = await Sketching();
-        Assert.Equal(Row0(store.State), store.State.Sketching?.Row);
-        Assert.Equal(Row0(store.State), store.State.Selected);
+        Assert.Equal(Node0(store.State), store.State.Sketching?.Node);
+        Assert.Equal(Node0(store.State), store.State.Selected);
         store.Dispatch(s => Commands.Select(s, null));
         Assert.Null(store.State.Sketching);
-        Assert.Same(store.State, SketchCommands.Enter(store.State, RowId.New())); // not a sketch row: nothing
+        Assert.Same(store.State, SketchCommands.Enter(store.State, NodeId.New())); // not a sketch node: nothing
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class SketchModeTests
         await Click(store, 25, 10);
         Assert.Contains("circle circle1 (20, 10) 5", Text(store.State));
         // The rectangle with a hole: the outer region and the disc are both faces.
-        var area = ((SketchValue)store.State.ResultOf(Row0(store.State))!).Sketch.Area;
+        var area = ((SketchValue)store.State.ResultOf(Node0(store.State))!).Sketch.Area;
         Assert.Equal(800, area, 6);
 
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
@@ -98,7 +98,7 @@ public sealed class SketchModeTests
     }
 
     [Fact]
-    public async Task Selecting_offers_what_fits_and_a_dimension_becomes_a_row_at_what_it_measures()
+    public async Task Selecting_offers_what_fits_and_a_dimension_becomes_a_node_at_what_it_measures()
     {
         var store = await Sketching();
         await Click(store, 20, 0.3); // the bottom line
@@ -110,8 +110,8 @@ public sealed class SketchModeTests
         var undos = store.State.History.Undo.Count;
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
         await store.Settle();
-        var sketch = store.State.Sheet.Rows[0];
-        var d1 = Assert.Single(sketch.Block("dimensions")!.Rows);
+        var sketch = store.State.Graph.Nodes[0];
+        var d1 = Assert.Single(sketch.Block("dimensions")!.Nodes);
         Assert.Equal("d1", d1.Name);
         Assert.Equal(new NumberValue(40, Dimension.Length), ((Literal)d1.Arguments["value"]).Value);
         Assert.Contains("length bottom = d1", Text(store.State));
@@ -150,22 +150,22 @@ public sealed class SketchModeTests
     public async Task The_inspectors_cross_removes_one_constraint_by_its_id()
     {
         var store = await Sketching();
-        store.Dispatch(s => SketchCommands.Remove(s, Row0(s), "horizontal1"));
+        store.Dispatch(s => SketchCommands.Remove(s, Node0(s), "horizontal1"));
         var text = Text(store.State);
         Assert.DoesNotContain("horizontal bottom", text);
         Assert.Contains("horizontal top", text);
     }
 
     [Fact]
-    public void The_sketch_to_draw_is_the_selected_one_a_dimension_rows_or_the_nearest_above()
+    public void The_sketch_to_draw_is_the_selected_one_a_dimension_nodes_or_the_nearest_above()
     {
-        var sheet = Examples.ConstrainedLink();
-        var s = Commands.Opened(sheet, "link.swarf");
-        var sketch = sheet.Rows[1].Id;
+        var graph = Examples.ConstrainedLink();
+        var s = Commands.Opened(graph, "link.swarf");
+        var sketch = graph.Nodes[1].Id;
         Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sketch)));
-        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[1].Blocks[0].Rows[1].Id))); // its radius
-        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[2].Id))); // the extrusion below it
-        Assert.Null(SketchCommands.SketchFor(Commands.Select(s, sheet.Rows[0].Id))); // nothing above the first row
+        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, graph.Nodes[1].Blocks[0].Nodes[1].Id))); // its radius
+        Assert.Equal(sketch, SketchCommands.SketchFor(Commands.Select(s, graph.Nodes[2].Id))); // the extrusion below it
+        Assert.Null(SketchCommands.SketchFor(Commands.Select(s, graph.Nodes[0].Id))); // nothing above the first node
     }
 
     [Fact]
