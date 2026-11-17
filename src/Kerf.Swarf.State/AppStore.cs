@@ -38,7 +38,9 @@ public sealed class AppStore
     public void Dispatch(Func<AppState, AppState> command)
     {
         var before = State;
-        var after = command(before);
+        // Whatever the command, the selected row stays in sight: a row selected inside a collapsed block, or moved
+        // into one, expands what holds it (C8, folding).
+        var after = Commands.Reveal(command(before));
         if (ReferenceEquals(before, after))
         {
             return;
