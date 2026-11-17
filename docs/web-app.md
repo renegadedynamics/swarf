@@ -133,6 +133,15 @@ thread, which multithreaded .NET forbids, and no runtime setting allows it (see 
 single-threaded build draws it. The owner chose to make the viewer work multithreaded before the first beta, rather
 than ship the single-threaded build first.
 
+**Fixed (release-0.1.0.md, C1):** C# drives the frames. `BrowserViewer` awaits a promise webgl.js resolves on each
+animation frame, takes the pointer's events queued since in one call, and draws; webgl.js never calls C#. A frame's
+WebGL calls are recorded by `BrowserGl` and replayed by webgl.js in one call, as each call from the deputy thread is a
+task of its own on the main thread and the browser showed frames half drawn between them; the few calls that return a
+handle (a new mesh or label texture) flush the record first, and the drawing buffer is preserved so a frame split there
+is drawn over, not on black. Checked with `tools/browser-screenshots.mjs` on both builds: picking, the toolbar,
+highlights, orbiting, the view cube, sections, hidden edges and box selection. Seen then and not yet looked into: in the
+multithreaded build, the palette's search box sometimes starts with the "k" of Ctrl+K.
+
 ## Decided (owner, 16 November 2026)
 
 1. **The beta is invite-only:** Static Web Apps' sign-in and a `beta` role on every route, up to 25 testers.

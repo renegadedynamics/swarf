@@ -5,6 +5,8 @@ first, as always; this says where things stand and what's next. Replace this fil
 
 ## The next task: the 3D view in the multithreaded web app
 
+*Done (release-0.1.0.md, C1): directions 1 and 2 below, together; see web-app.md, "Fixed". Kept for the reasoning.*
+
 The owner's next request: make the viewer work in the **multithreaded** browser build, which the web app ships
 ([web-app.md](web-app.md)).
 
