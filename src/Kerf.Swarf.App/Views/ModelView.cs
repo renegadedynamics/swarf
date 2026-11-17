@@ -200,8 +200,29 @@ public sealed class ModelView : UserControl
 
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
-        Session.Picked += (pick, modifiers) => _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
-        Session.BoxPicked += (box, _) => _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
+        Session.Picked += (pick, modifiers) =>
+        {
+            // Several shapes shown together (a list, a group showing all): a pick would be on no one row's solid, so a
+            // click selects the row it came from instead, where it can be picked on.
+            if (_shown is { IsWhole: true } whole)
+            {
+                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Row is { } row)
+                {
+                    _store.Dispatch(s => Commands.Select(s, row));
+                }
+
+                return;
+            }
+
+            _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+        };
+        Session.BoxPicked += (box, _) =>
+        {
+            if (_shown is not { IsWhole: true })
+            {
+                _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
+            }
+        };
         Session.SectionChanged += plane =>
         {
             if (plane is { } p)
@@ -411,8 +432,12 @@ public sealed class ModelView : UserControl
     {
         var shown = State.Shown.For(_store.State);
         var tool = Tool(_store.State, shown);
-        var samePart = shown is not null && _shown is not null && ReferenceEquals(shown.Shape, _shown.Shape) && shown.Row == _shown.Row &&
-                       ReferenceEquals(tool?.Part, _tool?.Part);
+        // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
+        var samePart = shown is not null && _shown is not null && shown.Row == _shown.Row && ReferenceEquals(tool?.Part, _tool?.Part) &&
+                       (shown.IsWhole
+                           ? _shown.IsWhole && shown.Items.Count == _shown.Items.Count &&
+                             shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
+                           : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape));
         _shown = shown;
         _tool = tool;
         if (shown is null && _store.State.Sketching is null)
@@ -588,6 +613,12 @@ public sealed class ModelView : UserControl
     {
         try
         {
+            if (shown.IsWhole)
+            {
+                await LoadWhole(shown, version);
+                return;
+            }
+
             var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Row.Value, mesh));
             SceneItem? toolItem = null;
@@ -631,6 +662,37 @@ public sealed class ModelView : UserControl
     }
 
     private string? _meshFailure;
+
+    /// <summary>Several shapes shown together, each its own item in the scene, where it is: its row's id, so hovering
+    /// and clicking know which it is. No item is the one picked on.</summary>
+    private async Task LoadWhole(Shown shown, int version)
+    {
+        var items = new List<SceneItem>();
+        foreach (var shownItem in shown.Items)
+        {
+            var mesh = await Meshes.GetValue(shownItem.Shape, p => Task.Run(() => p.Triangulate()));
+            items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
+        }
+
+        if (version != _version)
+        {
+            return;
+        }
+
+        _item = null;
+        Session.Scene = new SceneModel(items);
+        Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        UpdateToolbar();
+        if (_fitPending)
+        {
+            _fitPending = false;
+            Session.FitAll(animate: false);
+        }
+
+        Highlight();
+        Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Sheet, shown.Row)}, {items.Count} shapes together");
+        ShowStatus();
+    }
 
     private void Highlight()
     {

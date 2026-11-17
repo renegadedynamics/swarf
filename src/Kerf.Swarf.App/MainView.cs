@@ -854,17 +854,24 @@ public sealed class MainView : UserControl
             await Store.Idle;
             var s = Store.State;
             // The selected row's shape when it has one the format takes (release-0.1.0.md, B7), else the sheet's result;
-            // the message says which row was written either way.
+            // the message says which row was written either way. A list or a group writes what the view shows for it
+            // (C8, 0.2.0): its shapes together, or a group's last.
             var chosen = s.SelectedRow is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
             {
                 PartValue => true,
                 SketchValue => format == ShapeFormat.Step,
+                ListValue or ObjectValue => State.Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             }
                 ? selected.Id
                 : (RowId?)null;
 
-            var file = await Task.Run(() => chosen is { } row ? ShapeExport.Write(s.Sheet, s.Results, format, row) : ShapeExport.Write(s.Sheet, s.Results, format));
+            var target = chosen ?? (s.Sheet.Rows.Count > 0 ? s.Sheet.Rows[^1].Id : (RowId?)null);
+            var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
+            var file = await Task.Run(() =>
+                whole is not null ? ShapeExport.Write(whole.Shape, whole.Row, $"What {Tree.Label(s.Sheet, target!.Value)} shows", format)
+                : chosen is { } row ? ShapeExport.Write(s.Sheet, s.Results, format, row)
+                : ShapeExport.Write(s.Sheet, s.Results, format));
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var extension = ShapeExport.Extension(format);
             if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
