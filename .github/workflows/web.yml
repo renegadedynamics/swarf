@@ -42,8 +42,8 @@ jobs:
           echo "::error::Run by hand, this deploys to production, which is only ever main or a tag; this run was on ${{ github.ref }}. Label a pull request web-preview for a preview instead."
           exit 1
       # A clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Install the wasm-tools workload
@@ -52,7 +52,7 @@ jobs:
         run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/web -p:WasmEnableThreads=true
       # The single-threaded build, for pages that can't be cross-origin isolated, from a checkout of its own (a clean
       # obj/, as above).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: basic-source
       - name: Publish the single-threaded build
@@ -71,7 +71,6 @@ jobs:
           action: upload
           app_location: artifacts/web/wwwroot
           skip_app_build: true
-          skip_api_build: true
           output_location: ''
 
   close:

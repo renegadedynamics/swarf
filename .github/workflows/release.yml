@@ -33,13 +33,13 @@ jobs:
     name: The user guide
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: site/package-lock.json
       - name: Install the wasm-tools workload
@@ -49,7 +49,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: guide
           path: site/dist
@@ -67,8 +67,8 @@ jobs:
           - { rid: linux-x64, os: ubuntu-latest, exe: swarf }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Publish
@@ -88,7 +88,7 @@ jobs:
           else
             chmod +x out/swarf && tar -czf "dist/swarf-${{ matrix.rid }}.tar.gz" -C out swarf
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: swarf-${{ matrix.rid }}
           path: dist/*
@@ -98,10 +98,10 @@ jobs:
     name: The Swarf skill
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Archive it
         run: mkdir -p dist && (cd skills && zip -r ../dist/swarf-skill.zip swarf)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: swarf-skill
           path: dist/swarf-skill.zip
@@ -111,11 +111,11 @@ jobs:
     needs: guide
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: guide
           path: site/dist
@@ -135,7 +135,7 @@ jobs:
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
           ./.tools/vpk pack --packId Swarf --packVersion ${RELEASE_VERSION#v} --packDir publish --mainExe Swarf.exe \
             --packTitle Swarf --packAuthors "Swarf contributors" --icon assets/logo/swarf.ico --runtime win-x64 --outputDir releases
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: swarf-windows
           path: releases/*
@@ -151,11 +151,11 @@ jobs:
       # password) are for notarisation.
       HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATES_P12 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: guide
           path: site/dist
@@ -214,7 +214,7 @@ jobs:
       - name: Remove the signing keychain
         if: always() && env.SWARF_KEYCHAIN != ''
         run: security delete-keychain "$SWARF_KEYCHAIN"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: swarf-macos
           path: releases/*
@@ -225,7 +225,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: swarf-*
           path: dist

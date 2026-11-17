@@ -37,8 +37,8 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       # Everything but the browser projects, which need the wasm-tools workload (the browser job builds them).
@@ -69,8 +69,8 @@ jobs:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"build":"multithreaded","threads":true}]' || '[{"build":"single-threaded","threads":false},{"build":"multithreaded","threads":true}]') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Install the wasm-tools workload
@@ -83,7 +83,7 @@ jobs:
           test -f artifacts/browser/wwwroot/index.html
           if [ "${{ matrix.threads }}" = "true" ]; then ls $fw/dotnet.native.worker*.mjs; else ! ls $fw/dotnet.native.worker*.mjs 2>/dev/null; fi
           echo "Brotli-compressed size: $(cat $fw/*.br | wc -c) bytes"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: browser-${{ matrix.build }}
           path: artifacts/browser/wwwroot
@@ -95,13 +95,13 @@ jobs:
     # can break it: built on every run, as the app is.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: site/package-lock.json
       # The screenshots are the browser build's, in headless Chrome (GitHub's Linux runners have it).
