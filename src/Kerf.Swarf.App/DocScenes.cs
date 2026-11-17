@@ -152,6 +152,11 @@ public static class DocScenes
             var lidBody = v.Store.State.Sheet.Rows[3].Block("properties")!.Rows[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
         },
+        // A list selected: its items shown together, each where it is (C8, 0.2.0).
+        ["list-shown-together"] = v => Script(v,
+            "value.list | | parts",
+            "part.box | length=40 mm; width=30 mm; height=6 mm | plate | 1.items",
+            "part.cylinder | radius=5 mm; height=24 mm | peg | 1.items"),
         ["picks-panel"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");

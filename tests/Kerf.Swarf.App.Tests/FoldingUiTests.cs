@@ -133,3 +133,50 @@ public sealed class FoldingUiTests
         window.Close();
     }
 }
+
+/// <summary>A list or a group shown whole in the view, and exported as shown (C8, 0.2.0).</summary>
+public sealed class GroupViewUiTests
+{
+    private readonly FakeFiles _files = new();
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    [AvaloniaFact]
+    public async Task A_list_shows_each_item_in_the_view_and_exports_them_together()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddRow(s, registry, Flow.List));
+        var list = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "part.box", list, "items"));
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "part.cylinder", list, "items"));
+        view.Store.Dispatch(s => Commands.Select(s, list));
+        await Settle(view);
+
+        var items = view.Model.Session.Scene.Items;
+        Assert.Equal(2, items.Count);
+        Assert.Equal(view.Store.State.Sheet[list].Block("items")!.Rows.Select(r => r.Id.Value), items.Select(i => i.Id));
+        Assert.Contains("2 shapes together. Select one to pick on it.", view.Model.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "ViewStatus").Text);
+
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        Assert.NotNull(_files.Exported);
+        Assert.Equal("Exported row 1's result as Model.stl.", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text);
+        window.Close();
+    }
+}

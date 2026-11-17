@@ -18,6 +18,10 @@ public static class Flow
     /// are its items. Run like flow, as blocks.</summary>
     public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
 
+    /// <summary>A group's setting for what the view shows and exporting writes (C8, 0.2.0): only that, never its value.
+    /// A group saved without it shows its last shape.</summary>
+    public const string Shows = "shows", ShowsLast = "Last shape", ShowsAll = "All shapes";
+
     /// <summary>A constrained sketch (C20): its drawing as text, and a block of dimension rows whose values it uses by
     /// name. Run like a structure: the block first, then the solve.</summary>
     public const string ConstrainedSketch = "sketch.constrained";
@@ -84,16 +88,21 @@ public static class Flow
         // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
         yield return Structure(Object, "Group", "braces",
             "A block of rows whose named rows are its properties, used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
-            ValueKind.Object);
+            ValueKind.Object,
+            new Parameter(Shows, "Shows", ValueKind.Choice)
+            {
+                Choices = [ShowsLast, ShowsAll], Default = new ChoiceValue(ShowsLast),
+                Documentation = "What the view shows, and exporting writes, when the group is selected: the last of its rows that makes a shape, or all of them together. It doesn't change the group's value.",
+            });
         yield return Structure(List, "List", "list",
             "A block of rows, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
             ValueKind.List);
     }
 
-    private static Operation Structure(string id, string name, string icon, string documentation, ValueKind output) => new()
+    private static Operation Structure(string id, string name, string icon, string documentation, ValueKind output, params Parameter[] parameters) => new()
     {
         Id = id, DisplayName = name, Category = StructureCategory, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
-        Parameters = [],
+        Parameters = parameters,
         Output = output,
         Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
         Export = _ => throw new InvalidOperationException($"{name} is exported as statements, not an expression."),

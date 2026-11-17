@@ -87,6 +87,25 @@ public static class ShapeExport
                 $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
         };
 
+        return Write(shape, row.Id, what, format, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes a shape a row stands for that isn't its own value: a list's or a group's shapes together, as the view
+    /// shows them (C8, 0.2.0: export what's shown). <paramref name="what"/> names it in messages.
+    /// </summary>
+    public static ShapeFile Write(ModelShape shape, RowId row, string what, ShapeFormat format, CancellationToken cancellationToken = default)
+    {
+        if (format != ShapeFormat.Step && shape is not Part)
+        {
+            throw new ShapeExportException($"{what} is sketches or outlines, not solids; {TypeName(format)} needs solids. STEP takes sketches.");
+        }
+
+        if (shape is Curve)
+        {
+            throw new ShapeExportException($"{what} is outlines only; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.");
+        }
+
         using var stream = new MemoryStream();
         var result = format switch
         {
@@ -100,6 +119,6 @@ public static class ShapeExport
         }
 
         var warnings = result.Diagnostics.Where(d => d.Severity == Kerf.Severity.Warning).Select(d => d.Message).ToList();
-        return new ShapeFile(stream.ToArray(), row.Id, warnings);
+        return new ShapeFile(stream.ToArray(), row, warnings);
     }
 }

@@ -68,6 +68,15 @@ clicking a group's row shows the row above it. C8 records the decisions.
 3. **Picking on an item,** only if the second PR shows it's needed: a pick on `holes[2]` writes a selector on
    `holes[2]`'s faces.
 
+### Done
+
+- **Collapsing** (#102, on main through #104).
+- **The second pull request, in two:** the rename to Group (#105), then the Shows setting with lists and groups in the
+  view and in export. A group showing its last shape shows that row's own shape, so it can still be picked on. Shapes
+  shown together are each their own item in the view, keyed by their row, and a click on one selects that row. Export
+  writes a Kerf part of them all (a sketch, if they're all sketches). Items no row stands behind (a loop's list) show
+  every shape in them, a group's in its properties' order by name, since a group's value keeps no order.
+
 ## Later, not yet planned
 
 - Remembering the folding for each sheet.
