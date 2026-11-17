@@ -100,10 +100,9 @@ multithreaded build's facts.
 ## Working agreements (the owner's, kept in the old machine's agent memory)
 
 - Push and open a pull request when a piece of work is done; no need to ask. Merging is the owner's.
-- Test locally and push once per piece of work: CI runs on every push (PRs: Linux and the multithreaded browser
-  build; main: adds Windows and the single-threaded build; macOS weekly or by hand; docs-only changes skip it). The
-  repository is public since 16 November, so Actions minutes are no longer short, but the owner hasn't asked to widen
-  CI.
+- Test locally and push once per piece of work: CI runs on every push: Linux, Windows and macOS, and both browser
+  builds, on pull requests and on main (widened by the owner on 17 November, the repository being public); docs-only
+  changes skip it.
 - Opening the desktop app in a real window to test is fine; close it afterwards. Before any synthetic key or click,
   check Swarf is the foreground window (a test once typed into WhatsApp). Headless pages (above) are safe.
 - Kerf requests are welcome: write them in docs/kerf-requests.md for the owner, never change Kerf.
