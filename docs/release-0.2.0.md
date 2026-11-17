@@ -124,6 +124,11 @@ what the block starts from stays first. Re-link moves the node alone and reports
 question. `Commands.MoveNode`, which moved without checking, is gone; the assistants' move re-links, and says whose
 input changed.
 
+*As built, dragging:* the graph panel tracks a drag by node id (pressing selects, which rebuilds the views), marks the
+node whose place it would take, and on release hands the node, the index it should end at and the mode (Shift,
+Ctrl/Cmd) to the same handling as the keys. `Moves.To` checks a Keep or Re-link drop where it ends; a carried drop
+steps until it gets there or can't, and says where it stopped, as one undo step.
+
 ## Sketch (owner, 17 November 2026)
 
 A **Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, not text,

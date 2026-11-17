@@ -150,6 +150,57 @@ public sealed class MoveTests
     }
 
     [Fact]
+    public void A_drop_with_Keep_checks_where_the_node_ends_not_the_steps_between()
+    {
+        var a = Number("a");
+        var b = Number("b");
+        var c = Number("c");
+        var s = State(a, b, c);
+        var outcome = Moves.To(s, c.Id, 0, MoveMode.Keep);
+        Assert.Equal(["c", "a", "b"], Order(outcome.State));
+        Assert.Single(outcome.State.History.Undo); // one undo step
+
+        // Dropped first, the boss leaves its move behind, which would take the fillet as the node above instead.
+        var plate = Box("plate");
+        var fillet = Fillet();
+        var boss = Cylinder("boss");
+        var raised = Move();
+        var refused = Moves.To(State(plate, fillet, boss, raised), boss.Id, 0, MoveMode.Keep);
+        Assert.False(refused.Moved);
+        Assert.Contains("without changing what node 4 uses", refused.Refused);
+
+        // Without anything joined to it, the same drop keeps the graph and is allowed.
+        Assert.True(Moves.To(State(plate, fillet, boss), boss.Id, 0, MoveMode.Keep).Moved);
+    }
+
+    [Fact]
+    public void A_carried_drop_goes_as_far_as_it_can_and_says_so()
+    {
+        var x = Number("x");
+        var y = Number("y");
+        var box = Box("plate", new NodeReference(x.Id));
+        var s = State(x, y, box);
+        var outcome = Moves.To(s, box.Id, 0, MoveMode.Carry); // dropped first: it needs x, so it stops after it
+        Assert.True(outcome.Moved);
+        Assert.Equal(["x", "plate", "y"], Order(outcome.State));
+        Assert.Contains("as far as it could", outcome.Note);
+        Assert.Single(outcome.State.History.Undo);
+        Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
+    }
+
+    [Fact]
+    public void A_re_linked_drop_says_whose_input_changes()
+    {
+        var plate = Box("plate");
+        var fillet = Fillet();
+        var boss = Cylinder("boss");
+        var raised = Move();
+        var outcome = Moves.To(State(plate, fillet, boss, raised), boss.Id, 0, MoveMode.Relink);
+        Assert.Equal(["boss", "plate", "op.fillet", "op.move"], Order(outcome.State));
+        Assert.Equal([raised.Id], outcome.Relinked); // the move now takes the fillet
+    }
+
+    [Fact]
     public void A_node_at_the_end_of_its_block_says_so()
     {
         var a = Number("a");
@@ -226,6 +277,56 @@ public sealed class MoveUiTests
         Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | ctrl);
         await Settle(view);
         Assert.Contains("Re-link?", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
+        window.Close();
+    }
+}
+
+/// <summary>Dragging a node in the graph panel: the place marked while dragging, the move made on release.</summary>
+public sealed class DragUiTests
+{
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Dragging_a_node_marks_where_it_will_land_and_moves_it_there()
+    {
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var registry = view.Store.Registry;
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            view.Store.Dispatch(s => Commands.AddNode(s, registry, "value.number"));
+            view.Store.Dispatch(s => Commands.Rename(s, s.Selected!.Value, name));
+        }
+
+        for (var i = 0; i < 50 && !view.Store.Idle.IsCompleted; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Controls.Border Node(string name) =>
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Border>().First(b => b.Name == name);
+        Avalonia.Point Middle(string name)
+        {
+            var b = Node(name);
+            return Avalonia.VisualExtensions.TranslatePoint(b, new Avalonia.Point(b.Bounds.Width / 2, b.Bounds.Height / 2), window)!.Value;
+        }
+
+        var from = Middle("Node3");
+        var to = Middle("Node1") - new Avalonia.Point(0, Node("Node1").Bounds.Height / 2 - 2); // just inside its top
+        var none = Avalonia.Input.RawInputModifiers.None;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, to, Avalonia.Input.RawInputModifiers.LeftMouseButton);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("drop", Node("Node1").Tag); // marked: it would take node 1's place
+
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, to, Avalonia.Input.MouseButton.Left, none);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["c", "a", "b"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        Assert.Null(Node("Node1").Tag); // the mark is gone
         window.Close();
     }
 }

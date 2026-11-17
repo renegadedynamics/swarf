@@ -23,6 +23,9 @@ public enum MoveMode
 public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<NodeId> Relinked)
 {
     public bool Moved => Refused is null;
+
+    /// <summary>Something to say although it moved: a carry that stopped short of where it was dropped.</summary>
+    public string? Note { get; init; }
 }
 
 /// <summary>
@@ -54,6 +57,80 @@ public static class Moves
             MoveMode.Carry => Carry(s, place, by, before),
             _ => Relink(s, place, to, before),
         };
+    }
+
+    /// <summary>
+    /// Moves a node to a place in its block, as a drag drops it: <paramref name="to"/> is the index it should end at.
+    /// Keep and Re-link check where it ends, not the steps between. Carry steps until the node reaches the place,
+    /// carrying as it goes; if it can't get all the way, it stops as near as it can and says why.
+    /// </summary>
+    public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode)
+    {
+        if (s.Graph.Find(id) is not { } place)
+        {
+            return new MoveOutcome(s, "There's no such node to move.", []);
+        }
+
+        to = Math.Clamp(to, 0, place.Nodes.Count - 1);
+        if (to == place.Index)
+        {
+            return new MoveOutcome(s, null, []);
+        }
+
+        var before = new Dependencies(s.Graph);
+        var name = Capital(Called(s.Graph, id));
+        var moved = s.Graph.Move(id, to - place.Index);
+        switch (mode)
+        {
+            case MoveMode.Keep:
+            {
+                if (Invalid(moved) is { } bad)
+                {
+                    return new MoveOutcome(s, $"{name} can't go there: {bad}.", []);
+                }
+
+                if (Changed(s.Graph, moved, before) is { Count: > 0 } changed)
+                {
+                    var who = string.Join(", ", changed.Take(3).Select(c => Called(s.Graph, c)));
+                    return new MoveOutcome(s, $"{name} can't go there without changing what {who} {(changed.Count == 1 ? "uses" : "use")}. " +
+                                              "Hold Shift to carry what it needs with it, or Ctrl (Cmd on a Mac) to re-link.", []);
+                }
+
+                return new MoveOutcome(Commands.Edit(s, moved, id), null, []);
+            }
+
+            case MoveMode.Relink:
+                return Invalid(moved) is { } invalid
+                    ? new MoveOutcome(s, $"{name} can't go there: {invalid}.", [])
+                    : new MoveOutcome(Commands.Edit(s, moved, id), null, Changed(s.Graph, moved, before));
+
+            default:
+            {
+                // Carried a step at a time towards the place, each step keeping the graph; one undo step for them all.
+                var by = Math.Sign(to - place.Index);
+                var at = s;
+                string? stopped = null;
+                while (at.Graph.Find(id) is { } now && (by < 0 ? now.Index > to : now.Index < to))
+                {
+                    var step = Step(at, id, by, MoveMode.Carry);
+                    if (step.Refused is { } why)
+                    {
+                        stopped = why;
+                        break;
+                    }
+
+                    at = step.State;
+                }
+
+                if (ReferenceEquals(at, s))
+                {
+                    return new MoveOutcome(s, stopped ?? $"{name} can't be carried there.", []);
+                }
+
+                var result = Commands.Edit(s, at.Graph, id);
+                return new MoveOutcome(result, null, []) { Note = stopped is null ? null : $"Carried as far as it could go: {stopped}" };
+            }
+        }
     }
 
     // ----- Keep: one place, nothing any node uses may change.
