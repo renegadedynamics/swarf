@@ -34,6 +34,13 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
     private static readonly FilePickerFileType SwarfFiles = new("Swarf sheets") { Patterns = ["*.swarf"], MimeTypes = ["application/json"] };
     private IStorageFile? _current;
 
+    /// <summary>
+    /// Set by the browser head where the browser has no save picker (Firefox, Safari): saves and exports are downloads
+    /// of the file, named as suggested. Avalonia's own fallback there (a polyfill) wrote "[object Object]" into the file
+    /// in place of its contents.
+    /// </summary>
+    public static Func<byte[], string, Task>? Download { get; set; }
+
     private IStorageProvider Storage => top()?.StorageProvider ?? throw new InvalidOperationException("No window to show a file dialog in.");
 
     public async Task<(string Name, byte[] Data)?> OpenAsync()
@@ -53,6 +60,12 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
 
     public async Task<string?> SaveAsync(byte[] data, string suggestedName, bool ask)
     {
+        if (Download is { } download)
+        {
+            await download(data, suggestedName);
+            return suggestedName;
+        }
+
         var file = ask || _current is null
             ? await Storage.SaveFilePickerAsync(new FilePickerSaveOptions
             {
@@ -71,6 +84,12 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
 
     public async Task<string?> ExportAsync(byte[] data, string suggestedName, string typeName, string extension)
     {
+        if (Download is { } download)
+        {
+            await download(data, suggestedName);
+            return suggestedName;
+        }
+
         var file = await Storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export", SuggestedFileName = suggestedName, DefaultExtension = extension,
@@ -106,9 +125,11 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
     private static async Task Write(IStorageFile file, byte[] data)
     {
         await using var stream = await file.OpenWriteAsync();
-        if (stream.CanSeek)
+        // A shorter save mustn't leave the old end behind. Not in the browser: there the file starts empty, and the
+        // download Firefox and Safari save through (Avalonia's polyfill) wrote the truncation into the file as text.
+        if (stream.CanSeek && !OperatingSystem.IsBrowser())
         {
-            stream.SetLength(0); // a shorter save mustn't leave the old end behind
+            stream.SetLength(0);
         }
 
         await stream.WriteAsync(data);

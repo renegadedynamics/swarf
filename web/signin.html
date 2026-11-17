@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in to Swarf</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<main>
+  <img class="mark" src="/logo.svg" width="64" height="64" alt="">
+  <h1>Swarf's web app is in a private beta</h1>
+  <p>Sign in with the account your invitation was sent to. If you haven't been invited, the desktop app is free to
+    download, and it does everything the web app does.</p>
+  <div class="buttons">
+    <a class="button" href="/.auth/login/github?post_login_redirect_uri=/">Sign in with GitHub</a>
+    <a class="button" href="/.auth/login/aad?post_login_redirect_uri=/">Sign in with Microsoft</a>
+  </div>
+  <p class="muted">Signed in but still seeing this page? Your account hasn't accepted an invitation yet: open the link in
+    the invitation while signed in, or <a href="/.auth/logout?post_logout_redirect_uri=/signin.html">sign out</a> and
+    sign in with the invited account.</p>
+  <p><a class="button quiet" href="https://github.com/renegadedynamics/swarf/releases">Download the desktop app</a></p>
+  <footer>
+    <a href="/privacy.html">Privacy</a> · <a href="/licences.html">Licences</a> ·
+    <a href="https://renegadedynamics.github.io/swarf/">The guide</a> ·
+    <a href="https://github.com/renegadedynamics/swarf">Source</a>
+  </footer>
+</main>
+</body>
+</html>

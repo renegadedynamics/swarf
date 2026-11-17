@@ -63,6 +63,8 @@ If the headers can't make the page cross-origin isolated, a service worker that 
 
 ### 2. The web app's own needs (about a week)
 
+*Built (release-0.1.0.md, C2), 16 November 2026; what follows is the plan, and "As built" below it says what changed.*
+
 - **Two builds, one site.** The multithreaded build at the root; the single-threaded build (C4) under `/basic/`, which
   the page loads when it isn't cross-origin isolated (an embedded browser, an old Safari), with a banner saying the app
   will freeze while Kerf works. Wrong must be loud: the banner says so, rather than the app just feeling stuck.
@@ -85,6 +87,30 @@ If the headers can't make the page cross-origin isolated, a service worker that 
   note: sheets and any API key stay in the maker's browser; nothing is sent to Swarf; the chat panel talks to
   Anthropic directly. The interpreted build only, as C2 says.
 
+**As built:**
+
+- **The site** is put together by `tools/web/site.mjs` (web.yml runs it; `serve.mjs` then serves it with its headers):
+  the multithreaded build at the root, the single-threaded one under `/basic/`, `signin.html`, `privacy.html`,
+  `licences.html` with `LICENSE.txt` and `NOTICE.txt`, and `staticwebapp.config.json`.
+- **Sign-in:** every route needs the `beta` role except those pages, the stylesheet, logo and icon; a 401 or 403 goes to
+  `signin.html` (GitHub or Microsoft, and what to do when signed in without an invitation). Previews are behind it too.
+- **The Content Security Policy:** scripts from the site only, plus `'wasm-unsafe-eval'` and the hash of each build's
+  import map (the .NET SDK writes it inline into `index.html`; site.mjs works the hashes out, from the text as the
+  browser parses it, LF line ends). Styles allow `'unsafe-inline'` (Avalonia's and the splash's), connections the site
+  only, no framing. Checked in headless Chrome: no violations.
+- **The fallback:** main.js sends a page that isn't cross-origin isolated to `/basic/`; that build (compiled with
+  `SWARF_SINGLE_THREADED`) says in the banner that it stops responding while Kerf works. Without WebGL 2, main.js shows
+  a message and doesn't start .NET.
+- **Never lose work:** `BrowserSession` keeps the sheet in local storage (a second after the last change) while it has
+  unsaved changes, forgets it once saved, offers it back on the next visit (opened as unsaved), and tells main.js when
+  there are unsaved changes, which asks before the tab closes. Local storage, not the origin-private file system: a
+  sheet is small, and it's synchronous. If storage refuses, the banner says the sheet isn't kept.
+- **Files in Firefox and Safari:** Avalonia's polyfill there saved "[object Object]" in place of the file (its download
+  writer takes data, and Avalonia's stream sends write commands), so where there's no `showSaveFilePicker`, Save and
+  the exports download the bytes themselves (`StorageFiles.Download`). Open uses the polyfill's file input. Checked
+  with the File System Access API removed in Chrome; not yet in Firefox or Safari themselves.
+- **Not done:** progress on the splash, and the note for phone-sized screens.
+
 ### 3. The chat panel in the browser (two or three days; can follow the first beta)
 
 Roadmap step 11, front end 4, already says how: the page calls the API directly with the maker's key, sending the
@@ -101,7 +127,8 @@ deployment token in the repository's secrets.
 
 - **Pull requests labelled `web-preview`** deploy to a preview at their own address, closed when the PR is. Opt-in:
   the Free plan has 3 preview environments, and five stacked PRs each deploying one ran out (16 November 2026).
-- **Production:** deployed only from a tag (`web-v0.1.0` and so on), as the command line's releases are (decided).
+- **Production:** deployed only from a version tag (`v0.1.0` and so on), the same tag as the installers and the command
+  line's releases (decided: one tag for everything, release-0.1.0.md).
 - Previews of pull requests from forks get no secrets, so they don't deploy: that's right for an open-source repo.
 
 ### 5. The beta (ongoing)

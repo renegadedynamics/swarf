@@ -13,6 +13,10 @@
     <!-- The JavaScript interop generator ([JSImport], BrowserPreferences) writes unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <!-- The single-threaded build says so (BrowserSession): it freezes while Kerf works. -->
+  <PropertyGroup Condition="'$(WasmEnableThreads)' != 'true'">
+    <DefineConstants>$(DefineConstants);SWARF_SINGLE_THREADED</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
     <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />

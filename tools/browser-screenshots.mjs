@@ -22,6 +22,8 @@ await mkdir(out, { recursive: true });
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
                 '.css': 'text/css', '.dat': 'application/octet-stream', '.ico': 'image/x-icon', '.png': 'image/png' };
+// A site put together by tools/web/site.mjs carries its headers (the Content Security Policy too): served with them.
+const config = await readFile(join(root, 'staticwebapp.config.json'), 'utf8').then(JSON.parse, () => null);
 const server = createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   const file = normalize(join(root, path === '/' ? 'index.html' : path));
@@ -29,7 +31,7 @@ const server = createServer(async (request, response) => {
   try {
     // COOP and COEP as the web app is served (web/staticwebapp.config.json), so the multithreaded build starts too.
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
-                              'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' })
+                              'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', ...config?.globalHeaders })
             .end(await readFile(file));
   } catch { response.writeHead(404).end(); }
 }).listen(port);

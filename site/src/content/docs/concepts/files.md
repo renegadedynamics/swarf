@@ -32,7 +32,10 @@ Before **New sheet** or **Open…** throws away unsaved changes, Swarf asks firs
 On the desktop, Swarf watches the open file. If something else changes it, such as the `swarf` command line or Claude
 working on the file, Swarf offers to **Reload** it (undo takes you back) or **Keep mine**.
 
-In the web app, Open and Save use your browser's own file dialogs or downloads. Save before you close the tab.
+In the web app, Open and Save use your browser's own file dialogs. Firefox and Safari have no dialog for saving:
+there, Save and the exports download the file, to wherever your browser puts downloads, and saving again downloads it
+again. While a sheet has unsaved changes, the web app keeps a copy in your browser and offers it back on your next
+visit, and closing the tab asks first; save to keep your work.
 
 ## Exporting as C#
 

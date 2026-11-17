@@ -36,12 +36,18 @@ Most computers from the last several years have it. If the app doesn't start, or
   browser's settings, then restart the browser.
 - Try another of the four browsers.
 - Open the app in the browser itself, not inside another app's built-in browser, which may not allow what it needs.
+  Where the full version can't run, Swarf opens its **basic version** instead and says so in a banner: it works, but
+  stops responding while Kerf works out each change.
+
+Without WebGL 2, Swarf says so on a page of its own rather than starting with a blank view.
 
 The web app is **slower than the desktop app** at Kerf's work: every change is worked out in your browser, and that
 takes many times longer than on the desktop. Small parts are fine; large sheets may take seconds after each change.
 For bigger designs, use the desktop app.
 
-In the web app, save your sheet before you close the tab: the browser doesn't keep it for you.
+In the web app, Swarf keeps a copy of a sheet with unsaved changes in your browser, and offers it back the next time
+you open the app; closing the tab with unsaved changes asks first. That copy is a safety net, not a file: save your
+sheet to keep it.
 
 ## A fillet or chamfer refuses
 
