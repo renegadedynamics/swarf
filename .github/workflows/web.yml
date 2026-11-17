@@ -1,6 +1,9 @@
 # The web app (docs/web-app.md, step 4): the browser head on Azure Static Web Apps, Free plan.
 #   A version tag (v0.1.0, v0.1.0-rc.1, …) deploys to production, with the release's other files (owner, 16 November
-#   2026: only when tagging, and one tag for everything: release-0.1.0.md).
+#   2026: one tag for everything: release-0.1.0.md).
+#   Run by hand on main (Actions → Web app → Run workflow), it deploys main to production on its own: no tag, no
+#   release, nothing else built (owner, 17 November 2026, for a demo before the first tag). Run on another branch, it
+#   refuses: production is only ever main or a tag.
 #   A pull request labelled web-preview deploys to a preview at its own address, closed when the pull request is.
 #     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
 #     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
@@ -11,6 +14,7 @@ name: Web app
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, labeled, closed]
     paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json', 'tools/web/site.mjs']
@@ -23,7 +27,7 @@ jobs:
   deploy:
     name: Build and deploy
     if: >-
-      github.event_name == 'push' ||
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository &&
        contains(github.event.pull_request.labels.*.name, 'web-preview'))
     # A newer push replaces a deploy in progress.
@@ -32,6 +36,11 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
+      - name: Production is main or a tag
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run by hand, this deploys to production, which is only ever main or a tag; this run was on ${{ github.ref }}. Label a pull request web-preview for a preview instead."
+          exit 1
       # A clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
