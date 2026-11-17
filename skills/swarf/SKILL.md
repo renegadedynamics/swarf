@@ -49,7 +49,7 @@ it, so check each row works on what you meant.
 | `Z` | a choice, by name (`swarf ops` lists them) |
 | `above` | the row above |
 | `@plate`, `@3` | another row, by name or place |
-| `@design.plate.length`, `@radii[1]` | a property of an object, an item of a list (from 0) |
+| `@design.plate.length`, `@radii[1]` | a property of a group, an item of a list (from 0) |
 | `pass(@drilled)` | a loop's pass, counting from 0 |
 | `input(radius)` | a function's input, inside its body |
 | `edges(.GroupBy(Axis.Z).Last())` | a selector of the row above's edges |
@@ -81,17 +81,18 @@ description, and which you estimated.
 
 The sheet's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
 
-- **More than two numbers the user sets** go in an object named `inputs`: `swarf add F value.object --name inputs`,
+- **More than two numbers the user sets** go in a group named `inputs` (a `value.object` row, which Swarf shows as
+  a Group): `swarf add F value.object --name inputs`,
   then each one `swarf add F value.number value="40 mm" --into 1.properties --name width` (if `inputs` is row 1). Use
   them as `@inputs.width`.
-- **Values worked out from them** go in a second object after it, `derived` (`@derived.inner_length`). Calculate does
+- **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`). Calculate does
   one operation a row, so a sum of several steps is several rows: all of them belong in `derived`.
 - **One or two** inputs or derived values can stay as plain rows at the top.
-- **Several independent parts:** build each in an object named for the part (`base`, `lid`), its rows in the object's
-  properties, after `inputs` and `derived`. Put them together at the end, outside the objects, so the last row is the
+- **Several independent parts:** build each in a group named for the part (`base`, `lid`), its rows in the group's
+  properties, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last row is the
   whole design.
-- **Names belong to their object:** each part can have its own `body`, and the finished lid is `@lid.body`. Inside an
-  object, `@body` is that object's own; outside, a name inside an object is reached only through the object
+- **Names belong to their group:** each part can have its own `body`, and the finished lid is `@lid.body`. Inside a
+  group, `@body` is that group's own; outside, a name inside a group is reached only through the group
   (`@lid.body`), and a row to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A row uses only
   rows above it, in its block or the blocks around it.
 
@@ -171,7 +172,7 @@ radius left = 8 mm                            # or a value written here
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE ROW on` makes it a parameter of the
   sheet), `math.calculate`, `math.compare`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
-  `flow.while`, `flow.until`, `value.object`, `value.list`. Add rows into a block with `--into 6.body`.
+  `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add rows into a block with `--into 6.body`.
 - **Loops in practice:** the row above the loop is what the first pass starts from. Inside the body, the loop's own
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last row, so while the body is half built

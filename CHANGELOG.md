@@ -3,6 +3,17 @@
 What's new in each release of Swarf, newest first. The [user guide](https://renegadedynamics.github.io/swarf/) says
 how to use it all.
 
+## 0.2.0 (not yet released)
+
+### Exploring a large sheet
+
+- **Collapse and expand rows:** the arrow beside a row with blocks (an if, a loop, a group or a list) hides or shows
+  them; **Right** and **Left** do the same for the selected row, and the palette can expand or collapse every row. A
+  sheet opens collapsed. A collapsed row marks rows inside that failed, have warnings, are still being worked out or
+  were added by an assistant, and selecting a row inside, from the view or an error, say, expands what holds it.
+- **Objects are now called groups.** Only the name has changed: sheets from 0.1 open as before, and `bracket.width`
+  works as it did. The command line and the assistant tools still call the operation `value.object`.
+
 ## 0.1.0 (not yet released)
 
 The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.

@@ -107,7 +107,7 @@ Prompts that work well name the file, give real sizes and ask Claude to check it
 
 - "Make a plate in plate.swarf, 60 × 40 × 5 mm, with four M3 holes 5 mm from the corners. Render it and check the
   sizes."
-- "Make a bracket in bracket.swarf, 60 by 40 mm, with two M5 holes. Put the sizes I might change in an inputs object."
+- "Make a bracket in bracket.swarf, 60 by 40 mm, with two M5 holes. Put the sizes I might change in an inputs group."
 - Live in Swarf: "Look at the sheet open in Swarf and round the top edges of the plate by 2 mm."
 - Live, with something picked in Swarf's view: "Fillet the edges I've selected, 1 mm."
 

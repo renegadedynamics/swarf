@@ -116,7 +116,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Faces => "faces",
         ValueKind.Error => "an error",
         ValueKind.List => "a list",
-        ValueKind.Object => "an object",
+        ValueKind.Object => "a group",
         ValueKind.Any => "a value",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };

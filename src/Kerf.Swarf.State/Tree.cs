@@ -89,7 +89,7 @@ public static class Tree
             return null;
         }
 
-        var objects = place.Owners.Where(o => o.Owner.Operation == Flow.Object).Select(o => o.Owner.Name ?? "object");
+        var objects = place.Owners.Where(o => o.Owner.Operation == Flow.Object).Select(o => o.Owner.Name ?? "group");
         return string.Join('.', objects.Append(name));
     }
 

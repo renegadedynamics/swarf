@@ -70,7 +70,7 @@ input takes the row above, as a built-in operation's solid does, so a call fits 
 
 ## Collapsing and expanding
 
-A row with blocks of rows (an If, a Switch, a loop, an object or a list) has an arrow beside its number. Click it to
+A row with blocks of rows (an If, a Switch, a loop, a group or a list) has an arrow beside its number. Click it to
 collapse the row and hide its blocks, or to expand it again, so a large sheet stays easy to find your way round. With
 a row selected, **Right** expands it, and **Left** collapses it, or goes up to the row holding it. The palette has
 **Expand every row** and **Collapse every row**.

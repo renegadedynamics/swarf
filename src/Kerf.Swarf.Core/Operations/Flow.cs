@@ -81,8 +81,9 @@ public static class Flow
                         Limit());
         yield return Op(Until, "Until", "refresh-ccw", "Runs its rows on the running result, then tests its condition rows, and stops when it is true, up to a limit of passes.",
                         Limit());
-        yield return Structure(Object, "Object", "braces",
-            "A block of rows whose named rows are its properties, used elsewhere with a dot: bracket.width. Objects nest as deep as you like.",
+        // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
+        yield return Structure(Object, "Group", "braces",
+            "A block of rows whose named rows are its properties, used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
             ValueKind.Object);
         yield return Structure(List, "List", "list",
             "A block of rows, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",

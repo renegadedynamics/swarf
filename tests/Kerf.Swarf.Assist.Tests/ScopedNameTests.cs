@@ -44,7 +44,7 @@ public sealed class ScopedNameTests
     {
         var (_, tools) = await BaseAndLid();
         var outside = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.move", Args(("shape", "@body")), cancellationToken: Token));
-        Assert.Contains("\"body\" is inside objects, and names don't reach out of them: write base.body or lid.body.", outside.Message);
+        Assert.Contains("\"body\" is inside groups, and names don't reach out of them: write base.body or lid.body.", outside.Message);
 
         var twice = await Assert.ThrowsAsync<AssistException>(() =>
             tools.Add("Sphere", into: "2.properties", name: "body", cancellationToken: Token));

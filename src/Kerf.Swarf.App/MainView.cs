@@ -426,10 +426,10 @@ public sealed class MainView : UserControl
                 }
             }),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
-            new("Example: a parametric spacer, its sizes in an inputs object", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
+            new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             new("Expand every row", "View", Icons.ChevronsUpDown, () => Store.Dispatch(Commands.ExpandAll),
-                Description: "Shows every row's blocks: an if's branches, a loop's rows, an object's or a list's."),
+                Description: "Shows every row's blocks: an if's branches, a loop's rows, a group's or a list's."),
             new("Collapse every row", "View", Icons.ChevronsDownUp, () => Store.Dispatch(Commands.CollapseAll),
                 Description: "Hides every row's blocks, as a sheet opens. A collapsed row marks rows inside that failed or are still being worked out."),
             new("Expand the row", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right"),

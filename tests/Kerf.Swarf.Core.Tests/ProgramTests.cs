@@ -141,7 +141,7 @@ public sealed class ProgramTests
         var missing = Calc(Path(Ref(bracket), "depth"), "+", Mm(1));
         var results = await Run(Sheet.Of(bracket, useWidth, missing));
 
-        Assert.Equal("an object: height, scaled, width", results[bracket.Id].Summary);
+        Assert.Equal("a group: height, scaled, width", results[bracket.Id].Summary);
         Assert.Equal(new NumberValue(31, Dimension.Length), results[useWidth.Id]);
         Assert.Contains("no property \"depth\"; it has height, scaled, width", Assert.IsType<ErrorValue>(results[missing.Id]).Message);
     }

@@ -10,6 +10,11 @@ export default defineConfig({
   site: 'https://renegadedynamics.github.io',
   base: '/swarf',
   trailingSlash: 'always',
+  // Pages that moved. The destination needs the base; the source doesn't (Astro adds it).
+  redirects: {
+    // Objects became groups (owner, 17 November 2026).
+    '/concepts/names-and-objects/': '/swarf/concepts/names-and-groups/',
+  },
   integrations: [
     starlight({
       title: 'Swarf',

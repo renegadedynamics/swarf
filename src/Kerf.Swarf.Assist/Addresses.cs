@@ -105,7 +105,7 @@ public static class Addresses
                           .Select(r => Qualified(sheet, r.Id)).ToList();
         if (inside.Count > 0)
         {
-            throw new AssistException($"\"{text}\" is inside {(inside.Count == 1 ? "an object" : "objects")}, and names don't reach out of them: " +
+            throw new AssistException($"\"{text}\" is inside {(inside.Count == 1 ? "a group" : "groups")}, and names don't reach out of them: " +
                                       $"write {string.Join(" or ", inside)}.");
         }
 

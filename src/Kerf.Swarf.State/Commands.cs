@@ -190,7 +190,7 @@ public static class Commands
             return $"{char.ToUpperInvariant(label[0])}{label[1..]} is already called \"{clash.Name}\".";
         }
 
-        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into objects and lists." : null;
+        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
     }
 
     public static AppState Rename(AppState s, RowId id, string? name)
