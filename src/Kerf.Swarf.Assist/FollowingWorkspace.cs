@@ -1,20 +1,20 @@
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
 
 /// <summary>
 /// A workspace whose selection follows the assistant's edits while it works, so the maker watches the model being built
-/// (owner, 16 November 2026): after each edit, the row it changed is selected, and the view shows its result. When the
+/// (owner, 16 November 2026): after each edit, the node it changed is selected, and the view shows its result. When the
 /// assistant has finished, <see cref="Finish"/> chooses where to leave the selection. If the maker selects something
 /// themselves meanwhile, following stops and their choice is left alone.
 /// </summary>
 public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
 {
-    private readonly RowId? _original = inner.State.Selected;
-    private readonly List<RowId> _changed = [];
-    private RowId? _lastSet = inner.State.Selected;
+    private readonly NodeId? _original = inner.State.Selected;
+    private readonly List<NodeId> _changed = [];
+    private NodeId? _lastSet = inner.State.Selected;
     private bool _takenOver;
 
     public Registry Registry => inner.Registry;
@@ -28,9 +28,9 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
     public Task Settle(CancellationToken cancellationToken = default) => inner.Settle(cancellationToken);
 
     /// <summary>
-    /// Leaves the selection where the maker would expect it, once the assistant has finished. If every row it changed is
-    /// above the row the maker had selected, the maker goes back to that row: their place in the sheet. Otherwise the
-    /// changed row furthest down the sheet is selected, which is usually the finished result. With no change, or if the
+    /// Leaves the selection where the maker would expect it, once the assistant has finished. If every node it changed is
+    /// above the node the maker had selected, the maker goes back to that node: their place in the graph. Otherwise the
+    /// changed node furthest down the graph is selected, which is usually the finished result. With no change, or if the
     /// maker took over, the selection stays as it is.
     /// </summary>
     public void Finish() => inner.Apply(s => _takenOver ? s : Commands.Select(s, Final(s, _original, _changed)));
@@ -51,17 +51,17 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
         return next;
     }
 
-    /// <summary>The rows a command added or changed, in reading order (a block's row before the rows inside it, so the
+    /// <summary>The nodes a command added or changed, in reading order (a block's node before the nodes inside it, so the
     /// last is the most specific).</summary>
-    internal static IReadOnlyList<RowId> Changed(AppState before, AppState after)
+    internal static IReadOnlyList<NodeId> Changed(AppState before, AppState after)
     {
         var was = Tree.Flat(before).ToDictionary(r => r.Id);
-        // Rows are immutable: a row left alone is the same object after an edit.
+        // Nodes are immutable: a node left alone is the same object after an edit.
         return [.. Tree.Flat(after).Where(r => !was.TryGetValue(r.Id, out var old) || !ReferenceEquals(old, r)).Select(r => r.Id)];
     }
 
     /// <summary>Where the selection ends up (see <see cref="Finish"/>).</summary>
-    internal static RowId? Final(AppState s, RowId? original, IReadOnlyCollection<RowId> changed)
+    internal static NodeId? Final(AppState s, NodeId? original, IReadOnlyCollection<NodeId> changed)
     {
         var flat = Tree.Flat(s).Select(r => r.Id).ToList();
         var furthest = changed.Select(id => flat.IndexOf(id)).DefaultIfEmpty(-1).Max();

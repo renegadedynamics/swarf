@@ -5,7 +5,7 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The operations the sheet as a program needs (roadmap step 9, C8): arithmetic and comparison on numbers with units,
+/// The operations the graph as a program needs (roadmap step 9, C8): arithmetic and comparison on numbers with units,
 /// logic, lists and objects (built functionally, as loops build them), testing for an error, and Booleans of a whole
 /// list. Each exports as plain C#; lists and objects as System.Collections.Immutable's.
 /// </summary>
@@ -31,7 +31,7 @@ public static partial class BuiltIn
     private static Operation Vector() => new()
     {
         Id = "value.vector", DisplayName = "Offset", Category = "Values", Icon = "move-3d", NameStem = "offset",
-        Documentation = "An offset made of three lengths, which can come from other rows: a loop's copies placed by its variable, say.",
+        Documentation = "An offset made of three lengths, which can come from other nodes: a loop's copies placed by its variable, say.",
         Parameters =
         [
             Length0("x", "X") with { Documentation = "The distance along X." },
@@ -155,17 +155,17 @@ public static partial class BuiltIn
         [
             new Parameter("value", "Value", ValueKind.Any)
             {
-                Documentation = "The row to test: true if it failed.",
+                Documentation = "The node to test: true if it failed.",
                 TakesAbove = true,
                 AcceptsErrors = true,
             },
         ],
         Output = ValueKind.Boolean,
         Evaluate = i => new BooleanValue(i["value"] is ErrorValue),
-        Export = e => $"{e["value"]}.Failed", // the exporter wraps the tested row in an Attempt
+        Export = e => $"{e["value"]}.Failed", // the exporter wraps the tested node in an Attempt
     };
 
-    // ----- Lists (C8): a list row's block makes one; push gives a new list with one more item (a loop's running list)
+    // ----- Lists (C8): a list node's block makes one; push gives a new list with one more item (a loop's running list)
 
     private static Operation ListPush() => new()
     {
@@ -175,7 +175,7 @@ public static partial class BuiltIn
         [
             new Parameter("list", "List", ValueKind.List)
             {
-                Documentation = "The list to add to: the row above, unless another is chosen.",
+                Documentation = "The list to add to: the node above, unless another is chosen.",
                 TakesAbove = true,
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },

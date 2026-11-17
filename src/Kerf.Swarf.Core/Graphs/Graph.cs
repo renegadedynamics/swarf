@@ -1,0 +1,382 @@
+using System.Security.Cryptography;
+using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
+
+namespace Kerf.Swarf.Core.Graphs;
+
+/// <summary>
+/// A node's identity (C7): a short random string, never shown and never reused, so references survive renaming,
+/// moving and inserting nodes.
+/// </summary>
+public readonly record struct NodeId(string Value)
+{
+    private const string Alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+
+    public static NodeId New()
+    {
+        Span<byte> bytes = stackalloc byte[10];
+        RandomNumberGenerator.Fill(bytes);
+        Span<char> chars = stackalloc char[10];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = Alphabet[bytes[i] % Alphabet.Length];
+        }
+
+        return new NodeId(new string(chars));
+    }
+
+    public override string ToString() => Value;
+}
+
+/// <summary>What a parameter is given (C7): a literal, another node's result, the node above, an inline call, a loop's
+/// variable or a function's input.</summary>
+public abstract record Argument;
+
+/// <summary>A literal value: a number with its unit, a choice, a vector.</summary>
+public sealed record Literal(Value Value) : Argument;
+
+/// <summary>Another node's result, by the node's id (shown by its name, so renaming is safe).</summary>
+public sealed record NodeReference(NodeId Node) : Argument;
+
+/// <summary>
+/// The node above, as part of the structure (C7): insert a node between, and this takes the new one. A node that must
+/// keep its input names that input instead. The first node of a block takes what the block starts from: the node above
+/// the block's owner, or in a loop, the previous pass's result (C8).
+/// </summary>
+public sealed record Above : Argument
+{
+    public static Above Instance { get; } = new();
+}
+
+/// <summary>An inline call, such as a selector written into an argument (C7, C14): an operation with its arguments.</summary>
+public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
+
+/// <summary>A for loop's variable, the pass number from 0 (C8), usable in the loop's block: by the loop node's id.</summary>
+public sealed record LoopVariable(NodeId Loop) : Argument;
+
+/// <summary>One of a function's inputs (C8), usable in the function's body: by name.</summary>
+public sealed record Input(string Name) : Argument;
+
+/// <summary>A step into an object or a list (C8): a property by name, or an item by index from 0.</summary>
+public abstract record PathStep;
+
+public sealed record PropertyStep(string Name) : PathStep
+{
+    public override string ToString() => "." + Name;
+}
+
+public sealed record IndexStep(int Position) : PathStep
+{
+    public override string ToString() => $"[{Position}]";
+}
+
+/// <summary>
+/// A value inside an object or list (C8): a root (a node, the node above, an input) and steps into it, written
+/// <c>bracket.width</c> or <c>holes[4]</c>, nested as deep as objects nest: <c>bracket.holes[4].radius</c>.
+/// </summary>
+public sealed record PathReference(Argument Root, ISchematiqList<PathStep> Steps) : Argument;
+
+/// <summary>A node's child block (C7, C8): "then", "else", "body", "condition", or a switch's case.</summary>
+public sealed record Block(string Name, ISchematiqList<Node> Nodes)
+{
+    public static Block Of(string name, params Node[] nodes) => new(name, SchematiqList.Create(nodes));
+}
+
+/// <summary>
+/// A node (C7): an id, an optional name, an operation and its arguments by parameter name; for control flow, child
+/// blocks of nodes (C8); and whether it is one of the graph's parameters, shown together for quick changes and exported
+/// as the build method's parameters (C8).
+/// </summary>
+public sealed record Node(NodeId Id, string? Name, string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments)
+{
+    public ISchematiqList<Block> Blocks { get; init; } = SchematiqList.Empty<Block>();
+
+    public bool IsParameter { get; init; }
+
+    /// <summary>Added or changed by an assistant, and not yet touched by the maker (C21): marked in the graph so the maker
+    /// can see what to look over. Saved with the graph; not part of what the node computes, nor of its C#.</summary>
+    public bool ByAssistant { get; init; }
+
+    public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
+        new(NodeId.New(), null, operation, version, Args(arguments));
+
+    public static ISchematiqDictionary<string, Argument> Args(params (string Name, Argument Argument)[] arguments) =>
+        arguments.ToSchematiqDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal);
+
+    public Node WithName(string? name) => this with { Name = name };
+
+    public Node WithArgument(string parameter, Argument argument) => this with { Arguments = Arguments.SetItem(parameter, argument) };
+
+    public Node WithBlocks(params Block[] blocks) => this with { Blocks = SchematiqList.Create(blocks) };
+
+    public Block? Block(string name) => Blocks.FirstOrDefault(b => b.Name == name);
+
+    /// <summary>This node with one block's nodes replaced (the block added if it isn't there).</summary>
+    public Node WithBlock(string name, ISchematiqList<Node> nodes)
+    {
+        for (var i = 0; i < Blocks.Count; i++)
+        {
+            if (Blocks[i].Name == name)
+            {
+                return this with { Blocks = Blocks.SetItem(i, Blocks[i] with { Nodes = nodes }) };
+            }
+        }
+
+        return this with { Blocks = Blocks.Push(new Block(name, nodes)) };
+    }
+}
+
+/// <summary>One of a function's inputs (C8): its name and kind, for numbers its unit, and the value it has when not given.</summary>
+public sealed record FunctionInput(string Name, ValueKind Kind, Dimension? Dimension = null, Value? Default = null);
+
+/// <summary>
+/// A function (C8): a block with named inputs and one output, its body's last node. It appears in the toolbox as an
+/// operation, called by its <see cref="Id"/>, and is exported as a C# method.
+/// </summary>
+public sealed record Function(string Id, string Name, ISchematiqList<FunctionInput> Inputs, ISchematiqList<Node> Body)
+{
+    /// <summary>The operation id of user functions starts with this, so they never clash with built-ins.</summary>
+    public const string Prefix = "fn.";
+}
+
+/// <summary>Where a node sits: the nodes it is among, its index there, the nodes that hold that block, outermost first
+/// (empty at the top level), and the function whose body it is in, if any.</summary>
+public sealed record NodePlace(ISchematiqList<Node> Nodes, int Index, IReadOnlyList<(Node Owner, string Block)> Owners)
+{
+    public Node Node => Nodes[Index];
+
+    public Function? Function { get; init; }
+}
+
+/// <summary>
+/// The model (C7): an ordered list of nodes, top to bottom, the source of truth, with nodes nested in blocks (C8) and
+/// the graph's functions. Immutable: every edit makes a new graph, which is what undo keeps (C15). Finding, replacing,
+/// removing and naming nodes work wherever in the tree a node is.
+/// </summary>
+public sealed record Graph(ISchematiqList<Node> Nodes)
+{
+    public static Graph Empty { get; } = new(SchematiqList.Empty<Node>());
+
+    public ISchematiqList<Function> Functions { get; init; } = SchematiqList.Empty<Function>();
+
+    public static Graph Of(params Node[] nodes) => new(SchematiqList.Create(nodes));
+
+    /// <summary>A top-level node's index, or −1 (for a node in a block, or none; see <see cref="Find"/>).</summary>
+    public int IndexOf(NodeId id)
+    {
+        for (var i = 0; i < Nodes.Count; i++)
+        {
+            if (Nodes[i].Id == id)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
+    public bool Contains(NodeId id) => Find(Nodes, id, []) is not null;
+
+    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null.</summary>
+    public NodePlace? Find(NodeId id)
+    {
+        if (Find(Nodes, id, []) is { } place)
+        {
+            return place;
+        }
+
+        foreach (var f in Functions)
+        {
+            if (Find(f.Body, id, []) is { } inFunction)
+            {
+                return inFunction with { Function = f };
+            }
+        }
+
+        return null;
+    }
+
+    private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Id == id)
+            {
+                return new NodePlace(nodes, i, [.. owners]);
+            }
+
+            foreach (var block in nodes[i].Blocks)
+            {
+                owners.Add((nodes[i], block.Name));
+                if (Find(block.Nodes, id, owners) is { } found)
+                {
+                    return found;
+                }
+
+                owners.RemoveAt(owners.Count - 1);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Every node in the graph's tree, each before its blocks' nodes (not functions' bodies).</summary>
+    public IEnumerable<Node> AllNodes() => All(Nodes);
+
+    private static IEnumerable<Node> All(IEnumerable<Node> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            foreach (var inner in node.Blocks.SelectMany(b => All(b.Nodes)))
+            {
+                yield return inner;
+            }
+        }
+    }
+
+    public Node this[NodeId id] => Find(id)?.Node ?? throw new KeyNotFoundException($"No node {id}.");
+
+    public Graph Append(Node node) => this with { Nodes = Nodes.Push(node) };
+
+    public Graph Insert(int index, Node node) => this with { Nodes = Nodes.Insert(index, node) };
+
+    /// <summary>Inserts a node just after another, in the same block.</summary>
+    public Graph InsertAfter(NodeId after, Node node) =>
+        Edit(after, (nodes, i) => nodes.Insert(i + 1, node)) ?? throw new KeyNotFoundException($"No node {after}.");
+
+    /// <summary>Inserts a node into one of a node's blocks, at an index there.</summary>
+    public Graph InsertInto(NodeId owner, string block, int index, Node node)
+    {
+        var o = this[owner];
+        var nodes = o.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
+        return Replace(o.WithBlock(block, nodes.Insert(Math.Clamp(index, 0, nodes.Count), node)));
+    }
+
+    /// <summary>Replaces a node, wherever it is, by one with the same id.</summary>
+    public Graph Replace(Node node) =>
+        Edit(node.Id, (nodes, i) => nodes.SetItem(i, node)) ?? throw new KeyNotFoundException($"No node {node.Id}.");
+
+    /// <summary>Removes a node, with its blocks, wherever it is.</summary>
+    public Graph Remove(NodeId id) =>
+        Edit(id, (nodes, i) => nodes.RemoveAt(i)) ?? throw new KeyNotFoundException($"No node {id}.");
+
+    /// <summary>Moves a node up or down among the nodes of its own block.</summary>
+    public Graph Move(NodeId id, int by) => Edit(id, (nodes, i) =>
+    {
+        var to = Math.Clamp(i + by, 0, nodes.Count - 1);
+        return to == i ? nodes : nodes.RemoveAt(i).Insert(to, nodes[i]);
+    }) ?? throw new KeyNotFoundException($"No node {id}.");
+
+    // Applies a change to the list of nodes a node is in, wherever that is (functions' bodies too), and rebuilds the
+    // tree above it.
+    private Graph? Edit(NodeId id, Func<ISchematiqList<Node>, int, ISchematiqList<Node>> change)
+    {
+        if (Edit(Nodes, id, change) is { } nodes)
+        {
+            return this with { Nodes = nodes };
+        }
+
+        for (var i = 0; i < Functions.Count; i++)
+        {
+            if (Edit(Functions[i].Body, id, change) is { } body)
+            {
+                return this with { Functions = Functions.SetItem(i, Functions[i] with { Body = body }) };
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Inserts a node into a function's body, at an index there.</summary>
+    public Graph InsertIntoFunction(string function, int index, Node node)
+    {
+        var f = Function(function) ?? throw new KeyNotFoundException($"No function {function}.");
+        return WithFunction(f with { Body = f.Body.Insert(Math.Clamp(index, 0, f.Body.Count), node) });
+    }
+
+    private static ISchematiqList<Node>? Edit(ISchematiqList<Node> nodes, NodeId id, Func<ISchematiqList<Node>, int, ISchematiqList<Node>> change)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Id == id)
+            {
+                return change(nodes, i);
+            }
+        }
+
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            for (var b = 0; b < node.Blocks.Count; b++)
+            {
+                if (Edit(node.Blocks[b].Nodes, id, change) is { } changed)
+                {
+                    return nodes.SetItem(i, node with { Blocks = node.Blocks.SetItem(b, node.Blocks[b] with { Nodes = changed }) });
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The node a name refers to, if any, anywhere in the tree (names are unique where visible, C7).</summary>
+    public Node? Named(string name) => AllNodes().FirstOrDefault(r => r.Name == name);
+
+    /// <summary>
+    /// Where a node's name lives (C7, scoped names: owner, 16 November 2026): its innermost enclosing object, or null for
+    /// the graph. Names are unique where they live, so a base and a lid can each have a node called body; a name
+    /// doesn't reach out of its object unless qualified by the object's name (<c>lid.body</c>). The blocks of ifs,
+    /// loops and functions share the names around them.
+    /// </summary>
+    public NodeId? NameScope(NodeId id) =>
+        Find(id) is { } place ? place.Owners.LastOrDefault(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Owner?.Id : null;
+
+    /// <summary>Every node in the graph and its functions' bodies.</summary>
+    public IEnumerable<Node> EveryNode() => AllNodes().Concat(Functions.SelectMany(f => All(f.Body)));
+
+    /// <summary>The nodes whose names live where a node's does (see <see cref="NameScope"/>), the node included.</summary>
+    public IEnumerable<Node> NameNeighbours(NodeId id)
+    {
+        var scope = NameScope(id);
+        return EveryNode().Where(r => NameScope(r.Id) == scope);
+    }
+
+    /// <summary>
+    /// Gives an unnamed node a name so another node can refer to it by name (C7): its operation's short name and the
+    /// first free number, <c>box1</c>, <c>box2</c>. A node that already has a name keeps it.
+    /// </summary>
+    public Graph EnsureNamed(NodeId id, string stem)
+    {
+        var node = this[id];
+        if (node.Name is not null)
+        {
+            return this;
+        }
+
+        var taken = NameNeighbours(id).Select(r => r.Name).Where(n => n is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var n = 1;
+        while (taken.Contains($"{stem}{n}"))
+        {
+            n++;
+        }
+
+        return Replace(node.WithName($"{stem}{n}"));
+    }
+
+    public Function? Function(string id) => Functions.FirstOrDefault(f => f.Id == id);
+
+    public Graph WithFunction(Function function)
+    {
+        for (var i = 0; i < Functions.Count; i++)
+        {
+            if (Functions[i].Id == function.Id)
+            {
+                return this with { Functions = Functions.SetItem(i, function) };
+            }
+        }
+
+        return this with { Functions = Functions.Push(function) };
+    }
+}

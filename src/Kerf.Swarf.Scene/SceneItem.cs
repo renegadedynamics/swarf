@@ -5,7 +5,7 @@ using Kerf.Topology;
 namespace Kerf.Swarf.Scene;
 
 /// <summary>
-/// One drawable item: a Kerf result, meshed, with the id its host chose (C17; Swarf uses the row id and a path). Faces,
+/// One drawable item: a Kerf result, meshed, with the id its host chose (C17; Swarf uses the node id and a path). Faces,
 /// edges and vertices keep Kerf's numbering: Kerf's <see cref="ShapeMesh"/> lists them in the order of the shape's
 /// <c>Faces()</c>, <c>Edges()</c> and <c>Vertices()</c>, so an index picked here is the index of the subshape there.
 /// Immutable; the arrays are plain so the viewer can upload them as they are. Making one meshes the shape and builds

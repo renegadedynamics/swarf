@@ -1,11 +1,11 @@
 using System.Globalization;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// Control flow (C8): if/else, switch, and for, while and until loops. Each is a row with blocks of rows; the evaluator
+/// Control flow (C8): if/else, switch, and for, while and until loops. Each is a node with blocks of nodes; the evaluator
 /// runs them (they have no <see cref="Operation.Evaluate"/> of their own), and the C# exporter writes each as the
 /// matching C# statement.
 /// </summary>
@@ -14,7 +14,7 @@ public static class Flow
     public const string Category = "Flow";
     public const string If = "flow.if", Switch = "flow.switch", For = "flow.for", While = "flow.while", Until = "flow.until";
 
-    /// <summary>Structures (C8): an object is a block whose named rows are its properties; a list, a block whose rows
+    /// <summary>Structures (C8): an object is a block whose named nodes are its properties; a list, a block whose nodes
     /// are its items. Run like flow, as blocks.</summary>
     public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
 
@@ -22,24 +22,24 @@ public static class Flow
     /// A group saved without it shows its last shape.</summary>
     public const string Shows = "shows", ShowsLast = "Last shape", ShowsAll = "All shapes";
 
-    /// <summary>A constrained sketch (C20): its drawing as text, and a block of dimension rows whose values it uses by
+    /// <summary>A constrained sketch (C20): its drawing as text, and a block of dimension nodes whose values it uses by
     /// name. Run like a structure: the block first, then the solve.</summary>
     public const string ConstrainedSketch = "sketch.constrained";
 
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
     public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == ConstrainedSketch;
 
-    /// <summary>Whether a row's block keeps names of its own (C7, scoped names): an object's properties, a sketch's
+    /// <summary>Whether a node's block keeps names of its own (C7, scoped names): an object's properties, a sketch's
     /// dimensions.</summary>
     public static bool ScopesNames(string operation) => operation is Object or ConstrainedSketch;
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";
 
-    /// <summary>The result of every row in a branch not taken.</summary>
+    /// <summary>The result of every node in a branch not taken.</summary>
     public static ErrorValue NotTaken { get; } = new("swarf.not-taken", "Not taken: the other branch was.");
 
-    /// <summary>The blocks a flow row always has, in order (a switch adds a block per case).</summary>
+    /// <summary>The blocks a flow node always has, in order (a switch adds a block per case).</summary>
     public static IReadOnlyList<string> BlocksOf(string operation) => operation switch
     {
         If => ["then", "else"],
@@ -65,37 +65,37 @@ public static class Flow
 
     public static IEnumerable<Operation> All()
     {
-        yield return Op(If, "If", "split", "Runs its \"then\" rows if the condition is true, else its \"else\" rows; its result is the last row of the branch taken (an empty branch passes the row above through).",
+        yield return Op(If, "If", "split", "Runs its \"then\" nodes if the condition is true, else its \"else\" nodes; its result is the last node of the branch taken (an empty branch passes the node above through).",
                         new Parameter("condition", "Condition", ValueKind.Boolean)
                         {
-                            Default = new BooleanValue(true), Documentation = "True runs the \"then\" rows, false the \"else\" rows.",
+                            Default = new BooleanValue(true), Documentation = "True runs the \"then\" nodes, false the \"else\" nodes.",
                         });
-        yield return Op(Switch, "Switch", "list-tree", "Runs the rows of the case matching the value, or of \"default\"; its result is the last row of the case run.",
+        yield return Op(Switch, "Switch", "list-tree", "Runs the nodes of the case matching the value, or of \"default\"; its result is the last node of the case run.",
                         new Parameter("value", "Value", ValueKind.Any)
                         {
                             Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
                         });
-        yield return Op(For, "Repeat", "repeat", "Runs its rows a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
+        yield return Op(For, "Repeat", "repeat", "Runs its nodes a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
                         new Parameter("count", "Count", ValueKind.Number)
                         {
                             Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0,
-                            Documentation = "How many times the rows run; 0 runs them not at all.",
+                            Documentation = "How many times the nodes run; 0 runs them not at all.",
                         });
-        yield return Op(While, "While", "refresh-cw", "Tests its condition rows on the running result, and runs its rows while it is true, up to a limit of passes.",
+        yield return Op(While, "While", "refresh-cw", "Tests its condition nodes on the running result, and runs its nodes while it is true, up to a limit of passes.",
                         Limit());
-        yield return Op(Until, "Until", "refresh-ccw", "Runs its rows on the running result, then tests its condition rows, and stops when it is true, up to a limit of passes.",
+        yield return Op(Until, "Until", "refresh-ccw", "Runs its nodes on the running result, then tests its condition nodes, and stops when it is true, up to a limit of passes.",
                         Limit());
         // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
         yield return Structure(Object, "Group", "braces",
-            "A block of rows whose named rows are its properties, used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
+            "A block of nodes whose named nodes are its properties, used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
             ValueKind.Object,
             new Parameter(Shows, "Shows", ValueKind.Choice)
             {
                 Choices = [ShowsLast, ShowsAll], Default = new ChoiceValue(ShowsLast),
-                Documentation = "What the view shows, and exporting writes, when the group is selected: the last of its rows that makes a shape, or all of them together. It doesn't change the group's value.",
+                Documentation = "What the view shows, and exporting writes, when the group is selected: the last of its nodes that makes a shape, or all of them together. It doesn't change the group's value.",
             });
         yield return Structure(List, "List", "list",
-            "A block of rows, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
+            "A block of nodes, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
             ValueKind.List);
     }
 
@@ -125,8 +125,8 @@ public static class Flow
     };
 }
 
-/// <summary>The sheet's own functions (C8) as operations, so the toolbox, the inspector and the evaluator treat a call
-/// like any other row. The evaluator runs the body; the exporter writes a method.</summary>
+/// <summary>The graph's own functions (C8) as operations, so the toolbox, the inspector and the evaluator treat a call
+/// like any other node. The evaluator runs the body; the exporter writes a method.</summary>
 public static class Functions
 {
     public const string Category = "Functions";
@@ -135,8 +135,8 @@ public static class Functions
     {
         Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "square-function",
         NameStem = Stem(function.Name),
-        Documentation = $"The sheet's function \"{function.Name}\".",
-        // The first input takes the row above, as a built-in's solid does, so a call fits into a chain.
+        Documentation = $"The graph's function \"{function.Name}\".",
+        // The first input takes the node above, as a built-in's solid does, so a call fits into a chain.
         Parameters = [.. function.Inputs.Select((i, n) => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.Default, TakesAbove = n == 0 })],
         Output = ValueKind.Any,
         Evaluate = _ => throw new InvalidOperationException($"{function.Name} is run by the evaluator."),

@@ -7,15 +7,15 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>The constrained sketch row in the app (C20, docs/constrained-sketches.md part 1): from the palette, as an
-/// example, read in the sheet, with dimension names its own.</summary>
+/// <summary>The constrained sketch node in the app (C20, docs/constrained-sketches.md part 1): from the palette, as an
+/// example, read in the graph, with dimension names its own.</summary>
 public sealed class ConstrainedSketchUiTests
 {
     private static (Window Window, MainView View) Open()
@@ -57,11 +57,11 @@ public sealed class ConstrainedSketchUiTests
         Find<TextBox>(view, "PaletteSearch").Text = "constrained sketch";
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(view);
-        var row = Assert.Single(view.Store.State.Sheet.Rows);
-        var value = Assert.IsType<SketchValue>(view.Store.State.ResultOf(row.Id));
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        var value = Assert.IsType<SketchValue>(view.Store.State.ResultOf(node.Id));
         Assert.Equal(800, value.Sketch.Area, 9);
         Assert.Empty(value.Warnings);
-        Assert.Equal("Constrained sketch: 4 lines; 9 constraints, 2 dimensions", RowText.Describe(view.Store.State.Sheet, view.Store.Registry, row));
+        Assert.Equal("Constrained sketch: 4 lines; 9 constraints, 2 dimensions", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, node));
         Assert.True(Find<TextBox>(view, "Edit.drawing").AcceptsReturn); // the drawing, a line at a time
     }
 
@@ -72,17 +72,17 @@ public sealed class ConstrainedSketchUiTests
         await view.OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example");
         await Settle(view);
         var s = view.Store.State;
-        var link = Assert.IsType<PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id));
+        var link = Assert.IsType<PartValue>(s.ResultOf(s.Graph.Nodes[^1].Id));
         Near((50 * 16 + Math.PI * 64) * 4, link.Part.Volume);
-        Assert.All(s.Sheet.Rows, r => Assert.Empty(s.ResultOf(r.Id)!.Warnings));
+        Assert.All(s.Graph.Nodes, r => Assert.Empty(s.ResultOf(r.Id)!.Warnings));
 
         // Its length is the number at the top: change it, and the sketch follows.
-        view.Store.Dispatch(st => Commands.SetArgument(st, st.Sheet.Rows[0].Id, "value", new Literal(new NumberValue(70, Dimension.Length))));
+        view.Store.Dispatch(st => Commands.SetArgument(st, st.Graph.Nodes[0].Id, "value", new Literal(new NumberValue(70, Dimension.Length))));
         await Settle(view);
         s = view.Store.State;
-        Near((70 * 16 + Math.PI * 64) * 4, Assert.IsType<PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id)).Part.Volume);
+        Near((70 * 16 + Math.PI * 64) * 4, Assert.IsType<PartValue>(s.ResultOf(s.Graph.Nodes[^1].Id)).Part.Volume);
 
-        view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[1].Id));
+        view.Store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[1].Id));
         await Settle(view);
         using var frame = window.CaptureRenderedFrame()!;
         var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
@@ -94,14 +94,14 @@ public sealed class ConstrainedSketchUiTests
     public void Two_sketches_can_each_have_a_dimension_called_radius()
     {
         var registry = Registry.Default;
-        var s = Commands.AddRow(AppState.Empty, registry, Flow.ConstrainedSketch);
-        var first = s.Sheet.Rows[0].Id;
-        s = Commands.AddRow(s, registry, Flow.ConstrainedSketch);
-        var second = s.Sheet.Rows[1].Id;
+        var s = Commands.AddNode(AppState.Empty, registry, Flow.ConstrainedSketch);
+        var first = s.Graph.Nodes[0].Id;
+        s = Commands.AddNode(s, registry, Flow.ConstrainedSketch);
+        var second = s.Graph.Nodes[1].Id;
         s = Commands.AddInto(s, registry, "value.number", first, "dimensions");
         s = Commands.Rename(s, s.Selected!.Value, "radius");
         s = Commands.AddInto(s, registry, "value.number", second, "dimensions");
         var other = s.Selected!.Value;
-        Assert.Null(Commands.CheckName(s.Sheet, other, "radius"));
+        Assert.Null(Commands.CheckName(s.Graph, other, "radius"));
     }
 }

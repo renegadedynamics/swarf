@@ -1,0 +1,12 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "h23iizh6v2",
+      "operation": "list.push",
+      "version": 1,
+      "arguments": {}
+    }
+  ]
+}

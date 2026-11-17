@@ -2,25 +2,25 @@ using System.Diagnostics;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>The evaluator (C12): errors as values, the rules of references, caching, parallel rows and cancellation.</summary>
+/// <summary>The evaluator (C12): errors as values, the rules of references, caching, parallel nodes and cancellation.</summary>
 public sealed class EvaluatorTests
 {
     // ----- Errors are values (C10)
 
     [Fact]
-    public async Task A_failed_row_shows_Kerfs_reason_and_the_rows_using_it_say_not_run()
+    public async Task A_failed_node_shows_Kerfs_reason_and_the_nodes_using_it_say_not_run()
     {
         var box = Box(30, 20, 10).Named("block");
-        var fillet = Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
-        var moved = Row("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
-        var results = await new Evaluator().Evaluate(Sheet.Of(box, fillet, moved), TestContext.Current.CancellationToken);
+        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
+        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
+        var results = await new Evaluator().Evaluate(Graph.Of(box, fillet, moved), TestContext.Current.CancellationToken);
 
         var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
         Assert.Equal("modeling.fillet-failed", error.Code);
@@ -34,7 +34,7 @@ public sealed class EvaluatorTests
     [InlineData(0)]
     public async Task A_number_out_of_range_is_an_error_saying_why(double length)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(Box(length, 20, 10)), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Graph.Of(Box(length, 20, 10)), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results.Values.Single());
         Assert.Equal("swarf.wrong-argument", error.Code);
         Assert.Contains("Length must be more than 0", error.Message);
@@ -43,54 +43,54 @@ public sealed class EvaluatorTests
     [Fact]
     public async Task A_wrong_type_or_unit_is_an_error_saying_why()
     {
-        var number = Row("value.number", ("value", Plain(3))).Named("count");
-        var box = Row("part.box", ("length", Ref(number)));
-        var results = await new Evaluator().Evaluate(Sheet.Of(number, box), TestContext.Current.CancellationToken);
+        var number = Node("value.number", ("value", Plain(3))).Named("count");
+        var box = Node("part.box", ("length", Ref(number)));
+        var results = await new Evaluator().Evaluate(Graph.Of(number, box), TestContext.Current.CancellationToken);
         Assert.Contains("needs a length, not a plain number", Assert.IsType<ErrorValue>(results[box.Id]).Message);
     }
 
     // ----- References (C7)
 
     [Fact]
-    public async Task The_first_row_has_no_row_above()
+    public async Task The_first_node_has_no_node_above()
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(Row("op.move", ("shape", Up))), TestContext.Current.CancellationToken);
-        Assert.Equal("swarf.no-row-above", Assert.IsType<ErrorValue>(results.Values.Single()).Code);
+        var results = await new Evaluator().Evaluate(Graph.Of(Node("op.move", ("shape", Up))), TestContext.Current.CancellationToken);
+        Assert.Equal("swarf.no-node-above", Assert.IsType<ErrorValue>(results.Values.Single()).Code);
     }
 
     [Fact]
-    public async Task A_reference_to_a_row_below_is_an_error_which_rules_out_cycles()
+    public async Task A_reference_to_a_node_below_is_an_error_which_rules_out_cycles()
     {
         var later = Box(10, 10, 10).Named("later");
-        var early = Row("op.move", ("shape", Ref(later)));
-        var results = await new Evaluator().Evaluate(Sheet.Of(early, later), TestContext.Current.CancellationToken);
+        var early = Node("op.move", ("shape", Ref(later)));
+        var results = await new Evaluator().Evaluate(Graph.Of(early, later), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[early.Id]);
-        Assert.Equal("swarf.row-below", error.Code);
+        Assert.Equal("swarf.node-below", error.Code);
         Assert.Contains("\"later\"", error.Message);
     }
 
     [Fact]
-    public async Task The_row_above_is_whatever_row_is_above_now()
+    public async Task The_node_above_is_whatever_node_is_above_now()
     {
-        // Inserting a row between makes the row that takes the row above take the new one (C7).
+        // Inserting a node between makes the node that takes the node above take the new one (C7).
         var box = Box(10, 10, 10);
-        var moved = Row("op.move", ("shape", Up), ("offset", Vector(5, 0, 0)));
-        var sphere = Row("part.sphere", ("radius", Mm(3)));
+        var moved = Node("op.move", ("shape", Up), ("offset", Vector(5, 0, 0)));
+        var sphere = Node("part.sphere", ("radius", Mm(3)));
         var evaluator = new Evaluator();
 
-        var before = (PartValue)(await evaluator.Evaluate(Sheet.Of(box, moved), TestContext.Current.CancellationToken))[moved.Id];
-        var after = (PartValue)(await evaluator.Evaluate(Sheet.Of(box, sphere, moved), TestContext.Current.CancellationToken))[moved.Id];
+        var before = (PartValue)(await evaluator.Evaluate(Graph.Of(box, moved), TestContext.Current.CancellationToken))[moved.Id];
+        var after = (PartValue)(await evaluator.Evaluate(Graph.Of(box, sphere, moved), TestContext.Current.CancellationToken))[moved.Id];
         Assert.Equal(1000, before.Part.Volume, 6);
         Assert.Equal(4.0 / 3 * Math.PI * 27, after.Part.Volume, 3);
     }
 
     [Fact]
-    public async Task Referring_to_an_unnamed_row_names_it_from_its_operation()
+    public async Task Referring_to_an_unnamed_node_names_it_from_its_operation()
     {
         var a = Box(1, 1, 1);
         var b = Box(2, 2, 2).Named("box1");
-        var sheet = Sheet.Of(b, a).EnsureNamed(a.Id, Registry.Default["part.box"].NameStem);
-        Assert.Equal("box2", sheet[a.Id].Name);
+        var graph = Graph.Of(b, a).EnsureNamed(a.Id, Registry.Default["part.box"].NameStem);
+        Assert.Equal("box2", graph[a.Id].Name);
     }
 
     // ----- Caching (C12)
@@ -100,20 +100,20 @@ public sealed class EvaluatorTests
     {
         var evaluator = new Evaluator();
         var box = Box(30, 20, 10);
-        var fillet = Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
-        var sheet = Sheet.Of(box, fillet);
+        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+        var graph = Graph.Of(box, fillet);
 
-        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var first = evaluator.Computations; // box, the inline selector, the fillet
         Assert.Equal(3, first);
 
-        var cached = new List<RowResult>();
-        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken, cached.Add);
+        var cached = new List<NodeResult>();
+        await evaluator.Evaluate(graph, TestContext.Current.CancellationToken, cached.Add);
         Assert.Equal(first, evaluator.Computations);
         Assert.All(cached, r => Assert.True(r.FromCache));
 
         // A new radius: only the fillet is computed again; the box and its edges are the same objects.
-        await evaluator.Evaluate(sheet.Replace(fillet.WithArgument("radius", Mm(3))), TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(graph.Replace(fillet.WithArgument("radius", Mm(3))), TestContext.Current.CancellationToken);
         Assert.Equal(first + 1, evaluator.Computations);
     }
 
@@ -121,18 +121,18 @@ public sealed class EvaluatorTests
     public async Task Failures_are_cached_as_results_too()
     {
         var evaluator = new Evaluator();
-        var sheet = Sheet.Of(Box(30, 20, 10), Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
-        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        var graph = Graph.Of(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var n = evaluator.Computations;
-        await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.Equal(n, evaluator.Computations);
     }
 
-    // ----- Parallel rows and cancellation (C12)
+    // ----- Parallel nodes and cancellation (C12)
 
     /// <summary>
     /// A test operation that works for a while, as a long Kerf operation does, counting how many run at once, and
-    /// stopping early when Kerf's ambient cancellation (which the evaluator sets for every row) says so.
+    /// stopping early when Kerf's ambient cancellation (which the evaluator sets for every node) says so.
     /// </summary>
     private sealed class Slow
     {
@@ -140,12 +140,12 @@ public sealed class EvaluatorTests
         public int MostAtOnce;
         public int Cancelled;
 
-        /// <summary>How many rows are working now: started, not yet finished or cancelled.</summary>
+        /// <summary>How many nodes are working now: started, not yet finished or cancelled.</summary>
         public int Running => Volatile.Read(ref _running);
 
         public int Finished;
 
-        /// <param name="together">Rows that wait (up to 5 s) until this many are running before they work: so rows that can
+        /// <param name="together">Nodes that wait (up to 5 s) until this many are running before they work: so nodes that can
         /// run at once are seen to, however slowly the thread pool adds threads on a busy machine (CI's).</param>
         public Operation Operation(int milliseconds, int together = 0) => new()
         {
@@ -199,17 +199,17 @@ public sealed class EvaluatorTests
         }
     }
 
-    private static Row SlowRow(double tag) => Row("test.slow", ("tag", Plain(tag)));
+    private static Node SlowNode(double tag) => Node("test.slow", ("tag", Plain(tag)));
 
     private static Evaluator With(Operation operation, Scheduler? scheduler = null) =>
         new(new Registry(BuiltIn.All.Append(operation)), scheduler);
 
     [Fact]
-    public async Task Independent_rows_run_at_the_same_time()
+    public async Task Independent_nodes_run_at_the_same_time()
     {
         var slow = new Slow();
         var evaluator = With(slow.Operation(300, together: 3));
-        await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), SlowRow(3)), TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(Graph.Of(SlowNode(1), SlowNode(2), SlowNode(3)), TestContext.Current.CancellationToken);
         Assert.Equal(3, slow.MostAtOnce);
     }
 
@@ -220,8 +220,8 @@ public sealed class EvaluatorTests
         var evaluator = With(slow.Operation(10_000));
         using var cts = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
-        var run = evaluator.Evaluate(Sheet.Of(SlowRow(1)), cts.Token);
-        // Cancelled once it's working, not on a timer: on a busy machine (CI's) the row might not have started yet.
+        var run = evaluator.Evaluate(Graph.Of(SlowNode(1)), cts.Token);
+        // Cancelled once it's working, not on a timer: on a busy machine (CI's) the node might not have started yet.
         await WaitUntil(() => slow.Running == 1);
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
@@ -234,22 +234,22 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
-    public async Task An_edit_cancels_only_the_rows_it_makes_stale()
+    public async Task An_edit_cancels_only_the_nodes_it_makes_stale()
     {
-        // Two slow rows; the edit changes the second. The first carries on into the new run, computed once.
+        // Two slow nodes; the edit changes the second. The first carries on into the new run, computed once.
         var slow = new Slow();
-        // The two rows wait for each other before working (together: 2), so they're seen running at once however
+        // The two nodes wait for each other before working (together: 2), so they're seen running at once however
         // slowly a busy machine (CI's) starts the second: waiting for that by chance timed out on Linux.
         var evaluator = With(slow.Operation(600, together: 2));
-        var a = SlowRow(1);
-        var b = SlowRow(2);
+        var a = SlowNode(1);
+        var b = SlowNode(2);
         using var first = new CancellationTokenSource();
-        var oldRun = evaluator.Evaluate(Sheet.Of(a, b), first.Token);
-        // Both rows working, not just scheduled: on a busy machine (CI's) a scheduled row may not have started, and one
+        var oldRun = evaluator.Evaluate(Graph.Of(a, b), first.Token);
+        // Both nodes working, not just scheduled: on a busy machine (CI's) a scheduled node may not have started, and one
         // cancelled before it starts is never seen to be cancelled mid-work.
         await WaitUntil(() => evaluator.Computations == 2 && slow.Running == 2);
 
-        var edited = Sheet.Of(a, b.WithArgument("tag", Plain(3)));
+        var edited = Graph.Of(a, b.WithArgument("tag", Plain(3)));
         var newRun = evaluator.Evaluate(edited, TestContext.Current.CancellationToken);
         first.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRun);
@@ -257,8 +257,8 @@ public sealed class EvaluatorTests
 
         Assert.Equal(new NumberValue(1, Dimension.None), results[a.Id]);
         Assert.Equal(new NumberValue(3, Dimension.None), results[b.Id]);
-        Assert.Equal(1, slow.Cancelled); // the old second row
-        Assert.Equal(2, slow.Finished);  // the first row once, the new second row
+        Assert.Equal(1, slow.Cancelled); // the old second node
+        Assert.Equal(2, slow.Finished);  // the first node once, the new second node
         Assert.Equal(3, evaluator.Computations);
     }
 
@@ -271,20 +271,20 @@ public sealed class EvaluatorTests
         var evaluator = With(slow.Operation(100));
         for (var i = 0; i < 20; i++)
         {
-            var sheet = Sheet.Of(SlowRow(100 + i));
+            var graph = Graph.Of(SlowNode(100 + i));
             using var first = new CancellationTokenSource();
-            var oldRun = evaluator.Evaluate(sheet, first.Token);
+            var oldRun = evaluator.Evaluate(graph, first.Token);
             await Task.Delay(i % 4 * 10, TestContext.Current.CancellationToken); // before, or while, the work runs
             first.Cancel();
-            var results = await evaluator.Evaluate(sheet, TestContext.Current.CancellationToken);
-            Assert.Equal(new NumberValue(100 + i, Dimension.None), results[sheet.Rows[0].Id]);
+            var results = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
+            Assert.Equal(new NumberValue(100 + i, Dimension.None), results[graph.Nodes[0].Id]);
 
             // The first run is cancelled, or, where the delay overshot its work (a slow CI runner's timers), it finished
             // first: then its result must be right too. Either way the second run above computed for itself.
             try
             {
                 var old = await oldRun;
-                Assert.Equal(new NumberValue(100 + i, Dimension.None), old[sheet.Rows[0].Id]);
+                Assert.Equal(new NumberValue(100 + i, Dimension.None), old[graph.Nodes[0].Id]);
             }
             catch (OperationCanceledException)
             {
@@ -293,23 +293,23 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
-    public async Task The_one_thread_scheduler_runs_rows_one_after_another_with_the_same_results()
+    public async Task The_one_thread_scheduler_runs_nodes_one_after_another_with_the_same_results()
     {
         var slow = new Slow();
         var evaluator = With(slow.Operation(50), Evaluator.OneThread);
         var box = Box(30, 20, 10);
-        var results = await evaluator.Evaluate(Sheet.Of(SlowRow(1), SlowRow(2), box), TestContext.Current.CancellationToken);
+        var results = await evaluator.Evaluate(Graph.Of(SlowNode(1), SlowNode(2), box), TestContext.Current.CancellationToken);
         Assert.Equal(1, slow.MostAtOnce);
         Assert.Equal(6000, ((PartValue)results[box.Id]).Part.Volume, 6);
     }
 
     [Fact]
-    public async Task Each_row_is_reported_as_it_arrives()
+    public async Task Each_node_is_reported_as_it_arrives()
     {
-        var rows = new[] { Box(10, 10, 10), Row("op.move", ("shape", Up), ("offset", Vector(1, 2, 3))) };
-        var seen = new List<RowResult>();
-        await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
-        Assert.Equal(rows.Select(r => r.Id).ToHashSet(), seen.Select(r => r.Row).ToHashSet());
+        var nodes = new[] { Box(10, 10, 10), Node("op.move", ("shape", Up), ("offset", Vector(1, 2, 3))) };
+        var seen = new List<NodeResult>();
+        await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
+        Assert.Equal(nodes.Select(r => r.Id).ToHashSet(), seen.Select(r => r.Node).ToHashSet());
     }
 
     private static async Task WaitUntil(Func<bool> condition)

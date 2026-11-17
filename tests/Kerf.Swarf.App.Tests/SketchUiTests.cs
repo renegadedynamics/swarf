@@ -8,13 +8,13 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.State;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and outlines in the sheet, the view and the
+/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and outlines in the graph, the view and the
 /// inspector.</summary>
 public sealed class SketchUiTests
 {
@@ -56,39 +56,39 @@ public sealed class SketchUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_sketch_from_the_palette_is_shown_and_extruded_from_the_row_above()
+    public async Task A_sketch_from_the_palette_is_shown_and_extruded_from_the_node_above()
     {
         var (window, view) = Open();
         Choose(window, view, "rectangle");
         await Settle(view);
-        var rectangle = view.Store.State.Sheet.Rows[0];
+        var rectangle = view.Store.State.Graph.Nodes[0];
         Assert.Equal(200, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
         Assert.IsAssignableFrom<Sketch>(State.Shown.For(view.Store.State)!.Shape);
 
         Choose(window, view, "extrude sketch");
         await Settle(view);
-        var solid = view.Store.State.Sheet.Rows[1];
+        var solid = view.Store.State.Graph.Nodes[1];
         Assert.IsType<Above>(solid.Arguments["sketch"]); // takes the sketch above
         Assert.Equal(2000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
     }
 
     [AvaloniaFact]
-    public async Task An_outline_is_drawn_row_by_row_and_shown_as_it_grows()
+    public async Task An_outline_is_drawn_node_by_node_and_shown_as_it_grows()
     {
         var (_, view) = Open();
         var registry = view.Store.Registry;
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.line"));
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.line-to"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.line"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.line-to"));
         await Settle(view);
-        var outline = Assert.IsType<OutlineValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[1].Id));
+        var outline = Assert.IsType<OutlineValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[1].Id));
         Assert.Equal(2, outline.Segments.Count);
         Assert.IsType<Curve>(State.Shown.For(view.Store.State)!.Shape);
         Assert.Equal("no: Close adds a line back to the start", Find<TextBlock>(view, "Property.Closed").Text);
 
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "outline.close"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.close"));
         await Settle(view);
         // (0,0) → (20,0) → (20,10), closed back to the start: a right triangle.
-        Assert.Equal(100, Assert.IsType<SketchValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[2].Id)).Sketch.Area, 6);
+        Assert.Equal(100, Assert.IsType<SketchValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[2].Id)).Sketch.Area, 6);
     }
 
     [AvaloniaFact]
@@ -98,8 +98,8 @@ public sealed class SketchUiTests
         await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
         await Settle(view);
         var s = view.Store.State;
-        var results = string.Join('\n', s.Sheet.Rows.Select((r, i) => $"row {i + 1}: {s.ResultOf(r.Id)?.Summary}"));
-        var part = (s.ResultOf(s.Sheet.Rows[^1].Id) as PartValue)?.Part ?? throw new Xunit.Sdk.XunitException(results);
+        var results = string.Join('\n', s.Graph.Nodes.Select((r, i) => $"node {i + 1}: {s.ResultOf(r.Id)?.Summary}"));
+        var part = (s.ResultOf(s.Graph.Nodes[^1].Id) as PartValue)?.Part ?? throw new Xunit.Sdk.XunitException(results);
         var link = (50 * 20 + Math.PI * 100 / 2 - Math.PI * 25) * 8;
         var boss = (14 * 10 - 4 * (9 - Math.PI * 9 / 4)) * 4;
         Assert.Equal(link + boss, part.Volume, 3);
@@ -110,16 +110,16 @@ public sealed class SketchUiTests
     {
         var (_, view) = Open();
         var registry = view.Store.Registry;
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.circle"));
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.rectangle"));
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.move"));
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "sketch.union"));
-        var rows = view.Store.State.Sheet.Rows;
-        view.Store.Dispatch(s => Commands.SetArgument(s, rows[3].Id, "sketch", new RowReference(rows[0].Id)));
-        view.Store.Dispatch(s => Commands.SetArgument(s, rows[3].Id, "tool", Above.Instance)); // the moved rectangle
-        view.Store.Dispatch(s => Commands.SetArgument(s, rows[2].Id, "offset", new Literal(new VectorValue(30, 0, 0))));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.circle"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.rectangle"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.move"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.union"));
+        var nodes = view.Store.State.Graph.Nodes;
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", Above.Instance)); // the moved rectangle
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "offset", new Literal(new VectorValue(30, 0, 0))));
         await Settle(view);
-        var union = view.Store.State.Sheet.Rows[3];
+        var union = view.Store.State.Graph.Nodes[3];
         var sketch = Assert.IsType<SketchValue>(view.Store.State.ResultOf(union.Id)).Sketch;
         Assert.Equal(2, sketch.Faces().Count);
 
@@ -130,7 +130,7 @@ public sealed class SketchUiTests
         Views.PicksPanel.Act(view.Store, picks, "extrude");
         await Settle(view);
 
-        var extrusion = view.Store.State.Sheet.Rows[4];
+        var extrusion = view.Store.State.Graph.Nodes[4];
         Assert.Equal("op.extrude", extrusion.Operation);
         Assert.Equal(Math.PI * 25 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6);
     }
@@ -142,7 +142,7 @@ public sealed class SketchUiTests
         var (_, view) = Open();
         await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
         await Settle(view);
-        var boss = view.Store.State.Sheet.Rows[^1].Id;
+        var boss = view.Store.State.Graph.Nodes[^1].Id;
         view.Store.Dispatch(st => Commands.Select(st, boss));
         await Settle(view);
         Assert.NotNull(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "Source.target"));
@@ -166,22 +166,22 @@ public sealed class SketchUiTests
             await Settle(view);
             var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
             Directory.CreateDirectory(folder);
-            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[1].Id));
+            view.Store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[1].Id));
             await Settle(view);
             using (var frame = window.CaptureRenderedFrame()!)
             {
                 frame.Save(Path.Combine(folder, $"sketch-{theme}-outline.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             }
 
-            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[6].Id));
+            view.Store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[6].Id));
             await Settle(view);
             using (var sketch = window.CaptureRenderedFrame()!)
             {
                 sketch.Save(Path.Combine(folder, $"sketch-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             }
 
-            // The boss, extruded and joined to the link in one row: its result and target in the inspector.
-            view.Store.Dispatch(st => Commands.Select(st, st.Sheet.Rows[^1].Id));
+            // The boss, extruded and joined to the link in one node: its result and target in the inspector.
+            view.Store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[^1].Id));
             await Settle(view);
             using var joined = window.CaptureRenderedFrame()!;
             joined.Save(Path.Combine(folder, $"sketch-{theme}-joined.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());

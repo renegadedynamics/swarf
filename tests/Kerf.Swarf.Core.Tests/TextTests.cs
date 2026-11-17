@@ -1,7 +1,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -12,22 +12,22 @@ namespace Kerf.Swarf.Core.Tests;
 /// by hand (sizes scale areas by their square, holes are holes), the loud cases, and the export.</summary>
 public sealed class TextTests
 {
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
-    private static Row TextRow(string text, double size = 10, string font = "Liberation Sans") =>
-        Row("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(size)), ("font", new Literal(new TextValue(font))));
+    private static Node TextNode(string text, double size = 10, string font = "Liberation Sans") =>
+        Node("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(size)), ("font", new Literal(new TextValue(font))));
 
     private static Sketch SketchOf(Value v) => v is SketchValue s ? s.Sketch : throw new Xunit.Sdk.XunitException($"Not a sketch: {v}");
 
     [Fact]
     public async Task Twice_the_size_is_four_times_the_area()
     {
-        var small = SketchOf(await Last(TextRow("Swarf", 10)));
-        var large = SketchOf(await Last(TextRow("Swarf", 20)));
+        var small = SketchOf(await Last(TextNode("Swarf", 10)));
+        var large = SketchOf(await Last(TextNode("Swarf", 20)));
         Assert.True(small.Area > 0);
         Assert.Equal(4, large.Area / small.Area, 6);
     }
@@ -35,8 +35,8 @@ public sealed class TextTests
     [Fact]
     public async Task An_o_has_its_hole_and_an_l_has_none()
     {
-        var o = SketchOf(await Last(TextRow("o"))).Faces().Single();
-        var l = SketchOf(await Last(TextRow("l"))).Faces().Single();
+        var o = SketchOf(await Last(TextNode("o"))).Faces().Single();
+        var l = SketchOf(await Last(TextNode("l"))).Faces().Single();
         Assert.Equal(2, o.Wires().Count); // the outline and the hole
         Assert.Single(l.Wires());
     }
@@ -44,7 +44,7 @@ public sealed class TextTests
     [Fact]
     public async Task A_font_that_isnt_there_is_replaced_and_said()
     {
-        var value = await Last(TextRow("Swarf", font: "No Such Font"));
+        var value = await Last(TextNode("Swarf", font: "No Such Font"));
         Assert.IsType<SketchValue>(value);
         Assert.NotEmpty(value.Warnings);
     }
@@ -52,8 +52,8 @@ public sealed class TextTests
     [Fact]
     public async Task Empty_text_and_a_character_the_font_lacks_are_errors()
     {
-        Assert.Equal("text.empty", Assert.IsType<ErrorValue>(await Last(TextRow(""))).Code);
-        Assert.Equal("text.missing-glyph", Assert.IsType<ErrorValue>(await Last(TextRow("\U0001F600"))).Code);
+        Assert.Equal("text.empty", Assert.IsType<ErrorValue>(await Last(TextNode(""))).Code);
+        Assert.Equal("text.missing-glyph", Assert.IsType<ErrorValue>(await Last(TextNode("\U0001F600"))).Code);
     }
 
     [Fact]
@@ -61,21 +61,21 @@ public sealed class TextTests
     {
         // 1 mm deep into the top of a 60 × 20 × 5 box: the box less the letters' area × 1 mm.
         var box = Box(60, 20, 5);
-        var text = TextRow("Swarf");
-        var onTop = Row("sketch.place", ("sketch", Up), ("plane", Choice("XY")), ("offset", Mm(2.5)));
-        var engraved = Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("Cut")), ("target", Ref(box)));
+        var text = TextNode("Swarf");
+        var onTop = Node("sketch.place", ("sketch", Up), ("plane", Choice("XY")), ("offset", Mm(2.5)));
+        var engraved = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("Cut")), ("target", Ref(box)));
         var letters = SketchOf(await Last(text));
         var part = Assert.IsType<PartValue>(await Last(box, text, onTop, engraved)).Part;
         Assert.Equal(60 * 20 * 5 - letters.Area * 1, part.Volume, 4);
     }
 
     [Fact]
-    public async Task It_exports_as_Kerfs_MakeText_and_gives_the_sheets_result()
+    public async Task It_exports_as_Kerfs_MakeText_and_gives_the_graphs_result()
     {
-        var sheet = Sheet.Of(Row("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("Bold")), ("across", Choice("Left"))),
-                             Row("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2))));
-        var expected = ((PartValue)(await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id]).Part;
-        var code = CSharpExport.Export(sheet);
+        var graph = Graph.Of(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("Bold")), ("across", Choice("Left"))),
+                             Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2))));
+        var expected = ((PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]).Part;
+        var code = CSharpExport.Export(graph);
         Assert.Contains("MakeText(\"Kerf\", 12.0, \"Liberation Sans\", fontStyle: Kerf.Fonts.FontStyle.Bold", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }

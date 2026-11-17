@@ -3,7 +3,7 @@ using System.Text;
 using Kerf.Geometry;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
@@ -19,14 +19,14 @@ public sealed partial class AssistantTools
 {
     /// <summary>
     /// A constrained sketch in full: its state (fully constrained, what's free, what conflicts), every entity where the
-    /// solve put it, every constraint and dimension with its id and how it stands, its dimension rows, and its drawing a
+    /// solve put it, every constraint and dimension with its id and how it stands, its dimension nodes, and its drawing a
     /// line at a time.
     /// </summary>
-    public async Task<string> Sketch(string row, CancellationToken cancellationToken = default)
+    public async Task<string> Sketch(string node, CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
-        var id = SketchRow(row);
-        var sketch = Sheet[id];
+        var id = SketchNode(node);
+        var sketch = Graph[id];
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Sketch {Line(sketch)}");
         if (SketchView.Of(workspace.State, id) is not { } view)
@@ -53,8 +53,8 @@ public sealed partial class AssistantTools
             }
         }
 
-        var dimensions = sketch.Block("dimensions")?.Rows ?? [];
-        text.AppendLine(dimensions.Count == 0 ? "Dimension rows: none." : "Dimension rows:");
+        var dimensions = sketch.Block("dimensions")?.Nodes ?? [];
+        text.AppendLine(dimensions.Count == 0 ? "Dimension nodes: none." : "Dimension nodes:");
         foreach (var d in dimensions)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"  {Line(d)}");
@@ -81,10 +81,10 @@ public sealed partial class AssistantTools
 
     /// <summary>Adds lines to a sketch's drawing (entities, constraints, dimensions), checked before they're kept: a line
     /// that can't be read is refused, saying which and why. One undo step.</summary>
-    public async Task<string> SketchAdd(string row, string lines, CancellationToken cancellationToken = default)
+    public async Task<string> SketchAdd(string node, string lines, CancellationToken cancellationToken = default)
     {
-        var id = SketchRow(row);
-        var before = DrawingText(Sheet[id]);
+        var id = SketchNode(node);
+        var before = DrawingText(Graph[id]);
         var added = lines.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
         if (added.Count == 0)
         {
@@ -105,22 +105,22 @@ public sealed partial class AssistantTools
 
     /// <summary>Removes an entity (with the constraints and dimensions that refer to it) or one constraint or dimension,
     /// by its id. One undo step.</summary>
-    public async Task<string> SketchRemove(string row, string what, CancellationToken cancellationToken = default)
+    public async Task<string> SketchRemove(string node, string what, CancellationToken cancellationToken = default)
     {
-        var id = SketchRow(row);
-        var drawing = SketchDrawing.Read(DrawingText(Sheet[id])).Drawing ?? throw new AssistException($"Row {row}'s drawing can't be read; set it whole with `set`.");
+        var id = SketchNode(node);
+        var drawing = SketchDrawing.Read(DrawingText(Graph[id])).Drawing ?? throw new AssistException($"Node {node}'s drawing can't be read; set it whole with `set`.");
         Edit(s => SetDrawing(s, id, drawing.Without(what.Trim())), mustChange: $"The sketch has no entity, constraint or dimension \"{what}\". `sketch` lists their ids.");
         return await SketchReport("Removed from", id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// A dimension driven by a row under the sketch: a new dimension row (named, its value as text: 40 mm, 30°,
+    /// A dimension driven by a node under the sketch: a new dimension node (named, its value as text: 40 mm, 30°,
     /// @inputs.width) and the drawing's line that uses it (<c>length bottom</c>, <c>distance a.end b.start</c>,
     /// <c>radius hole</c>). One undo step.
     /// </summary>
-    public async Task<string> SketchDimension(string row, string dimension, string name, string value, CancellationToken cancellationToken = default)
+    public async Task<string> SketchDimension(string node, string dimension, string name, string value, CancellationToken cancellationToken = default)
     {
-        var id = SketchRow(row);
+        var id = SketchNode(node);
         var kind = dimension.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant() ?? "";
         if (!SketchDrawing.Dimensions.Contains(kind) || dimension.Contains('=', StringComparison.Ordinal))
         {
@@ -128,13 +128,13 @@ public sealed partial class AssistantTools
                                       $"The kinds: {string.Join(", ", SketchDrawing.Dimensions)}.");
         }
 
-        if ((Sheet[id].Block("dimensions")?.Rows ?? []).Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)))
+        if ((Graph[id].Block("dimensions")?.Nodes ?? []).Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AssistException($"The sketch already has a dimension row called {name}: change its value with `set`, or choose another name.");
+            throw new AssistException($"The sketch already has a dimension node called {name}: change its value with `set`, or choose another name.");
         }
 
         var line = $"{dimension.Trim()} = {name}";
-        var after = SketchDrawing.Append(DrawingText(Sheet[id]), [line]);
+        var after = SketchDrawing.Append(DrawingText(Graph[id]), [line]);
         if (SketchDrawing.Read(after) is (null, { } problem))
         {
             throw new AssistException($"Nothing added. {problem}");
@@ -152,19 +152,19 @@ public sealed partial class AssistantTools
         return await SketchReport("Dimensioned", id, cancellationToken).ConfigureAwait(false);
     }
 
-    // The row, if it's a constrained sketch.
-    private RowId SketchRow(string row)
+    // The node, if it's a constrained sketch.
+    private NodeId SketchNode(string node)
     {
-        var id = Addresses.Find(Sheet, row);
-        return Sheet[id].Operation == Flow.ConstrainedSketch
+        var id = Addresses.Find(Graph, node);
+        return Graph[id].Operation == Flow.ConstrainedSketch
             ? id
-            : throw new AssistException($"Row {row} isn't a constrained sketch (it's {Sheet[id].Operation}). Add one with `add sketch.constrained`.");
+            : throw new AssistException($"Node {node} isn't a constrained sketch (it's {Graph[id].Operation}). Add one with `add sketch.constrained`.");
     }
 
-    private static string DrawingText(Row row) =>
-        (row.Arguments.GetValueOrDefault("drawing") as Literal)?.Value is TextValue t ? t.Text : SketchDrawing.Rectangle;
+    private static string DrawingText(Node node) =>
+        (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value is TextValue t ? t.Text : SketchDrawing.Rectangle;
 
-    private static AppState SetDrawing(AppState s, RowId id, string text) =>
+    private static AppState SetDrawing(AppState s, NodeId id, string text) =>
         Commands.SetArgument(s, id, "drawing", new Literal(new TextValue(text)));
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
@@ -173,11 +173,11 @@ public sealed partial class AssistantTools
             ? $"Line {n - offset} of what you added{problem[(5 + n.ToString(CultureInfo.InvariantCulture).Length)..]}"
             : problem;
 
-    // A sketch edit's report: the row and the sheet's errors, then the sketch's state in a line.
-    private async Task<string> SketchReport(string did, RowId id, CancellationToken cancellationToken)
+    // A sketch edit's report: the node and the graph's errors, then the sketch's state in a line.
+    private async Task<string> SketchReport(string did, NodeId id, CancellationToken cancellationToken)
     {
         var report = await Report(did, id, cancellationToken).ConfigureAwait(false);
-        var state = SketchView.Of(workspace.State, id)?.State ?? "its drawing can't be built: see the row's error.";
+        var state = SketchView.Of(workspace.State, id)?.State ?? "its drawing can't be built: see the node's error.";
         return $"{report}\nSketch: {state} `sketch` gives every entity and constraint.";
     }
 }

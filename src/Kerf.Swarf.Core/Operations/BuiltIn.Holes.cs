@@ -36,7 +36,7 @@ public static partial class BuiltIn
             Solid("shape", "Shape", above: false) with
             {
                 FilledFromSketch = true,
-                Documentation = "The solid to drill. A new row fills it in from the face its sketch is placed on.",
+                Documentation = "The solid to drill. A new node fills it in from the face its sketch is placed on.",
             },
             ChoiceOf("kind", "Kind", HoleKinds, "Plain") with
             {
@@ -171,7 +171,7 @@ public static partial class BuiltIn
     private static string ExportHoles(ExportInputs e)
     {
         string Chosen(string name) => (e.Literal(name) as ChoiceValue)?.Choice ??
-                                      throw new InvalidOperationException($"A hole's {name} must be chosen in the row, not taken from another.");
+                                      throw new InvalidOperationException($"A hole's {name} must be chosen in the node, not taken from another.");
         var kind = Chosen("kind");
         var size = Chosen("size");
         var depth = Chosen("ends") == "Through" ? $"ThroughDepth({e["shape"]})" : e["depth"];

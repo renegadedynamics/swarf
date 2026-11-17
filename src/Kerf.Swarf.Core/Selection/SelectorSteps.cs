@@ -18,7 +18,7 @@ public sealed class SelectorException(string message) : Exception(message);
 
 /// <summary>
 /// A selector's steps (C14), written as Kerf.Modeling writes them after <c>Edges()</c> or <c>Faces()</c>:
-/// <c>.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.Z).Last()</c>. The text is what the sheet stores, what the
+/// <c>.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.Z).Last()</c>. The text is what the graph stores, what the
 /// inspector edits and, with the shape in front, the C# that export writes (C9). Every step but one is Kerf's own
 /// <see cref="Selector.Step"/>, applied by Kerf. The exception, the last resort the owner allowed (C14), is
 /// <c>.Numbered(3, 7)</c>: edges or faces by their numbers in the solid, which always warns.

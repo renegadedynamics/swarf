@@ -19,8 +19,8 @@ public static class Tokens
     // ----- Colour keys
     public const string Background = "Swarf.Background";     // behind everything
     public const string Surface = "Swarf.Surface";           // panels
-    public const string Hover = "Swarf.Hover";               // a row or button under the cursor
-    public const string Selected = "Swarf.Selected";         // the selected row
+    public const string Hover = "Swarf.Hover";               // a node or button under the cursor
+    public const string Selected = "Swarf.Selected";         // the selected node
     public const string Border = "Swarf.Border";
     public const string Text = "Swarf.Text";
     public const string Muted = "Swarf.Muted";               // secondary text: labels, units, hints
@@ -28,8 +28,8 @@ public static class Tokens
     public const string AccentText = "Swarf.AccentText";     // text on the accent
     public const string Error = "Swarf.Error";
     public const string Warning = "Swarf.Warning";           // might be wrong, though not an error
-    public const string Uses = "Swarf.Uses";                 // rows the highlighted row uses
-    public const string UsedBy = "Swarf.UsedBy";             // rows that use it
+    public const string Uses = "Swarf.Uses";                 // nodes the highlighted node uses
+    public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
 
     // ----- Spacing, radii and type, in device-independent pixels
     public const double SpaceXs = 4, SpaceS = 8, SpaceM = 12, SpaceL = 16, SpaceXl = 24;

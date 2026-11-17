@@ -3,7 +3,7 @@ using System.Text;
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using ModelContextProtocol.Server;
 
 namespace Kerf.Swarf.Cli;
@@ -11,45 +11,45 @@ namespace Kerf.Swarf.Cli;
 /// <summary>
 /// The <c>swarf</c> command line (C21): each command opens a .swarf file, runs one assistant tool, prints what the tool
 /// says, and saves the file if it changed. A mistake changes nothing, goes to standard error, and exits with 1, so an
-/// assistant always knows. Rows the commands add or change are marked as the assistant's until the maker looks them over
+/// assistant always knows. Nodes the commands add or change are marked as the assistant's until the maker looks them over
 /// in Swarf.
 /// </summary>
 public static class Program
 {
     public const string Usage = """
-        swarf: build and edit Swarf sheets (.swarf) from the command line, for Claude Code or a maker at a terminal.
+        swarf: build and edit Swarf graphs (.swarf) from the command line, for Claude Code or a maker at a terminal.
 
         Reading
-          swarf show FILE                      every row, with its place, name, operation and result
-          swarf describe FILE ROW              one row in full: parameters, result, what it can refer to
+          swarf show FILE                      every node, with its place, name, operation and result
+          swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
           swarf ops [WORDS...]                 the operations there are, with their parameters
-          swarf check FILE                     every error and warning, and the sheet's result
+          swarf check FILE                     every error and warning, and the graph's result
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
-          swarf new FILE                       an empty sheet
-          swarf add FILE OPERATION [PARAM=VALUE...] [--after ROW | --into BLOCK] [--name NAME]
-          swarf set FILE ROW PARAM=VALUE...
-          swarf name FILE ROW [NAME]
-          swarf delete FILE ROW
-          swarf move FILE ROW up|down|in|out
-          swarf parameter FILE ROW on|off
-          swarf case FILE ROW KEY              a case for a switch
+          swarf new FILE                       an empty graph
+          swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
+          swarf set FILE NODE PARAM=VALUE...
+          swarf name FILE NODE [NAME]
+          swarf delete FILE NODE
+          swarf move FILE NODE up|down|in|out
+          swarf parameter FILE NODE on|off
+          swarf case FILE NODE KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
-        Constrained sketches (a sketch.constrained row; its drawing one entity, constraint or dimension a line)
-          swarf sketch FILE ROW                its state, entities where solved, constraints and dimensions, drawing
-          swarf sketch-add FILE ROW "LINE"...  lines added to its drawing, such as "horizontal top"
-          swarf sketch-remove FILE ROW ID      an entity (with what refers to it), constraint or dimension
-          swarf sketch-dimension FILE ROW "length bottom" NAME VALUE   a dimension row, and the line that uses it
+        Constrained sketches (a sketch.constrained node; its drawing one entity, constraint or dimension a line)
+          swarf sketch FILE NODE                its state, entities where solved, constraints and dimensions, drawing
+          swarf sketch-add FILE NODE "LINE"...  lines added to its drawing, such as "horizontal top"
+          swarf sketch-remove FILE NODE ID      an entity (with what refers to it), constraint or dimension
+          swarf sketch-dimension FILE NODE "length bottom" NAME VALUE   a dimension node, and the line that uses it
 
         For Claude Desktop, Claude Code and other MCP clients
-          swarf mcp                            an MCP server: the sheet open in Swarf if it's running, else .swarf files
+          swarf mcp                            an MCP server: the graph open in Swarf if it's running, else .swarf files
 
         Seeing and exporting
-          swarf render FILE [ROW] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
+          swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
           swarf export FILE csharp|stl|3mf|step --out PATH
 
-        Rows are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
+        Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, pass(@loop), input(radius),
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
         """;
@@ -69,7 +69,7 @@ public static class Program
             Console.WriteLine(await Run(args).ConfigureAwait(false));
             return 0;
         }
-        catch (Exception e) when (e is AssistException or SheetFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
+        catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
         {
             await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
             return 1;
@@ -78,7 +78,7 @@ public static class Program
 
     /// <summary>
     /// <c>swarf mcp</c> (C21): if Swarf is running, passes MCP's messages between standard input and output and
-    /// Swarf's pipe, so the assistant works on the open sheet, live; if not, serves the same tools itself, on files.
+    /// Swarf's pipe, so the assistant works on the open graph, live; if not, serves the same tools itself, on files.
     /// </summary>
     public static async Task Mcp()
     {
@@ -119,7 +119,7 @@ public static class Program
         var (positional, options) = Split(args.Skip(1));
         if (command == "ops")
         {
-            return new AssistantTools(new FileWorkspace(Sheet.Empty)).Operations(string.Join(' ', positional));
+            return new AssistantTools(new FileWorkspace(Graph.Empty)).Operations(string.Join(' ', positional));
         }
 
         if (positional.Count == 0)
@@ -136,40 +136,40 @@ public static class Program
                 throw new UsageException($"{path} already exists; swarf new won't overwrite it.");
             }
 
-            await SheetFiles.Save(path, Sheet.Empty).ConfigureAwait(false);
-            return $"Made an empty sheet, {path}.";
+            await GraphFiles.Save(path, Graph.Empty).ConfigureAwait(false);
+            return $"Made an empty graph, {path}.";
         }
 
-        var workspace = new FileWorkspace(await SheetFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
+        var workspace = new FileWorkspace(await GraphFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
         var tools = new AssistantTools(workspace);
-        var before = workspace.State.Sheet;
+        var before = workspace.State.Graph;
         var said = command switch
         {
             "show" => await tools.Show().ConfigureAwait(false),
-            "describe" => await tools.Describe(Need(rest, 0, "a row")).ConfigureAwait(false),
+            "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
-            "set" => await tools.Set(Need(rest, 0, "a row"), Pairs(rest.Skip(1))).ConfigureAwait(false),
-            "name" => await tools.Name(Need(rest, 0, "a row"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
-            "delete" => await tools.Delete(Need(rest, 0, "a row")).ConfigureAwait(false),
-            "move" => await tools.Move(Need(rest, 0, "a row"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
-            "parameter" => await tools.MakeParameter(Need(rest, 0, "a row"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
-            "case" => await tools.AddCase(Need(rest, 0, "a row"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
+            "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
+            "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
+            "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
+            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "case" => await tools.AddCase(Need(rest, 0, "a node"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
             "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
-            "sketch" => await tools.Sketch(Need(rest, 0, "a row")).ConfigureAwait(false),
-            "sketch-add" => await tools.SketchAdd(Need(rest, 0, "a row"), string.Join('\n', rest.Skip(1))).ConfigureAwait(false),
-            "sketch-remove" => await tools.SketchRemove(Need(rest, 0, "a row"), Need(rest, 1, "an id")).ConfigureAwait(false),
-            "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a row"), Need(rest, 1, "what it measures, such as \"length bottom\""),
+            "sketch" => await tools.Sketch(Need(rest, 0, "a node")).ConfigureAwait(false),
+            "sketch-add" => await tools.SketchAdd(Need(rest, 0, "a node"), string.Join('\n', rest.Skip(1))).ConfigureAwait(false),
+            "sketch-remove" => await tools.SketchRemove(Need(rest, 0, "a node"), Need(rest, 1, "an id")).ConfigureAwait(false),
+            "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a node"), Need(rest, 1, "what it measures, such as \"length bottom\""),
                                                               Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
             "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
-        if (!ReferenceEquals(before, workspace.State.Sheet))
+        if (!ReferenceEquals(before, workspace.State.Graph))
         {
-            await SheetFiles.Save(path, workspace.State.Sheet).ConfigureAwait(false);
+            await GraphFiles.Save(path, workspace.State.Graph).ConfigureAwait(false);
         }
 
         return said.TrimEnd();
@@ -188,11 +188,11 @@ public static class Program
             }
         }
 
-        var row = rest.Count > 0 ? rest[0] : null;
-        var png = await tools.Picture(row, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
+        var node = rest.Count > 0 ? rest[0] : null;
+        var png = await tools.Picture(node, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
         var full = Path.GetFullPath(output);
         await File.WriteAllBytesAsync(full, png).ConfigureAwait(false);
-        return $"Drew {(row is null ? "the sheet's result" : $"row {row}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
+        return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
     }
 
     private static async Task<string> Export(FileWorkspace workspace, string format, Dictionary<string, string> options)
@@ -203,8 +203,8 @@ public static class Program
         if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
         {
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, CSharpExport.Export(s.Sheet, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the sheet as C# to {output}.";
+            await File.WriteAllTextAsync(output, CSharpExport.Export(s.Graph, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the graph as C# to {output}.";
         }
 
         var shape = format.ToLowerInvariant() switch
@@ -214,9 +214,9 @@ public static class Program
             "step" or "stp" => ShapeFormat.Step,
             _ => throw new UsageException($"Export as csharp, stl, 3mf or step; not \"{format}\"."),
         };
-        var file = ShapeExport.Write(s.Sheet, s.Results, shape);
+        var file = ShapeExport.Write(s.Graph, s.Results, shape);
         await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
-        return $"Wrote the sheet's result ({Addresses.Of(s.Sheet, file.Row)}) as {ShapeExport.TypeName(shape)} to {output}." +
+        return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
                (file.Warnings.Count > 0 ? $"\nWARNING {string.Join(" ", file.Warnings)}" : "");
     }
 

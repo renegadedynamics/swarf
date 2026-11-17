@@ -1,0 +1,12 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "892yt6z93e",
+      "operation": "value.is-error",
+      "version": 1,
+      "arguments": {}
+    }
+  ]
+}

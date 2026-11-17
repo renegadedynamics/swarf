@@ -3,20 +3,20 @@ using Avalonia.Threading;
 using Kerf.Swarf.App;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Files;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Browser;
 
 /// <summary>
-/// What the web app does that the desktop doesn't need (web-app.md, step 2): it keeps the open sheet in the page's
+/// What the web app does that the desktop doesn't need (web-app.md, step 2): it keeps the open graph in the page's
 /// storage as it changes, so a closed tab doesn't lose it, and offers it back on the next visit; it tells the page when
 /// there are unsaved changes, so closing the tab asks first; and the single-threaded build says it will freeze while Kerf
 /// works.
 /// </summary>
 internal static partial class BrowserSession
 {
-    // The sheet as its file would be, and its file's name if it has one.
+    // The graph as its file would be, and its file's name if it has one.
     private const string Key = "swarf.autosave", NameKey = "swarf.autosave.name";
 
     [JSImport("globalThis.localStorage.getItem")]
@@ -62,7 +62,7 @@ internal static partial class BrowserSession
 
 #if SWARF_SINGLE_THREADED
         // Wrong must be loud: without threads Kerf works on the page's only thread, and the page stops responding while
-        // it does. Said so a long wait isn't taken for a crash, after any offer of a kept sheet (the banner shows one
+        // it does. Said so a long wait isn't taken for a crash, after any offer of a kept graph (the banner shows one
         // thing at a time).
         _ = Say(offered, () => view.ShowMessage(
             "This is Swarf's basic version, for browsers that can't run the full one (it needs a page that can be " +
@@ -81,13 +81,13 @@ internal static partial class BrowserSession
 
         view.Store.Changed += (before, after) =>
         {
-            if (ReferenceEquals(before.Sheet, after.Sheet) && ReferenceEquals(before.Saved, after.Saved))
+            if (ReferenceEquals(before.Graph, after.Graph) && ReferenceEquals(before.Saved, after.Saved))
             {
                 return;
             }
 
             Try(() => SetUnsaved(after.Dirty));
-            // Not until the offer is answered: the empty sheet at the start mustn't replace what was kept.
+            // Not until the offer is answered: the empty graph at the start mustn't replace what was kept.
             if (offered.IsCompleted)
             {
                 timer.Stop();
@@ -102,7 +102,7 @@ internal static partial class BrowserSession
         say();
     }
 
-    /// <summary>Offers back the sheet kept from the last visit, if there is one.</summary>
+    /// <summary>Offers back the graph kept from the last visit, if there is one.</summary>
     private static async Task OfferKept(MainView view)
     {
         string? text = null, keptName = null;
@@ -120,22 +120,22 @@ internal static partial class BrowserSession
             return;
         }
 
-        Sheet sheet;
+        Graph graph;
         try
         {
-            sheet = SheetFile.Read(text);
+            graph = GraphFile.Read(text);
         }
-        catch (SheetFileException e)
+        catch (GraphFileException e)
         {
-            view.ShowMessage($"The sheet kept from your last visit can't be read, so it isn't offered back: {e.Message}");
+            view.ShowMessage($"The graph kept from your last visit can't be read, so it isn't offered back: {e.Message}");
             return;
         }
 
-        var name = keptName ?? "an untitled sheet";
+        var name = keptName ?? "an untitled graph";
         if (await view.AskAsync($"Swarf kept {name} from your last visit, with changes that weren't saved. Open it?", "Open it"))
         {
             // Unsaved, as it was: Save asks where.
-            view.Store.Dispatch(_ => Commands.Opened(sheet, keptName ?? "Untitled") with { Saved = Sheet.Empty });
+            view.Store.Dispatch(_ => Commands.Opened(graph, keptName ?? "Untitled") with { Saved = Graph.Empty });
         }
         else
         {
@@ -149,14 +149,14 @@ internal static partial class BrowserSession
         RemoveItem(NameKey);
     }
 
-    /// <summary>Keeps the sheet while it has unsaved changes, and forgets it once saved; says once if it can't.</summary>
+    /// <summary>Keeps the graph while it has unsaved changes, and forgets it once saved; says once if it can't.</summary>
     private static bool Keep(AppState state, MainView view, bool warned)
     {
         try
         {
-            if (state.Dirty && state.Sheet.Rows.Count > 0)
+            if (state.Dirty && state.Graph.Nodes.Count > 0)
             {
-                SetItem(Key, SheetFile.Write(state.Sheet));
+                SetItem(Key, GraphFile.Write(state.Graph));
                 if (state.FileName is { } fileName)
                 {
                     SetItem(NameKey, fileName);
@@ -178,7 +178,7 @@ internal static partial class BrowserSession
             // Full, or storage refused (a private window): the work isn't kept, and the maker should know.
             if (!warned)
             {
-                view.ShowMessage($"Swarf can't keep a copy of this sheet in the browser ({e.Message}), so save it to a file " +
+                view.ShowMessage($"Swarf can't keep a copy of this graph in the browser ({e.Message}), so save it to a file " +
                                  "before closing the tab.", error: false, warning: true);
             }
 

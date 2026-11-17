@@ -2,7 +2,7 @@ using Kerf;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -15,10 +15,10 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class OperationTests
 {
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
@@ -40,14 +40,14 @@ public sealed class OperationTests
     [Fact]
     public async Task An_unknown_choice_is_an_error_saying_what_the_choices_are()
     {
-        var v = await Last(Box(30, 20, 10), Row("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));
+        var v = await Last(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));
         Assert.Contains("must be one of X, Y, Z", Assert.IsType<ErrorValue>(v).Message);
     }
 
     [Fact]
     public async Task A_number_is_its_value_with_its_unit()
     {
-        var v = await Last(Row("value.number", ("value", Deg(30))));
+        var v = await Last(Node("value.number", ("value", Deg(30))));
         Assert.Equal(new NumberValue(30, Dimension.Angle), v);
     }
 
@@ -55,19 +55,19 @@ public sealed class OperationTests
     public async Task The_primitives_have_their_volumes()
     {
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10))).Volume, 6);
-        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Row("part.cylinder", ("radius", Mm(5)), ("height", Mm(10))))).Volume, 6);
-        Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Row("part.sphere", ("radius", Mm(5))))).Volume, 3);
+        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10))))).Volume, 6);
+        Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("radius", Mm(5))))).Volume, 3);
     }
 
     [Fact]
     public async Task Move_offsets_and_rotate_turns()
     {
         var box = Box(30, 20, 10);
-        var moved = PartOf(await Last(box, Row("op.move", ("shape", Up), ("offset", Vector(10, 0, 5)))));
+        var moved = PartOf(await Last(box, Node("op.move", ("shape", Up), ("offset", Vector(10, 0, 5)))));
         Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
         Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
 
-        var rotated = PartOf(await Last(box, Row("op.rotate", ("shape", Up), ("axis", Choice("Z")), ("angle", Deg(90)))));
+        var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", Choice("Z")), ("angle", Deg(90)))));
         var b = rotated.Shape.Bounds();
         Assert.Equal(20, b.Max.X - b.Min.X, 6);
         Assert.Equal(30, b.Max.Y - b.Min.Y, 6);
@@ -77,13 +77,13 @@ public sealed class OperationTests
     public async Task The_Booleans_are_Kerfs()
     {
         var box = Box(30, 20, 10);
-        var tool = Row("part.cylinder", ("radius", Mm(5)), ("height", Mm(30))).Named("hole");
+        var tool = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(30))).Named("hole");
         Part kBox = new Box(30, 20, 10);
         Part kTool = new Cylinder(5, 30);
 
-        var union = PartOf(await Last(tool, box, Row("op.union", ("shape", Up), ("tool", Ref(tool)))));
-        var cut = PartOf(await Last(tool, box, Row("op.cut", ("shape", Up), ("tool", Ref(tool)))));
-        var common = PartOf(await Last(tool, box, Row("op.intersect", ("shape", Up), ("tool", Ref(tool)))));
+        var union = PartOf(await Last(tool, box, Node("op.union", ("shape", Up), ("tool", Ref(tool)))));
+        var cut = PartOf(await Last(tool, box, Node("op.cut", ("shape", Up), ("tool", Ref(tool)))));
+        var common = PartOf(await Last(tool, box, Node("op.intersect", ("shape", Up), ("tool", Ref(tool)))));
 
         Assert.Equal(kBox.Add(kTool).Value.Volume, union.Volume);
         Assert.Equal(6000 - Math.PI * 25 * 10, cut.Volume, 6);
@@ -98,8 +98,8 @@ public sealed class OperationTests
         Part kBox = new Box(30, 20, 10);
         var top = kBox.Edges().GroupBy(Axis.Z).Last();
 
-        var fillet = PartOf(await Last(box, Row("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
-        var chamfer = PartOf(await Last(box, Row("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));
+        var fillet = PartOf(await Last(box, Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
+        var chamfer = PartOf(await Last(box, Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));
 
         Assert.Equal(Kerf.Modeling.Operations.Fillet(kBox, top, 2).Value.Volume, fillet.Volume);
         Assert.Equal(Kerf.Modeling.Operations.Chamfer(kBox, top, 2).Value.Volume, chamfer.Volume);
@@ -110,8 +110,8 @@ public sealed class OperationTests
     public async Task Extrude_raises_a_face_into_a_solid()
     {
         var box = Box(30, 20, 10);
-        var top = Row("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
-        var extrusion = PartOf(await Last(box, top, Row("op.extrude", ("faces", Up), ("distance", Mm(5)))));
+        var top = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("faces", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
         Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
     }
@@ -129,14 +129,14 @@ public sealed class OperationTests
     [InlineData("select.faces", ".GroupBy(ShapeKey.Area).Last()", 2)]
     public async Task Selectors_select_what_Kerfs_selector_language_does(string selector, string steps, int count)
     {
-        var v = await Last(Box(30, 20, 10), Row(selector, ("shape", Up), ("steps", Steps(steps))));
+        var v = await Last(Box(30, 20, 10), Node(selector, ("shape", Up), ("steps", Steps(steps))));
         Assert.Equal(count, v switch { EdgesValue e => e.Edges.Count, FacesValue f => f.Faces.Count, _ => -1 });
     }
 
     [Fact]
     public async Task Picking_by_number_works_but_warns()
     {
-        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(".Numbered(3, 7)"))));
+        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(".Numbered(3, 7)"))));
         var edges = Assert.IsType<EdgesValue>(v);
         Assert.Contains("Picked by number (edge 3, 7)", Assert.Single(edges.Warnings));
     }
@@ -149,7 +149,7 @@ public sealed class OperationTests
     [InlineData(".GroupBy(ShapeKey.Radius).Last()", "Kerf can't apply these steps to the solid's edges")]
     public async Task A_selector_that_cant_be_read_or_applied_says_why(string steps, string expected)
     {
-        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(steps))));
+        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(steps))));
         var error = Assert.IsType<ErrorValue>(v);
         Assert.Equal("swarf.bad-selector", error.Code);
         Assert.Contains(expected, error.Message);
@@ -159,7 +159,7 @@ public sealed class OperationTests
     public async Task A_selector_that_selects_nothing_is_an_error_not_an_empty_selection()
     {
         // Loud, not wrong: a fillet of no edges would quietly do nothing.
-        var v = await Last(Box(30, 20, 10), Row("select.edges", ("shape", Up), ("steps", Steps(".Where(GeomType.Circle)"))));
+        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(".Where(GeomType.Circle)"))));
         Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(v).Code);
     }
 }

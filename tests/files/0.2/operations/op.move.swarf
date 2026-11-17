@@ -1,0 +1,41 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "ecggsczcy5",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "rqdgir79gz",
+      "operation": "op.move",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "offset": {
+          "vector": [
+            10,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

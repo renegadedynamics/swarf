@@ -1,0 +1,32 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "4ij9ie2ixk",
+      "operation": "sketch.text",
+      "version": 1,
+      "arguments": {
+        "text": {
+          "text": "Swarf"
+        },
+        "size": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "font": {
+          "text": "Liberation Sans"
+        },
+        "style": {
+          "choice": "Regular"
+        },
+        "across": {
+          "choice": "Center"
+        },
+        "down": {
+          "choice": "Center"
+        }
+      }
+    }
+  ]
+}

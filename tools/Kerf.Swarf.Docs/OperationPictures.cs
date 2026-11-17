@@ -1,20 +1,20 @@
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Docs;
 
 /// <summary>
-/// A picture for each operation that makes a shape: a new row of it with its defaults, as the palette adds one, after a
-/// 30 × 20 × 10 box, a rectangle or a line where it works on the row above. Drawn by Kerf's own renderer in Swarf's
+/// A picture for each operation that makes a shape: a new node of it with its defaults, as the palette adds one, after a
+/// 30 × 20 × 10 box, a rectangle or a line where it works on the node above. Drawn by Kerf's own renderer in Swarf's
 /// colours (the assistants' pictures), so no window or GPU is needed and every build draws the same.
 /// </summary>
 public static class OperationPictures
 {
-    /// <summary>What a new row starts from, for an operation whose first input is the row above.</summary>
+    /// <summary>What a new node starts from, for an operation whose first input is the node above.</summary>
     private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
@@ -26,18 +26,18 @@ public static class OperationPictures
 
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static RowId Last(AppState s) => s.Sheet.Rows[^1].Id;
+    private static NodeId Last(AppState s) => s.Graph.Nodes[^1].Id;
 
     private static AppState Add(AppState s, Registry registry, string op, params (string Name, Argument Value)[] arguments)
     {
-        s = Commands.AddRow(s, registry, op);
+        s = Commands.AddNode(s, registry, op);
         var id = Last(s);
         return arguments.Aggregate(s, (st, a) => Commands.SetArgument(st, id, a.Name, a.Value));
     }
 
     /// <summary>
     /// Examples for operations whose defaults alone make nothing worth seeing: a Boolean needs a tool, a draft the sides
-    /// of a solid, a revolution a sketch beside its axis, a sweep a path. Each ends with the operation's row.
+    /// of a solid, a revolution a sketch beside its axis, a sweep a path. Each ends with the operation's node.
     /// </summary>
     private static readonly Dictionary<string, Func<Registry, AppState>> Recipes = new(StringComparer.Ordinal)
     {
@@ -51,7 +51,7 @@ public static class OperationPictures
         {
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
             var box = Last(s);
-            var sides = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]"), new RowReference(box));
+            var sides = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]"), new NodeReference(box));
             return Add(s, r, "op.draft", ("faces", sides), ("angle", new Literal(new NumberValue(10, Dimension.Angle))));
         },
         ["op.revolve"] = r =>
@@ -66,7 +66,7 @@ public static class OperationPictures
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
             var box = Last(s);
             s = Add(s, r, "sketch.constrained", ("drawing", new Literal(new TextValue("point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b"))));
-            var top = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new RowReference(box));
+            var top = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
             s = Add(s, r, "sketch.on-face", ("face", top));
             return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("Counterbored"))), ("size", new Literal(new ChoiceValue("M5"))));
         },
@@ -75,7 +75,7 @@ public static class OperationPictures
             var s = Add(AppState.Empty, r, "sketch.circle", ("radius", Mm(1.5)));
             var circle = Last(s);
             s = Add(s, r, "outline.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
-            return Add(s, r, "op.sweep", ("sketch", new RowReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
+            return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
         },
     };
 
@@ -85,7 +85,7 @@ public static class OperationPictures
         var box = Last(s);
         s = Add(s, r, "part.cylinder", ("radius", Mm(7)), ("height", Mm(20)));
         var cylinder = Last(s);
-        return Add(s, r, op, ("shape", new RowReference(box)), ("tool", new RowReference(cylinder)));
+        return Add(s, r, op, ("shape", new NodeReference(box)), ("tool", new NodeReference(cylinder)));
     }
 
     private static AppState SketchBoolean(Registry r, string op)
@@ -94,9 +94,9 @@ public static class OperationPictures
         var rectangle = Last(s);
         s = Add(s, r, "sketch.circle", ("radius", Mm(9)));
         var circle = Last(s);
-        s = Add(s, r, "sketch.move", ("sketch", new RowReference(circle)), ("offset", new Literal(new VectorValue(15, 10, 0))));
+        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("offset", new Literal(new VectorValue(15, 10, 0))));
         var moved = Last(s);
-        return Add(s, r, op, ("sketch", new RowReference(rectangle)), ("tool", new RowReference(moved)));
+        return Add(s, r, op, ("sketch", new NodeReference(rectangle)), ("tool", new NodeReference(moved)));
     }
 
     /// <summary>The picture of each operation that has one, as a PNG, by the operation's id.</summary>
@@ -117,10 +117,10 @@ public static class OperationPictures
             }
             else if (Base(op) is { } first)
             {
-                s = Commands.AddRow(s, registry, first);
+                s = Commands.AddNode(s, registry, first);
                 if (first == "part.box")
                 {
-                    var box = s.Sheet.Rows[^1].Id;
+                    var box = s.Graph.Nodes[^1].Id;
                     s = Commands.SetArgument(s, box, "length", new Literal(new NumberValue(30, Dimension.Length)));
                     s = Commands.SetArgument(s, box, "width", new Literal(new NumberValue(20, Dimension.Length)));
                 }
@@ -128,15 +128,15 @@ public static class OperationPictures
 
             try
             {
-                s = Recipes.ContainsKey(op.Id) ? s : Commands.AddRow(s, registry, op.Id);
+                s = Recipes.ContainsKey(op.Id) ? s : Commands.AddNode(s, registry, op.Id);
             }
             catch (ArgumentException)
             {
                 continue; // an operation the palette can't add on its own (a function's, say)
             }
 
-            var results = await new Evaluator(registry).Evaluate(s.Sheet).ConfigureAwait(false);
-            Kerf.Modeling.ModelShape? shape = results[s.Sheet.Rows[^1].Id] switch
+            var results = await new Evaluator(registry).Evaluate(s.Graph).ConfigureAwait(false);
+            Kerf.Modeling.ModelShape? shape = results[s.Graph.Nodes[^1].Id] switch
             {
                 PartValue p => p.Part,
                 SketchValue k => k.Sketch,

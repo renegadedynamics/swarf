@@ -1,0 +1,36 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "pnv3zivy34",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "2m2spzxuyp",
+      "operation": "sketch.place",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "plane": {
+          "choice": "XY"
+        },
+        "offset": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

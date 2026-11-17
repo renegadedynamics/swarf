@@ -1,0 +1,37 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "xrbs9i5f3u",
+      "operation": "sketch.rectangle",
+      "version": 1,
+      "arguments": {
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "e7y4gr4isd",
+      "operation": "sketch.move",
+      "version": 1,
+      "arguments": {
+        "sketch": "above",
+        "offset": {
+          "vector": [
+            10,
+            0,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

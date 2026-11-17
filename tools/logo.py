@@ -25,7 +25,7 @@ SIZE = 1024
 CORNER = 224
 WIDE, NARROW = 118, 34   # the ribbon's width in the middle, and at the tips of its curls
 REACH, TIP, TURNS = 205, 46, 1.2
-ROTATE, MIRROR = 0.0, True  # chosen from a sheet of turns and mirrors: the upright S reads best
+ROTATE, MIRROR = 0.0, True  # chosen from a graph of turns and mirrors: the upright S reads best
 
 
 def shaving():
@@ -125,7 +125,7 @@ def main():
     for size in (16, 32, 48, 64, 128, 256, 512, 1024):
         render(size).save(f"{OUT}/swarf-{size}.png")
     render(256, document=True).save(f"{OUT}/swarf-document-256.png")
-    render(1024, document=True).save(f"{OUT}/swarf-document-1024.png")  # the macOS sheet icon (packaging/macos)
+    render(1024, document=True).save(f"{OUT}/swarf-document-1024.png")  # the macOS graph icon (packaging/macos)
     sizes = [16, 24, 32, 48, 64, 128, 256]
     # Each size drawn for itself, not scaled from the largest, so small icons stay crisp.
     render(256).save(f"{OUT}/swarf.ico", sizes=[(n, n) for n in sizes], append_images=[render(n) for n in sizes])

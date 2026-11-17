@@ -1,0 +1,200 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "up2yuamtmh",
+      "name": "plate",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 80,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 50,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "6i85beqwh6",
+      "operation": "op.fillet",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "edges": {
+          "call": "select.edges",
+          "version": 2,
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".ParallelTo(Axis.Z)"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "radius": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "2zew9ku7fp",
+      "name": "boss",
+      "operation": "part.cylinder",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 13,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 14,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "gbau22kicv",
+      "operation": "op.move",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "offset": {
+          "vector": [
+            0,
+            0,
+            7
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ge4hcgmrf6",
+      "operation": "op.union",
+      "version": 1,
+      "arguments": {
+        "shape": {
+          "node": "6i85beqwh6"
+        },
+        "tool": {
+          "node": "gbau22kicv"
+        }
+      }
+    },
+    {
+      "id": "7hjffkd7wq",
+      "name": "bore",
+      "operation": "part.cylinder",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 7,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 60,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "mg92pftax7",
+      "operation": "op.cut",
+      "version": 1,
+      "arguments": {
+        "shape": {
+          "node": "ge4hcgmrf6"
+        },
+        "tool": {
+          "node": "7hjffkd7wq"
+        }
+      }
+    },
+    {
+      "id": "y58pfcts6k",
+      "operation": "op.fillet",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "edges": {
+          "call": "select.edges",
+          "version": 2,
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".GroupBy(Axis.Z).Last()"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "radius": {
+          "number": 1.5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "dz346cqzxi",
+      "name": "slot",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "8jtmefuxj5",
+      "operation": "op.move",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "offset": {
+          "vector": [
+            0,
+            -18,
+            0
+          ],
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ahexuuw4kd",
+      "name": "bracket",
+      "operation": "op.cut",
+      "version": 1,
+      "arguments": {
+        "shape": {
+          "node": "y58pfcts6k"
+        },
+        "tool": {
+          "node": "8jtmefuxj5"
+        }
+      }
+    }
+  ]
+}

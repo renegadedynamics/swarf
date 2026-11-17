@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "k5ashh7cqt",
+      "operation": "sketch.circle",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

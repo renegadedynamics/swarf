@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "qr4bjjvg4v",
+      "operation": "sketch.slot",
+      "version": 1,
+      "arguments": {
+        "centres": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

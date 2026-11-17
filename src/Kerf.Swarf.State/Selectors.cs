@@ -2,7 +2,7 @@ using System.Globalization;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
@@ -26,7 +26,7 @@ public static class Selectors
 
     /// <summary>A selector as an inline argument, of a solid, with what it selected when made (none: "").</summary>
     public static Call Inline(SelectorOf of, SelectorSteps steps, Argument shape, string fingerprint = "") =>
-        new(OperationOf(of), BuiltIn.SelectorVersion, Row.Args(
+        new(OperationOf(of), BuiltIn.SelectorVersion, Node.Args(
             ("shape", shape), ("steps", new Literal(new TextValue(steps.ToString()))), ("fingerprint", new Literal(new TextValue(fingerprint)))));
 
     /// <summary>The fingerprint of what some steps select from a solid (C14), as the selector stores it; empty if the
@@ -43,7 +43,7 @@ public static class Selectors
         }
     }
 
-    /// <summary>A selector's steps, or null if its text can't be read (the row then shows Swarf's error).</summary>
+    /// <summary>A selector's steps, or null if its text can't be read (the node then shows Swarf's error).</summary>
     public static SelectorSteps? StepsOf(IReadOnlyDictionary<string, Argument> arguments)
     {
         var text = arguments.TryGetValue("steps", out var a) && a is Literal { Value: TextValue t } ? t.Text : "";

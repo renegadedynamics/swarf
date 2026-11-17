@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Viewer;
@@ -36,9 +36,9 @@ public sealed class SketchRoughEdgesTests
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        var row = Row.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
-        view.Store.Dispatch(_ => Commands.Opened(Sheet.Of(row), "sketch.swarf"));
-        view.Store.Dispatch(s => SketchCommands.Enter(s, row.Id));
+        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        view.Store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await Settle(view);
         view.Model.Session.Resize(1000, 800, 1);
         view.Model.Session.LookAlong(new Vector3(0, 0, -1), animate: false);
@@ -75,11 +75,11 @@ public sealed class SketchRoughEdgesTests
         view.Model.Session.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, modifiers);
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Sheet.Rows[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
 
-    private static SketchView View(AppState s) => SketchView.Of(s, s.Sheet.Rows[0].Id)!;
+    private static SketchView View(AppState s) => SketchView.Of(s, s.Graph.Nodes[0].Id)!;
 
-    // The new row's 40 × 20 rectangle, its corner fixed at the origin, with some of its lines taken out.
+    // The new node's 40 × 20 rectangle, its corner fixed at the origin, with some of its lines taken out.
     private static string Rectangle(params string[] without) =>
         string.Join('\n', SketchDrawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
 
@@ -139,13 +139,13 @@ public sealed class SketchRoughEdgesTests
         Assert.Contains(View(view.Store.State).Lines, l => l.Kind == SketchMark.Dimension && Math.Abs(l.From.Y - placed.At.Y) < 1e-3 && Math.Abs(l.To.Y - placed.At.Y) < 1e-3);
         Assert.Equal(placed.At, view.Model.Session.Notes[View(view.Store.State).Notes.ToList().IndexOf(placed)].At); // and the view shows it there
 
-        // Saved with the sheet and read back, it's still there.
-        var saved = Core.Files.SheetFile.Write(view.Store.State.Sheet);
-        Assert.Contains("label (0, -", Text(view.Store.State with { Sheet = Core.Files.SheetFile.Read(saved) }));
+        // Saved with the graph and read back, it's still there.
+        var saved = Core.Files.GraphFile.Write(view.Store.State.Graph);
+        Assert.Contains("label (0, -", Text(view.Store.State with { Graph = Core.Files.GraphFile.Read(saved) }));
 
         // The geometry moves (the width made 60 mm): the label keeps its place below the bottom's middle.
-        view.Store.Dispatch(s => Commands.Edit(s, s.Sheet.Replace(s.Sheet.Rows[0].WithArgument("drawing",
-            new Literal(new TextValue(text.Replace("= 40 mm", "= 60 mm", StringComparison.Ordinal))))), s.Sheet.Rows[0].Id));
+        view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(s.Graph.Nodes[0].WithArgument("drawing",
+            new Literal(new TextValue(text.Replace("= 40 mm", "= 60 mm", StringComparison.Ordinal))))), s.Graph.Nodes[0].Id));
         await Settle(view);
         Assert.Equal(30, View(view.Store.State).Notes.Single(n => n.Dimension == "length1").At.X, 3);
 
@@ -286,7 +286,7 @@ public sealed class SketchRoughEdgesTests
         session.PointerMove(to.X, to.Y);
         await Settle(view); // the step, then its faces, worked out off the UI thread
 
-        // Still held, the sketch's faces are already 60 wide, not the row's 40.
+        // Still held, the sketch's faces are already 60 wide, not the node's 40.
         Assert.Contains("(40, 0)", Text(view.Store.State)); // nothing written yet
         Assert.Equal(60, session.Scene.Bounds.Max.X, 1);
         Assert.Equal(20, session.Scene.Bounds.Max.Y, 3);
@@ -294,11 +294,11 @@ public sealed class SketchRoughEdgesTests
         session.PointerUp(to.X, to.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
         await Settle(view);
         Assert.Equal(60, session.Scene.Bounds.Max.X, 1);
-        Assert.Equal(60 * 20, ((SketchValue)view.Store.State.ResultOf(view.Store.State.Sheet.Rows[0].Id)!).Sketch.Area, 0);
+        Assert.Equal(60 * 20, ((SketchValue)view.Store.State.ResultOf(view.Store.State.Graph.Nodes[0].Id)!).Sketch.Area, 0);
     }
 
     [Fact]
-    public async Task The_faces_a_drag_shows_are_the_rows_own_from_the_same_solution()
+    public async Task The_faces_a_drag_shows_are_the_nodes_own_from_the_same_solution()
     {
         var store = await StoreSketching(Rectangle("length bottom = 40 mm"));
         var grab = SketchCommands.Grab(store.State, new Point2D(40, 0), tolerance: 1)!;
@@ -337,9 +337,9 @@ public sealed class SketchRoughEdgesTests
     private static async Task<PumpedStore> StoreSketching(string drawing)
     {
         var store = new PumpedStore();
-        var row = Row.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
-        store.Dispatch(_ => Commands.Opened(Sheet.Of(row), "sketch.swarf"));
-        store.Dispatch(s => SketchCommands.Enter(s, row.Id));
+        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         return store;
     }

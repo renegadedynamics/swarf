@@ -1,0 +1,40 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "nhtzcj2qxk",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "a2gkzqncqr",
+      "operation": "op.rotate",
+      "version": 1,
+      "arguments": {
+        "shape": "above",
+        "axis": {
+          "choice": "Z"
+        },
+        "angle": {
+          "number": 90,
+          "unit": "deg"
+        }
+      }
+    }
+  ]
+}

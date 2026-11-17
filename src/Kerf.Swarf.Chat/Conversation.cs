@@ -11,7 +11,7 @@ public abstract record ChatEvent
     /// <summary>Claude said something.</summary>
     public sealed record Said(string Text) : ChatEvent;
 
-    /// <summary>Claude used a tool on the sheet.</summary>
+    /// <summary>Claude used a tool on the graph.</summary>
     public sealed record UsedTool(string Name, string Input, ToolOutcome Outcome) : ChatEvent;
 
     /// <summary>Claude searched the web or read a page (Anthropic runs these, not Swarf).</summary>
@@ -34,8 +34,8 @@ public abstract record ChatEvent
 }
 
 /// <summary>
-/// A conversation with Claude about the sheet open in Swarf (C21, roadmap step 11 part 4), using the maker's own API key:
-/// each message runs Claude's turns until it's done, using the assistant tools on the sheet, so its edits appear as it
+/// A conversation with Claude about the graph open in Swarf (C21, roadmap step 11 part 4), using the maker's own API key:
+/// each message runs Claude's turns until it's done, using the assistant tools on the graph, so its edits appear as it
 /// makes them, undoable and marked. The cost so far is worked out from the API's usage at list prices.
 /// </summary>
 public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
@@ -46,9 +46,9 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
     public const string Instructions = McpTools.Instructions + """
 
 
-        You are working in Swarf's own chat panel, beside the sheet: the maker watches your rows appear as you add them.
+        You are working in Swarf's own chat panel, beside the graph: the maker watches your nodes appear as you add them.
         Keep your messages short and plain. Before building, say in a sentence what you'll make; after, say what you made,
-        naming the rows that matter, and any warning Swarf gave. Look at a picture of the result before you say it's done.
+        naming the nodes that matter, and any warning Swarf gave. Look at a picture of the result before you say it's done.
         If the maker refers to "this" or "these", use `selection` to see what they've selected and picked.
         The maker can attach pictures and PDFs to a message (a photo of the object, a drawing, a datasheet): look at them
         closely, and if a real object's sizes can't be found, ask for one.
@@ -89,7 +89,7 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
     /// <param name="attachments">Pictures and PDFs the maker gives with the message, which Claude sees before the words.</param>
     public async Task Send(string text, CancellationToken cancellationToken = default, IWorkspace? on = null, IReadOnlyList<Attachment>? attachments = null)
     {
-        var sheet = on ?? workspace;
+        var graph = on ?? workspace;
         var mark = _messages.Count;
         _messages.Add(attachments is { Count: > 0 }
             ? new BetaUserMessageParam { Content = new List<BetaContentBlockParam>([.. attachments.Select(a => a.Block()), new BetaTextBlockParam { Text = text }]) }
@@ -138,7 +138,7 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
                     {
                         said.Add(new BetaToolUseBlockParam { ID = use.ID, Name = use.Name, Input = use.Input });
                         Happened?.Invoke(new ChatEvent.Busy($"Using {use.Name}…"));
-                        var outcome = await ChatTools.Run(sheet, use.Name, use.Input, cancellationToken).ConfigureAwait(false);
+                        var outcome = await ChatTools.Run(graph, use.Name, use.Input, cancellationToken).ConfigureAwait(false);
                         Happened?.Invoke(new ChatEvent.UsedTool(use.Name, JsonSerializer.Serialize(use.Input, ChatJson.Default.IReadOnlyDictionaryStringJsonElement), outcome));
                         results.Add(Result(use.ID, outcome));
                     }
@@ -188,7 +188,7 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
         catch (OperationCanceledException)
         {
             Undo(mark);
-            Happened?.Invoke(new ChatEvent.Note("Stopped. The rows already added stay; undo takes them back."));
+            Happened?.Invoke(new ChatEvent.Note("Stopped. The nodes already added stay; undo takes them back."));
         }
         catch (Exception e)
         {
@@ -199,7 +199,7 @@ public sealed class Conversation(IWorkspace workspace, AnthropicClient client)
     }
 
     // A message that didn't finish is taken out of the history, so the next request is well formed (every tool call
-    // answered): the sheet keeps what was done, and the maker can send it again.
+    // answered): the graph keeps what was done, and the maker can send it again.
     private void Undo(int mark) => _messages.RemoveRange(mark, _messages.Count - mark);
 
     private MessageCreateParams Parameters() => new()

@@ -26,7 +26,7 @@ public enum Modifiers
 /// The viewer (C17), apart from the head that shows it: what it shows, the camera, input, picking and the events back
 /// to the host. A head (the desktop's OpenGL control, the browser's canvas) gives it a drawing interface, pointer events
 /// in device pixels and the size, and draws a frame when <see cref="FrameRequested"/> asks. Everything happens on the
-/// UI thread. It never sees the sheet: the host sets a scene of items with ids it chose, and hears back about elements
+/// UI thread. It never sees the graph: the host sets a scene of items with ids it chose, and hears back about elements
 /// by those ids.
 /// </summary>
 public sealed class ViewerSession

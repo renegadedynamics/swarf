@@ -1,5 +1,5 @@
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -11,18 +11,18 @@ namespace Kerf.Swarf.App.Tests;
 public sealed class SketchViewTests
 {
     // The constrained link example with its drawing changed, evaluated.
-    private static async Task<(AppState State, RowId Sketch)> Link(Func<string, string>? change = null)
+    private static async Task<(AppState State, NodeId Sketch)> Link(Func<string, string>? change = null)
     {
         var store = new PumpedStore();
-        var sheet = Examples.ConstrainedLink();
-        var sketch = sheet.Rows[1];
+        var graph = Examples.ConstrainedLink();
+        var sketch = graph.Nodes[1];
         if (change is not null)
         {
             var drawing = ((TextValue)((Literal)sketch.Arguments["drawing"]).Value).Text;
-            sheet = sheet.Replace(sketch.WithArgument("drawing", new Literal(new TextValue(change(drawing)))));
+            graph = graph.Replace(sketch.WithArgument("drawing", new Literal(new TextValue(change(drawing)))));
         }
 
-        store.Dispatch(_ => Commands.Opened(sheet, "link.swarf"));
+        store.Dispatch(_ => Commands.Opened(graph, "link.swarf"));
         await store.Settle();
         return (store.State, sketch.Id);
     }
@@ -35,7 +35,7 @@ public sealed class SketchViewTests
         Assert.Equal("Fully constrained.", view.State);
         Assert.All(view.Lines.Where(l => l.Kind is not SketchMark.Dimension), l => Assert.Equal(SketchMark.Fixed, l.Kind));
         var texts = view.Notes.Select(n => n.Text).ToList();
-        Assert.Contains("centres 50", texts); // a dimension row's name and value
+        Assert.Contains("centres 50", texts); // a dimension node's name and value
         Assert.Contains("radius 8", texts);
         Assert.Equal(4, texts.Count(t => t == "T")); // four tangents
         Assert.Equal(2, texts.Count(t => t == "=")); // equal: on both arcs
@@ -68,9 +68,9 @@ public sealed class SketchViewTests
     }
 
     [Fact]
-    public async Task A_row_that_isnt_a_constrained_sketch_has_no_sketch_view()
+    public async Task A_node_that_isnt_a_constrained_sketch_has_no_sketch_view()
     {
         var (s, _) = await Link();
-        Assert.Null(SketchView.Of(s, s.Sheet.Rows[^1].Id));
+        Assert.Null(SketchView.Of(s, s.Graph.Nodes[^1].Id));
     }
 }

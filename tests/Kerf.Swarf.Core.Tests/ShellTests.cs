@@ -1,7 +1,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -12,17 +12,17 @@ namespace Kerf.Swarf.Core.Tests;
 /// against volumes worked by hand, exported as the same Offset call.</summary>
 public sealed class ShellTests
 {
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
     // A 40 × 30 × 20 box, shelled open at the top.
-    private static Row[] Box(string side, double thickness = 2) =>
+    private static Node[] Box(string side, double thickness = 2) =>
     [
         S.Box(40, 30, 20),
-        Row("op.shell", ("shape", Up), ("openings", TopOf("select.faces", Up)), ("thickness", Mm(thickness)), ("side", Choice(side))),
+        Node("op.shell", ("shape", Up), ("openings", TopOf("select.faces", Up)), ("thickness", Mm(thickness)), ("side", Choice(side))),
     ];
 
     [Fact]
@@ -52,13 +52,13 @@ public sealed class ShellTests
     }
 
     [Fact]
-    public async Task It_exports_as_Kerfs_Offset_and_gives_the_sheets_result()
+    public async Task It_exports_as_Kerfs_Offset_and_gives_the_graphs_result()
     {
         foreach (var side in new[] { "Inside", "Outside" })
         {
-            var sheet = Sheet.Of(Box(side));
-            var expected = (PartValue)(await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id];
-            var code = CSharpExport.Export(sheet);
+            var graph = Graph.Of(Box(side));
+            var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+            var code = CSharpExport.Export(graph);
             Assert.Contains("Offset(", code);
             var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
             Assert.Equal(expected.Part.Volume, part.Volume);

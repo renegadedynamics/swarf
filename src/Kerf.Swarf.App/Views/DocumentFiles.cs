@@ -31,7 +31,7 @@ public interface IDocumentFiles
 /// <summary>Avalonia's storage provider: file dialogs on the desktop, the browser's file pickers in the browser.</summary>
 public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
 {
-    private static readonly FilePickerFileType SwarfFiles = new("Swarf sheets") { Patterns = ["*.swarf"], MimeTypes = ["application/json"] };
+    private static readonly FilePickerFileType SwarfFiles = new("Swarf graphs") { Patterns = ["*.swarf"], MimeTypes = ["application/json"] };
     private IStorageFile? _current;
 
     /// <summary>
@@ -45,7 +45,7 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
 
     public async Task<(string Name, byte[] Data)?> OpenAsync()
     {
-        var files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open a sheet", FileTypeFilter = [SwarfFiles, FilePickerFileTypes.All] });
+        var files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open a graph", FileTypeFilter = [SwarfFiles, FilePickerFileTypes.All] });
         if (files.Count == 0)
         {
             return null;
@@ -69,7 +69,7 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
         var file = ask || _current is null
             ? await Storage.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Save the sheet", SuggestedFileName = suggestedName, DefaultExtension = "swarf", FileTypeChoices = [SwarfFiles],
+                Title = "Save the graph", SuggestedFileName = suggestedName, DefaultExtension = "swarf", FileTypeChoices = [SwarfFiles],
             })
             : _current;
         if (file is null)

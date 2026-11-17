@@ -2,7 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -15,38 +15,38 @@ public sealed class GroupViewTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static Row Box(string name, double size) =>
-        Row.Create("part.box", 1, ("length", Mm(size)), ("width", Mm(size)), ("height", Mm(size))).WithName(name);
+    private static Node Box(string name, double size) =>
+        Node.Create("part.box", 1, ("length", Mm(size)), ("width", Mm(size)), ("height", Mm(size))).WithName(name);
 
-    private static Row Cylinder(string name) => Row.Create("part.cylinder", 1, ("radius", Mm(5)), ("height", Mm(10))).WithName(name);
+    private static Node Cylinder(string name) => Node.Create("part.cylinder", 1, ("radius", Mm(5)), ("height", Mm(10))).WithName(name);
 
-    private static Row Number(string name) => Row.Create("value.number", 1, ("value", Mm(3))).WithName(name);
+    private static Node Number(string name) => Node.Create("value.number", 1, ("value", Mm(3))).WithName(name);
 
-    /// <summary>A group of rows, saved as 0.1 saved it (no Shows argument), or set to show all its shapes.</summary>
-    private static Row Group(string name, bool all, params Row[] rows)
+    /// <summary>A group of nodes, saved as 0.1 saved it (no Shows argument), or set to show all its shapes.</summary>
+    private static Node Group(string name, bool all, params Node[] nodes)
     {
-        var group = all ? Row.Create(Flow.Object, 1, (Flow.Shows, new Literal(new ChoiceValue(Flow.ShowsAll)))) : Row.Create(Flow.Object, 1);
-        return group.WithName(name).WithBlocks(Block.Of("properties", rows));
+        var group = all ? Node.Create(Flow.Object, 1, (Flow.Shows, new Literal(new ChoiceValue(Flow.ShowsAll)))) : Node.Create(Flow.Object, 1);
+        return group.WithName(name).WithBlocks(Block.Of("properties", nodes));
     }
 
-    private static Row List(string name, params Row[] rows) => Row.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", rows));
+    private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));
 
-    private static async Task<AppState> Evaluated(Sheet sheet, RowId select)
+    private static async Task<AppState> Evaluated(Graph graph, NodeId select)
     {
-        var results = await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken);
-        return Commands.WithResults(AppState.Empty with { Sheet = sheet, Selected = select }, sheet, results, evaluating: false);
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        return Commands.WithResults(AppState.Empty with { Graph = graph, Selected = select }, graph, results, evaluating: false);
     }
 
     [Fact]
-    public async Task A_group_shows_its_last_shape_as_that_rows_own()
+    public async Task A_group_shows_its_last_shape_as_that_nodes_own()
     {
         var cylinder = Cylinder("pin");
         var group = Group("part", all: false, Box("body", 20), cylinder, Number("size")); // a number last: not a shape
-        var s = await Evaluated(Sheet.Of(group), group.Id);
+        var s = await Evaluated(Graph.Of(group), group.Id);
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.False(shown.IsWhole);
-        Assert.Equal(cylinder.Id, shown.Row); // its own row, so picking on it works
+        Assert.Equal(cylinder.Id, shown.Node); // its own node, so picking on it works
         Assert.Contains("shows its last shape", shown.Note);
     }
 
@@ -56,13 +56,13 @@ public sealed class GroupViewTests
         var body = Box("body", 20);
         var pin = Cylinder("pin");
         var group = Group("part", all: true, body, Number("size"), pin);
-        var s = await Evaluated(Sheet.Of(group), group.Id);
+        var s = await Evaluated(Graph.Of(group), group.Id);
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.True(shown.IsWhole);
-        Assert.Equal(group.Id, shown.Row);
-        Assert.Equal([body.Id, pin.Id], shown.Items.Select(i => i.Row!.Value));
-        Assert.Equal([body.Id.Value, pin.Id.Value], shown.Items.Select(i => i.Id)); // the view's items, by row
+        Assert.Equal(group.Id, shown.Node);
+        Assert.Equal([body.Id, pin.Id], shown.Items.Select(i => i.Node!.Value));
+        Assert.Equal([body.Id.Value, pin.Id.Value], shown.Items.Select(i => i.Id)); // the view's items, by node
         Assert.IsType<Part>(shown.Shape); // all of them as one, for exporting and pictures
         Assert.Contains("Select one to pick on it", shown.Note);
     }
@@ -74,11 +74,11 @@ public sealed class GroupViewTests
         var lastOnly = Group("g1", all: false, Box("b", 12), Cylinder("c"));
         var both = Group("g2", all: true, Box("d", 14), Cylinder("e"));
         var list = List("parts", a, lastOnly, both);
-        var s = await Evaluated(Sheet.Of(list), list.Id);
+        var s = await Evaluated(Graph.Of(list), list.Id);
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.True(shown.IsWhole);
-        var names = shown.Items.Select(i => s.Sheet[i.Row!.Value].Name);
+        var names = shown.Items.Select(i => s.Graph[i.Node!.Value].Name);
         Assert.Equal(["a", "c", "d", "e"], names);
     }
 
@@ -87,21 +87,21 @@ public sealed class GroupViewTests
     {
         var plate = Box("plate", 30);
         var group = Group("sizes", all: true, Number("width"), Number("height"));
-        var s = await Evaluated(Sheet.Of(plate, group), group.Id);
+        var s = await Evaluated(Graph.Of(plate, group), group.Id);
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
-        Assert.Equal(plate.Id, shown.Row);
+        Assert.Equal(plate.Id, shown.Node);
         Assert.Contains("not a shape", shown.Note);
         Assert.Null(Shown.WholeOf(s, group.Id));
     }
 
     [Fact]
-    public async Task A_failed_row_in_a_group_shown_whole_is_said_not_hidden()
+    public async Task A_failed_node_in_a_group_shown_whole_is_said_not_hidden()
     {
-        // An unnamed row isn't a property, so its failure doesn't fail the group: the note must say so.
-        var cut = Row.Create("op.cut", 1, ("shape", Above.Instance));
+        // An unnamed node isn't a property, so its failure doesn't fail the group: the note must say so.
+        var cut = Node.Create("op.cut", 1, ("shape", Above.Instance));
         var group = Group("part", all: true, Box("body", 20), cut, Cylinder("pin"));
-        var s = await Evaluated(Sheet.Of(group), group.Id);
+        var s = await Evaluated(Graph.Of(group), group.Id);
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.True(shown.IsWhole);
@@ -112,11 +112,11 @@ public sealed class GroupViewTests
     public async Task Exporting_a_list_writes_its_shapes_together()
     {
         var list = List("parts", Box("a", 10), Box("b", 12));
-        var s = await Evaluated(Sheet.Of(list), list.Id);
+        var s = await Evaluated(Graph.Of(list), list.Id);
 
         var whole = Assert.IsType<Shown>(Shown.WholeOf(s, list.Id));
-        var file = ShapeExport.Write(whole.Shape, whole.Row, "the list", ShapeFormat.Stl, TestContext.Current.CancellationToken);
-        Assert.Equal(list.Id, file.Row);
+        var file = ShapeExport.Write(whole.Shape, whole.Node, "the list", ShapeFormat.Stl, TestContext.Current.CancellationToken);
+        Assert.Equal(list.Id, file.Node);
         Assert.True(file.Data.Length > 84); // a binary STL's header and count, and triangles after them
 
         // Two boxes' worth of triangles: 12 each.
@@ -126,23 +126,23 @@ public sealed class GroupViewTests
     [Fact]
     public async Task Sketches_shown_together_export_as_STEP_and_not_as_a_mesh()
     {
-        var circle = Row.Create("sketch.circle", 1, ("radius", Mm(5))).WithName("round");
-        var square = Row.Create("sketch.rectangle", 1, ("width", Mm(8)), ("height", Mm(8))).WithName("square");
+        var circle = Node.Create("sketch.circle", 1, ("radius", Mm(5))).WithName("round");
+        var square = Node.Create("sketch.rectangle", 1, ("width", Mm(8)), ("height", Mm(8))).WithName("square");
         var list = List("outlines", circle, square);
-        var s = await Evaluated(Sheet.Of(list), list.Id);
+        var s = await Evaluated(Graph.Of(list), list.Id);
 
         var whole = Assert.IsType<Shown>(Shown.WholeOf(s, list.Id));
         Assert.IsType<Sketch>(whole.Shape);
-        var problem = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(whole.Shape, whole.Row, "The list", ShapeFormat.Stl, TestContext.Current.CancellationToken));
+        var problem = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Stl, TestContext.Current.CancellationToken));
         Assert.Contains("STL mesh needs solids", problem.Message);
-        Assert.NotEmpty(ShapeExport.Write(whole.Shape, whole.Row, "The list", ShapeFormat.Step, TestContext.Current.CancellationToken).Data);
+        Assert.NotEmpty(ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Step, TestContext.Current.CancellationToken).Data);
     }
 
     [Fact]
     public void A_new_group_shows_its_last_shape_and_says_so_in_the_file()
     {
-        var s = Commands.AddRow(AppState.Empty, Registry.Default, Flow.Object);
-        var group = s.Sheet.Rows[0];
+        var s = Commands.AddNode(AppState.Empty, Registry.Default, Flow.Object);
+        var group = s.Graph.Nodes[0];
         Assert.Equal(new Literal(new ChoiceValue(Flow.ShowsLast)), group.Arguments[Flow.Shows]);
     }
 }

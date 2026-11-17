@@ -1,7 +1,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -13,20 +13,20 @@ namespace Kerf.Swarf.Core.Tests;
 /// edges as a path, the loud cases and the export.</summary>
 public sealed class SweepTests
 {
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
-    private static Row Circle(double radius) => Row("sketch.circle", ("radius", Mm(radius)));
+    private static Node Circle(double radius) => Node("sketch.circle", ("radius", Mm(radius)));
 
-    private static Row LineRow(double x, double y) => Row("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(x, y, 0)));
+    private static Node LineNode(double x, double y) => Node("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(x, y, 0)));
 
-    private static Row SweepRow(Row sketch, string profile = "At the start", bool frenet = false, string corners = "Transformed") =>
-        Row("op.sweep", ("path", Up), ("sketch", Ref(sketch)), ("profile", Choice(profile)),
+    private static Node SweepNode(Node sketch, string profile = "At the start", bool frenet = false, string corners = "Transformed") =>
+        Node("op.sweep", ("path", Up), ("sketch", Ref(sketch)), ("profile", Choice(profile)),
             ("frenet", new Literal(new BooleanValue(frenet))), ("corners", Choice(corners)), ("result", Choice("New solid")));
 
     [Fact]
@@ -34,7 +34,7 @@ public sealed class SweepTests
     {
         // Drawn on XY, the circle is turned to face along the line: a cylinder along X, not a flat disc.
         var circle = Circle(2);
-        var part = PartOf(await Last(circle, LineRow(30, 0), SweepRow(circle)));
+        var part = PartOf(await Last(circle, LineNode(30, 0), SweepNode(circle)));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
         var bounds = part.Shape.Bounds();
         Assert.Equal(30, bounds.Max.X - bounds.Min.X, 6);
@@ -46,9 +46,9 @@ public sealed class SweepTests
     {
         // A 20 mm line, then a quarter circle of radius 10 (tangent, so no corner): 20 + 5π long.
         var circle = Circle(1);
-        var line = LineRow(20, 0);
-        var bend = Row("outline.tangent-arc-to", ("outline", Up), ("to", Vector(30, 10, 0)));
-        var part = PartOf(await Last(circle, line, bend, SweepRow(circle)));
+        var line = LineNode(20, 0);
+        var bend = Node("outline.tangent-arc-to", ("outline", Up), ("to", Vector(30, 10, 0)));
+        var part = PartOf(await Last(circle, line, bend, SweepNode(circle)));
         Assert.Equal(Math.PI * (20 + 5 * Math.PI), part.Volume, 4);
         Assert.True(part.IsValid);
     }
@@ -57,10 +57,10 @@ public sealed class SweepTests
     public async Task Along_a_helix_it_is_a_spring()
     {
         var circle = Circle(1);
-        var helix = Row("outline.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("radius", Mm(8)));
+        var helix = Node("outline.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("radius", Mm(8)));
         foreach (var frenet in new[] { false, true })
         {
-            var part = PartOf(await Last(circle, helix, SweepRow(circle, frenet: frenet)));
+            var part = PartOf(await Last(circle, helix, SweepNode(circle, frenet: frenet)));
             // Four turns of a helix of radius 8 and pitch 5, each √((16π)² + 5²) long.
             var length = 4 * Math.Sqrt(Math.Pow(16 * Math.PI, 2) + 25);
             Assert.Equal(Math.PI * length, part.Volume, 2);
@@ -73,12 +73,12 @@ public sealed class SweepTests
     {
         // On YZ the circle already faces along X; left there it sweeps the same cylinder. Moved again, it would too.
         var circle = Circle(2);
-        var placed = Row("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("YZ")), ("offset", Mm(0)));
-        var part = PartOf(await Last(circle, placed, LineRow(30, 0), SweepRow(placed, profile: "Where it is")));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("YZ")), ("offset", Mm(0)));
+        var part = PartOf(await Last(circle, placed, LineNode(30, 0), SweepNode(placed, profile: "Where it is")));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
 
-        // Left on XY, a circle can't sweep along a line in its own plane into a solid: the row says so (Kerf's words).
-        var flat = await Last(circle, LineRow(30, 0), SweepRow(circle, profile: "Where it is"));
+        // Left on XY, a circle can't sweep along a line in its own plane into a solid: the node says so (Kerf's words).
+        var flat = await Last(circle, LineNode(30, 0), SweepNode(circle, profile: "Where it is"));
         Assert.Contains("edge-on", Assert.IsType<ErrorValue>(flat).Message);
     }
 
@@ -88,9 +88,9 @@ public sealed class SweepTests
         // The top edges of a 20 mm box, picked: a closed square path 80 mm round, mitred at the corners, so a circle
         // swept round it is its area times 80 exactly.
         var box = Box(20, 20, 10);
-        var top = Row("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var top = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
         var circle = Circle(1);
-        var part = PartOf(await Last(box, circle, top, SweepRow(circle, corners: "Right")));
+        var part = PartOf(await Last(box, circle, top, SweepNode(circle, corners: "Right")));
         Assert.Equal(Math.PI * 80, part.Volume, 4);
     }
 
@@ -98,24 +98,24 @@ public sealed class SweepTests
     public async Task A_path_in_separate_pieces_is_an_error()
     {
         var box = Box(20, 20, 10);
-        var uprights = Row("select.edges", ("shape", Ref(box)), ("steps", Steps(".ParallelTo(Axis.Z)")));
+        var uprights = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".ParallelTo(Axis.Z)")));
         var circle = Circle(1);
-        var value = await Last(box, circle, uprights, SweepRow(circle));
+        var value = await Last(box, circle, uprights, SweepNode(circle));
         Assert.Equal("The path must join end to end into one; it makes 4 separate pieces.", Assert.IsType<ErrorValue>(value).Message);
     }
 
     [Theory]
     [InlineData("At the start", false)]
     [InlineData("Where it is", true)]
-    public async Task It_exports_as_Kerfs_Sweep_and_gives_the_sheets_result(string profile, bool frenet)
+    public async Task It_exports_as_Kerfs_Sweep_and_gives_the_graphs_result(string profile, bool frenet)
     {
         var circle = Circle(1);
-        var placed = Row("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("XZ")), ("offset", Mm(0)));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("XZ")), ("offset", Mm(0)));
         // Left where it is, the circle on XZ faces along Y, so its path runs along Y from the origin.
-        var path = profile == "Where it is" ? LineRow(0, 25) : Row("outline.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
-        var sheet = Sheet.Of(circle, placed, path, SweepRow(profile == "Where it is" ? placed : circle, profile, frenet));
-        var expected = PartOf((await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id]);
-        var code = CSharpExport.Export(sheet);
+        var path = profile == "Where it is" ? LineNode(0, 25) : Node("outline.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
+        var graph = Graph.Of(circle, placed, path, SweepNode(profile == "Where it is" ? placed : circle, profile, frenet));
+        var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
+        var code = CSharpExport.Export(graph);
         Assert.Contains("Sweep(", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }

@@ -1,0 +1,25 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "ahpi2syuzf",
+      "operation": "value.vector",
+      "version": 1,
+      "arguments": {
+        "x": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "y": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "z": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

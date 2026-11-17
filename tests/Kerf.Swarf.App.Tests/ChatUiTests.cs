@@ -18,7 +18,7 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>The chat panel (C21, roadmap step 11 part 4) through its controls, against the stand-in for the API: setting up
-/// a key, and a conversation whose edits arrive on the open sheet.</summary>
+/// a key, and a conversation whose edits arrive on the open graph.</summary>
 public sealed class ChatUiTests : IDisposable
 {
     private readonly StandInApi _api = new();
@@ -111,7 +111,7 @@ public sealed class ChatUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task A_message_builds_on_the_open_sheet_and_the_panel_shows_what_happened()
+    public async Task A_message_builds_on_the_open_graph_and_the_panel_shows_what_happened()
     {
         var keys = new MemoryKeyStore();
         keys.Save("sk-ant-test-key");
@@ -128,9 +128,9 @@ public sealed class ChatUiTests : IDisposable
         await Until(() => !view.Chat!.IsWorking && _api.Requests.Count == 2);
         await Until(() => view.Store.Idle.IsCompleted);
 
-        var row = Assert.Single(view.Store.State.Sheet.Rows);
-        Assert.True(row.ByAssistant);
-        Assert.Equal(row.Id, view.Store.State.Selected); // nothing was selected, so the row Claude made is
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.True(node.ByAssistant);
+        Assert.Equal(node.Id, view.Store.State.Selected); // nothing was selected, so the node Claude made is
         Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
         var lines = view.Chat!.GetVisualDescendants().OfType<Control>().Where(c => c.Tag is string).Select(c => (string)c.Tag!).ToList();
         Assert.Equal(["Mine", "Tool", "Said"], lines);
@@ -147,7 +147,7 @@ public sealed class ChatUiTests : IDisposable
         _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Done."}"""));
         var (window, view) = Open(keys);
         await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
-        var first = view.Store.State.Sheet.Rows[0].Id;
+        var first = view.Store.State.Graph.Nodes[0].Id;
         view.Store.Dispatch(s => Commands.Select(s, first));
         Click(Find<Button>(view, "ChatToggle"));
         await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
@@ -173,8 +173,8 @@ public sealed class ChatUiTests : IDisposable
         await Until(() => !view.Chat!.IsWorking);
         await Until(() => view.Store.Idle.IsCompleted);
 
-        // The plate went in below the selected first row, so it's what's selected at the end.
-        Assert.Equal("plate", view.Store.State.SelectedRow?.Name);
+        // The plate went in below the selected first node, so it's what's selected at the end.
+        Assert.Equal("plate", view.Store.State.SelectedNode?.Name);
         Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
     }
 
@@ -216,11 +216,11 @@ public sealed class ChatUiTests : IDisposable
         await playing;
         await Until(() => view.Store.Idle.IsCompleted);
         var s = view.Store.State;
-        var result = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id)).Part;
+        var result = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Graph.Nodes[^1].Id)).Part;
         // 50 mm between centres, 16 mm wide, two 6 mm holes, 4 mm thick: as a fresh Claude built it in the trial.
         Assert.Equal((50 * 16 + Math.PI * 64 - 2 * Math.PI * 9) * 4, result.Volume, 3);
         Assert.Empty(_api.Requests); // no API calls: it's a recording
-        Assert.All(s.Sheet.Rows, r => Assert.True(r.ByAssistant));
+        Assert.All(s.Graph.Nodes, r => Assert.True(r.ByAssistant));
     }
 
     /// <summary>
@@ -262,7 +262,7 @@ public sealed class ChatUiTests : IDisposable
 
         await Until(() => view.Store.Idle.IsCompleted);
         var s = view.Store.State;
-        var part = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Sheet.Rows[^1].Id)).Part;
+        var part = Assert.IsType<Kerf.Swarf.Core.Values.PartValue>(s.ResultOf(s.Graph.Nodes[^1].Id)).Part;
         // A 30 mm cube less its four rounded top edges: between the cube and the cube less a 3 mm skin.
         Assert.InRange(part.Volume, 26000, 27000);
         Dispatcher.UIThread.RunJobs();

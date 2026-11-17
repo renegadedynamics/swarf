@@ -4,7 +4,7 @@ using Kerf.Swarf.State;
 namespace Kerf.Swarf.Assist;
 
 /// <summary>
-/// The sheet open in the app, for an assistant connected over MCP (C21): its edits go through the app's store on the UI
+/// The graph open in the app, for an assistant connected over MCP (C21): its edits go through the app's store on the UI
 /// thread, so the maker sees them as they happen and can undo each one.
 /// </summary>
 /// <param name="store">The app's store.</param>

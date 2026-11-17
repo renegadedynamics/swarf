@@ -1,0 +1,26 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "a96z3nhbdj",
+      "operation": "flow.if",
+      "version": 1,
+      "arguments": {
+        "condition": {
+          "boolean": true
+        }
+      },
+      "blocks": [
+        {
+          "name": "then",
+          "nodes": []
+        },
+        {
+          "name": "else",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}

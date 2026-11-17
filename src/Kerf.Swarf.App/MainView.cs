@@ -11,20 +11,20 @@ using Kerf.Swarf.App.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App;
 
 /// <summary>
-/// The window's content (vision.md): a sidebar with the sheet at the top and the inspector below it, and the view
+/// The window's content (vision.md): a sidebar with the graph at the top and the inspector below it, and the view
 /// beside it. The command palette sits at the top of the sidebar. Keyboard shortcuts act unless a text box has the
 /// focus. Every change goes through the store's commands (C15).
 /// </summary>
 public sealed class MainView : UserControl
 {
     private readonly Palette _palette;
-    private readonly SheetPanel _sheet;
+    private readonly GraphPanel _graph;
     private readonly TextBlock _title;
     private readonly Border _banner;
     private readonly Border _assistants;
@@ -41,9 +41,9 @@ public sealed class MainView : UserControl
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
         Model = new ModelView(store);
         _palette = new Palette(PaletteItems);
-        _palette.Done += () => _sheet!.Focus();
+        _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
-        _sheet = new SheetPanel(store, into =>
+        _graph = new GraphPanel(store, into =>
         {
             _palette.Show();
             _into = into;
@@ -94,10 +94,10 @@ public sealed class MainView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Assistants",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent);
 
-        // The sheet and the inspector share the sidebar's height, with a splitter between; the palette's results
-        // drop down over the sheet.
+        // The graph and the inspector share the sidebar's height, with a splitter between; the palette's results
+        // drop down over the graph.
         var panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
-        panels.Children.Add(_sheet);
+        panels.Children.Add(_graph);
         var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
         Grid.SetRow(split, 1);
         panels.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, Tokens.Border).Also(b => Grid.SetRow(b, 1)));
@@ -164,7 +164,7 @@ public sealed class MainView : UserControl
     /// <summary>The key from the environment, used when no key is stored; tests give none. Null: ANTHROPIC_API_KEY.</summary>
     public Func<string?>? EnvironmentKey { get; set; }
 
-    /// <summary>The showcase: a new sheet, the chat panel open, and a recorded conversation played on it.</summary>
+    /// <summary>The showcase: a new graph, the chat panel open, and a recorded conversation played on it.</summary>
     public async Task ShowcaseAsync(TimeSpan? pause = null)
     {
         if (!await ConfirmDiscardAsync("watch the showcase"))
@@ -216,7 +216,7 @@ public sealed class MainView : UserControl
         _top = TopLevel.GetTopLevel(this);
         _top?.AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ShowState();
-        _sheet.Focus();
+        _graph.Focus();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -228,13 +228,13 @@ public sealed class MainView : UserControl
 
     // ----- The palette's contents: every operation, then the commands
 
-    // The block the palette adds to, when opened from a block's add button; else after the selected row.
-    private (Core.Sheets.RowId Owner, string Block)? _into;
+    // The block the palette adds to, when opened from a block's add button; else after the selected node.
+    private (Core.Graphs.NodeId Owner, string Block)? _into;
 
     private void Add(string operation)
     {
         var into = _into;
-        Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddRow(s, Store.Registry, operation));
+        Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation));
     }
 
     /// <summary>
@@ -261,9 +261,9 @@ public sealed class MainView : UserControl
         }
     }
 
-    /// <summary>F1: the selected row's operation in the guide, or the guide's front page.</summary>
+    /// <summary>F1: the selected node's operation in the guide, or the guide's front page.</summary>
     private Task HelpAsync() =>
-        OpenGuideAsync(Store.State.SelectedRow is { } row && Store.Registry.Find(row.Operation) is { } op ? Guide.OperationPage(op) : "");
+        OpenGuideAsync(Store.State.SelectedNode is { } node && Store.Registry.Find(node.Operation) is { } op ? Guide.OperationPage(op) : "");
 
     /// <summary>The maker's preferences, set by the head; without them (the tests) there's no welcome.</summary>
     public IPreferences? Preferences { get; private set; }
@@ -288,7 +288,7 @@ public sealed class MainView : UserControl
     {
         var heading = Ui.Text("Welcome to Swarf", Tokens.TextTitle, weight: FontWeight.SemiBold);
         heading.VerticalAlignment = VerticalAlignment.Center;
-        var about = Ui.Text("A model is a sheet of rows, each a step with its result. Change a size and everything after it follows.",
+        var about = Ui.Text("A model is a graph of nodes, each a step with its result. Change a size and everything after it follows.",
             Tokens.TextSmall, Tokens.Muted);
         about.TextWrapping = TextWrapping.Wrap;
         Button Choice(string text, string icon, string name, Action run)
@@ -377,8 +377,8 @@ public sealed class MainView : UserControl
             items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
         }
 
-        // The sheet's functions (C8): a call, and editing each. A function can't call itself.
-        foreach (var f in state.Sheet.Functions)
+        // The graph's functions (C8): a call, and editing each. A function can't call itself.
+        foreach (var f in state.Graph.Functions)
         {
             if (f.Id != state.Editing)
             {
@@ -391,7 +391,7 @@ public sealed class MainView : UserControl
         items.Add(new PaletteItem("New function", "Functions", Icons.SquareFunction, () => Store.Dispatch(s => Commands.NewFunction(s, "Function"))));
         if (state.Editing is not null)
         {
-            items.Add(new PaletteItem("Back to the sheet", "Functions", Icons.ArrowLeft, () => Store.Dispatch(s => Commands.EditFunction(s, null))));
+            items.Add(new PaletteItem("Back to the graph", "Functions", Icons.ArrowLeft, () => Store.Dispatch(s => Commands.EditFunction(s, null))));
         }
 
         var selected = state.Selected;
@@ -401,12 +401,12 @@ public sealed class MainView : UserControl
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
-            new("Delete the row", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteRow(s, id)); }, "Delete"),
-            new("Move the row up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, -1)); }, "Alt+Up"),
-            new("Move the row down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveRow(s, id, 1)); }, "Alt+Down"),
-            new("Move the row into the block above", "Edit", Icons.ArrowRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveIn(s, id)); }, "Alt+Right"),
-            new("Move the row out of its block", "Edit", Icons.ArrowLeft, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveOut(s, id)); }, "Alt+Left"),
-            new("New sheet", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
+            new("Delete the node", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteNode(s, id)); }, "Delete"),
+            new("Move the node up", "Edit", Icons.ArrowUp, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveNode(s, id, -1)); }, "Alt+Up"),
+            new("Move the node down", "Edit", Icons.ArrowDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveNode(s, id, 1)); }, "Alt+Down"),
+            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveIn(s, id)); }, "Alt+Right"),
+            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveOut(s, id)); }, "Alt+Left"),
+            new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
@@ -420,22 +420,22 @@ public sealed class MainView : UserControl
             new("Example: a constrained sketch, a link", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example")),
             new("Draw the selected sketch in the view", "Sketches", Icons.PenLine, () =>
             {
-                if (SketchCommands.SketchFor(Store.State) is { } row)
+                if (SketchCommands.SketchFor(Store.State) is { } node)
                 {
-                    Store.Dispatch(s => SketchCommands.Enter(s, row));
+                    Store.Dispatch(s => SketchCommands.Enter(s, node));
                 }
             }),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
-            new("Expand every row", "View", Icons.ChevronsUpDown, () => Store.Dispatch(Commands.ExpandAll),
-                Description: "Shows every row's blocks: an if's branches, a loop's rows, a group's or a list's."),
-            new("Collapse every row", "View", Icons.ChevronsDownUp, () => Store.Dispatch(Commands.CollapseAll),
-                Description: "Hides every row's blocks, as a sheet opens. A collapsed row marks rows inside that failed or are still being worked out."),
-            new("Expand the row", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right"),
-            new("Collapse the row", "View", Icons.ChevronRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, false)); }, "Left"),
+            new("Expand every node", "View", Icons.ChevronsUpDown, () => Store.Dispatch(Commands.ExpandAll),
+                Description: "Shows every node's blocks: an if's branches, a loop's nodes, a group's or a list's."),
+            new("Collapse every node", "View", Icons.ChevronsDownUp, () => Store.Dispatch(Commands.CollapseAll),
+                Description: "Hides every node's blocks, as a graph opens. A collapsed node marks nodes inside that failed or are still being worked out."),
+            new("Expand the node", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right"),
+            new("Collapse the node", "View", Icons.ChevronRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, false)); }, "Left"),
             new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
-                Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected row's, if a row is selected)."),
+                Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected node's, if a node is selected)."),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
             new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, and where to report a problem."),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
@@ -481,7 +481,7 @@ public sealed class MainView : UserControl
         var sketching = Store.State.Sketching is not null;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
         {
-            // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the row), and
+            // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
             // a letter picks a tool.
             (Key.Escape, false, _, _, false) when sketching => () => Store.Dispatch(SketchCommands.Escape),
             (Key.Delete or Key.Back, false, _, _, false) when sketching => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
@@ -500,14 +500,14 @@ public sealed class MainView : UserControl
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
-            (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteRow(s, id)),
-            (Key.Up, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveRow(s, id, -1)),
-            (Key.Down, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveRow(s, id, 1)),
+            (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteNode(s, id)),
+            (Key.Up, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveNode(s, id, -1)),
+            (Key.Down, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveNode(s, id, 1)),
             (Key.Right, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveIn(s, id)),
             (Key.Left, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveOut(s, id)),
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
-            // As in a tree: Right expands the selected row, Left collapses it or goes up to the row holding it (C8).
+            // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).
             (Key.Right, false, false, false, false) when selected is { } id => () => Store.Dispatch(s => Commands.Expand(s, id, true)),
             (Key.Left, false, false, false, false) => () => Store.Dispatch(Commands.CollapseOrUp),
             (Key.F, false, false, false, false) => Model.FitAll,
@@ -546,7 +546,7 @@ public sealed class MainView : UserControl
             answer.TrySetResult(discard);
         }
 
-        var text = Ui.Text($"{Store.State.FileName ?? "This sheet"} has unsaved changes. Discard them and {doing}?");
+        var text = Ui.Text($"{Store.State.FileName ?? "This graph"} has unsaved changes. Discard them and {doing}?");
         text.TextWrapping = TextWrapping.Wrap;
         _banner.Child = new StackPanel
         {
@@ -663,11 +663,11 @@ public sealed class MainView : UserControl
             _banner.IsVisible = false;
             try
             {
-                var sheet = SheetFile.Read(Encoding.UTF8.GetBytes(text));
+                var graph = GraphFile.Read(Encoding.UTF8.GetBytes(text));
                 _onDisk = text;
-                Store.Dispatch(s => Commands.Reloaded(s, sheet));
+                Store.Dispatch(s => Commands.Reloaded(s, graph));
             }
-            catch (SheetFileException e)
+            catch (GraphFileException e)
             {
                 ShowMessage($"{name} couldn't be read: {e.Message}");
             }
@@ -688,7 +688,7 @@ public sealed class MainView : UserControl
 
     public async Task NewAsync()
     {
-        if (await ConfirmDiscardAsync("start a new sheet"))
+        if (await ConfirmDiscardAsync("start a new graph"))
         {
             Files.Forget();
             Watch(null);
@@ -707,19 +707,19 @@ public sealed class MainView : UserControl
         {
             if (await Files.OpenAsync() is { } file)
             {
-                var sheet = SheetFile.Read(file.Data);
-                Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                var graph = GraphFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name));
                 Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
         }
         catch (Exception e)
         {
-            ShowMessage(e is SheetFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+            ShowMessage(e is GraphFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
         }
     }
 
-    /// <summary>Opens a sheet by its path, as the desktop does with a file on its command line (a double-click on a
+    /// <summary>Opens a graph by its path, as the desktop does with a file on its command line (a double-click on a
     /// .swarf file). Nothing to discard: it happens as Swarf starts.</summary>
     public async Task OpenPathAsync(string path)
     {
@@ -727,8 +727,8 @@ public sealed class MainView : UserControl
         {
             if (await Files.OpenPathAsync(path) is { } file)
             {
-                var sheet = SheetFile.Read(file.Data);
-                Store.Dispatch(_ => Commands.Opened(sheet, file.Name));
+                var graph = GraphFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name));
                 Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
@@ -739,11 +739,11 @@ public sealed class MainView : UserControl
         }
         catch (Exception e)
         {
-            ShowMessage(e is SheetFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+            ShowMessage(e is GraphFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
         }
     }
 
-    /// <summary>Opens a sheet the system hands Swarf while it may already have one open (Finder on a Mac): asks first
+    /// <summary>Opens a graph the system hands Swarf while it may already have one open (Finder on a Mac): asks first
     /// if there are unsaved changes.</summary>
     public async Task OpenFromSystemAsync(string path)
     {
@@ -787,7 +787,7 @@ public sealed class MainView : UserControl
         return answer.Task;
     }
 
-    /// <summary>Shows whether assistants are connected to this sheet (C21), with a button to disconnect them.</summary>
+    /// <summary>Shows whether assistants are connected to this graph (C21), with a button to disconnect them.</summary>
     public void ShowAssistants(int connected, Action disconnect)
     {
         _assistants.IsVisible = connected > 0;
@@ -814,14 +814,14 @@ public sealed class MainView : UserControl
 
     public Task OpenExampleAsync() => OpenExampleAsync(Examples.Bracket(), "Bracket example");
 
-    public async Task OpenExampleAsync(Core.Sheets.Sheet sheet, string name)
+    public async Task OpenExampleAsync(Core.Graphs.Graph graph, string name)
     {
         if (await ConfirmDiscardAsync("open the example"))
         {
             Files.Forget();
             Watch(null);
             // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
-            Store.Dispatch(_ => Commands.Opened(sheet, name) with { FileName = null, Saved = Core.Sheets.Sheet.Empty });
+            Store.Dispatch(_ => Commands.Opened(graph, name) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
             Model.FitWhenShown();
         }
     }
@@ -831,21 +831,21 @@ public sealed class MainView : UserControl
         try
         {
             var s = Store.State;
-            var data = Encoding.UTF8.GetBytes(SheetFile.Write(s.Sheet, Store.Registry));
+            var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
-                // The sheet saved is the one written, even if it changed while the dialog was open.
-                Store.Dispatch(now => ReferenceEquals(now.Sheet, s.Sheet) ? Commands.Saved(now, name) : now with { FileName = name });
+                // The graph saved is the one written, even if it changed while the dialog was open.
+                Store.Dispatch(now => ReferenceEquals(now.Graph, s.Graph) ? Commands.Saved(now, name) : now with { FileName = name });
                 Watch(Encoding.UTF8.GetString(data));
             }
         }
         catch (Exception e)
         {
-            ShowMessage($"The sheet couldn't be saved: {e.Message}");
+            ShowMessage($"The graph couldn't be saved: {e.Message}");
         }
     }
 
-    /// <summary>Writes the sheet's result (its last row's, as the C# export's) as STL, 3MF or STEP, once the evaluation
+    /// <summary>Writes the graph's result (its last node's, as the C# export's) as STL, 3MF or STEP, once the evaluation
     /// has finished. Kerf's warnings show in the banner with the file's name; a result that can't be written says why.</summary>
     public async Task ExportShapeAsync(ShapeFormat format)
     {
@@ -853,10 +853,10 @@ public sealed class MainView : UserControl
         {
             await Store.Idle;
             var s = Store.State;
-            // The selected row's shape when it has one the format takes (release-0.1.0.md, B7), else the sheet's result;
-            // the message says which row was written either way. A list or a group writes what the view shows for it
+            // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
+            // the message says which node was written either way. A list or a group writes what the view shows for it
             // (C8, 0.2.0): its shapes together, or a group's last.
-            var chosen = s.SelectedRow is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
+            var chosen = s.SelectedNode is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
             {
                 PartValue => true,
                 SketchValue => format == ShapeFormat.Step,
@@ -864,19 +864,19 @@ public sealed class MainView : UserControl
                 _ => false,
             }
                 ? selected.Id
-                : (RowId?)null;
+                : (NodeId?)null;
 
-            var target = chosen ?? (s.Sheet.Rows.Count > 0 ? s.Sheet.Rows[^1].Id : (RowId?)null);
+            var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
             var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
             var file = await Task.Run(() =>
-                whole is not null ? ShapeExport.Write(whole.Shape, whole.Row, $"What {Tree.Label(s.Sheet, target!.Value)} shows", format)
-                : chosen is { } row ? ShapeExport.Write(s.Sheet, s.Results, format, row)
-                : ShapeExport.Write(s.Sheet, s.Results, format));
+                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format)
+                : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
+                : ShapeExport.Write(s.Graph, s.Results, format));
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var extension = ShapeExport.Extension(format);
             if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
             {
-                var label = Tree.Label(s.Sheet, file.Row);
+                var label = Tree.Label(s.Graph, file.Node);
                 var message = $"Exported {label}'s result as {name}.";
                 ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: false, warning: file.Warnings.Count > 0);
             }
@@ -887,7 +887,7 @@ public sealed class MainView : UserControl
         }
         catch (Exception e)
         {
-            ShowMessage($"The sheet's result couldn't be exported: {e.Message}");
+            ShowMessage($"The graph's result couldn't be exported: {e.Message}");
         }
     }
 
@@ -898,7 +898,7 @@ public sealed class MainView : UserControl
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
-            var code = CSharpExport.Export(s.Sheet, className, Store.Registry);
+            var code = CSharpExport.Export(s.Graph, className, Store.Registry);
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
                 ShowMessage($"Exported as {name}.", error: false);
@@ -906,7 +906,7 @@ public sealed class MainView : UserControl
         }
         catch (Exception e)
         {
-            ShowMessage($"The sheet couldn't be exported as C#: {e.Message}");
+            ShowMessage($"The graph couldn't be exported as C#: {e.Message}");
         }
     }
 }

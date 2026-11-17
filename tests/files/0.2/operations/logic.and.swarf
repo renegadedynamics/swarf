@@ -1,0 +1,16 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "awhak5sta6",
+      "operation": "logic.and",
+      "version": 1,
+      "arguments": {
+        "b": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}

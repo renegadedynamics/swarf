@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "fn3b872bmg",
+      "operation": "part.cylinder",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -61,7 +61,7 @@ public sealed class UiTests
         return (window, view);
     }
 
-    /// <summary>Runs the UI thread's work until the sheet is evaluated and the view shows it.</summary>
+    /// <summary>Runs the UI thread's work until the graph is evaluated and the view shows it.</summary>
     private static async Task Settle(MainView view)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
@@ -98,7 +98,7 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task The_palette_adds_a_row_and_the_inspector_edits_it_undoably()
+    public async Task The_palette_adds_a_node_and_the_inspector_edits_it_undoably()
     {
         var (window, view) = Open();
         window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
@@ -108,18 +108,18 @@ public sealed class UiTests
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(view);
 
-        var row = Assert.Single(view.Store.State.Sheet.Rows);
-        Assert.Equal("part.box", row.Operation);
-        Assert.Equal(1000, Assert.IsType<PartValue>(view.Store.State.ResultOf(row.Id)).Part.Volume, 6);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Equal("part.box", node.Operation);
+        Assert.Equal(1000, Assert.IsType<PartValue>(view.Store.State.ResultOf(node.Id)).Part.Volume, 6);
 
         Type(window, Find<TextBox>(view, "Edit.length"), "35");
         await Settle(view);
-        Assert.Equal(new NumberValue(35, Dimension.Length), ((Core.Sheets.Literal)view.Store.State.Sheet.Rows[0].Arguments["length"]).Value);
-        Assert.Equal(3500, Assert.IsType<PartValue>(view.Store.State.ResultOf(row.Id)).Part.Volume, 6);
+        Assert.Equal(new NumberValue(35, Dimension.Length), ((Core.Graphs.Literal)view.Store.State.Graph.Nodes[0].Arguments["length"]).Value);
+        Assert.Equal(3500, Assert.IsType<PartValue>(view.Store.State.ResultOf(node.Id)).Part.Volume, 6);
 
         Click(Find<Button>(view, "Undo"));
         await Settle(view);
-        Assert.Equal(new NumberValue(10, Dimension.Length), ((Core.Sheets.Literal)view.Store.State.Sheet.Rows[0].Arguments["length"]).Value);
+        Assert.Equal(new NumberValue(10, Dimension.Length), ((Core.Graphs.Literal)view.Store.State.Graph.Nodes[0].Arguments["length"]).Value);
     }
 
     [AvaloniaFact]
@@ -151,8 +151,8 @@ public sealed class UiTests
             asked++;
             return Task.FromResult(new Uri("http://localhost:1234/swarf/"));
         };
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.fillet"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.fillet"));
         await Settle(view);
         const string page = "http://localhost:1234/swarf/reference/operations/features/op-fillet/";
 
@@ -197,8 +197,8 @@ public sealed class UiTests
     public async Task The_inspector_shows_what_each_parameter_means_under_it()
     {
         var (_, view) = Open();
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.shell"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.shell"));
         await Settle(view);
         using (var frame = ((Window)TopLevel.GetTopLevel(view)!).CaptureRenderedFrame()!)
         {
@@ -219,22 +219,22 @@ public sealed class UiTests
     public async Task Text_that_isnt_a_number_changes_nothing_and_says_why()
     {
         var (window, view) = Open();
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
         await Settle(view);
-        var before = view.Store.State.Sheet;
+        var before = view.Store.State.Graph;
         var box = Find<TextBox>(view, "Edit.width");
         Type(window, box, "ten");
-        Assert.Same(before, view.Store.State.Sheet);
+        Assert.Same(before, view.Store.State.Graph);
         Assert.Contains(((Visual)box.Parent!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't a number") == true);
     }
 
     [AvaloniaFact]
-    public async Task Selecting_a_row_lights_up_what_it_uses_and_what_uses_it()
+    public async Task Selecting_a_node_lights_up_what_it_uses_and_what_uses_it()
     {
         var (_, view) = Open();
         await OpenBracket(view);
-        var rows = view.Store.State.Sheet.Rows;
-        view.Store.Dispatch(s => Commands.Select(s, rows[4].Id)); // the union of the filleted plate and the raised boss
+        var nodes = view.Store.State.Graph.Nodes;
+        view.Store.Dispatch(s => Commands.Select(s, nodes[4].Id)); // the union of the filleted plate and the raised boss
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark2").Tag);
         Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark4").Tag);
@@ -243,20 +243,20 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task A_failing_row_shows_its_error_in_the_output_column_and_the_inspector()
+    public async Task A_failing_node_shows_its_error_in_the_output_column_and_the_inspector()
     {
         var (window, view) = Open();
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "op.fillet"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.fillet"));
         await Settle(view);
         Type(window, Find<TextBox>(view, "Edit.radius"), "50");
         await Settle(view);
 
-        var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(view.Store.State.Sheet.Rows[1].Id));
-        var row = Find<Border>(view, "Row2");
-        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == error.Message);
+        var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[1].Id));
+        var node = Find<Border>(view, "Node2");
+        Assert.Contains(node.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == error.Message);
         Assert.Equal(error.Message, Find<TextBlock>(view, "Result.error").Text);
-        Assert.Contains("Row 2 failed; showing row 1.", Find<TextBlock>(view, "ViewStatus").Text);
+        Assert.Contains("Node 2 failed; showing node 1.", Find<TextBlock>(view, "ViewStatus").Text);
     }
 
     [AvaloniaFact]
@@ -267,24 +267,24 @@ public sealed class UiTests
         Assert.StartsWith("•", Find<TextBlock>(view, "Title").Text);
         await view.SaveAsync(ask: false);
         Assert.Equal("saved.swarf", Find<TextBlock>(view, "Title").Text);
-        var saved = SheetFile.Read(_files.Saved!);
-        Assert.Equal(view.Store.State.Sheet.Rows.Select(r => r.Id), saved.Rows.Select(r => r.Id));
+        var saved = GraphFile.Read(_files.Saved!);
+        Assert.Equal(view.Store.State.Graph.Nodes.Select(r => r.Id), saved.Nodes.Select(r => r.Id));
     }
 
     [AvaloniaFact]
-    public async Task Opening_a_file_shows_its_sheet_and_a_bad_file_says_why()
+    public async Task Opening_a_file_shows_its_graph_and_a_bad_file_says_why()
     {
         var (_, view) = Open();
-        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(GraphFile.Write(Examples.Bracket())));
         await view.OpenAsync();
         await Settle(view);
-        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
         Assert.Equal("bracket.swarf", Find<TextBlock>(view, "Title").Text);
 
         _files.ToOpen = ("broken.swarf", Encoding.UTF8.GetBytes("{ not json"));
         await view.OpenAsync();
         Assert.Contains("isn't valid JSON", Find<TextBlock>(view, "BannerText").Text);
-        Assert.Equal(11, view.Store.State.Sheet.Rows.Count); // the open sheet is untouched
+        Assert.Equal(11, view.Store.State.Graph.Nodes.Count); // the open graph is untouched
     }
 
     [AvaloniaFact]
@@ -297,12 +297,12 @@ public sealed class UiTests
         Assert.True(banner.IsVisible);
         Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Cancel"));
         await asking;
-        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
 
         asking = view.NewAsync();
         Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Discard"));
         await asking;
-        Assert.Empty(view.Store.State.Sheet.Rows);
+        Assert.Empty(view.Store.State.Graph.Nodes);
     }
 
     [AvaloniaFact]
@@ -312,9 +312,9 @@ public sealed class UiTests
         await OpenBracket(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Step);
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
-        Assert.Equal("Exported row 11's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal("Exported node 11's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
 
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "sketch.circle"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.circle"));
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
@@ -325,34 +325,34 @@ public sealed class UiTests
     {
         var (_, view) = Open();
         var registry = view.Store.Registry;
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         await Settle(view);
         Assert.Equal("1", Find<TextBlock>(view, "Property.Solids").Text);
 
         // A line of three boxes spaced wider than they are: three pieces that don't touch.
-        view.Store.Dispatch(s => Commands.AddRow(s, registry, "op.pattern-line"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.pattern-line"));
         view.Store.Dispatch(s =>
         {
-            var pattern = s.Sheet.Rows[1].WithArgument("step", new Core.Sheets.Literal(new VectorValue(100, 0, 0)));
-            return Commands.Edit(s, s.Sheet.Replace(pattern));
+            var pattern = s.Graph.Nodes[1].WithArgument("step", new Core.Graphs.Literal(new VectorValue(100, 0, 0)));
+            return Commands.Edit(s, s.Graph.Replace(pattern));
         });
         await Settle(view);
         Assert.Equal("3, separate pieces that don't touch", Find<TextBlock>(view, "Property.Solids").Text);
     }
 
     [AvaloniaFact]
-    public async Task Exporting_with_a_solid_row_selected_writes_that_row()
+    public async Task Exporting_with_a_solid_node_selected_writes_that_node()
     {
         var (_, view) = Open();
         await OpenBracket(view);
         var s = view.Store.State;
-        var part = s.Sheet.Rows.Take(s.Sheet.Rows.Count - 1).First(r => s.Results.GetValueOrDefault(r.Id) is Core.Values.PartValue);
+        var part = s.Graph.Nodes.Take(s.Graph.Nodes.Count - 1).First(r => s.Results.GetValueOrDefault(r.Id) is Core.Values.PartValue);
         view.Store.Dispatch(st => Commands.Select(st, part.Id));
         await Settle(view);
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Equal($"Exported {Tree.Label(s.Sheet, part.Id)}'s result as Model.stl.", Find<TextBlock>(view, "BannerText").Text);
-        Assert.NotEqual(s.Sheet.Rows[^1].Id, part.Id);
+        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.NotEqual(s.Graph.Nodes[^1].Id, part.Id);
     }
 
     [AvaloniaFact]
@@ -360,11 +360,11 @@ public sealed class UiTests
     {
         // As a double-click on a .swarf file does: the desktop passes its path on the command line.
         var (_, view) = Open();
-        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(GraphFile.Write(Examples.Bracket())));
         await view.OpenPathAsync(@"C:\models\bracket.swarf");
         await Settle(view);
         Assert.Equal("bracket.swarf", view.Store.State.FileName);
-        Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
 
         _files.ToOpen = null;
         await view.OpenPathAsync(@"C:\models\gone.swarf");
@@ -372,13 +372,13 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task A_file_opened_from_Finder_while_a_sheet_has_unsaved_changes_asks_first()
+    public async Task A_file_opened_from_Finder_while_a_graph_has_unsaved_changes_asks_first()
     {
         // On a Mac a double-click sends the running Swarf the file (SwarfApp.OpenWhatTheSystemOpens).
         var (_, view) = Open();
         await OpenBracket(view);
         Assert.True(view.Store.State.Dirty);
-        _files.ToOpen = ("other.swarf", Encoding.UTF8.GetBytes(SheetFile.Write(Examples.Bracket())));
+        _files.ToOpen = ("other.swarf", Encoding.UTF8.GetBytes(GraphFile.Write(Examples.Bracket())));
         var banner = Find<Border>(view, "Banner");
 
         var opening = view.OpenFromSystemAsync("/Users/maker/other.swarf");
@@ -398,12 +398,12 @@ public sealed class UiTests
     [AvaloniaFact]
     public async Task A_file_changed_on_disk_is_offered_for_reloading_with_its_marks()
     {
-        // As when the swarf command line adds a row to the file open in Swarf (C21).
+        // As when the swarf command line adds a node to the file open in Swarf (C21).
         var folder = Directory.CreateTempSubdirectory("swarf-reload-").FullName;
         try
         {
             var path = Path.Combine(folder, "bracket.swarf");
-            var text = SheetFile.Write(Examples.Bracket());
+            var text = GraphFile.Write(Examples.Bracket());
             await File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
             var (_, view) = Open();
             _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(text));
@@ -414,18 +414,18 @@ public sealed class UiTests
             await view.CheckDiskAsync(); // unchanged: nothing to say
             Assert.False(Find<Border>(view, "Banner").IsVisible);
 
-            var added = Core.Sheets.Row.Create("part.sphere", 1) with { ByAssistant = true };
-            await File.WriteAllTextAsync(path, SheetFile.Write(Examples.Bracket().Append(added)), TestContext.Current.CancellationToken);
+            var added = Core.Graphs.Node.Create("part.sphere", 1) with { ByAssistant = true };
+            await File.WriteAllTextAsync(path, GraphFile.Write(Examples.Bracket().Append(added)), TestContext.Current.CancellationToken);
             await view.CheckDiskAsync();
             Assert.Contains("has changed on disk", Find<TextBlock>(view, "BannerText").Text);
             Click(Find<Button>(view, "Reload"));
             await Settle(view);
-            Assert.Equal(12, view.Store.State.Sheet.Rows.Count);
-            Assert.True(view.Store.State.Sheet.Rows[^1].ByAssistant); // the assistant's row stays marked
+            Assert.Equal(12, view.Store.State.Graph.Nodes.Count);
+            Assert.True(view.Store.State.Graph.Nodes[^1].ByAssistant); // the assistant's node stays marked
             Assert.False(view.Store.State.Dirty); // it is what's on disk
 
             view.Store.Dispatch(Commands.Undo); // reloading is one undo step
-            Assert.Equal(11, view.Store.State.Sheet.Rows.Count);
+            Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
         }
         finally
         {
@@ -434,18 +434,18 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task An_assistants_row_is_marked_until_the_maker_accepts_it()
+    public async Task An_assistants_node_is_marked_until_the_maker_accepts_it()
     {
         var (_, view) = Open();
-        view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "part.box"));
-        // As the assistant tools do: the rows a command changed are marked as the assistant's (C21).
-        view.Store.Dispatch(s => s with { Sheet = Marks.Set(s.Sheet, [s.Sheet.Rows[0].Id], byAssistant: true) });
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        // As the assistant tools do: the nodes a command changed are marked as the assistant's (C21).
+        view.Store.Dispatch(s => s with { Graph = Marks.Set(s.Graph, [s.Graph.Nodes[0].Id], byAssistant: true) });
         await Settle(view);
         Assert.NotNull(Find<Control>(view, "Assistant1"));
 
         Click(Find<Button>(view, "Accept"));
         await Settle(view);
-        Assert.False(view.Store.State.Sheet.Rows[0].ByAssistant);
+        Assert.False(view.Store.State.Graph.Nodes[0].ByAssistant);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Control>(), c => c.Name == "Assistant1");
     }
 
@@ -482,7 +482,7 @@ public sealed class UiTests
         {
             var (window, view) = Open();
             await OpenBracket(view);
-            view.Store.Dispatch(s => Commands.Select(s, s.Sheet.Rows[7].Id)); // the fillet of the boss's top
+            view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[7].Id)); // the fillet of the boss's top
             await Settle(view);
             using var frame = window.CaptureRenderedFrame()!;
             var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
@@ -490,8 +490,8 @@ public sealed class UiTests
             frame.Save(Path.Combine(folder, $"app-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             Assert.Equal(1440, frame.PixelSize.Width);
 
-            // A selector row after it, in the inspector.
-            view.Store.Dispatch(s => Commands.AddRow(s, view.Store.Registry, "select.edges"));
+            // A selector node after it, in the inspector.
+            view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "select.edges"));
             await Settle(view);
             Assert.Equal("Selects 34 edges.", Find<TextBlock>(view, "Count.steps").Text);
             using var selector = window.CaptureRenderedFrame()!;

@@ -1,0 +1,33 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "uiwfqr5ybv",
+      "operation": "part.box",
+      "version": 1,
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ffvzy2nne6",
+      "operation": "op.cut-all",
+      "version": 1,
+      "arguments": {
+        "shape": "above"
+      }
+    }
+  ]
+}

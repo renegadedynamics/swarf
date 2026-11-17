@@ -1,0 +1,24 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "5rjhdf7k77",
+      "operation": "math.compare",
+      "version": 1,
+      "arguments": {
+        "a": {
+          "number": 0,
+          "unit": ""
+        },
+        "comparison": {
+          "choice": "\u003C"
+        },
+        "b": {
+          "number": 0,
+          "unit": ""
+        }
+      }
+    }
+  ]
+}

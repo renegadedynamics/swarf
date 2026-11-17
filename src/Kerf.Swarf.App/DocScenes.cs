@@ -1,7 +1,7 @@
 using Avalonia.Styling;
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Selection;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
@@ -19,7 +19,7 @@ public static class DocScenes
 
     private static readonly Dictionary<string, Func<MainView, Task>> Scenes = new(StringComparer.Ordinal)
     {
-        // Getting started: the window with an example open and a row selected.
+        // Getting started: the window with an example open and a node selected.
         ["window"] = async v =>
         {
             await v.OpenExampleAsync();
@@ -31,55 +31,55 @@ public static class DocScenes
             v.ShowWelcome();
             return Task.CompletedTask;
         },
-        // Tutorial 1, a bracket (Examples.Bracket): the sheet as it grows, row by row.
-        ["bracket-plate"] = v => Example(v, Examples.Bracket(), rows: 1, select: 1),
+        // Tutorial 1, a bracket (Examples.Bracket): the graph as it grows, node by node.
+        ["bracket-plate"] = v => Example(v, Examples.Bracket(), nodes: 1, select: 1),
         ["bracket-corners-picked"] = async v =>
         {
-            await Example(v, Examples.Bracket(), rows: 1, select: 1);
+            await Example(v, Examples.Bracket(), nodes: 1, select: 1);
             Pick(v, 1, SelectorOf.Edges, ".ParallelTo(Axis.Z)");
         },
-        ["bracket-corners"] = v => Example(v, Examples.Bracket(), rows: 2, select: 2),
-        ["bracket-boss"] = v => Example(v, Examples.Bracket(), rows: 5, select: 5),
-        ["bracket-bore"] = v => Example(v, Examples.Bracket(), rows: 7, select: 7),
-        ["bracket-rounded"] = v => Example(v, Examples.Bracket(), rows: 8, select: 8),
-        ["bracket-finished"] = v => Example(v, Examples.Bracket(), rows: 11, select: 11),
+        ["bracket-corners"] = v => Example(v, Examples.Bracket(), nodes: 2, select: 2),
+        ["bracket-boss"] = v => Example(v, Examples.Bracket(), nodes: 5, select: 5),
+        ["bracket-bore"] = v => Example(v, Examples.Bracket(), nodes: 7, select: 7),
+        ["bracket-rounded"] = v => Example(v, Examples.Bracket(), nodes: 8, select: 8),
+        ["bracket-finished"] = v => Example(v, Examples.Bracket(), nodes: 11, select: 11),
 
         // Tutorial 2, a link from a sketch (Examples.SketchedLink).
-        ["link-outline"] = v => Example(v, Examples.SketchedLink(), rows: 4, select: 4),
-        ["link-profile"] = v => Example(v, Examples.SketchedLink(), rows: 7, select: 7),
-        ["link-extruded"] = v => Example(v, Examples.SketchedLink(), rows: 8, select: 8),
-        ["link-finished"] = v => Example(v, Examples.SketchedLink(), rows: 12, select: 12),
+        ["link-outline"] = v => Example(v, Examples.SketchedLink(), nodes: 4, select: 4),
+        ["link-profile"] = v => Example(v, Examples.SketchedLink(), nodes: 7, select: 7),
+        ["link-extruded"] = v => Example(v, Examples.SketchedLink(), nodes: 8, select: 8),
+        ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 12, select: 12),
 
         // Tutorial 3, a constrained sketch (Examples.ConstrainedLink): sketch mode, what's free, the finished link.
         ["sketch-mode"] = async v =>
         {
-            await Example(v, Examples.ConstrainedLink(), rows: 2, select: 2);
-            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Sheet.Rows[1].Id));
+            await Example(v, Examples.ConstrainedLink(), nodes: 2, select: 2);
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
         },
         ["sketch-free"] = async v =>
         {
             // The slot without its equal radii: the right arc's size is free, drawn blue.
-            var sheet = Examples.ConstrainedLink();
-            var outline = sheet.Rows[1];
+            var graph = Examples.ConstrainedLink();
+            var outline = graph.Nodes[1];
             var drawing = ((Literal)outline.Arguments["drawing"]).Value is TextValue t ? t.Text : "";
             var unfinished = string.Join('\n', drawing.Split('\n').Where(line => line.Trim() != "equal left right"));
-            sheet = sheet with { Rows = sheet.Rows.SetItem(1, outline.WithArgument("drawing", new Literal(new TextValue(unfinished)))) };
-            await Example(v, sheet, rows: 2, select: 2);
-            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Sheet.Rows[1].Id));
+            graph = graph with { Nodes = graph.Nodes.SetItem(1, outline.WithArgument("drawing", new Literal(new TextValue(unfinished)))) };
+            await Example(v, graph, nodes: 2, select: 2);
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
         },
-        ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), rows: 3, select: 3),
+        ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), nodes: 3, select: 3),
 
         // Tutorial 4, make it parametric (Examples.Spacer).
-        ["spacer"] = v => Example(v, Examples.Spacer(), rows: 6, select: 6),
+        ["spacer"] = v => Example(v, Examples.Spacer(), nodes: 6, select: 6),
         ["spacer-longer"] = async v =>
         {
-            await Example(v, Examples.Spacer(), rows: 6, select: 6);
-            var length = v.Store.State.Sheet.Rows[0].Block("properties")!.Rows.Single(r => r.Name == "length");
+            await Example(v, Examples.Spacer(), nodes: 6, select: 6);
+            var length = v.Store.State.Graph.Nodes[0].Block("properties")!.Nodes.Single(r => r.Name == "length");
             v.Store.Dispatch(s => Commands.SetArgument(s, length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))));
         },
 
         // Tutorial 5, patterns and programs (Examples.HolePlate).
-        ["hole-plate"] = v => Example(v, Examples.HolePlate(), rows: 6, select: 6),
+        ["hole-plate"] = v => Example(v, Examples.HolePlate(), nodes: 6, select: 6),
 
         // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
         ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | thickness=2 mm"),
@@ -143,13 +143,13 @@ public static class DocScenes
         // The concept pages.
         ["inputs-derived"] = async v =>
         {
-            await Example(v, Examples.Spacer(), rows: 2, select: 1);
+            await Example(v, Examples.Spacer(), nodes: 2, select: 1);
             await Steps(v, accept: true,
                 "value.object | | base",
                 "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.properties",
                 "value.object | | lid | after:3",
                 "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.properties");
-            var lidBody = v.Store.State.Sheet.Rows[3].Block("properties")!.Rows[0];
+            var lidBody = v.Store.State.Graph.Nodes[3].Block("properties")!.Nodes[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
         },
         // A list selected: its items shown together, each where it is (C8, 0.2.0).
@@ -192,7 +192,7 @@ public static class DocScenes
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
 
-    /// <summary>Runs a scene, waits until the sheet is evaluated and the view shows it, and says so on the console.</summary>
+    /// <summary>Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console.</summary>
     public static async Task Run(MainView view, string name)
     {
         if (!Scenes.TryGetValue(name, out var scene))
@@ -223,18 +223,18 @@ public static class DocScenes
         Console.WriteLine($"{Ready} {name}");
     }
 
-    /// <summary>A new sheet built by a recipe, as a page gives it, the last row selected, accepted as the maker's own.</summary>
+    /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>
     private static async Task Script(MainView view, params string[] steps)
     {
-        await view.OpenExampleAsync(Sheet.Empty, "Example");
+        await view.OpenExampleAsync(Graph.Empty, "Example");
         await Steps(view, accept: true, steps);
-        var rows = view.Store.State.Sheet.Rows;
-        view.Store.Dispatch(s => Commands.Select(s, rows[^1].Id));
+        var nodes = view.Store.State.Graph.Nodes;
+        view.Store.Dispatch(s => Commands.Select(s, nodes[^1].Id));
         await Settled(view);
     }
 
     /// <summary>
-    /// Adds rows through the assistants' tools, the command line's words: "operation | name=value; … | name | where",
+    /// Adds nodes through the assistants' tools, the command line's words: "operation | name=value; … | name | where",
     /// where is a block to add into (3.items) or after:3. A "part:" before the operation is ignored (readability).
     /// </summary>
     private static async Task Steps(MainView view, bool accept, params string[] steps)
@@ -261,7 +261,7 @@ public static class DocScenes
         }
     }
 
-    /// <summary>Until the sheet is evaluated and the view shows it, a few times over, as each can start the other.</summary>
+    /// <summary>Until the graph is evaluated and the view shows it, a few times over, as each can start the other.</summary>
     private static async Task Settled(MainView view)
     {
         for (var i = 0; i < 3; i++)
@@ -271,27 +271,27 @@ public static class DocScenes
         }
     }
 
-    /// <summary>An example's first rows (each refers only to rows before it), opened as a maker would have them, with one
+    /// <summary>An example's first nodes (each refers only to nodes before it), opened as a maker would have them, with one
     /// selected (by its place, from 1) so the view and the inspector show it. Expanded, as a maker who built them in a
-    /// tutorial has them (rows added with blocks start expanded; only an opened sheet starts collapsed).</summary>
-    private static async Task Example(MainView view, Sheet example, int rows, int select)
+    /// tutorial has them (nodes added with blocks start expanded; only an opened graph starts collapsed).</summary>
+    private static async Task Example(MainView view, Graph example, int nodes, int select)
     {
-        var sheet = example with { Rows = [.. example.Rows.Take(rows)] };
-        await view.OpenExampleAsync(sheet, "Example");
+        var graph = example with { Nodes = [.. example.Nodes.Take(nodes)] };
+        await view.OpenExampleAsync(graph, "Example");
         view.Store.Dispatch(Commands.ExpandAll);
-        var row = view.Store.State.Sheet.Rows[select - 1];
-        view.Store.Dispatch(s => Commands.Select(s, row.Id));
+        var node = view.Store.State.Graph.Nodes[select - 1];
+        view.Store.Dispatch(s => Commands.Select(s, node.Id));
         await Settled(view);
     }
 
-    /// <summary>Picks a row's edges or faces in the view by a selector, as clicking them does: the picks panel shows
+    /// <summary>Picks a node's edges or faces in the view by a selector, as clicking them does: the picks panel shows
     /// what's picked and what can be done with it.</summary>
     private static void Pick(MainView view, int place, SelectorOf of, string steps)
     {
-        var row = view.Store.State.Sheet.Rows[place - 1];
-        if (view.Store.State.ResultOf(row.Id) is not PartValue { Part: var part })
+        var node = view.Store.State.Graph.Nodes[place - 1];
+        if (view.Store.State.ResultOf(node.Id) is not PartValue { Part: var part })
         {
-            throw new InvalidOperationException($"Row {place} has no solid to pick on.");
+            throw new InvalidOperationException($"Node {place} has no solid to pick on.");
         }
 
         var selector = SelectorSteps.Parse(steps);
@@ -299,14 +299,14 @@ public static class DocScenes
             ? part.Edges().Select((e, i) => (Picked: selector.Edges(part).Any(x => x.IsSame(e)), i)).Where(x => x.Picked).Select(x => x.i)
             : part.Faces().Select((f, i) => (Picked: selector.Faces(part).Any(x => x.IsSame(f)), i)).Where(x => x.Picked).Select(x => x.i);
         var kind = of == SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
-        view.Store.Dispatch(s => Commands.Pick(s, numbers.Select(n => new ElementRef(row.Id.Value, kind, n)).ToHashSet()));
+        view.Store.Dispatch(s => Commands.Pick(s, numbers.Select(n => new ElementRef(node.Id.Value, kind, n)).ToHashSet()));
     }
 
-    /// <summary>Selects the row of a name, as clicking it in the sheet does.</summary>
+    /// <summary>Selects the node of a name, as clicking it in the graph does.</summary>
     private static void Select(MainView view, string name)
     {
-        var row = view.Store.State.Sheet.Rows.FirstOrDefault(r => r.Name == name)
-                  ?? throw new InvalidOperationException($"No row named {name} for the scene.");
-        view.Store.Dispatch(s => Commands.Select(s, row.Id));
+        var node = view.Store.State.Graph.Nodes.FirstOrDefault(r => r.Name == name)
+                  ?? throw new InvalidOperationException($"No node named {name} for the scene.");
+        view.Store.Dispatch(s => Commands.Select(s, node.Id));
     }
 }

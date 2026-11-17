@@ -12,14 +12,14 @@ namespace Kerf.Swarf.Desktop;
 [SupportedOSPlatform("windows")]
 internal static partial class FileType
 {
-    public const string Extension = ".swarf", ProgId = "Swarf.Sheet";
+    public const string Extension = ".swarf", ProgId = "Swarf.Graph";
 
     /// <summary>The keys and values to write under HKEY_CURRENT_USER\Software\Classes, for a program and its icon.</summary>
     public static IReadOnlyList<(string Key, string? Name, string Value)> Keys(string program, string icon) =>
     [
         (Extension, null, ProgId),
         (Extension, "Content Type", "application/json"),
-        (ProgId, null, "Swarf sheet"),
+        (ProgId, null, "Swarf graph"),
         ($@"{ProgId}\DefaultIcon", null, icon),
         ($@"{ProgId}\shell\open\command", null, $"\"{program}\" \"%1\""),
     ];

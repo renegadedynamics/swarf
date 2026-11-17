@@ -1,6 +1,6 @@
 using System.IO.Pipes;
 using Kerf.Modeling;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
 
-/// <summary>The MCP server (C21): Swarf's host on a real pipe, working on a live sheet; and <c>swarf mcp</c> as a separate
+/// <summary>The MCP server (C21): Swarf's host on a real pipe, working on a live graph; and <c>swarf mcp</c> as a separate
 /// process, relaying to the host or, with no Swarf running, serving files itself.</summary>
 public sealed class McpTests : IDisposable
 {
@@ -39,9 +39,9 @@ public sealed class McpTests : IDisposable
         }), cancellationToken: Token);
 
     [Fact]
-    public async Task An_assistant_on_the_pipe_edits_the_open_sheet_live()
+    public async Task An_assistant_on_the_pipe_edits_the_open_graph_live()
     {
-        var live = new FileWorkspace(Sheet.Empty);
+        var live = new FileWorkspace(Graph.Empty);
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         await using var client = await ConnectToHost();
@@ -58,8 +58,8 @@ public sealed class McpTests : IDisposable
         }, cancellationToken: Token);
         Assert.True(added.IsError is null or false, TextOf(added));
         Assert.Contains("Added 1 plate", TextOf(added));
-        Assert.True(live.State.Sheet.Rows[0].ByAssistant); // the open sheet changed, marked as the assistant's
-        Assert.Equal(4000, Assert.IsType<PartValue>(live.ResultOf(live.State.Sheet.Rows[0].Id)).Part.Volume, 6);
+        Assert.True(live.State.Graph.Nodes[0].ByAssistant); // the open graph changed, marked as the assistant's
+        Assert.Equal(4000, Assert.IsType<PartValue>(live.ResultOf(live.State.Graph.Nodes[0].Id)).Part.Volume, 6);
 
         var picture = await client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token);
         var image = Assert.IsType<ImageContentBlock>(Assert.Single(picture.Content));
@@ -67,7 +67,7 @@ public sealed class McpTests : IDisposable
 
         var wrong = await client.CallToolAsync("set", new Dictionary<string, object?>
         {
-            ["row"] = "plate", ["arguments"] = new Dictionary<string, string> { ["length"] = "long" },
+            ["node"] = "plate", ["arguments"] = new Dictionary<string, string> { ["length"] = "long" },
         }, cancellationToken: Token);
         Assert.True(wrong.IsError is true);
         Assert.Contains("a length", TextOf(wrong));
@@ -79,7 +79,7 @@ public sealed class McpTests : IDisposable
     {
         var file = Path.Combine(_folder, "part.swarf");
         await using var client = await StartSwarfMcp();
-        Assert.Contains("Made an empty sheet", TextOf(await client.CallToolAsync("new_sheet", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token)));
+        Assert.Contains("Made an empty graph", TextOf(await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token)));
         var added = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token);
         Assert.Contains("Added 1", TextOf(added));
 
@@ -91,12 +91,12 @@ public sealed class McpTests : IDisposable
     [Fact]
     public async Task Swarf_mcp_relays_to_a_running_Swarf()
     {
-        var live = new FileWorkspace(Sheet.Empty);
+        var live = new FileWorkspace(Graph.Empty);
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         await using var client = await StartSwarfMcp();
         await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
-        Assert.Equal("peg", Assert.Single(live.State.Sheet.Rows).Name);
+        Assert.Equal("peg", Assert.Single(live.State.Graph.Nodes).Name);
     }
 }
 

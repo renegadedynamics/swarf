@@ -1,14 +1,14 @@
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
-/// <summary>Undo and redo: a history of sheets (C15), the latest last.</summary>
-public sealed record History(ISchematiqList<Sheet> Undo, ISchematiqList<Sheet> Redo)
+/// <summary>Undo and redo: a history of graphs (C15), the latest last.</summary>
+public sealed record History(ISchematiqList<Graph> Undo, ISchematiqList<Graph> Redo)
 {
-    public static History Empty { get; } = new(SchematiqList.Empty<Sheet>(), SchematiqList.Empty<Sheet>());
+    public static History Empty { get; } = new(SchematiqList.Empty<Graph>(), SchematiqList.Empty<Graph>());
 }
 
 /// <summary>An axis a section plane is square to.</summary>
@@ -40,7 +40,7 @@ public sealed record ViewOptions
     /// <summary>Whether the selected Boolean's tool is shown ghosted (vision.md: the tool of a Cut in translucent red).</summary>
     public bool Operands { get; init; } = true;
 
-    /// <summary>Faces peeled away (vision.md: peeling), by the shown row's id.</summary>
+    /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 }
 
@@ -52,65 +52,65 @@ public sealed record AppState
 {
     public static AppState Empty { get; } = new();
 
-    public Sheet Sheet { get; init; } = Sheet.Empty;
+    public Graph Graph { get; init; } = Graph.Empty;
 
-    /// <summary>The selected row: the inspector shows it and the view shows the model as it stood there.</summary>
-    public RowId? Selected { get; init; }
+    /// <summary>The selected node: the inspector shows it and the view shows the model as it stood there.</summary>
+    public NodeId? Selected { get; init; }
 
-    /// <summary>The rows whose blocks the sheet shows (C8, folding); every other row's are collapsed, so a sheet opens
-    /// collapsed. How the maker is looking, not the program: not saved, not undone. The selected row is always shown
+    /// <summary>The nodes whose blocks the graph shows (C8, folding); every other node's are collapsed, so a graph opens
+    /// collapsed. How the maker is looking, not the program: not saved, not undone. The selected node is always shown
     /// (<see cref="Commands.Reveal"/>).</summary>
-    public IReadOnlySet<RowId> Expanded { get; init; } = new HashSet<RowId>();
+    public IReadOnlySet<NodeId> Expanded { get; init; } = new HashSet<NodeId>();
 
     /// <summary>Sketch mode (C20, docs/constrained-sketches.md part 3): the constrained sketch being drawn in the view,
     /// the tool, the clicks so far and the entities selected; null outside it.</summary>
     public SketchMode? Sketching { get; init; }
 
-    /// <summary>Elements picked in the view, by the shown row's id (C17). Cleared when the sheet changes.</summary>
+    /// <summary>Elements picked in the view, by the shown node's id (C17). Cleared when the graph changes.</summary>
     public IReadOnlySet<ElementRef> Picked { get; init; } = new HashSet<ElementRef>();
 
-    /// <summary>The selected row's parameter whose inline selector the view shows (what it selects, on the solid it
-    /// selects from), or null to show the row's result. Not undone; cleared when the row changes.</summary>
+    /// <summary>The selected node's parameter whose inline selector the view shows (what it selects, on the solid it
+    /// selects from), or null to show the node's result. Not undone; cleared when the node changes.</summary>
     public string? Inspecting { get; init; }
 
     /// <summary>How the model is shown. Not undone.</summary>
     public ViewOptions View { get; init; } = new();
 
-    /// <summary>The function whose body is being edited (C8), or null for the sheet itself.</summary>
+    /// <summary>The function whose body is being edited (C8), or null for the graph itself.</summary>
     public string? Editing { get; init; }
 
     /// <summary>What the function being edited is previewed with (C8): a call of it, <see cref="Tree.Defaults"/> for its
     /// inputs' defaults, or null for its first call (the defaults if it has none).</summary>
-    public RowId? PreviewWith { get; init; }
+    public NodeId? PreviewWith { get; init; }
 
-    /// <summary>The results of <see cref="ResultsOf"/>'s sheet; rows not in it are still being worked out.</summary>
-    public IReadOnlyDictionary<RowId, Value> Results { get; init; } = new Dictionary<RowId, Value>();
+    /// <summary>The results of <see cref="ResultsOf"/>'s graph; nodes not in it are still being worked out.</summary>
+    public IReadOnlyDictionary<NodeId, Value> Results { get; init; } = new Dictionary<NodeId, Value>();
 
-    /// <summary>The sheet <see cref="Results"/> belong to: results are never shown against a sheet they weren't made from.</summary>
-    public Sheet ResultsOf { get; init; } = Sheet.Empty;
+    /// <summary>The graph <see cref="Results"/> belong to: results are never shown against a graph they weren't made from.</summary>
+    public Graph ResultsOf { get; init; } = Graph.Empty;
 
     public bool Evaluating { get; init; }
 
     public History History { get; init; } = History.Empty;
 
-    /// <summary>The open file's name, or null for a new sheet.</summary>
+    /// <summary>The open file's name, or null for a new graph.</summary>
     public string? FileName { get; init; }
 
-    /// <summary>The sheet as last opened or saved.</summary>
-    public Sheet Saved { get; init; } = Sheet.Empty;
+    /// <summary>The graph as last opened or saved.</summary>
+    public Graph Saved { get; init; } = Graph.Empty;
 
     /// <summary>Whether there are changes since the last save.</summary>
-    public bool Dirty => !ReferenceEquals(Sheet, Saved);
+    public bool Dirty => !ReferenceEquals(Graph, Saved);
 
     public bool CanUndo => History.Undo.Count > 0;
     public bool CanRedo => History.Redo.Count > 0;
 
-    /// <summary>The selected row, if it is in the sheet.</summary>
-    public Row? SelectedRow => Selected is { } id ? Sheet.Find(id)?.Row : null;
+    /// <summary>The selected node, if it is in the graph.</summary>
+    public Node? SelectedNode => Selected is { } id ? Graph.Find(id)?.Node : null;
 
-    /// <summary>A row's result, or null while it is still being worked out.</summary>
-    public Value? ResultOf(RowId id) =>
-        ReferenceEquals(ResultsOf, Sheet) && Results.TryGetValue(id, out var v) ? v : null;
+    /// <summary>A node's result, or null while it is still being worked out.</summary>
+    public Value? ResultOf(NodeId id) =>
+        ReferenceEquals(ResultsOf, Graph) && Results.TryGetValue(id, out var v) ? v : null;
 
     /// <summary>The title for the window: the file's name, marked when there are unsaved changes.</summary>
     public string Title => $"{(Dirty ? "• " : "")}{FileName ?? "Untitled"} – Swarf";

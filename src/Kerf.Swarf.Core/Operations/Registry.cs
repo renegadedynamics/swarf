@@ -2,7 +2,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// Every operation Swarf knows (C11), by id. The built-in ones come from <see cref="BuiltIn"/>; functions defined in a
-/// sheet (C8, later) register here like any other.
+/// graph (C8, later) register here like any other.
 /// </summary>
 public sealed class Registry
 {
@@ -25,7 +25,7 @@ public sealed class Registry
     {
         if (operation.Parameters.Count(p => p.TakesAbove) > 1)
         {
-            throw new ArgumentException($"{operation.Id}: at most one parameter may take the row above.", nameof(operation));
+            throw new ArgumentException($"{operation.Id}: at most one parameter may take the node above.", nameof(operation));
         }
 
         if (operation.Parameters.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != operation.Parameters.Count)

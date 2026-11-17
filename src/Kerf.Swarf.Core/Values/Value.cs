@@ -15,8 +15,8 @@ public enum Dimension
 }
 
 /// <summary>
-/// A value: an argument or a row's result (C10). Immutable and typed. Shapes are Kerf's own immutable objects; an
-/// error is a value too, carrying Kerf's diagnostics, so a failed row has a result like any other.
+/// A value: an argument or a node's result (C10). Immutable and typed. Shapes are Kerf's own immutable objects; an
+/// error is a value too, carrying Kerf's diagnostics, so a failed node has a result like any other.
 /// </summary>
 public abstract record Value
 {
@@ -28,8 +28,8 @@ public abstract record Value
 
     /// <summary>
     /// Why this result might not be what the user meant, though it isn't an error: a selector picking by number, or
-    /// one that now selects something quite different (C14). Loud, not wrong: the sheet shows them on the row. Not
-    /// passed on: rows using this value don't carry its warnings.
+    /// one that now selects something quite different (C14). Loud, not wrong: the graph shows them on the node. Not
+    /// passed on: nodes using this value don't carry its warnings.
     /// </summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
@@ -173,7 +173,7 @@ public sealed record FacesValue(ShapeList<Face> Faces) : Value
 }
 
 /// <summary>
-/// A failure, as a value (C10): what went wrong, in Kerf's diagnostics where Kerf said it, or Swarf's own. A row given
+/// A failure, as a value (C10): what went wrong, in Kerf's diagnostics where Kerf said it, or Swarf's own. A node given
 /// an error doesn't run; its result is <see cref="NotRun"/>.
 /// </summary>
 public sealed record ErrorValue(string Code, string Message) : Value
@@ -181,7 +181,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     public override ValueKind Kind => ValueKind.Error;
     public override string Summary => Message;
 
-    /// <summary>The result of a row whose input failed.</summary>
+    /// <summary>The result of a node whose input failed.</summary>
     public static ErrorValue NotRun(string input) => new("swarf.not-run", $"Not run: {input} failed.");
 
     public static ErrorValue From(Diagnostic diagnostic) => new(diagnostic.Code.Value, diagnostic.Message);

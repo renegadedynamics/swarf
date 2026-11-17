@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 3,
+  "nodes": [
+    {
+      "id": "w5tfdz3mhh",
+      "operation": "part.sphere",
+      "version": 1,
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

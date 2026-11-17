@@ -1,7 +1,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -12,35 +12,35 @@ namespace Kerf.Swarf.Core.Tests;
 /// a target (C22), checked against volumes worked by hand and exported as the same Kerf calls.</summary>
 public sealed class PatternTests
 {
-    private static async Task<Value> Last(params Row[] rows)
+    private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Sheet.Of(rows), TestContext.Current.CancellationToken);
-        return results[rows[^1].Id];
+        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        return results[nodes[^1].Id];
     }
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
     // A 10 × 4 × 4 box from x = 0 to 10 (or further out), half a part to mirror across YZ.
-    private static Row[] Half(double from = 0)
+    private static Node[] Half(double from = 0)
     {
         var box = Box(10, 4, 4);
-        var moved = Row("op.move", ("shape", Up), ("offset", Vector(from + 5, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("offset", Vector(from + 5, 0, 0)));
         return [box, moved];
     }
 
-    private static Row MirrorRow(string result, Row target) =>
-        Row("op.mirror", ("shape", Up), ("plane", Choice("YZ")), ("result", Choice(result)), ("target", Ref(target)));
+    private static Node MirrorNode(string result, Node target) =>
+        Node("op.mirror", ("shape", Up), ("plane", Choice("YZ")), ("result", Choice(result)), ("target", Ref(target)));
 
     [Fact]
     public async Task Mirroring_half_a_part_and_joining_it_makes_the_whole()
     {
         var half = Half();
-        var whole = PartOf(await Last([.. half, MirrorRow("Join", half[1])]));
+        var whole = PartOf(await Last([.. half, MirrorNode("Join", half[1])]));
         Assert.Equal(320, whole.Volume, 6);
         Assert.Equal(-10, whole.Shape.Bounds().Min.X, 6);
         Assert.Single(whole.Solids());
 
-        var mirror = PartOf(await Last([.. half, MirrorRow("New solid", half[1])]));
+        var mirror = PartOf(await Last([.. half, MirrorNode("New solid", half[1])]));
         Assert.Equal(160, mirror.Volume, 6);
         Assert.Equal(0, mirror.Shape.Bounds().Max.X, 6);
     }
@@ -49,7 +49,7 @@ public sealed class PatternTests
     public async Task A_mirror_that_doesnt_touch_what_it_joins_says_so()
     {
         var half = Half(from: 3);
-        var value = await Last([.. half, MirrorRow("Join", half[1])]);
+        var value = await Last([.. half, MirrorNode("Join", half[1])]);
         Assert.Contains("The mirror doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings));
     }
 
@@ -57,15 +57,15 @@ public sealed class PatternTests
     public async Task A_line_of_bosses_and_a_line_of_holes_cut_from_a_plate()
     {
         var boss = Box(4, 4, 4);
-        var bosses = PartOf(await Last(boss, Row("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        var bosses = PartOf(await Last(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
             ("result", Choice("Join")), ("target", Ref(boss)))));
         Assert.Equal(3 * 64, bosses.Volume, 6);
         Assert.Equal(22, bosses.Shape.Bounds().Max.X, 6);
 
         // Three 2 mm holes at x = 0, 8 and 16, through a 40 × 10 × 2 plate from x = -20 to 20 (at 20, a hole would be half off it).
         var plate = Box(40, 10, 2);
-        var hole = Row("part.cylinder", ("radius", Mm(1)), ("height", Mm(10)));
-        var holes = PartOf(await Last(plate, hole, Row("op.pattern-line", ("shape", Up), ("step", Vector(8, 0, 0)), ("count", Plain(3)),
+        var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(10)));
+        var holes = PartOf(await Last(plate, hole, Node("op.pattern-line", ("shape", Up), ("step", Vector(8, 0, 0)), ("count", Plain(3)),
             ("result", Choice("Cut")), ("target", Ref(plate)))));
         Assert.Equal(40 * 10 * 2 - 3 * Math.PI * 2, holes.Volume, 6);
     }
@@ -73,16 +73,16 @@ public sealed class PatternTests
     [Fact]
     public async Task Round_a_circle_all_the_way_or_over_an_angle()
     {
-        var pin = Row("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
-        var placed = Row("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
-        var ring = PartOf(await Last(pin, placed, Row("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("Z")),
+        var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
+        var placed = Node("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
+        var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("Z")),
             ("result", Choice("New solid")), ("target", Ref(placed)))));
         Assert.Equal(6 * Math.PI * 16, ring.Volume, 6);
         Assert.Equal(6, ring.Solids().Count);
         Assert.Equal(-22, ring.Shape.Bounds().Min.X, 6); // one at 180°
 
         // Four over 90°: at 0°, 30°, 60° and 90°, the last on the Y axis.
-        var quarter = PartOf(await Last(pin, placed, Row("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)),
+        var quarter = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)),
             ("result", Choice("New solid")), ("target", Ref(placed)))));
         Assert.Equal(4 * Math.PI * 16, quarter.Volume, 6);
         Assert.Equal(22, quarter.Shape.Bounds().Max.Y, 6);
@@ -93,30 +93,30 @@ public sealed class PatternTests
     public async Task A_count_that_isnt_whole_is_an_error_and_one_is_the_shape_itself()
     {
         var box = Box(4, 4, 4);
-        var half = await Last(box, Row("op.pattern-line", ("shape", Up), ("count", Plain(2.5)), ("result", Choice("New solid"))));
+        var half = await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(2.5)), ("result", Choice("New solid"))));
         Assert.Equal("swarf.whole-number", Assert.IsType<ErrorValue>(half).Code);
-        var one = PartOf(await Last(box, Row("op.pattern-line", ("shape", Up), ("count", Plain(1)), ("result", Choice("New solid")))));
+        var one = PartOf(await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(1)), ("result", Choice("New solid")))));
         Assert.Equal(64, one.Volume, 6);
     }
 
     [Fact]
-    public async Task Each_exports_as_Kerfs_calls_and_gives_the_sheets_result()
+    public async Task Each_exports_as_Kerfs_calls_and_gives_the_graphs_result()
     {
         var half = Half();
-        var pin = Row("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
-        var placed = Row("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
+        var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
+        var placed = Node("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
         var boss = Box(4, 4, 4);
-        var sheets = new[]
+        var graphs = new[]
         {
-            Sheet.Of([.. half, MirrorRow("Join", half[1])]),
-            Sheet.Of(boss, Row("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("Join")), ("target", Ref(boss)))),
-            Sheet.Of(pin, placed, Row("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("New solid")))),
-            Sheet.Of(pin, placed, Row("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("New solid")))),
+            Graph.Of([.. half, MirrorNode("Join", half[1])]),
+            Graph.Of(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("Join")), ("target", Ref(boss)))),
+            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("New solid")))),
+            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("New solid")))),
         };
-        foreach (var sheet in sheets)
+        foreach (var graph in graphs)
         {
-            var expected = PartOf((await new Evaluator().Evaluate(sheet, TestContext.Current.CancellationToken))[sheet.Rows[^1].Id]);
-            var code = CSharpExport.Export(sheet);
+            var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
+            var code = CSharpExport.Export(graph);
             var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
             Assert.Equal(expected.Volume, part.Volume, 9);
         }
@@ -126,11 +126,11 @@ public sealed class PatternTests
     public async Task Copies_cut_from_the_solid_they_copy_are_an_error_not_an_empty_solid()
     {
         // A new pattern starts joined to the solid it copies; set to Cut, its target is still that solid, and the cut
-        // leaves nothing. That was silent (an empty solid); it's the row's error, saying what to change.
-        var cylinder = Row("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
-        var pattern = Row("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        // leaves nothing. That was silent (an empty solid); it's the node's error, saying what to change.
+        var cylinder = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
+        var pattern = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
                           ("result", Choice("Cut")), ("target", Ref(cylinder)));
-        var results = await new Evaluator().Evaluate(Sheet.Of(cylinder, pattern), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Graph.Of(cylinder, pattern), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[pattern.Id]);
         Assert.Equal("swarf.empty-cut", error.Code);
         Assert.Contains("not the one the pattern copies", error.Message, StringComparison.Ordinal);

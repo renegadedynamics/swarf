@@ -1,14 +1,14 @@
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
-using Kerf.Swarf.Core.Sheets;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
 
 /// <summary>
-/// Holds the current <see cref="AppState"/> (C15) and runs commands against it, on the UI thread. When the sheet
-/// changes it starts evaluating the new sheet (C12), cancelling the run before, and posts each row's result back to the
-/// UI thread as it arrives, so rows still being worked out show as such and never show an older result.
+/// Holds the current <see cref="AppState"/> (C15) and runs commands against it, on the UI thread. When the graph
+/// changes it starts evaluating the new graph (C12), cancelling the run before, and posts each node's result back to the
+/// UI thread as it arrives, so nodes still being worked out show as such and never show an older result.
 /// </summary>
 public sealed class AppStore
 {
@@ -38,7 +38,7 @@ public sealed class AppStore
     public void Dispatch(Func<AppState, AppState> command)
     {
         var before = State;
-        // Whatever the command, the selected row stays in sight: a row selected inside a collapsed block, or moved
+        // Whatever the command, the selected node stays in sight: a node selected inside a collapsed block, or moved
         // into one, expands what holds it (C8, folding).
         var after = Commands.Reveal(command(before));
         if (ReferenceEquals(before, after))
@@ -46,25 +46,25 @@ public sealed class AppStore
             return;
         }
 
-        if (!ReferenceEquals(before.Sheet, after.Sheet))
+        if (!ReferenceEquals(before.Graph, after.Graph))
         {
-            after = Commands.WithResults(after, after.Sheet, new Dictionary<RowId, Value>(), evaluating: true);
+            after = Commands.WithResults(after, after.Graph, new Dictionary<NodeId, Value>(), evaluating: true);
             State = after;
-            Evaluate(after.Sheet, after.Editing, after.PreviewWith, null);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, null);
         }
         else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
         {
-            // The same sheet, previewed another way: the sheet's results stay while the previews are worked out again.
-            after = Commands.WithResults(after, after.Sheet, after.Results, evaluating: true);
+            // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
+            after = Commands.WithResults(after, after.Graph, after.Results, evaluating: true);
             State = after;
-            Evaluate(after.Sheet, after.Editing, after.PreviewWith, after.Results);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results);
         }
 
         State = after;
         Changed?.Invoke(before, after);
     }
 
-    private void Evaluate(Sheet sheet, string? editing, RowId? previewWith, IReadOnlyDictionary<RowId, Value>? start)
+    private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start)
     {
         _run?.Cancel();
         var run = new CancellationTokenSource();
@@ -75,21 +75,21 @@ public sealed class AppStore
         }
 
         var idle = _idle;
-        var results = start is null ? new Dictionary<RowId, Value>() : new Dictionary<RowId, Value>(start);
+        var results = start is null ? new Dictionary<NodeId, Value>() : new Dictionary<NodeId, Value>(start);
         var gate = new object();
         void Publish(bool finished)
         {
-            Dictionary<RowId, Value> copy;
+            Dictionary<NodeId, Value> copy;
             lock (gate)
             {
-                copy = new Dictionary<RowId, Value>(results);
+                copy = new Dictionary<NodeId, Value>(results);
             }
 
             _post(() =>
             {
                 if (!run.IsCancellationRequested)
                 {
-                    Dispatch(s => Commands.WithResults(s, sheet, copy, evaluating: !finished));
+                    Dispatch(s => Commands.WithResults(s, graph, copy, evaluating: !finished));
                 }
 
                 if (finished && ReferenceEquals(_run, run))
@@ -103,28 +103,28 @@ public sealed class AppStore
         {
             try
             {
-                void OnResult(RowResult r)
+                void OnResult(NodeResult r)
                 {
                     lock (gate)
                     {
-                        results[r.Row] = r.Value;
+                        results[r.Node] = r.Value;
                     }
 
                     Publish(finished: false);
                 }
 
-                // The sheet first, noting each call's inputs; then a preview of each function's body (C8), so its rows
+                // The graph first, noting each call's inputs; then a preview of each function's body (C8), so its nodes
                 // show results while it is edited: with the chosen call's inputs, or the first call's, or the defaults.
-                // Row ids are unique across the sheet, so the results merge.
-                var calls = new System.Collections.Concurrent.ConcurrentDictionary<RowId, CallInputs>();
-                var sheetResults = await _evaluator.Evaluate(sheet, run.Token, OnResult, c => calls[c.Row] = c).ConfigureAwait(false);
-                var previews = sheet.Functions.Select(f =>
+                // Node ids are unique across the graph, so the results merge.
+                var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c).ConfigureAwait(false);
+                var previews = graph.Functions.Select(f =>
                 {
-                    var call = Tree.PreviewCall(sheet, f.Id, f.Id == editing ? previewWith : null);
+                    var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
                     var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
-                    return _evaluator.Preview(sheet, f, given, run.Token, OnResult);
+                    return _evaluator.Preview(graph, f, given, run.Token, OnResult);
                 });
-                var all = sheetResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
+                var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)
                 {
                     foreach (var (id, value) in all)
@@ -141,12 +141,12 @@ public sealed class AppStore
             }
             catch (Exception e)
             {
-                // Loud: the evaluator itself failed, so every row says so rather than showing nothing.
+                // Loud: the evaluator itself failed, so every node says so rather than showing nothing.
                 lock (gate)
                 {
-                    foreach (var row in sheet.AllRows().Concat(sheet.Functions.SelectMany(f => new Sheet(f.Body).AllRows())))
+                    foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(row.Id, new ErrorValue("swarf.evaluator-failed", $"Swarf couldn't work this out: {e.Message}"));
+                        results.TryAdd(node.Id, new ErrorValue("swarf.evaluator-failed", $"Swarf couldn't work this out: {e.Message}"));
                     }
                 }
 

@@ -15,13 +15,13 @@ using Kerf.Swarf.Viewer;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// The view (vision.md): the model as it stood at the selected row, in the viewer, with a status line below it (not
-/// over it: in the browser the viewer's canvas covers anything drawn on it, C17). A selector row shows the solid it
+/// The view (vision.md): the model as it stood at the selected node, in the viewer, with a status line below it (not
+/// over it: in the browser the viewer's canvas covers anything drawn on it, C17). A selector node shows the solid it
 /// selects from with its selection highlighted. Picks in the view go into the app state (C15).
 /// </summary>
 public sealed class ModelView : UserControl
 {
-    // Meshes by solid, so going back to a row doesn't mesh it again; dropped with the solid.
+    // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
     private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
 
     private readonly AppStore _store;
@@ -35,13 +35,13 @@ public sealed class ModelView : UserControl
     private readonly Button _flip, _showAll;
 
     // Sketch mode (C20, part 3): its bar above the view (not over it: the browser's canvas covers what's drawn on it),
-    // the pointer's point on the sketch, and the sketch row the camera last turned to.
+    // the pointer's point on the sketch, and the sketch node the camera last turned to.
     private readonly Border _sketchBar;
     private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
     private readonly ToggleButton _construction;
     private readonly TextBlock _sketchHint;
     private System.Numerics.Vector3? _pointer;
-    private Core.Sheets.RowId? _sketchRow;
+    private Core.Graphs.NodeId? _sketchNode;
     private IReadOnlyList<Mark> _sketchMarks = [];
     private SketchGrab? _grab;
     private SketchLabelGrab? _labelGrab;
@@ -72,8 +72,8 @@ public sealed class ModelView : UserControl
     }
 
     // The faces keeping up with a drag: worked out off the UI thread from the newest step's solution (steps that come
-    // while one is being worked out are skipped, not queued), with the same call the row uses, so they're what letting go
-    // will give. They stand in for the row's faces until the row is worked out again; if that starts first, they're
+    // while one is being worked out are skipped, not queued), with the same call the node uses, so they're what letting go
+    // will give. They stand in for the node's faces until the node is worked out again; if that starts first, they're
     // dropped. Where a step's curves enclose nothing Kerf can make faces of, the status line says so rather than keep
     // showing the last faces as if they were right.
     private SketchGrab? _facesWanted;
@@ -91,19 +91,19 @@ public sealed class ModelView : UserControl
                 var version = _version;
                 if (grab.Drawing.Profile.Count == 0)
                 {
-                    continue; // points alone (a hole row's): no faces to follow the drag
+                    continue; // points alone (a hole node's): no faces to follow the drag
                 }
 
                 var (item, problem) = await Task.Run(() =>
                 {
                     var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
                     return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Row.Value, sketch.Triangulate()), (string?)null)
+                        ? (SceneItem.FromMesh(grab.Node.Value, sketch.Triangulate()), (string?)null)
                         : ((SceneItem?)null, faces.Error!.Message);
                 });
-                if (version != _version || _store.State.Sketching?.Row != grab.Row)
+                if (version != _version || _store.State.Sketching?.Node != grab.Node)
                 {
-                    continue; // the row's own result is on its way, or sketch mode has moved on
+                    continue; // the node's own result is on its way, or sketch mode has moved on
                 }
 
                 _dragProblem = problem is null ? null : $"While dragging, the sketch's faces can't be made: {problem}";
@@ -202,13 +202,13 @@ public sealed class ModelView : UserControl
         Session.Failed += _ => ShowStatus();
         Session.Picked += (pick, modifiers) =>
         {
-            // Several shapes shown together (a list, a group showing all): a pick would be on no one row's solid, so a
-            // click selects the row it came from instead, where it can be picked on.
+            // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
+            // click selects the node it came from instead, where it can be picked on.
             if (_shown is { IsWhole: true } whole)
             {
-                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Row is { } row)
+                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Node is { } node)
                 {
-                    _store.Dispatch(s => Commands.Select(s, row));
+                    _store.Dispatch(s => Commands.Select(s, node));
                 }
 
                 return;
@@ -287,7 +287,7 @@ public sealed class ModelView : UserControl
                 _labelTo = null;
                 if (moved && to is { } placed)
                 {
-                    _sketchKey = null; // drawn afresh from the row
+                    _sketchKey = null; // drawn afresh from the node
                     _store.Dispatch(st => SketchCommands.PlaceLabel(st, label, placed));
                 }
 
@@ -297,11 +297,11 @@ public sealed class ModelView : UserControl
             DragStep(); // the last move, if it's still waiting
             var grab = _grab;
             _grab = null;
-            _dragProblem = null; // the row's own result says what's wrong from here
+            _dragProblem = null; // the node's own result says what's wrong from here
 
             if (moved && grab is not null)
             {
-                _sketchKey = null; // drawn afresh from the row once it's worked out
+                _sketchKey = null; // drawn afresh from the node once it's worked out
                 _store.Dispatch(st => SketchCommands.Drop(st, grab));
             }
         };
@@ -401,20 +401,20 @@ public sealed class ModelView : UserControl
     /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a union, blue for an intersection.</summary>
     private static (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
     {
-        if (!s.View.Operands || shown is null || s.SelectedRow is not { } row || row.Id != shown.Row ||
-            row.Operation is not ("op.cut" or "op.union" or "op.intersect") || !row.Arguments.TryGetValue("tool", out var tool) ||
-            State.Shown.SolidOf(s, row.Id, tool) is not { Part: Part part })
+        if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node ||
+            node.Operation is not ("op.cut" or "op.union" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
+            State.Shown.SolidOf(s, node.Id, tool) is not { Part: Part part })
         {
             return null;
         }
 
-        var tint = row.Operation switch
+        var tint = node.Operation switch
         {
             "op.cut" => new System.Numerics.Vector3(0.9f, 0.2f, 0.15f),
             "op.union" => new System.Numerics.Vector3(0.15f, 0.7f, 0.3f),
             _ => new System.Numerics.Vector3(0.2f, 0.45f, 0.9f),
         };
-        return (part, $"{row.Id.Value}/tool", tint);
+        return (part, $"{node.Id.Value}/tool", tint);
     }
 
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
@@ -433,7 +433,7 @@ public sealed class ModelView : UserControl
         var shown = State.Shown.For(_store.State);
         var tool = Tool(_store.State, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
-        var samePart = shown is not null && _shown is not null && shown.Row == _shown.Row && ReferenceEquals(tool?.Part, _tool?.Part) &&
+        var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&
                        (shown.IsWhole
                            ? _shown.IsWhole && shown.Items.Count == _shown.Items.Count &&
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
@@ -466,19 +466,19 @@ public sealed class ModelView : UserControl
     /// <summary>Sketch mode in the view: the drawing plane, the camera turned to face the sketch on entering, the bar.</summary>
     private void UpdateSketchMode()
     {
-        var mode = _store.State.Sketching is { } m && _store.State.Sheet.Find(m.Row) is not null ? m : null;
+        var mode = _store.State.Sketching is { } m && _store.State.Graph.Find(m.Node) is not null ? m : null;
         Session.DrawingPlane = mode is null ? null : new System.Numerics.Plane(System.Numerics.Vector3.UnitZ, 0);
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
-            (_sketchRow, _pointer) = (null, null);
+            (_sketchNode, _pointer) = (null, null);
             return;
         }
 
-        if (_sketchRow != mode.Row)
+        if (_sketchNode != mode.Node)
         {
             // Looking straight down at the sketch, as a maker draws on paper.
-            _sketchRow = mode.Row;
+            _sketchNode = mode.Node;
             Session.LookAlong(new System.Numerics.Vector3(0, 0, -1));
         }
 
@@ -491,20 +491,20 @@ public sealed class ModelView : UserControl
         _sketchHint.Text = mode.Hint;
     }
 
-    private (Core.Sheets.RowId?, Core.Sheets.Sheet, IReadOnlyDictionary<Core.Sheets.RowId, Core.Values.Value>, ThemeVariant)? _sketchKey;
+    private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
     private SketchMode? _sketchMode;
 
     /// <summary>
     /// A constrained sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
     /// construction lighter, conflicts in red; its constraints' symbols; its dimensions' lines and values. Worked out
-    /// again only when the sheet, its results or the theme change.
+    /// again only when the graph, its results or the theme change.
     /// </summary>
     private void ShowSketch()
     {
         var s = _store.State;
-        var target = s.SelectedRow?.Id ?? Tree.Rows(s).LastOrDefault()?.Id;
-        var key = (target, s.Sheet, s.Results, ActualThemeVariant);
-        if (_sketchKey is { } last && last.Item1 == key.target && ReferenceEquals(last.Item2, key.Sheet) && ReferenceEquals(last.Item3, key.Results) &&
+        var target = s.SelectedNode?.Id ?? Tree.Nodes(s).LastOrDefault()?.Id;
+        var key = (target, s.Graph, s.Results, ActualThemeVariant);
+        if (_sketchKey is { } last && last.Item1 == key.target && ReferenceEquals(last.Item2, key.Graph) && ReferenceEquals(last.Item3, key.Results) &&
             last.Item4 == key.ActualThemeVariant && ReferenceEquals(_sketchMode, s.Sketching))
         {
             return;
@@ -568,7 +568,7 @@ public sealed class ModelView : UserControl
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
     private void UpdateToolbar()
     {
-        if (_store.State.Sketching is { Selected.Count: > 0 } sketching && SketchView.Of(_store.State, sketching.Row) is { } sketch)
+        if (_store.State.Sketching is { Selected.Count: > 0 } sketching && SketchView.Of(_store.State, sketching.Node) is { } sketch)
         {
             // In sketch mode: the constraints and dimensions that fit what's selected, beside it.
             var offers = SketchCommands.Offers(_store.State).Select(o => new ToolbarItem(o.Id, o.Label)).ToList();
@@ -620,7 +620,7 @@ public sealed class ModelView : UserControl
             }
 
             var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
-            var item = await Task.Run(() => SceneItem.FromMesh(shown.Row.Value, mesh));
+            var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             SceneItem? toolItem = null;
             if (tool is { } t)
             {
@@ -639,14 +639,14 @@ public sealed class ModelView : UserControl
             UpdateToolbar();
             if (_fitPending && shown.Note is null)
             {
-                // The row the document opened at, not a solid shown while it was still being worked out.
+                // The node the document opened at, not a solid shown while it was still being worked out.
                 _fitPending = false;
                 Session.FitAll(animate: false);
             }
 
             Highlight();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
-            Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Sheet, shown.Row)}, {item.FaceCount} faces");
+            Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {item.FaceCount} faces");
         }
         catch (Exception e)
         {
@@ -663,7 +663,7 @@ public sealed class ModelView : UserControl
 
     private string? _meshFailure;
 
-    /// <summary>Several shapes shown together, each its own item in the scene, where it is: its row's id, so hovering
+    /// <summary>Several shapes shown together, each its own item in the scene, where it is: its node's id, so hovering
     /// and clicking know which it is. No item is the one picked on.</summary>
     private async Task LoadWhole(Shown shown, int version)
     {
@@ -690,7 +690,7 @@ public sealed class ModelView : UserControl
         }
 
         Highlight();
-        Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Sheet, shown.Row)}, {items.Count} shapes together");
+        Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {items.Count} shapes together");
         ShowStatus();
     }
 
@@ -699,7 +699,7 @@ public sealed class ModelView : UserControl
         var highlighted = new HashSet<ElementRef>(_store.State.Picked);
         if (_shown is { } s)
         {
-            var id = s.Row.Value;
+            var id = s.Node.Value;
             highlighted.UnionWith(s.Edges.Select(i => new ElementRef(id, ElementKind.Edge, i)));
             highlighted.UnionWith(s.Faces.Select(i => new ElementRef(id, ElementKind.Face, i)));
         }
@@ -729,30 +729,30 @@ public sealed class ModelView : UserControl
         var s = _store.State;
         if (_shown is { } shown)
         {
-            var label = Tree.Label(s.Sheet, shown.Row);
-            if (shown.Inspecting is { } parameter && s.SelectedRow is { } selected)
+            var label = Tree.Label(s.Graph, shown.Node);
+            if (shown.Inspecting is { } parameter && s.SelectedNode is { } selected)
             {
                 var op = _store.Registry.Find(selected.Operation);
                 var display = op?.Parameter(parameter)?.DisplayName ?? parameter;
-                parts.Add($"What {Tree.Label(s.Sheet, selected.Id)}'s {display} selects, on {label}");
+                parts.Add($"What {Tree.Label(s.Graph, selected.Id)}'s {display} selects, on {label}");
             }
             else
             {
-                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Sheet[shown.Row].Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph[shown.Node].Name is { } n ? $", {n}" : "")}");
             }
             if (shown.Edges.Count > 0)
             {
-                parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Sheet, s.Selected ?? shown.Row)}");
+                parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
             }
 
             if (shown.Faces.Count > 0)
             {
-                parts.Add($"{shown.Faces.Count} face{(shown.Faces.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Sheet, s.Selected ?? shown.Row)}");
+                parts.Add($"{shown.Faces.Count} face{(shown.Faces.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
             }
         }
-        else if (Tree.Rows(s).Count > 0)
+        else if (Tree.Nodes(s).Count > 0)
         {
-            parts.Add(s.Evaluating ? "Working it out…" : "No solid at or above the selected row yet.");
+            parts.Add(s.Evaluating ? "Working it out…" : "No solid at or above the selected node yet.");
         }
 
         if (Session.Hover.Top is { } h)
@@ -765,7 +765,7 @@ public sealed class ModelView : UserControl
             parts.Add($"picked: {s.Picked.Count}");
         }
 
-        _status.Text = parts.Count == 0 ? $"Add a row to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
+        _status.Text = parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error : Tokens.Muted);
     }
 
@@ -774,7 +774,7 @@ public sealed class ModelView : UserControl
 
     private bool _fitPending;
 
-    /// <summary>Fits the view to the model once the selected row's solid is shown (after opening a document, whose
-    /// rows arrive one by one).</summary>
+    /// <summary>Fits the view to the model once the selected node's solid is shown (after opening a document, whose
+    /// nodes arrive one by one).</summary>
     public void FitWhenShown() => _fitPending = true;
 }
