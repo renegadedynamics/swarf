@@ -13,6 +13,15 @@ number, so code, commits and later documents can cite it (for example "C7"), and
 *15 November 2026, roadmap step 3: every* proposed *item settled, after the two spikes. Still open: loop semantics
 (C8) until step 9, and the constraint solver (C20) until step 10.*
 
+*17 November 2026, for 0.2.0 (owner): the **sheet** is now the **graph**, and a **row** is now a **node**, in the code,
+the file format and everything a maker reads (C7's structured program is a graph of nodes, shown as a list). "Sheet"
+suggested a spreadsheet, which Swarf isn't, and with nesting the steps are nodes of a graph. The text below was written
+with the old words and is kept as it was: read "sheet" as graph and "row" as node. New text uses the new words.*
+
+*Also 17 November (owner), a rule for the app as a whole: **what a maker mightn't expect is asked first.** An action
+that changes what nodes use, or would surprise, shows a confirmation saying what will happen, with "Don't ask again",
+which is remembered in the preferences and can be turned back on.*
+
 ## The project
 
 **C1. Open source, independent of Bento.** *Settled.* Swarf is open source. It may depend on Kerf and on
@@ -243,6 +252,10 @@ each older format version is kept, with tests.
 
 - *As built in step 7:* rows of an older operation version are upgraded as a file is read (`Migrations`), keeping their
   meaning exactly; one that can't be upgraded is an error in the file, saying which row. The first: selectors 1 → 2.
+- *Changed* (owner, 17 November 2026, for 0.2.0): **no loader is kept for 0.1's formats.** Format version 3 is a graph
+  of nodes (`"nodes"`); a version 1 or 2 file, made by Swarf 0.1, is refused with a message saying so. Only the owner
+  and one tester had used 0.1, and a clean break was preferred to carrying the old names for good. `Migrations` went
+  with them, as only 0.1's files held older operation versions. Operation versions stay (C11), for the next change.
 
 ## Selectors
 
