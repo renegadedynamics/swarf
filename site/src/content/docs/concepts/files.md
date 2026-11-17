@@ -17,10 +17,13 @@ keep it in Git if you use it.
 It doesn't hold results. When you open a file, Swarf works every row out again with Kerf, so what you see is always
 what the rows make now.
 
-**A sheet saved by Swarf 0.1 opens in every later version, and gives the same results.** That's a promise, and it's
-tested: Swarf's tests keep sheets saved by each release (every example, and every operation as a new row makes it),
-and every later build must open them and get the same solids, sketches and numbers. Rows are upgraded as a file is
-read, keeping their meaning exactly; a row that can't be is an error saying which row, never a guess.
+**A sheet saved by Swarf 0.1 opens in every 0.1 release, and gives the same results.** Swarf's tests keep sheets
+saved by 0.1 (every example, and every operation as a new row makes it), and every 0.1 build must open them and get
+the same solids, sketches and numbers.
+
+**Swarf 0.2 changes the file format, and won't open 0.1's files.** In 0.2, sheets become graphs and rows become
+nodes, in the file as well as on screen, and a 0.1 file is refused with a message saying so, never opened wrongly.
+Swarf is young enough that a clean break now is better than carrying the old names for good.
 
 A file saved by a newer Swarf than yours says so, and asks you to update, rather than opening wrongly.
 
