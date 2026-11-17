@@ -57,6 +57,11 @@ public sealed record AppState
     /// <summary>The selected row: the inspector shows it and the view shows the model as it stood there.</summary>
     public RowId? Selected { get; init; }
 
+    /// <summary>The rows whose blocks the sheet shows (C8, folding); every other row's are collapsed, so a sheet opens
+    /// collapsed. How the maker is looking, not the program: not saved, not undone. The selected row is always shown
+    /// (<see cref="Commands.Reveal"/>).</summary>
+    public IReadOnlySet<RowId> Expanded { get; init; } = new HashSet<RowId>();
+
     /// <summary>Sketch mode (C20, docs/constrained-sketches.md part 3): the constrained sketch being drawn in the view,
     /// the tool, the clicks so far and the entities selected; null outside it.</summary>
     public SketchMode? Sketching { get; init; }

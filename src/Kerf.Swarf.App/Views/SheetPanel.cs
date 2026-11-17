@@ -16,12 +16,13 @@ namespace Kerf.Swarf.App.Views;
 /// The sheet (vision.md): a grid of three columns, name, operation and output, a row per operation. Hovering or
 /// selecting a row lights up the rows it uses and the rows that use it; nothing is drawn permanently. A row several
 /// rows use shows how many. The output column shows each result, or its error, loudly. A row with blocks (C8: an if,
-/// a loop, an object) shows each block beneath it, indented, with a button to add a row to it. While a function is
+/// a loop, an object) shows each block beneath it, indented, with a button to add a row to it, while it's expanded; an
+/// arrow collapses it, and a collapsed row says what's inside that needs attention (C8, folding). While a function is
 /// being edited, its body shows instead, under a header with its name and inputs.
 /// </summary>
 public sealed class SheetPanel : UserControl
 {
-    private const double NumberWidth = 26, NameWidth = 96, OutputWidth = 132, Indent = 14;
+    private const double NumberWidth = 40, NameWidth = 96, OutputWidth = 132, Indent = 14;
 
     private readonly AppStore _store;
     private readonly Action<(RowId Owner, string Block)?> _addRow;
@@ -33,7 +34,8 @@ public sealed class SheetPanel : UserControl
 
     private readonly WrapPanel _parameters = new() { Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS), Name = "Parameters" };
     private readonly ScrollViewer _scroll;
-    private readonly List<(RowId Id, Border Bar)> _bars = [];
+    // Each row's mark, and the rows a collapsed row hides, which it marks for them.
+    private readonly List<(RowId Id, Border Bar, IReadOnlyList<RowId> Hidden)> _bars = [];
     private Dependencies _dependencies = new(Sheet.Empty);
     private RowId? _hovered;
 
@@ -87,7 +89,7 @@ public sealed class SheetPanel : UserControl
         store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Sheet, after.Sheet) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected ||
-                before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
+                before.Editing != after.Editing || before.PreviewWith != after.PreviewWith || !ReferenceEquals(before.Expanded, after.Expanded))
             {
                 Rebuild();
             }
@@ -139,6 +141,11 @@ public sealed class SheetPanel : UserControl
             var row = rows[i];
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
             _rows.Children.Add(RowView(s, row, i, at, depth, _dependencies.UsedBy(row.Id).Count));
+            if (!s.Expanded.Contains(row.Id))
+            {
+                continue;
+            }
+
             foreach (var block in row.Blocks)
             {
                 var blockPath = $"{at}.{block.Name.Replace(' ', '-')}";
@@ -413,9 +420,12 @@ public sealed class SheetPanel : UserControl
         var focus = _hovered is { } h && s.Sheet.Find(h) is not null ? h : s.Selected;
         var uses = focus is { } f ? _dependencies.Uses(f) : new HashSet<RowId>();
         var usedBy = focus is { } g ? _dependencies.UsedBy(g) : new HashSet<RowId>();
-        foreach (var (id, bar) in _bars)
+        foreach (var (id, bar, hidden) in _bars)
         {
-            var mark = uses.Contains(id) ? Tokens.Uses : usedBy.Contains(id) ? Tokens.UsedBy : null;
+            // A collapsed row stands for the rows inside it.
+            var mark = uses.Contains(id) || hidden.Any(uses.Contains) ? Tokens.Uses
+                : usedBy.Contains(id) || hidden.Any(usedBy.Contains) ? Tokens.UsedBy
+                : null;
             if (mark is null)
             {
                 bar.Background = Brushes.Transparent;
@@ -433,7 +443,24 @@ public sealed class SheetPanel : UserControl
     {
         var op = Commands.OperationOf(s.Sheet, _store.Registry, row.Operation);
         var grid = new Grid { ColumnDefinitions = Columns(), Margin = new Thickness(depth * Indent, 0, 0, 0) };
-        AddCell(grid, 0, Ui.Text($"{index + 1}", Tokens.TextSmall, Tokens.Muted));
+        var expanded = s.Expanded.Contains(row.Id);
+        var number = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        if (row.Blocks.Count > 0)
+        {
+            var arrow = Ui.IconButton(expanded ? Icons.ChevronDown : Icons.ChevronRight, expanded ? "Collapse" : "Expand",
+                () => _store.Dispatch(st => Commands.Toggle(st, row.Id)), $"Fold{path}");
+            arrow.Padding = new Thickness(1);
+            number.Children.Add(arrow);
+        }
+        else
+        {
+            number.Margin = new Thickness(18, 0, 0, 0); // where the arrow would be, so the numbers line up
+        }
+
+        var numberText = Ui.Text($"{index + 1}", Tokens.TextSmall, Tokens.Muted);
+        numberText.VerticalAlignment = VerticalAlignment.Center;
+        number.Children.Add(numberText);
+        AddCell(grid, 0, number);
 
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs };
         name.Children.Add(Ui.Text(row.Name ?? "", weight: FontWeight.SemiBold));
@@ -461,6 +488,8 @@ public sealed class SheetPanel : UserControl
             name.Children.Add(badge);
         }
 
+        var hidden = row.Blocks.Count > 0 && !expanded ? Inside(row) : [];
+        Folded(s, hidden, path, name);
         AddCell(grid, 1, name);
         // A dock panel, not a stack, so long text is trimmed at the output column rather than running into it.
         var operation = new DockPanel { Margin = new Thickness(0, 0, Tokens.SpaceS, 0) };
@@ -483,7 +512,7 @@ public sealed class SheetPanel : UserControl
             Width = 3, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(-6, 2, 0, 2), Name = $"Mark{path}",
         };
-        _bars.Add((row.Id, bar));
+        _bars.Add((row.Id, bar, hidden));
 
         var selected = s.Selected == row.Id;
         var border = new Border
@@ -527,6 +556,70 @@ public sealed class SheetPanel : UserControl
             }
         };
         return border;
+    }
+
+    /// <summary>Every row inside a row's blocks, at any depth.</summary>
+    private static List<RowId> Inside(Row row)
+    {
+        var ids = new List<RowId>();
+        foreach (var inner in row.Blocks.SelectMany(b => b.Rows))
+        {
+            ids.Add(inner.Id);
+            ids.AddRange(Inside(inner));
+        }
+
+        return ids;
+    }
+
+    /// <summary>What a collapsed row hides that needs attention, marked beside its name, so collapsing never hides
+    /// trouble (wrong must be loud): rows that failed or warned, rows still being worked out, and an assistant's rows.
+    /// A branch not taken, or a row after a failure, isn't counted, as it isn't shown red either.</summary>
+    private static void Folded(AppState s, IReadOnlyList<RowId> hidden, string path, StackPanel name)
+    {
+        if (hidden.Count == 0)
+        {
+            return;
+        }
+
+        int failed = 0, warned = 0, working = 0, assistant = 0;
+        foreach (var id in hidden)
+        {
+            switch (s.ResultOf(id))
+            {
+                case null:
+                    working++;
+                    break;
+                case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
+                    failed++;
+                    break;
+                case { Warnings.Count: > 0 }:
+                    warned++;
+                    break;
+            }
+
+            if (s.Sheet.Find(id)?.Row.ByAssistant == true)
+            {
+                assistant++;
+            }
+        }
+
+        void Add(string icon, string colour, int count, string what, string kind)
+        {
+            if (count == 0)
+            {
+                return;
+            }
+
+            var mark = Icons.Create(icon, 12, colour);
+            ToolTip.SetTip(mark, $"{count} row{(count == 1 ? "" : "s")} inside {what}. Expand to see {(count == 1 ? "it" : "them")}.");
+            mark.Name = $"{kind}{path}";
+            name.Children.Add(mark);
+        }
+
+        Add(Icons.CircleAlert, Tokens.Error, failed, "failed", "FailedInside");
+        Add(Icons.CircleAlert, Tokens.Warning, warned, "warned", "WarnedInside");
+        Add(Icons.LoaderCircle, Tokens.Muted, working, "still being worked out", "WorkingInside");
+        Add(Icons.Sparkles, Tokens.Accent, assistant, "added or changed by an assistant", "AssistantInside");
     }
 
     private void SetHovered(RowId? id)

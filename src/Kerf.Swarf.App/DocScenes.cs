@@ -267,11 +267,13 @@ public static class DocScenes
     }
 
     /// <summary>An example's first rows (each refers only to rows before it), opened as a maker would have them, with one
-    /// selected (by its place, from 1) so the view and the inspector show it.</summary>
+    /// selected (by its place, from 1) so the view and the inspector show it. Expanded, as a maker who built them in a
+    /// tutorial has them (rows added with blocks start expanded; only an opened sheet starts collapsed).</summary>
     private static async Task Example(MainView view, Sheet example, int rows, int select)
     {
         var sheet = example with { Rows = [.. example.Rows.Take(rows)] };
         await view.OpenExampleAsync(sheet, "Example");
+        view.Store.Dispatch(Commands.ExpandAll);
         var row = view.Store.State.Sheet.Rows[select - 1];
         view.Store.Dispatch(s => Commands.Select(s, row.Id));
         await Settled(view);

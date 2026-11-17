@@ -85,6 +85,10 @@ public static partial class Icons
         ["scissors"] = "M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M8.12 8.12 12 12 M20 4 8.12 15.88 M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M14.8 14.8 20 20",
         ["book-open"] = "M12 5v16 M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z",
         ["circle-help"] = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+        ["chevron-right"] = "M9 18 l6-6-6-6",
+        ["chevron-down"] = "M6 9 l6 6 6-6",
+        ["chevrons-down-up"] = "M7 20 l5-5 5 5 M7 4 l5 5 5-5",
+        ["chevrons-up-down"] = "M7 15 l5 5 5-5 M7 9 l5-5 5 5",
     };
 
     public const string Hash = "hash";
@@ -163,4 +167,8 @@ public static partial class Icons
     public const string Scissors = "scissors";
     public const string BookOpen = "book-open";
     public const string CircleHelp = "circle-help";
+    public const string ChevronRight = "chevron-right";
+    public const string ChevronDown = "chevron-down";
+    public const string ChevronsDownUp = "chevrons-down-up";
+    public const string ChevronsUpDown = "chevrons-up-down";
 }

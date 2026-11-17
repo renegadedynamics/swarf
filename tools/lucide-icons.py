@@ -28,6 +28,7 @@ ICONS = [
     "file-plus", "folder-open", "save", "undo-2", "redo-2", "plus", "trash-2", "search", "arrow-up", "arrow-down",
     "maximize", "file-code", "sun-moon", "circle-alert", "x", "pencil",
     "arrow-left", "arrow-right", "sliders-horizontal", "sparkles", "loader-circle", "globe", "cone", "donut", "triangle-right", "paperclip", "file-text", "route", "tornado", "triangle-dashed", "layers-2", "scissors", "book-open", "circle-help",
+    "chevron-right", "chevron-down", "chevrons-down-up", "chevrons-up-down",
 ]
 OUT = "src/Kerf.Swarf.App/Theme/Icons.g.cs"
 
