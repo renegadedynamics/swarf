@@ -68,6 +68,19 @@ call's inputs, if you choose one).
 A function's rows see only its inputs, not the sheet's other rows, so it works the same wherever it's used. Its first
 input takes the row above, as a built-in operation's solid does, so a call fits into a chain.
 
+## Collapsing and expanding
+
+A row with blocks of rows (an If, a Switch, a loop, an object or a list) has an arrow beside its number. Click it to
+collapse the row and hide its blocks, or to expand it again, so a large sheet stays easy to find your way round. With
+a row selected, **Right** expands it, and **Left** collapses it, or goes up to the row holding it. The palette has
+**Expand every row** and **Collapse every row**.
+
+A sheet you open starts with every row collapsed; a row you add with blocks starts expanded, ready to fill. Selecting
+a row that's inside a collapsed row, by picking it in the view or from an error, say, expands what holds it. A
+collapsed row never hides trouble: a mark beside its name says when rows inside it failed, have warnings, are still
+being worked out, or were added by an assistant. Collapsing is only how you're looking at the sheet. It isn't saved in
+the file, and it isn't an edit to undo.
+
 ## An example: a plate of holes
 
 Open **Example: a plate of holes, made by a loop and a function** from the palette. It has two parameters, `length` and
