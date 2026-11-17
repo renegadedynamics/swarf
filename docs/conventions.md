@@ -161,6 +161,20 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
   a preview worked out with its inputs' defaults, and an input with no default says so on the rows that use it. A
   call's first input takes the row above, as a built-in's solid does. Names can't contain a dot or a bracket, since
   those reach into objects and lists.
+- *Settled for 0.2.0* (owner, 17 November 2026; [release-0.2.0.md](release-0.2.0.md)):
+  - **Folding:** a row's blocks can be collapsed and expanded. A sheet opens with every row collapsed. Folding is how
+    the maker is looking, not part of the program, so it isn't saved in the `.swarf` file and doesn't make a sheet
+    unsaved (remembering it may come later). A collapsed row never hides trouble: its own value already fails when
+    something inside does, and it also shows when a row inside is still being worked out or marked as an assistant's.
+    Going to a row inside expands what it's in.
+  - **An object is called a Group** in the app and the guide. Its id in files stays `value.object`, so 0.1's sheets
+    open (B2's promise), and its value is still an object of properties (`bracket.width`).
+  - **What the view shows for a parent row,** and what exporting the selected row writes: an if or a switch, the branch
+    taken's result, and a loop, the last pass's result (both as C8's results already are). A list shows all its items
+    together, each where it is, never spread out. A group has a setting, **Shows: its last shape** (the default) **or
+    all its shapes**, which changes only what's shown and exported, not the group's value (owner: values may follow
+    later). Picking on a list or a group shown whole comes later, if needed; until then the view says to select an
+    item.
 
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#

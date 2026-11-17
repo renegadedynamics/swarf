@@ -294,6 +294,11 @@ Later: holes (from a constrained sketch's points, once those are merged).
 *Planned:* see [release-0.1.0.md](release-0.1.0.md): a Windows installer, macOS on the MacBook, the multithreaded web
 app, and the command line, from one tag.
 
+## Release 0.2.0
+
+*Planned:* see [release-0.2.0.md](release-0.2.0.md). `main` is 0.2.0 from 17 November 2026; 0.1.x is on
+`release/0.1`. First: exploring a large sheet (collapsing, groups, what a parent row shows).
+
 ## Later
 
 - ~~**Text in the view** (owner, 16 November 2026: "it's not pretty at the moment").~~ *Done, 16 November 2026:* the
