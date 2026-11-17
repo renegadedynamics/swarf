@@ -19,7 +19,7 @@ don't need it to use Swarf.
 
 [Kerf](https://github.com/renegadedynamics/kerf) is the CAD engine underneath Swarf: the part that actually makes the
 solids, works out fillets and cuts, and writes STL, 3MF and STEP files. It's a C# library, a port of build123d and of
-the Open CASCADE kernel. Swarf's sheet is a friendly way to drive it, and the
+the Open CASCADE kernel. Swarf's graph is a friendly way to drive it, and the
 [C# export](/swarf/concepts/files/#exporting-as-c) gives you the same model as Kerf code. Error messages in Swarf
 often come from Kerf, in its words.
 
@@ -29,7 +29,7 @@ Not yet. Swarf exports STL, 3MF and STEP, but it can't open them. For now, a par
 
 ## Where are my files?
 
-Wherever you save them. Swarf doesn't keep a library of its own: a sheet is a `.swarf` file you save with **Save**
+Wherever you save them. Swarf doesn't keep a library of its own: a graph is a `.swarf` file you save with **Save**
 (Ctrl+S) and open with **Open…** (Ctrl+O), like a document in any other program. Exports go wherever you choose.
 
 In the web app, your files stay on your computer: they're opened and saved through your browser, and nothing is sent
@@ -48,6 +48,6 @@ WebGL 2; see [troubleshooting](/swarf/help/troubleshooting/#the-web-app-wont-sta
 
 ## Can Claude help me design?
 
-Yes: through Swarf's own chat panel with your API key, or with Claude Desktop or Claude Code, which work on the sheet
-open in Swarf, or on `.swarf` files. Claude's changes are marked in the sheet until you accept them, and each one can
+Yes: through Swarf's own chat panel with your API key, or with Claude Desktop or Claude Code, which work on the graph
+open in Swarf, or on `.swarf` files. Claude's changes are marked in the graph until you accept them, and each one can
 be undone. See [assistants' marks](/swarf/concepts/files/#assistants-marks).

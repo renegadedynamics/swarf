@@ -5,8 +5,8 @@ sidebar:
   order: 1
 ---
 
-Swarf has a chat panel where you can ask Claude to design or change the sheet that is open: "make a bracket 60 mm long
-with two M5 holes", or "round these edges". Claude works through the same commands you use. Its rows appear in the sheet
+Swarf has a chat panel where you can ask Claude to design or change the graph that is open: "make a bracket 60 mm long
+with two M5 holes", or "round these edges". Claude works through the same commands you use. Its nodes appear in the graph
 as it adds them, each one can be undone, and each is marked until you have looked it over.
 
 :::note[Desktop only in 0.1]
@@ -85,7 +85,7 @@ says what it is doing, and each tool it uses shows as a short line in the conver
 check its work. The view follows Claude's edits, so you see the model being built. If you select something yourself
 while it works, the view stops following.
 
-- **Stop** ends the message. The rows Claude has already added stay, and undo takes them back.
+- **Stop** ends the message. The nodes Claude has already added stay, and undo takes them back.
 - **New conversation** (the button at the top of the panel) clears the conversation and the cost, and starts again.
 - Claude can see what you have selected and picked in the view, so "fillet these edges" works.
 
@@ -131,34 +131,34 @@ Swarf can't yet give Claude pictures from a web page: Claude's web reading takes
 Save the picture and attach it instead.
 
 
-## Claude's changes in the sheet
+## Claude's changes in the graph
 
-Every row Claude adds or changes is marked with a small sparkles mark beside its name, in the accent colour. Hover over
+Every node Claude adds or changes is marked with a small sparkles mark beside its name, in the accent colour. Hover over
 it for "Added or changed by an assistant. Edit it, or accept it in the inspector, to clear this."
 
-![The sheet with three rows marked as Claude's, one selected, and the inspector showing the note and the Accept button.](../../../assets/generated/screens/assistant-marks.png)
+![The graph with three nodes marked as Claude's, one selected, and the inspector showing the note and the Accept button.](../../../assets/generated/screens/assistant-marks.png)
 
 - **Each tool call Claude makes is one undo step.** Undo (Ctrl+Z, or Cmd+Z on a Mac) takes Claude's edits back one at a
   time, just as it does yours.
-- **Selecting a row only looks.** The inspector says "Added or changed by an assistant. Editing it accepts it too.",
+- **Selecting a node only looks.** The inspector says "Added or changed by an assistant. Editing it accepts it too.",
   with an **Accept** button.
-- **Editing the row** in the inspector or the sheet clears its mark, as does **Accept**.
+- **Editing the node** in the inspector or the graph clears its mark, as does **Accept**.
 - **The palette's Accept the assistant's changes** clears every mark at once.
-- **The marks are saved with the sheet,** so they are still there when you open it again. Exported C# carries no marks.
+- **The marks are saved with the graph,** so they are still there when you open it again. Exported C# carries no marks.
 
-Look over the marked rows before accepting them: see
+Look over the marked nodes before accepting them: see
 [Working well with Claude](/swarf/claude/working-well-with-claude/).
 
 ## Watch the showcase
 
 To see what the panel does without a key, open the palette and run **Showcase: watch Claude design a link (a
-recording)**. It starts a new sheet (asking first if yours has unsaved changes), opens the panel and plays a real
-conversation in which Opus 5.5 designs a link. Claude's words are as recorded; its edits are made again on the new sheet
-as you watch, so the rows and pictures are Swarf's own. Nothing is sent and nothing is paid for, and the panel says it's
+recording)**. It starts a new graph (asking first if yours has unsaved changes), opens the panel and plays a real
+conversation in which Opus 5.5 designs a link. Claude's words are as recorded; its edits are made again on the new graph
+as you watch, so the nodes and pictures are Swarf's own. Nothing is sent and nothing is paid for, and the panel says it's
 a recording. **Stop** ends it.
 
 ## What leaves your computer
 
 When you send a message, Swarf sends it to Anthropic's API with your key: your words, your attachments, and what Claude
-asks to see of the sheet (its rows as text, and pictures of the model). Nothing goes to Swarf's makers, who run no
+asks to see of the graph (its nodes as text, and pictures of the model). Nothing goes to Swarf's makers, who run no
 service and never see your key.

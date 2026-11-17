@@ -33,15 +33,15 @@
   <key>NSHumanReadableCopyright</key>
   <string>Swarf contributors. Open source under the licence in its repository.</string>
 
-  <!-- .swarf sheets: Swarf declares the type (it's JSON underneath, so Quick Look can show the text) and is their
+  <!-- .swarf graphs: Swarf declares the type (it's JSON underneath, so Quick Look can show the text) and is their
        editor, so a double-click opens them in Swarf (the open-document event, SwarfApp.OpenWhatTheSystemOpens). -->
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>uk.co.renegadedynamics.swarf.sheet</string>
+      <string>uk.co.renegadedynamics.swarf.graph</string>
       <key>UTTypeDescription</key>
-      <string>Swarf sheet</string>
+      <string>Swarf graph</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.json</string>
@@ -62,7 +62,7 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>Swarf sheet</string>
+      <string>Swarf graph</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>LSHandlerRank</key>
@@ -71,7 +71,7 @@
       <string>SwarfDocument.icns</string>
       <key>LSItemContentTypes</key>
       <array>
-        <string>uk.co.renegadedynamics.swarf.sheet</string>
+        <string>uk.co.renegadedynamics.swarf.graph</string>
       </array>
     </dict>
   </array>

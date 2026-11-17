@@ -9,7 +9,7 @@ A **sketch** is a flat shape: one or more faces, with no thickness. Most parts s
 then [extrude](/swarf/reference/operations/features/op-extrude-sketch/) it into a solid,
 [revolve](/swarf/reference/operations/features/op-revolve/) it round an axis, or
 [sweep](/swarf/reference/operations/features/op-sweep/) it along a path. Swarf has two ways to make one: building it
-from shapes and lines, row by row, and drawing it freely and holding it in place with constraints.
+from shapes and lines, node by node, and drawing it freely and holding it in place with constraints.
 
 ## Plain sketches
 
@@ -17,7 +17,7 @@ Ready-made shapes, such as [Rectangle](/swarf/reference/operations/sketches/sket
 [Circle](/swarf/reference/operations/sketches/sketch-circle/),
 [Slot](/swarf/reference/operations/sketches/sketch-slot/),
 [Polygon](/swarf/reference/operations/sketches/sketch-polygon/) and
-[Text](/swarf/reference/operations/sketches/sketch-text/), are each one row, drawn centred on the origin in the XY
+[Text](/swarf/reference/operations/sketches/sketch-text/), are each one node, drawn centred on the origin in the XY
 plane. You combine them as you would solids, with
 [Sketch union](/swarf/reference/operations/sketches/sketch-union/),
 [Sketch cut](/swarf/reference/operations/sketches/sketch-cut/) and
@@ -28,7 +28,7 @@ to where the hole goes, and a sketch cut.
 ## Outlines
 
 For a shape of your own, draw an **outline** a segment at a time. [Line](/swarf/reference/operations/outlines/outline-line/)
-starts one; each later row, such as [Line to](/swarf/reference/operations/outlines/outline-line-to/) or
+starts one; each later node, such as [Line to](/swarf/reference/operations/outlines/outline-line-to/) or
 [Tangent arc to](/swarf/reference/operations/outlines/outline-tangent-arc-to/), carries on from where the last one ended.
 [Close](/swarf/reference/operations/outlines/outline-close/) adds a line back to the start if needed and makes the
 face inside. An outline that crosses itself is an error, not a strange face.
@@ -47,14 +47,14 @@ the result to that solid, or cuts it in if you choose Cut (see
 
 ## Constrained sketches
 
-A [Constrained sketch](/swarf/reference/operations/sketches/sketch-constrained/) is one row for a whole drawing of
+A [Constrained sketch](/swarf/reference/operations/sketches/sketch-constrained/) is one node for a whole drawing of
 lines, circles and arcs. You draw it roughly, then say how it must be: this line horizontal, these two equal, this arc
 tangent to that line, this length 40 mm. Kerf's solver moves the drawing to fit.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A), Tangent arc (T) and Point (P), with Construction
 for helper lines that aren't part of the faces, and **Finish**. Points that aren't construction stay in the sketch
-beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) row puts holes, and extruding ignores
+beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores
 them. A tangent arc starts at the end of a line or an arc and leaves it smoothly: click the end, then where the arc
 should finish, and it's joined and held tangent there. It carries on from its own end, so a run of lines and arcs can
 be drawn in one go; click the same point twice to stop. Select geometry, and the toolbar beside it offers the
@@ -62,10 +62,10 @@ constraints that fit, such as horizontal, parallel, tangent, equal or midpoint, 
 selected. A click near a line's end selects just that point, to fix it, join it to another point or dimension the
 distance between two points; deleting a selected end deletes its line. With the select tool you can drag points and
 lines, and the rest moves as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to
-put its label somewhere clearer: the dimension line follows it, and the place is saved with the sheet.
+put its label somewhere clearer: the dimension line follows it, and the place is saved with the graph.
 
-**Dimensions are rows.** Each one is a named row in the sketch's *dimensions* block, a number like any other, so it
-can refer to a row above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open
+**Dimensions are nodes.** Each one is a named node in the sketch's *dimensions* block, a number like any other, so it
+can refer to a node above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open
 **Example: a constrained sketch, a link** to see this.
 
 ![The constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free.](../../../assets/generated/screens/sketch-mode.png)
@@ -76,12 +76,12 @@ Every point, line and circle can move in certain ways: a point left and right, a
 grow. Each of those is a **degree of freedom**. Each constraint or dimension takes some away. A sketch is
 **fully constrained** when nothing is left free, so its shape and place are settled.
 
-A sketch that isn't fully constrained still gives a result, but its row **warns**, saying how many degrees of freedom
+A sketch that isn't fully constrained still gives a result, but its node **warns**, saying how many degrees of freedom
 are left and what's free, such as an arc whose radius nothing fixes. In the view, fixed geometry is drawn in the text
 colour and free geometry in blue; the inspector lists each item and what of it is free. That matters because an
 under-constrained sketch can look right today and slide into a different shape when you change a dimension. Add
 constraints or dimensions, and **fix** one point, until the inspector says "Fully constrained."
 
-Constraints that can't all hold are the row's **error**, naming them, and are drawn in red; remove one with the ×
+Constraints that can't all hold are the node's **error**, naming them, and are drawn in red; remove one with the ×
 beside it in the inspector. A constraint that adds nothing (it's already implied by others) is a warning, as is a
-dimension row the drawing doesn't use.
+dimension node the drawing doesn't use.

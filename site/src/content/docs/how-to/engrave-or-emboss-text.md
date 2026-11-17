@@ -10,11 +10,11 @@ You'll put the word "Swarf" on the top of a 60 × 20 × 5 mm plate, cut 1 mm in 
 ## Steps
 
 1. Add a **Box** from the palette (**Ctrl+K**) and make it 60 × 20 × 5 mm.
-2. With the box's row selected, click its top face in the view. In the panel that appears, choose **Selector row**.
-   Swarf adds a Faces row after the box that selects that face.
-3. Add a **Text** row. Set Text to `Swarf` and Size to 10 mm: the font's em, a little more than a capital's height.
+2. With the box's node selected, click its top face in the view. In the panel that appears, choose **Selector node**.
+   Swarf adds a Faces node after the box that selects that face.
+3. Add a **Text** node. Set Text to `Swarf` and Size to 10 mm: the font's em, a little more than a capital's height.
    Font, Style, Across and Down are optional; by default the text is centred on its origin.
-4. Add **Place on a face**. Its Sketch is the text above. Set its Face to the Faces row from step 2 (choose it in the
+4. Add **Place on a face**. Its Sketch is the text above. Set its Face to the Faces node from step 2 (choose it in the
    Face input's list). The text's origin goes to the centre of the face.
 5. Add **Extrude sketch**. Because the sketch sits on the box's face, Swarf sets Result to **Join** and Target to the
    box. Set Distance to 1 mm.
@@ -38,7 +38,7 @@ The plate with the letters cut into it or raised from it. Holes in letters such 
 - **An error naming a character:** the font has no letter for it.
 - **"A sketch goes on one face":** the Face input selects none, or more than one. Pick a single flat face.
 - **"The extrusion doesn't touch the target: nothing was cut":** the text isn't on the target, or the target is the
-  wrong row.
+  wrong node.
 
 See [Text](/swarf/reference/operations/sketches/sketch-text/), [Place on a face](/swarf/reference/operations/sketches/sketch-on-face/)
 and [Extrude sketch](/swarf/reference/operations/features/op-extrude-sketch/) in the reference.

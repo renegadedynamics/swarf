@@ -11,13 +11,13 @@ solid's faces, curved ones included.
 ## A sketch made a plate
 
 1. Add a sketch, such as a **Rectangle** 40 × 30 mm, from the palette (**Ctrl+K**).
-2. Add a **Thicken**. A new Thicken row selects the top faces of the row above, which for a flat sketch is all of it.
+2. Add a **Thicken**. A new Thicken node selects the top faces of the node above, which for a flat sketch is all of it.
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).
    - **In**: down from it.
    - **Both ways**: the thickness on each side, so the plate is twice as thick.
 
-You should see a 40 × 30 × 2 mm plate. The result is a new solid; to add it to another solid in the same row, set
+You should see a 40 × 30 × 2 mm plate. The result is a new solid; to add it to another solid in the same node, set
 Result to **Join** and Target to that solid.
 
 For a flat plate this is the same as [Extrude sketch](/swarf/reference/operations/features/op-extrude-sketch/).
@@ -25,9 +25,9 @@ Thicken earns its place on faces that aren't flat.
 
 ## A skin over a solid's faces
 
-1. Select the solid's row, so the view shows it, and click the faces to thicken (**Shift**+click to add more). A
+1. Select the solid's node, so the view shows it, and click the faces to thicken (**Shift**+click to add more). A
    cylinder's round face works, as does a box's top.
-2. Choose **Thicken** in the panel that appears. The new row is inserted after the solid, and because the faces came
+2. Choose **Thicken** in the panel that appears. The new node is inserted after the solid, and because the faces came
    from it, Swarf sets Result to **Join** and Target to the solid.
 3. Set Thickness and Direction. Out is outwards from the solid.
 

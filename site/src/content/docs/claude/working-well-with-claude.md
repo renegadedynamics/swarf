@@ -39,7 +39,7 @@ reaches Claude in words, and it's asked to fix the cause rather than carry on.
 
 If you'll want to change the design later, ask Claude to put the numbers you set in a group named `inputs` (width,
 length, hole size), and values worked out from them in one named `derived`. Claude is asked to do this when there are
-more than two such numbers, but saying so makes sure. Then changing the design is a matter of changing a row at the
+more than two such numbers, but saying so makes sure. Then changing the design is a matter of changing a node at the
 top, and everything below follows.
 
 For a design of several parts, ask for each part in a group of its own (`base`, `lid`), put together at the end.
@@ -55,27 +55,27 @@ likely to go astray. In the chat panel they also cost less.
 ## Point at things
 
 Select a face or edges in Swarf's view, then ask about "these edges" or "this face": Claude can see what you've picked,
-with selectors that pick exactly those. Name rows you'll refer to ("call the plate row plate") so you can both talk
+with selectors that pick exactly those. Name nodes you'll refer to ("call the plate node plate") so you can both talk
 about them by name.
 
-## Review its marked rows
+## Review its marked nodes
 
-Every row Claude adds or changes is marked with a sparkles mark beside its name until you edit or accept it. Before
+Every node Claude adds or changes is marked with a sparkles mark beside its name until you edit or accept it. Before
 accepting:
 
-- **Select each marked row** and look at its arguments in the inspector and its result in the view.
+- **Select each marked node** and look at its arguments in the inspector and its result in the view.
 - **Check the sizes** against your drawing, not only against Claude's summary.
 - **Look at the warnings.** A warning Claude couldn't fix should be in its reply; if it isn't, ask about it.
-- **Then accept**: edit the row, click **Accept** in the inspector, or run **Accept the assistant's changes** in the
+- **Then accept**: edit the node, click **Accept** in the inspector, or run **Accept the assistant's changes** in the
   palette to accept them all.
 
-The marks are saved with the sheet, so you can leave a review for later.
+The marks are saved with the graph, so you can leave a review for later.
 
 ## Undo freely
 
 Each of Claude's edits is one undo step, so undo (Ctrl+Z, or Cmd+Z on a Mac) takes its work back one tool call at a
 time, and redo (Ctrl+Y, or Cmd+Shift+Z on a Mac) puts it back. In the chat panel, **Stop** ends a message that's going
-the wrong way; the rows it made stay until you undo them. A sheet Claude changed on disk, reloaded in Swarf, comes back
+the wrong way; the nodes it made stay until you undo them. A graph Claude changed on disk, reloaded in Swarf, comes back
 with one undo.
 
 If Claude has gone wrong over several steps, undoing back to a good point and asking again, with more detail, usually

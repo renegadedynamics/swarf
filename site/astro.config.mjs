@@ -14,6 +14,9 @@ export default defineConfig({
   redirects: {
     // Objects became groups (owner, 17 November 2026).
     '/concepts/names-and-objects/': '/swarf/concepts/names-and-groups/',
+    // Sheets became graphs, and rows nodes (owner, 17 November 2026).
+    '/concepts/the-sheet/': '/swarf/concepts/the-graph/',
+    '/concepts/programs-in-the-sheet/': '/swarf/concepts/programs-in-the-graph/',
   },
   integrations: [
     starlight({

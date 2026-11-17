@@ -1,12 +1,12 @@
 ---
 title: Swarf with Claude Desktop
-description: Let Claude Desktop work on the sheet open in Swarf, with one palette command.
+description: Let Claude Desktop work on the graph open in Swarf, with one palette command.
 sidebar:
   order: 3
 ---
 
-Claude Desktop, Anthropic's app for Windows and macOS, can work on the sheet open in Swarf, live: you ask in Claude
-Desktop, and the rows appear in Swarf as Claude adds them. It runs on your Claude plan, so there's no API key to set up
+Claude Desktop, Anthropic's app for Windows and macOS, can work on the graph open in Swarf, live: you ask in Claude
+Desktop, and the nodes appear in Swarf as Claude adds them. It runs on your Claude plan, so there's no API key to set up
 and nothing paid per use.
 
 Claude Desktop isn't made for Linux. On Linux, use [Claude Code](/swarf/claude/claude-code/) instead.
@@ -20,13 +20,13 @@ Claude Desktop isn't made for Linux. On Linux, use [Claude Code](/swarf/claude/c
    closing its window.
 
 
-Then, in Claude Desktop, ask Claude to work on the sheet open in Swarf: "Look at the sheet open in Swarf and add a
+Then, in Claude Desktop, ask Claude to work on the graph open in Swarf: "Look at the graph open in Swarf and add a
 2 mm fillet to the plate's top edges." Claude Desktop may ask your permission the first time it uses one of Swarf's
 tools.
 
 While Claude is connected, Swarf shows a banner saying an assistant is connected, with a **Disconnect** button. Claude's
-rows are marked in the sheet, and each edit is one undo step, as in
-[the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-sheet).
+nodes are marked in the graph, and each edit is one undo step, as in
+[the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-graph).
 
 
 If Swarf isn't running, Claude can still use Swarf's tools on `.swarf` files, given the file's full path.

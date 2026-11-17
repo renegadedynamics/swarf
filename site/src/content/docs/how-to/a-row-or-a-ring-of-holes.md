@@ -6,7 +6,7 @@ sidebar:
 ---
 
 A pattern copies a solid in a line or round a circle. To make holes, pattern the hole's solid and cut the copies from
-the plate in the same row.
+the plate in the same node.
 
 ## A row of holes
 
@@ -16,7 +16,7 @@ the plate in the same row.
 3. Add a **Move** with Offset (−30, 0, 0) to put the first hole where it belongs.
 4. Add **Pattern in a line**. Set Step to (20, 0, 0), the distance from one copy to the next, and Count to 4. The count
    includes the first hole.
-5. A new pattern row joins the copies to the solid it copies, so its Target starts as the hole. For holes, set Result
+5. A new pattern node joins the copies to the solid it copies, so its Target starts as the hole. For holes, set Result
    to **Cut** and change Target to `plate`: both, or nothing is left.
 
 You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**

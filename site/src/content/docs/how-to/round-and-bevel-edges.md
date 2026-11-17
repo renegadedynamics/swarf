@@ -11,17 +11,17 @@ its top.
 ## Steps
 
 1. Add a **Box** from the palette (**Ctrl+K**), 30 × 20 × 10 mm.
-2. With the box's row selected, click one upright edge in the view, then **Shift**+click the other three
+2. With the box's node selected, click one upright edge in the view, then **Shift**+click the other three
    (**Shift**+click a picked edge to unpick it). Orbit to reach the back ones.
 3. The panel lists the selectors that pick exactly those edges, simplest first, such as "parallel to Z". Choose one:
    a selector describes the edges, so it still finds them after you change the box.
-4. Choose **Fillet**. The new row is inserted straight after the box, and the rows that used the box now use the
+4. Choose **Fillet**. The new node is inserted straight after the box, and the nodes that used the box now use the
    rounded one.
 5. Set Radius, say 3 mm.
-6. Add a **Chamfer** from the palette. A Chamfer or Fillet row added from the palette starts with the top edges of the
-   row above, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
+6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with the top edges of the
+   node above, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
 
-To change which edges a row uses, select the row and edit its Edges input: add or remove selector steps, and press
+To change which edges a node uses, select the node and edit its Edges input: add or remove selector steps, and press
 **Show what it selects** to see them highlighted, with a count.
 
 ![A 30 × 20 × 10 mm box with its four upright edges rounded 3 mm and its top edges chamfered 1 mm.](../../../assets/generated/screens/filleted-box.png)
@@ -41,7 +41,7 @@ That's the box's top edges with a 50 mm radius: the box is only 10 mm tall, so 1
 After the 3 mm fillet, a 20 mm chamfer says the most that fits is 3, the radius of the rounded corners. Use the number
 the error gives, or less.
 
-Rows below a failed row show "Not run: the row above failed" until you fix it.
+Nodes below a failed node show "Not run: the node above failed" until you fix it.
 
 ## Other errors
 

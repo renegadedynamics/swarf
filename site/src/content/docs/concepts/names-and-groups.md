@@ -1,67 +1,67 @@
 ---
 title: Names and groups
-description: Names let rows use each other's results, and groups gather rows so each part of a design keeps its own names.
+description: Names let nodes use each other's results, and groups gather nodes so each part of a design keeps its own names.
 sidebar:
   order: 2
 ---
 
-A name is how one row finds another. Names are optional: most rows in a chain need none, because they take the row
-above. Name a row when something further down will use it, or when it's a size you'll want to find and change.
+A name is how one node finds another. Names are optional: most nodes in a chain need none, because they take the node
+above. Name a node when something further down will use it, or when it's a size you'll want to find and change.
 
 ## Names
 
 Type a name in the inspector's name box. A name:
 
-- is unique where it lives. Two rows in the same place can't share one, and Swarf says which row already has it.
+- is unique where it lives. Two nodes in the same place can't share one, and Swarf says which node already has it.
 - can't contain a dot or a bracket, because those reach into groups and lists (below).
-- can be changed at any time. Rows that use it follow, because they refer to the row, not the text.
+- can be changed at any time. Nodes that use it follow, because they refer to the node, not the text.
 
 A good name says what the thing is: `plate`, `wall`, `top edges`, `hole spacing`. It also becomes the variable's name
-when you [export the sheet as C#](/swarf/concepts/files/).
+when you [export the graph as C#](/swarf/concepts/files/).
 
-## Groups: rows together, with names of their own
+## Groups: nodes together, with names of their own
 
-A **[Group](/swarf/reference/operations/structure/value-object/)** row holds a block of rows, shown indented beneath
-it. Its named rows are its **properties**, and rows outside reach them with a dot: `bracket.width`. Groups can hold
+A **[Group](/swarf/reference/operations/structure/value-object/)** node holds a block of nodes, shown indented beneath
+it. Its named nodes are its **properties**, and nodes outside reach them with a dot: `bracket.width`. Groups can hold
 groups, as deep as you like. (Before Swarf 0.2, a group was called an object.)
 
-Names inside a group **belong to that group**. A base and a lid can each have a row called `body`, and nothing gets
-confused: from outside, they are `base.body` and `lid.body`. The inspector's list of sources shows rows inside groups by
+Names inside a group **belong to that group**. A base and a lid can each have a node called `body`, and nothing gets
+confused: from outside, they are `base.body` and `lid.body`. The inspector's list of sources shows nodes inside groups by
 those full names, so you can't pick the wrong one. Inside a group, `body` means that group's own `body` first.
 
-Rows inside a block can see out: a row in the lid can use `width` from above the lid. Rows outside can't see in,
+Nodes inside a block can see out: a node in the lid can use `width` from above the lid. Nodes outside can't see in,
 except through the group's name.
 
-Select a group's row and the view shows **its last shape**: the last row in it that makes a solid or a sketch, so a
+Select a group's node and the view shows **its last shape**: the last node in it that makes a solid or a sketch, so a
 part built inside a group shows as finished. Its **Shows** setting, in the inspector, can show **all its shapes**
 together instead, each where it is, as for an assembly of parts. The setting changes only what the view shows and
 what exporting the group writes, not the group itself: `base.body` is the same either way.
 
-A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each row is an item,
+A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each node is an item,
 reached by its position from 0, as `holes[0]`, `holes[1]`.
 
 ## The inputs and derived habit
 
 A design with more than a couple of sizes is easier to follow, and to change, when the sizes are gathered at the top
-rather than scattered through the rows. A habit that works well (and the one Claude follows when it builds a sheet for
+rather than scattered through the nodes. A habit that works well (and the one Claude follows when it builds a graph for
 you):
 
 1. **A group called `inputs`** at the top, holding the numbers you set: `inputs.width`, `inputs.height`,
    `inputs.wall`.
 2. **A group called `derived`** after it, holding the numbers worked out from them with
-   [Calculate](/swarf/reference/operations/values/math-calculate/) rows. A Calculate does one sum, so the inside width
-   is two rows: `walls` as `inputs.wall` × 2, then `inner_width` as `inputs.width` − `walls`.
-3. **A group for each part**, such as `base` and `lid`, each with its own rows and its own `body`.
-4. **The finished design at the end**, outside the groups, putting the parts together, so the sheet's last row is
+   [Calculate](/swarf/reference/operations/values/math-calculate/) nodes. A Calculate does one sum, so the inside width
+   is two nodes: `walls` as `inputs.wall` × 2, then `inner_width` as `inputs.width` − `walls`.
+3. **A group for each part**, such as `base` and `lid`, each with its own nodes and its own `body`.
+4. **The finished design at the end**, outside the groups, putting the parts together, so the graph's last node is
    the whole thing.
 
-One or two numbers can just be plain named rows at the top; it's when there are many that the groups pay off. To make
-a design wider, you then change one row in `inputs` and watch every part follow.
+One or two numbers can just be plain named nodes at the top; it's when there are many that the groups pay off. To make
+a design wider, you then change one node in `inputs` and watch every part follow.
 
-![A sheet with an inputs group and a derived group expanded at the top, then a base and a lid group, each with a body row.](../../../assets/generated/screens/inputs-derived.png)
+![A graph with an inputs group and a derived group expanded at the top, then a base and a lid group, each with a body node.](../../../assets/generated/screens/inputs-derived.png)
 
 ## Parameters
 
-A top-level [Number](/swarf/reference/operations/values/value-number/) row can be marked as a **parameter of the
-sheet** in the inspector. Parameters are listed together in a strip above the sheet, for quick changes, and become the
-arguments of the method when you export the sheet as C#.
+A top-level [Number](/swarf/reference/operations/values/value-number/) node can be marked as a **parameter of the
+graph** in the inspector. Parameters are listed together in a strip above the graph, for quick changes, and become the
+arguments of the method when you export the graph as C#.

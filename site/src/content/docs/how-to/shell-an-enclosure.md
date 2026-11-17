@@ -12,18 +12,18 @@ board.
 
 1. Open the palette (**Ctrl+K**, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
    to 25 mm.
-2. With the box's row selected, add a **Shell** from the palette. A new Shell row takes the row above as its Shape and
+2. With the box's node selected, add a **Shell** from the palette. A new Shell node takes the node above as its Shape and
    the top face of that solid as its Openings, so it already makes an open box.
 3. Set Thickness to the wall you want (2 mm is the default).
 4. Leave Walls on **Inside** to keep the box's outside size and grow the walls inwards. Choose **Outside** to keep the
    box as the cavity and put the walls round it: useful when the inside size is what matters, such as a board's
    footprint.
 
-To leave a different face open, or more than one, select the box's row, click the face in the view (**Shift**+click
+To leave a different face open, or more than one, select the box's node, click the face in the view (**Shift**+click
 to add more), and choose **Shell, open here** in the panel that appears. Swarf offers the selectors that pick exactly
 those faces; the simplest is chosen.
 
-![A 60 × 40 × 25 mm box shelled with 2 mm walls, open at the top, the Shell row selected.](../../../assets/generated/screens/shell-open-box.png)
+![A 60 × 40 × 25 mm box shelled with 2 mm walls, open at the top, the Shell node selected.](../../../assets/generated/screens/shell-open-box.png)
 
 ## What you should see
 
@@ -31,14 +31,14 @@ The box, hollow, with its top open. Inside, the cavity is 56 × 36 mm and 23 mm 
 2 mm. With Outside, the walls are 2 mm round a 60 × 40 mm cavity and their outer edges are rounded, since they keep
 2 mm from the box's corners.
 
-Round the box's vertical edges with a [fillet](/swarf/how-to/round-and-bevel-edges/) before the Shell row, and the
+Round the box's vertical edges with a [fillet](/swarf/how-to/round-and-bevel-edges/) before the Shell node, and the
 inside corners follow.
 
 ## If it goes wrong
 
 - **"The thick solid is wrong … The offset failed"** means the walls are too thick for the shape: in this 40 mm wide
   box, walls over 20 mm leave no room for a cavity. Make the walls thinner.
-- **Rows below say "Not run"** when the Shell row fails. Fix the Shell row and they work again.
+- **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by
   number. After a change above, the numbers can mean other faces; check the openings after changing the box.
 

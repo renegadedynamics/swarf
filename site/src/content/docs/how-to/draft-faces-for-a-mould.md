@@ -14,7 +14,7 @@ Draft tilts faces by a small angle, so a part comes out of a mould, or a mould o
 2. Add a **Draft** after it. A new draft starts with the faces halfway up the solid: a box's four sides. For other
    faces, click one in the view, **Shift**+click the rest (orbit to reach the back ones), and choose **Draft** in the
    panel instead.
-3. The new row tilts the faces by 3°.
+3. The new node tilts the faces by 3°.
 4. Set the neutral plane, where the faces keep their place and about which they turn. The default is XY through the
    origin, which is the middle of a box centred there. Set Offset to −5 mm to move it to the box's bottom, so the
    bottom stays 20 × 20 mm.

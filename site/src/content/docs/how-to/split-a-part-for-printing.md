@@ -10,8 +10,8 @@ keep only the half you need.
 
 ## Steps
 
-1. Start from the solid to split: the last row of your part, or a **Box** of 20 × 20 × 10 mm to try it.
-2. With that row selected, add a **Split** from the palette (**Ctrl+K**). Its Shape is the row above.
+1. Start from the solid to split: the last node of your part, or a **Box** of 20 × 20 × 10 mm to try it.
+2. With that node selected, add a **Split** from the palette (**Ctrl+K**). Its Shape is the node above.
 3. Choose the Plane: **XY** cuts across Z (a horizontal cut), **XZ** across Y, **YZ** across X. Each goes through the
    origin.
 4. Set Offset to move the plane along its normal. For the 10 mm box, which runs from Z −5 to 5, an offset of 2 mm cuts
@@ -31,11 +31,11 @@ inspector is 2,400 mm², not the box's 1,600, because each piece has its own cut
 
 ## Printing the pieces
 
-[Exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/) writes the last row's result, so with Keep on Both
+[Exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/) writes the last node's result, so with Keep on Both
 the file holds both pieces, in place, one on the other. Most slicers can separate a file's solids into objects to lay
 out on the bed.
 
-To print one piece on its own, keep Top or Bottom. To print it the other way up, add a **Rotate** as the last row:
+To print one piece on its own, keep Top or Bottom. To print it the other way up, add a **Rotate** as the last node:
 180° about X turns it over.
 
 ## If it goes wrong

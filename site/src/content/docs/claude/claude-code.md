@@ -1,6 +1,6 @@
 ---
 title: Swarf with Claude Code
-description: Set up Claude Code to design and edit Swarf sheets, live in Swarf or on .swarf files, step by step.
+description: Set up Claude Code to design and edit Swarf graphs, live in Swarf or on .swarf files, step by step.
 sidebar:
   order: 2
 ---
@@ -11,15 +11,15 @@ way to design with Claude in Swarf without paying per use. This page sets it up 
 
 ## What you get
 
-Claude reads your sheet, adds and changes rows, and checks its own work: it reads each row's result, every error and
-warning, and pictures of the model drawn by Swarf. You open the result in Swarf and carry on by hand. Claude's rows are
+Claude reads your graph, adds and changes nodes, and checks its own work: it reads each node's result, every error and
+warning, and pictures of the model drawn by Swarf. You open the result in Swarf and carry on by hand. Claude's nodes are
 marked until you have looked them over, and each of its edits can be undone.
 
 There are two ways to connect them. You can use either, or both:
 
 | | Live, over MCP | On files, with the command line |
 |---|---|---|
-| Works on | the sheet open in Swarf | `.swarf` files |
+| Works on | the graph open in Swarf | `.swarf` files |
 | You see the edits | as Claude makes them | when you open or reload the file |
 | Needs | the desktop app running | only the `swarf` command |
 | Set up with | one `claude mcp add` command | the `swarf` command on your PATH, and the Swarf skill |
@@ -53,7 +53,7 @@ It should print the Box operation and its parameters. `swarf help` lists every c
 
 ## Step 3, the live way: add Swarf to Claude Code over MCP
 
-With this, Claude works on the sheet open in the desktop app, and you watch its rows appear.
+With this, Claude works on the graph open in the desktop app, and you watch its nodes appear.
 
 1. Start Swarf and open the palette (Ctrl+K, or Cmd+K on a Mac).
 2. Run **Use Swarf in Claude Code**. Swarf shows the exact command for your install. It has this form, with the path
@@ -75,7 +75,7 @@ instead, and how to list or remove servers (`claude mcp list`, `claude mcp remov
 While Claude is connected, Swarf shows a banner: "An assistant is connected: its edits show here as it makes them, each
 one undoable, marked until you accept them." Its **Disconnect** button ends the connection.
 
-![The banner across the top of the sheet saying an assistant is connected, with the Disconnect button.](../../../assets/generated/screens/assistant-banner.png)
+![The banner across the top of the graph saying an assistant is connected, with the Disconnect button.](../../../assets/generated/screens/assistant-banner.png)
 
 If Swarf isn't running, `swarf mcp` still works, on `.swarf` files: Claude names the file in each request, and you open
 it in Swarf afterwards.
@@ -83,7 +83,7 @@ it in Swarf afterwards.
 ## Step 3, the file way: install the Swarf skill
 
 With this, Claude Code runs `swarf` commands on `.swarf` files, as it would any other program. The **Swarf skill**
-teaches it how: rows and the row above, names and references, selectors, blocks and functions, and the habit of
+teaches it how: nodes and the node above, names and references, selectors, blocks and functions, and the habit of
 checking and drawing the model after every few edits. The skill helps the live way too.
 
 1. Get the skill: it's in the desktop app's install, in `cli/skill/swarf`, and each
@@ -108,7 +108,7 @@ Prompts that work well name the file, give real sizes and ask Claude to check it
 - "Make a plate in plate.swarf, 60 × 40 × 5 mm, with four M3 holes 5 mm from the corners. Render it and check the
   sizes."
 - "Make a bracket in bracket.swarf, 60 by 40 mm, with two M5 holes. Put the sizes I might change in an inputs group."
-- Live in Swarf: "Look at the sheet open in Swarf and round the top edges of the plate by 2 mm."
+- Live in Swarf: "Look at the graph open in Swarf and round the top edges of the plate by 2 mm."
 - Live, with something picked in Swarf's view: "Fillet the edges I've selected, 1 mm."
 
 Claude shows you each step and the pictures it draws. Ask it to change things in plain words, as you would a person:
@@ -118,14 +118,14 @@ Claude shows you each step and the pictures it draws. Ask it to change things in
 
 ## What Claude's changes look like in Swarf
 
-- **Live:** each row appears as Claude adds it. Each tool call is one undo step.
+- **Live:** each node appears as Claude adds it. Each tool call is one undo step.
 - **On files:** open the file in Swarf. If it's already open, Swarf notices the file changed on disk and offers to
   reload it; reloading is one undo step, so undo takes you back to how it was.
 
-Either way, every row Claude added or changed has a sparkles mark beside its name until you edit it or accept it. Select
-a row and the inspector says it was added or changed by an assistant, with an **Accept** button; the palette's **Accept
+Either way, every node Claude added or changed has a sparkles mark beside its name until you edit it or accept it. Select
+a node and the inspector says it was added or changed by an assistant, with an **Accept** button; the palette's **Accept
 the assistant's changes** accepts them all. The marks are saved in the file. See
-[the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-sheet) for the details, which are the same.
+[the chat panel](/swarf/claude/the-chat-panel/#claudes-changes-in-the-graph) for the details, which are the same.
 
 ## Costs and privacy
 
@@ -133,14 +133,14 @@ the assistant's changes** accepts them all. The marks are saved in the file. See
   Swarf adds no charge.
 - **Nothing goes to Swarf's makers.** Swarf runs no service. The live connection is a local pipe that only your own
   user account can open; the command line reads and writes only the files it's given.
-- **What Anthropic sees** is what Claude Code sends: your prompts, and what Claude reads of your sheet (rows as text,
+- **What Anthropic sees** is what Claude Code sends: your prompts, and what Claude reads of your graph (nodes as text,
   and pictures of the model).
 
 ## If something goes wrong
 
 - **"The swarf command line isn't with Swarf"** when you run **Use Swarf in Claude Code**: this build of Swarf has no
   `cli` folder. Download `swarf` on its own (step 2) and use `claude mcp add swarf -- swarf mcp`.
-- **Claude can't see the open sheet:** check Swarf is running and shows the banner when Claude connects. Without Swarf
+- **Claude can't see the open graph:** check Swarf is running and shows the banner when Claude connects. Without Swarf
   running, Claude works on files instead.
 - **`swarf` isn't found:** open a new terminal after changing your PATH, and check `swarf ops box` runs.
 

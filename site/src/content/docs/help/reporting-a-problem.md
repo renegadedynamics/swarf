@@ -24,16 +24,16 @@ The more of these a report has, the quicker it can be fixed:
    built from, and Kerf's version, as text you can copy, with a **Report a problem** button that opens the issues
    page.
 2. **Your platform**: Windows, macOS or Linux, and its version; for the web app, which browser and its version.
-3. **The `.swarf` file**, if the problem is with a sheet. GitHub doesn't accept every kind of file, so either zip it,
-   or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your sheet's rows, which
+3. **The `.swarf` file**, if the problem is with a graph. GitHub doesn't accept every kind of file, so either zip it,
+   or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your graph's nodes, which
    you can read in any text editor before you share it.
 4. **The steps**: what you did, from opening the file, one step a line.
 5. **What you expected, and what happened instead.**
-6. **The exact message**, if there was one. Hover over a row's error to see all of it, with its code in brackets,
+6. **The exact message**, if there was one. Hover over a node's error to see all of it, with its code in brackets,
    such as `(modeling.fillet-failed)`; copying the words is better than retyping them.
 7. **A screenshot**, if the problem is something you can see.
 
-A small sheet that shows the problem is the most useful thing of all. If you can, delete rows until the problem only
+A small graph that shows the problem is the most useful thing of all. If you can, delete nodes until the problem only
 just still happens, and attach that.
 
 ## An example
@@ -42,7 +42,7 @@ just still happens, and attach that.
 >
 > Swarf 0.1.0, Windows 11. File attached (`box.swarf.txt`).
 >
-> 1. Open the file. Row 4 is a fillet of the top edges, 1 mm.
+> 1. Open the file. Node 4 is a fillet of the top edges, 1 mm.
 > 2. Its error ends "the most that fits is 0.5" (`modeling.fillet-failed`).
 >
 > I expected 1 mm to fit, because the wall is 2 mm thick.

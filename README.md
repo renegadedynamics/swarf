@@ -7,10 +7,10 @@
 A CAD application for makers, built on [Kerf](https://github.com/renegadedynamics/kerf), the pure managed C# CAD
 kernel. It runs on the desktop, with the aim of running in the browser through WebAssembly too.
 
-A Swarf model is a **sheet**: a list of rows, each holding an optional name, an operation and its result. A row works
-on the row above unless it names another, so a model reads top to bottom like a recipe and branches only where you ask
-it to. Because Kerf's values never change, every row's result is kept: you can look at the model as it was at any row,
-and editing a row recalculates only what depends on it. A sheet can be exported as readable C# using Kerf.Modeling.
+A Swarf model is a **graph**: a list of nodes, each holding an optional name, an operation and its result. A node works
+on the node above unless it names another, so a model reads top to bottom like a recipe and branches only where you ask
+it to. Because Kerf's values never change, every node's result is kept: you can look at the model as it was at any node,
+and editing a node recalculates only what depends on it. A graph can be exported as readable C# using Kerf.Modeling.
 
 **Status:** heading for 0.1.0, the first release ([docs/release-0.1.0.md](docs/release-0.1.0.md)); release
 candidates are on the [releases page](https://github.com/renegadedynamics/swarf/releases), and
@@ -67,14 +67,14 @@ The browser head has two builds (conventions C4). Build each in a clean folder: 
   Serve it with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, without
   which it won't start.
 
-In the app, Ctrl+K (or Space) opens the command palette, which adds rows and runs every command; "Example: a bracket"
-opens a sheet to try. Up and Down select rows, Alt+Up and Alt+Down move them, Delete deletes one, Ctrl+Z and Ctrl+Y
+In the app, Ctrl+K (or Space) opens the command palette, which adds nodes and runs every command; "Example: a bracket"
+opens a graph to try. Up and Down select nodes, Alt+Up and Alt+Down move them, Delete deletes one, Ctrl+Z and Ctrl+Y
 undo and redo, Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S are the file commands, and F fits the model in the view. On a
 Mac, Cmd and Option take the places of Ctrl and Alt, and redo is Cmd+Shift+Z; the app's labels name them that way.
 
 To see what the browser build draws without a window on screen, `node tools/browser-screenshots.mjs
 <publish folder>/wwwroot <output folder>` (Node 22 or later, and Chrome) opens it in headless Chrome, opens the example,
-selects a row, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
+selects a node, adds a selector, orbits and uses the view cube, and saves a screenshot after each. The UI tests save
 headless screenshots of the app in both themes in their output folder's `screenshots`. To capture the desktop app in a
 real window, optionally after one click, use `tools/desktop/capture.ps1` on Windows or `tools/desktop/capture.swift` on
 a Mac (`swift tools/desktop/capture.swift --exe <build folder>/Swarf --out shot.png`; it needs the Screen Recording
@@ -95,12 +95,12 @@ It's published at https://renegadedynamics.github.io/swarf/ on each release, and
 
 ## Designing with Claude
 
-Claude can work on the sheet open in Swarf, live, through MCP (C21, [docs/assistants.md](docs/assistants.md)): its
+Claude can work on the graph open in Swarf, live, through MCP (C21, [docs/assistants.md](docs/assistants.md)): its
 edits appear as it makes them, each one undoable, marked until you edit or accept them, with a banner while it's
 connected.
 
 - **Claude Desktop:** in Swarf, open the palette (Ctrl+K, or Cmd+K on a Mac) and run **Add Swarf to Claude Desktop**; restart Claude
-  Desktop; then ask Claude to work on the sheet open in Swarf.
+  Desktop; then ask Claude to work on the graph open in Swarf.
 - **Claude Code:** run **Use Swarf in Claude Code** in the palette for the exact command, which is
   `claude mcp add swarf -- <Swarf's folder>/cli/swarf mcp`.
 
