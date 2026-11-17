@@ -11,6 +11,9 @@ how to use it all.
   them; **Right** and **Left** do the same for the selected row, and the palette can expand or collapse every row. A
   sheet opens collapsed. A collapsed row marks rows inside that failed, have warnings, are still being worked out or
   were added by an assistant, and selecting a row inside, from the view or an error, say, expands what holds it.
+- **Select a group or a list to see it.** A list shows all its items together, each where it is; a group shows its
+  last shape, or all its shapes if its new **Shows** setting says so. Exporting with one selected writes what's shown.
+  While several shapes are shown, a click on one selects its row, for picking on it.
 - **Objects are now called groups.** Only the name has changed: sheets from 0.1 open as before, and `bracket.width`
   works as it did. The command line and the assistant tools still call the operation `value.object`.
 

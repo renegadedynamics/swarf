@@ -32,6 +32,11 @@ those full names, so you can't pick the wrong one. Inside a group, `body` means 
 Rows inside a block can see out: a row in the lid can use `width` from above the lid. Rows outside can't see in,
 except through the group's name.
 
+Select a group's row and the view shows **its last shape**: the last row in it that makes a solid or a sketch, so a
+part built inside a group shows as finished. Its **Shows** setting, in the inspector, can show **all its shapes**
+together instead, each where it is, as for an assembly of parts. The setting changes only what the view shows and
+what exporting the group writes, not the group itself: `base.body` is the same either way.
+
 A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each row is an item,
 reached by its position from 0, as `holes[0]`, `holes[1]`.
 

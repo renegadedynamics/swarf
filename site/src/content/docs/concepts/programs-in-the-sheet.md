@@ -58,6 +58,12 @@ build one as it goes: start from an empty list, and in each pass
 **[Cut all](/swarf/reference/operations/booleans/op-cut-all/)** and
 **[Union all](/swarf/reference/operations/booleans/op-union-all/)** take a whole list of solids at once.
 
+Select a List row and the view shows **all its items together**, each where it is: nothing is moved apart. Exporting
+with the list selected writes them all into one file. To pick faces or edges, select one item's row: picking works on
+one solid at a time, so a click on an item in the view selects its row.
+
+![A list selected: a plate and a peg, its two items, shown together where they are.](../../../assets/generated/screens/list-shown-together.png)
+
 ## Functions
 
 A **function** is a block of rows with named inputs, which you can then use as an operation of its own. Make one with
