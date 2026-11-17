@@ -53,15 +53,15 @@ public static class McpTools
         place it first (sketch.place, sketch.on-face).
 
         Keep the sheet tidy, so the maker can follow what uses what:
-        - More than two numbers the maker sets go in an object named inputs: add value.object (name inputs), then a
-          value.number row for each into its properties block (into 1.properties, if it is row 1), named for what it is. Use them as
-          @inputs.width. Values worked out from them go in a second object after it, named derived (@derived.inner_length).
-          One or two of either can stay as plain rows at the top.
-        - A design of several independent parts: build each in an object named for the part (base, lid), its rows in
-          the object's properties, and put them together at the end, outside the objects, so the last row is the whole
-          design. Before the parts, the inputs and derived objects.
-        - Names belong to their object: each part can have its own body, and the finished lid is @lid.body. Inside an
-          object, @body is that object's own; outside, a name inside an object is reached only through the object
+        - More than two numbers the maker sets go in a group named inputs: add value.object, which the maker sees as a
+          Group (name inputs), then a value.number row for each into its properties block (into 1.properties, if it is
+          row 1), named for what it is. Use them as @inputs.width. Values worked out from them go in a second group after
+          it, named derived (@derived.inner_length). One or two of either can stay as plain rows at the top.
+        - A design of several independent parts: build each in a group named for the part (base, lid), its rows in
+          the group's properties, and put them together at the end, outside the groups, so the last row is the whole
+          design. Before the parts, the inputs and derived groups.
+        - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
+          group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a row to change is addressed the same way (lid.body). A row uses only rows above it, in its
           block or the blocks around it.
         """;
@@ -145,7 +145,7 @@ public static class McpTools
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.AddCase(row, key)));
-        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, offset, yes-or-no, text, list, object). Add its rows with into \"name:\".",
+        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, offset, yes-or-no, text, list, group). Add its rows with into \"name:\".",
             ([Description("The function's name.")] string name,
              [Description("Its inputs, as [\"shape:solid\", \"radius:length=3\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the sheet open in Swarf.")] string? file = null) =>

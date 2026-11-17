@@ -41,7 +41,7 @@ public static class ChatTools
             [("row", "string", "The row.", true), ("on", "boolean", "true to make it a parameter, false to stop.", true)]),
         new("add_case", "Adds a case to a switch row, before its default.",
             [("row", "string", "The switch row.", true), ("key", "string", "The case's value.", true)]),
-        new("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, offset, yes-or-no, text, list, object). Add its rows with into \"name:\".",
+        new("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, offset, yes-or-no, text, list, group). Add its rows with into \"name:\".",
             [("name", "string", "The function's name.", true), ("inputs", "array", "Its inputs, as [\"shape:solid\", \"radius:length=3\"].", false)]),
         new("picture", "A picture of a row's result, or of the sheet's result: look at it to check your work. A selector row shows its faces marked.",
             [("row", "string", "The row (name or place); leave out for the sheet's result.", false), ("view", "string", "iso, top, front or right.", false)]),

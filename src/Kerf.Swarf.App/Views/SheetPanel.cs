@@ -16,7 +16,7 @@ namespace Kerf.Swarf.App.Views;
 /// The sheet (vision.md): a grid of three columns, name, operation and output, a row per operation. Hovering or
 /// selecting a row lights up the rows it uses and the rows that use it; nothing is drawn permanently. A row several
 /// rows use shows how many. The output column shows each result, or its error, loudly. A row with blocks (C8: an if,
-/// a loop, an object) shows each block beneath it, indented, with a button to add a row to it, while it's expanded; an
+/// a loop, a group) shows each block beneath it, indented, with a button to add a row to it, while it's expanded; an
 /// arrow collapses it, and a collapsed row says what's inside that needs attention (C8, folding). While a function is
 /// being edited, its body shows instead, under a header with its name and inputs.
 /// </summary>
@@ -238,7 +238,7 @@ public sealed class SheetPanel : UserControl
     [
         ("solid", ValueKind.Part, null), ("sketch", ValueKind.Sketch, null), ("length", ValueKind.Number, Dimension.Length), ("angle", ValueKind.Number, Dimension.Angle),
         ("number", ValueKind.Number, Dimension.None), ("yes or no", ValueKind.Boolean, null), ("offset", ValueKind.Vector, null), ("text", ValueKind.Text, null),
-        ("list", ValueKind.List, null), ("object", ValueKind.Object, null),
+        ("list", ValueKind.List, null), ("group", ValueKind.Object, null),
     ];
 
     private void FunctionHeader(Function function)

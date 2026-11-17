@@ -699,7 +699,7 @@ public sealed class Evaluator
                         value = l.Items[i.Position];
                         break;
                     default:
-                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Summary}{(at.Length > 0 ? $" ({at})" : "")}: only objects have properties and lists items.");
+                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Summary}{(at.Length > 0 ? $" ({at})" : "")}: only groups have properties and lists items.");
                 }
 
                 at += step;

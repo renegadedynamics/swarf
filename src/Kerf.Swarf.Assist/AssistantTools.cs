@@ -441,7 +441,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "yes-or-no" or "boolean" => (ValueKind.Boolean, null),
             "text" => (ValueKind.Text, null),
             "list" => (ValueKind.List, null),
-            "object" => (ValueKind.Object, null),
+            "group" or "object" => (ValueKind.Object, null), // "object" from before groups were called groups
             _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, offset, yes-or-no, text, list, object."),
         };
         Value? value = null;

@@ -202,8 +202,8 @@ public sealed class ProgramStateTests
         s = Commands.AddRow(s, Registry, "part.box");
         var box = s.Selected!.Value;
         s = Commands.Reference(s, Registry, box, "length", obj, [new PropertyStep("length")]);
-        Assert.Equal("object1", s.Sheet[obj].Name);
-        Assert.Equal("Box: object1.length × 10 mm × 10 mm", RowText.Describe(s.Sheet, Registry, s.Sheet[box]));
+        Assert.Equal("group1", s.Sheet[obj].Name);
+        Assert.Equal("Box: group1.length × 10 mm × 10 mm", RowText.Describe(s.Sheet, Registry, s.Sheet[box]));
 
         // A row can't point at one it can't see: a row inside the object, from below it.
         Assert.Same(s, Commands.Reference(s, Registry, box, "width", length));

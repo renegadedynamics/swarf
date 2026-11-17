@@ -212,7 +212,7 @@ public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties)
     public static ObjectValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
 
     public override ValueKind Kind => ValueKind.Object;
-    public override string Summary => Properties.Count == 0 ? "an empty object" : $"an object: {string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal))}";
+    public override string Summary => Properties.Count == 0 ? "an empty group" : $"a group: {string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal))}";
 
     public bool Equals(ObjectValue? other) =>
         other is not null && Properties.Count == other.Properties.Count &&

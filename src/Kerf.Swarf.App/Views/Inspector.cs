@@ -570,7 +570,7 @@ public sealed class Inspector : UserControl
         ValueKind.Vector => "an offset",
         ValueKind.Boolean => "yes or no",
         ValueKind.List => "a list",
-        ValueKind.Object => "an object",
+        ValueKind.Object => "a group",
         ValueKind.Any => "a value",
         _ => "a number",
     };
