@@ -3,6 +3,10 @@
 // The browser build draws the 3D view too (WebGL in software), so the pictures show the whole app, as a maker sees it.
 // Only Node's own modules (Node 22 or later); Chrome must be installed (CHROME names it if it isn't in the usual place).
 //
+// Several scenes at once, each in a window of its own: a scene keeps one core busy (the single-threaded build, and
+// WebGL in software), and one at a time took about six minutes on CI's four cores. SCREEN_WORKERS sets how many (four,
+// or fewer on a smaller machine). Windows, not tabs: Chrome stops drawing a background tab, and a scene waits on frames.
+//
 //   dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/guide-browser
 //   node tools/web/guide-screens.mjs artifacts/guide-browser/wwwroot site/src/assets/generated/screens window palette ...
 //   node tools/web/guide-screens.mjs <wwwroot> <output folder> --from site/src/scenes.json   (every scene there is)
@@ -11,7 +15,7 @@ import { readFile, writeFile, mkdir, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { tmpdir, availableParallelism } from 'node:os';
 
 const [root, out, ...rest] = process.argv.slice(2);
 const scenes = rest[0] === '--from' ? JSON.parse(await readFile(rest[1], 'utf8')) : rest;
@@ -21,6 +25,7 @@ if (!root || !out || scenes.length === 0) {
 }
 
 const width = 1280, height = 800, port = 8660, debugPort = 9360;
+const workers = Math.max(1, Math.min(Number(process.env.SCREEN_WORKERS) || Math.min(4, availableParallelism()), scenes.length));
 const chrome = process.env.CHROME ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
@@ -51,17 +56,16 @@ const server = createServer(async (request, response) => {
 const profile = await mkdtemp(join(tmpdir(), 'swarf-guide-'));
 const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
   `--window-size=${width},${height}`, '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-first-run',
-  '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+  '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let failed = false;
-try {
-  let targets;
-  for (let i = 0; i < 100 && !targets; i++) {
-    try { targets = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json(); } catch { await sleep(200); }
-  }
-  const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
-  await new Promise(r => ws.addEventListener('open', r));
+
+// A DevTools connection: to the browser, or to one page. Console lines go to the listeners.
+async function connect(url) {
+  const ws = new WebSocket(url);
+  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', reject); });
   let id = 0;
   const pending = new Map();
   const listeners = new Set();
@@ -74,27 +78,34 @@ try {
     }
   });
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  await send('Runtime.enable');
-  await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  return { send, listeners, close: () => ws.close() };
+}
 
-  for (const scene of scenes) {
+// One page takes scenes from the queue until it's empty.
+async function work(page, queue) {
+  await page.send('Runtime.enable');
+  await page.send('Page.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  for (let scene = queue.shift(); scene !== undefined; scene = queue.shift()) {
     const started = Date.now();
+    let listen;
     const ready = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { listeners.delete(listen); reject(new Error(`the scene didn't say it was ready in 180 s`)); }, 180000);
-      const listen = line => {
-        if (line === `Swarf docs: ready ${scene}`) { clearTimeout(timer); listeners.delete(listen); resolve(); }
+      const timer = setTimeout(() => { page.listeners.delete(listen); reject(new Error(`the scene didn't say it was ready in 180 s`)); }, 180000);
+      listen = line => {
+        if (line === `Swarf docs: ready ${scene}`) { clearTimeout(timer); page.listeners.delete(listen); resolve(); }
         else if (line.startsWith('Swarf docs: no scene') || line.startsWith(`Swarf docs: failed ${scene}:`)) {
-          clearTimeout(timer); listeners.delete(listen); reject(new Error(line));
+          clearTimeout(timer); page.listeners.delete(listen); reject(new Error(line));
         }
       };
-      listeners.add(listen);
+      page.listeners.add(listen);
     });
-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/?scene=${encodeURIComponent(scene)}` });
+    await page.send('Page.navigate', { url: `http://127.0.0.1:${port}/?scene=${encodeURIComponent(scene)}` });
     try {
       await ready;
       await sleep(1500); // a few frames for the view to draw what it was given
-      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      const shot = await page.send('Page.captureScreenshot', { format: 'png' });
+      if (!shot.result?.data) throw new Error(`no screenshot: ${JSON.stringify(shot.error ?? shot)}`);
       await writeFile(join(out, `${scene}.png`), Buffer.from(shot.result.data, 'base64'));
       console.log(`${scene}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
     } catch (e) {
@@ -102,7 +113,27 @@ try {
       failed = true;
     }
   }
-  ws.close();
+}
+
+try {
+  let version;
+  for (let i = 0; i < 100 && !version; i++) {
+    try { version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json(); } catch { await sleep(200); }
+  }
+  if (!version) throw new Error(`Chrome didn't start (${chrome}).`);
+  const browserSession = await connect(version.webSocketDebuggerUrl);
+  const pages = [];
+  for (let i = 0; i < workers; i++) {
+    const created = await browserSession.send('Target.createTarget', { url: 'about:blank', newWindow: true });
+    if (!created.result?.targetId) throw new Error(`Chrome wouldn't open a window: ${JSON.stringify(created.error ?? created)}`);
+    pages.push(await connect(`ws://127.0.0.1:${debugPort}/devtools/page/${created.result.targetId}`));
+  }
+  const started = Date.now();
+  const queue = [...scenes];
+  await Promise.all(pages.map(page => work(page, queue)));
+  console.log(`${scenes.length} scenes in ${((Date.now() - started) / 1000).toFixed(0)} s, ${workers} at a time.`);
+  for (const page of pages) page.close();
+  browserSession.close();
 } finally {
   browser.kill();
   server.close();
