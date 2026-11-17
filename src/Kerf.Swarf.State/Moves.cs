@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 
 namespace Kerf.Swarf.State;
 
@@ -79,7 +80,7 @@ public static class Moves
 
         var before = new Dependencies(s.Graph);
         var name = Capital(Called(s.Graph, id));
-        var moved = s.Graph.Move(id, to - place.Index);
+        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
         switch (mode)
         {
             case MoveMode.Keep:
@@ -133,13 +134,81 @@ public static class Moves
         }
     }
 
+    // ----- Into and out of blocks
+
+    /// <summary>Moves a node into the last block of the node above it, at its end (Alt+Right). References to it, and
+    /// its own, are written again to keep working (<see cref="References"/>): from outside a group it's reached as
+    /// <c>group.node</c>, named if it wasn't; in a list, <c>list[3]</c>. Inside an if, a switch, a loop or a sketch there's
+    /// no path to it, so a node outside using it is refused, or, re-linking, uses that node's output instead.</summary>
+    public static MoveOutcome In(AppState s, NodeId id, MoveMode mode)
+    {
+        if (s.Graph.Find(id) is not { } place || place.Index == 0 || place.Nodes[place.Index - 1] is not { Blocks.Count: > 0 } owner)
+        {
+            return new MoveOutcome(s, "There's no block just above it to move it into.", []);
+        }
+
+        // A group's properties are its named nodes: name it, if anything outside uses it.
+        var graph = s.Graph;
+        if (owner.Operation == Flow.Object && place.Node.Name is null && new Dependencies(graph).UsedBy(id).Count > 0)
+        {
+            graph = graph.EnsureNamed(id, Registry.Default.Find(place.Node.Operation)?.NameStem ?? "node");
+        }
+
+        var block = owner.Blocks[^1];
+        var moved = graph.Remove(id).InsertInto(owner.Id, block.Name, block.Nodes.Count, graph[id]);
+        return Settle(s, graph, moved, id, mode, $"into {Called(s.Graph, owner.Id)}");
+    }
+
+    /// <summary>Moves a node out of its block, to just after the node holding it (Alt+Left), its references written
+    /// again to keep working, as <see cref="In"/>.</summary>
+    public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode)
+    {
+        if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
+        {
+            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} isn't in a block.", []);
+        }
+
+        var owner = place.Owners[^1].Owner.Id;
+        var moved = s.Graph.Remove(id).InsertAfter(owner, place.Node);
+        return Settle(s, s.Graph, moved, id, mode, $"out of {Called(s.Graph, owner)}");
+    }
+
+    /// <summary>A move across blocks finished: references written again, then checked as the mode says.</summary>
+    private static MoveOutcome Settle(AppState s, Graph before, Graph moved, NodeId id, MoveMode mode, string where)
+    {
+        var name = Capital(Called(s.Graph, id));
+        var relink = mode == MoveMode.Relink;
+        var (graph, lost) = References.Rewrite(before, moved, through: relink);
+        if (lost.Count > 0)
+        {
+            var (user, target) = lost[0];
+            return new MoveOutcome(s, $"{name} can't move {where}: {Called(before, user)} uses {Called(before, target)}, and couldn't reach it there" +
+                                      (relink ? "." : ". Hold Ctrl (Cmd on a Mac) to have it use the output of what holds it instead."), []);
+        }
+
+        if (Invalid(graph) is { } bad)
+        {
+            return new MoveOutcome(s, $"{name} can't move {where}: {bad}.", []);
+        }
+
+        var changed = References.Changed(before, graph);
+        if (changed.Count > 0 && !relink)
+        {
+            var who = string.Join(", ", changed.Take(3).Select(c => Called(before, c)));
+            return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}. " +
+                                      "Hold Ctrl (Cmd on a Mac) to re-link.", []);
+        }
+
+        return new MoveOutcome(Commands.Edit(s, graph, id), null, changed);
+    }
+
     // ----- Keep: one place, nothing any node uses may change.
 
     private static MoveOutcome Keep(AppState s, NodePlace place, int to, Dependencies before)
     {
         var id = place.Node.Id;
         var other = place.Nodes[to];
-        var moved = s.Graph.Move(id, to - place.Index);
+        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
         if (Changed(s.Graph, moved, before) is not { Count: > 0 } changed && Invalid(moved) is null)
         {
             return new MoveOutcome(Commands.Edit(s, moved, id), null, []);
@@ -223,7 +292,7 @@ public static class Moves
             order.Insert(mine, past);
         }
 
-        var moved = s.Graph.Arrange(place.Node.Id, [.. order.SelectMany(u => units[u]).Select(i => nodes[i].Id)]);
+        var moved = References.Rewrite(s.Graph, s.Graph.Arrange(place.Node.Id, [.. order.SelectMany(u => units[u]).Select(i => nodes[i].Id)])).Graph;
         if (Changed(s.Graph, moved, before) is { Count: > 0 } || Invalid(moved) is not null)
         {
             // Can't happen by the rules above; if it does, say so rather than change the graph.
@@ -260,7 +329,7 @@ public static class Moves
     private static MoveOutcome Relink(AppState s, NodePlace place, int to, Dependencies before)
     {
         var id = place.Node.Id;
-        var moved = s.Graph.Move(id, to - place.Index);
+        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
         if (Invalid(moved) is { } bad)
         {
             return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} can't move there: {bad}.", []);
@@ -272,12 +341,7 @@ public static class Moves
     // ----- The graph's checks
 
     /// <summary>The nodes whose inputs differ between two graphs.</summary>
-    public static IReadOnlyList<NodeId> Changed(Graph from, Graph to, Dependencies? before = null)
-    {
-        before ??= new Dependencies(from);
-        var after = new Dependencies(to);
-        return [.. Tree.AllNodes(from).Select(n => n.Id).Where(n => !before.Uses(n).SetEquals(after.Uses(n)))];
-    }
+    public static IReadOnlyList<NodeId> Changed(Graph from, Graph to, Dependencies? before = null) => References.Changed(from, to);
 
     /// <summary>Why a graph is invalid (a named reference to a node it can't see, such as one below it), or null.</summary>
     public static string? Invalid(Graph graph)

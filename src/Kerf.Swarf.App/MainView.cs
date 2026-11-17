@@ -417,8 +417,14 @@ public sealed class MainView : UserControl
                 Description: "Down one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
                 Description: "Turns back on every question you chose not to be asked again, such as before re-linking."),
-            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveIn(s, id)); }, "Alt+Right"),
-            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => { if (selected is { } id) Store.Dispatch(s => Commands.MoveOut(s, id)); }, "Alt+Left"),
+            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Keep), "Alt+Right",
+                Description: "Into the last block of the node above it, at its end, its references kept working (group.node, list[2])."),
+            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Keep), "Alt+Left",
+                Description: "Out to just after the node holding it, its references kept working."),
+            new("Move the node into the block above, re-linking", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Relink), "Alt+Ctrl+Right",
+                Description: "Into the block above even where what nodes use changes: into an if or a loop, nodes outside use its output instead. Asks first."),
+            new("Move the node out of its block, re-linking", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Relink), "Alt+Ctrl+Left",
+                Description: "Out of its block even where what nodes use changes. Asks first."),
             new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
@@ -517,8 +523,9 @@ public sealed class MainView : UserControl
             // Moving within a block (release-0.2.0.md): Alt keeps the graph, Shift carries, Ctrl (Cmd) re-links.
             (Key.Up or Key.Down, var c, var sh, true, false) when selected is not null =>
                 () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, c ? MoveMode.Relink : sh ? MoveMode.Carry : MoveMode.Keep),
-            (Key.Right, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveIn(s, id)),
-            (Key.Left, false, _, true, false) when selected is { } id => () => Store.Dispatch(s => Commands.MoveOut(s, id)),
+            // Into and out of blocks: Alt keeps the graph, Ctrl (Cmd) re-links (release-0.2.0.md).
+            (Key.Right or Key.Left, var c, _, true, false) when selected is not null =>
+                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, c ? MoveMode.Relink : MoveMode.Keep),
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).
@@ -812,6 +819,10 @@ public sealed class MainView : UserControl
     public Task MoveAsync(int by, MoveMode mode) =>
         Store.State.Selected is { } id ? ApplyMoveAsync(s => Moves.Step(s, id, by, mode)) : Task.CompletedTask;
 
+    /// <summary>Moves the selected node into or out of a block (<see cref="Moves.In"/>, <see cref="Moves.Out"/>).</summary>
+    public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, MoveOutcome> move, MoveMode mode) =>
+        Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode)) : Task.CompletedTask;
+
     /// <summary>Moves a node to a place in its block, as a drag drops it.</summary>
     public Task MoveToAsync(NodeId id, int to, MoveMode mode) => ApplyMoveAsync(s => Moves.To(s, id, to, mode));
 
@@ -828,8 +839,8 @@ public sealed class MainView : UserControl
         {
             var graph = Store.State.Graph;
             var names = string.Join(", ", outcome.Relinked.Select(n => graph.Find(n)?.Node.Name ?? Tree.Label(graph, n)));
-            var question = $"Re-link? Moving it changes what {(outcome.Relinked.Count == 1 ? "this node takes" : "these nodes take")} as the node above: {names}. " +
-                           "Each will take whichever node is above it now, and its result may change. Undo puts it back.";
+            var question = $"Re-link? Moving it changes what {(outcome.Relinked.Count == 1 ? "this node uses" : "these nodes use")}: {names}. " +
+                           "A node that takes the node above takes whichever is above it now, and one that used a node now inside an if or a loop uses its output; results may change. Undo puts it back.";
             if (!await AskOnceAsync(AskRelink, question, "Move and re-link"))
             {
                 return;

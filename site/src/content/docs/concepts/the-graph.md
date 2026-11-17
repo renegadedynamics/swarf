@@ -60,6 +60,13 @@ You can also **drag** a node to a new place in its block: a line shows where it 
 let go: on its own a drag keeps the graph, with **Shift** it carries (as far as it can, saying where it stopped), and
 with **Ctrl** (**Cmd** on a Mac) it re-links.
 
+**Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
+to just after the node that held it. References keep working: a node moved into a group is reached from outside as
+`group.node` (Swarf names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain
+again. Moving into or out of a list, an if or a loop changes what that node makes, so it's refused unless you hold
+**Ctrl** (**Cmd** on a Mac) to re-link. Inside an if or a loop there's no way to reach a node from outside, so nodes
+outside that used it use the if's or the loop's output instead, which Swarf asks about first.
+
 No move can put a node below a node that uses it by name: that would leave the graph unable to work out, so it's
 refused whichever keys you use.
 

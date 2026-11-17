@@ -385,17 +385,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     var outcome = Moves.Step(s, id, how.Equals("up", StringComparison.OrdinalIgnoreCase) ? -1 : 1, MoveMode.Relink);
                     relinked = outcome.Relinked;
                     return outcome.Refused is { } refused ? throw new AssistException(refused) : outcome.State;
-                case "in":
-                    return Commands.MoveIn(s, id);
-                case "out":
-                    return Commands.MoveOut(s, id);
+                case "in" or "out":
+                    var across = (how.Equals("in", StringComparison.OrdinalIgnoreCase) ? Moves.In(s, id, MoveMode.Relink) : Moves.Out(s, id, MoveMode.Relink));
+                    relinked = across.Relinked;
+                    return across.Refused is { } why ? throw new AssistException(why) : across.State;
                 default:
                     throw new AssistException($"Move up, down, in or out; not \"{how}\".");
             }
         }, mustChange: $"Node {node} can't move {how} from where it is.");
         var report = await Report("Moved", id, cancellationToken).ConfigureAwait(false);
         return relinked.Count == 0 ? report
-            : $"{report}\nNow taking a different node above: {string.Join(", ", relinked.Select(r => Addresses.Of(Graph, r)))}.";
+            : $"{report}\nNow using something different: {string.Join(", ", relinked.Select(r => Addresses.Of(Graph, r)))}.";
     }
 
     /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>

@@ -21,6 +21,9 @@ how to use it all.
   put a node below one that uses it by name. **Ask again before surprises**, in the palette, turns back on any
   question you chose not to see again. Nodes can be **dragged** within their block too, with the same keys held as
   you let go.
+- **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
+  group is reached as `group.node`, one in a list as `list[2]`. Reordering a list's items keeps `list[2]` on the same
+  item.
 
 - **Collapse and expand nodes:** the arrow beside a node with blocks (an if, a loop, a group or a list) hides or shows
   them; **Right** and **Left** do the same for the selected node, and the palette can expand or collapse every node. A

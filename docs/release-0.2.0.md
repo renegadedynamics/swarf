@@ -129,6 +129,16 @@ node whose place it would take, and on release hands the node, the index it shou
 Ctrl/Cmd) to the same handling as the keys. `Moves.To` checks a Keep or Re-link drop where it ends; a carried drop
 steps until it gets there or can't, and says where it stopped, as one undo step.
 
+*As built, into and out of blocks:* every move, within a block or across one, now goes through `References.Rewrite`,
+which resolves each reference to the node it really reaches (through groups' properties and lists' items) and writes
+it again from where it now is; a reference from a node to its own owner (a block's running result) is left alone.
+Then what each node uses is compared with references resolved, so a path counts as the node it reaches. A group's
+value is its named nodes, reached by name, so moving into or out of a group keeps the graph; a list's value is its
+items in order, and an if's or a loop's is its blocks' last nodes, so moving into or out of those (and reordering a
+list's items) changes them, and needs Ctrl/Cmd. An unnamed node moved into a group that something outside uses is
+named. Shift has no carrying across blocks yet: it moves as Alt does. `parent` and `root` in written references are
+the next pull request: references are stored by id, so moves don't need them.
+
 ## Sketch (owner, 17 November 2026)
 
 A **Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, not text,
