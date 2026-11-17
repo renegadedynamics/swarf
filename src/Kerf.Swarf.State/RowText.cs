@@ -214,7 +214,10 @@ public static class RowText
     public static string Output(Value value) => value switch
     {
         PartValue p => $"solid, {Round(p.Part.Volume)} mm³",
-        SketchValue k => k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Round(k.Sketch.Area)} mm²" : $"sketch, {faces} faces, {Round(k.Sketch.Area)} mm²",
+        SketchValue k => Holes.PointsOf(k.Sketch).Count is var points && points > 0 && k.Sketch.Faces().Count == 0
+            ? $"sketch, {(points == 1 ? "1 point" : $"{points} points")}"
+            : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Round(k.Sketch.Area)} mm²" : $"sketch, {faces} faces, {Round(k.Sketch.Area)} mm²") +
+              (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
         _ => value.Summary,
     };
 

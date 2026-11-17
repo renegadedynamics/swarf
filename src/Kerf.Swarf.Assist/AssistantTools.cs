@@ -329,8 +329,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             added = a.Selected!.Value;
             a = SetAll(a, added.Value, op, arguments);
-            // The target follows the faces or sketch the assistant gave, not the ones a new row guessed.
-            a = Commands.Retarget(a, Registry, added.Value, Given("target"), Given("result"));
+            // The target (or a hole's solid) follows the faces or sketch the assistant gave, not the ones a new row guessed.
+            a = Commands.Retarget(a, Registry, added.Value, Given);
             if (name is not null)
             {
                 a = Rename(a, added.Value, name);

@@ -328,7 +328,7 @@ public static class SketchCommands
             case SketchTool.Point:
             {
                 var id = Id("point");
-                lines.Add($"point {id} {P(c[0].At)}");
+                lines.Add($"point {id} {P(c[0].At)}{construction}");
                 Join(c[0].Reference, id);
                 return (lines, []);
             }
@@ -533,7 +533,8 @@ public static class SketchCommands
                 break;
         }
 
-        if (kinds.Count == 1 && kinds[0] != "point")
+        // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
+        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)))
         {
             Offer("construction", view.Drawing.IsConstruction(m.Selected[0]) ? "Not construction" : "Construction");
         }

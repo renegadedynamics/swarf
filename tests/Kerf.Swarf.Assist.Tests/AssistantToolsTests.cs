@@ -229,4 +229,18 @@ public sealed class AssistantToolsTests
         Assert.Contains("target: not used", await tools.Describe(w.State.Sheet.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Token));
         Assert.DoesNotContain("joined", kept);
     }
+
+    [Fact]
+    public async Task A_hole_drills_the_solid_its_given_points_are_placed_on()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("sketch.constrained", Args(("drawing", "\"point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b\"")), name: "points", cancellationToken: Token);
+        await tools.Add("sketch.on-face", Args(("face", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
+        await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
+
+        // The placed points, given: the solid follows them, not the sphere above that a new row would have guessed.
+        await tools.Add("op.hole", Args(("sketch", "@placed"), ("size", "M4")), cancellationToken: Token);
+        Assert.Equal(40 * 20 * 5 - 2 * Math.PI * 2.25 * 2.25 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Sheet.Rows[^1].Id)).Part.Volume, 6);
+    }
 }
