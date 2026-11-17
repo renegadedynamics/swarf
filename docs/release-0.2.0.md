@@ -116,6 +116,14 @@ loop's output instead.
 The work, a pull request each: reordering within a block (the three modes, keys, the confirmation); dragging in the
 graph panel; moving into and out of blocks (paths, parent and root, ifs and loops).
 
+*As built, within a block:* `Moves.Step` works out a move and its outcome without changing anything. Keep accepts a
+move only if every node uses exactly what it did and no named reference ends up where it can't see its target. Carry
+treats a run of nodes joined by "the node above" as one unit, and moves the node's unit past the nearest unit it
+doesn't need (up) or that doesn't need it (down), the ones in between coming along; a block's first node that takes
+what the block starts from stays first. Re-link moves the node alone and reports whose input changed, for the
+question. `Commands.MoveNode`, which moved without checking, is gone; the assistants' move re-links, and says whose
+input changed.
+
 ## Sketch (owner, 17 November 2026)
 
 A **Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, not text,

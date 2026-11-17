@@ -56,9 +56,9 @@ public sealed class ProgramStateTests
     {
         var (s, _, loop) = Loop();
         var body = loop.Block("body")!.Nodes;
-        s = Commands.MoveNode(s, body[1].Id, -1);
+        s = Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State; // the cut takes the node above, so this re-links it
         Assert.Equal(["op.cut", "part.cylinder"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
-        Assert.Same(s, Commands.MoveNode(s, body[1].Id, -1)); // already first in its block
+        Assert.Same(s, Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State); // already first in its block
 
         s = Commands.DeleteNode(s, body[1].Id);
         Assert.Equal(body[0].Id, s.Selected); // the next in the block

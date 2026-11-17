@@ -145,6 +145,9 @@ public static class Tree
     /// <summary>Every node being edited, in reading order (each before its blocks' nodes), for moving up and down.</summary>
     public static IReadOnlyList<Node> Flat(AppState s) => [.. Flatten(Nodes(s))];
 
+    /// <summary>Every node in the graph, functions' bodies included, each before its blocks' nodes.</summary>
+    public static IReadOnlyList<Node> AllNodes(Graph graph) => [.. Flatten(graph.Nodes), .. graph.Functions.SelectMany(f => Flatten(f.Body))];
+
     /// <summary>The nodes the graph shows, in reading order: a collapsed node's blocks left out (C8, folding).</summary>
     public static IReadOnlyList<Node> Showing(AppState s) => [.. Flatten(Nodes(s), r => s.Expanded.Contains(r.Id))];
 

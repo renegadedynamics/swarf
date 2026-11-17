@@ -269,6 +269,18 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return to == i ? nodes : nodes.RemoveAt(i).Insert(to, nodes[i]);
     }) ?? throw new KeyNotFoundException($"No node {id}.");
 
+    /// <summary>The nodes of the block a node is in, put in a new order: the same nodes, every one, in that order.</summary>
+    public Graph Arrange(NodeId inBlock, IReadOnlyList<NodeId> order) => Edit(inBlock, (nodes, _) =>
+    {
+        if (order.Count != nodes.Count || !order.ToHashSet().SetEquals(nodes.Select(n => n.Id)))
+        {
+            throw new ArgumentException("A new order must hold the block's nodes, each once.", nameof(order));
+        }
+
+        var byId = nodes.ToDictionary(n => n.Id);
+        return SchematiqList.Create(order.Select(id => byId[id]).ToArray());
+    }) ?? throw new KeyNotFoundException($"No node {inBlock}.");
+
     // Applies a change to the list of nodes a node is in, wherever that is (functions' bodies too), and rebuilds the
     // tree above it.
     private Graph? Edit(NodeId id, Func<ISchematiqList<Node>, int, ISchematiqList<Node>> change)

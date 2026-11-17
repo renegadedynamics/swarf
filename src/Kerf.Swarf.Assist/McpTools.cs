@@ -130,7 +130,7 @@ public static class McpTools
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Delete(node)));
-        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner).",
+        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). Up and down re-link: nodes that take the node above take whichever is above them now, and the reply names them; a move that would put a named reference below what it names is refused.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
