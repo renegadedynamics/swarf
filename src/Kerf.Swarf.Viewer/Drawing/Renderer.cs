@@ -848,18 +848,17 @@ public sealed class Renderer
     private static PixelRect Snap(PixelRect r) =>
         new(MathF.Round(r.X), MathF.Round(r.Y), MathF.Max(1, MathF.Round(r.Width)), MathF.Max(1, MathF.Round(r.Height)));
 
-    /// <summary>Notes, centred on their points: a symbol in a small square, longer text in a wider pill.</summary>
+    /// <summary>Notes, centred on their points: a symbol in a small pill, longer text in a wider one.</summary>
     private void DrawNotes(FrameState s, Vector3 edge)
     {
-        // Each cell is drawn the shape of its pill, at three times its size, so the text is drawn large and sharp: a cell
-        // much wider than its pill would shrink the text to a dot.
-        const float height = 18, narrow = 26, wide = 110;
-        foreach (var group in s.Notes.GroupBy(n => n.Text.Length <= 3))
+        // Each pill on whole pixels, its texture's cells exactly its size and its text the app's small size, as #47 made
+        // the toolbar's labels: a texel to a pixel, so the notes are as sharp as the app's own text.
+        foreach (var group in s.Notes.GroupBy(n => NoteLayout.Width(n.Text)))
         {
             var notes = group.ToList();
             var texts = notes.Select(n => n.Text).Distinct().ToList();
-            var width = group.Key ? narrow : wide;
-            var labels = LabelTexture(texts, (int)(width * 3), (int)(height * 3));
+            var (width, height) = NoteLayout.Size(notes[0].Text, s.Scale);
+            var labels = LabelTexture(texts, width, height, NoteLayout.TextSize * s.Scale);
             foreach (var note in notes)
             {
                 if (s.Camera.Project(note.At, s.Width, s.Height) is not { } at)
@@ -867,10 +866,9 @@ public sealed class Renderer
                     continue; // behind the camera
                 }
 
-                var (w, h) = (width * (float)s.Scale, height * (float)s.Scale);
-                var rect = new PixelRect(at.X - w / 2, at.Y - h / 2, w, h);
-                OverlayPanel(s, rect, note.Colour == default ? edge : note.Colour, s.Colours.CubeFace, h / 2);
-                OverlayRect(s, rect, s.Colours.CubeFace, h / 2, labels, texts.IndexOf(note.Text), texts.Count);
+                var rect = NoteLayout.Rect(at, note.Text, s.Scale);
+                OverlayPanel(s, rect, note.Colour == default ? edge : note.Colour, s.Colours.CubeFace, rect.Height / 2);
+                OverlayRect(s, rect, s.Colours.CubeFace, rect.Height / 2, labels, texts.IndexOf(note.Text), texts.Count);
             }
         }
     }

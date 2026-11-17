@@ -53,8 +53,7 @@ public static class ConstrainedSketches
             warnings.Add($"The dimension row{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
         }
 
-        var profile = drawing.Profile;
-        var regions = Kerf.Modeling.Operations.MakeRegions(solution.Edges().Where(e => profile.Contains(e.Id)).Select(e => (IShape)e.Edge));
+        var regions = Faces(drawing, solution);
         if (!regions.TryGetValue(out var faces))
         {
             return ErrorValue.From(regions.Error!);
@@ -62,5 +61,15 @@ public static class ConstrainedSketches
 
         warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
         return new SketchValue(faces) { Warnings = warnings };
+    }
+
+    /// <summary>
+    /// The faces a solution's curves enclose, construction left out: the row's result, and the faces sketch mode shows
+    /// as a drag goes (the same call, so what's seen while dragging is what letting go will give).
+    /// </summary>
+    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution)
+    {
+        var profile = drawing.Profile;
+        return Kerf.Modeling.Operations.MakeRegions(solution.Edges().Where(e => profile.Contains(e.Id)).Select(e => (IShape)e.Edge));
     }
 }

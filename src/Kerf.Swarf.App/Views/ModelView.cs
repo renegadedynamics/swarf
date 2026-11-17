@@ -44,6 +44,11 @@ public sealed class ModelView : UserControl
     private Core.Sheets.RowId? _sketchRow;
     private IReadOnlyList<Mark> _sketchMarks = [];
     private SketchGrab? _grab;
+    private SketchLabelGrab? _labelGrab;
+    private Kerf.Geometry.Point2D? _labelTo;
+
+    // The notes of the sketch as drawn, in the order the viewer has them, so a press on one finds its dimension.
+    private IReadOnlyList<SketchNote> _sketchNoteSources = [];
     private Kerf.Geometry.Point2D? _dragTo;
 
     // One step of a drag: the grabbed points pulled to the newest pointer position, the sketch drawn where it went.
@@ -59,6 +64,57 @@ public sealed class ModelView : UserControl
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected));
+        _facesWanted = _grab;
+        if (!_facesBusy)
+        {
+            Shown = DragFaces();
+        }
+    }
+
+    // The faces keeping up with a drag: worked out off the UI thread from the newest step's solution (steps that come
+    // while one is being worked out are skipped, not queued), with the same call the row uses, so they're what letting go
+    // will give. They stand in for the row's faces until the row is worked out again; if that starts first, they're
+    // dropped. Where a step's curves enclose nothing Kerf can make faces of, the status line says so rather than keep
+    // showing the last faces as if they were right.
+    private SketchGrab? _facesWanted;
+    private bool _facesBusy;
+    private string? _dragProblem;
+
+    private async Task DragFaces()
+    {
+        _facesBusy = true;
+        try
+        {
+            while (_facesWanted is { } grab)
+            {
+                _facesWanted = null;
+                var version = _version;
+                var (item, problem) = await Task.Run(() =>
+                {
+                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
+                    return faces.TryGetValue(out var sketch)
+                        ? (SceneItem.FromMesh(grab.Row.Value, sketch.Triangulate()), (string?)null)
+                        : ((SceneItem?)null, faces.Error!.Message);
+                });
+                if (version != _version || _store.State.Sketching?.Row != grab.Row)
+                {
+                    continue; // the row's own result is on its way, or sketch mode has moved on
+                }
+
+                _dragProblem = problem is null ? null : $"While dragging, the sketch's faces can't be made: {problem}";
+                if (item is not null)
+                {
+                    _item = item;
+                    Session.Scene = new SceneModel([item]);
+                }
+
+                ShowStatus();
+            }
+        }
+        finally
+        {
+            _facesBusy = false;
+        }
     }
     private IReadOnlyList<Note> _sketchNotes = [];
 
@@ -100,7 +156,8 @@ public sealed class ModelView : UserControl
         foreach (var (tool, label, key) in new[]
                  {
                      (SketchTool.Select, "Select", "S"), (SketchTool.Line, "Line", "L"), (SketchTool.Rectangle, "Rectangle", "R"),
-                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.Point, "Point", "P"),
+                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.TangentArc, "Tangent arc", "T"),
+                     (SketchTool.Point, "Point", "P"),
                  })
         {
             var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");
@@ -158,12 +215,35 @@ public sealed class ModelView : UserControl
         // drag; letting go writes where it ended up, one undo step.
         Session.CanGrab = point =>
         {
+            var at = new Kerf.Geometry.Point2D(point.X, point.Y);
+            // A dimension's label first: it's drawn over the geometry, so a press on it is for it.
+            _labelGrab = Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count
+                ? SketchCommands.GrabLabel(_store.State, _sketchNoteSources[note], at)
+                : null;
+            if (_labelGrab is not null)
+            {
+                _grab = null;
+                return true;
+            }
+
             var tolerance = Session.WorldPerPixel(point) * 8;
-            _grab = SketchCommands.Grab(_store.State, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance);
+            _grab = SketchCommands.Grab(_store.State, at, tolerance);
             return _grab is not null;
         };
         Session.PlaneDragged += point =>
         {
+            if (_labelGrab is { } label)
+            {
+                // A label moves with the pointer, nothing solved: drawn where it would go, written back when let go.
+                _labelTo = new Kerf.Geometry.Point2D(point.X, point.Y);
+                if (SketchCommands.DraggingLabel(_store.State, label, _labelTo.Value) is { } dragged)
+                {
+                    Draw(dragged);
+                }
+
+                return;
+            }
+
             // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
             var first = _dragTo is null;
             _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
@@ -172,11 +252,27 @@ public sealed class ModelView : UserControl
                 Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
             }
         };
-        Session.PlaneDropped += (_, moved) =>
+        Session.PlaneDropped += (at, moved) =>
         {
+            if (_labelGrab is { } label)
+            {
+                _labelGrab = null;
+                var to = at is { } a ? new Kerf.Geometry.Point2D(a.X, a.Y) : _labelTo;
+                _labelTo = null;
+                if (moved && to is { } placed)
+                {
+                    _sketchKey = null; // drawn afresh from the row
+                    _store.Dispatch(st => SketchCommands.PlaceLabel(st, label, placed));
+                }
+
+                return;
+            }
+
             DragStep(); // the last move, if it's still waiting
             var grab = _grab;
             _grab = null;
+            _dragProblem = null; // the row's own result says what's wrong from here
+
             if (moved && grab is not null)
             {
                 _sketchKey = null; // drawn afresh from the row once it's worked out
@@ -392,6 +488,7 @@ public sealed class ModelView : UserControl
         {
             Session.Marks = [];
             Session.Notes = [];
+            _sketchNoteSources = [];
             return;
         }
 
@@ -417,6 +514,7 @@ public sealed class ModelView : UserControl
         };
         _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
+        _sketchNoteSources = view.Notes;
         ShowPreview();
     }
 
@@ -550,6 +648,11 @@ public sealed class ModelView : UserControl
             parts.Add(failure);
         }
 
+        if (_dragProblem is { } dragging)
+        {
+            parts.Add(dragging);
+        }
+
         if (_meshFailure is { } m)
         {
             parts.Add(m);
@@ -596,7 +699,7 @@ public sealed class ModelView : UserControl
         }
 
         _status.Text = parts.Count == 0 ? $"Add a row to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
-        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null ? Tokens.Error : Tokens.Muted);
+        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error : Tokens.Muted);
     }
 
     /// <summary>Looks at the whole model.</summary>

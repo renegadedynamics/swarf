@@ -239,6 +239,26 @@ public sealed class ViewerSession
         var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-6f);
         return depth * 2 * MathF.Tan(Camera.FieldOfView / 2) / Height;
     }
+
+    /// <summary>The index in <see cref="Notes"/> of the note drawn over a point of the scene (its pill, as drawn), or
+    /// null; the last in the list if several overlap. For the host to let a note be dragged.</summary>
+    public int? NoteAt(Vector3 at)
+    {
+        if (Camera.Project(at, Width, Height) is not { } pointer)
+        {
+            return null;
+        }
+
+        for (var i = _notes.Count - 1; i >= 0; i--)
+        {
+            if (Camera.Project(_notes[i].At, Width, Height) is { } p && NoteLayout.Rect(p, _notes[i].Text, Scale).Contains(pointer.X, pointer.Y))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
     private IReadOnlyList<Note> _notes = [];
 
     /// <summary>Faces not drawn and not picked (a host command: peeling), so what is behind them shows.</summary>

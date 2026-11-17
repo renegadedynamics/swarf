@@ -46,7 +46,8 @@ public static partial class BuiltIn
             {
                 Default = new TextValue(Sketching.Drawing.Rectangle),
                 Documentation = "The entities, constraints and dimensions, one a line: line bottom (0, 0) (40, 0); coincident bottom.end " +
-                                "right.start; horizontal bottom; length bottom = width (a dimension row) or = 40 mm.",
+                                "right.start; horizontal bottom; length bottom = width (a dimension row) or = 40 mm. A dimension's " +
+                                "label placed by hand in sketch mode is kept as label (dx, dy) before its value.",
             },
         ],
         Output = ValueKind.Sketch,
