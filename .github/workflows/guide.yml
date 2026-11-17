@@ -1,5 +1,8 @@
-# The user guide (docs/user-guide.md) on GitHub Pages, at https://renegadedynamics.github.io/swarf/: on a release tag,
-# so the published guide matches the release, or by hand (Actions, "Run workflow") for main's.
+# The user guide (docs/user-guide.md) on GitHub Pages, at https://renegadedynamics.github.io/swarf/: on a release's tag
+# (v0.1.0), so the published guide matches the latest release. A tag with a hyphen (v0.1.0-rc.3) builds it but doesn't
+# publish it: Pages has no preview, and a candidate for the next release mustn't replace the current one's guide
+# (owner, 17 November 2026, with release branches). Run by hand (Actions, "Run workflow"), it must be on such a tag,
+# to publish it again.
 name: Guide
 
 on:
@@ -45,6 +48,7 @@ jobs:
   deploy:
     name: Publish
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
