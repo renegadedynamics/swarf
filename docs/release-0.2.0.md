@@ -107,7 +107,7 @@ from outside as `group.node` (named, if it wasn't, since a group's properties ar
 plain again, and in a list it's `list[2]`, indexes kept right as items are reordered. Inside a group, a name can be
 shadowed by one of the group's own, so references can start from **`parent`** (one level out) or **`root`** (the top
 of the graph); the graph writes each reference in its shortest form that can't be mistaken, and both words are
-reserved as names. *(The words are proposed, not yet confirmed.)*
+reserved as names. *(Confirmed by the owner, 17 November 2026.)*
 
 **Into an if's branch or a loop's body,** a node that's used from outside can't keep its references: there's no path in.
 That's refused by default. With **Ctrl/Cmd**, and after a confirmation saying so, the nodes outside use the if's or the
