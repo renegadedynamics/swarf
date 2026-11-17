@@ -145,14 +145,20 @@ public static class Tree
     /// <summary>Every row being edited, in reading order (each before its blocks' rows), for moving up and down.</summary>
     public static IReadOnlyList<Row> Flat(AppState s) => [.. Flatten(Rows(s))];
 
-    private static IEnumerable<Row> Flatten(IEnumerable<Row> rows)
+    /// <summary>The rows the sheet shows, in reading order: a collapsed row's blocks left out (C8, folding).</summary>
+    public static IReadOnlyList<Row> Showing(AppState s) => [.. Flatten(Rows(s), r => s.Expanded.Contains(r.Id))];
+
+    private static IEnumerable<Row> Flatten(IEnumerable<Row> rows, Func<Row, bool>? open = null)
     {
         foreach (var row in rows)
         {
             yield return row;
-            foreach (var inner in row.Blocks.SelectMany(b => Flatten(b.Rows)))
+            if (open is null || open(row))
             {
-                yield return inner;
+                foreach (var inner in row.Blocks.SelectMany(b => Flatten(b.Rows, open)))
+                {
+                    yield return inner;
+                }
             }
         }
     }

@@ -80,14 +80,14 @@ public static class Commands
         if (s.SelectedRow is { } selected)
         {
             var row = NewRow(op, OperationOf(s.Sheet, registry, selected.Operation)?.Output, hasAbove: true);
-            return Edit(s, WithTarget(s.Sheet.InsertAfter(selected.Id, row), registry, row.Id, keepResult: false), row.Id);
+            return ExpandNew(Edit(s, WithTarget(s.Sheet.InsertAfter(selected.Id, row), registry, row.Id, keepResult: false), row.Id), row);
         }
 
         var rows = Tree.Rows(s);
         var last = rows.Count > 0 ? OperationOf(s.Sheet, registry, rows[^1].Operation)?.Output : null;
         var added = NewRow(op, last, rows.Count > 0);
         var sheet = s.Editing is { } f ? s.Sheet.InsertIntoFunction(f, rows.Count, added) : s.Sheet.Append(added);
-        return Edit(s, WithTarget(sheet, registry, added.Id, keepResult: false), added.Id);
+        return ExpandNew(Edit(s, WithTarget(sheet, registry, added.Id, keepResult: false), added.Id), added);
     }
 
     /// <summary>Adds a row of an operation at the end of one of a row's blocks, and selects it.</summary>
@@ -103,7 +103,7 @@ public static class Commands
         var aboveId = rows.Count > 0 ? rows[^1].Id : Tree.Above(s.Sheet, owner);
         var above = aboveId is { } a ? OperationOf(s.Sheet, registry, s.Sheet[a].Operation)?.Output : null;
         var row = NewRow(op, above, aboveId is not null);
-        return Edit(s, WithTarget(s.Sheet.InsertInto(owner, block, rows.Count, row), registry, row.Id, keepResult: false), row.Id);
+        return ExpandNew(Edit(s, WithTarget(s.Sheet.InsertInto(owner, block, rows.Count, row), registry, row.Id, keepResult: false), row.Id), row);
     }
 
     private static Argument? DefaultArgument(Parameter p, ValueKind? above, bool hasAbove)
@@ -485,11 +485,11 @@ public static class Commands
     /// <summary>Shows what one of the selected row's inline selectors selects (null: the row's result again).</summary>
     public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
 
-    /// <summary>Selects the row a number of places away from the selected one, in reading order, blocks' rows included
-    /// (the first or last if none is selected).</summary>
+    /// <summary>Selects the row a number of places away from the selected one, in reading order, the rows of expanded
+    /// blocks included (the first or last if none is selected).</summary>
     public static AppState SelectBy(AppState s, int by)
     {
-        var flat = Tree.Flat(s);
+        var flat = Tree.Showing(s);
         if (flat.Count == 0)
         {
             return s;
@@ -501,6 +501,83 @@ public static class Commands
     }
 
     public static AppState Pick(AppState s, IReadOnlySet<ElementRef> picked) => s with { Picked = picked };
+
+    // ----- Folding (C8): which rows' blocks the sheet shows
+
+    /// <summary>Expands the rows that hold the selected row, so it's never hidden in a collapsed block, however it was
+    /// selected (a pick, an error, the row picker, an assistant, undo). The store does this after every command.</summary>
+    public static AppState Reveal(AppState s)
+    {
+        if (s.Selected is not { } id || s.Sheet.Find(id) is not { Owners.Count: > 0 } place ||
+            place.Owners.All(o => s.Expanded.Contains(o.Owner.Id)))
+        {
+            return s;
+        }
+
+        var expanded = new HashSet<RowId>(s.Expanded);
+        expanded.UnionWith(place.Owners.Select(o => o.Owner.Id));
+        return s with { Expanded = expanded };
+    }
+
+    /// <summary>Shows or hides a row's blocks. Collapsing the row that holds the selected row selects it instead, so the
+    /// selection stays in sight.</summary>
+    public static AppState Expand(AppState s, RowId id, bool expanded)
+    {
+        if (s.Expanded.Contains(id) == expanded || s.Sheet.Find(id) is not { Row.Blocks.Count: > 0 })
+        {
+            return s;
+        }
+
+        var set = new HashSet<RowId>(s.Expanded);
+        if (expanded)
+        {
+            set.Add(id);
+            return s with { Expanded = set };
+        }
+
+        set.Remove(id);
+        var folded = s with { Expanded = set };
+        return Inside(s.Sheet, s.Selected, id) ? Select(folded, id) : folded;
+    }
+
+    public static AppState Toggle(AppState s, RowId id) => Expand(s, id, !s.Expanded.Contains(id));
+
+    /// <summary>Every row's blocks shown, in what's being edited (the sheet, or a function).</summary>
+    public static AppState ExpandAll(AppState s)
+    {
+        var set = new HashSet<RowId>(s.Expanded);
+        set.UnionWith(Tree.Flat(s).Where(r => r.Blocks.Count > 0).Select(r => r.Id));
+        return set.Count == s.Expanded.Count ? s : s with { Expanded = set };
+    }
+
+    /// <summary>Every row collapsed; a selected row inside a block gives way to the outermost row holding it.</summary>
+    public static AppState CollapseAll(AppState s)
+    {
+        var folded = s.Expanded.Count == 0 ? s : s with { Expanded = new HashSet<RowId>() };
+        return s.Selected is { } id && s.Sheet.Find(id) is { Owners.Count: > 0 } place ? Select(folded, place.Owners[0].Owner.Id) : folded;
+    }
+
+    /// <summary>The Left key in the sheet, as in a tree: collapses the selected row if it's expanded, or else selects
+    /// the row holding it.</summary>
+    public static AppState CollapseOrUp(AppState s)
+    {
+        if (s.Selected is not { } id || s.Sheet.Find(id) is not { } place)
+        {
+            return s;
+        }
+
+        return s.Expanded.Contains(id) && place.Row.Blocks.Count > 0 ? Expand(s, id, false)
+            : place.Owners.Count > 0 ? Select(s, place.Owners[^1].Owner.Id)
+            : s;
+    }
+
+    /// <summary>Whether a row is inside another's blocks, at any depth.</summary>
+    private static bool Inside(Sheet sheet, RowId? row, RowId owner) =>
+        row is { } r && sheet.Find(r) is { } place && place.Owners.Any(o => o.Owner.Id == owner);
+
+    /// <summary>A row just added with blocks to fill starts expanded.</summary>
+    private static AppState ExpandNew(AppState s, Row row) =>
+        row.Blocks.Count > 0 && !s.Expanded.Contains(row.Id) ? s with { Expanded = new HashSet<RowId>(s.Expanded) { row.Id } } : s;
 
     // ----- Selectors from picks (C14)
 
