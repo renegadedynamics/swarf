@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Swarf.app's Info.plist (release-0.1.0.md, A3). pack.sh fills in VERSION (the release's, 0.1.0-rc.1 say) and
+     SHORT_VERSION (its numbers only, 0.1.0), which macOS shows in Finder and About. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Swarf</string>
+  <key>CFBundleDisplayName</key>
+  <string>Swarf</string>
+  <key>CFBundleIdentifier</key>
+  <string>uk.co.renegadedynamics.swarf</string>
+  <key>CFBundleVersion</key>
+  <string>VERSION</string>
+  <key>CFBundleShortVersionString</key>
+  <string>SHORT_VERSION</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleExecutable</key>
+  <string>Swarf</string>
+  <key>CFBundleIconFile</key>
+  <string>Swarf.icns</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <!-- The oldest macOS the published binaries are built for (.NET's and Avalonia's: LC_BUILD_VERSION minos 12.0).
+       Finder refuses an older Mac with a message, rather than the app failing as it starts. -->
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.graphics-design</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Swarf contributors. Open source under the licence in its repository.</string>
+
+  <!-- .swarf sheets: Swarf declares the type (it's JSON underneath, so Quick Look can show the text) and is their
+       editor, so a double-click opens them in Swarf (the open-document event, SwarfApp.OpenWhatTheSystemOpens). -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>uk.co.renegadedynamics.swarf.sheet</string>
+      <key>UTTypeDescription</key>
+      <string>Swarf sheet</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>SwarfDocument.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>swarf</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Swarf sheet</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>SwarfDocument.icns</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>uk.co.renegadedynamics.swarf.sheet</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>
