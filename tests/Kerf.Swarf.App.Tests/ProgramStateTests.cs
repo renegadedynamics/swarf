@@ -74,17 +74,18 @@ public sealed class ProgramStateTests
         s = Commands.Select(s, loop.Id);
         s = Commands.AddNode(s, Registry, "op.move"); // after the loop, at the top level
         var moved = s.Selected!.Value;
-        Assert.Same(s, Commands.MoveOut(s, moved)); // not in a block
+        Assert.False(Moves.Out(s, moved, MoveMode.Relink).Moved); // not in a block
 
-        s = Commands.MoveIn(s, moved);
+        // The move takes the node above, and becomes the loop's last: what it and the loop use changes, so this re-links.
+        Assert.False(Moves.In(s, moved, MoveMode.Keep).Moved);
+        s = Moves.In(s, moved, MoveMode.Relink).State;
         Assert.Equal(["part.cylinder", "op.cut", "op.move"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
         Assert.Equal(moved, s.Selected);
         Assert.Equal("node 2, body 3", Tree.Label(s.Graph, moved));
 
-        s = Commands.MoveOut(s, moved);
+        s = Moves.Out(s, moved, MoveMode.Relink).State;
         Assert.Equal([box.Id, loop.Id, moved], s.Graph.Nodes.Select(r => r.Id));
-        var onBox = Commands.Select(s, box.Id);
-        Assert.Same(onBox, Commands.MoveIn(onBox, box.Id)); // nothing above it with blocks
+        Assert.False(Moves.In(s, box.Id, MoveMode.Relink).Moved); // nothing above it with blocks
         Assert.Equal(3, Commands.Undo(s).Graph[loop.Id].Block("body")!.Nodes.Count); // each move is one undo step
     }
 

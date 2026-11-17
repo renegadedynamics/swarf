@@ -136,33 +136,8 @@ public static class Commands
         return Edit(s, s.Graph.Remove(id), next) with { Selected = next };
     }
 
-    // Moving up and down within a block is Moves.Step, which never leaves the graph invalid.
-
-    /// <summary>Moves a node out of its block, to just after the block's owner (Alt+Left). References keep pointing at
-    /// the same nodes, so one that can no longer be seen shows loudly, as the evaluator's error.</summary>
-    public static AppState MoveOut(AppState s, NodeId id)
-    {
-        if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
-        {
-            return s;
-        }
-
-        var owner = place.Owners[^1].Owner.Id;
-        return Edit(s, s.Graph.Remove(id).InsertAfter(owner, place.Node), id);
-    }
-
-    /// <summary>Moves a node into the block shown just above it (Alt+Right): the last block of the node before it, at its
-    /// end. Nothing if the node before has no blocks.</summary>
-    public static AppState MoveIn(AppState s, NodeId id)
-    {
-        if (s.Graph.Find(id) is not { Index: > 0 } place || place.Nodes[place.Index - 1] is not { Blocks.Count: > 0 } above)
-        {
-            return s;
-        }
-
-        var block = above.Blocks[^1];
-        return Edit(s, s.Graph.Remove(id).InsertInto(above.Id, block.Name, block.Nodes.Count, place.Node), id);
-    }
+    // Moving a node, within a block or into and out of one, is Moves': no move leaves the graph invalid, and
+    // references are written again to keep working.
 
     /// <summary>Why a node can't have a name, or null if it can. Names are optional, not blank, and unique where they
     /// live: in the node's object, or in the graph (C7, scoped names).</summary>

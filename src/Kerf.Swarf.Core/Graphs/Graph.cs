@@ -74,7 +74,13 @@ public sealed record IndexStep(int Position) : PathStep
 /// A value inside an object or list (C8): a root (a node, the node above, an input) and steps into it, written
 /// <c>bracket.width</c> or <c>holes[4]</c>, nested as deep as objects nest: <c>bracket.holes[4].radius</c>.
 /// </summary>
-public sealed record PathReference(Argument Root, ISchematiqList<PathStep> Steps) : Argument;
+public sealed record PathReference(Argument Root, ISchematiqList<PathStep> Steps) : Argument
+{
+    // By value: two paths are the same when they start at the same place and take the same steps (moves compare them).
+    public bool Equals(PathReference? other) => other is not null && Root.Equals(other.Root) && Steps.SequenceEqual(other.Steps);
+
+    public override int GetHashCode() => Steps.Aggregate(Root.GetHashCode(), HashCode.Combine);
+}
 
 /// <summary>A node's child block (C7, C8): "then", "else", "body", "condition", or a switch's case.</summary>
 public sealed record Block(string Name, ISchematiqList<Node> Nodes)
