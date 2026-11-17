@@ -1,10 +1,8 @@
 # Continuous integration (roadmap step 3): build and test on Windows, Linux and macOS, and build both browser heads.
-# Sized to the minutes a private repository gets (owner, 16 November 2026: nearly out). GitHub bills Linux at 1x,
-# Windows at 2x and macOS at 10x, each job rounded up to the minute, so a full run was about 60 minutes, 50 of them
-# macOS's. Now:
-#   a pull request: Linux, and the multithreaded browser build (the web app's): about 7 minutes;
-#   a merge to main: Linux and Windows, and both browser builds: about 18;
-#   weekly, or run by hand from the Actions tab: everything, macOS too.
+# Every pull request and every merge to main runs everything: the repository is public, so GitHub's runners cost
+# nothing (owner, 17 November 2026). While it was private it was cut to Linux on pull requests and macOS weekly, to save
+# minutes, and the Mac's problems were found only on the first run on one. The weekly run stays, to catch a change
+# in the runners' images with nothing merged.
 # Changes only to the design documents (docs/) or the top-level Markdown files don't run it; the guide's pages
 # (site/) do, as the guide is built here.
 name: CI
@@ -34,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -64,9 +62,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A pull request builds the web app's (multithreaded) build only; main and the weekly run build both.
-        # (No space after a JSON colon: in an unquoted YAML value ": " would start a mapping.)
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"build":"multithreaded","threads":true}]' || '[{"build":"single-threaded","threads":false},{"build":"multithreaded","threads":true}]') }}
+        include:
+          - { build: single-threaded, threads: false }
+          - { build: multithreaded, threads: true }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

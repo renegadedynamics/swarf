@@ -1,0 +1,67 @@
+# Changelog
+
+What's new in each release of Swarf, newest first. The [user guide](https://renegadedynamics.github.io/swarf/) says
+how to use it all.
+
+## 0.1.0 (not yet released)
+
+The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.
+`v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
+
+### Where it runs
+
+- **Windows x64**, with an installer. It installs just for you, with no administrator's prompt, and opens `.swarf`
+  files when you double-click them. It isn't signed yet, so Windows SmartScreen warns the first time it runs:
+  choose **More info**, then **Run anyway**.
+- **macOS on Apple silicon**, with an installer package. It opens `.swarf` files from Finder. Release candidates may
+  be unsigned, and then Gatekeeper blocks them until you allow them under System Settings › Privacy & Security ›
+  **Open Anyway**. 0.1.0 itself will be signed and notarised.
+- **Updates:** an installed Swarf checks for a newer release when it starts. It offers to update and restart, and
+  downloads nothing until you ask.
+- **The web app**, in Chrome, Edge, Firefox or Safari. It's invite-only while in beta: you sign in with Microsoft or
+  GitHub. It keeps a copy of unsaved changes in your browser, and it has no chat panel yet.
+- **The `swarf` command line**, for Windows, macOS and Linux. It comes with the desktop app, and is also on each
+  release as its own download.
+
+### Modelling
+
+- **The sheet:** a model is a list of rows that reads from top to bottom. Every row's result is kept, so you can look
+  at the model as it was at any row, and an edit works out again only the rows that depend on it.
+- **Programs in the sheet:** inputs and derived values, blocks, loops and functions.
+- **Solids:** boxes, cylinders, spheres, cones, tori and wedges. Extrude and revolve, each of which can join, cut or
+  intersect in the same row. Union, cut and intersect. Move and rotate.
+- **Sketches:** rectangles, circles, polygons, slots and text, combined and offset, with their regions picked and
+  extruded.
+- **Constrained sketches:** a sketch mode for drawing, with dimensions and constraints, dragging, and holes at the
+  sketch's points.
+- **Features:** fillets and chamfers, shell, mirror, patterns in a row or a ring, loft, sweep along a path or a
+  helix, draft, thicken, split, text engraved or embossed, and counterbored, countersunk and plain holes for M3 to M8
+  screws or sizes you give.
+- **Picking:** click faces, edges and points in the 3D view, and Swarf writes a selector that finds the same thing
+  after an edit.
+- **Errors are loud:** a row that fails says why in red, and so do the rows that couldn't run after it. For example,
+  a fillet too large for its edges says the most that fits, and a cut that leaves nothing is an error.
+
+### Files
+
+- **`.swarf` sheets** are plain text, so they work in Git. Sheets saved by 0.1 will open in every later version of
+  Swarf, and a test keeps that promise.
+- **Export** to STL, 3MF and STEP, either the sheet's result or the selected row's solid, and to readable C# using
+  Kerf.Modeling.
+- Swarf doesn't import STEP, STL or other CAD files yet.
+
+### Designing with Claude
+
+- **The chat panel** on the desktop. It uses your own Anthropic API key, kept in the system's credential store, and
+  you can change or forget the key. You can attach pictures and PDFs, and the selection follows what Claude is working
+  on.
+- **Claude Desktop and Claude Code** can work on the sheet open in Swarf, over MCP. Add Swarf to Claude Desktop, or
+  remove it, from the palette.
+- **The Swarf skill** for Claude Code, on each release.
+
+### Help
+
+- **The user guide:** getting started, six tutorials, how-to pages, concepts, a reference generated from the code, and
+  help pages. The desktop app carries the guide, so **F1** works offline.
+- **Help in the app:** descriptions in the palette and the inspector, a welcome on the first run, and **About Swarf**
+  for the version and how to report a problem.
