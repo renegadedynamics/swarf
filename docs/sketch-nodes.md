@@ -1,0 +1,173 @@
+# Sketches as nodes: a plan
+
+*Written 18 November 2026, for release 0.2.0's "Sketch" (release-0.2.0.md, owner, 17 November 2026). A plan for the
+owner to approve or change; nothing here is built yet. It reverses part of 0.1's one-node design
+([constrained-sketches.md](constrained-sketches.md)): a sketch keeps its drawing as nodes, not text.*
+
+## What's agreed
+
+From release-0.2.0.md:
+
+- **A Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, in three
+  blocks: **dimensions** (what the maker types and names), **geometry** (points, lines, arcs, circles, each with its
+  drawn position) and **constraints**. It solves them together and gives each node its solved value. Selecting one
+  marks it in the view.
+- Number and Calculate nodes may go in a sketch; shapes and flow can't. Constraints and dimensions can't leave a sketch,
+  and aren't offered outside one.
+- **A new sketch starts collapsed**, filled by drawing in the view. Collapsed, it says what's inside: "6 lines, 2 arcs,
+  14 constraints, 3 dimensions · fully constrained".
+- **It replaces the construction nodes:** Rectangle, Rounded rectangle, Circle, Polygon, Slot, and the outline's Line,
+  Line to, Arc to, Radius arc to, Tangent arc to and Close go. Helix, Text and the operations on sketches stay.
+  **Starter sketches** in the palette, each fully constrained with its sizes as dimension nodes: a rectangle, a circle,
+  a polygon, a slot, a rounded rectangle. Sketch mode has the same tools.
+- **Assistants and the command line** can write a sketch as nodes, or as the text form, which becomes nodes.
+- A plan first, then about four pull requests.
+
+## The nodes
+
+A rectangle, collapsed and then opened:
+
+```
+3  ▸ base   Sketch: 4 lines, 10 constraints, 2 dimensions · fully constrained      sketch, 800 mm²
+
+3  ▾ base   Sketch on XY                                                            sketch, 800 mm²
+     dimensions
+       width     Number: 40 mm                                                      40 mm
+       height    Number: 20 mm                                                      20 mm
+     geometry
+       bottom    Line: (0, 0) to (40, 0)                                            40 mm long
+       right     Line: (40, 0) to (40, 20)                                          20 mm long
+       top       Line: (40, 20) to (0, 20)                                          40 mm long
+       left      Line: (0, 20) to (0, 0)                                            20 mm long
+     constraints
+                 Coincident: bottom.end, right.start                                holds
+                 …
+                 Horizontal: bottom                                                 holds
+                 Fix: bottom.start                                                  holds
+                 Length: bottom = width                                             40 mm
+                 Length: left = height                                              20 mm
+```
+
+- **Geometry nodes**: Point, Line, Circle and Arc (`sketch.point`, `sketch.line`, `sketch.circle`, `sketch.arc`). Their
+  arguments are where they were **drawn** (points in the sketch's XY, a radius) and whether they're construction. Their
+  **result is where the solve put them**, as a group of named values: a line's `start`, `end` and `length`, a circle's
+  `center` and `radius`, an arc's `center`, `start`, `end`, `radius` and `sweep`. Their points are reached as paths,
+  `bottom.end`, as Kerf names them (Kerf's spelling, `center`, so the export and the text form match it). From outside
+  the sketch they're values like any other: `base.bottom.length`.
+- **Constraint nodes**: one for each of Kerf's relations (Coincident, On, Horizontal, Vertical, Parallel,
+  Perpendicular, Collinear, Tangent, Equal, Concentric, Midpoint, Symmetric, Fix). Their arguments are references to
+  geometry or its points. Their result says whether they hold. **A conflicting constraint is that node's error**, in
+  Kerf's words, naming the others in the conflict, and a redundant one warns. So what's wrong is red where it is, not
+  only on the sketch.
+- **Dimension constraints** (Distance, Horizontal distance, Vertical distance, Length, Radius, Diameter, Angle, Sweep)
+  are constraint nodes too, with a **value**: a number (`20 mm`), a dimension node (`width`), or anything outside the
+  sketch it can see (`inputs.width`). Without a value it's **driven**: it measures. Its result is the measured value
+  either way, so later nodes can use it. A label placed by hand in sketch mode is an argument of its own, as now.
+- **Dimension nodes** are Number and Calculate nodes in the dimensions block: the sketch's own named sizes, typed by
+  the maker, and the only nodes there. This is 0.1's design as it stands, minus the text. A dimension needs no
+  dimension node: `Length: left = 20 mm` is one node. *Why not one node a dimension:* a dimension constraint refers to
+  the geometry, which comes after the dimensions block, and no reference may name a node below it. Putting dimension
+  constraints in the dimensions block would break that rule for sketches alone, and the graph's moves rely on it
+  everywhere.
+- **Names.** Geometry is named as it's drawn (`line1`, `arc2`, the starters' `bottom`, `left`), since constraints refer
+  to it; the maker can rename any of it. Constraints aren't named unless something uses them. Kerf's ids are the nodes'
+  ids, and messages name nodes as the graph does.
+- **Inside, order doesn't matter.** A sketch solves as one, so moving a constraint or a line up or down within its
+  block changes nothing. Geometry and constraint nodes can't leave the sketch, or move between its blocks; a Number
+  can move in and out of the dimensions block, as anywhere.
+- **The palette** offers, inside each block, what fits it: Number and Calculate in dimensions, geometry in geometry,
+  constraints and dimensions in constraints. Outside a sketch, none of them.
+
+## The solve
+
+The evaluator works out a sketch node in four steps:
+
+1. **The dimensions block** is worked out as any block is.
+2. **The geometry and constraint nodes are read as data, not run:** their drawn positions, their references by id, and
+   their values from the dimension nodes or from outside. They're built into one Kerf `ConstrainedSketch`.
+3. **It's solved,** cached by those values as any node is (C12).
+4. **Every node gets its result from the one solution:**
+   - each geometry node, its solved values;
+   - each constraint node, whether it holds, its measurement, its conflict or its redundancy;
+   - the sketch node, its faces from `MakeRegions`, its points as vertices, and its state: fully constrained, or the
+     degrees of freedom left and what's free (as a warning, as now).
+
+A geometry node that's free says what's free in its output (muted, since the sketch already warns).
+
+A failed solve is the sketch's error. Each conflicting constraint node is red with Kerf's message, and the geometry
+shows where the solve stopped, in red in the view, never passed on. Anything else Kerf refuses (a line of no length,
+an arc that can't be) is the error of the node it names.
+
+**Saving:** the nodes, in file version 3 as they are, with each geometry node's drawn position. As now, an edit in sketch
+mode writes the solved positions back as the drawn ones, so reopening solves to the same bits. The `drawing` argument
+goes. 0.2 refuses 0.1's files, so nothing is migrated.
+
+**C# export:** as now, the dimension nodes as locals, then the same `ConstrainedSketch` calls, one per geometry and
+constraint node, solved, and `MakeRegions`.
+
+## Sketch mode
+
+Sketch mode edits nodes, not text:
+- A line chain adds Line nodes, and Coincident and Horizontal or Vertical nodes as it infers them.
+- A rectangle adds four lines and their constraints.
+- Dimensioning adds a dimension node and its constraint.
+- Delete removes nodes, with the constraints that refer to them.
+- Dragging writes drawn positions.
+
+Each action is one undo step (C15), as now.
+
+**Selecting a node in the graph marks it in the view,** and selecting in the view selects its node in the graph (and
+opens the sketch to show it), so the graph and the view are two ways into the same thing. The inspector's Sketch section
+(entities, constraints with a ×) goes: the graph lists them, and a node's inspector gives its arguments.
+
+## The text form
+
+The drawing's text (`line bottom (0, 0) (40, 0)`, `coincident bottom.end right.start`, `length bottom = width`) stays
+as a way to write a sketch. `Drawing` reads it into nodes and writes nodes back as it.
+- The assistants' `sketch` tool shows a sketch as that text.
+- `sketch_add` and the command line take it and add nodes.
+- Assistants can also add geometry and constraint nodes one at a time, with `add`, into `4.geometry`.
+
+The tools' names and the skill stay as they are, and the guide says which to use when.
+
+## The order of work
+
+Four pull requests, each after the one before is merged, each leaving `main` working:
+
+1. **Nodes and the solve.**
+   - The geometry, constraint and dimension operations; the sketch's three blocks; the evaluator's solve and each
+     node's result; errors on the nodes they're about.
+   - The collapsed summary; the moves and palette rules; the file; the C# export compiled and run.
+   - The text form both ways; the examples; the view's marks from nodes.
+   - Sketch mode keeps working by editing through the text form (nodes to text, the edit, text to nodes), so nothing
+     breaks before the next pull request.
+2. **Sketch mode on nodes.** Every tool, the selection and dragging edit nodes directly, and selecting is shared with
+   the graph. The inspector's Sketch section goes.
+3. **Starter sketches; the construction nodes go.** The five starters in the palette and as sketch mode's tools, and
+   the Path decision below. Rectangle, Rounded rectangle, Circle, Polygon, Slot and the outline nodes are removed, and
+   the examples, scenes and tests that use them are rewritten.
+4. **The assistants and the guide.** The tools and skill on nodes; tutorials 2 and 3 (a link from a sketch, a
+   constrained sketch) and the how-to pages that drew with construction nodes (sweep, loft, thicken); the reference;
+   the changelog.
+
+## What needs deciding
+
+1. **Dimension values and dimension constraints as separate nodes** (above): a Number in the dimensions block, and
+   `Length: bottom = width` in constraints, or a value written straight into the constraint. *Recommended,* as it
+   keeps the agreed block order and the no-reference-below rule, and is 0.1's design without the text.
+2. **Paths, once the outline nodes go.** Sweep's path is an outline (drawn with Line, Line to, Arc to and so on) or
+   edges picked on a solid. Without the outline nodes, a pipe's path has to come from a sketch. *Recommended:* a
+   sketch's open curves (not construction, enclosing nothing) stay in its result as edges, beside its faces, as its
+   points already do. Sweep's path then takes a sketch, its open curves joined end to end.
+   - A sketch whose curves enclose nothing at all is a path sketch: no warning, and its output says "path, 3 curves".
+   - One with faces *and* loose curves still warns, since that's most often a gap in an outline. Its loose curves are
+     kept, so a path drawn beside a profile still works.
+   - Helix stays, giving an outline as now.
+3. **The polygon's count.** "A count" can't be a dimension: the number of sides is how many nodes there are, not
+   something the solver can change. *Recommended:* the starter asks how many sides (6 by default) as it's added, and
+   builds that many lines, all equal, corners on a construction circle whose radius is a dimension node. To change the
+   count afterwards, add a new polygon.
+4. **Sketch mode through the text form in part 1** (above), so that `main` never has a broken sketch mode, rather than
+   parts 1 and 2 as one large pull request. *Recommended.*
+5. **When C20 changes.** It gains an "as built" with part 1. Its constrained-sketch notes describe the one-node design,
+   so they're kept under a dated note, as conventions.md does for the rename.
