@@ -21,8 +21,8 @@ how to use it all.
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
   going up it collects what it uses, going down it pushes along what uses it, and nodes joined to it as the node above
-  come too. Add Shift to move it alone (it says why when it can't); add Ctrl (Cmd on a Mac) to re-link on purpose,
-  after a question naming the nodes that will take a different input. No move can put a node below one that uses it
+  come too. Add Shift to move it on its own, re-linking: nodes that take the node above take the new one, after a
+  question naming them (none if nothing changes). No move can put a node below one that uses it
   by name. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
   Nodes can be **dragged** too, into and out of blocks, with the same keys held.
 - **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,
@@ -30,6 +30,9 @@ how to use it all.
   what's joined to it as the node above). Pushing back puts things back where they were; letting go on the Cancel strip
   at the left edge, or Esc, cancels. A collapsed node opens if you hold the pointer over its output column for a
   moment.
+- **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
+  nodes that would take a different input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
+  needed to move anything. Shift can be pressed or let go mid-drag.
 - **Runs show.** Nodes joined as the node above, which always move together, are joined by a rail in the graph's gutter.
   While dragging, each run is drawn as one card, and long runs fold to their ends; the graph scrolls to keep two rows
   in sight beyond what you hold, and the legend explains the colours.

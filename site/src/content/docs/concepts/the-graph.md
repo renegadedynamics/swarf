@@ -51,14 +51,12 @@ its block starts from, so it stays first in its block.
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
 changes what any node uses, so the model stays exactly as it was. Instead, what has to move with the node comes too:
 going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes that use it; and a
-node joined to it as the node above comes either way. Two keys change that:
+node joined to it as the node above comes either way.
 
-- **Alt+Shift+Up** and **Alt+Shift+Down** move the node on its own, one place. It stops at a node it uses, or one that
-  uses it, and the message says why.
-- **Alt+Ctrl+Up** and **Alt+Ctrl+Down** (**Option+Cmd** on a Mac) re-link. The node moves one place on its own, and
-  nodes that take the node above take whichever node is above them now, so their results may change. Swarf asks first,
-  naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
-  turns the question back on.
+Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to move the node **on its own**, one place. Nodes that take the
+node above then take whichever node is above them now, so their results may change. If any would, Swarf asks first,
+naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
+turns the question back on. If nothing changes, it just moves.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a
@@ -76,15 +74,17 @@ other nodes. If it can't go further, the node in the way turns red and a note at
 - **Long runs fold** while you drag, to their first and last nodes and a row saying how many are between, so what you
   hold stays small. The legend under the graph says what each colour means.
 
-The same keys apply: hold **Shift** to move the node alone, or **Ctrl** (**Cmd** on a Mac) to re-link. Dragged into a
-group, the nodes that come with it go in too.
+Dragged into a group, the nodes that come with it go in too. Hold **Shift** while dragging (you can press or let go
+of it at any point) to move the node **on its own**: nodes that would take a different input turn **amber**, and
+Swarf asks about them when you let go. A named reference still can't end up below what it names, so that's where it
+stops, in red.
 
 **Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
 to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to move it
-alone. References keep working: a node moved into a group is reached from outside as
+on its own. References keep working: a node moved into a group is reached from outside as
 `group.node` (Swarf names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain
 again. Moving into or out of a list, an if or a loop changes what that node makes, so it's refused unless you hold
-**Ctrl** (**Cmd** on a Mac) to re-link. Inside an if or a loop there's no way to reach a node from outside, so nodes
+**Shift** to move it on its own. Inside an if or a loop there's no way to reach a node from outside, so nodes
 outside that used it use the if's or the loop's output instead, which Swarf asks about first.
 
 No move can put a node below a node that uses it by name: that would leave the graph unable to work out, so it's

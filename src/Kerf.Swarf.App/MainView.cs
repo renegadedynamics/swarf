@@ -213,12 +213,22 @@ public sealed class MainView : UserControl
 
     private TopLevel? _top;
 
+    // Shift pressed or let go while dragging a node changes how it moves, shown at once.
+    private void OnKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
+        {
+            _graph.Alone(false);
+        }
+    }
+
     // Shortcuts are handled at the window, so they work whatever has the focus, or when nothing has.
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         _top = TopLevel.GetTopLevel(this);
         _top?.AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _top?.AddHandler(KeyUpEvent, OnKeyUp, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ShowState();
         _graph.Focus();
     }
@@ -226,6 +236,7 @@ public sealed class MainView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _top?.RemoveHandler(KeyDownEvent, OnKey);
+        _top?.RemoveHandler(KeyUpEvent, OnKeyUp);
         _top = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -410,28 +421,20 @@ public sealed class MainView : UserControl
                 Description: "Up past the nearest node it doesn't need, taking what it uses, and anything joined to it by the node above, along."),
             new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Down",
                 Description: "Down past the nearest node that doesn't need it, pushing what uses it, and anything joined to it by the node above, along."),
-            new("Move the node up on its own", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Keep), "Alt+Shift+Up",
-                Description: "Up one place, alone, as long as nothing any node uses changes."),
-            new("Move the node down on its own", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Keep), "Alt+Shift+Down",
-                Description: "Down one place, alone, as long as nothing any node uses changes."),
-            new("Move the node up, re-linking", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Relink), "Alt+Ctrl+Up",
-                Description: "Up one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
-            new("Move the node down, re-linking", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Ctrl+Down",
-                Description: "Down one place on its own: nodes that take the node above take whichever is above them now. Asks first."),
+            new("Move the node up on its own", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Relink), "Alt+Shift+Up",
+                Description: "Up one place, alone: nodes that take the node above take whichever is above them now, asked first if any does."),
+            new("Move the node down on its own", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Shift+Down",
+                Description: "Down one place, alone: nodes that take the node above take whichever is above them now, asked first if any does."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
                 Description: "Turns back on every question you chose not to be asked again, such as before re-linking."),
             new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Carry), "Alt+Right",
                 Description: "Into the last block of the node above it, at its end, with anything joined to it by the node above; references kept working (group.node, list[2])."),
             new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Carry), "Alt+Left",
                 Description: "Out to just after the node holding it, with what uses it there; references kept working."),
-            new("Move the node into the block above on its own", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Keep), "Alt+Shift+Right",
-                Description: "Into the block above, alone, as long as nothing any node uses changes."),
-            new("Move the node out of its block on its own", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Keep), "Alt+Shift+Left",
-                Description: "Out of its block, alone, as long as nothing any node uses changes."),
-            new("Move the node into the block above, re-linking", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Relink), "Alt+Ctrl+Right",
-                Description: "Into the block above even where what nodes use changes: into an if or a loop, nodes outside use its output instead. Asks first."),
-            new("Move the node out of its block, re-linking", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Relink), "Alt+Ctrl+Left",
-                Description: "Out of its block even where what nodes use changes. Asks first."),
+            new("Move the node into the block above on its own", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Relink), "Alt+Shift+Right",
+                Description: "Into the block above, alone, even where what nodes use changes: into an if or a loop, nodes outside use its output instead. Asked first if anything changes."),
+            new("Move the node out of its block on its own", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Relink), "Alt+Shift+Left",
+                Description: "Out of its block, alone, even where what nodes use changes. Asked first if anything changes."),
             new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
@@ -500,6 +503,11 @@ public sealed class MainView : UserControl
     private void OnKey(object? sender, KeyEventArgs e)
     {
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
+        if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
+        {
+            _graph.Alone(true);
+        }
+
         var ctrl = Ui.Ctrl(e);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
@@ -530,11 +538,11 @@ public sealed class MainView : UserControl
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
             (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteNode(s, id)),
-            // Moving (release-0.2.0.md): Alt carries what must come too, Shift moves the node alone, Ctrl (Cmd) re-links.
-            (Key.Up or Key.Down, var c, var sh, true, false) when selected is not null =>
-                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, c ? MoveMode.Relink : sh ? MoveMode.Keep : MoveMode.Carry),
-            (Key.Right or Key.Left, var c, var sh, true, false) when selected is not null =>
-                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, c ? MoveMode.Relink : sh ? MoveMode.Keep : MoveMode.Carry),
+            // Moving (release-0.2.0.md): Alt carries what must come too; Shift moves the node alone, re-linking.
+            (Key.Up or Key.Down, false, var sh, true, false) when selected is not null =>
+                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Relink : MoveMode.Carry),
+            (Key.Right or Key.Left, false, var sh, true, false) when selected is not null =>
+                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Relink : MoveMode.Carry),
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).
