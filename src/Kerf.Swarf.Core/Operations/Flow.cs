@@ -68,7 +68,8 @@ public static class Flow
         yield return Op(If, "If", "split", "Runs its \"then\" nodes if the condition is true, else its \"else\" nodes; its result is the last node of the branch taken (an empty branch passes the node above through).",
                         new Parameter("condition", "Condition", ValueKind.Boolean)
                         {
-                            Default = new BooleanValue(true), Documentation = "True runs the \"then\" nodes, false the \"else\" nodes.",
+                            Default = new BooleanValue(true), Condition = true,
+                            Documentation = "True runs the \"then\" nodes, false the \"else\" nodes: yes, no, or an expression such as width > 30 and holes < 5.",
                         });
         yield return Op(Switch, "Switch", "list-tree", "Runs the nodes of the case matching the value, or of \"default\"; its result is the last node of the case run.",
                         new Parameter("value", "Value", ValueKind.Any)
