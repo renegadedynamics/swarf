@@ -81,11 +81,8 @@ public sealed class GraphPanel : UserControl
             Content = new StackPanel { Children = { _nodes, add } },
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
-        var legend = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceM, Margin = new Thickness(Tokens.SpaceS, Tokens.SpaceXs),
-            Children = { Swatch(Tokens.Uses, "used by this node"), Swatch(Tokens.UsedBy, "uses this node") },
-        };
+        var legend = _legend;
+        Legend();
         var dock = new DockPanel { Margin = new Thickness(0, Tokens.SpaceS, 0, 0) };
         DockPanel.SetDock(_function, Dock.Top);
         dock.Children.Add(_function);
@@ -117,6 +114,24 @@ public sealed class GraphPanel : UserControl
     {
         Grid.SetColumn(control, column);
         grid.Children.Add(control);
+    }
+
+    // What the colours mean: for the node hovered or selected, or, while dragging, for the node held (owner, 18 November
+    // 2026), when the tints say more.
+    private readonly WrapPanel _legend = new() { Margin = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), Name = "Legend" };
+
+    private void Legend()
+    {
+        _legend.Children.Clear();
+        (string Colour, string Text)[] items = _push is null
+            ? [(Tokens.Uses, "used by this node"), (Tokens.UsedBy, "uses this node"), (Tokens.Joined, "joined as the node above")]
+            : [(Tokens.Joined, "joined as the node above"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"), (Tokens.Error, "in the way")];
+        foreach (var (colour, text) in items)
+        {
+            var swatch = Swatch(colour, text);
+            swatch.Margin = new Thickness(0, 0, Tokens.SpaceM, 0);
+            _legend.Children.Add(swatch);
+        }
     }
 
     private static Control Swatch(string colour, string text) => new StackPanel
@@ -189,6 +204,7 @@ public sealed class GraphPanel : UserControl
         _dragRun = _push is { } dragging ? [.. Moves.Run(s.Graph, dragging.Node)] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
+        _rails.Clear();
         _nodes.Children.Clear();
         _bars.Clear();
         _views.Clear();
@@ -211,11 +227,27 @@ public sealed class GraphPanel : UserControl
     /// tests): Node3 at the top, Node3.then.1 inside it.</summary>
     private void AddNodes(AppState s, IReadOnlyList<Node> nodes, string path, int depth, NodeId? owner, string? blockName)
     {
+        var folded = Folded(nodes);
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
+            var joinsAbove = i > 0 && Moves.TakesAbove(node);
+            var joinsBelow = i + 1 < nodes.Count && Moves.TakesAbove(nodes[i + 1]);
+            if (folded.Contains(i))
+            {
+                // A long run folded while dragging: one row for the hidden stretch, so what's being pushed stays in view.
+                if (!folded.Contains(i - 1))
+                {
+                    var count = Enumerable.Range(i, nodes.Count - i).TakeWhile(folded.Contains).Count();
+                    _nodes.Children.Add(MoreRow(node.Id, count, depth));
+                }
+
+                continue;
+            }
+
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
             var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
+            Join((Border)view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.TakesAbove(node));
             _nodes.Children.Add(view);
             _views[node.Id] = (Border)view;
             if (!s.Expanded.Contains(node.Id))
@@ -231,6 +263,129 @@ public sealed class GraphPanel : UserControl
                 AddNodes(s, block.Nodes, blockPath, depth + 1, node.Id, block.Name);
             }
         }
+    }
+
+    // ----- Runs joined by "the node above" (owner, 18 November 2026)
+
+    /// <summary>
+    /// Shows a row's place in a run joined by "the node above": a rail in the gutter to the row above and below, and a
+    /// cap where the run hangs from its block's start (a first node taking what the block starts from, which keeps it
+    /// first). While dragging, the run's rows also join into one outlined card.
+    /// </summary>
+    private void Join(Border view, Node node, int depth, bool up, bool down, bool anchored)
+    {
+        if (!(up || down || anchored))
+        {
+            return;
+        }
+
+        var x = depth * Indent + 8;
+        var top = new Border { Width = 2, IsVisible = up || anchored };
+        var bottom = new Border { Width = 2, IsVisible = down };
+        Grid.SetRow(bottom, 1);
+        var rail = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*,*"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(x, -6, 0, -6),
+            Name = "Rail" + view.Name?["Node".Length..], // for tests: Rail2 joins node 2
+        };
+        rail.Children.Add(top);
+        rail.Children.Add(bottom);
+        var parts = new List<Control> { top, bottom };
+        var panel = (Panel)view.Child!;
+        panel.Children.Insert(0, rail);
+        if (anchored)
+        {
+            var cap = new Border { Width = 8, Height = 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x - 3, -6, 0, 0) };
+            ToolTip.SetTip(cap, "Takes what its block starts from as the node above, so it stays first");
+            cap.Name = "Anchor" + view.Name?["Node".Length..];
+            panel.Children.Insert(0, cap);
+            parts.Add(cap);
+        }
+
+        if (node.Blocks.Count == 0)
+        {
+            var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(x - 2, 0, 0, 0) };
+            panel.Children.Insert(0, dot);
+            parts.Add(dot);
+        }
+
+        foreach (var part in parts)
+        {
+            part.Token(Border.BackgroundProperty, Tokens.Border);
+        }
+
+        _rails.Add((node.Id, [.. parts]));
+        Card(view, up, down, node.Id);
+    }
+
+    /// <summary>While dragging, joins a run's rows into one outlined card: no gap or rounding between them.</summary>
+    private void Card(Border view, bool up, bool down, NodeId id)
+    {
+        if (_push is null || !(up || down))
+        {
+            return;
+        }
+
+        var r = Tokens.RadiusM;
+        view.BorderThickness = new Thickness(1, up ? 0 : 1, 1, down ? 0 : 1);
+        view.CornerRadius = new CornerRadius(up ? 0 : r, up ? 0 : r, down ? 0 : r, down ? 0 : r);
+        view.Margin = new Thickness(view.Margin.Left, 0, view.Margin.Right, down ? -1 : 0);
+        view.Token(Border.BorderBrushProperty, _wallRun.Contains(id) ? Tokens.Error : _dragRun.Contains(id) ? Tokens.Joined : Tokens.Border);
+    }
+
+    /// <summary>Which of a block's nodes to fold while dragging: the middle of each run longer than four, keeping its
+    /// first and last, and the node held.</summary>
+    private HashSet<int> Folded(IReadOnlyList<Node> nodes)
+    {
+        var folded = new HashSet<int>();
+        if (_push is not { } p)
+        {
+            return folded;
+        }
+
+        for (var i = 0; i < nodes.Count;)
+        {
+            var j = i;
+            while (j + 1 < nodes.Count && Moves.TakesAbove(nodes[j + 1]))
+            {
+                j++;
+            }
+
+            if (j - i + 1 > 4)
+            {
+                folded.UnionWith(Enumerable.Range(i + 1, j - i - 1).Where(k => nodes[k].Id != p.Node));
+            }
+
+            i = j + 1;
+        }
+
+        return folded;
+    }
+
+    /// <summary>The row standing for a folded stretch of a run.</summary>
+    private Control MoreRow(NodeId first, int count, int depth)
+    {
+        var x = depth * Indent + 8;
+        var rail = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(x, -4, 0, -4) };
+        rail.Token(Border.BackgroundProperty, _dragRun.Contains(first) ? Tokens.Joined : Tokens.Border);
+        var text = Ui.Text($"⋯ {count} more, joined as the node above", Tokens.TextSmall, Tokens.Muted);
+        text.Margin = new Thickness(depth * Indent + NumberWidth, 0, 0, 0);
+        var row = new Border
+        {
+            Child = new Panel { Children = { rail, text } },
+            Padding = new Thickness(Tokens.SpaceS, 3),
+            Margin = new Thickness(Tokens.SpaceXs, 0),
+            Name = "More",
+        };
+        if (_dragRun.Contains(first))
+        {
+            row.Token(Border.BackgroundProperty, Tokens.Selected);
+            row.ZIndex = 10;
+            _carried.Add(row);
+        }
+
+        Card(row, true, true, first);
+        return row;
     }
 
     /// <summary>A block's name, and a button to add a node at its end.</summary>
@@ -515,6 +670,16 @@ public sealed class GraphPanel : UserControl
 
             bar.Tag = mark; // for tests: which mark the node shows
         }
+
+        // The run the focus is in (or the run held, while dragging) shows its rail in colour.
+        var run = _push is not null ? _dragRun : focus is { } r ? Moves.Run(s.Graph, r).ToHashSet() : [];
+        foreach (var (id, parts) in _rails)
+        {
+            foreach (var part in parts)
+            {
+                part.Token(Border.BackgroundProperty, run.Count > 1 && run.Contains(id) ? Tokens.Joined : Tokens.Border);
+            }
+        }
     }
 
     private Control NodeView(AppState s, Node node, int index, string path, int depth, int useCount)
@@ -781,6 +946,12 @@ public sealed class GraphPanel : UserControl
         public required IReadOnlyDictionary<NodeId, Relation> Related { get; init; }
         public MoveMode Mode { get; set; } = MoveMode.Carry;
         public Point Pointer { get; set; }
+
+        // Which way the pointer last moved (−1 up, +1 down), from where it last turned, so a slow hand still counts:
+        // the graph scrolls only that way to keep rows in view.
+        public int Heading { get; set; }
+
+        public double HeadingFrom { get; set; }
         public Point Viewport { get; set; }
         public bool? Into { get; set; }
         public Candidate? Up { get; set; }
@@ -807,6 +978,7 @@ public sealed class GraphPanel : UserControl
     private HashSet<NodeId> _dragRun = [];
     private HashSet<NodeId> _wallRun = [];
     private readonly List<Control> _carried = [];
+    private readonly List<(NodeId Id, Control[] Parts)> _rails = [];
     private bool _compensate;
     private AppState? _holding; // the preview, still shown while the drop is asked about
     private bool _animate;
@@ -960,15 +1132,22 @@ public sealed class GraphPanel : UserControl
             var s = _store.State;
             _push = new Push
             {
-                Node = press.Node, Start = s, Preview = s, Grab = press.Start.Y - view.Bounds.Y, Related = Relations.Of(s.Graph, press.Node),
+                Node = press.Node, Start = s, Preview = s, HeadingFrom = press.Start.Y, Grab = press.Start.Y - view.Bounds.Y, Related = Relations.Of(s.Graph, press.Node),
             };
             e.Pointer.Capture(_nodes);
             _tick = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(16), Avalonia.Threading.DispatcherPriority.Normal, (_, _) => Tick());
             _tick.Start();
+            _compensate = true; // long runs fold as the drag starts
+            Legend();
             Rebuild();
         }
 
         var p = _push;
+        if (Math.Abs(at.Y - p.HeadingFrom) >= 2)
+        {
+            (p.Heading, p.HeadingFrom) = (Math.Sign(at.Y - p.HeadingFrom), at.Y);
+        }
+
         p.Pointer = at;
         p.Viewport = e.GetPosition(_scroll);
         // As before pushing: Shift keeps the node alone, Ctrl (Cmd on a Mac) re-links.
@@ -1196,9 +1375,20 @@ public sealed class GraphPanel : UserControl
             return;
         }
 
+        // Scrolls when the pointer nears the top or bottom, or when what's held does, with fewer than two free rows
+        // beyond it in view (release-0.2.0.md), so there's always something in sight to push past. The second only the
+        // way the pointer is going, or picking up a node near the top would set the graph scrolling.
         var vp = p.Viewport;
         var height = _scroll.Bounds.Height;
-        var speed = vp.Y < EdgeBand ? -(EdgeBand - vp.Y) / EdgeBand : vp.Y > height - EdgeBand ? (vp.Y - (height - EdgeBand)) / EdgeBand : 0;
+        var (top, bottom) = (vp.Y, vp.Y);
+        if (Held() is { } held)
+        {
+            var lead = 2 * (held.Row + 1);
+            top = Math.Min(top, p.Heading < 0 ? held.Top - lead : top);
+            bottom = Math.Max(bottom, p.Heading > 0 ? held.Bottom + lead : bottom);
+        }
+
+        var speed = top < EdgeBand ? -(EdgeBand - top) / EdgeBand : bottom > height - EdgeBand ? (bottom - (height - EdgeBand)) / EdgeBand : 0;
         var max = Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height);
         if (speed != 0 && (speed < 0 ? _scroll.Offset.Y > 0 : _scroll.Offset.Y < max))
         {
@@ -1220,6 +1410,26 @@ public sealed class GraphPanel : UserControl
             Step(p, p.Preview);
             Evaluate();
         }
+    }
+
+    /// <summary>Where the rows held are drawn, in the scroll viewer, and the height of a row.</summary>
+    private (double Top, double Bottom, double Row)? Held()
+    {
+        if (_push is not { } p || !_views.TryGetValue(p.Node, out var view))
+        {
+            return null;
+        }
+
+        var (top, bottom) = (double.MaxValue, double.MinValue);
+        foreach (var row in _carried)
+        {
+            if (row.TranslatePoint(default, _scroll) is { } at)
+            {
+                (top, bottom) = (Math.Min(top, at.Y), Math.Max(bottom, at.Y + row.Bounds.Height));
+            }
+        }
+
+        return top <= bottom ? (top, bottom, view.Bounds.Height) : null;
     }
 
     private void DragReleased(PointerReleasedEventArgs e)
@@ -1294,6 +1504,7 @@ public sealed class GraphPanel : UserControl
         _push = null;
         _marker = null;
         ShowCancel();
+        Legend();
         Hint(null);
     }
 

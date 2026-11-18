@@ -42,6 +42,10 @@ no wiring at all: they read like a recipe, each step taking what the last one ma
 new node. That's deliberate: it's how a recipe reads. When a node must keep its input whatever you insert, give that
 input a name instead.
 
+Nodes joined this way form a **run**, and a run moves together. A thin rail in the left gutter joins its nodes, and
+turns purple for the run of the node you're on. A short bar at the top of a rail means the run's first node takes what
+its block starts from, so it stays first in its block.
+
 ## Moving nodes
 
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
@@ -68,7 +72,9 @@ other nodes. If it can't go further, the node in the way turns red and a note at
 - **Out of a block:** keep pushing at its first or last node.
 - **Changed your mind?** Push back the way you came and everything you collected or pushed along goes back where it
   was. Let go on the **Cancel** strip at the graph's left edge, or press **Esc**, and nothing moves.
-- **Near the top or bottom,** the graph scrolls.
+- **Near the top or bottom,** the graph scrolls, and it keeps two rows in sight beyond what you're holding.
+- **Long runs fold** while you drag, to their first and last nodes and a row saying how many are between, so what you
+  hold stays small. The legend under the graph says what each colour means.
 
 The same keys apply: hold **Shift** to move the node alone, or **Ctrl** (**Cmd** on a Mac) to re-link. Dragged into a
 group, the nodes that come with it go in too.

@@ -536,6 +536,73 @@ public sealed class DragUiTests
         window.Close();
     }
 
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Runs_show_a_rail_an_anchor_where_they_hang_from_the_start_and_fold_when_long_while_dragging()
+    {
+        Node Fillet() => Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var first = Fillet(); // takes what the graph starts from: anchored
+        var box = Node.Create("part.box", 1).WithName("box");
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(first, box, Fillet(), Fillet(), Fillet(), Fillet(), Fillet()) });
+        await Settle(view);
+        Assert.True(Has(view, "Anchor1"));
+        Assert.True(Has(view, "Rail3"));
+        Assert.False(Has(view, "More"));
+        Assert.Contains("joined as the node above", LegendText(view));
+
+        // Dragging the box: its run of six (the box and five fillets) folds to its first and last, around "4 more", and
+        // the legend says what the tints mean while dragging.
+        var row = Named(view, "Node2");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        await Drag(view, window, from, from + new Avalonia.Point(0, 8), release: false);
+        var more = Named(view, "More");
+        Assert.Contains("4 more", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(more).OfType<Avalonia.Controls.TextBlock>().First().Text);
+        Assert.Contains("in the way", LegendText(view));
+        view.Graph.CancelDrag();
+        await Settle(view);
+        Assert.False(Has(view, "More"));
+        Assert.DoesNotContain("in the way", LegendText(view));
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task The_graph_scrolls_to_keep_two_free_rows_in_view_beyond_what_is_held()
+    {
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 600, Content = view };
+        window.Show();
+        view.Store.Dispatch(s => s with { Graph = Graph.Of([.. Enumerable.Range(1, 40).Select(k => Number($"n{k}"))]) });
+        await Settle(view);
+        var scroll = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view.Graph).OfType<Avalonia.Controls.ScrollViewer>().First();
+        scroll.Offset = new Avalonia.Vector(0, scroll.Extent.Height - scroll.Viewport.Height);
+        await Settle(view);
+        var offset = scroll.Offset.Y;
+
+        // The first row wholly in view, below the band where the pointer alone would scroll: picked up and nudged up,
+        // fewer than two rows above it are in view, so the graph scrolls.
+        var row = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view.Graph).OfType<Avalonia.Controls.Border>()
+            .Where(b => b.Name?.StartsWith("Node", StringComparison.Ordinal) == true)
+            .First(b => Avalonia.VisualExtensions.TranslatePoint(b, default, scroll) is { Y: > 50 });
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        await Drag(view, window, from, from - new Avalonia.Point(0, 6), release: false);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await Settle(view);
+        Assert.True(scroll.Offset.Y < offset - 1, $"scrolled from {offset} to {scroll.Offset.Y}");
+        view.Graph.CancelDrag();
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        await Settle(view);
+        window.Close();
+    }
+
+    private static bool Has(Avalonia.Visual root, string name) =>
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<Avalonia.Controls.Control>().Any(c => c.Name == name);
+
+    private static string LegendText(Avalonia.Visual root) =>
+        string.Join(" / ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(Named(root, "Legend")).OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text));
+
     private static Node Number(string name) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.Length)))).WithName(name);
 
     private static async Task Move(MainView view, Avalonia.Controls.Window window, Avalonia.Point from, Avalonia.Point to)
