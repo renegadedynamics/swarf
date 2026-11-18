@@ -30,6 +30,9 @@ how to use it all.
   what's joined to it as the node above). Pushing back puts things back where they were; letting go on the Cancel strip
   at the left edge, or Esc, cancels. A collapsed node opens if you hold the pointer over its output column for a
   moment.
+- **Runs show.** Nodes joined as the node above, which always move together, are joined by a rail in the graph's gutter.
+  While dragging, each run is drawn as one card, and long runs fold to their ends; the graph scrolls to keep two rows
+  in sight beyond what you hold, and the legend explains the colours.
 - **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
   group is reached as `group.node`, one in a list as `list[2]`. Reordering a list's items keeps `list[2]` on the same
   item.
