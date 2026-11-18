@@ -34,38 +34,38 @@ public sealed class MoveTests
     private static string[] Order(AppState s) => [.. s.Graph.Nodes.Select(n => n.Name ?? n.Operation)];
 
     [Fact]
-    public void Keep_swaps_nodes_that_dont_depend_on_each_other()
+    public void On_its_own_it_swaps_nodes_that_dont_depend_on_each_other_with_nothing_to_ask()
     {
         var a = Number("a");
         var b = Number("b");
-        var outcome = Moves.Step(State(a, b), b.Id, -1, MoveMode.Keep);
+        var outcome = Moves.Step(State(a, b), b.Id, -1, MoveMode.Relink);
         Assert.True(outcome.Moved);
+        Assert.Empty(outcome.Relinked);
         Assert.Equal(["b", "a"], Order(outcome.State));
         Assert.Equal(b.Id, outcome.State.Selected);
         Assert.True(outcome.State.CanUndo); // one undo step
     }
 
     [Fact]
-    public void Keep_stops_at_a_node_it_uses_saying_why_and_what_would_allow_it()
+    public void On_its_own_it_stops_above_a_node_it_uses_by_name()
     {
         var a = Number("a");
         var box = Box("plate", new NodeReference(a.Id));
-        var outcome = Moves.Step(State(a, box), box.Id, -1, MoveMode.Keep);
+        var outcome = Moves.Step(State(a, box), box.Id, -1, MoveMode.Relink);
         Assert.False(outcome.Moved);
-        Assert.Contains("uses a", outcome.Refused);
-        Assert.Contains("Let go of Shift", outcome.Refused);
+        Assert.Contains("plate uses a", outcome.Refused);
     }
 
     [Fact]
-    public void Keep_stops_where_the_node_above_would_change()
+    public void On_its_own_it_comes_between_a_node_and_the_one_taking_it_as_the_node_above_saying_so()
     {
-        // The fillet takes the plate as the node above: the boss can't come between them.
+        // The fillet takes the plate as the node above: with the boss between them, it takes the boss.
         var plate = Box("plate");
         var fillet = Fillet();
         var boss = Cylinder("boss");
-        var outcome = Moves.Step(State(plate, fillet, boss), boss.Id, -1, MoveMode.Keep);
-        Assert.False(outcome.Moved);
-        Assert.Contains("takes the node above", outcome.Refused);
+        var outcome = Moves.Step(State(plate, fillet, boss), boss.Id, -1, MoveMode.Relink);
+        Assert.True(outcome.Moved);
+        Assert.Equal([fillet.Id], outcome.Relinked);
     }
 
     [Fact]
@@ -151,27 +151,23 @@ public sealed class MoveTests
     }
 
     [Fact]
-    public void A_drop_with_Keep_checks_where_the_node_ends_not_the_steps_between()
+    public void A_drop_on_its_own_checks_where_the_node_ends_not_the_steps_between()
     {
         var a = Number("a");
         var b = Number("b");
         var c = Number("c");
         var s = State(a, b, c);
-        var outcome = Moves.To(s, c.Id, 0, MoveMode.Keep);
+        var outcome = Moves.To(s, c.Id, 0, MoveMode.Relink);
         Assert.Equal(["c", "a", "b"], Order(outcome.State));
+        Assert.Empty(outcome.Relinked);
         Assert.Single(outcome.State.History.Undo); // one undo step
 
-        // Dropped first, the boss leaves its move behind, which would take the fillet as the node above instead.
-        var plate = Box("plate");
-        var fillet = Fillet();
-        var boss = Cylinder("boss");
-        var raised = Move();
-        var refused = Moves.To(State(plate, fillet, boss, raised), boss.Id, 0, MoveMode.Keep);
+        // Dropped first, the box would end above x, which it uses by name: never allowed.
+        var x = Number("x");
+        var box = Box("box", new NodeReference(x.Id));
+        var refused = Moves.To(State(x, Number("y"), box), box.Id, 0, MoveMode.Relink);
         Assert.False(refused.Moved);
-        Assert.Contains("without changing what node 4 uses", refused.Refused);
-
-        // Without anything joined to it, the same drop keeps the graph and is allowed.
-        Assert.True(Moves.To(State(plate, fillet, boss), boss.Id, 0, MoveMode.Keep).Moved);
+        Assert.Contains("can't go there", refused.Refused);
     }
 
     [Fact]
@@ -205,7 +201,7 @@ public sealed class MoveTests
     public void A_node_at_the_end_of_its_block_says_so()
     {
         var a = Number("a");
-        var outcome = Moves.Step(State(a), a.Id, -1, MoveMode.Keep);
+        var outcome = Moves.Step(State(a), a.Id, -1, MoveMode.Carry);
         Assert.Contains("already first", outcome.Refused);
     }
 
@@ -247,7 +243,7 @@ public sealed class MoveUiTests
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, key, modifiers, key == Avalonia.Input.Key.Up ? Avalonia.Input.PhysicalKey.ArrowUp : Avalonia.Input.PhysicalKey.ArrowDown, null);
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task Alt_up_carries_Shift_refuses_saying_why_and_Ctrl_asks_before_re_linking_unless_told_not_to()
+    public async Task Alt_up_carries_and_Shift_moves_it_alone_asking_before_re_linking_unless_told_not_to()
     {
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
@@ -259,27 +255,25 @@ public sealed class MoveUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
         await Settle(view);
         var cylinder = view.Store.State.Selected!.Value;
-        var ctrl = Avalonia.Input.RawInputModifiers.Control;
-        if (OperatingSystem.IsMacOS())
-        {
-            ctrl = Avalonia.Input.RawInputModifiers.Meta; // Cmd, as the platform's command key
-        }
-
-        // Alone (Shift), it can't pass the fillet, which would take it as the node above.
-        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | Avalonia.Input.RawInputModifiers.Shift);
-        await Settle(view);
-        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id); // not moved
-        Assert.Contains("takes the node above", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
+        var alt = Avalonia.Input.RawInputModifiers.Alt;
+        var shift = alt | Avalonia.Input.RawInputModifiers.Shift;
+        var ctrl = alt | (OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control);
 
         // Plain Alt carries: it passes the box and its fillet together, and back again.
-        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt);
+        Press(window, Avalonia.Input.Key.Up, alt);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[0].Id);
-        Press(window, Avalonia.Input.Key.Down, Avalonia.Input.RawInputModifiers.Alt);
+        Press(window, Avalonia.Input.Key.Down, alt);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
 
-        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | ctrl);
+        // Ctrl (Cmd) no longer moves anything.
+        Press(window, Avalonia.Input.Key.Up, ctrl);
+        await Settle(view);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
+
+        // Alone (Shift), coming between the box and the fillet re-links the fillet: asked first.
+        Press(window, Avalonia.Input.Key.Up, shift);
         await Settle(view);
         Assert.Contains("Re-link?", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id); // not until asked
@@ -289,12 +283,12 @@ public sealed class MoveUiTests
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[1].Id);
 
         // Not asked again: the next re-link happens straight away.
-        Press(window, Avalonia.Input.Key.Down, Avalonia.Input.RawInputModifiers.Alt | ctrl);
+        Press(window, Avalonia.Input.Key.Down, shift);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
 
         view.AskAgain();
-        Press(window, Avalonia.Input.Key.Up, Avalonia.Input.RawInputModifiers.Alt | ctrl);
+        Press(window, Avalonia.Input.Key.Up, shift);
         await Settle(view);
         Assert.Contains("Re-link?", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
         window.Close();
@@ -602,6 +596,56 @@ public sealed class DragUiTests
 
     private static string LegendText(Avalonia.Visual root) =>
         string.Join(" / ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(Named(root, "Legend")).OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text));
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Shift_pressed_while_dragging_moves_it_alone_at_once_showing_what_would_change_and_asking_on_release()
+    {
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        view.UsePreferences(new MemoryPreferences());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var plate = Node.Create("part.box", 1).WithName("plate");
+        var fillet = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        var boss = Node.Create("part.cylinder", 1).WithName("boss");
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, fillet, boss) });
+        await Settle(view);
+
+        var row = Named(view, "Node3");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        var none = Avalonia.Input.RawInputModifiers.None;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+        var up = from - new Avalonia.Point(0, 40);
+        await Move(view, window, from, from - new Avalonia.Point(0, 6));
+
+        // Shift down, without moving: alone from now on, and the legend says what amber means.
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.LeftShift, Avalonia.Input.RawInputModifiers.Shift,
+            Avalonia.Input.PhysicalKey.ShiftLeft, null);
+        await Settle(view);
+        Assert.Contains("will take a different input", LegendText(view));
+
+        // Pushed up one place, alone: between the plate and its fillet, which now takes the boss (amber).
+        for (var k = 1; k <= 20; k++)
+        {
+            var at = from - new Avalonia.Point(0, 6) + (up - from + new Avalonia.Point(0, 6)) * (k / 20.0);
+            Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, at, Avalonia.Input.RawInputModifiers.LeftMouseButton | Avalonia.Input.RawInputModifiers.Shift);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        await Settle(view);
+        var tinted = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view.Graph).OfType<Avalonia.Controls.Border>()
+            .Where(b => Equals(b.Tag, Tokens.Tint(Tokens.Warning))).ToList();
+        Assert.Single(tinted);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, up, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Contains("Re-link?", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.TextBlock>()
+            .First(t => t.Name == "BannerText").Text);
+        Assert.Equal(["plate", null, "boss"], view.Store.State.Graph.Nodes.Select(n => n.Name)); // not until asked
+        Named(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal(["plate", "boss", null], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        window.Close();
+    }
 
     private static Node Number(string name) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.Length)))).WithName(name);
 

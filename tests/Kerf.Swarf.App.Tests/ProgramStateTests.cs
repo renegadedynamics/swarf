@@ -77,7 +77,7 @@ public sealed class ProgramStateTests
         Assert.False(Moves.Out(s, moved, MoveMode.Relink).Moved); // not in a block
 
         // The move takes the node above, and becomes the loop's last: what it and the loop use changes, so this re-links.
-        Assert.False(Moves.In(s, moved, MoveMode.Keep).Moved);
+        Assert.False(Moves.In(s, moved, MoveMode.Carry).Moved);
         s = Moves.In(s, moved, MoveMode.Relink).State;
         Assert.Equal(["part.cylinder", "op.cut", "op.move"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
         Assert.Equal(moved, s.Selected);

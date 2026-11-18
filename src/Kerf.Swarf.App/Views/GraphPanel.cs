@@ -125,7 +125,11 @@ public sealed class GraphPanel : UserControl
         _legend.Children.Clear();
         (string Colour, string Text)[] items = _push is null
             ? [(Tokens.Uses, "used by this node"), (Tokens.UsedBy, "uses this node"), (Tokens.Joined, "joined as the node above")]
-            : [(Tokens.Joined, "joined as the node above"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"), (Tokens.Error, "in the way")];
+            : [
+                (Tokens.Joined, "joined as the node above"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"),
+                .. _push.Mode == MoveMode.Relink ? [(Tokens.Warning, "will take a different input")] : Array.Empty<(string, string)>(),
+                (Tokens.Error, "in the way"),
+            ];
         foreach (var (colour, text) in items)
         {
             var swatch = Swatch(colour, text);
@@ -201,7 +205,9 @@ public sealed class GraphPanel : UserControl
         }
 
         _dependencies = new Dependencies(s.Graph);
-        _dragRun = _push is { } dragging ? [.. Moves.Run(s.Graph, dragging.Node)] : [];
+        // What's held: the node's run, which moves with it; on its own (Shift), just the node, and a node that now takes
+        // it as the node above shows as changed, not carried.
+        _dragRun = _push is { } dragging ? dragging.Mode == MoveMode.Relink ? [dragging.Node] : [.. Moves.Run(s.Graph, dragging.Node)] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
         _rails.Clear();
@@ -1150,13 +1156,7 @@ public sealed class GraphPanel : UserControl
 
         p.Pointer = at;
         p.Viewport = e.GetPosition(_scroll);
-        // As before pushing: Shift keeps the node alone, Ctrl (Cmd on a Mac) re-links.
-        var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-        var mode = e.KeyModifiers.HasFlag(command) ? MoveMode.Relink : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? MoveMode.Keep : MoveMode.Carry;
-        if (mode != p.Mode)
-        {
-            (p.Mode, p.Up, p.Down) = (mode, null, null);
-        }
+        Alone(e.KeyModifiers.HasFlag(KeyModifiers.Shift), evaluate: false);
 
         var cancelling = at.X < CancelWidth;
         if (cancelling != p.Cancelling)
@@ -1169,6 +1169,28 @@ public sealed class GraphPanel : UserControl
 
         ShowCancel();
         Evaluate();
+    }
+
+    /// <summary>
+    /// Shift held or let go while dragging (owner, 18 November 2026): held, the node moves on its own, re-linking, what
+    /// would take a different input shown amber and asked about on release; what can't be (a name below what it names)
+    /// stops it, red. Called by the head as the key changes too, so it shows at once, not at the next movement.
+    /// </summary>
+    public void Alone(bool alone, bool evaluate = true)
+    {
+        var mode = alone ? MoveMode.Relink : MoveMode.Carry;
+        if (_push is not { } p || mode == p.Mode)
+        {
+            return;
+        }
+
+        (p.Mode, p.Up, p.Down, p.Wall) = (mode, null, null, null);
+        Legend();
+        if (evaluate)
+        {
+            Rebuild();
+            Evaluate();
+        }
     }
 
     /// <summary>Takes a step if the pointer has pushed far enough, then puts the dragged row under the pointer.</summary>

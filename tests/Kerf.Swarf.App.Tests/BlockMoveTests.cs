@@ -45,12 +45,12 @@ public sealed class BlockMoveTests
         var s = State(group, plate, hole, cut);
         var volume = await Volume(s.Graph, cut.Id);
 
-        var inside = Moves.In(s, plate.Id, MoveMode.Keep);
+        var inside = Moves.In(s, plate.Id, MoveMode.Carry);
         Assert.True(inside.Moved, inside.Refused);
         Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep("plate")]), inside.State.Graph[cut.Id].Arguments["shape"]);
         Assert.Equal(volume, await Volume(inside.State.Graph, cut.Id));
 
-        var outside = Moves.Out(inside.State, plate.Id, MoveMode.Keep);
+        var outside = Moves.Out(inside.State, plate.Id, MoveMode.Carry);
         Assert.True(outside.Moved, outside.Refused);
         Assert.Equal(new NodeReference(plate.Id), outside.State.Graph[cut.Id].Arguments["shape"]);
     }
@@ -61,7 +61,7 @@ public sealed class BlockMoveTests
         var group = Group("parts");
         var plate = Box(null);
         var cut = Cut(new NodeReference(plate.Id), Mm(1));
-        var outcome = Moves.In(State(group, plate, cut), plate.Id, MoveMode.Keep);
+        var outcome = Moves.In(State(group, plate, cut), plate.Id, MoveMode.Carry);
         var name = outcome.State.Graph[plate.Id].Name;
         Assert.NotNull(name);
         Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep(name)]), outcome.State.Graph[cut.Id].Arguments["shape"]);
@@ -76,7 +76,7 @@ public sealed class BlockMoveTests
         var hole = Cylinder("hole");
         var cut = Cut(new PathReference(new NodeReference(group.Id), [new PropertyStep("body")]), new NodeReference(hole.Id));
         var s = State(group, hole, cut);
-        var outcome = Moves.In(Moves.In(s, hole.Id, MoveMode.Keep).State, cut.Id, MoveMode.Keep);
+        var outcome = Moves.In(Moves.In(s, hole.Id, MoveMode.Carry).State, cut.Id, MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal(new NodeReference(body.Id), outcome.State.Graph[cut.Id].Arguments["shape"]);
     }
@@ -88,9 +88,9 @@ public sealed class BlockMoveTests
         var b = Box("b", 10);
         var cut = Cut(new NodeReference(b.Id), Mm(1));
         var s = State(list, b, cut);
-        var kept = Moves.In(s, b.Id, MoveMode.Keep);
+        var kept = Moves.In(s, b.Id, MoveMode.Carry);
         Assert.False(kept.Moved); // the list gains an item
-        Assert.Contains("Hold Ctrl", kept.Refused);
+        Assert.Contains("Hold Shift", kept.Refused);
 
         var relinked = Moves.In(s, b.Id, MoveMode.Relink);
         Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(1)]), relinked.State.Graph[cut.Id].Arguments["shape"]);
@@ -105,7 +105,7 @@ public sealed class BlockMoveTests
         var list = List("parts", a, b);
         var cut = Cut(new PathReference(new NodeReference(list.Id), [new IndexStep(1)]), Mm(1));
         var s = State(list, cut);
-        Assert.False(Moves.Step(s, b.Id, -1, MoveMode.Keep).Moved); // the list's order is its value
+        Assert.False(Moves.Step(s, b.Id, -1, MoveMode.Carry).Moved); // the list's order is its value
 
         var moved = Moves.Step(s, b.Id, -1, MoveMode.Relink);
         Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(0)]), moved.State.Graph[cut.Id].Arguments["shape"]); // still b
@@ -118,7 +118,7 @@ public sealed class BlockMoveTests
         var plate = Box("plate");
         var cut = Cut(new NodeReference(plate.Id), Mm(1));
         var s = State(branch, plate, cut);
-        var kept = Moves.In(s, plate.Id, MoveMode.Keep);
+        var kept = Moves.In(s, plate.Id, MoveMode.Carry);
         Assert.False(kept.Moved);
         Assert.Contains("couldn't reach it there", kept.Refused);
         Assert.Contains("use the output", kept.Refused);

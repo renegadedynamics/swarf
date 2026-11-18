@@ -101,8 +101,7 @@ No gesture can make the graph invalid: a named reference never ends up below wha
 | Gesture | What happens to the graph |
 | --- | --- |
 | **Drag**, or **Alt+↑↓** (Option on a Mac) | Never changes, and carries: whatever must move with it comes too (what it uses moving up, what uses it moving down, and nodes joined to it by "the node above"). Into a group, they all go in. |
-| **Shift+drag**, **Alt+Shift+↑↓** | Never changes, and the node moves alone. Stops at a node it uses or that uses it, by name or as "the node above". |
-| **Ctrl/Cmd+drag**, **Alt+Ctrl/Cmd+↑↓** | Re-links on purpose: "the node above" follows the new order, and the message says which nodes now take a different input. |
+| **Shift+drag**, **Alt+Shift+↑↓** | Moves alone, re-linking on purpose: "the node above" follows the new order, asked about first, naming the nodes that would take a different input. (Until 18 November 2026, Shift refused instead and Ctrl/Cmd re-linked; see below.) |
 
 A refused move says why, and which modifier would allow it.
 
@@ -170,7 +169,8 @@ moving, not just the node held. Agreed with the owner:
   is from left to right.
 - **Shift** moves the node alone, re-linking as needed, so Ctrl/Cmd is no longer needed for moving. What would change
   shows amber and is asked about on release; what can't be (a named reference below what it names) shows red, and
-  the node won't drop there.
+  the node won't drop there. The keys follow too: Alt+Shift+arrows move alone, re-linking, and the mode that refused
+  instead (Keep) is gone, as moving alone with nothing to re-link isn't asked about.
 - Into or past a node with blocks is chosen by where the pointer is from left to right; a collapsed node opens after a
   short pause on the "into" side, and closes again unless the node is dropped inside.
 - Passing goes by runs joined by "the node above", not single nodes. Long chains fold to "n more nodes", keeping two
