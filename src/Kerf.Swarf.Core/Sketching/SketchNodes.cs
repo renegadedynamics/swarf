@@ -20,7 +20,7 @@ namespace Kerf.Swarf.Core.Sketching;
 public static partial class SketchNodes
 {
     /// <summary>A sketch's one block (owner, 18 November 2026: no separate blocks for dimensions, geometry and
-    /// constraints): its geometry, its constraints and dimensions, and any Number and Calculate nodes, in one list.</summary>
+    /// constraints): its geometry, its constraints and dimensions, and any Number nodes, in one list.</summary>
     public const string Nodes = "nodes";
 
     /// <summary>The operation prefixes: what's drawn, what holds it, and what measures it.</summary>
@@ -104,7 +104,7 @@ public static partial class SketchNodes
     public static bool InSketchOnly(string operation) => KindOf(operation) is { } kind && Shapes.ContainsKey(kind);
 
     /// <summary>Whether a node of an operation may go in a sketch: its own nodes, and numbers worked out beside them.</summary>
-    public static bool Allowed(string operation) => InSketchOnly(operation) || operation is "value.number" or "math.calculate";
+    public static bool Allowed(string operation) => InSketchOnly(operation) || operation is "value.number";
 
     /// <summary>Whether a node is geometry: a point, line, circle or arc.</summary>
     public static bool IsGeometry(Node node) => node.Operation.StartsWith(GeometryPrefix, StringComparison.Ordinal) && InSketchOnly(node.Operation);
@@ -200,7 +200,7 @@ public static partial class SketchNodes
     public sealed record Written(string Text, IReadOnlyList<NodeId> Lines, string? Problem = null, NodeId? At = null);
 
     /// <summary>
-    /// The sketch's geometry and constraint nodes as its drawing's text, in the block's order (its Number and Calculate
+    /// The sketch's geometry and constraint nodes as its drawing's text, in the block's order (its Number nodes
     /// nodes aren't part of the drawing). A dimension's value that refers to a node is written as <paramref name="value"/>
     /// writes it: the graph, as a reference reads (<c>width</c>, <c>inputs.width</c>); the evaluator, as the name it
     /// gives the value it has worked out. Without that, a node of the sketch is written by its name, and one outside
@@ -338,7 +338,7 @@ public static partial class SketchNodes
                     words.Add(local);
                     break;
                 default:
-                    return (null, "A dimension's value is typed, or a number it can see: a Number, a Calculate or a named dimension.");
+                    return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
         }
 
@@ -377,7 +377,7 @@ public static partial class SketchNodes
     // ----- Text to nodes
 
     /// <summary>
-    /// A sketch with its geometry and constraints read from the text form, its Number and Calculate nodes kept first; or
+    /// A sketch with its geometry and constraints read from the text form, its Number nodes kept first; or
     /// why the text can't be read, naming the line. Nodes already there are kept where the text still has them (geometry
     /// by name, a constraint by what it says), so an edit through the text changes only what it changes. A dimension's
     /// value naming something is a dimension named earlier in the text, else one of the sketch's numbers, else what
@@ -621,7 +621,7 @@ public static partial class SketchNodes
         return (name is null || name.StartsWith(kind + "_", StringComparison.Ordinal) ? made : made.WithName(name), null);
     }
 
-    /// <summary>A new sketch node with its drawing read from text, after these Number and Calculate nodes.</summary>
+    /// <summary>A new sketch node with its drawing read from text, after these Number nodes.</summary>
     public static Node Create(string text, params Node[] numbers)
     {
         var empty = Node.Create(Flow.ConstrainedSketch, 1).WithBlocks(Block.Of(Nodes, numbers));
@@ -773,7 +773,7 @@ public static partial class SketchNodes
         return false;
     }
 
-    /// <summary>Whether one of a sketch's Number or Calculate nodes is worked out from the sketch's own solve (its
+    /// <summary>Whether one of a sketch's Number nodes is worked out from the sketch's own solve (its
     /// geometry's or dimensions' results), so comes after it.</summary>
     public static bool UsesSolve(Node sketch, NodeId id)
     {

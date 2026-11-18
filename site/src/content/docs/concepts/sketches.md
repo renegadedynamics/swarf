@@ -51,7 +51,7 @@ it roughly, then say how it must be: this line horizontal, these two equal, this
 40 mm. Kerf's solver moves the drawing to fit.
 
 Everything in it is a node, listed under the sketch: each point, line, circle and arc, where you drew it; each
-constraint and dimension that holds them; and any **Number** or **Calculate** nodes its dimensions use. A new sketch
+constraint and dimension that holds them; and any **Number** nodes its dimensions use. A new sketch
 starts collapsed, saying what's in it, since you'll usually fill it by drawing in the view; expand it to see every
 node. Each line's output is where the solve put it (its length, an arc's radius), with what's still free; each
 constraint says it holds, or is red if it can't. Select a node in the graph and it's marked in the view; select

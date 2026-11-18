@@ -53,7 +53,7 @@ public sealed partial class AssistantTools
             }
         }
 
-        // Its numbers: Number and Calculate nodes in it, which its dimensions can use by name.
+        // Its numbers: Number nodes in it, which its dimensions can use by name.
         var numbers = Core.Sketching.SketchNodes.NodesOf(sketch).Where(n => !Core.Sketching.SketchNodes.InSketchOnly(n.Operation)).ToList();
         text.AppendLine(numbers.Count == 0 ? "Numbers in it: none." : "Numbers in it:");
         foreach (var d in numbers)

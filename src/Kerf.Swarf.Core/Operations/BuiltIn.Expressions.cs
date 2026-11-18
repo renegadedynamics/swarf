@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>
 /// What expressions are made of (docs/expressions.md): arithmetic and functions, each an operation only ever called
 /// inline, in a tree of calls in an argument (as inline selectors are), so the evaluator, the dependencies, moves, the
-/// file and the C# export treat an expression as they treat any call. Units are checked as Calculate checks them: a
+/// file and the C# export treat an expression as they treat any call. Units are checked: a
 /// length and a length add to a length, a length times a plain number is a length, a length over a length is plain.
 /// A bare number (written without a unit) beside a length or an angle in + or − takes its unit (decision 4).
 /// </summary>

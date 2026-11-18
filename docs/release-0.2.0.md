@@ -217,13 +217,14 @@ mode editing them; starter sketches and the construction nodes' removal; the ass
 and 3).
 
 *Changed after part 1 (owner, 18 November 2026):* no separate blocks. A sketch has one block of its geometry,
-constraints and dimensions, and any Number and Calculate nodes; a named dimension is one of its sizes, and a
+constraints and dimensions, and any Number nodes (Calculate having gone with expressions); a named dimension is one of its sizes, and a
 dimension's value is any number it can see (sketch-nodes.md).
 
 ## Expressions (owner, 18 November 2026)
 
 **An expression anywhere a number goes:** `width / 2`, `inputs.length - 2 * wall`, in any number parameter and a
-dimension's value, so a Number node can hold a calculation and Calculate goes (and, likely, Compare, And and Or). Kept
+dimension's value, so a Number node can hold a calculation and Calculate goes, with Compare, And, Or and Not (conditions are
+expressions too, and a Yes or no node names one). Kept
 as a tree of calls with references by id, written and read as text as references are; units checked, loudly. In 0.2.0,
 so no 0.2 file is ever saved with a Calculate node. Expressions over geometry (edges, faces) are for later, with the
 syntax designed so they can come. A plan document first, after the Sketch work ([expressions.md](expressions.md), 18

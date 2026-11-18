@@ -17,7 +17,6 @@ public sealed class ProgramExportTests
 {
     private static Literal Bool(bool b) => new(new BooleanValue(b));
     private static Literal Text(string t) => new(new TextValue(t));
-    private static Node Calc(Argument a, string op, Argument b) => Node("math.calculate", ("a", a), ("operator", Choice(op)), ("b", b));
 
     private static PathReference Path(Argument root, params object[] steps) =>
         new(root, steps.Select(st => st is string name ? (PathStep)new PropertyStep(name) : new IndexStep((int)st)).ToSchematiqList());
@@ -35,7 +34,7 @@ public sealed class ProgramExportTests
             case "an if":
             {
                 var width = Node("value.number", ("value", Mm(40))).Named("width");
-                var wide = Node("math.compare", ("a", Ref(width)), ("comparison", Choice(">")), ("b", Mm(30)));
+                var wide = Compare(Ref(width), ">", Mm(30));
                 var box = Box(30, 20, 10);
                 var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
                 var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
@@ -84,7 +83,7 @@ public sealed class ProgramExportTests
                 // Grow a box's length by doubling until it is at least 100 mm, then make a box that long.
                 var start = Node("value.number", ("value", Mm(5)));
                 var loop = Node(name == "while" ? "flow.while" : "flow.until", ("limit", Plain(50)));
-                var test = Node("math.compare", ("a", Up), ("comparison", Choice(name == "while" ? "<" : "≥")), ("b", Mm(100)));
+                var test = Compare(Up, name == "while" ? "<" : "≥", Mm(100));
                 var doubled = Calc(Up, "×", Plain(2));
                 loop = loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled));
                 var box = Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)));

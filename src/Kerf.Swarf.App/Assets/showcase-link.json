@@ -112,12 +112,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "math.calculate",
+      "operation": "value.number",
       "name": "half",
       "arguments": {
-        "a": "@centres",
-        "operator": "\u00f7",
-        "b": "2"
+        "value": "centres / 2"
       }
     }
   },
@@ -126,12 +124,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "math.calculate",
+      "operation": "value.number",
       "name": "neg_half",
       "arguments": {
-        "a": "@half",
-        "operator": "\u00d7",
-        "b": "-1"
+        "value": "-half"
       }
     }
   },
@@ -140,12 +136,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "math.calculate",
+      "operation": "value.number",
       "name": "hole_r",
       "arguments": {
-        "a": "@hole",
-        "operator": "\u00f7",
-        "b": "2"
+        "value": "hole / 2"
       }
     }
   },
@@ -216,12 +210,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "math.calculate",
+      "operation": "value.number",
       "name": "end_r",
       "arguments": {
-        "a": "@width",
-        "operator": "\u00f7",
-        "b": "2"
+        "value": "width / 2"
       }
     }
   },

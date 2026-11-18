@@ -581,7 +581,7 @@ public static class Moves
 
     /// <summary>
     /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay in
-    /// it, and nothing else goes there but Number and Calculate nodes. So no move takes a line out of its sketch, or a
+    /// it, and nothing else goes there but Number nodes. So no move takes a line out of its sketch, or a
     /// box into one.
     /// </summary>
     public static string? SketchProblem(Graph graph)
@@ -597,7 +597,7 @@ public static class Moves
 
             if (inSketch && !Core.Sketching.SketchNodes.Allowed(node.Operation))
             {
-                return $"only a sketch's own geometry, constraints and dimensions, and Number and Calculate nodes, go in a sketch, not {Called(graph, node.Id)}";
+                return $"only a sketch's own geometry, constraints and dimensions, and Number nodes, go in a sketch, not {Called(graph, node.Id)}";
             }
         }
 

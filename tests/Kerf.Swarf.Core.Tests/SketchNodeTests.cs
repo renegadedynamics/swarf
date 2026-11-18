@@ -134,8 +134,8 @@ public sealed class SketchNodeTests
     {
         // half is the bottom's solved length halved, and the right's length would be half: the solve would need itself.
         var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "length bottom = 40 mm", StringComparison.Ordinal));
-        var half = Node("math.calculate", ("a", new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("length")))),
-            ("operator", new Literal(new ChoiceValue("÷"))), ("b", new Literal(new NumberValue(2, Dimension.None)))).Named("half");
+        var half = Calc(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("length"))),
+            "÷", new Literal(new NumberValue(2, Dimension.None))).Named("half");
         sketch = sketch.WithBlocks(Block.Of(SketchNodes.Nodes, [.. SketchNodes.NodesOf(sketch), half]));
         var (looped, problem) = SketchNodes.Add(sketch, ["length right = half"]);
         Assert.Null(problem);

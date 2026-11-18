@@ -55,9 +55,8 @@ you):
 
 1. **A group called `inputs`** at the top, holding the numbers you set: `inputs.width`, `inputs.height`,
    `inputs.wall`.
-2. **A group called `derived`** after it, holding the numbers worked out from them with
-   [Calculate](/swarf/reference/operations/values/math-calculate/) nodes. A Calculate does one sum, so the inside width
-   is two nodes: `walls` as `inputs.wall` × 2, then `inner_width` as `inputs.width` − `walls`.
+2. **A group called `derived`** after it, holding the numbers worked out from them: Number nodes holding expressions,
+   such as `inner_width` as `inputs.width - 2 * inputs.wall`.
 3. **A group for each part**, such as `base` and `lid`, each with its own nodes and its own `body`.
 4. **The finished design at the end**, outside the groups, putting the parts together, so the graph's last node is
    the whole thing.

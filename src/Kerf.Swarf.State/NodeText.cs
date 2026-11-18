@@ -132,21 +132,6 @@ public static class NodeText
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
-        if (op.Id is "math.calculate" or "math.compare" or "logic.and" or "logic.or")
-        {
-            // Arithmetic and comparisons read as they are written: "length ÷ holes", "above × pitch".
-            string Side(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a) is { Length: > 0 } t ? t : "above"
-                : op.Parameter(name)?.Default?.Summary ?? "?";
-            var symbol = op.Id switch
-            {
-                "math.calculate" => Side("operator"),
-                "math.compare" => Side("comparison"),
-                "logic.and" => "and",
-                _ => "or",
-            };
-            return $"{op.DisplayName}: {Side("a")} {symbol} {Side("b")}";
-        }
-
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
         foreach (var p in op.Parameters)

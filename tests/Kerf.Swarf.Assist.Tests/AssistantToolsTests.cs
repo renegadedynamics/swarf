@@ -119,7 +119,7 @@ public sealed class AssistantToolsTests
         var missing = Assert.Throws<AssistException>(() => Addresses.Find(graph, "6.lid.1"));
         Assert.Contains("its blocks are body", missing.Message);
 
-        var described = await tools.Describe("6.body.5", Token);
+        var described = await tools.Describe("6.body.3", Token);
         Assert.Contains("Operation fn.hole (Hole)", described);
         Assert.Contains("@drilled (the loop's running result)", described);
     }

@@ -26,6 +26,19 @@ internal static class S
 
     public static Call Call(string operation, params (string, Argument)[] arguments) => new(operation, VersionOf(operation), Graphs.Node.Args(arguments));
 
+    // Expressions (docs/expressions.md): a Number node working out a op b, and a Yes or no node comparing them.
+    private static string OperationOf(string op) => op switch
+    {
+        "+" => "math.add", "−" => "math.subtract", "×" => "math.multiply", "÷" => "math.divide",
+        "<" => "math.less", "≤" => "math.at-most", "=" => "math.equal", "≠" => "math.not-equal", "≥" => "math.at-least", _ => "math.greater",
+    };
+
+    public static Call Expression(Argument a, string op, Argument b) => Call(OperationOf(op), ("a", a), ("b", b));
+
+    public static Node Calc(Argument a, string op, Argument b) => Node("value.number", ("value", Expression(a, op, b)));
+
+    public static Node Compare(Argument a, string op, Argument b) => Node("value.boolean", ("value", Expression(a, op, b)));
+
     public static Node Box(double l, double w, double h) => Node("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)));
 
     // Sketches from the starters (docs/sketch-nodes.md, part 3), centred as 0.1's construction nodes were.

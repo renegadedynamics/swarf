@@ -21,7 +21,6 @@ public sealed class ProgramTests
     private static Literal Bool(bool b) => new(new BooleanValue(b));
     private static Literal Text(string t) => new(new TextValue(t));
     private static Node Number(double x) => Node("value.number", ("value", Plain(x)));
-    private static Node Calc(Argument a, string op, Argument b) => Node("math.calculate", ("a", a), ("operator", Choice(op)), ("b", b));
     private static double NumberOf(Value v) => Assert.IsType<NumberValue>(v).Number;
     private static double VolumeOf(Value v) => Assert.IsType<PartValue>(v).Part.Volume;
 
@@ -47,7 +46,7 @@ public sealed class ProgramTests
     public async Task A_comparison_decides_an_if()
     {
         var width = Number(40).Named("width");
-        var wide = Node("math.compare", ("a", Ref(width)), ("comparison", Choice(">")), ("b", Plain(30)));
+        var wide = Compare(Ref(width), ">", Plain(30));
         var box = Box(30, 20, 10);
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
@@ -206,7 +205,7 @@ public sealed class ProgramTests
         Node While(string op, string comparison, double limit = 1000)
         {
             var loop = Node(op, ("limit", Plain(limit)));
-            var test = Node("math.compare", ("a", Up), ("comparison", Choice(comparison)), ("b", Plain(100)));
+            var test = Compare(Up, comparison, Plain(100));
             var doubled = Calc(Up, "×", Plain(2));
             return loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled));
         }

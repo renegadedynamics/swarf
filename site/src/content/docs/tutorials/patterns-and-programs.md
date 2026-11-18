@@ -33,8 +33,8 @@ Read it from the top:
 - **`plate`** is a box whose length is `length`.
 - **`drilled`** is a **Repeat** node: it runs the nodes in its **body** `holes` times. Each pass works on the last
   pass's result, starting from the node above, the plate, and its variable counts the passes from 0.
-- In the body, three **Calculate** nodes work out the hole's x, (pass + ½) × pitch − half, so the holes are spread
-  evenly about the middle; an **Offset** makes it a position.
+- In the body, a **Number**, `x`, works out the hole's x as an expression, `(pass + 0.5) × pitch − half`, so the holes
+  are spread evenly about the middle; an **Offset** makes it a position.
 - The last node calls **Hole**, a function of this graph's: a cylinder of a radius, moved to a position, cut from a
   shape. Functions are listed in the palette with the operations, and their nodes can be edited like any others.
 
