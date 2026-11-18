@@ -179,6 +179,13 @@ moving, not just the node held. Agreed with the owner:
 The order: names; a spike (`spike/push-drag`) for the owner to try the feel and tune it; then the panel's rework, pushing,
 long chains and the new Shift, a pull request each.
 
+**After the spike** ([write-up](spikes/d-push-drag.md), owner, 18 November 2026): left and right decide into or past only
+for a *collapsed* node; an open one is entered by height. Pushing back the way it came retraces, putting back what was
+collected or pushed along. A strip down the left edge cancels (and Esc). Runs joined by "the node above" show a rail
+always, join into one card while dragging, and fold their middle beyond four rows. The rework and pushing go in as one
+pull request, since live movement without pushing would only be replaced; then runs and long chains; then the new
+Shift.
+
 ## Sketch (owner, 17 November 2026)
 
 A **Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, not text,
