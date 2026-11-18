@@ -47,8 +47,8 @@ inspector. A warning means Swarf did what you asked, but the result may not be w
 - **A join that doesn't touch its target**, a **cut that removes nothing**, or an **intersection that's empty**. Often
   the wrong node, the wrong place, or a depth the wrong way round. See
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).
-- **A sketch not fully constrained**, saying what's free; a **redundant constraint**; a **dimension node the drawing
-  doesn't use**. See [sketches](/swarf/concepts/sketches/).
+- **A sketch not fully constrained**, saying what's free; a **redundant constraint**. See
+  [sketches](/swarf/concepts/sketches/).
 - **Curves that enclose nothing**, left out of a [Regions](/swarf/reference/operations/outlines/sketch-regions/) node.
 
 A warning stays on the node it belongs to: the nodes after it don't repeat it, so it's easy to find where it started.

@@ -39,12 +39,13 @@ else moves, because the constraints hold it.
 5. With **Select**, click the bottom line. The toolbar beside it offers what fits a line: **Horizontal**,
    **Length**, and so on. Click **Length**.
 
-A dimension node appears in the sketch's **dimensions** block, named `d1`, with the line's length now. The sketch is
-finished again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**:
-the dimension line follows it, and it stays there.
+A **Length** dimension appears at the end of the sketch's nodes, set to the line's length now. The sketch is finished
+again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**: the dimension
+line follows it, and it stays there.
 
-6. Select `d1` in the graph and set its **Value** to the node `length` (choose it in the value's list). The sketch is
-   now 50 mm wide.
+6. Expand the sketch in the graph and select the new **Length** node (or click its value in the view). Set its
+   **Value** to the node `length` (choose it in the value's list). The sketch is now 50 mm wide. Name it `width` if
+   you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
 
 Now select `length`, at the top, and change it to `70`: the sketch and the solid follow.
@@ -52,10 +53,10 @@ Now select `length`, at the top, and change it to `70`: the sketch and the solid
 ## The example: a slot
 
 Open the palette's **Example: a constrained sketch, a link**. Its outline is a slot: two lines and two arcs, joined,
-the lines tangent to the arcs, the arcs equal, the left arc's centre fixed, and two dimensions: `centres`, which
-refers to the number `length` at the top, and `radius`.
+the lines tangent to the arcs, the arcs equal, the left arc's centre fixed, and two dimensions, using the numbers
+`centres` (which refers to `length` at the top) and `radius` in the sketch.
 
-![The constrained link extruded, its graph showing the length at the top and the sketch's dimension nodes.](../../../assets/generated/screens/constrained-link.png)
+![The constrained link extruded, its graph showing the length at the top and the sketch's numbers.](../../../assets/generated/screens/constrained-link.png)
 
 Try it: remove **equal** from the drawing's constraints, and the right arc's size becomes free; put it back with
 **Equal**, selecting both arcs.

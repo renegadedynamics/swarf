@@ -117,7 +117,7 @@ tangent top left
 horizontal top
 equal left right
 fix left.center
-distance left.center right.center = centres   # a dimension node called centres
+distance left.center right.center = centres   # a number the sketch can see, called centres
 radius left = 8 mm                            # or a value written here
 ```
 
@@ -128,7 +128,10 @@ radius left = 8 mm                            # or a value written here
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`.
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `sweep`, each
-  `= 40 mm`, or driven by a dimension node: `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`.
+  `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
+  no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
+  `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`; nodes after the sketch reach it as
+  `outline.width`, and its lines as `outline.bottom.length`.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new

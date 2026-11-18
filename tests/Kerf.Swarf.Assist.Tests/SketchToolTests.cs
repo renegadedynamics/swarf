@@ -60,10 +60,10 @@ public sealed class SketchToolTests : IDisposable
         var undos = w.State.History.Undo.Count;
         var dimensioned = await tools.SketchDimension("outline", "radius left", "radius", "@r", Token);
         Assert.Contains("Sketch: Fully constrained.", dimensioned);
-        Assert.Equal(undos + 1, w.State.History.Undo.Count); // the node and the line: one step
+        Assert.Equal(undos + 1, w.State.History.Undo.Count); // one step
         var sketch = w.State.Graph.Nodes[1];
-        var radius = Assert.Single(sketch.Block("dimensions")!.Nodes);
-        Assert.Equal("radius", radius.Name);
+        var radius = Core.Sketching.SketchNodes.NodesOf(sketch).Single(n => n.Name == "radius");
+        Assert.Equal("dimension.radius", radius.Operation); // a named dimension: one of the sketch's sizes
         Assert.IsType<NodeReference>(radius.Arguments["value"]); // driven by the node r above
         Assert.Equal(50 * 16 + Math.PI * 64, ((SketchValue)w.ResultOf(sketch.Id)!).Sketch.Area, 6);
     }

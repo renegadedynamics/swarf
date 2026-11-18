@@ -40,6 +40,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var target = s.SelectedNode ?? nodes[^1];
+        if (Tree.SketchOf(graph, target.Id) is { } sketch)
+        {
+            target = graph[sketch]; // a sketch's node shows the sketch, the node marked in it
+        }
+
         var label = Tree.Label(graph, target.Id);
         label = char.ToUpperInvariant(label[0]) + label[1..];
         if (s.Inspecting is { } parameter && s.SelectedNode is { } selected && Inspected(s, selected, parameter) is { } inspected)

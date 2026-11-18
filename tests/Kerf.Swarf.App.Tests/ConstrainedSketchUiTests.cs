@@ -63,8 +63,8 @@ public sealed class ConstrainedSketchUiTests
         Assert.Empty(value.Warnings);
         Assert.Equal("Sketch: 4 lines; 9 constraints, 2 dimensions", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, node));
         Assert.DoesNotContain(node.Id, view.Store.State.Expanded); // filled by drawing, not in the graph
-        Assert.Equal(4, node.Block("geometry")!.Nodes.Count);
-        Assert.Equal(11, node.Block("constraints")!.Nodes.Count);
+        Assert.Equal(4, Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(node).Count(Kerf.Swarf.Core.Sketching.SketchNodes.IsGeometry));
+        Assert.Equal(11, Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(node).Count(Kerf.Swarf.Core.Sketching.SketchNodes.IsConstraint));
     }
 
     [AvaloniaFact]

@@ -3,14 +3,16 @@ using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// A sketch's drawing as nodes (docs/sketch-nodes.md, part 1): geometry and constraint nodes in its blocks, written as
-/// the drawing's text and read back from it, solved as one, each node given its own part of the solution.
+/// A sketch's drawing as nodes (docs/sketch-nodes.md): its geometry, constraints and dimensions in one block with any
+/// numbers, written as the drawing's text and read back from it, solved as one, each node given its own part of the
+/// solution; its named dimensions its sizes, used by name inside it and with a dot from outside.
 /// </summary>
 public sealed class SketchNodeTests
 {
@@ -37,22 +39,24 @@ public sealed class SketchNodeTests
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Results(params Node[] nodes) =>
         await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
 
-    private static Node Geometry(Node sketch, string name) => sketch.Block(SketchNodes.Geometry)!.Nodes.Single(n => n.Name == name);
+    private static Node Named(Node sketch, string name) => SketchNodes.NodesOf(sketch).Single(n => n.Name == name);
+
+    private static List<Node> Constraints(Node sketch) => [.. SketchNodes.NodesOf(sketch).Where(SketchNodes.IsConstraint)];
 
     [Fact]
     public void The_drawing_becomes_a_node_for_each_entity_and_constraint_and_is_written_back_the_same()
     {
         var sketch = SketchNodes.Create(Rectangle, Width(40));
-        Assert.Equal(4, sketch.Block(SketchNodes.Geometry)!.Nodes.Count);
-        Assert.Equal(11, sketch.Block(SketchNodes.Constraints)!.Nodes.Count);
-        Assert.Equal("geometry.line", Geometry(sketch, "bottom").Operation);
+        var nodes = SketchNodes.NodesOf(sketch);
+        Assert.Equal("width", nodes[0].Name); // the number first, then the drawing in its order
+        Assert.Equal(4, nodes.Count(SketchNodes.IsGeometry));
+        Assert.Equal(11, Constraints(sketch).Count);
+        Assert.Equal("geometry.line", Named(sketch, "bottom").Operation);
 
-        // A point of an entity is a path from its node; a dimension's value names the dimension node.
-        var coincident = sketch.Block(SketchNodes.Constraints)!.Nodes[0];
-        Assert.Equal(new PathReference(new NodeReference(Geometry(sketch, "bottom").Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new PropertyStep("end"))),
-            coincident.Arguments["a"]);
-        var length = sketch.Block(SketchNodes.Constraints)!.Nodes[^2];
-        Assert.Equal(new NodeReference(sketch.Block(SketchNodes.Dimensions)!.Nodes[0].Id), length.Arguments["value"]);
+        // A point of an entity is a path from its node; a dimension's value names the number.
+        Assert.Equal(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("end"))),
+            Constraints(sketch)[0].Arguments["a"]);
+        Assert.Equal(new NodeReference(nodes[0].Id), Constraints(sketch)[^2].Arguments["value"]);
 
         var lines = Rectangle.Split('\n').Select(l => l.Trim()).ToArray();
         Assert.Equal(lines, SketchNodes.Text(sketch).Text.Split('\n'));
@@ -66,9 +70,8 @@ public sealed class SketchNodeTests
             .Replace("horizontal top\n", "", StringComparison.Ordinal);
         var (edited, problem) = SketchNodes.WithText(sketch, text);
         Assert.Null(problem);
-        Assert.Equal(Geometry(sketch, "top").Id, Geometry(edited!, "top").Id); // moved, the same node
-        Assert.Equal(sketch.Block(SketchNodes.Constraints)!.Nodes.Select(n => n.Id).Where((_, i) => i != 5),
-            edited!.Block(SketchNodes.Constraints)!.Nodes.Select(n => n.Id)); // one gone, the rest kept
+        Assert.Equal(Named(sketch, "top").Id, Named(edited!, "top").Id); // moved, the same node
+        Assert.Equal(Constraints(sketch).Select(n => n.Id).Where((_, i) => i != 5), Constraints(edited!).Select(n => n.Id)); // one gone
     }
 
     [Fact]
@@ -78,14 +81,76 @@ public sealed class SketchNodeTests
         var results = await Results(sketch);
         Assert.Equal(800, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
 
-        var bottom = Assert.IsType<ObjectValue>(results[Geometry(sketch, "bottom").Id]);
+        var bottom = Assert.IsType<ObjectValue>(results[Named(sketch, "bottom").Id]);
         Assert.Equal(new NumberValue(40, Dimension.Length), bottom.Properties["length"]);
         var end = Assert.IsType<VectorValue>(bottom.Properties["end"]);
         Assert.Equal(40, end.X, 9);
         Assert.Equal(0, end.Y, 9);
-        var constraints = sketch.Block(SketchNodes.Constraints)!.Nodes;
-        Assert.Equal(new BooleanValue(true), results[constraints[0].Id]); // coincident: holds
-        Assert.Equal(20, Assert.IsType<NumberValue>(results[constraints[^1].Id]).Number, 9); // the driven length measures
+        Assert.False(bottom.Properties.ContainsKey("free"));
+        Assert.Equal(new BooleanValue(true), results[Constraints(sketch)[0].Id]); // coincident: holds
+        Assert.Equal(20, Assert.IsType<NumberValue>(results[Constraints(sketch)[^1].Id]).Number, 9); // the driven length measures
+    }
+
+    [Fact]
+    public async Task What_is_free_is_said_on_the_geometry_itself()
+    {
+        // Without its fix (a blank line left; Windows checks this file out with \r\n, so no newline is matched).
+        var sketch = SketchNodes.Create(Rectangle.Replace("fix bottom.start", "", StringComparison.Ordinal), Width(40));
+        var results = await Results(sketch);
+        Assert.Contains("x", Assert.IsType<TextValue>(Assert.IsType<ObjectValue>(results[Named(sketch, "bottom").Id]).Properties["free"]).Text);
+    }
+
+    [Fact]
+    public async Task A_named_dimension_is_a_size_used_by_name_inside_and_reached_with_a_dot_from_outside()
+    {
+        // width names the bottom's length; the top uses it; nodes after the sketch reach it, and the bottom's length.
+        var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "width: length bottom = 40 mm", StringComparison.Ordinal) +
+                                        "\nlength top = width").Named("base");
+        Assert.Equal(new NodeReference(Named(sketch, "width").Id), Constraints(sketch)[^1].Arguments["value"]);
+        var fromOutside = Node("value.number", ("value", new PathReference(new NodeReference(sketch.Id), SchematiqList.Create<PathStep>(new PropertyStep("width")))));
+        var length = Node("value.number", ("value", new PathReference(new NodeReference(sketch.Id),
+            SchematiqList.Create<PathStep>(new PropertyStep("bottom"), new PropertyStep("length")))));
+        var results = await Results(sketch, fromOutside, length);
+        Assert.Equal(800, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
+        Assert.Equal(40, Assert.IsType<NumberValue>(results[fromOutside.Id]).Number, 9);
+        Assert.Equal(40, Assert.IsType<NumberValue>(results[length.Id]).Number, 9);
+    }
+
+    [Fact]
+    public async Task A_dimension_can_take_its_value_from_a_node_above_the_sketch()
+    {
+        var inputs = Node(Operations.Flow.Object).Named("inputs").WithBlocks(Block.Of("nodes", Width(50)));
+        var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "length bottom = 10 mm", StringComparison.Ordinal));
+        var dimension = Constraints(sketch)[^2];
+        sketch = SketchNodes.With(sketch, dimension.Id, n => n.WithArgument("value",
+            new PathReference(new NodeReference(inputs.Id), SchematiqList.Create<PathStep>(new PropertyStep("width")))));
+        var results = await Results(inputs, sketch);
+        Assert.Equal(1000, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
+        Assert.Equal(50, Assert.IsType<NumberValue>(results[dimension.Id]).Number, 9);
+    }
+
+    [Fact]
+    public async Task A_value_worked_out_from_the_sketchs_own_solve_cant_size_it()
+    {
+        // half is the bottom's solved length halved, and the right's length would be half: the solve would need itself.
+        var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "length bottom = 40 mm", StringComparison.Ordinal));
+        var half = Node("math.calculate", ("a", new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("length")))),
+            ("operator", new Literal(new ChoiceValue("÷"))), ("b", new Literal(new NumberValue(2, Dimension.None)))).Named("half");
+        sketch = sketch.WithBlocks(Block.Of(SketchNodes.Nodes, [.. SketchNodes.NodesOf(sketch), half]));
+        var (looped, problem) = SketchNodes.Add(sketch, ["length right = half"]);
+        Assert.Null(problem);
+        var results = await Results(looped!);
+        var right = Constraints(looped!)[^1];
+        Assert.Contains("depend on itself", Assert.IsType<ErrorValue>(results[right.Id]).Message);
+        Assert.IsType<ErrorValue>(results[looped!.Id]);
+    }
+
+    [Fact]
+    public async Task A_driven_dimension_cant_size_another_saying_so()
+    {
+        var sketch = SketchNodes.Create(Rectangle.Replace("length left", "measured: length left", StringComparison.Ordinal) + "\nlength top = measured", Width(40));
+        var results = await Results(sketch);
+        Assert.Contains("driven", Assert.IsType<ErrorValue>(results[Constraints(sketch)[^1].Id]).Message);
     }
 
     [Fact]
@@ -95,21 +160,19 @@ public sealed class SketchNodeTests
         var sketch = SketchNodes.Create(Rectangle + "\nlength top = 50 mm", Width(40));
         var results = await Results(sketch);
         Assert.IsType<ErrorValue>(results[sketch.Id]);
-        var constraints = sketch.Block(SketchNodes.Constraints)!.Nodes;
-        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[Geometry(sketch, "bottom").Id]).Code);
-        Assert.Contains(constraints, c => results[c.Id] is ErrorValue { Code: not "swarf.not-run" });
+        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[Named(sketch, "bottom").Id]).Code);
+        Assert.Contains(Constraints(sketch), c => results[c.Id] is ErrorValue { Code: not "swarf.not-run" });
     }
 
     [Fact]
     public async Task A_node_that_cant_be_written_is_named_as_the_sketchs_error_and_is_red_itself()
     {
         var sketch = SketchNodes.Create(Rectangle, Width(40));
-        var line = Geometry(sketch, "top");
-        var geometry = sketch.Block(SketchNodes.Geometry)!.Nodes;
-        var broken = sketch.WithBlock(SketchNodes.Geometry, geometry.SetItem(geometry.ToList().IndexOf(line), line.WithArgument("end", new Literal(new NumberValue(3, Dimension.Length)))));
+        var top = Named(sketch, "top");
+        var broken = SketchNodes.With(sketch, top.Id, n => n.WithArgument("end", new Literal(new NumberValue(3, Dimension.Length))));
         var results = await Results(broken);
         Assert.StartsWith("top: End must be a point", Assert.IsType<ErrorValue>(results[sketch.Id]).Message);
-        Assert.Equal("swarf.drawing", Assert.IsType<ErrorValue>(results[line.Id]).Code);
-        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[Geometry(sketch, "bottom").Id]).Code);
+        Assert.Equal("swarf.drawing", Assert.IsType<ErrorValue>(results[top.Id]).Code);
+        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[Named(sketch, "bottom").Id]).Code);
     }
 }

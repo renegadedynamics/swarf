@@ -32,7 +32,7 @@ public static partial class BuiltIn
 
     /// <summary>
     /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles and arcs held by constraints and dimensions, each a
-    /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its dimension nodes, then the solve:
+    /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its numbers, then the solve:
     /// Sketching.SketchNodes), so its own Evaluate is never called.
     /// </summary>
     private static Operation ConstrainedSketch() => new()
@@ -44,8 +44,8 @@ public static partial class BuiltIn
                         "its faces, where a Hole node puts holes.",
         Parameters = [],
         Output = ValueKind.Sketch,
-        Evaluate = _ => new ErrorValue("swarf.internal", "A constrained sketch is run by the evaluator, with its dimension nodes."),
-        Export = _ => throw new InvalidOperationException("A constrained sketch is written by the exporter, with its dimension nodes."),
+        Evaluate = _ => new ErrorValue("swarf.internal", "A sketch is run by the evaluator, with its numbers."),
+        Export = _ => throw new InvalidOperationException("A sketch is written by the exporter, with its numbers."),
     };
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };

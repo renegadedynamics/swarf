@@ -129,6 +129,10 @@ public sealed record SketchValue(Sketch Sketch) : Value
         }
     }
 
+    /// <summary>A sketch's named nodes' values (its geometry, its named dimensions), reached from outside with a dot:
+    /// <c>base.bottom.length</c>, <c>base.width</c> (docs/sketch-nodes.md).</summary>
+    public IReadOnlyDictionary<string, Value> Parts { get; init; } = new Dictionary<string, Value>();
+
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);
 }

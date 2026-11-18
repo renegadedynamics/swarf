@@ -22,8 +22,8 @@ public static class Flow
     /// A group saved without it shows its last shape.</summary>
     public const string Shows = "shows", ShowsLast = "Last shape", ShowsAll = "All shapes";
 
-    /// <summary>A constrained sketch (C20): its drawing as text, and a block of dimension nodes whose values it uses by
-    /// name. Run like a structure: the block first, then the solve.</summary>
+    /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any
+    /// numbers they use. Run like a structure: its numbers, then the solve.</summary>
     public const string ConstrainedSketch = "sketch.constrained";
 
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
@@ -48,7 +48,7 @@ public static class Flow
         While => ["condition", "body"],
         Until => ["body", "condition"],
         Object => ["nodes"],
-        ConstrainedSketch => [Sketching.SketchNodes.Dimensions, Sketching.SketchNodes.Geometry, Sketching.SketchNodes.Constraints],
+        ConstrainedSketch => [Sketching.SketchNodes.Nodes],
         List => ["items"],
         _ => [],
     };

@@ -79,17 +79,25 @@ public sealed class SketchModeUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_inspector_lists_every_constraint_with_a_cross_that_removes_it()
+    public async Task A_constraint_is_a_node_selected_in_the_graph_marked_in_the_view_and_deleted_there()
     {
-        var (_, view) = Open();
+        var (window, view) = Open();
         await view.OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example");
-        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[1].Id));
         await Settle(view);
-        Click(Find<Button>(view, "Remove.horizontal1"));
+        var sketch = view.Store.State.Graph.Nodes[1];
+        var horizontal = Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(sketch).First(n => n.Operation == "constraint.horizontal");
+        view.Store.Dispatch(s => Commands.Select(s, horizontal.Id));
+        await Settle(view);
+
+        // The view shows its sketch, the constraint marked; the inspector has no list of the sketch's parts any more.
+        Assert.Contains(SketchView.Of(view.Store.State, sketch.Id)!.Notes, n => n.Kind == SketchMark.Selected && n.Text == "H");
+        Assert.Null(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "SketchState"));
+        Assert.NotNull(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "SketchMode"));
+
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         await Settle(view);
         var node = view.Store.State.Graph.Nodes[1];
-        var text = Kerf.Swarf.Core.Sketching.SketchNodes.Text(node).Text;
-        Assert.DoesNotContain("horizontal top", text);
+        Assert.DoesNotContain("horizontal top", Kerf.Swarf.Core.Sketching.SketchNodes.Text(node).Text);
         // Without it the slot can turn: said.
         Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.StartsWith("Not fully constrained", StringComparison.Ordinal));
     }
