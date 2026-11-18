@@ -449,11 +449,12 @@ public static class Commands
 
     // ----- Selection
 
-    // Selecting another node leaves sketch mode: the sketch is drawn only while its node is the one shown.
+    // Selecting a node outside the sketch leaves sketch mode; the sketch, or one of its nodes, keeps it (selected in the
+    // view too).
     public static AppState Select(AppState s, NodeId? id) =>
         s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
             ? s
-            : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = s.Sketching?.Node == id ? s.Sketching : null };
+            : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id) };
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
     public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };

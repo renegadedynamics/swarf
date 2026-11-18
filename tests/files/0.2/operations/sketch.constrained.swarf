@@ -9,11 +9,7 @@
       "arguments": {},
       "blocks": [
         {
-          "name": "dimensions",
-          "nodes": []
-        },
-        {
-          "name": "geometry",
+          "name": "nodes",
           "nodes": [
             {
               "id": "qwff2rbiiq",
@@ -110,12 +106,7 @@
                   "unit": "mm"
                 }
               }
-            }
-          ]
-        },
-        {
-          "name": "constraints",
-          "nodes": [
+            },
             {
               "id": "5t7vujk4z9",
               "operation": "constraint.coincident",

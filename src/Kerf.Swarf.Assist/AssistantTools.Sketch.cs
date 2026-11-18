@@ -19,7 +19,7 @@ public sealed partial class AssistantTools
 {
     /// <summary>
     /// A constrained sketch in full: its state (fully constrained, what's free, what conflicts), every entity where the
-    /// solve put it, every constraint and dimension with its id and how it stands, its dimension nodes, and its drawing a
+    /// solve put it, every constraint and dimension with its id and how it stands, the numbers in it, and its drawing a
     /// line at a time.
     /// </summary>
     public async Task<string> Sketch(string node, CancellationToken cancellationToken = default)
@@ -53,9 +53,10 @@ public sealed partial class AssistantTools
             }
         }
 
-        var dimensions = sketch.Block("dimensions")?.Nodes ?? [];
-        text.AppendLine(dimensions.Count == 0 ? "Dimension nodes: none." : "Dimension nodes:");
-        foreach (var d in dimensions)
+        // Its numbers: Number and Calculate nodes in it, which its dimensions can use by name.
+        var numbers = Core.Sketching.SketchNodes.NodesOf(sketch).Where(n => !Core.Sketching.SketchNodes.InSketchOnly(n.Operation)).ToList();
+        text.AppendLine(numbers.Count == 0 ? "Numbers in it: none." : "Numbers in it:");
+        foreach (var d in numbers)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"  {Line(d)}");
         }
@@ -91,15 +92,12 @@ public sealed partial class AssistantTools
             throw new AssistException("sketch_add needs lines to add, one entity, constraint or dimension a line.");
         }
 
-        var after = SketchDrawing.Append(before, added);
-        if ((SketchDrawing.Read(after).Problem ?? Core.Sketching.SketchNodes.WithText(Graph[id], after).Problem) is { } problem)
+        if (Core.Sketching.SketchNodes.Add(Graph[id], added, SketchText.Reader(Graph, id)) is (null, { } problem))
         {
-            // Said by the line's number in what was given, not in the whole drawing.
-            var offset = before.Split('\n').Length - (before.EndsWith('\n') ? 1 : 0);
-            throw new AssistException($"Nothing added. {Renumber(problem, offset)}");
+            throw new AssistException($"Nothing added. {Renumber(problem, 0)}");
         }
 
-        Edit(s => SetDrawing(s, id, after));
+        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], added, SketchText.Reader(s.Graph, id)).Sketch!), s.Selected));
         return await SketchReport("Added to", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -108,13 +106,15 @@ public sealed partial class AssistantTools
     public async Task<string> SketchRemove(string node, string what, CancellationToken cancellationToken = default)
     {
         var id = SketchNode(node);
-        var drawing = SketchDrawing.Read(DrawingText(Graph[id])).Drawing ?? throw new AssistException($"Node {node}'s drawing can't be read: {Result(workspace.State.ResultOf(id))}");
-        Edit(s => SetDrawing(s, id, drawing.Without(what.Trim())), mustChange: $"The sketch has no entity, constraint or dimension \"{what}\". `sketch` lists their ids.");
+        Edit(s => SketchText.Ids(s.Graph, s.Graph[id]).TryGetValue(what.Trim(), out var gone)
+                ? Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Without(s.Graph[id], gone)), s.Selected)
+                : s,
+            mustChange: $"The sketch has no entity, constraint or dimension \"{what}\". `sketch` lists their ids.");
         return await SketchReport("Removed from", id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// A dimension driven by a node under the sketch: a new dimension node (named, its value as text: 40 mm, 30°,
+    /// A named dimension, one of the sketch's sizes (docs/sketch-nodes.md): its value as text (40 mm, 30°,
     /// @inputs.width) and the drawing's line that uses it (<c>length bottom</c>, <c>distance a.end b.start</c>,
     /// <c>radius hole</c>). One undo step.
     /// </summary>
@@ -128,27 +128,19 @@ public sealed partial class AssistantTools
                                       $"The kinds: {string.Join(", ", SketchDrawing.Dimensions)}.");
         }
 
-        if ((Graph[id].Block("dimensions")?.Nodes ?? []).Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)))
+        if (Core.Sketching.SketchNodes.NodesOf(Graph[id]).Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AssistException($"The sketch already has a dimension node called {name}: change its value with `set`, or choose another name.");
+            throw new AssistException($"The sketch already has something called {name}: change its value with `set`, or choose another name.");
         }
 
-        var line = $"{dimension.Trim()} = {name}";
-        var after = SketchDrawing.Append(DrawingText(Graph[id]), [line]);
-        if (SketchDrawing.Read(after) is (null, { } problem))
+        // A named dimension (docs/sketch-nodes.md): one of the sketch's sizes, its value typed or a number it can see.
+        var line = $"{name}: {dimension.Trim()} = {value.Trim().TrimStart('@')}";
+        if (Core.Sketching.SketchNodes.Add(Graph[id], [line], SketchText.Reader(Graph, id)) is (null, { } problem))
         {
             throw new AssistException($"Nothing added. {problem}");
         }
 
-        var number = FindOperation("value.number");
-        Edit(s =>
-        {
-            var a = Commands.AddInto(s, Registry, number.Id, id, "dimensions");
-            var added = a.Selected!.Value;
-            a = SetAll(a, added, number, new Dictionary<string, string> { ["value"] = value });
-            a = Rename(a, added, name);
-            return SetDrawing(a, id, after) with { Selected = s.Selected };
-        });
+        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], [line], SketchText.Reader(s.Graph, id)).Sketch!), s.Selected));
         return await SketchReport("Dimensioned", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -162,13 +154,13 @@ public sealed partial class AssistantTools
     }
 
     // The sketch's nodes as the drawing's text form, and back (docs/sketch-nodes.md): the tools read and write it so.
-    private static string DrawingText(Node node) => Core.Sketching.SketchNodes.Text(node).Text;
+    private string DrawingText(Node node) => SketchText.Of(Graph, node).Text;
 
     private static AppState SetDrawing(AppState s, NodeId id, string text) =>
-        text == DrawingText(s.Graph[id]) ? s
-        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text) is ({ } sketch, null)
+        text == SketchText.Of(s.Graph, s.Graph[id]).Text ? s
+        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id)) is ({ } sketch, null)
             ? Commands.Edit(s, s.Graph.Replace(sketch), id)
-            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text).Problem}");
+            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id)).Problem}");
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
     private static string Renumber(string problem, int offset) =>

@@ -250,7 +250,11 @@ public static class NodeText
 
     /// <summary>A result as the output column shows it, for a node of an operation: a sketch's geometry by its size, a
     /// constraint as holding, rather than as the group of values or the yes it is.</summary>
-    public static string Output(Value value, string? operation) => (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
+    public static string Output(Value value, string? operation) =>
+        Sized(value, operation) + (value is ObjectValue { Properties: var p } && p.GetValueOrDefault("free") is TextValue free && Core.Sketching.SketchNodes.InSketchOnly(operation ?? "")
+            ? $" · free: {free.Text}" : "");
+
+    private static string Sized(Value value, string? operation) => (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
     {
         ("line", ObjectValue o) when o.Properties.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
         ("circle", ObjectValue o) when o.Properties.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",

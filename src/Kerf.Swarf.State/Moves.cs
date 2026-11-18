@@ -580,29 +580,24 @@ public static class Moves
     public static IReadOnlyList<NodeId> Changed(Graph from, Graph to, Dependencies? before = null) => References.Changed(from, to);
 
     /// <summary>
-    /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay
-    /// in their own blocks of their sketch, and nothing else goes there but Number and Calculate nodes, in its
-    /// dimensions. So no move takes a line out of its sketch, or a box into one.
+    /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay in
+    /// it, and nothing else goes there but Number and Calculate nodes. So no move takes a line out of its sketch, or a
+    /// box into one.
     /// </summary>
     public static string? SketchProblem(Graph graph)
     {
         foreach (var node in Tree.AllNodes(graph))
         {
             var place = graph.Find(node.Id)!;
-            var (owner, block) = place.Owners.Count > 0 ? place.Owners[^1] : (null, null);
-            var inSketch = owner?.Operation == Flow.ConstrainedSketch;
-            if (Core.Sketching.SketchNodes.BlockFor(node.Operation) is { } belongs)
+            var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.ConstrainedSketch;
+            if (Core.Sketching.SketchNodes.InSketchOnly(node.Operation) && !inSketch)
             {
-                if (!inSketch || block != belongs)
-                {
-                    return $"{Called(graph, node.Id)} is part of a sketch's {belongs}, and can't be anywhere else";
-                }
+                return $"{Called(graph, node.Id)} is part of a sketch, and can't be anywhere else";
             }
-            else if (inSketch && (block != Core.Sketching.SketchNodes.Dimensions || node.Operation is not ("value.number" or "math.calculate")))
+
+            if (inSketch && !Core.Sketching.SketchNodes.Allowed(node.Operation))
             {
-                return block == Core.Sketching.SketchNodes.Dimensions
-                    ? $"only Number and Calculate nodes go in a sketch's dimensions, and {Called(graph, node.Id)} isn't one"
-                    : $"only a sketch's own {block} go in its {block} block, not {Called(graph, node.Id)}";
+                return $"only a sketch's own geometry, constraints and dimensions, and Number and Calculate nodes, go in a sketch, not {Called(graph, node.Id)}";
             }
         }
 

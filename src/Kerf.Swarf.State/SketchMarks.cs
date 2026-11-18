@@ -64,7 +64,7 @@ public sealed record SketchConstraintState(string Id, string Line, SketchMark Ki
 /// <summary>
 /// A constrained sketch as the view shows it (C20, docs/constrained-sketches.md part 2): its geometry coloured by how
 /// it stands, its constraints' symbols, and its dimensions' lines and values; and for the inspector, its state in words
-/// and every entity and constraint. Worked out by solving the node's drawing again with its dimension nodes' results,
+/// and every entity and constraint. Worked out by solving the node's drawing again with the results of what its dimensions use,
 /// which gives exactly the node's own solution (Kerf's solve is the same, bit for bit). A failed solve shows where it
 /// stopped, the constraints in conflict in red.
 /// </summary>
@@ -89,20 +89,12 @@ public sealed record SketchView(
             return null;
         }
 
-        if (SketchNodes.Text(node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
+        if (SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
         }
 
-        var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
-        foreach (var d in node.Block("dimensions")?.Nodes ?? [])
-        {
-            if (d.Name is { } name && s.ResultOf(d.Id) is { } value)
-            {
-                dimensions[name] = value;
-            }
-        }
-
+        var dimensions = SketchText.Values(s, node);
         if (drawing.Build(dimensions) is not ({ } sketch, _))
         {
             return null;
@@ -115,7 +107,11 @@ public sealed record SketchView(
             return null;
         }
 
-        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal) : [];
+        // What's selected: in sketch mode, its selection; else the node selected in the graph, if it's one of this sketch's
+        // (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
+        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
+            : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
+            : [];
         return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected) with { Solution = solution!, Drawing = drawing };
     }
 
@@ -225,7 +221,9 @@ public sealed record SketchView(
         foreach (var c in solution.Sketch.Constraints)
         {
             var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Entities.Contains(l.Kind) && Id(drawing, l) == c.Id);
-            var kind = conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;
+            // Selected (from the graph: a constraint is a node), else how it stands.
+            var kind = selected.Contains(c.Id) ? SketchMark.Selected
+                : conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;
             states.Add(new(c.Id, line is null ? c.Kind.ToString() : $"{line.Kind} {string.Join(' ', line.Words)}{(line.Value is { } v ? $" = {v}" : "")}", kind));
             var r = c.References;
             if (c.IsDimension)

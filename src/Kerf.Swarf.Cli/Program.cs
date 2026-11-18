@@ -40,7 +40,7 @@ public static class Program
           swarf sketch FILE NODE                its state, entities where solved, constraints and dimensions, drawing
           swarf sketch-add FILE NODE "LINE"...  lines added to its drawing, such as "horizontal top"
           swarf sketch-remove FILE NODE ID      an entity (with what refers to it), constraint or dimension
-          swarf sketch-dimension FILE NODE "length bottom" NAME VALUE   a dimension node, and the line that uses it
+          swarf sketch-dimension FILE NODE "length bottom" NAME VALUE   a named dimension: one of the sketch's sizes
 
         For Claude Desktop, Claude Code and other MCP clients
           swarf mcp                            an MCP server: the graph open in Swarf if it's running, else .swarf files

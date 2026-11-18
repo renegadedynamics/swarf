@@ -503,6 +503,7 @@ public sealed class ModelView : UserControl
     {
         var s = _store.State;
         var target = s.SelectedNode?.Id ?? Tree.Nodes(s).LastOrDefault()?.Id;
+        target = target is { } t && Tree.SketchOf(s.Graph, t) is { } sketch ? sketch : target;
         var key = (target, s.Graph, s.Results, ActualThemeVariant);
         if (_sketchKey is { } last && last.Item1 == key.target && ReferenceEquals(last.Item2, key.Graph) && ReferenceEquals(last.Item3, key.Results) &&
             last.Item4 == key.ActualThemeVariant && ReferenceEquals(_sketchMode, s.Sketching))

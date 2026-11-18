@@ -22,7 +22,7 @@
       "arguments": {},
       "blocks": [
         {
-          "name": "dimensions",
+          "name": "nodes",
           "nodes": [
             {
               "id": "fxesz2b2cw",
@@ -46,12 +46,7 @@
                   "unit": "mm"
                 }
               }
-            }
-          ]
-        },
-        {
-          "name": "geometry",
-          "nodes": [
+            },
             {
               "id": "mzhvsa3m5q",
               "name": "top",
@@ -163,12 +158,7 @@
                   "unit": "mm"
                 }
               }
-            }
-          ]
-        },
-        {
-          "name": "constraints",
-          "nodes": [
+            },
             {
               "id": "xpepnrgb6q",
               "operation": "constraint.coincident",

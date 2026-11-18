@@ -57,28 +57,18 @@ public static class Tree
                 break;
             }
 
-            var (owner, block) = place.Owners[^1];
-            if (owner.Operation == Flow.ConstrainedSketch)
-            {
-                // A sketch's blocks follow one another (docs/sketch-nodes.md): its constraints see its geometry, and both
-                // see its dimensions, nearest first.
-                var at = owner.Blocks.Select((b, i) => (b, i)).First(x => x.b.Name == block).i;
-                for (var k = at - 1; k >= 0; k--)
-                {
-                    var earlier = owner.Blocks[k].Nodes;
-                    for (var i = earlier.Count - 1; i >= 0; i--)
-                    {
-                        result.Add((earlier[i], false));
-                    }
-                }
-            }
-
+            var owner = place.Owners[^1].Owner;
             result.Add((owner, true));
             place = graph.Find(owner.Id);
         }
 
         return result;
     }
+
+    /// <summary>The sketch a node is part of (its geometry, a constraint, a number in it), if any; for showing the sketch
+    /// with that node marked (docs/sketch-nodes.md).</summary>
+    public static NodeId? SketchOf(Graph graph, NodeId id) =>
+        graph.Find(id)?.Owners.LastOrDefault().Owner is { Operation: Flow.ConstrainedSketch } sketch ? sketch.Id : null;
 
     /// <summary>The loops a node is in, innermost first (their variables are visible to it).</summary>
     public static IReadOnlyList<Node> Loops(Graph graph, NodeId id) =>

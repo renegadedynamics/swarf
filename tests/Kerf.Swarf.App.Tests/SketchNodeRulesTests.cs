@@ -9,7 +9,7 @@ namespace Kerf.Swarf.App.Tests;
 /// <summary>
 /// A sketch's nodes in the graph (docs/sketch-nodes.md, part 1): its constraints see its geometry and dimensions, its
 /// geometry and constraints stay in their blocks, nothing but Number and Calculate goes in with them, and the palette
-/// offers in each block what fits it.
+/// offers inside it only what fits.
 /// </summary>
 public sealed class SketchNodeRulesTests
 {
@@ -32,29 +32,29 @@ public sealed class SketchNodeRulesTests
     public void A_constraint_sees_the_sketchs_geometry_and_dimensions_and_what_is_above_the_sketch()
     {
         var (s, sketch) = Make();
-        var length = sketch.Block(SketchNodes.Constraints)!.Nodes[^1];
+        var length = SketchNodes.NodesOf(sketch)[^1];
         var seen = Tree.Visible(s.Graph, length.Id).Select(v => v.Node.Name).ToList();
         Assert.Equal(["right", "bottom", "width", "size"], seen.Where(n => n is not null)); // nearest first
         Assert.Null(Moves.Invalid(s.Graph)); // references from constraints to geometry are fine
-        Assert.Equal("width", Scopes.Write(s.Graph, length.Id, sketch.Block(SketchNodes.Dimensions)!.Nodes[0].Id));
+        Assert.Equal("width", Scopes.Write(s.Graph, length.Id, SketchNodes.NodesOf(sketch)[0].Id));
     }
 
     [Fact]
     public void A_line_cant_leave_its_sketch_and_a_box_cant_go_in_but_a_number_can_go_in_its_dimensions()
     {
         var (s, sketch) = Make();
-        var bottom = sketch.Block(SketchNodes.Geometry)!.Nodes[0];
+        var bottom = SketchNodes.NodesOf(sketch)[1];
         var outside = Moves.Into(s, bottom.Id, new Slot(null, null, 0), MoveMode.Relink);
         Assert.False(outside.Moved);
-        Assert.Contains("part of a sketch's geometry", outside.Refused);
+        Assert.Contains("part of a sketch", outside.Refused);
 
         var box = s.Graph.Nodes[2].Id;
-        var into = Moves.Into(s, box, new Slot(sketch.Id, SketchNodes.Geometry, 0), MoveMode.Relink);
+        var into = Moves.Into(s, box, new Slot(sketch.Id, SketchNodes.Nodes, 0), MoveMode.Relink);
         Assert.False(into.Moved);
         Assert.Contains("only a sketch's own geometry", into.Refused);
 
         var size = s.Graph.Nodes[0].Id;
-        var number = Moves.Into(s, size, new Slot(sketch.Id, SketchNodes.Dimensions, 1), MoveMode.Relink);
+        var number = Moves.Into(s, size, new Slot(sketch.Id, SketchNodes.Nodes, 1), MoveMode.Relink);
         Assert.True(number.Moved, number.Refused);
     }
 
@@ -73,19 +73,12 @@ public sealed class SketchNodeRulesTests
         Assert.Contains("Box", top);
         Assert.DoesNotContain("Coincident", top);
 
-        var geometry = Offered(sketch.Block(SketchNodes.Geometry)!.Nodes[0].Id);
-        Assert.Contains("Arc", geometry);
-        Assert.DoesNotContain("Box", geometry);
-        Assert.DoesNotContain("Coincident", geometry);
-
-        var constraints = Offered(sketch.Block(SketchNodes.Constraints)!.Nodes[0].Id);
-        Assert.Contains("Coincident", constraints);
-        Assert.Contains("Length", constraints);
-        Assert.DoesNotContain("Arc", constraints);
-
-        var dimensions = Offered(sketch.Block(SketchNodes.Dimensions)!.Nodes[0].Id);
-        Assert.Contains("Number", dimensions);
-        Assert.DoesNotContain("Box", dimensions);
+        var inside = Offered(SketchNodes.NodesOf(sketch)[1].Id);
+        Assert.Contains("Arc", inside);
+        Assert.Contains("Coincident", inside);
+        Assert.Contains("Length", inside);
+        Assert.Contains("Number", inside);
+        Assert.DoesNotContain("Box", inside);
     }
 
     [Fact]
@@ -93,7 +86,7 @@ public sealed class SketchNodeRulesTests
     {
         var s = Commands.AddNode(AppState.Empty, Core.Operations.Registry.Default, "sketch.constrained");
         var sketch = s.Graph.Nodes[0];
-        Assert.Equal(4, sketch.Block(SketchNodes.Geometry)!.Nodes.Count);
+        Assert.Equal(4, SketchNodes.NodesOf(sketch).Count(SketchNodes.IsGeometry));
         Assert.DoesNotContain(sketch.Id, s.Expanded);
     }
 }

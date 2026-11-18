@@ -97,11 +97,29 @@ public sealed class SketchModeTests
     }
 
     [Fact]
+    public async Task Selecting_one_of_the_sketchs_nodes_in_the_graph_selects_it_in_the_view_and_stays_in_sketch_mode()
+    {
+        var store = await Sketching();
+        var sketch = store.State.Graph.Nodes[0];
+        var left = Core.Sketching.SketchNodes.NodesOf(sketch).Single(n => n.Name == "left");
+        store.Dispatch(s => Commands.Select(s, left.Id));
+        Assert.Equal(["left"], store.State.Sketching!.Selected);
+
+        store.Dispatch(s => Commands.Select(s, sketch.Id)); // the sketch itself: nothing selected in the view
+        Assert.Empty(store.State.Sketching!.Selected);
+    }
+
+    [Fact]
     public async Task Selecting_offers_what_fits_and_a_dimension_becomes_a_node_at_what_it_measures()
     {
         var store = await Sketching();
         await Click(store, 20, 0.3); // the bottom line
         Assert.Equal(["bottom"], store.State.Sketching!.Selected);
+
+        // Selected in the view, so in the graph too, the sketch opened to show it (docs/sketch-nodes.md).
+        var bottom = Core.Sketching.SketchNodes.NodesOf(store.State.Graph.Nodes[0]).Single(n => n.Name == "bottom");
+        Assert.Equal(bottom.Id, store.State.Selected);
+        Assert.Contains(store.State.Graph.Nodes[0].Id, store.State.Expanded);
         var offers = SketchCommands.Offers(store.State).Select(o => o.Id).ToList();
         Assert.Contains("length", offers);
         Assert.Contains("horizontal", offers);
@@ -110,10 +128,10 @@ public sealed class SketchModeTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
         await store.Settle();
         var sketch = store.State.Graph.Nodes[0];
-        var d1 = Assert.Single(sketch.Block("dimensions")!.Nodes);
-        Assert.Equal("d1", d1.Name);
-        Assert.Equal(new NumberValue(40, Dimension.Length), ((Literal)d1.Arguments["value"]).Value);
-        Assert.Contains("length bottom = d1", Text(store.State));
+        var added = Core.Sketching.SketchNodes.NodesOf(sketch)[^1]; // a dimension typed at what it measures, to name if wanted
+        Assert.Equal("dimension.length", added.Operation);
+        Assert.Equal(new NumberValue(40, Dimension.Length), ((Literal)added.Arguments["value"]).Value);
+        Assert.EndsWith("length bottom = 40 mm", Text(store.State));
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
         // A redundant dimension now (the drawing had length bottom = 40 mm): said, not hidden.
         Assert.Contains(store.State.ResultOf(sketch.Id)!.Warnings, w => w.Contains("redundant", StringComparison.Ordinal));

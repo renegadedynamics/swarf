@@ -47,8 +47,10 @@ public static class McpTools
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
         LINE; symmetric A B about L; fix POINT. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
-        C, diameter C, angle L1 L2, sweep ARC, each = 40 mm, or driven by a dimension node with `sketch_dimension` (its
-        value can be @inputs.width). Add the node with its drawing given whole (arguments drawing = the lines; a new node
+        C, diameter C, angle L1 L2, sweep ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
+        (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
+        `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
+        lines as sketch.bottom.length). Add the node with its drawing given whole (arguments drawing = the lines; a new node
         otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined by coincident; then
         constrain and dimension until `sketch` says "Fully constrained", fixing one point. A conflict names the constraints
         that can't all hold: remove one with `sketch_remove`. Its result is the regions its curves enclose: extrude it, or
@@ -107,7 +109,7 @@ public static class McpTools
              [Description("The new name; leave out to clear it.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Name(node, name)));
-        Add("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, its dimension nodes and its drawing. Check this after building a sketch: it's done when fully constrained.",
+        Add("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
             ([Description("The constrained sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Sketch(node)));
@@ -121,10 +123,10 @@ public static class McpTools
              [Description("The entity's, constraint's or dimension's id.")] string id,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchRemove(node, id)));
-        Add("sketch_dimension", "Adds a dimension driven by a node under the sketch: a dimension node with a name and a value (40 mm, 30°, @inputs.width), and the drawing's line that uses it.",
+        Add("sketch_dimension", "Adds a named dimension, one of the sketch's sizes: what it measures, its name, and its value (40 mm, 30°, or a number it can see, @inputs.width). Other dimensions use it by name; nodes after the sketch reach it as sketch.name.",
             ([Description("The constrained sketch node.")] string node,
              [Description("What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.")] string dimension,
-             [Description("The dimension node's name, such as width.")] string name,
+             [Description("The dimension's name, such as width.")] string name,
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchDimension(node, dimension, name, value)));

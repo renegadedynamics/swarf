@@ -105,7 +105,7 @@ public static class SketchCommands
             : s;
 
     /// <summary>
-    /// The sketch to draw for the selected node: the node itself if it's a constrained sketch, the sketch a dimension node
+    /// The sketch to draw for the selected node: the node itself if it's a constrained sketch, the sketch a node
     /// belongs to, else the nearest constrained sketch above it (nodes it can see, nearest first); null if none.
     /// </summary>
     public static NodeId? SketchFor(AppState s)
@@ -130,8 +130,48 @@ public static class SketchCommands
 
     public static AppState Exit(AppState s) => s.Sketching is null ? s : s with { Sketching = null };
 
+    /// <summary>
+    /// What's selected in the view, and so in the graph (docs/sketch-nodes.md: two ways into the same thing): the node of
+    /// the last thing selected (a point's entity), the sketch opened to show it; or, with nothing selected, the sketch.
+    /// </summary>
+    public static AppState Selecting(AppState s, SketchMode m, IReadOnlyList<string> selected)
+    {
+        var chosen = m.Node;
+        if (selected.Count > 0 && s.Graph.Find(m.Node) is { } place &&
+            SketchText.Ids(s.Graph, place.Node).TryGetValue(selected[^1].Split('.')[0], out var node))
+        {
+            chosen = node;
+        }
+
+        var expanded = chosen != m.Node && !s.Expanded.Contains(m.Node) ? new HashSet<NodeId>(s.Expanded) { m.Node } : s.Expanded;
+        return s with { Sketching = m with { Selected = selected }, Selected = chosen, Expanded = expanded };
+    }
+
+    /// <summary>Sketch mode as it goes on when a node is selected in the graph: the sketch itself, nothing selected in
+    /// the view; one of its nodes, that selected in the view; anything else, sketch mode ends.</summary>
+    public static SketchMode? Selected(AppState s, NodeId? id)
+    {
+        if (s.Sketching is not { } m || id is not { } chosen)
+        {
+            return null;
+        }
+
+        if (chosen == m.Node)
+        {
+            return m with { Selected = [] };
+        }
+
+        if (s.Graph.Find(chosen)?.Owners.LastOrDefault().Owner?.Id != m.Node)
+        {
+            return null;
+        }
+
+        var kerf = SketchText.Ids(s.Graph, s.Graph[m.Node]).FirstOrDefault(kv => kv.Value == chosen).Key;
+        return m with { Selected = kerf is null ? [] : [kerf], Clicks = [] };
+    }
+
     public static AppState Tool(AppState s, SketchTool tool) =>
-        s.Sketching is { } m ? s with { Sketching = m with { Tool = tool, Clicks = [], Selected = tool == SketchTool.Select ? m.Selected : [] } } : s;
+        s.Sketching is { } m ? Selecting(s with { Sketching = m with { Tool = tool, Clicks = [] } }, m with { Tool = tool, Clicks = [] }, tool == SketchTool.Select ? m.Selected : []) : s;
 
     public static AppState Construction(AppState s, bool construction) =>
         s.Sketching is { } m ? s with { Sketching = m with { Construction = construction } } : s;
@@ -142,7 +182,7 @@ public static class SketchCommands
         null => s,
         { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [] } },
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
-        { Selected.Count: > 0 } m => s with { Sketching = m with { Selected = [] } },
+        { Selected.Count: > 0 } m => Selecting(s, m, []),
         _ => Exit(s),
     };
 
@@ -254,7 +294,7 @@ public static class SketchCommands
             var selected = hit is null ? (adding ? m.Selected : [])
                 : adding ? (m.Selected.Contains(hit) ? [.. m.Selected.Where(x => x != hit)] : [.. m.Selected, hit])
                 : [hit];
-            return s with { Sketching = m with { Selected = selected } };
+            return Selecting(s, m, selected);
         }
 
         var click = Snap(view, at, tolerance, snapping);
@@ -291,7 +331,7 @@ public static class SketchCommands
         }
 
         var (lines, next) = Shape(s, m, clicks, snapping);
-        var edited = Edit(s, m.Node, d => SketchDrawing.Append(d, lines));
+        var edited = Add(s, m.Node, lines);
         return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next } };
     }
 
@@ -572,13 +612,16 @@ public static class SketchCommands
             // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
             // constraints on the point would quietly unjoin it, with nothing to see.
             var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
-            var deleted = Edit(s, m.Node, d => entities.Aggregate(d, (text, id) => SketchDrawing.Read(text).Drawing?.Without(id) ?? text));
-            return deleted with { Sketching = (deleted.Sketching ?? m) with { Selected = [] } };
+            var deleted = Edit(s, m.Node, (sketch, ids) => entities.Aggregate(sketch, (k, id) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(k, gone) : k));
+            return Selecting(deleted, deleted.Sketching ?? m, []);
         }
 
         if (offer == "construction")
         {
-            return Edit(s, m.Node, d => SketchDrawing.Read(d).Drawing?.WithConstruction(selected[0], !view.Drawing.IsConstruction(selected[0])) ?? d);
+            var construction = !view.Drawing.IsConstruction(selected[0]);
+            return Edit(s, m.Node, (sketch, ids) => ids.TryGetValue(selected[0], out var entity)
+                ? SketchNodes.With(sketch, entity, n => n.WithArgument("construction", new Literal(new BooleanValue(construction))))
+                : sketch);
         }
 
         // A point entity is its own point; for the rest, the entity.
@@ -595,10 +638,10 @@ public static class SketchCommands
         }
 
         var line = b is null ? $"{offer} {a}" : $"{offer} {a} {b}";
-        return Edit(s, m.Node, d => SketchDrawing.Append(d, [line]));
+        return Add(s, m.Node, [line]);
     }
 
-    // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension node under the
+    // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension at the end of the
     // sketch, named d1, d2: the maker changes its value there, or makes it refer to a node.
     private static AppState Dimension(AppState s, Registry registry, NodeId node, SketchView view, string kind, string a, string? b)
     {
@@ -630,51 +673,36 @@ public static class SketchCommands
                 return s;
         }
 
-        var sketch = s.Graph[node];
-        var taken = s.Graph.NameNeighbours(sketch.Block("dimensions")?.Nodes.FirstOrDefault()?.Id ?? sketch.Id).Select(r => r.Name)
-            .Concat(sketch.Blocks.SelectMany(b => b.Nodes).Select(r => r.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var n = 1;
-        while (taken.Contains($"d{n}"))
-        {
-            n++;
-        }
-
-        var name = $"d{n}";
-        var dimension = Node.Create("value.number", registry.Find("value.number")!.Version,
-            ("value", new Literal(new NumberValue(Math.Round(value, 3), kind == "angle" ? Core.Values.Dimension.Angle : Core.Values.Dimension.Length)))).WithName(name);
-        var nodes = sketch.Block("dimensions")?.Nodes ?? SchematiqList.Empty<Node>();
-        var graph = s.Graph.InsertInto(node, "dimensions", nodes.Count, dimension);
-        var text = Text(graph[node]);
-        var line = b is null ? $"{kind} {a} = {name}" : $"{kind} {a} {b} = {name}";
-        return SketchNodes.WithText(graph[node], SketchDrawing.Append(text, [line])) is ({ } withLine, null)
-            ? Commands.Edit(s, graph.Replace(withLine), node)
-            : s;
+        // Typed into the new dimension at what it measures now, unnamed: the maker names it, to use it elsewhere, in the
+        // graph (docs/sketch-nodes.md: a sketch's sizes are its named dimensions).
+        var measured = $"{Math.Round(value, 3).ToString(CultureInfo.InvariantCulture)}{(kind == "angle" ? "°" : " mm")}";
+        return Add(s, node, [b is null ? $"{kind} {a} = {measured}" : $"{kind} {a} {b} = {measured}"]);
     }
 
     /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
     public static AppState Remove(AppState s, NodeId node, string id) =>
-        Edit(s, node, d => SketchDrawing.Read(d).Drawing?.Without(id) ?? d);
+        Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
 
-    // ----- The drawing's text: sketch mode edits the sketch's nodes through it (docs/sketch-nodes.md, part 1), until it
-    // edits them directly.
-
-    private static string Text(Node node) => SketchNodes.Text(node).Text;
+    // ----- Edits to the sketch's nodes (docs/sketch-nodes.md, part 2): made to the nodes directly, each one undo step.
 
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
-        SketchDrawing.Read(Text(s.Graph[node])).Drawing ?? SketchDrawing.Read("").Drawing!;
+        SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!;
 
-    // An edit to a sketch's drawing: one undo step; the node stays selected.
-    private static AppState Edit(AppState s, NodeId node, Func<string, string> change)
+    // An edit to a sketch's nodes, given Kerf's ids for them: one undo step.
+    private static AppState Edit(AppState s, NodeId node, Func<Node, IReadOnlyDictionary<string, NodeId>, Node> change)
     {
         if (s.Graph.Find(node) is not { } place)
         {
             return s;
         }
 
-        var before = Text(place.Node);
-        var after = change(before);
-        return after == before || SketchNodes.WithText(place.Node, after) is not ({ } edited, null) ? s : Commands.Edit(s, s.Graph.Replace(edited), node);
+        var edited = change(place.Node, SketchText.Ids(s.Graph, place.Node));
+        return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);
     }
+
+    // New geometry, constraints or dimensions, in the text form, added at the end of the sketch.
+    private static AppState Add(AppState s, NodeId node, IReadOnlyList<string> lines) =>
+        Edit(s, node, (sketch, _) => SketchNodes.Add(sketch, lines, SketchText.Reader(s.Graph, node)).Sketch ?? sketch);
 
     // ----- Dragging (part 4): a point or an entity pulled, the sketch following, written back when let go.
 
@@ -720,7 +748,7 @@ public static class SketchCommands
 
     /// <summary>Lets go: the drawing written with where the drag left everything, one undo step. Nothing if it didn't move.</summary>
     public static AppState Drop(AppState s, SketchGrab grab) =>
-        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Node, d => SketchDrawing.Read(d).Drawing?.WithPositions(grab.Solution) ?? d);
+        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Node, (sketch, ids) => SketchNodes.WithPositions(sketch, grab.Solution, ids));
 
     /// <summary>
     /// Whether every entity is where it was, to a millionth of a millimetre (the drawing is written to a thousandth). By
@@ -769,7 +797,9 @@ public static class SketchCommands
 
     /// <summary>Lets a dragged label go: its place written into the dimension's line of the drawing, one undo step.</summary>
     public static AppState PlaceLabel(AppState s, SketchLabelGrab grab, Point2D pointer) =>
-        Edit(s, grab.Node, d => SketchDrawing.Read(d).Drawing?.WithLabel(grab.Dimension, grab.OffsetAt(pointer)) ?? d);
+        Edit(s, grab.Node, (sketch, ids) => ids.TryGetValue(grab.Dimension, out var dimension) && grab.OffsetAt(pointer) is var o
+            ? SketchNodes.With(sketch, dimension, n => n.WithArgument("label", new Literal(new VectorValue(Math.Round(o.X, 3) + 0.0, Math.Round(o.Y, 3) + 0.0, 0))))
+            : sketch);
 
     // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
 
