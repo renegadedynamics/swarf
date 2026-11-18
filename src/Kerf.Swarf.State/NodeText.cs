@@ -105,7 +105,8 @@ public static class NodeText
         if (op.Id == Flow.ConstrainedSketch)
         {
             // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
-            var written = Core.Sketching.SketchNodes.Text(node);
+            // Written as the graph writes it, so a dimension using a number from outside the sketch reads (inputs.width).
+            var written = graph.Find(node.Id) is not null ? SketchText.Of(graph, node) : Core.Sketching.SketchNodes.Text(node);
             return written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
                 ? $"{op.DisplayName}: {drawing.Summary}"
                 : $"{op.DisplayName}: a drawing it can't write";

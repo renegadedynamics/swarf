@@ -220,6 +220,23 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public async Task A_starters_size_is_set_by_its_address_from_a_number_above_and_reads_as_the_graph_shows_it()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("value.number", Args(("value", "60 mm")), name: "length", cancellationToken: Token);
+        await tools.Add("Slot", Args(("centres", "50 mm")), name: "outline", cancellationToken: Token);
+        var set = await tools.Set("outline.centres", Args(("value", "@length")), Token);
+        Assert.Contains("= length -> 60 mm", set);
+        Assert.Equal(60 * 16 + Math.PI * 64, Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[1].Id)).Sketch.Area, 6);
+
+        // Each node as the graph shows it: the sketch says what's in it, a line its length, a constraint that it holds.
+        var shown = await tools.Show(Token);
+        Assert.Contains("Sketch: 2 lines, 2 arcs, 1 point; 12 constraints, 2 dimensions", shown);
+        Assert.Contains("2.nodes.1 top [yours, not yet looked over]: Line: (-25, 8) to (25, 8) -> 60 mm long", shown);
+        Assert.Contains("Coincident: top.end, right.end -> holds", shown);
+    }
+
+    [Fact]
     public async Task An_extrusion_joins_the_solid_its_given_faces_came_from_and_cuts_when_asked()
     {
         var (w, tools) = Empty();

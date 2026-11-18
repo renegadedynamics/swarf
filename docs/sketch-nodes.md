@@ -263,3 +263,13 @@ document of its own, after the Sketch work).
   (its summary says *path, 3 curves*, with no warning), beside faces they're kept and Kerf's warning stands. Sweep's
   path takes a sketch, following its open curves (`Paths.LooseOf`); sketch Booleans and rounded corners refuse open
   curves, saying so, and extruding a path says it has no faces.
+
+*Part 4 as built, the assistants and the guide (18 November 2026):* most of the guide moved into part 3, since removing
+the construction nodes would otherwise have left pages and links wrong. What's left:
+
+- **The assistants see a sketch as the graph shows it:** `show` and `describe` give a sketch's line as its length, an arc
+  its radius and sweep, a constraint as holding (`NodeText.Output` with the node's operation), and a sketch whose
+  dimension uses a number from outside it is described as the graph writes it (`SketchText`), not "a drawing it can't
+  write", which the graph panel showed too. A starter's size is set by its address, `set outline.centres value=@length`.
+- **Tutorial 3** no longer removes a constraint with the inspector's × (gone in part 2): the constraint is selected in
+  the graph and deleted there.
