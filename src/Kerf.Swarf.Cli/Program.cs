@@ -50,7 +50,7 @@ public static class Program
           swarf export FILE csharp|stl|3mf|step --out PATH
 
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
-        Values: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, pass(@loop), input(radius),
+        Values: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
         """;
 

@@ -191,7 +191,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
-                ? (NodeText.Argument(Graph, Registry, a) is { Length: > 0 } t ? t : "the node above")
+                ? (NodeText.Argument(Graph, Registry, id, a) is { Length: > 0 } t ? t : "the node above")
                 : p.Default is { } d ? $"not given: its default, {d.Summary}" : p.TakesAbove ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(p)})");
         }
@@ -200,7 +200,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.For or Flow.While or Flow.Until).ToList();
         if (visible.Count > 0)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{v.Node.Name ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{Scopes.Write(Graph, id, v.Node.Id) ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
         }
 
         return text.ToString();

@@ -120,14 +120,14 @@ public static class NodeText
         if (op.Category == "Selectors")
         {
             // A selector node reads as its steps, as an inline selector does, not as a list of choices.
-            var text = Selector(graph, registry, new Call(node.Operation, node.Version, node.Arguments));
+            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments));
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
         if (op.Id is "math.calculate" or "math.compare" or "logic.and" or "logic.or")
         {
             // Arithmetic and comparisons read as they are written: "length ÷ holes", "above × pitch".
-            string Side(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, a) is { Length: > 0 } t ? t : "above"
+            string Side(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a) is { Length: > 0 } t ? t : "above"
                 : op.Parameter(name)?.Default?.Summary ?? "?";
             var symbol = op.Id switch
             {
@@ -144,13 +144,13 @@ public static class NodeText
             // Points in the sketch's plane read as a maker writes them: "Line: (0, -10) to (50, -10)", "Line to: (50, 10)".
             string Point(string name) => node.Arguments.TryGetValue(name, out var a) && a is Literal { Value: VectorValue v } && v.Z == 0
                 ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})"
-                : node.Arguments.TryGetValue(name, out var b) ? Argument(graph, registry, b) : op.Parameter(name)?.Default?.Summary ?? "?";
-            var outline = node.Arguments.TryGetValue("outline", out var o) && Argument(graph, registry, o) is { Length: > 0 } from ? $" from {from}" : "";
+                : node.Arguments.TryGetValue(name, out var b) ? Argument(graph, registry, node.Id, b) : op.Parameter(name)?.Default?.Summary ?? "?";
+            var outline = node.Arguments.TryGetValue("outline", out var o) && Argument(graph, registry, node.Id, o) is { Length: > 0 } from ? $" from {from}" : "";
             return op.Id switch
             {
                 "outline.line" => $"{op.DisplayName}: {Point("from")} to {Point("to")}",
                 "outline.arc-to" => $"{op.DisplayName}: {Point("to")}, through {Point("through")}{outline}",
-                "outline.radius-arc-to" => $"{op.DisplayName}: {Point("to")}, radius {(node.Arguments.TryGetValue("radius", out var r) ? Argument(graph, registry, r) : "10 mm")}{outline}",
+                "outline.radius-arc-to" => $"{op.DisplayName}: {Point("to")}, radius {(node.Arguments.TryGetValue("radius", out var r) ? Argument(graph, registry, node.Id, r) : "10 mm")}{outline}",
                 "outline.close" => outline.Length > 0 ? $"{op.DisplayName}{outline}" : op.DisplayName,
                 _ => $"{op.DisplayName}: {Point("to")}{outline}",
             };
@@ -169,7 +169,7 @@ public static class NodeText
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
                 var how = choice switch { "Join" => "joined to", "Cut" => "cut from", "Intersect" => "intersected with", _ => choice.ToLowerInvariant() };
-                var to = node.Arguments.TryGetValue(p.Name, out var t) ? (t is Above ? "the node above" : Argument(graph, registry, t)) : "no target yet";
+                var to = node.Arguments.TryGetValue(p.Name, out var t) ? (t is Above ? "the node above" : Argument(graph, registry, node.Id, t)) : "no target yet";
                 parts.Add($"{how} {to}");
                 continue;
             }
@@ -194,7 +194,7 @@ public static class NodeText
             {
                 parts.Add(p.Kind is ValueKind.Part or ValueKind.Sketch ? $"{p.DisplayName.ToLowerInvariant()}: the node above" : "the node above");
             }
-            else if (Argument(graph, registry, a) is { Length: > 0 } text)
+            else if (Argument(graph, registry, node.Id, a) is { Length: > 0 } text)
             {
                 parts.Add(text);
             }
@@ -224,26 +224,29 @@ public static class NodeText
     private static string Round(double x) =>
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
 
-    /// <summary>One argument as the graph shows it; empty for the node above.</summary>
-    public static string Argument(Graph graph, Registry registry, Argument argument) => argument switch
+    /// <summary>One argument as the graph shows it, written from the node it's for (a name hidden there reads
+    /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>); empty for the node above.</summary>
+    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument) => argument switch
     {
         Above => "",
-        NodeReference r => graph.Find(r.Node) is { } place ? place.Node.Name ?? Tree.Label(graph, r.Node) : "(a deleted node)",
-        PathReference p => (Argument(graph, registry, p.Root) is { Length: > 0 } root ? root : "the node above") + string.Concat(p.Steps.Select(st => st.ToString())),
+        NodeReference r => graph.Find(r.Node) is { } place
+            ? (from is { } at ? Scopes.Write(graph, at, r.Node) : null) ?? place.Node.Name ?? Tree.Label(graph, r.Node)
+            : "(a deleted node)",
+        PathReference p => (Argument(graph, registry, from, p.Root) is { Length: > 0 } root ? root : "the node above") + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
         Literal { Value: ChoiceValue c } => c.Choice,
         Literal l => l.Value.Summary,
-        Call c => Selector(graph, registry, c),
+        Call c => Selector(graph, registry, from, c),
         _ => "?",
     };
 
     /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
     /// from unless that is the node above.</summary>
-    public static string Selector(Graph graph, Registry registry, Call call)
+    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call)
     {
         var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
         var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
-        return call.Arguments.TryGetValue("shape", out var shape) && Argument(graph, registry, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
+        return call.Arguments.TryGetValue("shape", out var shape) && Argument(graph, registry, from, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
     }
 }

@@ -131,6 +131,10 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   functions share the names around them, as before. Generated names (`box1`) count only the names where the row's
   lives. In C#, where an object's rows are locals of one method, a repeated name takes its object's in front
   (`lidBody`).
+- **`parent` and `root`** (owner, 17 November 2026; built 18 November). Inside an object, a reference can start from
+  `parent`, one object out, or `root`, the top, to reach a name the object's own rows hide: `parent.body`. A reference
+  is written in the fewest words that can't be mistaken, and read back the same way (`Scopes`); both words are reserved
+  as names. (This note uses the old words, as above: an object is now a group, a row a node.)
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 

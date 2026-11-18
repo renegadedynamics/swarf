@@ -113,7 +113,7 @@ of the graph); the graph writes each reference in its shortest form that can't b
 reserved as names. *(Confirmed by the owner, 17 November 2026.)*
 
 **Into an if's branch or a loop's body,** a node that's used from outside can't keep its references: there's no path in.
-That's refused by default. With **Ctrl/Cmd**, and after a confirmation saying so, the nodes outside use the if's or the
+That's refused by default. With **Shift** (Ctrl/Cmd until 18 November 2026), and after a confirmation saying so, the nodes outside use the if's or the
 loop's output instead.
 
 The work, a pull request each: reordering within a block (the three modes, keys, the confirmation); dragging in the
@@ -141,6 +141,13 @@ items in order, and an if's or a loop's is its blocks' last nodes, so moving int
 list's items) changes them, and needs Ctrl/Cmd. An unnamed node moved into a group that something outside uses is
 named. `parent` and `root` in written references are the next pull request: references are stored by id, so moves
 don't need them.
+
+*As built, `parent` and `root`:* `Scopes` (State) holds the rule both ways. A name is the nearest the node can see;
+`parent` looks it up from the group around (one name scope out, so an if or a loop doesn't count), `root` from the
+outermost group. Writing tries the fewest words: the name, `parent.name`, `root.name`, then more `parent`s. The graph's
+operation column, the inspector's sources and the assistants' descriptions write references that way; the assistants'
+`@` text reads them back the same way. `parent` and `root` are refused as names. A reference that no written form
+reaches (its node unnamed, or out of sight) is shown as before, by name or place.
 
 *Carrying by default, and across blocks (owner, 17 November 2026):* the owner asked that dragging collect
 dependencies going up and push dependants going down, into and out of blocks, "and see how it feels". So carrying is
