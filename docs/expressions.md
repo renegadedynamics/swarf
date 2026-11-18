@@ -170,3 +170,15 @@ Three pull requests, each after the one before is merged:
 - **Where:** a parameter marked a `Condition` (an If's condition, the new **Yes or no** node's value, `value.boolean`)
   gets the expression box; other yes-or-nos are settings (Both ways, Ruled) and keep their tick box. Assistants write a
   condition as they write a number's expression.
+
+*Part 3, what goes (18 November 2026):*
+
+- **Removed:** Calculate (`math.calculate`), Compare (`math.compare`), And, Or and Not (`logic.and`, `logic.or`,
+  `logic.not`). The Logic category keeps Is error. Arithmetic's unit rules live on in the inline operations.
+- **A sketch** may hold Number nodes only, beside its geometry, constraints and dimensions.
+- **Rewritten:** the spacer (`derived.hole_radius` is `inputs.hole ÷ 2`), the plate of holes (`pitch` and `half` are
+  Number nodes, and the loop's three Calculates are one Number, `x`, `(pass + 0.5) × pitch − half`), the showcase's
+  recorded conversation (its four Calculates are Number nodes), and the tests, which build Number and Yes or no nodes
+  holding expressions. 0.2's saved files are written again, and the five operations' files are gone.
+- **The guide:** the programs page, the names-and-groups habit, sketches, the make-it-parametric tutorial and the
+  patterns-and-programs tutorial; the reference loses the five pages, as it's generated. The skill too.

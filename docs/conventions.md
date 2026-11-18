@@ -203,7 +203,10 @@ run: input failed", unless its operation handles errors.
 *Expressions* (owner, 18 November 2026, [expressions.md](expressions.md)): any number argument may be an expression,
 `inputs.length - 2 * wall`, kept as a tree of inline calls of operations that are never nodes (`math.add`, `math.min`,
 …), its leaves numbers and references by id, written and read as text by `Expressions` (State) under C7's naming. Units
-are checked as Calculate checks them; a bare number beside a length or an angle in + or − takes its unit.
+are checked (a length plus a length is a length, a length times a plain number is a length, a length over a length is
+plain); a bare number beside a length or an angle in + or − takes its unit. Conditions are expressions too (comparisons,
+`and`, `or`, `not`), so there are no arithmetic, comparison or logic nodes: a Number node holds a sum, a Yes or no node
+a condition.
 
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:

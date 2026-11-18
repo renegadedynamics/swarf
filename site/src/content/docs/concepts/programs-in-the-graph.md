@@ -15,24 +15,22 @@ the same way.
 A **[Number](/swarf/reference/operations/values/value-number/)** node holds a number with its unit: a length (mm), an
 angle (°) or a plain number, such as a count. Units matter: a box given a plain number where it wants a length says so.
 
-**[Calculate](/swarf/reference/operations/values/math-calculate/)** adds, subtracts, multiplies or divides two numbers,
-keeping their units: a length plus a length is a length, a length times a plain number is a length, a length divided
-by a length is a plain number. A sum Swarf can't give a unit to, such as a length plus an angle, is an error. One
-Calculate does one sum, so a longer sum is several nodes.
+A Number node can also hold a sum, as an **expression**: `inputs.length - 2 * wall`, `(pass + 0.5) * pitch - half`. Its
+units are kept: a length plus a length is a length, a length times a plain number is a length, a length divided by a
+length is a plain number. A sum Swarf can't give a unit to, such as a length plus an angle, is the node's error, saying
+so. Any number box takes an expression, so a sum used once can be written where it's used; a Number node names it, for
+several nodes to use or for the graph to read better. [The graph](/swarf/concepts/the-graph/) lists what an expression
+can use.
 
 An **[Offset](/swarf/reference/operations/values/value-vector/)** node makes three lengths into one offset, for moving
 things to a place that's worked out.
 
 ## Comparing and choosing
 
-**[Compare](/swarf/reference/operations/logic/math-compare/)** compares two numbers of the same unit and gives true or
-false. **[And](/swarf/reference/operations/logic/logic-and/)**, **[Or](/swarf/reference/operations/logic/logic-or/)**
-and **[Not](/swarf/reference/operations/logic/logic-not/)** combine them.
-
-A condition can also be written straight into an If's **Condition** box, as an expression: `width > 30 and holes < 5`,
+A condition is written as an expression too, straight into an If's **Condition** box: `width > 30 and holes < 5`,
 `not (count = 4)`. Comparisons are `<`, `<=`, `=`, `!=`, `>=` and `>` (shown as `≤`, `≠`, `≥`), of numbers of the same
 unit (a bare number beside a length is millimetres, as in a sum); `=` allows for a sum's last digits, so
-`0.1 + 0.2 = 0.3` is true. Join them with `and`, `or` and `not`, and use brackets. A
+`0.1 + 0.2 = 0.3` is true. Join them with `and`, `or` and `not`, and use brackets; `yes` and `no` are the two values. A
 **[Yes or no](/swarf/reference/operations/values/value-boolean/)** node holds a condition by name, for several Ifs to use,
 or as the last node of a While's or an Until's condition block.
 
@@ -97,7 +95,7 @@ the file, and it isn't an edit to undo.
 ## An example: a plate of holes
 
 Open **Example: a plate of holes, made by a loop and a function** from the palette. It has two parameters, `length` and
-`holes`, works out the spacing with Calculate nodes, then a Repeat node, `drilled`, calls the function `Hole` once a
+`holes`, works out the spacing in Number nodes, `pitch` and `half`, then a Repeat node, `drilled`, calls the function `Hole` once a
 pass, each time at the next position along the plate. Change `holes` from 5 to 7 and the plate gets seven holes, evenly
 spread.
 

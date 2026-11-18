@@ -56,8 +56,7 @@ it, so check each node works on what you meant.
 | `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
 | `default` | the parameter's default |
 
-**Write the unit for a Number node** (`value.number value="100 mm"`) and for `math.calculate`: they take any kind of
-number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
+**Write the unit for a Number node** (`value.number value="100 mm"`): it takes any kind of number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
 when it happens.
 
 Quote values with spaces for the shell: `length="80 mm"`, `'edges=edges(.ParallelTo(Axis.Z))'`.
@@ -83,13 +82,13 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
 
 - **More than two numbers the user sets** go in a group named `inputs` (a `value.object` node, which Swarf shows as
   a Group): `swarf add F value.object --name inputs`,
-  then each one `swarf add F value.number value="40 mm" --into 1.properties --name width` (if `inputs` is node 1). Use
+  then each one `swarf add F value.number value="40 mm" --into 1.nodes --name width` (if `inputs` is node 1). Use
   them as `@inputs.width`.
-- **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`). Calculate does
-  one operation a node, so a sum of several steps is several nodes: all of them belong in `derived`.
+- **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`), each a Number node
+  holding an expression: `value="inputs.length - 2 * inputs.wall"`.
 - **One or two** inputs or derived values can stay as plain nodes at the top.
 - **Several independent parts:** build each in a group named for the part (`base`, `lid`), its nodes in the group's
-  properties, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
+  nodes block, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
 - **Names belong to their group:** each part can have its own `body`, and the finished lid is `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
@@ -174,12 +173,12 @@ radius left = 8 mm                            # or a value written here
   fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
   pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE NODE on` makes it a parameter of the
-  graph), `math.compare`. **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
+  graph), `value.boolean` (Yes or no). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
-  `pass` in a loop. A bare number beside a length in `+` or `-` is mm. Prefer an expression to a `math.calculate` node.
+  `pass` in a loop. A bare number beside a length in `+` or `-` is mm.
   **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
-  or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets. Prefer them to `math.compare`.
+  or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
