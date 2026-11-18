@@ -77,6 +77,7 @@ how to use it all.
   works as it did. The command line and the assistant tools still call the operation `value.object`.
 - **Orthographic views:** **5**, or **Orthographic** under the view, shows parallel lines parallel, as a drawing does,
   keeping what you're looking at the same size as it changes; zooming then changes the scale.
+- **Double-click a surface to face it:** the view turns to look straight at it, centred where you clicked.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 

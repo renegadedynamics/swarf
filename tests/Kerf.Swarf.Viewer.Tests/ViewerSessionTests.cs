@@ -507,4 +507,48 @@ public sealed class ViewerSessionTests
     [Fact]
     public void A_shader_not_written_for_glsl_es_is_refused_not_passed_on() =>
         Assert.Throws<InvalidOperationException>(() => Desktop.DesktopGl.ToDesktopGlsl("#version 100\nvoid main() {}"));
+
+    [Fact]
+    public void A_double_click_on_a_face_turns_to_face_it_with_that_point_in_the_middle()
+    {
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        var point = new Vector3(-12, -10, 2); // on the front face, y = −10
+        var at = At(point);
+        var depth = Vector3.Dot(point - _session.Camera.Eye, _session.Camera.Forward);
+        _session.PointerDown(at.X, at.Y, PointerButton.Left);
+        _session.PointerUp(at.X, at.Y, PointerButton.Left, Modifiers.None);
+        _time.Advance(TimeSpan.FromMilliseconds(150));
+        _session.PointerDown(at.X, at.Y, PointerButton.Left);
+        _session.PointerUp(at.X, at.Y, PointerButton.Left, Modifiers.None);
+        Assert.Equal(1, picks); // the first click picked; the second faces the surface instead
+        Assert.True(_session.Animating);
+
+        _time.Advance(ViewerSession.MoveTime);
+        _session.Render();
+        Assert.True(Vector3.Distance(Vector3.UnitY, _session.Camera.Forward) < 1e-4f); // looking along +Y, at the front
+        var middle = At(point);
+        Assert.InRange(middle.X, W / 2f - 2, W / 2f + 2);
+        Assert.InRange(middle.Y, H / 2f - 2, H / 2f + 2);
+        Assert.Equal(depth, Vector3.Dot(point - _session.Camera.Eye, _session.Camera.Forward), 0.5f); // the zoom kept
+    }
+
+    [Fact]
+    public void Two_slow_clicks_or_a_double_click_on_nothing_dont_move_the_view()
+    {
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        var start = _session.Camera.Pose;
+        foreach (var wait in new[] { 0, 600 })
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(wait));
+            _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+            _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Equal(2, picks);
+        Assert.False(_session.Animating);
+        Assert.False(_session.FaceOn(5, 5)); // empty space, top left
+        Assert.Equal(start, _session.Camera.Pose);
+    }
 }

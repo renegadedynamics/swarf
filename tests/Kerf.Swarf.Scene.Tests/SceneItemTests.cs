@@ -113,4 +113,21 @@ public sealed class SceneItemTests
         Assert.NotSame(a, replaced.Find("a"));
         Assert.Equal(["b"], scene.Without("a").Items.Select(i => i.Id));
     }
+
+    [Fact]
+    public void The_normal_where_a_ray_meets_a_face_is_the_surfaces_there_facing_the_ray()
+    {
+        // A cylinder of radius 10 about Z: a ray along −X at y = 5 meets its side where the normal is (√75, 5, 0) / 10.
+        var item = SceneItem.FromShape("c", new Cylinder(10, 20));
+        var ray = new Ray(new System.Numerics.Vector3(50, 5, 0), -System.Numerics.Vector3.UnitX);
+        var side = Enumerable.Range(0, item.FaceCount).Single(f => item.BoundsOf(ElementKind.Face, f).Min.Z < -9 && item.BoundsOf(ElementKind.Face, f).Max.Z > 9);
+        var normal = Assert.NotNull(item.NormalAt(side, ray));
+        Assert.True(System.Numerics.Vector3.Distance(new System.Numerics.Vector3(MathF.Sqrt(75) / 10, 0.5f, 0), normal) < 0.02f, $"got {normal}");
+
+        // A flat face seen from behind gives the normal on the side it was seen from; a face the ray misses, none.
+        var top = Enumerable.Range(0, item.FaceCount).Single(f => item.BoundsOf(ElementKind.Face, f).Min.Z > 9);
+        var fromBelow = new Ray(new System.Numerics.Vector3(1, 1, -50), System.Numerics.Vector3.UnitZ);
+        Assert.Equal(-System.Numerics.Vector3.UnitZ, item.NormalAt(top, fromBelow));
+        Assert.Null(item.NormalAt(top, new Ray(new System.Numerics.Vector3(50, 50, -50), System.Numerics.Vector3.UnitZ)));
+    }
 }
