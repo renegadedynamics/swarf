@@ -19,7 +19,7 @@ public sealed class HoleTests
 {
     private static Literal Text(string t) => new(new TextValue(t));
 
-    private static Node Sketch(string drawing) => Node("sketch.constrained", ("drawing", Text(drawing)));
+    private static Node Sketch(string drawing) => Core.Sketching.SketchNodes.Create(drawing);
 
     // Two points 20 mm apart, held where they are.
     private const string TwoPoints = "point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b";
@@ -142,7 +142,7 @@ public sealed class HoleTests
     public async Task A_constrained_sketchs_points_go_with_its_faces_and_construction_points_dont()
     {
         // A 40 × 20 rectangle with a point in it: one face, and the point beside it; extruding takes the face alone.
-        var drawing = BuiltIn.All.First(o => o.Id == "sketch.constrained").Parameter("drawing")!.Default is TextValue t ? t.Text : "";
+        var drawing = Core.Sketching.Drawing.Rectangle;
         var sketch = Assert.IsType<SketchValue>(await Last(Sketch(drawing + "\npoint p (20, 10)\nfix p\npoint q (5, 5) construction\nfix q")));
         Assert.Equal(800, sketch.Sketch.Area, 9);
         Assert.Equal(new Point3D(20, 10, 0), Assert.Single(Holes.PointsOf(sketch.Sketch)));
@@ -192,7 +192,7 @@ public sealed class HoleTests
     {
         // The plate's outline and its hole points in one sketch, as Fusion makes them: extruded up from XY, then drilled
         // from the bottom face, where the points are.
-        var drawing = BuiltIn.All.First(o => o.Id == "sketch.constrained").Parameter("drawing")!.Default is TextValue t ? t.Text : "";
+        var drawing = Core.Sketching.Drawing.Rectangle;
         var sketch = Sketch(drawing + "\npoint p (10, 10)\npoint q (30, 10)\nfix p\nfix q");
         var plate = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)));
         var graph = Graph.Of(sketch, plate, Node("op.hole", ("sketch", Ref(sketch)), ("shape", Ref(plate)), ("size", Choice("M4"))));

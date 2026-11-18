@@ -340,7 +340,7 @@ public sealed partial class Drawing
     }
 
     // A value written in the drawing: 40 mm, 40 (millimetres), 30°, 30 deg; null if it's a node's name.
-    private static NumberValue? Literal(string text)
+    internal static NumberValue? Literal(string text)
     {
         var t = text.Trim();
         var (cut, dimension) = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? (2, Dimension.Length)
@@ -399,6 +399,9 @@ public sealed partial class Drawing
     }
 
     // A line's points and numbers, read and counted; or what's wrong with them.
+    /// <summary>What's wrong with a line's points and numbers, if anything, in the words <see cref="Build"/> uses.</summary>
+    internal static string? Problem(Line line) => Shape(line).Problem;
+
     private static (Parsed? Parsed, string? Problem) Shape(Line line)
     {
         var w = line.Words;
@@ -519,7 +522,7 @@ public sealed partial class Drawing
         }, null);
     }
 
-    private static Point2D? Point(string text)
+    internal static Point2D? Point(string text)
     {
         var t = text.Trim();
         if (!t.StartsWith('(') || !t.EndsWith(')'))

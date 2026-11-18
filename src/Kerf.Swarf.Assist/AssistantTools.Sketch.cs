@@ -92,7 +92,7 @@ public sealed partial class AssistantTools
         }
 
         var after = SketchDrawing.Append(before, added);
-        if (SketchDrawing.Read(after) is (null, { } problem))
+        if ((SketchDrawing.Read(after).Problem ?? Core.Sketching.SketchNodes.WithText(Graph[id], after).Problem) is { } problem)
         {
             // Said by the line's number in what was given, not in the whole drawing.
             var offset = before.Split('\n').Length - (before.EndsWith('\n') ? 1 : 0);
@@ -108,7 +108,7 @@ public sealed partial class AssistantTools
     public async Task<string> SketchRemove(string node, string what, CancellationToken cancellationToken = default)
     {
         var id = SketchNode(node);
-        var drawing = SketchDrawing.Read(DrawingText(Graph[id])).Drawing ?? throw new AssistException($"Node {node}'s drawing can't be read; set it whole with `set`.");
+        var drawing = SketchDrawing.Read(DrawingText(Graph[id])).Drawing ?? throw new AssistException($"Node {node}'s drawing can't be read: {Result(workspace.State.ResultOf(id))}");
         Edit(s => SetDrawing(s, id, drawing.Without(what.Trim())), mustChange: $"The sketch has no entity, constraint or dimension \"{what}\". `sketch` lists their ids.");
         return await SketchReport("Removed from", id, cancellationToken).ConfigureAwait(false);
     }
@@ -161,11 +161,14 @@ public sealed partial class AssistantTools
             : throw new AssistException($"Node {node} isn't a constrained sketch (it's {Graph[id].Operation}). Add one with `add sketch.constrained`.");
     }
 
-    private static string DrawingText(Node node) =>
-        (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value is TextValue t ? t.Text : SketchDrawing.Rectangle;
+    // The sketch's nodes as the drawing's text form, and back (docs/sketch-nodes.md): the tools read and write it so.
+    private static string DrawingText(Node node) => Core.Sketching.SketchNodes.Text(node).Text;
 
     private static AppState SetDrawing(AppState s, NodeId id, string text) =>
-        Commands.SetArgument(s, id, "drawing", new Literal(new TextValue(text)));
+        text == DrawingText(s.Graph[id]) ? s
+        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text) is ({ } sketch, null)
+            ? Commands.Edit(s, s.Graph.Replace(sketch), id)
+            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text).Problem}");
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
     private static string Renumber(string problem, int offset) =>

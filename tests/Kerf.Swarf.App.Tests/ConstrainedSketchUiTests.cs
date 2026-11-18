@@ -50,19 +50,21 @@ public sealed class ConstrainedSketchUiTests
     private static void Near(double expected, double actual) => Assert.InRange(actual, expected * (1 - 1e-9), expected * (1 + 1e-9));
 
     [AvaloniaFact]
-    public async Task From_the_palette_a_constrained_sketch_starts_as_a_finished_40_by_20_rectangle()
+    public async Task From_the_palette_a_sketch_starts_collapsed_as_a_finished_40_by_20_rectangle_of_nodes()
     {
         var (window, view) = Open();
         window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
-        Find<TextBox>(view, "PaletteSearch").Text = "constrained sketch";
+        Find<TextBox>(view, "PaletteSearch").Text = "sketch";
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(view);
         var node = Assert.Single(view.Store.State.Graph.Nodes);
         var value = Assert.IsType<SketchValue>(view.Store.State.ResultOf(node.Id));
         Assert.Equal(800, value.Sketch.Area, 9);
         Assert.Empty(value.Warnings);
-        Assert.Equal("Constrained sketch: 4 lines; 9 constraints, 2 dimensions", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, node));
-        Assert.True(Find<TextBox>(view, "Edit.drawing").AcceptsReturn); // the drawing, a line at a time
+        Assert.Equal("Sketch: 4 lines; 9 constraints, 2 dimensions", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, node));
+        Assert.DoesNotContain(node.Id, view.Store.State.Expanded); // filled by drawing, not in the graph
+        Assert.Equal(4, node.Block("geometry")!.Nodes.Count);
+        Assert.Equal(11, node.Block("constraints")!.Nodes.Count);
     }
 
     [AvaloniaFact]

@@ -579,9 +579,44 @@ public static class Moves
     /// <summary>The nodes whose inputs differ between two graphs.</summary>
     public static IReadOnlyList<NodeId> Changed(Graph from, Graph to, Dependencies? before = null) => References.Changed(from, to);
 
+    /// <summary>
+    /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay
+    /// in their own blocks of their sketch, and nothing else goes there but Number and Calculate nodes, in its
+    /// dimensions. So no move takes a line out of its sketch, or a box into one.
+    /// </summary>
+    public static string? SketchProblem(Graph graph)
+    {
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            var place = graph.Find(node.Id)!;
+            var (owner, block) = place.Owners.Count > 0 ? place.Owners[^1] : (null, null);
+            var inSketch = owner?.Operation == Flow.ConstrainedSketch;
+            if (Core.Sketching.SketchNodes.BlockFor(node.Operation) is { } belongs)
+            {
+                if (!inSketch || block != belongs)
+                {
+                    return $"{Called(graph, node.Id)} is part of a sketch's {belongs}, and can't be anywhere else";
+                }
+            }
+            else if (inSketch && (block != Core.Sketching.SketchNodes.Dimensions || node.Operation is not ("value.number" or "math.calculate")))
+            {
+                return block == Core.Sketching.SketchNodes.Dimensions
+                    ? $"only Number and Calculate nodes go in a sketch's dimensions, and {Called(graph, node.Id)} isn't one"
+                    : $"only a sketch's own {block} go in its {block} block, not {Called(graph, node.Id)}";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Why a graph is invalid (a named reference to a node it can't see, such as one below it), or null.</summary>
     public static string? Invalid(Graph graph)
     {
+        if (SketchProblem(graph) is { } sketch)
+        {
+            return sketch;
+        }
+
         foreach (var node in Tree.AllNodes(graph))
         {
             var visible = Tree.Visible(graph, node.Id).Select(v => v.Node.Id).ToHashSet();

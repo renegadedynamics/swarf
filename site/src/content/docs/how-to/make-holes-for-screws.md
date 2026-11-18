@@ -13,22 +13,10 @@ the top. The holes go at the points of a constrained sketch placed on the plate'
 1. Add a **Box** from the palette (**Ctrl+K**), 60 × 30 × 8 mm, and name it `plate`.
 2. With the box's node selected, click its top face in the view. In the panel that appears, choose **Selector node**.
    Swarf adds a Faces node after the box that selects that face.
-3. Add a **Constrained sketch** for the hole positions. A new one starts as a 40 × 20 rectangle; you want points
-   instead. In the inspector, replace its Drawing with:
-
-   ```
-   point a (-20, -7)
-   point b (20, -7)
-   point c (-20, 7)
-   point d (20, 7)
-   fix a
-   fix b
-   fix c
-   fix d
-   ```
-
-   Or click **Draw in the view**, delete the rectangle, and put points down with the **Point** tool (P). Hold each
-   one with a dimension or **Fix** until the inspector says "Fully constrained". The sketch's origin will be the
+3. Add a **Sketch** for the hole positions. A new one starts as a 40 × 20 rectangle; you want points instead.
+   Click **Draw in the view**, delete the rectangle, and put four points down with the **Point** tool (P), at
+   (-20, -7), (20, -7), (-20, 7) and (20, 7). Hold each one with a dimension or **Fix** until the inspector says
+   "Fully constrained". The sketch's origin will be the
    middle of the face, so these points are 40 mm apart along the plate and 14 mm across it.
 4. Add **Place on a face**. Its Sketch is the points sketch above. Set its Face to the Faces node from step 2 (choose it
    in the Face input's list).

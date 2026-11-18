@@ -19,15 +19,14 @@ public sealed class SketchModeTests
     private static async Task<PumpedStore> Sketching(string? drawing = null)
     {
         var store = new PumpedStore();
-        var node = Node.Create(Flow.ConstrainedSketch, 1, drawing is null ? [] : [("drawing", new Literal(new TextValue(drawing)))])
-                     .WithBlocks(Block.Of("dimensions"));
+        var node = Core.Sketching.SketchNodes.Create(drawing ?? Core.Sketching.Drawing.Rectangle);
         store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
         store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         return store;
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => Core.Sketching.SketchNodes.Text(s.Graph.Nodes[0]).Text;
 
     private static NodeId Node0(AppState s) => s.Graph.Nodes[0].Id;
 

@@ -359,9 +359,14 @@ public static class CSharpExport
                     Node(dimensions, i, context with { Owners = ownerAsSeed }, s, indent);
                 }
 
-                var text = (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ??
-                           (TextValue)operation.Parameter("drawing")!.Default!;
-                var (drawing, problem) = Sketching.Drawing.Read(text.Text);
+                // Its geometry and constraint nodes, through the drawing's text form, as the evaluator solves them.
+                var written = Sketching.SketchNodes.Text(node);
+                if (written.Problem is { } unwritable)
+                {
+                    throw new ExportException($"{where}: {unwritable}");
+                }
+
+                var (drawing, problem) = Sketching.Drawing.Read(written.Text);
                 if (drawing is null)
                 {
                     throw new ExportException($"{where}: {problem}");

@@ -13,7 +13,7 @@ twenty minutes.
 ## A rectangle to start
 
 1. Start a new graph and add a **Number**, **Value** `50`, named `length`. You'll use it to drive the sketch.
-2. Add a **Constrained sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
+2. Add a **Sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
    horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
    it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**

@@ -48,7 +48,7 @@ public static class Flow
         While => ["condition", "body"],
         Until => ["body", "condition"],
         Object => ["nodes"],
-        ConstrainedSketch => ["dimensions"],
+        ConstrainedSketch => [Sketching.SketchNodes.Dimensions, Sketching.SketchNodes.Geometry, Sketching.SketchNodes.Constraints],
         List => ["items"],
         _ => [],
     };

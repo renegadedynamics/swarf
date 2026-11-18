@@ -268,14 +268,25 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
+                            Mark(node.Blocks.Where(b => b.Name != Sketching.SketchNodes.Dimensions), ErrorValue.NotRun($"the dimension \"{name}\""));
                             return new ErrorValue(e.Code, $"The dimension \"{name}\" failed: {e.Message}");
                         }
 
                         dimensions[name] = value;
                     }
 
-                    var drawing = ((TextValue)values[0]).Text;
-                    return Sketching.ConstrainedSketches.Evaluate(drawing, dimensions);
+                    // Then its geometry and constraints, solved as one: each of those nodes gets its part of the solution.
+                    var solved = Sketching.SketchNodes.Evaluate(node, dimensions);
+                    if (scope.Reported)
+                    {
+                        foreach (var (id, value) in solved.Nodes)
+                        {
+                            Results[id] = value;
+                            onResult?.Invoke(new NodeResult(id, value, false, TimeSpan.Zero));
+                        }
+                    }
+
+                    return solved.Result;
                 }
 
                 case Flow.List:

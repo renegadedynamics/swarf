@@ -88,7 +88,7 @@ public sealed class SketchModeUiTests
         Click(Find<Button>(view, "Remove.horizontal1"));
         await Settle(view);
         var node = view.Store.State.Graph.Nodes[1];
-        var text = ((Kerf.Swarf.Core.Values.TextValue)((Kerf.Swarf.Core.Graphs.Literal)node.Arguments["drawing"]).Value).Text;
+        var text = Kerf.Swarf.Core.Sketching.SketchNodes.Text(node).Text;
         Assert.DoesNotContain("horizontal top", text);
         // Without it the slot can turn: said.
         Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.StartsWith("Not fully constrained", StringComparison.Ordinal));

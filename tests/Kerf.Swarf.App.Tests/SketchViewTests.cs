@@ -18,8 +18,8 @@ public sealed class SketchViewTests
         var sketch = graph.Nodes[1];
         if (change is not null)
         {
-            var drawing = ((TextValue)((Literal)sketch.Arguments["drawing"]).Value).Text;
-            graph = graph.Replace(sketch.WithArgument("drawing", new Literal(new TextValue(change(drawing)))));
+            var drawing = Core.Sketching.SketchNodes.Text(sketch).Text;
+            graph = graph.Replace(Core.Sketching.SketchNodes.WithText(sketch, change(drawing)).Sketch!);
         }
 
         store.Dispatch(_ => Commands.Opened(graph, "link.swarf"));

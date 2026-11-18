@@ -387,9 +387,22 @@ public sealed class MainView : UserControl
     {
         var items = new List<PaletteItem>();
         var state = Store.State;
+        // Where a node would go: the block the palette was opened for, else the selected node's. A sketch's blocks take
+        // only what fits them, and its geometry and constraints go nowhere else (docs/sketch-nodes.md).
+        var (owner, block) = _into is { } into ? (state.Graph.Find(into.Owner)?.Node, into.Block)
+            : state.Selected is { } current && state.Graph.Find(current) is { Owners.Count: > 0 } here ? (here.Owners[^1].Owner, here.Owners[^1].Block)
+            : (null, (string?)null);
+        var sketch = owner?.Operation == Core.Operations.Flow.ConstrainedSketch;
         foreach (var op in Store.Registry.All)
         {
-            items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
+            var fits = sketch
+                ? Core.Sketching.SketchNodes.BlockFor(op.Id) == block ||
+                  (block == Core.Sketching.SketchNodes.Dimensions && op.Id is "value.number" or "math.calculate")
+                : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
+            if (fits)
+            {
+                items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
+            }
         }
 
         // The graph's functions (C8): a call, and editing each. A function can't call itself.

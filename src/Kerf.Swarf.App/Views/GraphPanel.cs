@@ -770,7 +770,7 @@ public sealed class GraphPanel : UserControl
         operation.Children.Add(Ui.Text(text));
         ToolTip.SetTip(operation, text);
         AddCell(grid, 2, operation);
-        AddCell(grid, 3, Output(s.ResultOf(node.Id)));
+        AddCell(grid, 3, Output(s.ResultOf(node.Id), node.Operation));
 
         var bar = new Border
         {
@@ -1603,7 +1603,7 @@ public sealed class GraphPanel : UserControl
         }
     }
 
-    private static Control Output(Value? value)
+    private static Control Output(Value? value, string? operation = null)
     {
         switch (value)
         {
@@ -1623,11 +1623,11 @@ public sealed class GraphPanel : UserControl
                 var mark = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
-                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
+                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
                 ToolTip.SetTip(warned, string.Join('\n', value.Warnings));
                 return warned;
             default:
-                var text = Ui.Text(NodeText.Output(value), Tokens.TextSmall, Tokens.Muted);
+                var text = Ui.Text(NodeText.Output(value, operation), Tokens.TextSmall, Tokens.Muted);
                 ToolTip.SetTip(text, value.Summary);
                 return text;
         }

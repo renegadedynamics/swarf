@@ -36,7 +36,7 @@ public sealed class SketchRoughEdgesTests
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        var node = Core.Sketching.SketchNodes.Create(drawing);
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
         view.Store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await Settle(view);
@@ -75,7 +75,7 @@ public sealed class SketchRoughEdgesTests
         view.Model.Session.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, modifiers);
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => Core.Sketching.SketchNodes.Text(s.Graph.Nodes[0]).Text;
 
     private static SketchView View(AppState s) => SketchView.Of(s, s.Graph.Nodes[0].Id)!;
 
@@ -144,8 +144,8 @@ public sealed class SketchRoughEdgesTests
         Assert.Contains("label (0, -", Text(view.Store.State with { Graph = Core.Files.GraphFile.Read(saved) }));
 
         // The geometry moves (the width made 60 mm): the label keeps its place below the bottom's middle.
-        view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(s.Graph.Nodes[0].WithArgument("drawing",
-            new Literal(new TextValue(text.Replace("= 40 mm", "= 60 mm", StringComparison.Ordinal))))), s.Graph.Nodes[0].Id));
+        view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.WithText(s.Graph.Nodes[0],
+            text.Replace("= 40 mm", "= 60 mm", StringComparison.Ordinal)).Sketch!), s.Graph.Nodes[0].Id));
         await Settle(view);
         Assert.Equal(30, View(view.Store.State).Notes.Single(n => n.Dimension == "length1").At.X, 3);
 
@@ -337,7 +337,7 @@ public sealed class SketchRoughEdgesTests
     private static async Task<PumpedStore> StoreSketching(string drawing)
     {
         var store = new PumpedStore();
-        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        var node = Core.Sketching.SketchNodes.Create(drawing);
         store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
         store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();

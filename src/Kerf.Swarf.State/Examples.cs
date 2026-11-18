@@ -86,9 +86,9 @@ public static class Examples
             distance left.center right.center = centres
             radius left = radius
             """;
-        var outline = Node(Flow.ConstrainedSketch, ("drawing", new Literal(new TextValue(drawing)))).WithName("outline").WithBlocks(Block.Of("dimensions",
+        var outline = Core.Sketching.SketchNodes.Create(drawing,
             Node("value.number", ("value", new NodeReference(length.Id))).WithName("centres"),
-            Node("value.number", ("value", Mm(8))).WithName("radius")));
+            Node("value.number", ("value", Mm(8))).WithName("radius")).WithName("outline");
         var link = Node("op.extrude-sketch", ("sketch", Above.Instance), ("distance", Mm(4))).WithName("link");
         return Graph.Of(length, outline, link);
     }

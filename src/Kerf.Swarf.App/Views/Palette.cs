@@ -115,7 +115,8 @@ public sealed class Palette : UserControl
     /// <summary>The palette closed, however it closed (after running a choice, if one was made).</summary>
     public event Action? Closed;
 
-    /// <summary>Items whose words all start a word of the title or detail, the title's matches first.</summary>
+    /// <summary>Items whose words all start a word of the title or detail: a title that is exactly what was typed first
+    /// ("sketch" finds Sketch before Sketch union), then the title's matches.</summary>
     public static List<PaletteItem> Match(IEnumerable<PaletteItem> items, string? query)
     {
         var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -123,7 +124,8 @@ public sealed class Palette : UserControl
             text.Split(' ', '-', '›').Any(w => w.StartsWith(word, StringComparison.OrdinalIgnoreCase));
         return items
             .Where(i => words.All(w => Starts(i.Title, w) || Starts(i.Detail, w)))
-            .OrderBy(i => words.Length > 0 && Starts(i.Title, words[0]) ? 0 : 1)
+            .OrderBy(i => string.Equals(i.Title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? 0
+                : words.Length > 0 && Starts(i.Title, words[0]) ? 1 : 2)
             .ToList();
     }
 

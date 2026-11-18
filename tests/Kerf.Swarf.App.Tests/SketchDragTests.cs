@@ -17,14 +17,14 @@ public sealed class SketchDragTests
     {
         var drawing = string.Join('\n', Core.Sketching.Drawing.Rectangle.Split('\n').Where(l => !without.Contains(l.Trim())));
         var store = new PumpedStore();
-        var node = Node.Create(Flow.ConstrainedSketch, 1, ("drawing", new Literal(new TextValue(drawing)))).WithBlocks(Block.Of("dimensions"));
+        var node = Core.Sketching.SketchNodes.Create(drawing);
         store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
         store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         return store;
     }
 
-    private static string Text(AppState s) => ((TextValue)((Literal)s.Graph.Nodes[0].Arguments["drawing"]).Value).Text;
+    private static string Text(AppState s) => Core.Sketching.SketchNodes.Text(s.Graph.Nodes[0]).Text;
 
     private static double Area(AppState s) => ((SketchValue)s.ResultOf(s.Graph.Nodes[0].Id)!).Sketch.Area;
 

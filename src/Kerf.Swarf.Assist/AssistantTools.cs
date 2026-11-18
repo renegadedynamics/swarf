@@ -301,6 +301,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         var op = FindOperation(operation);
         NodeId? added = null;
+
+        // A sketch's drawing, given whole in its text form, becomes its geometry and constraint nodes (docs/sketch-nodes.md).
+        string? drawing = null;
+        if (op.Id == Flow.ConstrainedSketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
+        {
+            drawing = given.Value.Trim() is ['"', .. var inside, '"'] ? inside : given.Value.Trim();
+            arguments = arguments.Where(a => a.Key != given.Key).ToDictionary(a => a.Key, a => a.Value);
+        }
+
         Edit(s =>
         {
             AppState a;
@@ -328,6 +337,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             added = a.Selected!.Value;
+            if (drawing is not null)
+            {
+                a = SetDrawing(a, added.Value, drawing);
+            }
+
             a = SetAll(a, added.Value, op, arguments);
             // The target (or a hole's solid) follows the faces or sketch the assistant gave, not the ones a new node guessed.
             a = Commands.Retarget(a, Registry, added.Value, Given);
