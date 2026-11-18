@@ -87,8 +87,9 @@ November 2026): a result goes once 25 runs have finished without using it (C12).
 *Done, 15 November 2026: scene items keep Kerf's numbering; picking finds faces, edges and vertices with the whole
 line of sight; the viewer has the turntable camera, a labelled view cube, animated moves, hover, click and highlights,
 in both heads; the app shows a bracket made by a sheet. 55 tests, and screenshots from headless Chrome. The attempt
-from Bento's side was left out (owner, 15 November 2026). Not yet: the desktop drawing seen on screen (it shares
-everything but the drawing calls with the browser, which was), a weak GPU (C19's caveat), orthographic views,
+from Bento's side was left out (owner, 15 November 2026). Orthographic views came later (18 November 2026: **5**, keeping
+what's looked at the same size). Not yet: the desktop drawing seen on screen (it shares
+everything but the drawing calls with the browser, which was), a weak GPU (C19's caveat),
 double-click to face, camera history, ghosting, section planes, box selection, and a dark theme's colours.*
 
 - `Kerf.Swarf.Scene`: meshes, edges, vertices, ids and the bounding-volume tree.

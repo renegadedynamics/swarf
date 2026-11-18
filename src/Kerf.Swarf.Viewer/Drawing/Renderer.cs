@@ -579,8 +579,7 @@ public sealed class Renderer
         return new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
     }
 
-    private static float PixelSize(FrameState s, Vector3 at) =>
-        Vector3.Dot(at - s.Camera.Eye, s.Camera.Forward) * 2 * MathF.Tan(Camera.FieldOfView / 2) / s.Height;
+    private static float PixelSize(FrameState s, Vector3 at) => s.Camera.PerPixel(at, s.Height);
 
     private void ThickProgram(FrameState s, Matrix4x4 mvp, Matrix4x4 model, double width, Vector3 tint, Vector4 clip)
     {

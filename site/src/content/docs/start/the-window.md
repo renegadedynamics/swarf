@@ -33,6 +33,8 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 - **Zoom:** the wheel, towards the pointer.
 - **Fit:** **F** fits the whole model in the view.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
+- **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as
+  in a drawing. The view keeps what you're looking at the same size as it changes.
 
 ## Picking
 
@@ -47,5 +49,6 @@ first list under the view chooses what picking finds: faces, edges, or both.
 ## Under the view
 
 - **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it.
+- **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.

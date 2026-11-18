@@ -222,7 +222,7 @@ public sealed class ViewerSession
             return null;
         }
 
-        var ray = Camera.RayThrough(x, y, Width, Height);
+        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         var facing = Vector3.Dot(plane.Normal, ray.Direction);
         if (MathF.Abs(facing) < 1e-6f)
         {
@@ -236,8 +236,7 @@ public sealed class ViewerSession
     /// <summary>How long a pixel is at a point, in the scene's units: for snapping within a few pixels.</summary>
     public float WorldPerPixel(Vector3 at)
     {
-        var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-6f);
-        return depth * 2 * MathF.Tan(Camera.FieldOfView / 2) / Height;
+        return Camera.PerPixel(at, Height);
     }
 
     /// <summary>The index in <see cref="Notes"/> of the note drawn over a point of the scene (its pill, as drawn), or
@@ -280,6 +279,26 @@ public sealed class ViewerSession
         set
         {
             _section = value;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>Whether the view is orthographic (a view option): changing it keeps what's at the pivot, or the scene's
+    /// middle, the same size.</summary>
+    public bool Orthographic
+    {
+        get => Camera.Orthographic;
+        set
+        {
+            if (value == Camera.Orthographic)
+            {
+                return;
+            }
+
+            _move = null;
+            Camera.SetOrthographic(value, _pivotSet ? _pivot : _scene.Bounds.IsEmpty ? Vector3.Zero : _scene.Bounds.Centre);
+            CameraChanged?.Invoke();
             RefreshHover();
             Request();
         }
@@ -388,7 +407,7 @@ public sealed class ViewerSession
         var n = Vector3.Normalize(plane.Normal);
         var centre = _scene.Bounds.Centre;
         centre += n * (plane.Offset - Vector3.Dot(n, centre));
-        var pixel = Vector3.Dot(centre - Camera.Eye, Camera.Forward) * 2 * MathF.Tan(Camera.FieldOfView / 2) / Height;
+        var pixel = Camera.PerPixel(centre, Height);
         return (centre, centre + n * pixel * (float)(60 * Scale));
     }
 
@@ -1094,7 +1113,7 @@ public sealed class ViewerSession
 
         _move = null;
         // Towards the point under the cursor, or a point at the pivot's depth along the cursor's line of sight.
-        var ray = Camera.RayThrough(x, y, Width, Height);
+        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         var hit = PickAt(x, y, ElementKinds.Faces).Top;
         var depth = MathF.Max(Vector3.Dot((_pivotSet ? _pivot : _scene.Bounds.Centre) - Camera.Eye, Camera.Forward), 1e-3f);
         var target = hit?.Point ?? ray.At(depth / MathF.Max(Vector3.Dot(ray.Direction, Camera.Forward), 1e-3f));
@@ -1115,7 +1134,7 @@ public sealed class ViewerSession
             return PickResult.None;
         }
 
-        var ray = Camera.RayThrough(x, y, Width, Height);
+        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         Func<string, bool>? include = _hidden.Count == 0 && _ghosts.Count == 0 ? null : id => !_hidden.Contains(id) && !_ghosts.ContainsKey(id);
         Func<ElementRef, Vector3, bool>? keep = _section is null && _peeled.Count == 0
             ? null
