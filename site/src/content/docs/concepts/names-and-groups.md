@@ -10,9 +10,11 @@ above. Name a node when something further down will use it, or when it's a size 
 
 ## Names
 
-Type a name in the inspector's name box. A name:
+Name a node in the graph, in its row: double-click where its name goes (or select it and press **F2** or **Enter**),
+type, and press **Enter**. **Esc** leaves it as it was. A selected node with no name shows a faint *name* there. A name:
 
-- is unique where it lives. Two nodes in the same place can't share one, and Swarf says which node already has it.
+- is unique where it lives. Two nodes in the same place can't share one, and Swarf says in the row which node already
+  has it.
 - can't contain a dot or a bracket, because those reach into groups and lists (below).
 - can be changed at any time. Nodes that use it follow, because they refer to the node, not the text.
 

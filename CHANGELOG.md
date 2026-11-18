@@ -7,6 +7,9 @@ how to use it all.
 
 ### A graph of nodes
 
+- **Name nodes in the graph,** in their row: double-click the name, or press F2 or Enter, and type. A name already taken
+  is refused there, saying why. The inspector no longer has a name box, leaving room for the settings that matter.
+
 - **Sheets are now graphs, and rows are nodes:** on screen, in the guide, on the command line, for the assistants and
   in the file. A Swarf model is a graph of steps that use each other's results, shown as a list; "sheet" suggested a
   spreadsheet, which it isn't.

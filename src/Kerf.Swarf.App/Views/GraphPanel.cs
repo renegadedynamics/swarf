@@ -58,6 +58,14 @@ public sealed class GraphPanel : UserControl
     public bool Dragging => _dragging;
     private NodeId? _hovered;
 
+    // Naming a node in place (owner, 18 November 2026): which node, what's typed so far and why it was refused, kept
+    // here as the views are rebuilt while typing (results arriving, say).
+    private NodeId? _naming;
+    private string _namingText = "";
+    private string? _namingError;
+    private bool _rebuilding;
+    private (NodeId Node, DateTime At)? _lastNamePress;
+
     /// <param name="store">The store.</param>
     /// <param name="addNode">Opens the palette to add a node: after the selected node, or (given) at the end of a block.</param>
     public GraphPanel(AppStore store, Action<(NodeId Owner, string Block)?> addNode)
@@ -135,7 +143,25 @@ public sealed class GraphPanel : UserControl
     /// <summary>Builds the nodes again from the state. Graphs are small, so this is simple and quick enough.</summary>
     private void Rebuild()
     {
+        _rebuilding = true;
+        try
+        {
+            Build();
+        }
+        finally
+        {
+            _rebuilding = false;
+        }
+    }
+
+    private void Build()
+    {
         var s = _store.State;
+        if (_naming is { } naming && !s.Graph.Contains(naming))
+        {
+            _naming = null;
+        }
+
         _dependencies = new Dependencies(s.Graph);
         _nodes.Children.Clear();
         _bars.Clear();
@@ -503,7 +529,19 @@ public sealed class GraphPanel : UserControl
         AddCell(grid, 0, number);
 
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs };
-        name.Children.Add(Ui.Text(node.Name ?? "", weight: FontWeight.SemiBold));
+        if (_naming == node.Id)
+        {
+            AddCell(grid, 1, NameBox(node, path));
+        }
+        else
+        {
+            var shown = Ui.Text(node.Name ?? (s.Selected == node.Id ? "name" : ""), Tokens.TextBody, node.Name is null ? Tokens.Muted : Tokens.Text,
+                node.Name is null ? FontWeight.Normal : FontWeight.SemiBold);
+            shown.Name = $"Name{path}";
+            ToolTip.SetTip(shown, "Double-click, or press F2, to name it");
+            name.Children.Add(shown);
+        }
+
         if (node.IsParameter)
         {
             var mark = Icons.Create(Icons.SlidersHorizontal, 12, Tokens.Accent);
@@ -530,7 +568,11 @@ public sealed class GraphPanel : UserControl
 
         var hidden = node.Blocks.Count > 0 && !expanded ? Inside(node) : [];
         Folded(s, hidden, path, name);
-        AddCell(grid, 1, name);
+        if (_naming != node.Id)
+        {
+            AddCell(grid, 1, name);
+        }
+
         // A dock panel, not a stack, so long text is trimmed at the output column rather than running into it.
         var operation = new DockPanel { Margin = new Thickness(0, 0, Tokens.SpaceS, 0) };
         if (op is not null && Icons.Has(op.Icon))
@@ -592,6 +634,24 @@ public sealed class GraphPanel : UserControl
         {
             if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
+                // A double-click on the name names it. Checked on the row, as the first click selects and rebuilds it.
+                var x = e.GetPosition(grid).X;
+                if (x >= NumberWidth && x < NumberWidth + NameWidth)
+                {
+                    var now = DateTime.UtcNow;
+                    var within = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
+                    if (_lastNamePress is { } last && last.Node == node.Id && now - last.At <= within)
+                    {
+                        _lastNamePress = null;
+                        _press = null;
+                        EditName(node.Id);
+                        e.Handled = true;
+                        return;
+                    }
+
+                    _lastNamePress = (node.Id, now);
+                }
+
                 _press = (node.Id, e.GetPosition(_nodes));
                 _dragging = false;
                 _drop = null;
@@ -599,6 +659,89 @@ public sealed class GraphPanel : UserControl
             }
         };
         return border;
+    }
+
+    // ----- Naming in place
+
+    /// <summary>Starts naming a node in place, in its row: Enter or leaving the box keeps the name, Esc puts it back.</summary>
+    public void EditName(NodeId id)
+    {
+        if (_store.State.Graph.Find(id) is not { } place)
+        {
+            return;
+        }
+
+        (_naming, _namingText, _namingError) = (id, place.Node.Name ?? "", null);
+        Rebuild();
+    }
+
+    /// <summary>Whether a node is being named.</summary>
+    public bool Naming => _naming is not null;
+
+    private Control NameBox(Node node, string path)
+    {
+        var box = new TextBox
+        {
+            Text = _namingText, PlaceholderText = "name", Name = $"NameBox{path}", MinWidth = NameWidth - Tokens.SpaceS,
+            Padding = new Thickness(4, 1), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+        };
+        box.TextChanged += (_, _) => _namingText = box.Text ?? "";
+        box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            box.Focus();
+            box.CaretIndex = box.Text?.Length ?? 0;
+        });
+        box.KeyDown += (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Enter:
+                    CommitName(node.Id);
+                    e.Handled = true;
+                    break;
+                case Key.Escape:
+                    (_naming, _namingError) = (null, null);
+                    Rebuild();
+                    e.Handled = true;
+                    break;
+            }
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (!_rebuilding && _naming == node.Id)
+            {
+                CommitName(node.Id);
+            }
+        };
+
+        var panel = new StackPanel { Spacing = 2, Children = { box } };
+        if (_namingError is { } error)
+        {
+            // Refused names say why in the row, and the box stays open to fix it (wrong must be loud).
+            box.Token(TextBox.BorderBrushProperty, Tokens.Error);
+            var why = Ui.Text(error, Tokens.TextSmall, Tokens.Error);
+            why.TextWrapping = TextWrapping.Wrap;
+            why.MaxWidth = 280;
+            why.Name = $"NameError{path}";
+            panel.Children.Add(why);
+        }
+
+        return panel;
+    }
+
+    private void CommitName(NodeId id)
+    {
+        var text = _namingText;
+        if (Commands.CheckName(_store.State.Graph, id, text) is { } problem)
+        {
+            _namingError = problem;
+            Rebuild();
+            return;
+        }
+
+        (_naming, _namingError) = (null, null);
+        _store.Dispatch(s => Commands.Rename(s, id, text));
+        Rebuild(); // in case the name didn't change, so nothing else rebuilds
     }
 
     // ----- Dragging

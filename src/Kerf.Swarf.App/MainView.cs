@@ -518,6 +518,8 @@ public sealed class MainView : UserControl
             (Key.K, true, _, _, _) => () => _palette.Show(),
             (Key.Space, false, false, false, false) => () => _palette.Show(),
             (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
+            // Naming the selected node in place, in the graph (owner, 18 November 2026).
+            (Key.F2 or Key.Enter, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),
             (Key.N, true, _, _, _) => () => _ = NewAsync(),
             (Key.O, true, _, _, _) => () => _ = OpenAsync(),
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),

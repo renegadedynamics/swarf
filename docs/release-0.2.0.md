@@ -151,6 +151,30 @@ Within one block, a drag still steps (as before). The graph panel offers every n
 place; where blocks end, sideways movement since the drag began picks the depth. The message names what came with
 it.
 
+## Names in the graph, and dragging by pushing (owner, 18 November 2026)
+
+**Names are given in the graph,** in the node's row (double-click, F2 or Enter), not in the inspector, which keeps the
+inspector for the settings that matter. A refused name says why in the row.
+
+**Dragging becomes pushing.** The node, and what moves with it, move as you drag, and the nodes passed move the other
+way, with a little resistance. While dragging, the nodes it's related to are highlighted: joined as "the node above"
+(purple), what it uses by name (blue), what uses it by name (green), lighter when indirect, worked out for everything
+moving, not just the node held. Agreed with the owner:
+
+- No moving of the pointer (Avalonia can't, and the browser can't): once the chain fills the view, the dragged node
+  stays put and the graph scrolls under it, pushing faster nearer the edge; a marker in the node shows where the pointer
+  is from left to right.
+- **Shift** moves the node alone, re-linking as needed, so Ctrl/Cmd is no longer needed for moving. What would change
+  shows amber and is asked about on release; what can't be (a named reference below what it names) shows red, and
+  the node won't drop there.
+- Into or past a node with blocks is chosen by where the pointer is from left to right; a collapsed node opens after a
+  short pause on the "into" side, and closes again unless the node is dropped inside.
+- Passing goes by runs joined by "the node above", not single nodes. Long chains fold to "n more nodes", keeping two
+  nodes at each end, and the view keeps two free nodes in sight beyond each end.
+
+The order: names; a spike (`spike/push-drag`) for the owner to try the feel and tune it; then the panel's rework, pushing,
+long chains and the new Shift, a pull request each.
+
 ## Sketch (owner, 17 November 2026)
 
 A **Sketch** (renamed from Constrained sketch; the id stays `sketch.constrained`) holds its drawing as nodes, not text,
