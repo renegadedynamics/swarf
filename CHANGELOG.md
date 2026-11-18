@@ -65,7 +65,8 @@ how to use it all.
 
 - **Collapse and expand nodes:** the arrow beside a node with blocks (an if, a loop, a group or a list) hides or shows
   them; **Right** and **Left** do the same for the selected node, and the palette can expand or collapse every node. A
-  graph opens collapsed. A collapsed node marks nodes inside that failed, have warnings, are still being worked out or
+  graph opens as you left it, remembered on this computer or in this browser (not in the file), or collapsed the first
+  time. A collapsed node marks nodes inside that failed, have warnings, are still being worked out or
   were added by an assistant, and selecting a node inside, from the view or an error, say, expands what holds it.
 - **Select a group or a list to see it.** A list shows all its items together, each where it is; a group shows its
   shape, its last node that makes one. Exporting with one selected writes what's shown.

@@ -248,6 +248,10 @@ November 2026).
 
 ## Later, not yet planned
 
-- Remembering the folding for each graph.
+- ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the
+  desktop, local storage in the browser), as one list of expanded nodes' ids, the most recent first and at most 500.
+  Node ids are random and never shared between graphs, so the list needs no idea of which file is which; a graph opens
+  with those of its nodes that are in it, and a graph not seen before opens collapsed. Examples are made afresh, so
+  they always open collapsed.
 - ~~A group's setting changing its value: a group set to its last shape usable as a solid.~~ *Done otherwise* (18
   November 2026): the setting went, and every group is its shape.

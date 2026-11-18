@@ -177,7 +177,9 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
 - *Settled for 0.2.0* (owner, 17 November 2026; [release-0.2.0.md](release-0.2.0.md)):
   - **Folding:** a row's blocks can be collapsed and expanded. A sheet opens with every row collapsed. Folding is how
     the maker is looking, not part of the program, so it isn't saved in the `.swarf` file and doesn't make a sheet
-    unsaved (remembering it may come later). A collapsed row never hides trouble: its own value already fails when
+    unsaved. It's remembered in the maker's preferences instead (18 November 2026): one list of the expanded rows' ids,
+    the most recent first and at most 500, which serves every graph since ids are never shared; a graph opens with its
+    own. A collapsed row never hides trouble: its own value already fails when
     something inside does, and it also shows when a row inside is still being worked out or marked as an assistant's.
     Going to a row inside expands what it's in.
   - **An object is called a Group** in the app and the guide. Its id in files stays `value.object`, so 0.1's sheets

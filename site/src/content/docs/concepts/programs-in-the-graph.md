@@ -86,11 +86,12 @@ collapse the node and hide its blocks, or to expand it again, so a large graph s
 a node selected, **Right** expands it, and **Left** collapses it, or goes up to the node holding it. The palette has
 **Expand every node** and **Collapse every node**.
 
-A graph you open starts with every node collapsed; a node you add with blocks starts expanded, ready to fill. Selecting
+A graph you open starts as you left it: the nodes you had expanded are expanded again, and the rest collapsed (a graph
+you've never opened here starts with every node collapsed). A node you add with blocks starts expanded, ready to fill. Selecting
 a node that's inside a collapsed node, by picking it in the view or from an error, say, expands what holds it. A
 collapsed node never hides trouble: a mark beside its name says when nodes inside it failed, have warnings, are still
 being worked out, or were added by an assistant. Collapsing is only how you're looking at the graph. It isn't saved in
-the file, and it isn't an edit to undo.
+the file, and it isn't an edit to undo: Swarf remembers it on this computer, or in this browser, instead.
 
 ## An example: a plate of holes
 

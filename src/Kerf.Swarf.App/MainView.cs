@@ -148,6 +148,24 @@ public sealed class MainView : UserControl
 
     public AppStore Store { get; }
 
+    private IReadOnlySet<NodeId>? _folded;
+
+    // Keeps which nodes are expanded in the preferences whenever it changes (Folding), so a graph opens as it was left.
+    private void RememberFolding(AppState s)
+    {
+        if (ReferenceEquals(s.Expanded, _folded))
+        {
+            return;
+        }
+
+        var first = _folded is null;
+        _folded = s.Expanded;
+        if (!first && Preferences is { } preferences)
+        {
+            preferences.Set(Folding.Key, Folding.Remember(preferences.Get(Folding.Key), s.Graph, s.Expanded));
+        }
+    }
+
     /// <summary>
     /// Makes the chat panel, for a head that has one: <see cref="ChatPanels.Enable"/> sets it (the desktop, and the
     /// tests). Without it there's no panel, button or palette item, and nothing in the app reaches the Anthropic SDK, so
@@ -202,6 +220,7 @@ public sealed class MainView : UserControl
     private void ShowState()
     {
         var s = Store.State;
+        RememberFolding(s);
         _title.Text = (s.Dirty ? "• " : "") + (s.FileName ?? "Untitled");
         _undo.IsEnabled = s.CanUndo;
         _redo.IsEnabled = s.CanRedo;
@@ -792,7 +811,7 @@ public sealed class MainView : UserControl
             if (await Files.OpenAsync() is { } file)
             {
                 var graph = GraphFile.Read(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name));
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
                 Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
@@ -812,7 +831,7 @@ public sealed class MainView : UserControl
             if (await Files.OpenPathAsync(path) is { } file)
             {
                 var graph = GraphFile.Read(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name));
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
                 Watch(Encoding.UTF8.GetString(file.Data));
                 Model.FitWhenShown();
             }
