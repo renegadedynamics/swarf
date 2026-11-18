@@ -213,18 +213,33 @@ public sealed record ListValue(ISchematiqList<Value> Items) : Value
 
 /// <summary>
 /// An object (C8): an immutable dictionary of named values, so a loop or function can give a structured result with
-/// named properties. Equal to another with the same names and equal values.
+/// named properties. A group's also carries its shape, its last node that makes one (Flow.ShapeOf), used wherever a
+/// shape goes. Equal to another with the same names, equal values and the same shape.
 /// </summary>
 public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties) : Value
 {
     public static ObjectValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
 
     public override ValueKind Kind => ValueKind.Object;
-    public override string Summary => Properties.Count == 0 ? "an empty group" : $"a group: {string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal))}";
+
+    /// <summary>The group's shape (a solid, a sketch, a list of them), or null if nothing in it makes one.</summary>
+    public Value? Shape { get; init; }
+
+    public override string Summary
+    {
+        get
+        {
+            var names = Properties.Count == 0 ? "" : string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal));
+            return Shape is { } shape
+                ? names == "" ? $"{shape.Summary} (a group)" : $"{shape.Summary} (a group: {names})"
+                : names == "" ? "an empty group" : $"a group: {names}";
+        }
+    }
 
     public bool Equals(ObjectValue? other) =>
-        other is not null && Properties.Count == other.Properties.Count &&
+        other is not null && Equals(Shape, other.Shape) && Properties.Count == other.Properties.Count &&
         Properties.All(p => other.Properties.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
 
-    public override int GetHashCode() => Properties.Keys.Order(StringComparer.Ordinal).Aggregate(Properties.Count, (h, k) => HashCode.Combine(h, k, Properties[k]));
+    public override int GetHashCode() =>
+        Properties.Keys.Order(StringComparer.Ordinal).Aggregate(HashCode.Combine(Properties.Count, Shape), (h, k) => HashCode.Combine(h, k, Properties[k]));
 }

@@ -316,6 +316,12 @@ public static class Commands
                 return source;
             }
 
+            if (node.Operation == Flow.Object)
+            {
+                // A group's solid is its shape's (Flow.ShapeOf).
+                return Flow.ShapeOf(node, registry.Find) is { } made ? SolidOf(made.Id) : null;
+            }
+
             if (Selectors.OfOperation(node.Operation) is not null && node.Arguments.TryGetValue("shape", out var shape))
             {
                 return SolidBehind(graph, registry, source, shape, depth + 1);

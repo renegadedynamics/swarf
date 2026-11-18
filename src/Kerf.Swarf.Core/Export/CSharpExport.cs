@@ -115,6 +115,9 @@ public static class CSharpExport
     /// properties' and for a list its items', so a path's result can be cast to its C# type.</summary>
     private sealed record Shape(ValueKind Kind, IReadOnlyDictionary<string, Shape>? Properties = null, Shape? Item = null)
     {
+        /// <summary>A group's shape (Flow.ShapeOf): the C# of its last node that makes one, used where a shape goes.</summary>
+        public (string Expression, Shape Shape)? Made { get; init; }
+
         public static Shape Unknown { get; } = new(ValueKind.Any);
     }
 
@@ -439,7 +442,12 @@ public static class CSharpExport
                 {
                     var named = block.Where(r => r.Name is not null).ToList();
                     var properties = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
-                    _shapes[node.Id] = new Shape(ValueKind.Object, properties);
+                    _shapes[node.Id] = new Shape(ValueKind.Object, properties)
+                    {
+                        Made = Operations.Flow.ShapeOf(node, _registry.Find) is not { } made ? null
+                            : ShapeOf(made.Id) is { Kind: ValueKind.Object, Made: var nested } ? nested // a group ending in a group has that one's
+                            : (Use(made.Id), ShapeOf(made.Id)),
+                    };
                     var make = new StringBuilder("ImmutableDictionary<string, object>.Empty");
                     foreach (var r in named)
                     {
@@ -643,7 +651,15 @@ public static class CSharpExport
         {
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
                            (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
-            return Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
+            var value = Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
+
+            // A group goes where a shape goes as its shape, as in the graph.
+            if (value.Shape.Kind == ValueKind.Object && parameter.Kind is not (ValueKind.Object or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Object))
+            {
+                return value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+            }
+
+            return value;
         }
 
         // An argument as C#, and what it is. "Is error" reads an attempt's Failed, not its Value (raw).

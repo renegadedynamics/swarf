@@ -18,9 +18,37 @@ public static class Flow
     /// are its items. Run like flow, as blocks.</summary>
     public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
 
-    /// <summary>A group's setting for what the view shows and exporting writes (C8, 0.2.0): only that, never its value.
-    /// A group saved without it shows its last shape.</summary>
-    public const string Shows = "shows", ShowsLast = "Last shape", ShowsAll = "All shapes";
+    /// <summary>
+    /// A group's shape (C8; owner, 18 November 2026): its last node that makes a shape, as an If's result is the last
+    /// node of its branch. Decided from the nodes, not their results, so the evaluator, the view and the C# export
+    /// agree, and a failed shape is the group's failure rather than an earlier shape shown quietly in its place. A node
+    /// makes a shape unless it gives a number, a yes or no, text, a choice, an offset, or a selection; a group or a list
+    /// does if a node in it does; a function's call does. Null when none does (a group of inputs).
+    /// </summary>
+    public static Node? ShapeOf(Node group, Func<string, Operation?> operation)
+    {
+        var nodes = group.Block(BlocksOf(Object)[0])?.Nodes ?? [];
+        for (var i = nodes.Count - 1; i >= 0; i--)
+        {
+            if (MakesShape(nodes[i], operation))
+            {
+                return nodes[i];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool MakesShape(Node node, Func<string, Operation?> operation) => node.Operation switch
+    {
+        Object => ShapeOf(node, operation) is not null,
+        List => (node.Block(BlocksOf(List)[0])?.Nodes ?? []).Any(n => MakesShape(n, operation)),
+        // A call of one of the graph's functions counts (they're made for shapes), so every caller agrees without
+        // looking at the graph's functions.
+        var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
+        _ => operation(node.Operation)?.Output is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Object),
+    };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any
     /// numbers they use. Run like a structure: its numbers, then the solve.</summary>
@@ -88,13 +116,9 @@ public static class Flow
                         Limit());
         // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
         yield return Structure(Object, "Group", "braces",
-            "A block of nodes, the named ones used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
-            ValueKind.Object,
-            new Parameter(Shows, "Shows", ValueKind.Choice)
-            {
-                Choices = [ShowsLast, ShowsAll], Default = new ChoiceValue(ShowsLast),
-                Documentation = "What the view shows, and exporting writes, when the group is selected: the last of its nodes that makes a shape, or all of them together. It doesn't change the group's value.",
-            });
+            "A block of nodes, the named ones used elsewhere with a dot: bracket.width. Its shape is its last node that makes one, " +
+            "so a part built in a group is used by the group's name, or as the node above the next. Groups nest as deep as you like.",
+            ValueKind.Object);
         yield return Structure(List, "List", "list",
             "A block of nodes, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
             ValueKind.List);

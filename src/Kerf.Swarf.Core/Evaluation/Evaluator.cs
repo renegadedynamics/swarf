@@ -249,7 +249,20 @@ public sealed class Evaluator
                         properties = properties.SetItem(name, value);
                     }
 
-                    return new ObjectValue(properties);
+                    // Its shape, its last node that makes one (Flow.ShapeOf): a failed one fails the group, as a failed
+                    // property does, so nothing using it quietly gets an earlier shape.
+                    Value? shape = null;
+                    if (Flow.ShapeOf(node, evaluator._registry.Find) is { } made)
+                    {
+                        shape = await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false);
+                        shape = shape is ObjectValue inner ? inner.Shape : shape; // a group ending in a group has that one's
+                        if (shape is ErrorValue e)
+                        {
+                            return new ErrorValue(e.Code, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
+                        }
+                    }
+
+                    return new ObjectValue(properties) { Shape = shape };
                 }
 
                 case Flow.ConstrainedSketch:
@@ -586,6 +599,18 @@ public sealed class Evaluator
                 {
                     // A failed input: an inline call's own error says what failed; another node's says not run (C10).
                     return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p]));
+                }
+
+                // A group goes where a shape goes as its shape (Flow.ShapeOf); one with none says so.
+                if (values[p] is ObjectValue group && operation.Parameters[p].Kind is not (ValueKind.Object or ValueKind.Any) &&
+                    !operation.Parameters[p].AlsoAccepts.Contains(ValueKind.Object))
+                {
+                    if (group.Shape is null)
+                    {
+                        return ([], new ErrorValue("swarf.wrong-argument", $"{operation.Parameters[p].DisplayName} takes {sources[p] switch { "" => "a group", var s => s }}, a group with nothing in it that makes a shape."));
+                    }
+
+                    values[p] = group.Shape;
                 }
 
                 if (operation.Parameters[p].Check(values[p]) is { } problem)

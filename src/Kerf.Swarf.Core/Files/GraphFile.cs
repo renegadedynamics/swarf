@@ -352,7 +352,16 @@ public static class GraphFile
                 }
             }
 
-            var node = new Node(new NodeId(id), name, String(r, "operation", here), Int(r, "version", here), ReadArguments(r, here))
+            var operation = String(r, "operation", here);
+            var arguments = ReadArguments(r, here);
+            if (operation == Operations.Flow.Object)
+            {
+                // A group's Shows setting, saved by 0.2's early builds, is gone (C8; owner, 18 November 2026): it only
+                // chose what the view showed, never a value, so dropping it changes no result.
+                arguments = arguments.Remove("shows");
+            }
+
+            var node = new Node(new NodeId(id), name, operation, Int(r, "version", here), arguments)
             {
                 Blocks = blocks.ToSchematiqList(),
                 IsParameter = r.TryGetProperty("parameter", out var p) && p.ValueKind == JsonValueKind.True,
