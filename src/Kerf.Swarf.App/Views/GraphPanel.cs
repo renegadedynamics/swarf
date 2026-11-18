@@ -975,18 +975,24 @@ public sealed class GraphPanel : UserControl
     // The strip at the graph's left edge while dragging: let go on it to cancel (owner, 18 November 2026).
     private readonly Border _cancel = CancelStrip();
 
+    // Resting, the strip says "Cancel" down its length: an icon there read as part of the nearest node's row (owner,
+    // 18 November 2026). Under the pointer it widens and says what letting go does.
     private static Border CancelStrip()
     {
-        var label = Ui.Text("Release to cancel", Tokens.TextSmall, Tokens.Error, FontWeight.SemiBold);
-        label.IsVisible = false;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        var icon = Icons.Create(Icons.X, 14, Tokens.Error);
-        icon.VerticalAlignment = VerticalAlignment.Center;
+        var resting = new LayoutTransformControl
+        {
+            LayoutTransform = new RotateTransform(-90), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Child = Ui.Text("Cancel", Tokens.TextSmall, Tokens.Error, FontWeight.SemiBold),
+        };
+        var active = Ui.Text("Release to cancel", Tokens.TextSmall, Tokens.Error, FontWeight.SemiBold);
+        active.IsVisible = false;
+        active.HorizontalAlignment = HorizontalAlignment.Center;
+        active.VerticalAlignment = VerticalAlignment.Center;
         return new Border
         {
             Width = CancelWidth, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch, IsVisible = false,
             CornerRadius = new CornerRadius(0, Tokens.RadiusM, Tokens.RadiusM, 0), IsHitTestVisible = false, Name = "CancelStrip",
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0), Children = { icon, label } },
+            Child = new Panel { Children = { resting, active } },
         };
     }
 
@@ -1016,7 +1022,9 @@ public sealed class GraphPanel : UserControl
         var active = _push?.Cancelling == true;
         _cancel.IsVisible = _push is not null;
         _cancel.Width = active ? 150 : CancelWidth;
-        ((StackPanel)_cancel.Child!).Children[1].IsVisible = active;
+        var parts = ((Panel)_cancel.Child!).Children;
+        parts[0].IsVisible = !active;
+        parts[1].IsVisible = active;
         var c = Avalonia.Media.Color.Parse("#DC2626");
         _cancel.Background = new SolidColorBrush(Avalonia.Media.Color.FromArgb(active ? (byte)0x40 : (byte)0x18, c.R, c.G, c.B));
     }
