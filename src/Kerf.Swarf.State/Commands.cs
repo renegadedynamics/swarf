@@ -155,6 +155,11 @@ public static class Commands
             return $"{char.ToUpperInvariant(label[0])}{label[1..]} is already called \"{clash.Name}\".";
         }
 
+        if (Scopes.Reserved(name.Trim()))
+        {
+            return $"\"{name.Trim()}\" can't be a name: references start from it, to reach out of a group.";
+        }
+
         return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
     }
 

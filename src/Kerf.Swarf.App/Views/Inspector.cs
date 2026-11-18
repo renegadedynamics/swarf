@@ -322,8 +322,10 @@ public sealed class Inspector : UserControl
 
         foreach (var (r, owner) in Tree.Visible(S.Graph, node.Id))
         {
-            // Named nodes by their name from outside their objects (lid.body), so two bodies can't be mistaken.
-            var name = Tree.QualifiedName(S.Graph, r.Id) ?? NodeText.Describe(S.Graph, Registry, r);
+            // Named nodes as a reference from here writes them (parent.body where the group's own body hides it), with
+            // their place, so two bodies can't be mistaken.
+            var written = Scopes.Write(S.Graph, node.Id, r.Id);
+            var name = written ?? NodeText.Describe(S.Graph, Registry, r);
             var where = Tree.Label(S.Graph, r.Id);
             if (owner)
             {
@@ -343,7 +345,7 @@ public sealed class Inspector : UserControl
 
             if (r.Operation is Flow.Object or Flow.List)
             {
-                Paths(r, r.Name ?? where, [], kind, also, sources, r.Id);
+                Paths(r, written ?? where, [], kind, also, sources, r.Id);
             }
         }
 

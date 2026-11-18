@@ -21,13 +21,14 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
 /// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
 /// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into an object or a list
-/// (<c>@design.plate.length</c>, <c>@radii[1]</c>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
+/// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
+/// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
 /// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
 /// selector (of the node above unless a solid is named); and <c>default</c> (or nothing) for the parameter's default.
 /// </summary>
 public static partial class ArgumentText
 {
-    public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, pass(@loop), " +
+    public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
                                    "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
@@ -89,6 +90,11 @@ public static partial class ArgumentText
     {
         var segments = Segment().Matches(text).Select(m => m.Groups[1].Success ? (Name: m.Groups[1].Value, Index: (int?)null)
             : (Name: (string?)null, Index: int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))).ToList();
+        if (segments.Count > 0 && segments[0].Name is { } first && Scopes.Reserved(first))
+        {
+            return Outward(graph, text, from, segments);
+        }
+
         // The longest start that is a node (by name, or by place, which has dots of its own); the rest is a path into it.
         for (var k = segments.Count; k >= 1; k--)
         {
@@ -113,6 +119,32 @@ public static partial class ArgumentText
         }
 
         throw new AssistException($"@{text} isn't a node: give a node's name, or its place (3, 6.body.2, hole:1).");
+    }
+
+    // @parent.plate, @root.plate.length: the name looked up from one group out, or from the top, then any path into it.
+    private static Given Outward(Graph graph, string text, NodeId? from, List<(string? Name, int? Index)> segments)
+    {
+        if (from is not { } at || graph.Find(at) is null)
+        {
+            throw new AssistException($"@{text}: parent and root reach out of a group from a node in it, and this argument isn't for a node in the graph yet.");
+        }
+
+        var words = segments.TakeWhile(s => s.Name is { } n && Scopes.Reserved(n)).Select(s => s.Name!).ToList();
+        var (start, used, problem) = Scopes.Start(graph, at, words);
+        if (problem is not null || start is not { } origin)
+        {
+            throw new AssistException($"@{text}: {problem}.");
+        }
+
+        if (used >= segments.Count || segments[used].Name is not { } name)
+        {
+            throw new AssistException($"@{text}: give a name after {string.Join('.', words)}, such as @{string.Join('.', words)}.plate.");
+        }
+
+        var node = Scopes.Nearest(graph, origin, name)
+                   ?? throw new AssistException($"@{text}: there's no node called {name} that {string.Join('.', words)} can see.");
+        var path = segments.Skip(used + 1).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+        return new Given(null, node, path.Count > 0 ? path : null);
     }
 
     // ----- Selectors: edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), edges() for all

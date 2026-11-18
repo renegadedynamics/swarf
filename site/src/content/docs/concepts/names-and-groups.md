@@ -31,6 +31,11 @@ Names inside a group **belong to that group**. A base and a lid can each have a 
 confused: from outside, they are `base.body` and `lid.body`. The inspector's list of sources shows nodes inside groups by
 those full names, so you can't pick the wrong one. Inside a group, `body` means that group's own `body` first.
 
+To reach past it, a reference inside a group can start from **`parent`**, one group out, or **`root`**, the top of the
+graph: inside the lid, `parent.body` is the `body` the lid itself can see, and `root.body` is the one at the top. The
+graph writes each reference in the shortest form that can't be mistaken, so you'll see `parent.body` in a node's
+description wherever plain `body` would mean another node. That's also why `parent` and `root` can't be names.
+
 Nodes inside a block can see out: a node in the lid can use `width` from above the lid. Nodes outside can't see in,
 except through the group's name.
 

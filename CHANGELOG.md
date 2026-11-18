@@ -33,6 +33,9 @@ how to use it all.
 - **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
   nodes that would take a different input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
   needed to move anything. Shift can be pressed or let go mid-drag.
+- **`parent` and `root` in references.** Inside a group, a name the group's own nodes hide is written `parent.body`
+  (one group out) or `root.body` (the top of the graph), wherever it shows; assistants and the command line can write
+  them too. `parent` and `root` can no longer be names.
 - **Runs show.** Nodes joined as the node above, which always move together, are joined by a rail in the graph's gutter.
   While dragging, each run is drawn as one card, and long runs fold to their ends; the graph scrolls to keep two rows
   in sight beyond what you hold, and the legend explains the colours.
