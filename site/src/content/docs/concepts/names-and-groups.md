@@ -39,10 +39,18 @@ description wherever plain `body` would mean another node. That's also why `pare
 Nodes inside a block can see out: a node in the lid can use `width` from above the lid. Nodes outside can't see in,
 except through the group's name.
 
-Select a group's node and the view shows **its last shape**: the last node in it that makes a solid or a sketch, so a
-part built inside a group shows as finished. Its **Shows** setting, in the inspector, can show **all its shapes**
-together instead, each where it is, as for an assembly of parts. The setting changes only what the view shows and
-what exporting the group writes, not the group itself: `base.body` is the same either way.
+A group's **shape** is the last node in it that makes one: a solid, a sketch, or a list of them. Numbers, yes-or-nos,
+offsets and selections don't count, so a group can end with its sizes. A part built in a group is that group's shape,
+so the group is the finished part:
+
+- **By name:** a Cut whose tool is `lid` cuts the lid's finished shape, while `lid.wall` still reaches inside.
+- **As the node above:** a node after the group, such as a Move, works on its shape, as after any other node.
+- **In the view and in exports:** select the group's node and the view shows its shape, as that node's, so you can pick
+  on it. The inspector says what it is.
+
+A group with nothing in it that makes a shape, such as `inputs`, has no shape. That's fine until something uses it
+where a shape goes, which then says so. If the group's shape fails, the group fails with it, rather than quietly
+showing an earlier shape. To see several parts together, put them in a **List**.
 
 A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each node is an item,
 reached by its position from 0, as `holes[0]`, `holes[1]`.

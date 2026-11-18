@@ -3,14 +3,10 @@
   "version": 3,
   "nodes": [
     {
-      "id": "stk5r99fk2",
+      "id": "v3dn59tbcw",
       "operation": "value.object",
       "version": 1,
-      "arguments": {
-        "shows": {
-          "choice": "Last shape"
-        }
-      },
+      "arguments": {},
       "blocks": [
         {
           "name": "nodes",

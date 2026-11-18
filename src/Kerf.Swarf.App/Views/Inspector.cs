@@ -279,7 +279,9 @@ public sealed class Inspector : UserControl
 
     private bool Gives(Node r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
         kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Output is { } output &&
-        (output == kind || output == ValueKind.Any || also?.Contains(output) == true);
+        (output == kind || output == ValueKind.Any || also?.Contains(output) == true ||
+         // A group with a shape gives it where a shape goes (Flow.ShapeOf).
+         r.Operation == Flow.Object && Flow.ShapeOf(r, Registry.Find) is { } made && Gives(made, kind, also));
 
     /// <summary>What can feed a parameter of a kind (and any it also accepts: a selector takes a solid or a sketch), seen
     /// from a node.</summary>
@@ -931,7 +933,13 @@ public sealed class Inspector : UserControl
             }
 
             case ObjectValue o:
-                // An object's properties and a list's items (C8), one level: a nested one shows its summary.
+                // A group's shape (Flow.ShapeOf), then its properties (C8), one level: a nested one shows its summary.
+                _properties.Children.Add(Property("Shape", o.Shape switch
+                {
+                    null => "none: nothing in it makes one",
+                    PartValue op => NodeText.Output(op),
+                    var shape => shape.Summary,
+                }));
                 foreach (var (name, v) in o.Properties.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     _properties.Children.Add(Property($".{name}", v.Summary));

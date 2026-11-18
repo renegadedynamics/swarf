@@ -90,7 +90,10 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
 - **Several independent parts:** build each in a group named for the part (`base`, `lid`), its nodes in the group's
   nodes block, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
-- **Names belong to their group:** each part can have its own `body`, and the finished lid is `@lid.body`. Inside a
+- **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
+  count). So `@lid` is the finished lid (`op.union shape=@base tool=@lid`), and a node right after a group works on its
+  shape as the node above. A group with no shape (`inputs`) can't be used as one, and says so.
+- **Names belong to their group:** each part can have its own `body`, reached from outside as `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
   (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
   nodes above it, in its block or the blocks around it.

@@ -9,8 +9,8 @@ namespace Kerf.Swarf.State;
 /// <summary>
 /// What the view shows (vision.md: the model at any node): the selected node's solid, sketch or outline (C20), or for a
 /// selector node the solid it selects from with its selection marked, or else the nearest of those above, saying why.
-/// A list, or a group showing all its shapes, shows several shapes at once, each where it is (<see cref="Items"/>);
-/// a group showing its last shape shows that node's (C8, 0.2.0).
+/// A list shows several shapes at once, each where it is (<see cref="Items"/>); a group shows its shape, its last node
+/// that makes one (C8; Flow.ShapeOf), as that node's.
 /// Edges and faces are marked by their index in the shape's own <c>Edges()</c> or <c>Faces()</c>, the numbering the
 /// viewer uses (C17).
 /// </summary>
@@ -136,13 +136,13 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     public bool IsWhole => Items.Count > 0;
 
     /// <summary>
-    /// What a list or a group shows (C8, 0.2.0): a list all its items, each where it is (never spread out); a group,
-    /// by its Shows setting, its last node that makes a shape (the default) or all of them. A group's last shape is
-    /// shown as its node's own, so it can be picked on. Null when there's no shape in it.
+    /// What a list or a group shows (C8, 0.2.0): a list all its items, each where it is (never spread out); a group its
+    /// shape, its last node that makes one, shown as that node's own, so it can be picked on. Null when there's no
+    /// shape in it.
     /// </summary>
     private static Shown? Whole(AppState s, Node target, Value value, string label)
     {
-        if (target.Operation == Flow.Object && !ShowsAll(target))
+        if (target.Operation == Flow.Object)
         {
             if (LastShape(s, target) is not { } last)
             {
@@ -161,8 +161,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return null;
         }
 
-        var what = target.Operation == Flow.Object ? "all its shapes" : $"{items.Count} shape{(items.Count == 1 ? "" : "s")}";
-        var note = $"{label}: {what} together. Select one to pick on it";
+        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it";
         return Together(target.Id, items, failed > 0 ? $"{note}; {failed} failed and aren't shown" : note);
     }
 
@@ -182,23 +181,17 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     private static Shown Together(NodeId node, IReadOnlyList<ShownItem> items, string note) =>
         new(node, Combined(items), [], [], note + ".") { Items = items };
 
-    private static bool ShowsAll(Node group) =>
-        group.Arguments.TryGetValue(Flow.Shows, out var a) && a is Literal { Value: ChoiceValue { Choice: Flow.ShowsAll } };
-
-    /// <summary>A group's last node that has something to show, as items: one shape, or a list's or group's.</summary>
+    /// <summary>A group's shape (Flow.ShapeOf) as items: one shape, or a list's or a group's. Null when it has none, or
+    /// its shape failed or has nothing to show (the group's node says why).</summary>
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
-        var nodes = group.Block("nodes")?.Nodes ?? [];
-        for (var i = nodes.Count - 1; i >= 0; i--)
+        if (Flow.ShapeOf(group, Registry.Default.Find) is not { } made)
         {
-            var failed = 0;
-            if (ItemsOf(s, nodes[i], s.ResultOf(nodes[i].Id), ref failed) is { Count: > 0 } items)
-            {
-                return items;
-            }
+            return null;
         }
 
-        return null;
+        var failed = 0;
+        return ItemsOf(s, made, s.ResultOf(made.Id), ref failed) is { Count: > 0 } items ? items : null;
     }
 
     /// <summary>The shapes a node's value holds, in order. A list's or a group's nodes give their own (a group inside by
@@ -215,11 +208,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                 failed++;
                 break;
-            case ObjectValue when node.Operation == Flow.Object && !ShowsAll(node):
+            case ObjectValue when node.Operation == Flow.Object:
                 items.AddRange(LastShape(s, node) ?? []);
                 break;
-            case ListValue or ObjectValue when node.Operation is Flow.Object or Flow.List:
-                foreach (var inner in node.Block(node.Operation == Flow.Object ? "nodes" : "items")?.Nodes ?? [])
+            case ListValue when node.Operation == Flow.List:
+                foreach (var inner in node.Block("items")?.Nodes ?? [])
                 {
                     items.AddRange(ItemsOf(s, inner, s.ResultOf(inner.Id), ref failed));
                 }
@@ -233,7 +226,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         return items;
     }
 
-    /// <summary>The shapes in a value no nodes stand behind: a list's in order, a group's by its properties' names.</summary>
+    /// <summary>The shapes in a value no nodes stand behind: a list's in order, a group's shape.</summary>
     private static void Unrowed(string id, Value value, List<ShownItem> items)
     {
         switch (value)
@@ -248,12 +241,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 }
 
                 break;
-            case ObjectValue o:
-                foreach (var key in o.Properties.Keys.Order(StringComparer.Ordinal))
-                {
-                    Unrowed($"{id}.{key}", o.Properties[key], items);
-                }
-
+            case ObjectValue { Shape: { } shape }:
+                Unrowed(id, shape, items);
                 break;
         }
     }

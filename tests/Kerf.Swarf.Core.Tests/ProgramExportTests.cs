@@ -24,7 +24,7 @@ public sealed class ProgramExportTests
     public static TheoryData<string> Graphs => new()
     {
         "an if", "a switch", "a loop of holes", "a list cut all at once", "while", "until", "a function", "a parameter", "is error",
-        "objects and lists", "names repeated in objects",
+        "objects and lists", "names repeated in objects", "groups used as solids",
     };
 
     private static Graph Build(string name)
@@ -139,6 +139,16 @@ public sealed class ProgramExportTests
                 var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
                     Node("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
                 return Graph.Of(base1, lid, Node("op.union", ("shape", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
+            }
+
+            case "groups used as solids":
+            {
+                // A group's shape is its last node that makes one (owner, 18 November 2026): the base, by name, and the
+                // lid, as the node above, each its finished part; the lid's last node, a number, isn't its shape.
+                var base1 = Node("value.object").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
+                var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
+                    Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
+                return Graph.Of(base1, lid, Node("op.union", ("shape", Up), ("tool", Ref(base1))));
             }
 
             default:
