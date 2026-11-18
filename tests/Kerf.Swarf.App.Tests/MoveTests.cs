@@ -207,9 +207,19 @@ public sealed class MoveTests
         var outcome = Moves.Step(State(a), a.Id, -1, MoveMode.Keep);
         Assert.Contains("already first", outcome.Refused);
     }
+
+    [Fact]
+    public void A_first_node_taking_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses()
+    {
+        var fillet = Fillet();
+        var group = Node.Create(Flow.Object, 1).WithName("g").WithBlocks(Block.Of("properties"));
+        var outcome = Moves.Step(State(fillet, group), group.Id, -1, MoveMode.Carry);
+        Assert.False(outcome.Moved);
+        Assert.Contains("stays first", outcome.Refused);
+        Assert.DoesNotContain("what it uses", outcome.Refused);
+    }
 }
 
-/// <summary>Moving nodes through the keys: a refusal shown, re-linking asked about first, "Don't ask again" kept.</summary>
 public sealed class MoveUiTests
 {
     private static async Task Settle(MainView view)
@@ -394,6 +404,32 @@ public sealed class DragUiTests
         Assert.Equal([group.Id], graph.Nodes.Select(n => n.Id));
         Assert.Equal([size.Id, plate.Id], graph[group.Id].Blocks[0].Nodes.Select(n => n.Id));
         window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task An_open_group_is_pushed_into_at_its_bottom_wherever_the_pointer_is_and_a_collapsed_one_passed()
+    {
+        Node Number(string name) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.Length)))).WithName(name);
+        async Task<Graph> Push(bool open)
+        {
+            var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+            var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+            window.Show();
+            var group = Node.Create(Flow.Object, 1).WithName("g").WithBlocks(Block.Of("properties", Number("a"), Number("b")));
+            view.Store.Dispatch(s => s with { Graph = Graph.Of(group, Number("c")), Expanded = open ? new HashSet<NodeId> { group.Id } : new HashSet<NodeId>() });
+            await Settle(view);
+            var row = Named(view, "Node2");
+            var from = At(window, row, 300, row.Bounds.Height / 2);
+            await Drag(view, window, from, from - new Avalonia.Point(0, open ? 20 : 40));
+            var graph = view.Store.State.Graph;
+            window.Close();
+            return graph;
+        }
+
+        var opened = await Push(open: true);
+        Assert.Equal(["a", "b", "c"], opened.Nodes[0].Blocks[0].Nodes.Select(n => n.Name)); // in, at the bottom
+        var collapsed = await Push(open: false);
+        Assert.Equal(["c", "g"], collapsed.Nodes.Select(n => n.Name)); // past it, on the left
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]

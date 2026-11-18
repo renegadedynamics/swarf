@@ -538,7 +538,14 @@ public static class Moves
             // Up: past the nearest unit above that it doesn't need; what it needs between comes too.
             var needed = Closure(mine, u => uses[u]);
             var past = Enumerable.Range(0, mine).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
-            if (past < 0 || (past == 0 && Pinned(nodes)))
+            if (past == 0 && Pinned(nodes))
+            {
+                // Not what it uses: the first node would take a different input with anything above it.
+                return new MoveOutcome(s, $"{name} can't go above {Called(s.Graph, nodes[0].Id)}: that takes what its block starts from as " +
+                                          "the node above, so it stays first.", []);
+            }
+
+            if (past < 0)
             {
                 return new MoveOutcome(s, $"{name} is as high as what it uses lets it go.", []);
             }

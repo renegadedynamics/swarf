@@ -987,13 +987,14 @@ public sealed class GraphPanel : UserControl
         var step = Moves.Step(s, id, by, mode);
         if (step.Moved && step.State.Graph.Find(id) is { } after)
         {
-            // The nearest sibling passed: into it, if it has blocks and the pointer says so.
+            // The nearest sibling passed: into it if it has blocks and is open, its contents in view (owner, 18 November
+            // 2026); a collapsed one only if the pointer is on the right, opening it after a pause.
             var index = after.Nodes.Select((n, i) => (n.Id, i)).ToDictionary(e => e.Id, e => e.i);
             var passed = place.Nodes.Select((n, i) => (n, i))
                 .Where(e => e.n.Id != id && (by < 0 ? e.i < place.Index && index[e.n.Id] > after.Index : e.i > place.Index && index[e.n.Id] < after.Index))
                 .Select(e => e.n).ToList();
             var near = by < 0 ? passed[^1] : passed[0];
-            if (into && near.Blocks.Count > 0)
+            if (near.Blocks.Count > 0 && (into || s.Expanded.Contains(near.Id)))
             {
                 if (!s.Expanded.Contains(near.Id))
                 {
