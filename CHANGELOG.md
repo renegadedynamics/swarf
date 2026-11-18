@@ -75,6 +75,8 @@ how to use it all.
   as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
   works as it did. The command line and the assistant tools still call the operation `value.object`.
+- **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
+  used them, so undoing recent edits is still instant.
 
 ## 0.1.0 (not yet released)
 

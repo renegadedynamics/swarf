@@ -237,6 +237,11 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
 - **A shared shape may be meshed from any thread;** no lock is needed.
 - **On one thread (the VS Code build) a running operation can't be cancelled or overlapped,** and the UI waits for
   it. The evaluator still works there, one row at a time, through its pluggable scheduling (C6).
+- **The cache is trimmed** (18 November 2026): a cached result is kept for 25 finished runs after the last run that
+  used it, then forgotten, so undoing and redoing recent edits is served from the cache while a long session's memory
+  doesn't only grow. A run is one evaluation of the graph or one preview of a function. Every row's latest result is
+  still kept by the app (the model at any row); only the evaluator's cache of past inputs is trimmed, and a forgotten
+  result is worked out again, the same.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
