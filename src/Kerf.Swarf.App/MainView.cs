@@ -52,7 +52,6 @@ public sealed class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
-        _graph.Said = text => ShowMessage(text, error: false, warning: true);
         var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
         Chat = Chats?.Invoke(this);
 

@@ -95,7 +95,7 @@ public sealed class GraphPanel : UserControl
         DockPanel.SetDock(legend, Dock.Bottom);
         dock.Children.Add(header);
         dock.Children.Add(legend);
-        dock.Children.Add(_scroll);
+        dock.Children.Add(new Panel { Children = { _scroll, _cancel, _hint } });
         Content = dock;
 
         store.Changed += (before, after) =>
@@ -915,12 +915,12 @@ public sealed class GraphPanel : UserControl
     // gives way.
 
     // The feel, together so it can be tuned.
-    private const double StartDrag = 4, ResistBase = 10, ResistPerRow = 3, EdgeBand = 40, EdgeSpeed = 14;
+    private const double StartDrag = 4, ResistBase = 10, ResistPerRow = 3, EdgeBand = 40, EdgeSpeed = 14, CancelWidth = 20;
     private static readonly TimeSpan OpenAfter = TimeSpan.FromMilliseconds(400);
 
     /// <summary>The next step one way: the preview it would give, how far the rows passed reach (pixels, rows), or why
     /// it can't go (and the row in the way), or a collapsed node to open first.</summary>
-    private sealed record Candidate(AppState? To, double Run, int Rows, string? Refused, NodeId? Wall, NodeId? Open);
+    private sealed record Candidate(AppState? To, double Run, int Rows, string? Refused, NodeId? Wall, NodeId? Open, bool Back = false);
 
     private sealed class Push
     {
@@ -939,8 +939,14 @@ public sealed class GraphPanel : UserControl
         public DateTime OpeningSince { get; set; }
         public HashSet<NodeId> Opened { get; } = [];
         public NodeId? Wall { get; set; }
-        public string? Said { get; set; }
         public IReadOnlySet<NodeId> Changed { get; set; } = new HashSet<NodeId>();
+
+        // The steps taken, each with its direction: pushing back the other way retraces them, so what was collected or
+        // pushed along goes back where it came from (owner, 18 November 2026).
+        public List<(AppState Before, int By)> Steps { get; } = [];
+
+        // On the strip at the left edge: shown as it was, and let go there, nothing moves.
+        public bool Cancelling { get; set; }
 
         // How far the row was moved by things other than steps (folding, opening) that scrolling couldn't take up, so
         // a fold doesn't count as a push.
@@ -961,13 +967,59 @@ public sealed class GraphPanel : UserControl
     /// <summary>A push finished: the move to make. The head asks first if what any node uses changed.</summary>
     public Func<Func<AppState, MoveOutcome>, Task>? Pushed { get; set; }
 
-    /// <summary>Why the node won't go further, said once each time it changes.</summary>
-    public Action<string>? Said { get; set; }
-
     /// <summary>Whether a node is being dragged.</summary>
     public bool Dragging => _push is not null;
 
-    private AppState Shown => _push?.Preview ?? _holding ?? _store.State;
+    private AppState Shown => _push is { } p ? (p.Cancelling ? p.Start with { Expanded = Opened(p) } : p.Preview) : _holding ?? _store.State;
+
+    // The strip at the graph's left edge while dragging: let go on it to cancel (owner, 18 November 2026).
+    private readonly Border _cancel = CancelStrip();
+
+    private static Border CancelStrip()
+    {
+        var label = Ui.Text("Release to cancel", Tokens.TextSmall, Tokens.Error, FontWeight.SemiBold);
+        label.IsVisible = false;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var icon = Icons.Create(Icons.X, 14, Tokens.Error);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        return new Border
+        {
+            Width = CancelWidth, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch, IsVisible = false,
+            CornerRadius = new CornerRadius(0, Tokens.RadiusM, Tokens.RadiusM, 0), IsHitTestVisible = false, Name = "CancelStrip",
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0), Children = { icon, label } },
+        };
+    }
+
+    // Why a push won't go further, over the bottom of the graph: a banner would move the graph under the pointer.
+    private readonly Border _hint = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Tokens.SpaceS),
+        Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1),
+        IsVisible = false, IsHitTestVisible = false, MaxWidth = 380, Name = "PushHint",
+        Child = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Tokens.TextSmall },
+    };
+
+    private void Hint(string? text)
+    {
+        _hint.IsVisible = text is not null;
+        if (text is not null)
+        {
+            ((TextBlock)_hint.Child!).Text = text;
+            _hint.Token(Border.BackgroundProperty, Tokens.Surface);
+            _hint.Token(Border.BorderBrushProperty, Tokens.Error);
+            ((TextBlock)_hint.Child!).Token(TextBlock.ForegroundProperty, Tokens.Text);
+        }
+    }
+
+    private void ShowCancel()
+    {
+        var active = _push?.Cancelling == true;
+        _cancel.IsVisible = _push is not null;
+        _cancel.Width = active ? 150 : CancelWidth;
+        ((StackPanel)_cancel.Child!).Children[1].IsVisible = active;
+        var c = Avalonia.Media.Color.Parse("#DC2626");
+        _cancel.Background = new SolidColorBrush(Avalonia.Media.Color.FromArgb(active ? (byte)0x40 : (byte)0x18, c.R, c.G, c.B));
+    }
 
     /// <summary>Where a row is drawn: its place, moved by any slide still running.</summary>
     private static double Top(Control view) => view.Bounds.Y + ((view.RenderTransform as TranslateTransform)?.Y ?? 0);
@@ -1070,6 +1122,16 @@ public sealed class GraphPanel : UserControl
             (p.Alone, p.Up, p.Down) = (alone, null, null);
         }
 
+        var cancelling = at.X < CancelWidth;
+        if (cancelling != p.Cancelling)
+        {
+            // Onto the strip, everything slides back to where it was; off it, back to where the push had got to.
+            (p.Cancelling, p.Opening, p.Wall, p.Up, p.Down) = (cancelling, null, null, null, null);
+            _animate = true;
+            Rebuild();
+        }
+
+        ShowCancel();
         Evaluate();
     }
 
@@ -1078,6 +1140,13 @@ public sealed class GraphPanel : UserControl
     {
         if (_push is not { } p || !_views.TryGetValue(p.Node, out var view))
         {
+            return;
+        }
+
+        if (p.Cancelling)
+        {
+            Hint(null);
+            PlaceDragged();
             return;
         }
 
@@ -1103,6 +1172,15 @@ public sealed class GraphPanel : UserControl
 
         if (far && c.To is { } next && depth < 20)
         {
+            if (c.Back)
+            {
+                p.Steps.RemoveAt(p.Steps.Count - 1);
+            }
+            else
+            {
+                p.Steps.Add((p.Preview, shift < 0 ? -1 : 1));
+            }
+
             Step(p, next);
             Evaluate(depth + 1);
             return;
@@ -1115,11 +1193,7 @@ public sealed class GraphPanel : UserControl
             Rebuild();
         }
 
-        if (far && c.Refused is { } why && why != p.Said)
-        {
-            p.Said = why;
-            Said?.Invoke(why);
-        }
+        Hint(far ? c.Refused : null);
 
         PlaceDragged();
     }
@@ -1170,6 +1244,12 @@ public sealed class GraphPanel : UserControl
         if (s.Graph.Find(id) is not { } place)
         {
             return new Candidate(null, 0, 0, null, null, null);
+        }
+
+        // Pushing back the way it came retraces the last step, putting back what it collected or pushed along.
+        if (p.Steps.Count > 0 && p.Steps[^1].By == -by)
+        {
+            return Make(s, p.Steps[^1].Before, id) with { Back = true };
         }
 
         var step = Moves.Step(s, id, by, mode);
@@ -1279,7 +1359,7 @@ public sealed class GraphPanel : UserControl
 
         EndPush();
         e.Pointer.Capture(null);
-        var graph = p.Preview.Graph;
+        var graph = p.Cancelling ? p.Start.Graph : p.Preview.Graph;
         _animate = true;
         if (ReferenceEquals(graph, p.Start.Graph))
         {
@@ -1324,6 +1404,8 @@ public sealed class GraphPanel : UserControl
         _tick = null;
         _push = null;
         _marker = null;
+        ShowCancel();
+        Hint(null);
     }
 
     /// <summary>Every node inside a node's blocks, at any depth.</summary>
