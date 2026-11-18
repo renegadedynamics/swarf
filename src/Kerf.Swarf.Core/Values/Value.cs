@@ -124,8 +124,12 @@ public sealed record SketchValue(Sketch Sketch) : Value
         {
             var faces = Sketch.Faces().Count;
             var points = Operations.Holes.PointsOf(Sketch).Count;
-            return $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" +
-                   (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points");
+            var open = Operations.Paths.LooseOf(Sketch).Count;
+            static string Curves(int n) => n == 1 ? "1 curve" : $"{n} curves";
+            var made = faces == 0 && open > 0
+                ? $"path, {Curves(open)}" // open curves alone: a path to sweep along (docs/sketch-nodes.md)
+                : $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" + (open > 0 ? $", {Curves(open)} open" : "");
+            return made + (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points");
         }
     }
 

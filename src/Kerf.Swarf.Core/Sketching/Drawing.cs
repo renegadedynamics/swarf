@@ -344,6 +344,79 @@ public sealed partial class Drawing
     public IReadOnlySet<string> Profile =>
         Lines.Where(l => l.Kind is "line" or "circle" or "arc" && !l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The lines and arcs that aren't construction and enclose nothing (docs/sketch-nodes.md, decision 2): left over once
+    /// every curve with an end joined to nothing else is taken away, again and again, so what's left closes on itself.
+    /// Ends are joined by a coincident constraint, by an on constraint (a line ending on a circle divides it), or by being
+    /// drawn in the same place. Worked out from the drawing alone, so the C# export makes the same sketch. They stay in
+    /// the sketch as edges, beside its faces: a path to sweep along.
+    /// </summary>
+    public IReadOnlySet<string> Loose
+    {
+        get
+        {
+            var profile = Lines.Where(l => l.Kind is "line" or "arc" && !l.Construction).ToDictionary(l => l.Words[0], StringComparer.Ordinal);
+            var at = new Dictionary<string, Point2D>(StringComparer.Ordinal);
+            foreach (var (id, line) in profile)
+            {
+                var points = line.Words.Where(w => w.StartsWith('(')).Select(Point).ToList();
+                var (start, end) = line.Kind == "line" ? (points[0], points[1]) : (points[1], points[2]);
+                if (start is { } s0 && end is { } e0)
+                {
+                    at[id + ".start"] = s0;
+                    at[id + ".end"] = e0;
+                }
+            }
+
+            // Which ends are joined to which, and which are held on a curve.
+            var parent = at.Keys.ToDictionary(k => k, k => k, StringComparer.Ordinal);
+            string Root(string k) => parent[k] == k ? k : parent[k] = Root(parent[k]);
+            void Join(string a, string b)
+            {
+                if (parent.ContainsKey(a) && parent.ContainsKey(b))
+                {
+                    parent[Root(a)] = Root(b);
+                }
+            }
+
+            foreach (var line in Lines.Where(l => l.Kind == "coincident" && l.Words.Count == 2))
+            {
+                Join(line.Words[0], line.Words[1]);
+            }
+
+            var keys = at.Keys.ToList();
+            for (var i = 0; i < keys.Count; i++)
+            {
+                for (var j = i + 1; j < keys.Count; j++)
+                {
+                    if (Math.Abs(at[keys[i]].X - at[keys[j]].X) < 1e-6 && Math.Abs(at[keys[i]].Y - at[keys[j]].Y) < 1e-6)
+                    {
+                        Join(keys[i], keys[j]);
+                    }
+                }
+            }
+
+            var held = Lines.Where(l => l.Kind == "on" && l.Words.Count >= 2).Select(l => l.Words[0]).Where(parent.ContainsKey).Select(Root).ToHashSet(StringComparer.Ordinal);
+            var left = profile.Keys.ToHashSet(StringComparer.Ordinal);
+            var loose = new HashSet<string>(StringComparer.Ordinal);
+            while (true)
+            {
+                var counts = left.SelectMany(c => new[] { Root(c + ".start"), Root(c + ".end") }).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count());
+                var dangling = left.Where(c => new[] { c + ".start", c + ".end" }.Any(e => counts[Root(e)] < 2 && !held.Contains(Root(e)))).ToList();
+                if (dangling.Count == 0)
+                {
+                    return loose;
+                }
+
+                foreach (var c in dangling)
+                {
+                    left.Remove(c);
+                    loose.Add(c);
+                }
+            }
+        }
+    }
+
     /// <summary>The points that aren't construction, in the order drawn: kept in the sketch as points, where holes go.</summary>
     public IReadOnlyList<string> Points =>
         [.. Lines.Where(l => l.Kind == "point" && !l.Construction).Select(l => l.Words[0])];
@@ -573,10 +646,13 @@ public sealed partial class Drawing
     /// </summary>
     public string CSharpWithPoints(string solved)
     {
-        var points = $"new[] {{ {string.Join(", ", Points.Select(p => $"\"{p}\""))} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
-        return Profile.Count == 0
-            ? $"new Sketch({points})"
-            : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f).Concat({points}))";
+        var points = Points.Count == 0 ? "Enumerable.Empty<Shape>()"
+            : $"new[] {{ {string.Join(", ", Points.Select(p => $"\"{p}\""))} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
+        var loose = Loose;
+        var open = loose.Count == 0 ? "" : $".Concat({solved}.Edges().Where(e => e.Id is {string.Join(" or ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))}).Select(e => (Shape)e.Edge))";
+        return Profile.Count == 0 || Profile.All(loose.Contains)
+            ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
+            : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>.</summary>

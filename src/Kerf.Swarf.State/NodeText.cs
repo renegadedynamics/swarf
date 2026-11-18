@@ -146,23 +146,6 @@ public static class NodeText
             return $"{op.DisplayName}: {Side("a")} {symbol} {Side("b")}";
         }
 
-        if (op.Category == "Outlines")
-        {
-            // Points in the sketch's plane read as a maker writes them: "Line: (0, -10) to (50, -10)", "Line to: (50, 10)".
-            string Point(string name) => node.Arguments.TryGetValue(name, out var a) && a is Literal { Value: VectorValue v } && v.Z == 0
-                ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})"
-                : node.Arguments.TryGetValue(name, out var b) ? Argument(graph, registry, node.Id, b) : op.Parameter(name)?.Default?.Summary ?? "?";
-            var outline = node.Arguments.TryGetValue("outline", out var o) && Argument(graph, registry, node.Id, o) is { Length: > 0 } from ? $" from {from}" : "";
-            return op.Id switch
-            {
-                "outline.line" => $"{op.DisplayName}: {Point("from")} to {Point("to")}",
-                "outline.arc-to" => $"{op.DisplayName}: {Point("to")}, through {Point("through")}{outline}",
-                "outline.radius-arc-to" => $"{op.DisplayName}: {Point("to")}, radius {(node.Arguments.TryGetValue("radius", out var r) ? Argument(graph, registry, node.Id, r) : "10 mm")}{outline}",
-                "outline.close" => outline.Length > 0 ? $"{op.DisplayName}{outline}" : op.DisplayName,
-                _ => $"{op.DisplayName}: {Point("to")}{outline}",
-            };
-        }
-
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
         foreach (var p in op.Parameters)

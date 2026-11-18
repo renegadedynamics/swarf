@@ -246,6 +246,21 @@ public sealed class MainView : UserControl
     // The block the palette adds to, when opened from a block's add button; else after the selected node.
     private (Core.Graphs.NodeId Owner, string Block)? _into;
 
+    private void Starter(string kind)
+    {
+        var into = _into;
+        void Make(int sides) => Store.Dispatch(s => Commands.AddStarter(s, Store.Registry, kind, sides, into));
+        if (kind != "Polygon")
+        {
+            Make(6);
+            return;
+        }
+
+        int[] counts = [6, 3, 4, 5, 7, 8, 9, 10, 12];
+        _palette.Choose([.. counts.Select(n => new PaletteItem($"{n} sides{(n switch { 3 => ", a triangle", 4 => ", a square", 6 => ", a hexagon", 8 => ", an octagon", _ => "" })}",
+            "Polygon", Icons.PenLine, () => Make(n)))], "How many sides? 6 unless you choose…");
+    }
+
     private void Add(string operation)
     {
         var into = _into;
@@ -402,6 +417,24 @@ public sealed class MainView : UserControl
             }
         }
 
+        // Starter sketches (docs/sketch-nodes.md, part 3): a sketch holding the shape, fully constrained, sized by name.
+        // A polygon asks how many sides first.
+        if (!sketch)
+        {
+            foreach (var kind in Core.Sketching.Starters.Kinds)
+            {
+                var description = kind switch
+                {
+                    "Rectangle" => "A sketch of a rectangle, centred, sized by its width and height.",
+                    "Circle" => "A sketch of a circle, centred, sized by its diameter.",
+                    "Polygon" => "A sketch of a regular polygon (you choose how many sides), centred, sized by the radius to its corners.",
+                    "Slot" => "A sketch of a slot, centred along X, sized by the distance between its ends' centres and their radius.",
+                    _ => "A sketch of a rectangle with rounded corners, centred, sized by its width, height and corner radius.",
+                };
+                items.Add(new PaletteItem(kind, "Sketches", Icons.PenLine, () => Starter(kind), Description: description));
+            }
+        }
+
         // The graph's functions (C8): a call, and editing each. A function can't call itself.
         foreach (var f in state.Graph.Functions)
         {
@@ -533,6 +566,9 @@ public sealed class MainView : UserControl
             (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
             (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
             (Key.C, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle)),
+            (Key.G, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon)),
+            (Key.O, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Slot)),
+            (Key.U, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.RoundedRectangle)),
             (Key.A, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Arc)),
             (Key.T, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.TangentArc)),
             (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),

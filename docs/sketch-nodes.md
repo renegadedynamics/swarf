@@ -241,3 +241,25 @@ document of its own, after the Sketch work).
   shows the node's sketch with it marked, constraints too. The inspector's Sketch section is gone; its **Draw in the
   view** stays, on the sketch and on its nodes.
 - **Not written to C#:** a number in a sketch worked out from its solve, which the export refuses, saying so.
+
+*Part 3 as built, starters (18 November 2026):*
+
+- **Starters** (`Starters`, Core): Rectangle, Circle, Polygon, Slot and Rounded rectangle as whole drawings, each fully
+  constrained (tested: no warnings, the area worked out by hand, centred), centred by a construction point fixed at
+  the origin and a symmetric constraint, sized by named dimensions (`width`, `height`, `diameter`, `radius`,
+  `centres`). The palette has them outside sketches (`Commands.AddStarter`, one undo step; the sketch named for the
+  shape); **Polygon** asks how many sides with a follow-up choice in the palette (6 first, so Enter takes it). The
+  assistants add them by name with their sizes as arguments (`add Slot centres=30 mm`), and `operations` lists them.
+- **Sketch mode's tools** get the shapes too: Polygon (G: centre, corner; six sides), Slot (O: two centres, then the
+  radius) and Rounded rectangle (U: two corners, the corners a fifth of the short side), held in shape but not placed
+  or sized, drawn by the same code as the starters (`Starters.Lines`).
+- **The construction nodes are gone:** Rectangle, Rounded rectangle, Circle, Polygon, Slot, and the outline's Line, Line
+  to, Arc to, Radius arc to, Tangent arc to and Close. Helix stays, giving an outline; Regions stays. The examples, the
+  how-to scenes and the showcase's recorded conversation use starters and drawings instead; 0.2's saved test files are
+  written again.
+- **Paths** (decision 2): `Drawing.Loose` finds the lines and arcs that enclose nothing, from the drawing alone (ends
+  joined by coincident, on, or drawn in the same place; then those with an end joined to nothing taken away, again and
+  again), so the C# export makes the same sketch. They stay in the result as edges; a sketch of nothing else is a path
+  (its summary says *path, 3 curves*, with no warning), beside faces they're kept and Kerf's warning stands. Sweep's
+  path takes a sketch, following its open curves (`Paths.LooseOf`); sketch Booleans and rounded corners refuse open
+  curves, saying so, and extruding a path says it has no faces.

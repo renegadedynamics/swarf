@@ -314,7 +314,7 @@ public sealed class UiTests
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
         Assert.Equal("Exported node 11's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
 
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.circle"));
+        view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);

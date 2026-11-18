@@ -10,7 +10,7 @@ solid's faces, curved ones included.
 
 ## A sketch made a plate
 
-1. Add a sketch, such as a **Rectangle** 40 × 30 mm, from the palette (**Ctrl+K**).
+1. Add a sketch, such as a **Rectangle** from the palette (**Ctrl+K**), its `width` 40 mm and `height` 30 mm.
 2. Add a **Thicken**. A new Thicken node selects the top faces of the node above, which for a flat sketch is all of it.
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).

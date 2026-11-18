@@ -30,31 +30,27 @@ public static class Examples
     }
 
     /// <summary>
-    /// Sketching (C20): a link's outline drawn segment by segment (lines, and a tangent arc round its end), closed, with
-    /// a hole cut from the sketch, extruded; then a boss sketched on its top face and joined.
+    /// Sketching (C20; docs/sketch-nodes.md, part 3): a link from the palette's starter sketches, a slot with a circle cut
+    /// at one end, extruded; then a rounded rectangle placed on its top face and joined, as a boss.
     /// </summary>
     public static Graph SketchedLink()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
-        static Literal Point(double x, double y) => new(new VectorValue(x, y, 0));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
         var up = Above.Instance;
 
-        var start = Node("outline.line", ("from", Point(0, -10)), ("to", Point(50, -10))).WithName("outline");
-        var round = Node("outline.tangent-arc-to", ("outline", up), ("to", Point(50, 10)));
-        var back = Node("outline.line-to", ("outline", up), ("to", Point(0, 10)));
-        var profile = Node("outline.close", ("outline", up)).WithName("profile");
-        var circle = Node("sketch.circle", ("radius", Mm(5)));
-        var hole = Node("sketch.move", ("sketch", up), ("offset", new Literal(new VectorValue(50, 0, 0)))).WithName("hole"); // the arc's centre
-        var cut = Node("sketch.cut", ("sketch", new NodeReference(profile.Id)), ("tool", up));
+        var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(50, 10)).WithName("outline");
+        var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("circle");
+        var hole = Node("sketch.move", ("sketch", up), ("offset", new Literal(new VectorValue(25, 0, 0)))).WithName("hole"); // the right end's centre
+        var cut = Node("sketch.cut", ("sketch", new NodeReference(outline.Id)), ("tool", up)).WithName("profile");
         var link = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(8))).WithName("link");
         var top = Core.Graphs.Node.Create("select.faces", Core.Operations.BuiltIn.SelectorVersion, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
-        var boss = Node("sketch.rounded-rectangle", ("width", Mm(14)), ("height", Mm(10)), ("radius", Mm(3)));
+        var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
         var onTop = Node("sketch.on-face", ("sketch", up), ("face", new NodeReference(top.Id)));
         // The boss, joined to the link in the same node.
         var raised = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("Join"))),
                          ("target", new NodeReference(link.Id))).WithName("part");
-        return Graph.Of(start, round, back, profile, circle, hole, cut, link, top, boss, onTop, raised);
+        return Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised);
     }
 
     /// <summary>

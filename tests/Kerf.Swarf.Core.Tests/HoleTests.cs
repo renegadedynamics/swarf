@@ -105,7 +105,7 @@ public sealed class HoleTests
     public async Task A_sketch_without_points_is_refused()
     {
         var plate = Box(40, 20, 5);
-        var error = Assert.IsType<ErrorValue>(await Last(plate, Node("sketch.rectangle"), Node("op.hole", ("sketch", Up), ("shape", Ref(plate)))));
+        var error = Assert.IsType<ErrorValue>(await Last(plate, Rect(40, 20), Node("op.hole", ("sketch", Up), ("shape", Ref(plate)))));
         Assert.Equal("swarf.no-points", error.Code);
         Assert.Contains("no points to put holes at", error.Message);
     }

@@ -39,8 +39,10 @@ public static class McpTools
         them. A photo shows proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing
         or datasheet, which from a description, and which you estimated.
 
-        Sketches (sketch.constrained): use one for a profile whose sizes and relations matter, so the maker can change it
-        by its dimensions (a slot, a bracket's outline, a plate with tabs). Its geometry and constraints are nodes in its
+        Sketches (sketch.constrained): every sketch is one. For a plain shape, add a starter by name, its sizes as
+        arguments: Rectangle (width, height), Circle (diameter), Polygon (sides, radius), Slot (centres, radius), Rounded
+        rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
+        profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
         geometry and constraints blocks, written and read as its drawing: text, one item a line,
         in millimetres on XY. Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
         counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An

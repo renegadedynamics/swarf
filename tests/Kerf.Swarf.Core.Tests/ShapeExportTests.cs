@@ -64,7 +64,7 @@ public sealed class ShapeExportTests
     public async Task A_chosen_node_is_written_rather_than_the_graphs_result()
     {
         var token = TestContext.Current.CancellationToken;
-        var (graph, results) = await Evaluated(Box(30, 20, 10).Named("block"), Box(10, 10, 10), Node("sketch.circle", ("radius", Mm(5))));
+        var (graph, results) = await Evaluated(Box(30, 20, 10).Named("block"), Box(10, 10, 10), Disc(5));
 
         var first = ShapeExport.Write(graph, results, ShapeFormat.Stl, graph.Nodes[0].Id, token);
         Assert.Equal(graph.Nodes[0].Id, first.Node);
@@ -84,7 +84,7 @@ public sealed class ShapeExportTests
         var empty = Graph.Empty;
         Assert.Contains("no nodes", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(empty, new Dictionary<NodeId, Value>(), ShapeFormat.Stl, token)).Message);
 
-        var (sketch, sketchResults) = await Evaluated(Node("sketch.circle", ("radius", Mm(5))));
+        var (sketch, sketchResults) = await Evaluated(Disc(5));
         Assert.Contains("needs a solid", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sketch, sketchResults, ShapeFormat.Stl, token)).Message);
         Assert.NotEmpty(ShapeExport.Write(sketch, sketchResults, ShapeFormat.Step, token).Data); // STEP takes a sketch's faces
 

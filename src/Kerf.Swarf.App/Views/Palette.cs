@@ -26,6 +26,10 @@ public sealed class Palette : UserControl
     private readonly TextBlock _description;
     private readonly Border _descriptionBox;
     private List<PaletteItem> _shown = [];
+
+    // A follow-up choice the palette asks for in place of everything it offers (a polygon's number of sides), until it
+    // closes.
+    private IReadOnlyList<PaletteItem>? _choices;
     private int _index;
 
     public Palette(Func<IReadOnlyList<PaletteItem>> items)
@@ -105,8 +109,19 @@ public sealed class Palette : UserControl
         Filter();
     }
 
+    /// <summary>Asks a follow-up choice, once the choice that led to it has closed the palette: these items, with a
+    /// prompt in the search box; the first is taken on Enter.</summary>
+    public void Choose(IReadOnlyList<PaletteItem> choices, string prompt) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        _choices = choices;
+        _search.PlaceholderText = prompt;
+        Show("");
+    });
+
     public void Close()
     {
+        _choices = null;
+        _search.PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}";
         _results.IsVisible = false;
         _search.Text = "";
         Closed?.Invoke();
@@ -131,7 +146,7 @@ public sealed class Palette : UserControl
 
     private void Filter()
     {
-        _shown = Match(_items(), _search.Text);
+        _shown = Match(_choices ?? _items(), _search.Text);
         _index = 0;
         _list.Children.Clear();
         for (var i = 0; i < _shown.Count; i++)

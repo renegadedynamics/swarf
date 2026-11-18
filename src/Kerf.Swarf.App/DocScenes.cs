@@ -45,10 +45,10 @@ public static class DocScenes
         ["bracket-finished"] = v => Example(v, Examples.Bracket(), nodes: 11, select: 11),
 
         // Tutorial 2, a link from a sketch (Examples.SketchedLink).
-        ["link-outline"] = v => Example(v, Examples.SketchedLink(), nodes: 4, select: 4),
-        ["link-profile"] = v => Example(v, Examples.SketchedLink(), nodes: 7, select: 7),
-        ["link-extruded"] = v => Example(v, Examples.SketchedLink(), nodes: 8, select: 8),
-        ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 12, select: 12),
+        ["link-outline"] = v => Example(v, Examples.SketchedLink(), nodes: 1, select: 1),
+        ["link-profile"] = v => Example(v, Examples.SketchedLink(), nodes: 4, select: 4),
+        ["link-extruded"] = v => Example(v, Examples.SketchedLink(), nodes: 5, select: 5),
+        ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 9, select: 9),
 
         // Tutorial 3, a constrained sketch (Examples.ConstrainedLink): sketch mode, what's free, the finished link.
         ["sketch-mode"] = async v =>
@@ -90,14 +90,12 @@ public static class DocScenes
             "sketch.on-face | face=@2",
             "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),
         ["swept-pipe"] = v => Script(v,
-            "sketch.circle | radius=3 mm | rod",
-            "outline.line | from=(0, 0, 0); to=(40, 0, 0)",
-            "outline.tangent-arc-to | to=(60, 20, 0)",
-            "outline.line-to | to=(60, 60, 0)",
+            "Circle | diameter=6 mm | rod",
+            "sketch.constrained | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
             "op.sweep | sketch=@rod"),
         ["loft-square-to-round"] = v => Script(v,
-            "part:sketch.rectangle | width=20 mm; height=20 mm | square",
-            "sketch.circle | radius=5 mm | round",
+            "part:Rectangle | width=20 mm; height=20 mm | square",
+            "Circle | diameter=10 mm | round",
             "value.list",
             "sketch.place | sketch=@square; plane=XY; offset=0 mm | | 3.items",
             "sketch.place | sketch=@round; plane=XY; offset=15 mm | | 3.items",

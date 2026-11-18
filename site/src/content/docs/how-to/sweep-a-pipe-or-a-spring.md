@@ -5,25 +5,27 @@ sidebar:
   order: 3
 ---
 
-A sweep moves a sketch (the profile) along a path and makes a solid of everywhere it goes. The path is an outline of
-lines and arcs, a helix, or edges picked on a solid.
+A sweep moves a sketch (the profile) along a path and makes a solid of everywhere it goes. The path is a sketch of
+lines and arcs that enclose nothing (a **path** sketch), a helix, or edges picked on a solid.
 
 ## A bent pipe
 
-1. Add a **Circle** from the palette (**Ctrl+K**) with Radius 3 mm. This is the profile. Draw it on XY about the
-   origin, as for an extrusion; the sweep moves it to the path's start and turns it to face along the path.
-2. Add a **Line** from (0, 0) to (40, 0), then a **Tangent arc to** (60, 20), then a **Line to** (60, 60). Don't add
-   Close: a path stays an open outline.
-3. Add a **Sweep**. Its Path is the outline above. Set its Sketch to the circle (it shows as missing until you do).
+1. Add a **Circle** from the palette (**Ctrl+K**) and set its `diameter` to 6 mm (expand it in the graph to find
+   it). This is the profile. It's on XY about the origin, as for an extrusion; the sweep moves it to the path's start
+   and turns it to face along the path.
+2. Add a **Sketch**, click **Draw in the view**, and delete the rectangle it starts with. Draw a **Line** from (0, 0)
+   to (40, 0), carry on with a **Tangent arc** to (60, 20), then a line to (60, 60), and **Finish**. Don't close it:
+   lines and arcs that enclose nothing are a path, and the sketch's output says **path, 3 curves**.
+3. Add a **Sweep**. Its Path is the sketch above. Set its Sketch to the circle (it shows as missing until you do).
 
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
-pipe, make the profile a **Sketch cut** of a 2 mm circle from the 3 mm one before sweeping.
+pipe, make the profile a **Sketch cut** of a 4 mm circle from the 6 mm one before sweeping.
 
 ![A 6 mm rod swept along a line, a tangent arc and a line, the Sweep node selected.](../../../assets/generated/screens/swept-pipe.png)
 
 ## A spring
 
-1. Add a **Circle** with Radius 1 mm.
+1. Add a **Circle**, its `diameter` 2 mm.
 2. Add a **Helix**: Pitch 5 mm (the rise in one turn), Height 20 mm, Radius 8 mm.
 3. Add a **Sweep** and set its Sketch to the circle.
 
@@ -38,8 +40,10 @@ stretched, rounded, or mitred square (**Right**).
 
 ## If it goes wrong
 
-- **"The path must join end to end into one; it makes 4 separate pieces":** the edges or segments don't join, such as
-  a box's four upright edges. Pick edges that run end to end.
+- **"The path must join end to end into one; it makes 4 separate pieces":** the edges or curves don't join, such as
+  a box's four upright edges. Pick edges that run end to end, or join the path sketch's lines and arcs.
+- **"The path sketch has no open curves to follow":** its lines and arcs close into a face. A path's curves must
+  enclose nothing.
 - **An error that the profile is edge-on:** with Profile set to **Where it is**, the sketch lies in a plane along the
   path, so it sweeps no area. Use **At the start**, or place the sketch across the path.
 

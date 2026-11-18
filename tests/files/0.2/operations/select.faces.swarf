@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "7p5uwhwjfz",
+      "id": "d2juaane6t",
       "operation": "part.box",
       "version": 1,
       "arguments": {
@@ -22,7 +22,7 @@
       }
     },
     {
-      "id": "56c9gghu8n",
+      "id": "645na5s6sw",
       "operation": "select.faces",
       "version": 2,
       "arguments": {

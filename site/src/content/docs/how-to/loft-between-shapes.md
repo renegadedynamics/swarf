@@ -10,8 +10,9 @@ the bottom to a 10 mm circle at the top: the shape of a duct adapter or a funnel
 
 ## Steps
 
-1. Add a **Rectangle** from the palette (**Ctrl+K**), 20 × 20 mm, and name it `square`.
-2. Add a **Circle** with Radius 5 mm and name it `round`.
+1. Add a **Rectangle** from the palette (**Ctrl+K**), and name it `square`. Expand it in the graph and set its
+   `width` and `height` dimensions to 20 mm.
+2. Add a **Circle**, its `diameter` 10 mm, and name it `round`.
 3. Add a **List** (under Structure). A list holds its items as nodes in a block under it.
 4. Click the **+** button in the list's block ("Add a node to items") and add **Place on a plane**. Set its Sketch to
    `square`, its Plane to XY and its Offset to 0 mm.

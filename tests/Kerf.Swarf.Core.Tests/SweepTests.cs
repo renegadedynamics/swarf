@@ -21,9 +21,10 @@ public sealed class SweepTests
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
-    private static Node Circle(double radius) => Node("sketch.circle", ("radius", Mm(radius)));
+    private static Node Circle(double radius) => Disc(radius);
 
-    private static Node LineNode(double x, double y) => Node("outline.line", ("from", Vector(0, 0, 0)), ("to", Vector(x, y, 0)));
+    // A path: a sketch of one open line from the origin (docs/sketch-nodes.md, decision 2).
+    private static Node LineNode(double x, double y) => Sketch($"line path (0, 0) ({x}, {y})\nfix path.start\nfix path.end");
 
     private static Node SweepNode(Node sketch, string profile = "At the start", bool frenet = false, string corners = "Transformed") =>
         Node("op.sweep", ("path", Up), ("sketch", Ref(sketch)), ("profile", Choice(profile)),
@@ -46,9 +47,17 @@ public sealed class SweepTests
     {
         // A 20 mm line, then a quarter circle of radius 10 (tangent, so no corner): 20 + 5π long.
         var circle = Circle(1);
-        var line = LineNode(20, 0);
-        var bend = Node("outline.tangent-arc-to", ("outline", Up), ("to", Vector(30, 10, 0)));
-        var part = PartOf(await Last(circle, line, bend, SweepNode(circle)));
+        var bend = Sketch("""
+            line straight (0, 0) (20, 0)
+            arc round (20, 10) (20, 0) (30, 10)
+            coincident straight.end round.start
+            tangent straight round
+            fix straight.start
+            fix straight.end
+            fix round.end
+            """);
+        Assert.Equal("path, 2 curves", (await Last(bend)).Summary);
+        var part = PartOf(await Last(circle, bend, SweepNode(circle)));
         Assert.Equal(Math.PI * (20 + 5 * Math.PI), part.Volume, 4);
         Assert.True(part.IsValid);
     }

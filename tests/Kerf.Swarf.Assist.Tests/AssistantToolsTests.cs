@@ -207,6 +207,19 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public async Task A_starter_sketch_is_added_by_name_its_sizes_as_arguments()
+    {
+        var (w, tools) = Empty();
+        var added = await tools.Add("Slot", Args(("centres", "30 mm"), ("radius", "5 mm")), name: "outline", cancellationToken: Token);
+        Assert.Contains("No errors or warnings", added);
+        var slot = w.State.Graph.Nodes[0];
+        Assert.Equal("sketch.constrained", slot.Operation);
+        Assert.Equal(30 * 10 + Math.PI * 25, Assert.IsType<SketchValue>(w.ResultOf(slot.Id)).Sketch.Area, 6);
+        Assert.Contains("rounded-rectangle (Rounded rectangle)", tools.Operations("rounded"));
+        await Assert.ThrowsAsync<AssistException>(() => tools.Add("Circle", Args(("radius", "5 mm")), cancellationToken: Token)); // a circle's is its diameter
+    }
+
+    [Fact]
     public async Task An_extrusion_joins_the_solid_its_given_faces_came_from_and_cuts_when_asked()
     {
         var (w, tools) = Empty();
