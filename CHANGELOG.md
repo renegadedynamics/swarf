@@ -75,6 +75,8 @@ how to use it all.
   as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
   works as it did. The command line and the assistant tools still call the operation `value.object`.
+- **Orthographic views:** **5**, or **Orthographic** under the view, shows parallel lines parallel, as a drawing does,
+  keeping what you're looking at the same size as it changes; zooming then changes the scale.
 
 ## 0.1.0 (not yet released)
 

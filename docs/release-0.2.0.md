@@ -246,6 +246,22 @@ November 2026).
 2. Reordering within a block; dragging; moving into and out of blocks.
 3. Sketch.
 
+## The way to 0.2.0 (owner, 18 November 2026)
+
+After the expressions and the later list, in this order:
+
+1. **The viewer:** orthographic views; double-click to face a surface; camera history; dark theme colours.
+2. **Picking and seeing:** section boxes; focusing on one body among several; exploded views.
+3. **Trimming the evaluator's cache** (#132).
+4. **The VS Code extension.**
+
+Then the 0.2.0 release. **Assemblies** are the big feature for 0.3.0.
+
+*Done so far:* orthographic views (**5**, or the toggle under the view): the camera keeps what's at the pivot, or the
+scene's middle, the same size as it changes; zooming changes the scale and slides the eye sideways, so the point
+under the cursor stays put; lines of sight are parallel and start before the scene, which is all drawn, wherever the
+eye is.
+
 ## Later, not yet planned
 
 - ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the

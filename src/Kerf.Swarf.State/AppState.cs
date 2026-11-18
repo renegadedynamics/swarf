@@ -34,6 +34,9 @@ public sealed record ViewOptions
     public float SectionAt { get; init; }
     public bool SectionFlipped { get; init; }
 
+    /// <summary>Whether the view is orthographic, as drawings are, rather than in perspective.</summary>
+    public bool Orthographic { get; init; }
+
     /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
     public bool HiddenEdges { get; init; }
 

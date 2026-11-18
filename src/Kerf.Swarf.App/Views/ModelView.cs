@@ -31,7 +31,7 @@ public sealed class ModelView : UserControl
     private int _version;
     private (Part Part, string Id, System.Numerics.Vector3 Tint)? _tool;
     private readonly ComboBox _filter, _section;
-    private readonly ToggleButton _hidden, _operands;
+    private readonly ToggleButton _orthographic, _hidden, _operands;
     private readonly Button _flip, _showAll;
 
     // Sketch mode (C20, part 3): its bar above the view (not over it: the browser's canvas covers what's drawn on it),
@@ -136,6 +136,7 @@ public sealed class ModelView : UserControl
         _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)");
         _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z"], "A section plane, with its cut faces filled and hatched; drag its handle in the view");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
+        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
@@ -143,12 +144,13 @@ public sealed class ModelView : UserControl
         ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces)");
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
+        _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
         _hidden.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { HiddenEdges = _hidden.IsChecked == true }));
         _operands.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Operands = _operands.IsChecked == true }));
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _showAll, _filter, _section, _flip, _hidden, _operands },
+            Children = { _showAll, _filter, _section, _flip, _orthographic, _hidden, _operands },
         };
         var barContent = new DockPanel { Name = "ViewBar" };
         DockPanel.SetDock(options, Dock.Right);
@@ -368,6 +370,7 @@ public sealed class ModelView : UserControl
         var v = _store.State.View;
         Session.Filter = v.Filter;
         Session.HiddenEdges = v.HiddenEdges;
+        Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;
         Session.Section = v.Section is { } axis
             ? new SectionPlane((axis switch { SectionAxis.X => System.Numerics.Vector3.UnitX, SectionAxis.Y => System.Numerics.Vector3.UnitY, _ => System.Numerics.Vector3.UnitZ }) * (v.SectionFlipped ? -1 : 1),
@@ -377,6 +380,7 @@ public sealed class ModelView : UserControl
         _section.SelectedIndex = v.Section is { } a ? (int)a + 1 : 0;
         _flip.IsVisible = v.Section is not null;
         _hidden.IsChecked = v.HiddenEdges;
+        _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
         _showAll.IsVisible = v.Peeled.Count > 0;
     }
