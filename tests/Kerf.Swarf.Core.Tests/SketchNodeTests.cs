@@ -94,7 +94,8 @@ public sealed class SketchNodeTests
     [Fact]
     public async Task What_is_free_is_said_on_the_geometry_itself()
     {
-        var sketch = SketchNodes.Create(Rectangle.Replace("fix bottom.start\n", "", StringComparison.Ordinal), Width(40));
+        // Without its fix (a blank line left; Windows checks this file out with \r\n, so no newline is matched).
+        var sketch = SketchNodes.Create(Rectangle.Replace("fix bottom.start", "", StringComparison.Ordinal), Width(40));
         var results = await Results(sketch);
         Assert.Contains("x", Assert.IsType<TextValue>(Assert.IsType<ObjectValue>(results[Named(sketch, "bottom").Id]).Properties["free"]).Text);
     }
