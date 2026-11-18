@@ -30,6 +30,7 @@ public static class Tokens
     public const string Warning = "Swarf.Warning";           // might be wrong, though not an error
     public const string Uses = "Swarf.Uses";                 // nodes the highlighted node uses
     public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
+    public const string Joined = "Swarf.Joined";             // nodes joined as "the node above"
 
     // ----- Spacing, radii and type, in device-independent pixels
     public const double SpaceXs = 4, SpaceS = 8, SpaceM = 12, SpaceL = 16, SpaceXl = 24;
@@ -52,6 +53,7 @@ public static class Tokens
         [Warning] = (Rgb(0xA86A00), Rgb(0xE8B341)),
         [Uses] = (Rgb(0x2F7DD1), Rgb(0x5AA2F0)),
         [UsedBy] = (Rgb(0x2E9E6B), Rgb(0x4CC38A)),
+        [Joined] = (Rgb(0x7C3AED), Rgb(0xA78BFA)),
     };
 
     private static Avalonia.Media.Color Rgb(uint rgb) => Avalonia.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

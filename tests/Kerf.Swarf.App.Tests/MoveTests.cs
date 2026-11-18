@@ -433,6 +433,34 @@ public sealed class DragUiTests
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Runs_show_a_rail_an_anchor_where_they_hang_from_the_start_and_fold_when_long_while_dragging()
+    {
+        Node Fillet() => Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var first = Fillet(); // takes what the graph starts from: anchored
+        var box = Node.Create("part.box", 1).WithName("box");
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(first, box, Fillet(), Fillet(), Fillet(), Fillet(), Fillet()) });
+        await Settle(view);
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Control>(), c => c.Name == "Anchor1");
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Control>(), c => c.Name == "Rail3");
+        Assert.DoesNotContain(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Control>(), c => c.Name == "More");
+
+        // Dragging the box: its run of six (the box and five fillets) folds to its first and last, around "4 more".
+        var row = Named(view, "Node2");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        await Drag(view, window, from, from + new Avalonia.Point(0, 8), release: false);
+        var more = Named(view, "More");
+        Assert.Contains("4 more", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(more).OfType<Avalonia.Controls.TextBlock>().First().Text);
+        view.Graph.CancelDrag();
+        await Settle(view);
+        Assert.DoesNotContain(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.Control>(), c => c.Name == "More");
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Esc_stops_a_push_and_nothing_moves()
     {
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());

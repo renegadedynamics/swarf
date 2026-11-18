@@ -669,6 +669,29 @@ public static class Moves
         }
     }
 
+    /// <summary>The run of nodes a node is in, joined by "the node above" (just the node, if none), in order.</summary>
+    public static IReadOnlyList<NodeId> Run(Graph graph, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return [];
+        }
+
+        var nodes = place.Nodes;
+        var (from, to) = (place.Index, place.Index);
+        while (from > 0 && TakesAbove(nodes[from]))
+        {
+            from--;
+        }
+
+        while (to + 1 < nodes.Count && TakesAbove(nodes[to + 1]))
+        {
+            to++;
+        }
+
+        return [.. nodes.Skip(from).Take(to - from + 1).Select(n => n.Id)];
+    }
+
     /// <summary>Whether a node takes "the node above": an argument of its own, or, through a block's first node, what
     /// the block starts from, which is the node above its owner (C8).</summary>
     public static bool TakesAbove(Node node) =>
