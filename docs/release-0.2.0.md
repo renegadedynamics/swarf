@@ -84,6 +84,10 @@ clicking a group's node shows the node above it. C8 records the decisions.
 own promise was changed before 0.1.0, #107). The guide's pages moved to the-graph and programs-in-the-graph, their old
 addresses redirected. Conventions.md keeps its older text with the old words, under a dated note.
 
+A group's block is called **nodes** (owner, 18 November 2026), in the file too (`"blocks": [{"name": "nodes", …}]`)
+and in the assistants' addresses (`1.nodes.2`): "properties" suited it when groups were objects. File version 3 hasn't
+been released, so nothing needs migrating. A group's *value* still has properties, its named nodes, reached with a dot.
+
 ## Asking first (owner, 17 November 2026)
 
 Whatever a maker mightn't expect is asked first: a confirmation saying what will happen, with **Don't ask again**,
@@ -174,6 +178,13 @@ moving, not just the node held. Agreed with the owner:
 
 The order: names; a spike (`spike/push-drag`) for the owner to try the feel and tune it; then the panel's rework, pushing,
 long chains and the new Shift, a pull request each.
+
+**After the spike** ([write-up](spikes/d-push-drag.md), owner, 18 November 2026): left and right decide into or past only
+for a *collapsed* node; an open one is entered by height. Pushing back the way it came retraces, putting back what was
+collected or pushed along. A strip down the left edge cancels (and Esc). Runs joined by "the node above" show a rail
+always, join into one card while dragging, and fold their middle beyond four rows. The rework and pushing go in as one
+pull request, since live movement without pushing would only be replaced; then runs and long chains; then the new
+Shift.
 
 ## Sketch (owner, 17 November 2026)
 

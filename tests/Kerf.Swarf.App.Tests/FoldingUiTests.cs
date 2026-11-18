@@ -58,18 +58,18 @@ public sealed class FoldingUiTests
 
         // inputs and derived are objects: collapsed, their properties hidden.
         Assert.True(Has(view, "Node1"));
-        Assert.False(Has(view, "Node1.properties.1"));
+        Assert.False(Has(view, "Node1.nodes.1"));
         Assert.False(Has(view, "Fold3")); // the plate has no blocks: no arrow
         var graph = view.Store.State.Graph;
 
         Click(Find<Button>(view, "Fold1"));
         await Settle(view);
-        Assert.True(Has(view, "Node1.properties.1"));
-        Assert.False(Has(view, "Node2.properties.1")); // only the one node
+        Assert.True(Has(view, "Node1.nodes.1"));
+        Assert.False(Has(view, "Node2.nodes.1")); // only the one node
 
         Click(Find<Button>(view, "Fold1"));
         await Settle(view);
-        Assert.False(Has(view, "Node1.properties.1"));
+        Assert.False(Has(view, "Node1.nodes.1"));
         Assert.Same(graph, view.Store.State.Graph); // folding isn't an edit
         Assert.False(view.Store.State.CanUndo);
         window.Close();
@@ -85,18 +85,18 @@ public sealed class FoldingUiTests
 
         window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
         await Settle(view);
-        Assert.True(Has(view, "Node1.properties.1"));
+        Assert.True(Has(view, "Node1.nodes.1"));
 
         window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
         await Settle(view);
-        Assert.Equal(view.Store.State.Graph.Nodes[0].Block("properties")!.Nodes[0].Id, view.Store.State.Selected);
+        Assert.Equal(view.Store.State.Graph.Nodes[0].Block("nodes")!.Nodes[0].Id, view.Store.State.Selected);
 
         // Left from a node inside goes up to its object; Left again collapses it.
         window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
         window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
         await Settle(view);
         Assert.Equal(view.Store.State.Graph.Nodes[0].Id, view.Store.State.Selected);
-        Assert.False(Has(view, "Node1.properties.1"));
+        Assert.False(Has(view, "Node1.nodes.1"));
         window.Close();
     }
 
@@ -108,13 +108,13 @@ public sealed class FoldingUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, Flow.Object));
         var owner = view.Store.State.Selected!.Value;
-        view.Store.Dispatch(s => Commands.AddInto(s, view.Store.Registry, "op.cut", owner, "properties"));
+        view.Store.Dispatch(s => Commands.AddInto(s, view.Store.Registry, "op.cut", owner, "nodes"));
         await Settle(view);
         Assert.False(Has(view, "FailedInside2")); // expanded: the failure shows on its own node
 
         view.Store.Dispatch(Commands.CollapseAll);
         await Settle(view);
-        Assert.False(Has(view, "Node2.properties.1"));
+        Assert.False(Has(view, "Node2.nodes.1"));
         Assert.True(Has(view, "FailedInside2"));
         Assert.Contains("1 node inside failed", ToolTip.GetTip(Find<Control>(view, "FailedInside2"))?.ToString());
         window.Close();
@@ -126,10 +126,10 @@ public sealed class FoldingUiTests
         var (window, view) = Open();
         await view.OpenExampleAsync(Examples.Spacer(), "Spacer example");
         await Settle(view);
-        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[1].Block("properties")!.Nodes[0].Id)); // as a pick or Claude would
+        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[1].Block("nodes")!.Nodes[0].Id)); // as a pick or Claude would
         await Settle(view);
-        Assert.True(Has(view, "Node2.properties.1"));
-        Assert.False(Has(view, "Node1.properties.1"));
+        Assert.True(Has(view, "Node2.nodes.1"));
+        Assert.False(Has(view, "Node1.nodes.1"));
         window.Close();
     }
 }

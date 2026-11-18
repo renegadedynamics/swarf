@@ -31,7 +31,7 @@ public sealed class CarryTests
 
     private static Node Hole() => Make("part.cylinder", "hole", ("radius", Mm(2)), ("height", Mm(50)));
 
-    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Object, 1).WithName(name).WithBlocks(Block.Of("properties", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Object, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));
 
@@ -53,7 +53,7 @@ public sealed class CarryTests
         var s = State(hole, group, size, plate, cut);
         var before = await Results(s.Graph);
 
-        var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "properties", 0), MoveMode.Carry);
+        var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([size.Id, plate.Id], Inside(outcome.State.Graph, group.Id));
         Assert.Equal([size.Id], outcome.Carried);
@@ -69,7 +69,7 @@ public sealed class CarryTests
         var group = Group("parts");
         var size = Number("size", 10);
         var plate = Box("plate", new NodeReference(size.Id));
-        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "properties", 0), MoveMode.Keep);
+        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Keep);
         Assert.False(outcome.Moved);
         Assert.Contains("plate uses size", outcome.Refused);
     }
@@ -80,7 +80,7 @@ public sealed class CarryTests
         var group = Group("parts");
         var plate = Box("plate", Mm(10));
         var fillet = Fillet();
-        var outcome = Moves.Into(State(group, plate, fillet), plate.Id, new Slot(group.Id, "properties", 0), MoveMode.Carry);
+        var outcome = Moves.Into(State(group, plate, fillet), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id, fillet.Id], Inside(outcome.State.Graph, group.Id));
     }
@@ -92,9 +92,9 @@ public sealed class CarryTests
         var cut = Cut(new NodeReference(plate.Id));
         var group = Group("parts");
         var s = State(plate, cut, group);
-        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "properties", 0), MoveMode.Keep).Moved);
+        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Keep).Moved);
 
-        var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "properties", 0), MoveMode.Carry);
+        var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id, cut.Id], Inside(outcome.State.Graph, group.Id));
         Assert.Equal([group.Id], outcome.State.Graph.Nodes.Select(n => n.Id));
@@ -106,7 +106,7 @@ public sealed class CarryTests
         var plate = Box("plate", Mm(10));
         var fillet = Fillet();
         var group = Group("parts");
-        var outcome = Moves.Into(State(plate, fillet, group), fillet.Id, new Slot(group.Id, "properties", 0), MoveMode.Carry);
+        var outcome = Moves.Into(State(plate, fillet, group), fillet.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id, fillet.Id], Inside(outcome.State.Graph, group.Id));
     }
@@ -156,7 +156,7 @@ public sealed class CarryTests
     {
         var inner = Number("a", 1);
         var group = Group("parts", inner);
-        var outcome = Moves.Into(State(group), group.Id, new Slot(group.Id, "properties", 0), MoveMode.Carry);
+        var outcome = Moves.Into(State(group), group.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.False(outcome.Moved);
         Assert.Contains("inside itself", outcome.Refused);
     }

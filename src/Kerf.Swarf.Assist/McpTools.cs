@@ -54,7 +54,7 @@ public static class McpTools
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.object, which the maker sees as a
-          Group (name inputs), then a value.number node for each into its properties block (into 1.properties, if it is
+          Group (name inputs), then a value.number node for each into its nodes block (into 1.nodes, if it is
           node 1), named for what it is. Use them as @inputs.width. Values worked out from them go in a second group after
           it, named derived (@derived.inner_length). One or two of either can stay as plain nodes at the top.
         - A design of several independent parts: build each in a group named for the part (base, lid), its nodes in

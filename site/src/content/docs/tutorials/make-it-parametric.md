@@ -11,11 +11,11 @@ minutes; the finished graph is the palette's **Example: a parametric spacer**.
 
 ## The inputs
 
-A **group** is a node that holds other nodes, its **properties**, used elsewhere by name with a dot:
+A **group** is a node that holds other nodes, used elsewhere by name with a dot:
 `inputs.length`.
 
 1. Start a new graph and add a **Group** from the palette. Name it `inputs`.
-2. Click the **+** beside its **properties** to add a node inside it: a **Number**, **Value** `60`, named `length`.
+2. Click the **+** beside its **nodes** to add a node inside it: a **Number**, **Value** `60`, named `length`.
 3. Add four more the same way: `width` `30`, `thickness` `5`, `corner` `4`, and `hole` `8` (the hole's diameter).
 
 ## Values worked out
