@@ -832,9 +832,6 @@ public sealed class MainView : UserControl
     public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, MoveOutcome> move, MoveMode mode) =>
         Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode)) : Task.CompletedTask;
 
-    /// <summary>Moves a node to a place, in its block or another, as a drag drops it.</summary>
-    public Task MoveToAsync(NodeId id, Slot to, MoveMode mode) => ApplyMoveAsync(s => Moves.Into(s, id, to, mode));
-
     private async Task ApplyMoveAsync(Func<AppState, MoveOutcome> move)
     {
         var outcome = move(Store.State);

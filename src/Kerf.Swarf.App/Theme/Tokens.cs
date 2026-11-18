@@ -32,6 +32,14 @@ public static class Tokens
     public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
     public const string Joined = "Swarf.Joined";             // nodes joined as "the node above"
 
+    /// <summary>A colour as a row's background, strong (something direct) or faint (something further away): the
+    /// highlights while dragging, so a row's text stays readable over them.</summary>
+    public static string Tint(string key) => key + ".Tint";
+
+    public static string Faint(string key) => key + ".Faint";
+
+    private static readonly string[] Tinted = [Error, Warning, Uses, UsedBy, Joined];
+
     // ----- Spacing, radii and type, in device-independent pixels
     public const double SpaceXs = 4, SpaceS = 8, SpaceM = 12, SpaceL = 16, SpaceXl = 24;
     public const double RadiusS = 4, RadiusM = 6, RadiusL = 10;
@@ -67,6 +75,15 @@ public static class Tokens
         {
             light[key] = new SolidColorBrush(l);
             dark[key] = new SolidColorBrush(d);
+        }
+
+        foreach (var key in Tinted)
+        {
+            var (l, d) = Colours[key];
+            light[Tint(key)] = new SolidColorBrush(l, 0.3);
+            light[Faint(key)] = new SolidColorBrush(l, 0.13);
+            dark[Tint(key)] = new SolidColorBrush(d, 0.3);
+            dark[Faint(key)] = new SolidColorBrush(d, 0.13);
         }
 
         app.Resources.ThemeDictionaries[ThemeVariant.Light] = light;

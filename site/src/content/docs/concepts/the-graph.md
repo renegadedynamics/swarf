@@ -56,11 +56,22 @@ node joined to it as the node above comes either way. Two keys change that:
   naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
   turns the question back on.
 
-You can also **drag** a node to a new place, in its own block or another: a line shows where it will land. Where a
-block ends, move the pointer a step right to drop inside it, or left to drop after it. The same keys apply as you let
-go: on its own a drag carries what has to come too (and the message names what came), with **Shift** it moves the
-node alone, and with **Ctrl** (**Cmd** on a Mac) it re-links. Dragged into a group, the nodes that come with it go in
-too.
+You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
+way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a
+little push to get past each node. While you drag, the nodes it's related to are tinted: **purple** for nodes joined
+to it as the node above, **blue** for what it uses by name, **green** for what uses it, fainter when that's through
+other nodes. If it can't go further, the node in the way turns red and a note at the bottom says why.
+
+- **Into a block:** pushing past an expanded node takes it inside. To go into a collapsed one, move the pointer over
+  the output column and hold it there for a moment: it opens, and the next push goes in. If you go past instead, it
+  closes again.
+- **Out of a block:** keep pushing at its first or last node.
+- **Changed your mind?** Push back the way you came and everything you collected or pushed along goes back where it
+  was. Let go on the **Cancel** strip at the graph's left edge, or press **Esc**, and nothing moves.
+- **Near the top or bottom,** the graph scrolls.
+
+The same keys apply: hold **Shift** to move the node alone, or **Ctrl** (**Cmd** on a Mac) to re-link. Dragged into a
+group, the nodes that come with it go in too.
 
 **Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
 to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to move it
