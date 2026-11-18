@@ -51,11 +51,12 @@ A [Sketch](/swarf/reference/operations/sketches/sketch-constrained/) is a drawin
 it roughly, then say how it must be: this line horizontal, these two equal, this arc tangent to that line, this length
 40 mm. Kerf's solver moves the drawing to fit.
 
-Everything in it is a node, in three blocks under the sketch: its **dimensions** (the sizes you name and type), its
-**geometry** (each point, line, circle and arc, where you drew it) and its **constraints** (each relation and
-dimension that holds the geometry). A new sketch starts collapsed, saying what's in it, since you'll usually fill it by
-drawing in the view; expand it to see every node. Each geometry node's output is where the solve put it (a line's
-length, an arc's radius), and each constraint says it holds, or is red if it can't.
+Everything in it is a node, listed under the sketch: each point, line, circle and arc, where you drew it; each
+constraint and dimension that holds them; and any **Number** or **Calculate** nodes its dimensions use. A new sketch
+starts collapsed, saying what's in it, since you'll usually fill it by drawing in the view; expand it to see every
+node. Each line's output is where the solve put it (its length, an arc's radius), with what's still free; each
+constraint says it holds, or is red if it can't. Select a node in the graph and it's marked in the view; select
+something in the view and its node is selected in the graph.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A), Tangent arc (T) and Point (P), with Construction
@@ -70,9 +71,12 @@ distance between two points; deleting a selected end deletes its line. With the 
 lines, and the rest moves as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to
 put its label somewhere clearer: the dimension line follows it, and the place is saved with the graph.
 
-**Dimensions are nodes.** Each one is a named node in the sketch's *dimensions* block, a number like any other, so it
-can refer to a node above: `centres` taking its value from `length`, say. Change `length` and the sketch follows. Open
-**Example: a constrained sketch, a link** to see this.
+**Dimensions take values from anywhere.** A dimension's value can be typed, or any number it can see: a Number in the
+sketch, one above it (`inputs.width`), or another dimension. **Name a dimension** and it's one of the sketch's sizes:
+other dimensions can use it by name, and nodes after the sketch reach it with a dot (`base.width`), as they reach its
+lines (`base.bottom.length`). Change a number the sketch uses and the sketch follows. Open **Example: a constrained
+sketch, a link** to see this. A number worked out from the sketch's own solved lines can't size one of its dimensions:
+the solve would depend on itself, so that's an error, saying so.
 
 ![The constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free.](../../../assets/generated/screens/sketch-mode.png)
 
@@ -84,10 +88,10 @@ grow. Each of those is a **degree of freedom**. Each constraint or dimension tak
 
 A sketch that isn't fully constrained still gives a result, but its node **warns**, saying how many degrees of freedom
 are left and what's free, such as an arc whose radius nothing fixes. In the view, fixed geometry is drawn in the text
-colour and free geometry in blue; the inspector lists each item and what of it is free. That matters because an
+colour and free geometry in blue, and each line or arc in the graph says what of it is free. That matters because an
 under-constrained sketch can look right today and slide into a different shape when you change a dimension. Add
-constraints or dimensions, and **fix** one point, until the inspector says "Fully constrained."
+constraints or dimensions, and **fix** one point, until the warning goes.
 
-Constraints that can't all hold are the node's **error**, naming them, and are drawn in red; remove one with the ×
-beside it in the inspector. A constraint that adds nothing (it's already implied by others) is a warning, as is a
-dimension node the drawing doesn't use.
+Constraints that can't all hold are the sketch's **error**, and each of them is red, in the graph and in the view;
+select one and press **Delete** to remove it. A constraint that adds nothing (it's already implied by others) is a
+warning.

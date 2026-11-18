@@ -198,7 +198,46 @@ Four pull requests, each after the one before is merged, each leaving `main` wor
   dimensions, and `Moves.Invalid` keeps every sketch's blocks to what belongs in them, so no move takes geometry out
   or a box in. The palette offers, in each of a sketch's blocks, what fits it, and outside a sketch none of its nodes.
   A new sketch starts collapsed; its description counts what's in it.
-- **Not yet, for part 2:** a dimension's value from outside the sketch directly (`inputs.width`); for now a dimension
-  node takes it (`width = inputs.width`), and anything else is the constraint's error, saying so. Reaching a sketch's
-  geometry from outside (`base.bottom.length`). Free geometry marked on its own node (the sketch's warning says what's
-  free, as before).
+- **Left for part 2** (done there, below): a dimension's value from outside the sketch directly, reaching a sketch's
+  geometry from outside, and free geometry marked on its own node.
+
+## Changed after part 1 (owner, 18 November 2026)
+
+**No dimensions block, and no separate blocks at all.** Once a dimension could take its value from any number it can
+see, the dimensions block only repeated what a dimension already does, and keeping geometry and constraints apart
+would bring back a place for numbers. So a sketch has **one block**, `nodes`:
+
+- its geometry, its constraints and dimensions, and any **Number** and **Calculate** nodes, in an order the
+  no-reference-below rule keeps (drawing, then holding: sketch mode adds them so);
+- a **named dimension** is one of the sketch's sizes (`width: length bottom = 40 mm` in the text form): other
+  dimensions use it by name, and nodes after the sketch reach it with a dot (`base.width`);
+- a dimension's value is typed, or a number it can see: a Number in the sketch, a named dimension, or one above the
+  sketch (`inputs.width`). That replaces decision 1.
+
+The owner also asked for **expressions anywhere a number goes**, in 0.2.0, which will replace Calculate (a plan
+document of its own, after the Sketch work).
+
+*Part 2 as built (18 November 2026):*
+
+- **One block:** `SketchNodes.Nodes`; `Allowed` (the sketch's own nodes, Number and Calculate) is what the palette
+  offers inside a sketch and what `Moves.SketchProblem` keeps it to; geometry and constraints still go nowhere else.
+- **Two passes.** The evaluator runs a sketch's numbers as a block's, and its geometry and constraints wait for the
+  solve. Before it, each dimension's value is found (`SketchNodes.Values`): followed through named dimensions to one
+  with a value, then worked out as any argument is. A value from a driven dimension, or from a number worked out from
+  the sketch's own solve, is that dimension's error, saying why, and the solve doesn't run: never a loop, never a
+  guess. Numbers after the solve (a line's length halved) work as any node does.
+- **From outside:** a sketch's result carries its named nodes' values (`SketchValue.Parts`), so a path steps into it
+  as into a group: `base.width`, `base.bottom.length`.
+- **What's free** is a `free` value of each geometry node's result, shown quietly in the output column ("50 mm long ·
+  free: x, y"); the sketch still warns.
+- **The text form** writes a value as the graph writes a reference from that dimension (`SketchText`, with `Scopes`),
+  and reads it back the same way, so a sketch with values from outside still round-trips; the evaluator and the C#
+  export name the values themselves.
+- **Sketch mode edits nodes directly:** new shapes, constraints and dimensions are added as nodes (read from the text
+  form's lines, the one parser); deleting, construction, dragging (positions) and placing a label change the nodes
+  they're about. A dimension made in sketch mode is typed at what it measures, unnamed: the maker names it to use it.
+- **Selection is shared:** what's selected in the view is selected in the graph (the sketch opened to show it), and
+  selecting a sketch's node in the graph selects it in the view, staying in sketch mode; outside sketch mode the view
+  shows the node's sketch with it marked, constraints too. The inspector's Sketch section is gone; its **Draw in the
+  view** stays, on the sketch and on its nodes.
+- **Not written to C#:** a number in a sketch worked out from its solve, which the export refuses, saying so.

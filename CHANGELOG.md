@@ -33,11 +33,14 @@ how to use it all.
 - **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
   nodes that would take a different input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
   needed to move anything. Shift can be pressed or let go mid-drag.
-- **A sketch's drawing is nodes.** Constrained sketch is now **Sketch**, and its lines, arcs, circles and points are
-  nodes in its **geometry** block, each constraint and dimension a node in its **constraints**, beside its
-  **dimensions**. A new sketch starts collapsed, saying what's in it; open it to see each line's length, each arc's
-  radius, and each constraint holding, or red, by itself, if it can't. Sketch mode, the assistants and the command line
-  work as before, writing the nodes.
+- **A sketch's drawing is nodes.** Constrained sketch is now **Sketch**, and its lines, arcs, circles and points,
+  each constraint and each dimension are nodes under it, with any numbers its dimensions use. A new sketch starts
+  collapsed, saying what's in it; open it to see each line's length and what of it is free, each arc's radius, and each
+  constraint holding, or red, by itself, if it can't. Select a line or a constraint in the graph and it's marked in the
+  view; select it in the view and it's selected in the graph.
+- **Dimensions take any number,** typed or one the sketch can see (`inputs.width`). **Name a dimension** and it's one
+  of the sketch's sizes, used by name by other dimensions and from after the sketch as `base.width`, as its lines are
+  (`base.bottom.length`).
 - **`parent` and `root` in references.** Inside a group, a name the group's own nodes hide is written `parent.body`
   (one group out) or `root.body` (the top of the graph), wherever it shows; assistants and the command line can write
   them too. `parent` and `root` can no longer be names.
