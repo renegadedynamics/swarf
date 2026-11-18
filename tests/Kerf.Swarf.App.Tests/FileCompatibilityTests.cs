@@ -82,7 +82,7 @@ public sealed class FileCompatibilityTests
 
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
-        foreach (var op in registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id)))
+        foreach (var op in registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) && o.Category != BuiltIn.ExpressionCategory))
         {
             var s = AppState.Empty;
             if (op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch

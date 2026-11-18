@@ -101,7 +101,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                                        op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        op.Category.Contains(w, StringComparison.OrdinalIgnoreCase);
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
-        var all = Registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0)
+        var all = Registry.All.Where(o => (!Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0) && o.Category != BuiltIn.ExpressionCategory)
             .Concat(StarterOperations).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var ops = all.Where(MatchesAll).ToList();
         if (ops.Count == 0 && words.Length > 1)
@@ -630,7 +630,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private Operation FindOperation(string text)
     {
         var t = text.Trim();
-        var all = Registry.All.Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
+        var all = Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var byId = all.FirstOrDefault(o => string.Equals(o.Id, t, StringComparison.OrdinalIgnoreCase) ||
                                            string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase));
         if (byId is not null)

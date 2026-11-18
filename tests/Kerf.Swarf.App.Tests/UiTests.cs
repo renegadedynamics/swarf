@@ -216,6 +216,30 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task A_number_box_takes_an_expression_and_shows_what_it_comes_to()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "value.number"));
+        view.Store.Dispatch(s => Commands.Rename(s, s.Selected!.Value, "wall"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        await Settle(view);
+        var box = view.Store.State.Selected!.Value;
+
+        Type(window, Find<TextBox>(view, "Edit.length"), "wall * 3 + 2");
+        await Settle(view);
+        Assert.Equal("= 32 mm", Find<TextBlock>(view, "Comes.length").Text); // wall is 10 mm; the bare 2 is millimetres
+        Assert.Equal("wall × 3 + 2", Find<TextBox>(view, "Edit.length").Text);
+        Assert.StartsWith("Box: (wall × 3 + 2) × 10 mm × 10 mm", Kerf.Swarf.State.NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[box]));
+
+        // A mistake is said under the box, and nothing changes.
+        var before = view.Store.State.Graph;
+        Type(window, Find<TextBox>(view, "Edit.length"), "wall * (3");
+        await Settle(view);
+        Assert.Same(before, view.Store.State.Graph);
+        Assert.Contains("closing bracket", Find<TextBlock>(view, "Problem.length").Text);
+    }
+
+    [AvaloniaFact]
     public async Task Text_that_isnt_a_number_changes_nothing_and_says_why()
     {
         var (window, view) = Open();
@@ -225,7 +249,8 @@ public sealed class UiTests
         var box = Find<TextBox>(view, "Edit.width");
         Type(window, box, "ten");
         Assert.Same(before, view.Store.State.Graph);
-        Assert.Contains(((Visual)box.Parent!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't a number") == true);
+        // Not a number, nor a name it can see: said, and nothing changed (docs/expressions.md).
+        Assert.Contains(((Visual)box.Parent!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("no node called ten") == true);
     }
 
     [AvaloniaFact]

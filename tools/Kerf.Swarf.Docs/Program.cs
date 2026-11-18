@@ -55,7 +55,8 @@ public static class Reference
         }
 
         var registry = Registry.Default;
-        var categories = registry.All.GroupBy(op => op.Category).ToList();
+        // What expressions are made of isn't a node of its own: the guide explains expressions in a page of their own.
+        var categories = registry.All.Where(op => op.Category != BuiltIn.ExpressionCategory).GroupBy(op => op.Category).ToList();
 
         // The pictures go with the site's assets, so Astro sizes and caches them: src/assets/generated/operations.
         var pictures = Path.GetFullPath(Path.Combine(folder, "..", "..", "..", "assets", "generated", "operations"));

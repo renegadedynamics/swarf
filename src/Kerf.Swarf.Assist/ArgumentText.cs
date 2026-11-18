@@ -28,7 +28,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// </summary>
 public static partial class ArgumentText
 {
-    public const string Examples = "40 mm, 90°, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
+    public const string Examples = "40 mm, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
                                    "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
@@ -43,6 +43,23 @@ public static partial class ArgumentText
         if (t.Equals("above", StringComparison.OrdinalIgnoreCase))
         {
             return new Given(Above.Instance);
+        }
+
+        // A number's expression (docs/expressions.md): anything but a plain number or a single @reference (which may be a
+        // place, @3) is read as one, from the node it's for.
+        var form = Call().Match(t) is { Success: true } m && m.Groups[1].Value.ToLowerInvariant() is "pass" or "input" or "edges" or "faces";
+        if (p.Kind == ValueKind.Number && !form && TryNumber(t, p) is null && !(t.StartsWith('@') && !t.Any(c => " +-−*×/÷(),".Contains(c))))
+        {
+            if (from is not { } at || graph.Find(at) is null)
+            {
+                throw new AssistException($"{p.DisplayName}: an expression is read from the node it's for, which isn't in the graph yet.");
+            }
+
+            var parsed = Expressions.Parse(graph, at, t, p.Dimension);
+            return parsed.Argument is { } expression
+                ? new Given(expression)
+                : throw new AssistException($"{p.DisplayName} takes {Wanted(p)}, a name it can see (@width), or an expression of them " +
+                                            $"(inputs.length - 2 * wall); not \"{t}\": {parsed.Problem} (at character {parsed.At + 1})");
         }
 
         if (t.StartsWith('@'))
@@ -180,6 +197,14 @@ public static partial class ArgumentText
     }
 
     // ----- Values
+
+    private static string Wanted(Parameter p) => p.Dimension switch
+    {
+        Dimension.Length => "a length, such as 40 mm",
+        Dimension.Angle => "an angle, such as 90°",
+        Dimension.None => "a plain number, such as 4",
+        _ => "a number, such as 40 mm",
+    };
 
     private static NumberValue Number(string text, Parameter p) =>
         TryNumber(text, p) ?? throw new AssistException(

@@ -28,6 +28,9 @@ public static class McpTools
 
         Nodes run top to bottom, and most operations take the node above as their shape. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above,
+        a number's expression (inputs.length - 2 * wall, floor(inner / 15), wall + 2: names bare or with @; + - * /,
+        min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi; a bare number beside a
+        length in + or - is mm),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Write the unit for Number nodes
