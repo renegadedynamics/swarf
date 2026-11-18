@@ -345,7 +345,7 @@ public sealed class DragUiTests
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        var group = Node.Create(Flow.Object, 1).WithName("parts").WithBlocks(Block.Of("properties"));
+        var group = Node.Create(Flow.Object, 1).WithName("parts").WithBlocks(Block.Of("nodes"));
         var size = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(10, Dimension.Length))))
             .WithName("size");
         var plate = Node.Create("part.box", 1, ("length", new NodeReference(size.Id)), ("width", new NodeReference(size.Id)), ("height", new NodeReference(size.Id)))
@@ -363,7 +363,7 @@ public sealed class DragUiTests
         Avalonia.Point At(Avalonia.Controls.Control c, double y) => Avalonia.VisualExtensions.TranslatePoint(c, new Avalonia.Point(c.Bounds.Width / 2, y), window)!.Value;
 
         var from = At(Named("Node3"), Named("Node3").Bounds.Height / 2);
-        var to = At(Named("Block1.properties"), 1); // the top of the group's block: its start
+        var to = At(Named("Block1.nodes"), 1); // the top of the group's block: its start
         var none = Avalonia.Input.RawInputModifiers.None;
         Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

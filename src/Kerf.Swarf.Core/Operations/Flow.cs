@@ -47,7 +47,7 @@ public static class Flow
         For => ["body"],
         While => ["condition", "body"],
         Until => ["body", "condition"],
-        Object => ["properties"],
+        Object => ["nodes"],
         ConstrainedSketch => ["dimensions"],
         List => ["items"],
         _ => [],
@@ -87,7 +87,7 @@ public static class Flow
                         Limit());
         // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
         yield return Structure(Object, "Group", "braces",
-            "A block of nodes whose named nodes are its properties, used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
+            "A block of nodes, the named ones used elsewhere with a dot: bracket.width. Groups nest as deep as you like.",
             ValueKind.Object,
             new Parameter(Shows, "Shows", ValueKind.Choice)
             {

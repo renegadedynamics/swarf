@@ -24,7 +24,7 @@ when you [export the graph as C#](/swarf/concepts/files/).
 ## Groups: nodes together, with names of their own
 
 A **[Group](/swarf/reference/operations/structure/value-object/)** node holds a block of nodes, shown indented beneath
-it. Its named nodes are its **properties**, and nodes outside reach them with a dot: `bracket.width`. Groups can hold
+it, under **nodes**. Nodes outside reach the named ones with a dot: `bracket.width`. Groups can hold
 groups, as deep as you like. (Before Swarf 0.2, a group was called an object.)
 
 Names inside a group **belong to that group**. A base and a lid can each have a node called `body`, and nothing gets

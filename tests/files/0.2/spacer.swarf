@@ -10,7 +10,7 @@
       "arguments": {},
       "blocks": [
         {
-          "name": "properties",
+          "name": "nodes",
           "nodes": [
             {
               "id": "puj8ssjbcs",
@@ -84,7 +84,7 @@
       "arguments": {},
       "blocks": [
         {
-          "name": "properties",
+          "name": "nodes",
           "nodes": [
             {
               "id": "z7nj2eudda",

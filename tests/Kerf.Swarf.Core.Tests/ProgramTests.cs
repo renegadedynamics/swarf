@@ -136,7 +136,7 @@ public sealed class ProgramTests
         var width = Node("value.number", ("value", Mm(30))).Named("width");
         var height = Node("value.number", ("value", Mm(10))).Named("height");
         var area = Calc(Ref(width), "×", Plain(10)).Named("scaled");
-        var bracket = Node("value.object").Named("bracket").WithBlocks(Block.Of("properties", width, height, area));
+        var bracket = Node("value.object").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
         var useWidth = Calc(Path(Ref(bracket), "width"), "+", Mm(1));
         var missing = Calc(Path(Ref(bracket), "depth"), "+", Mm(1));
         var results = await Run(Graph.Of(bracket, useWidth, missing));
@@ -164,11 +164,11 @@ public sealed class ProgramTests
     public async Task Objects_and_lists_nest_as_deep_as_you_like()
     {
         // design = { plate: { size: 40 mm }, holes: [ { radius: 2 mm }, { radius: 3 mm } ] }
-        var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("properties", Node("value.number", ("value", Mm(40))).Named("size")));
-        var first = Node("value.object").WithBlocks(Block.Of("properties", Node("value.number", ("value", Mm(2))).Named("radius")));
-        var second = Node("value.object").WithBlocks(Block.Of("properties", Node("value.number", ("value", Mm(3))).Named("radius")));
+        var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(40))).Named("size")));
+        var first = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(2))).Named("radius")));
+        var second = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(3))).Named("radius")));
         var holes = Node("value.list").Named("holes").WithBlocks(Block.Of("items", first, second));
-        var design = Node("value.object").Named("design").WithBlocks(Block.Of("properties", plate, holes));
+        var design = Node("value.object").Named("design").WithBlocks(Block.Of("nodes", plate, holes));
         var radius = Calc(Path(Ref(design), "holes", 1, "radius"), "×", Plain(2));
         var size = Calc(Path(Ref(design), "plate", "size"), "+", Mm(0));
         var wrong = Calc(Path(Ref(design), "plate", 0), "+", Mm(0));
@@ -182,7 +182,7 @@ public sealed class ProgramTests
     public async Task A_failed_property_fails_its_object_saying_which()
     {
         var bad = Calc(Mm(1), "+", Deg(1)).Named("mixed");
-        var thing = Node("value.object").WithBlocks(Block.Of("properties", bad));
+        var thing = Node("value.object").WithBlocks(Block.Of("nodes", bad));
         Assert.Contains("The property \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
     }
 

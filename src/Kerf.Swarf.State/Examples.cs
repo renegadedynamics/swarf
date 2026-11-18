@@ -107,9 +107,9 @@ public static class Examples
             new PathReference(new NodeReference(owner.Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new PropertyStep(property)));
         static Call Edges(string steps) => Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Above.Instance);
 
-        var inputs = Node(Flow.Object).WithName("inputs").WithBlocks(Block.Of("properties",
+        var inputs = Node(Flow.Object).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
-        var derived = Node(Flow.Object).WithName("derived").WithBlocks(Block.Of("properties",
+        var derived = Node(Flow.Object).WithName("derived").WithBlocks(Block.Of("nodes",
             Node("math.calculate", ("a", Of(inputs, "hole")), ("operator", new Literal(new ChoiceValue("÷"))), ("b", Plain(2))).WithName("hole_radius")));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));

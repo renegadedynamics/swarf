@@ -74,7 +74,7 @@ public static class DocScenes
         ["spacer-longer"] = async v =>
         {
             await Example(v, Examples.Spacer(), nodes: 6, select: 6);
-            var length = v.Store.State.Graph.Nodes[0].Block("properties")!.Nodes.Single(r => r.Name == "length");
+            var length = v.Store.State.Graph.Nodes[0].Block("nodes")!.Nodes.Single(r => r.Name == "length");
             v.Store.Dispatch(s => Commands.SetArgument(s, length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))));
         },
 
@@ -146,10 +146,10 @@ public static class DocScenes
             await Example(v, Examples.Spacer(), nodes: 2, select: 1);
             await Steps(v, accept: true,
                 "value.object | | base",
-                "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.properties",
+                "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.nodes",
                 "value.object | | lid | after:3",
-                "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.properties");
-            var lidBody = v.Store.State.Graph.Nodes[3].Block("properties")!.Nodes[0];
+                "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.nodes");
+            var lidBody = v.Store.State.Graph.Nodes[3].Block("nodes")!.Nodes[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
         },
         // A list selected: its items shown together, each where it is (C8, 0.2.0).

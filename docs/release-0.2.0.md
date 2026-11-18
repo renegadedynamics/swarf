@@ -84,6 +84,10 @@ clicking a group's node shows the node above it. C8 records the decisions.
 own promise was changed before 0.1.0, #107). The guide's pages moved to the-graph and programs-in-the-graph, their old
 addresses redirected. Conventions.md keeps its older text with the old words, under a dated note.
 
+A group's block is called **nodes** (owner, 18 November 2026), in the file too (`"blocks": [{"name": "nodes", …}]`)
+and in the assistants' addresses (`1.nodes.2`): "properties" suited it when groups were objects. File version 3 hasn't
+been released, so nothing needs migrating. A group's *value* still has properties, its named nodes, reached with a dot.
+
 ## Asking first (owner, 17 November 2026)
 
 Whatever a maker mightn't expect is asked first: a confirmation saying what will happen, with **Don't ask again**,

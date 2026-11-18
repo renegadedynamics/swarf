@@ -388,7 +388,7 @@ public static class CSharpExport
             {
                 // The nodes are written in place (their names are unique in the method, so no braces are needed); the
                 // structure is made from them.
-                var block = node.Block(operation.Id == Operations.Flow.Object ? "properties" : "items")?.Nodes ?? [];
+                var block = node.Block(operation.Id == Operations.Flow.Object ? "nodes" : "items")?.Nodes ?? [];
                 for (var i = 0; i < block.Count; i++)
                 {
                     Node(block, i, context with { Owners = ownerAsSeed }, s, indent); // an empty object or list is fine
