@@ -352,15 +352,51 @@ public static class CSharpExport
 
             if (operation.Id == Operations.Flow.ConstrainedSketch)
             {
-                // Its dimension nodes in place, as an object's are; then the same calls on Kerf's ConstrainedSketch (C20).
-                var dimensions = node.Block("dimensions")?.Nodes ?? [];
-                for (var i = 0; i < dimensions.Count; i++)
+                // Its Number and Calculate nodes in place, as an object's are; then the same calls on Kerf's
+                // ConstrainedSketch (C20, docs/sketch-nodes.md), each dimension's value from what it refers to.
+                var inside = Sketching.SketchNodes.NodesOf(node);
+                for (var i = 0; i < inside.Count; i++)
                 {
-                    Node(dimensions, i, context with { Owners = ownerAsSeed }, s, indent);
+                    if (Sketching.SketchNodes.InSketchOnly(inside[i].Operation))
+                    {
+                        continue;
+                    }
+
+                    if (Sketching.SketchNodes.UsesSolve(node, inside[i].Id))
+                    {
+                        throw new ExportException($"{where}: \"{inside[i].Name ?? inside[i].Operation}\" is worked out from the sketch's solve, which " +
+                                                  "the C# export can't write yet.");
+                    }
+
+                    Node(inside, i, context with { Owners = ownerAsSeed }, s, indent);
+                }
+
+                var plans = Sketching.SketchNodes.Values(node);
+                var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
+                string? Key(Node constraint, Argument argument)
+                {
+                    if (!plans.TryGetValue(constraint.Id, out var plan))
+                    {
+                        return null;
+                    }
+
+                    if (plan.Problem is { } why)
+                    {
+                        throw new ExportException($"{where}: {constraint.Name ?? constraint.Operation} can't take its value: {why}");
+                    }
+
+                    var at = Enumerable.Range(0, inside.Count).First(k => inside[k].Id == constraint.Id);
+                    var dimension = Operations.Registry.Default.Find(constraint.Operation)!;
+                    var expression = Argument(dimension, dimension.Parameter("value")!, new Dictionary<string, Argument> { ["value"] = plan.Argument! },
+                        context with { Owners = ownerAsSeed }, inside, at, where).Expression;
+                    // Named as in the graph where it's one of the sketch's own (Kerf's messages and ids read the same).
+                    var key = plan.Argument is NodeReference r && inside.FirstOrDefault(n => n.Id == r.Node) is { Name: { } own } ? own : $"value{expressions.Count + 1}";
+                    expressions[key] = expression;
+                    return key;
                 }
 
                 // Its geometry and constraint nodes, through the drawing's text form, as the evaluator solves them.
-                var written = Sketching.SketchNodes.Text(node);
+                var written = Sketching.SketchNodes.Text(node, Key);
                 if (written.Problem is { } unwritable)
                 {
                     throw new ExportException($"{where}: {unwritable}");
@@ -373,7 +409,7 @@ public static class CSharpExport
                 }
 
                 string Dimension(string name) =>
-                    dimensions.FirstOrDefault(r => r.Name == name) is { } d ? Use(d.Id) : throw new ExportException($"{where}: there's no dimension node called {name}.");
+                    expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException($"{where}: there's no value called {name}.");
                 UsesSketching = true;
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 if (drawing.Points.Count == 0)

@@ -254,38 +254,49 @@ public sealed class Evaluator
 
                 case Flow.ConstrainedSketch:
                 {
-                    // Its dimension nodes first, a value each by name; then the drawing solved with them (C20).
-                    var block = Inner(node.Block("dimensions"), seed);
-                    await Block(block).ConfigureAwait(false);
-                    var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
+                    // One block (docs/sketch-nodes.md): its Number and Calculate nodes run as any block's do; its geometry and
+                    // constraints wait for the one solve, which first takes each dimension's value from what it refers to.
+                    var block = Inner(node.Block(Sketching.SketchNodes.Nodes), seed);
+                    var waiting = new Dictionary<NodeId, TaskCompletionSource<Value>>();
+                    block.Tasks = new Task<Value>[block.Nodes.Count];
                     for (var i = 0; i < block.Nodes.Count; i++)
                     {
-                        if (block.Nodes[i].Name is not { } name)
+                        if (Sketching.SketchNodes.InSketchOnly(block.Nodes[i].Operation))
                         {
-                            continue;
+                            var done = new TaskCompletionSource<Value>(TaskCreationOptions.RunContinuationsAsynchronously);
+                            waiting[block.Nodes[i].Id] = done;
+                            block.Tasks[i] = done.Task;
                         }
-
-                        var value = await block.Tasks[i].ConfigureAwait(false);
-                        if (value is ErrorValue e)
+                        else
                         {
-                            Mark(node.Blocks.Where(b => b.Name != Sketching.SketchNodes.Dimensions), ErrorValue.NotRun($"the dimension \"{name}\""));
-                            return new ErrorValue(e.Code, $"The dimension \"{name}\" failed: {e.Message}");
+                            block.Tasks[i] = Node(block, i);
                         }
-
-                        dimensions[name] = value;
                     }
 
-                    // Then its geometry and constraints, solved as one: each of those nodes gets its part of the solution.
-                    var solved = Sketching.SketchNodes.Evaluate(node, dimensions);
-                    if (scope.Reported)
+                    var given = new Dictionary<NodeId, Value>();
+                    foreach (var (id, (argument, problem)) in Sketching.SketchNodes.Values(node))
                     {
-                        foreach (var (id, value) in solved.Nodes)
+                        var at = Enumerable.Range(0, block.Nodes.Count).First(i => block.Nodes[i].Id == id);
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter("value") ?? new Parameter("value", "Value", ValueKind.Number);
+                        given[id] = problem is not null
+                            ? new ErrorValue("swarf.sketch-value", $"It can't take its value: {problem}")
+                            : await Resolve(argument!, parameter, block, at).Value.ConfigureAwait(false);
+                    }
+
+                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name);
+                    foreach (var (id, done) in waiting)
+                    {
+                        var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve");
+                        if (scope.Reported)
                         {
                             Results[id] = value;
                             onResult?.Invoke(new NodeResult(id, value, false, TimeSpan.Zero));
                         }
+
+                        done.SetResult(value);
                     }
 
+                    await Task.WhenAll(block.Tasks).ConfigureAwait(false);
                     return solved.Result;
                 }
 
@@ -700,6 +711,9 @@ public sealed class Evaluator
                         }
 
                         value = next;
+                        break;
+                    case (PropertyStep p, SketchValue k) when k.Parts.TryGetValue(p.Name, out var part):
+                        value = part;
                         break;
                     case (IndexStep i, ListValue l):
                         if (i.Position < 0 || i.Position >= l.Items.Count)

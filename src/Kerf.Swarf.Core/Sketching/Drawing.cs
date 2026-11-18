@@ -17,7 +17,8 @@ namespace Kerf.Swarf.Core.Sketching;
 /// line right (40, 0) (40, 20)
 /// coincident bottom.end right.start
 /// horizontal bottom
-/// length bottom = width        # a dimension node under the sketch, called width
+/// length bottom = width        # a number the sketch can see, called width
+/// height: length left = 20 mm  # a named dimension, one of the sketch's sizes
 /// radius hole = 4 mm           # or a value written here
 /// length right                 # no value: driven, it measures
 /// </code>
@@ -54,6 +55,9 @@ public sealed partial class Drawing
         /// <summary>A dimension's label placed by hand: how far it is from the middle of what it measures. Null: beside
         /// it, where the view puts it.</summary>
         public Point2D? Label { get; init; }
+
+        /// <summary>The name a constraint or dimension was given before it ("width: length bottom = 40 mm"), if any.</summary>
+        public string? Name { get; init; }
     }
 
     public IReadOnlyList<Line> Lines { get; }
@@ -93,6 +97,9 @@ public sealed partial class Drawing
     [GeneratedRegex(@"\([^)]*\)|[^\s]+")]
     private static partial Regex Word();
 
+    [GeneratedRegex(@"^([A-Za-z_][\w ]*?)\s*:(?!\S*\))\s*")]
+    private static partial Regex NamePrefix();
+
     /// <summary>Reads a drawing; or says why it can't, naming the line.</summary>
     public static (Drawing? Drawing, string? Problem) Read(string text)
     {
@@ -107,6 +114,15 @@ public sealed partial class Drawing
                 continue;
             }
 
+            // A constraint or dimension may be named first, "width: length bottom = 40 mm": a dimension so named is one of
+            // the sketch's sizes, used by name (owner, 18 November 2026: no dimensions block).
+            string? named = null;
+            if (NamePrefix().Match(content) is { Success: true } prefix)
+            {
+                named = prefix.Groups[1].Value;
+                content = content[prefix.Length..].Trim();
+            }
+
             string? value = null;
             var equals = content.IndexOf('=', StringComparison.Ordinal);
             if (equals >= 0)
@@ -115,7 +131,7 @@ public sealed partial class Drawing
                 content = content[..equals].Trim();
                 if (value.Length == 0)
                 {
-                    return (null, $"Line {number}: nothing after \"=\": give a dimension node's name, or a value such as 40 mm.");
+                    return (null, $"Line {number}: nothing after \"=\": give a number's name, or a value such as 40 mm.");
                 }
             }
 
@@ -161,7 +177,12 @@ public sealed partial class Drawing
                 return (null, $"Line {number}: {problem}");
             }
 
-            lines.Add(new Line(number, kind, words, value, construction) { Label = label });
+            if (named is not null && Entities.Contains(kind))
+            {
+                return (null, $"Line {number}: a {kind} is named by its id ({kind} {named} …), not before it.");
+            }
+
+            lines.Add(new Line(number, kind, words, value, construction) { Label = label, Name = named });
         }
 
         return (new Drawing(lines, text), null);
@@ -176,7 +197,8 @@ public sealed partial class Drawing
         var ids = new Dictionary<Line, string>();
         foreach (var line in lines.Where(l => !Entities.Contains(l.Kind)))
         {
-            var named = line.Value is { } v && Literal(v) is null ? v : null;
+            // Named, by its own name; else by the name of what gives its value (width), as Kerf's messages will say it.
+            var named = line.Name ?? (line.Value is { } v && Literal(v) is null ? v : null);
             if (named is not null && used.Add(named))
             {
                 ids[line] = named;
