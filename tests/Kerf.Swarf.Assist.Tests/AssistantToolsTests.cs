@@ -237,6 +237,26 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public async Task A_number_can_be_an_expression_and_a_sketchs_dimension_too()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("value.number", Args(("value", "60 mm")), name: "length", cancellationToken: Token);
+        await tools.Add("value.number", Args(("value", "2 mm")), name: "wall", cancellationToken: Token);
+        var inner = await tools.Add("value.number", Args(("value", "length - 2 * wall")), name: "inner", cancellationToken: Token);
+        Assert.Contains("Number: length − 2 × wall -> 56 mm", inner);
+        var box = await tools.Add("Box", Args(("length", "inner"), ("width", "@inner / 2"), ("height", "wall + 2")), cancellationToken: Token);
+        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2)", box); // as the graph reads it, a sum bracketed
+        Assert.Equal(56 * 28 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+        await Assert.ThrowsAsync<AssistException>(() => tools.Add("Box", Args(("length", "inner +")), cancellationToken: Token));
+
+        // A sketch's dimension, an expression of numbers above it.
+        await tools.Add("Rectangle", name: "plate", cancellationToken: Token);
+        await tools.Set("plate.width", Args(("value", "inner / 2")), Token);
+        Assert.Equal(28 * 20, Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Sketch.Area, 6);
+        Assert.Contains("width: length bottom = inner ÷ 2", await tools.Sketch("plate", Token));
+    }
+
+    [Fact]
     public async Task An_extrusion_joins_the_solid_its_given_faces_came_from_and_cuts_when_asked()
     {
         var (w, tools) = Empty();

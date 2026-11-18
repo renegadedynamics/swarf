@@ -31,6 +31,15 @@ edges and radius. Select a node and the inspector shows its arguments, each with
 properties of its result below them. Change an argument and the node, and every node after it that depends on it, works
 itself out again.
 
+A number's argument is one box, and takes more than a number. Type `40` (in the parameter's unit, so 40 mm for a
+length), `40 mm` or `30°`, a node's name (`wall`, `inputs.width`), or an **expression** of them:
+`inputs.length - 2 * wall`, `floor(inner / 15)`, `wall + 2`. What it comes to shows under the box, and the graph shows
+it as written, with `×`, `÷` and `−`. A bare number beside a length in `+` or `−` is millimetres, so `wall + 2` is 2 mm
+more; units that don't go together, such as a length plus an angle, are the node's error, saying so. The functions are
+`min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of an angle), `asin`, `acos`, `atan`,
+`atan2` (giving an angle) and `pi`; inside a loop, `pass` is its pass, from 0. A mistake is said under the box, and
+nothing changes until it reads.
+
 Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's.
 
 ## The node above

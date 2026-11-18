@@ -17,6 +17,7 @@ public static class SketchText
     {
         NodeReference r => Scopes.Write(graph, dimension.Id, r.Node),
         PathReference { Root: NodeReference r } p when Scopes.Write(graph, dimension.Id, r.Node) is { } root => root + string.Concat(p.Steps.Select(st => st.ToString())),
+        Call c when Expressions.Is(c) => Expressions.Write(graph, dimension.Id, c), // an expression (docs/expressions.md)
         _ => null,
     };
 
@@ -24,6 +25,13 @@ public static class SketchText
     /// into it (<c>inputs.width</c>).</summary>
     public static Func<string, Argument?> Reader(Graph graph, NodeId sketch) => text =>
     {
+        // An expression, seen from the end of the sketch (docs/expressions.md): width / 2.
+        if (text.Any(c => "+-−*×/÷(),".Contains(c)))
+        {
+            var nodes0 = graph.Find(sketch) is { } at0 ? SketchNodes.NodesOf(at0.Node) : SchematiqList.Empty<Node>();
+            return Expressions.Parse(graph, nodes0.Count > 0 ? nodes0[^1].Id : sketch, text).Argument;
+        }
+
         var words = text.Split('.', StringSplitOptions.TrimEntries).ToList();
         var nodes = graph.Find(sketch) is { } place ? SketchNodes.NodesOf(place.Node) : SchematiqList.Empty<Node>();
         NodeId? at = nodes.Count > 0 ? nodes[^1].Id : sketch;

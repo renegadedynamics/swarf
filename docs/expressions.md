@@ -1,7 +1,7 @@
 # Expressions: a plan
 
-*Written 18 November 2026, for release 0.2.0 (release-0.2.0.md, "Expressions"; owner, 18 November 2026). A plan for the
-owner to approve or change; nothing here is built yet.*
+*Written 18 November 2026, for release 0.2.0 (release-0.2.0.md, "Expressions"; owner, 18 November 2026). Approved by
+the owner the same day (#126), with all six recommendations.*
 
 ## What's agreed
 
@@ -115,7 +115,9 @@ Three pull requests, each after the one before is merged:
    - The guide's pages on numbers, programs and conditions, and the reference.
    - The changelog.
 
-## What needs deciding
+## Decided
+
+*Settled* (owner, 18 November 2026): all six as recommended.
 
 1. **Bare names in expressions** (`width / 2`), as the graph writes references, rather than `@width / 2`.
    *Recommended:* it's what a maker reads in the graph. `@` is still accepted, so assistants' habits keep working.
@@ -131,3 +133,28 @@ Three pull requests, each after the one before is merged:
    for solids, sketches and the rest.
 6. **The functions above,** and no more for now. *Recommended:* enough for a maker's sums and a polygon's or a hole
    pattern's trigonometry. More can come when asked for.
+
+## As built
+
+*Part 1, numbers (18 November 2026):*
+
+- **The inline operations** (`BuiltIn.Expressions`, category `Expressions`, never offered as nodes, nor listed in the
+  reference or to the assistants): `math.add`, `math.subtract`, `math.multiply`, `math.divide`, `math.negate`, the
+  functions, `math.pi`. Add and subtract carry a `bare` argument saying which operands were written without a unit, so
+  a bare number beside a length or angle takes its unit (decision 4) while a plain number from a node doesn't: `count +
+  wall` is still an error.
+- **`Expressions`** (State): `Parse` (names by `Scopes`, the longest run of words that names something, so names with
+  spaces read; then `.steps` and `[n]`; a function's inputs by name; `pass`, `pass(loop)`; `@name` too), `Write`
+  (brackets only where needed, the right side of − and ÷ bracketed as it binds tighter), and `Value`, what an argument
+  comes to from the results so far, for the inspector. Calls don't compare by value, so the inspector compares written
+  text to decide whether anything changed.
+- **The inspector's number box** (decision 5): a plain number shows with its unit at the right as before; anything else
+  shows as written, with "= 56 mm" under it; a mistake is said under it in red, naming where, and nothing changes.
+  A Number node's bare number keeps the unit it has (there's no unit chooser, as before).
+- **The graph** writes expressions as they read; a box's sizes are bracketed when they're sums ("Box: inner ×
+  (inner ÷ 2) × 4 mm"), so its × doesn't run into theirs.
+- **Assistants and the command line:** a number argument that isn't a plain number or a single `@reference` (which
+  may be a place, `@3`) is an expression, read from the node it's for; a mistake says what the parameter takes.
+- **Sketch dimensions:** a dimension's value can be an expression, written and read through the text form.
+- **Not yet:** vector parameters' three boxes (an offset's x, y and z) stay plain numbers; a Vector node's x, y and z,
+  being numbers, take expressions.

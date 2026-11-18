@@ -23,7 +23,7 @@ A **group** is a node that holds other nodes, used elsewhere by name with a dot:
 Some sizes follow from others. Keep those in a second group, so it's clear which you set and which are worked out.
 
 4. Add another **Group** after `inputs`, named `derived`.
-5. Inside it, add a **Calculate**: **A** the node `inputs.hole` (choose it in the list), **Operator** `÷`, **B** `2`.
+5. Inside it, add a **Calculate**: type `inputs.hole` in **A**, **Operator** `÷`, **B** `2`.
    Name it `hole_radius`. It's 4 mm: a length divided by a plain number is a length.
 
 ## The part

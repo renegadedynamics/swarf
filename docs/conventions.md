@@ -200,6 +200,11 @@ types (`Part`, `Sketch`, `Curve`, and the kernel's `Shape`, `Face` and so on), s
 **errors**. An error carries the kernel's diagnostics (Kerf's `Result`). A row given an error doesn't run; it shows "not
 run: input failed", unless its operation handles errors.
 
+*Expressions* (owner, 18 November 2026, [expressions.md](expressions.md)): any number argument may be an expression,
+`inputs.length - 2 * wall`, kept as a tree of inline calls of operations that are never nodes (`math.add`, `math.min`,
+…), its leaves numbers and references by id, written and read as text by `Expressions` (State) under C7's naming. Units
+are checked as Calculate checks them; a bare number beside a length or an angle in + or − takes its unit.
+
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
 

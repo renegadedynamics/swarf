@@ -215,6 +215,8 @@ public sealed class Inspector : UserControl
         {
             case ValueKind.Choice:
                 return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
+            case ValueKind.Number when argument is not Above:
+                return ExpressionEditor(node, p, argument);
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Object:
@@ -522,6 +524,70 @@ public sealed class Inspector : UserControl
         ValueKind.Any => "a value",
         _ => "a number",
     };
+
+    /// <summary>
+    /// A number parameter's one box (docs/expressions.md, decision 5): a number, a name, or an expression of them, typed as
+    /// text; what it comes to shown beneath when it isn't a plain number; a mistake said there, in red, and nothing changed
+    /// until it reads. A bare number is in the parameter's unit (or the value's own, for a Number node), as typing a value
+    /// always was.
+    /// </summary>
+    private Control ExpressionEditor(Node node, Parameter p, Argument? argument)
+    {
+        var current = argument ?? (p.Default is { } d ? new Literal(d) : null);
+        var plain = current is Literal { Value: NumberValue literal } ? literal : null;
+        var unit = p.Dimension ?? plain?.Dimension ?? Dimension.None;
+        var box = new TextBox
+        {
+            Text = plain is not null ? NumberValue.Format(plain.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current),
+            Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
+        };
+        if (plain is not null)
+        {
+            var suffix = plain.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            box.InnerRightContent = Ui.Text(suffix, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0));
+        }
+
+        var message = Ui.Text("", Tokens.TextSmall, Tokens.Error);
+        message.TextWrapping = TextWrapping.Wrap;
+        message.Name = $"Problem.{p.Name}";
+        var comes = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        comes.Name = $"Comes.{p.Name}";
+        void Show(string? problem)
+        {
+            message.Text = problem ?? "";
+            message.IsVisible = problem is not null;
+        }
+
+        // What it comes to, when that isn't plain from the box: a name's value, a sum's.
+        if (plain is null && current is not null)
+        {
+            var value = Expressions.Value(S, current);
+            comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {value.Summary}" };
+            Show(value is ErrorValue failed ? failed.Message : null);
+        }
+        else
+        {
+            comes.IsVisible = false;
+            Show(plain is not null ? p.Check(plain) : null);
+        }
+
+        Ui.OnCommit(box, () =>
+        {
+            var parsed = Expressions.Parse(S.Graph, node.Id, box.Text ?? "", unit);
+            if (parsed.Argument is not { } typed)
+            {
+                Show($"{parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.");
+                return;
+            }
+
+            // Changed only if it reads differently: calls don't compare by value, and leaving the box mustn't make an undo step.
+            if (current is null || argument is null || Expressions.Write(S.Graph, node.Id, typed) != Expressions.Write(S.Graph, node.Id, current))
+            {
+                _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, typed, _store.Registry));
+            }
+        });
+        return new StackPanel { Spacing = 2, Children = { box, comes, message } };
+    }
 
     private static Control NumberEditor(Parameter p, NumberValue n, Action<NumberValue> set, string name)
     {

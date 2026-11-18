@@ -103,9 +103,9 @@ public sealed class ProgramUiTests
     }
 
     [AvaloniaFact]
-    public async Task Inside_a_loop_the_inspector_offers_its_variable_and_its_running_result()
+    public async Task Inside_a_loop_the_inspector_takes_its_pass_and_offers_its_running_result()
     {
-        var (_, view) = Open();
+        var (window, view) = Open();
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "flow.for"));
@@ -113,8 +113,11 @@ public sealed class ProgramUiTests
         view.Store.Dispatch(s => Commands.AddInto(s, registry, "math.calculate", loop, "body"));
         await Settle(view);
 
-        var sources = Find<ComboBox>(view, "Source.a").Items.Select(i => i!.ToString()).ToList();
-        Assert.Contains("Pass of repeat1, from 0", sources.Select(x => x!.Replace("node 2", "repeat1")));
+        // A number's box takes the loop's pass by name (docs/expressions.md).
+        var calculate = view.Store.State.Selected!.Value;
+        Type(window, Find<TextBox>(view, "Edit.a"), "pass * 2");
+        await Settle(view);
+        Assert.Equal("pass × 2", Expressions.Write(view.Store.State.Graph, calculate, view.Store.State.Graph[calculate].Arguments["a"]));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.cut"));
         await Settle(view);
         var shapes = Find<ComboBox>(view, "Source.shape").Items.Select(i => i!.ToString()).ToList();

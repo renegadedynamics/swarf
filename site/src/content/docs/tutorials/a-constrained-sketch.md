@@ -45,7 +45,7 @@ again, and the warning has gone. If its value sits in the way, drag it somewhere
 line follows it, and it stays there.
 
 6. In the graph, select the new **Length** node, the last in the sketch. Set its
-   **Value** to the node `length` (choose it in the value's list). The sketch is now 50 mm wide. Name it `width` if
+   **Value** to `length`: type the name in the box. The sketch is now 50 mm wide. Name it `width` if
    you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
 

@@ -191,13 +191,16 @@ public static class NodeText
             }
         }
 
-        if (op.Id == "part.box" && parts.Count == 3 && parts.All(p => p.EndsWith(" mm", StringComparison.Ordinal)))
+        if (op.Id == "part.box" && parts.Count == 3 && parts.All(p => p.EndsWith(" mm", StringComparison.Ordinal) && p.Count(c => c == ' ') == 1))
         {
             // Sizes as a maker writes them: one unit at the end.
             return $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p[..^3]))} mm";
         }
 
-        return parts.Count == 0 ? op.DisplayName : $"{op.DisplayName}: {string.Join(op.Id == "part.box" ? " × " : ", ", parts)}";
+        // A box's sizes read as length × width × height, so a size that's a sum is bracketed: "inner × (inner ÷ 2) × 4 mm".
+        return parts.Count == 0 ? op.DisplayName
+            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && !p.EndsWith(" mm", StringComparison.Ordinal) || p.Count(c => c == ' ') > 1 ? $"({p})" : p))}"
+            : $"{op.DisplayName}: {string.Join(", ", parts)}";
     }
 
     // A sketch's geometry, constraint or dimension node as it reads: "Line: (0, 0) to (40, 0)", "Coincident: bottom.end,
@@ -277,6 +280,7 @@ public static class NodeText
         Input i => $"input {i.Name}",
         Literal { Value: ChoiceValue c } => c.Choice,
         Literal l => l.Value.Summary,
+        Call c when Expressions.Is(c) => Expressions.Write(graph, from, c),
         Call c => Selector(graph, registry, from, c),
         _ => "?",
     };
