@@ -38,24 +38,9 @@ public sealed class GraphPanel : UserControl
     private readonly List<(NodeId Id, Border Bar, IReadOnlyList<NodeId> Hidden)> _bars = [];
     private Dependencies _dependencies = new(Graph.Empty);
 
-    // Dragging a node anywhere among the nodes shown (release-0.2.0.md): tracked here, by id, as pressing a node
-    // selects it and so rebuilds the views. Each view as last built; and, in the order shown, each row a node could be
-    // dropped before (a node, or a block's header, for its start), with the ends of blocks just above it.
+    // Each node's view as last built, by id: pressing a node selects it and so rebuilds the views.
     private readonly Dictionary<NodeId, Border> _views = [];
-    private readonly List<DropRow> _rows = [];
-    private readonly List<(Slot Slot, int Depth)> _ends = [];
     private (NodeId Node, Point Start)? _press;
-    private bool _dragging;
-    private (Slot Slot, int Row, bool Top)? _drop;
-
-    private sealed record DropRow(Control View, NodeId? Node, Slot Before, int Depth, IReadOnlyList<(Slot Slot, int Depth)> Ends);
-
-    /// <summary>A node dropped at a place (in any block shown), with the mode its modifiers chose: carrying, as plain;
-    /// Shift moves it alone; Ctrl (Cmd on a Mac) re-links.</summary>
-    public Action<NodeId, Slot, MoveMode>? Dropped { get; set; }
-
-    /// <summary>Whether a node is being dragged.</summary>
-    public bool Dragging => _dragging;
     private NodeId? _hovered;
 
     // Naming a node in place (owner, 18 November 2026): which node, what's typed so far and why it was refused, kept
@@ -143,6 +128,9 @@ public sealed class GraphPanel : UserControl
     /// <summary>Builds the nodes again from the state. Graphs are small, so this is simple and quick enough.</summary>
     private void Rebuild()
     {
+        // Where each row was drawn, to slide the rows from there to their new places (pushing).
+        var before = _animate ? _views.ToDictionary(v => v.Key, v => Top(v.Value)) : null;
+        _animate = false;
         _rebuilding = true;
         try
         {
@@ -152,11 +140,30 @@ public sealed class GraphPanel : UserControl
         {
             _rebuilding = false;
         }
+
+        if (before is null && _push is null)
+        {
+            return;
+        }
+
+        UpdateLayout();
+        if (before is not null)
+        {
+            foreach (var (id, view) in _views)
+            {
+                if (id != _push?.Node && before.TryGetValue(id, out var was) && Math.Abs(was - view.Bounds.Y) > 0.5)
+                {
+                    Slide(view, was - view.Bounds.Y);
+                }
+            }
+        }
+
+        PlaceDragged();
     }
 
     private void Build()
     {
-        var s = _store.State;
+        var s = Shown;
         if (_naming is { } naming && !s.Graph.Contains(naming))
         {
             _naming = null;
@@ -166,8 +173,6 @@ public sealed class GraphPanel : UserControl
         _nodes.Children.Clear();
         _bars.Clear();
         _views.Clear();
-        _rows.Clear();
-        _ends.Clear();
         _function.Children.Clear();
         var function = Tree.Editing(s);
         _function.IsVisible = function is not null;
@@ -180,9 +185,7 @@ public sealed class GraphPanel : UserControl
 
         var top = Tree.Nodes(s);
         AddNodes(s, top, "", 0, null, null);
-        _ends.Add((new Slot(null, null, top.Count), 0));
         Mark();
-        ShowDrop();
     }
 
     /// <summary>Adds a block's nodes, each followed by its own blocks. <paramref name="path"/> names the controls (for
@@ -196,7 +199,6 @@ public sealed class GraphPanel : UserControl
             var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
             _nodes.Children.Add(view);
             _views[node.Id] = (Border)view;
-            AddRow(view, node.Id, new Slot(owner, blockName, i), depth);
             if (!s.Expanded.Contains(node.Id))
             {
                 continue;
@@ -207,18 +209,9 @@ public sealed class GraphPanel : UserControl
                 var blockPath = $"{at}.{block.Name.Replace(' ', '-')}";
                 var header = BlockHeader(node, block, blockPath, depth + 1);
                 _nodes.Children.Add(header);
-                AddRow(header, null, new Slot(node.Id, block.Name, 0), depth + 1);
                 AddNodes(s, block.Nodes, blockPath, depth + 1, node.Id, block.Name);
-                _ends.Add((new Slot(node.Id, block.Name, block.Nodes.Count), depth + 1));
             }
         }
-    }
-
-    /// <summary>A row a node could be dropped before, taking the ends of blocks that came just above it.</summary>
-    private void AddRow(Control view, NodeId? node, Slot before, int depth)
-    {
-        _rows.Add(new DropRow(view, node, before, depth, [.. _ends]));
-        _ends.Clear();
     }
 
     /// <summary>A block's name, and a button to add a node at its end.</summary>
@@ -482,7 +475,7 @@ public sealed class GraphPanel : UserControl
     /// <summary>Lights up what the hovered node (or else the selected one) uses and what uses it, without rebuilding.</summary>
     private void Mark()
     {
-        var s = _store.State;
+        var s = Shown;
         var focus = _hovered is { } h && s.Graph.Find(h) is not null ? h : s.Selected;
         var uses = focus is { } f ? _dependencies.Uses(f) : new HashSet<NodeId>();
         var usedBy = focus is { } g ? _dependencies.UsedBy(g) : new HashSet<NodeId>();
@@ -612,6 +605,8 @@ public sealed class GraphPanel : UserControl
             border.Token(Border.BackgroundProperty, Tokens.Selected);
         }
 
+        Highlight(border, node.Id);
+
         border.PointerEntered += (_, _) =>
         {
             if (!selected)
@@ -653,8 +648,6 @@ public sealed class GraphPanel : UserControl
                 }
 
                 _press = (node.Id, e.GetPosition(_nodes));
-                _dragging = false;
-                _drop = null;
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
@@ -744,9 +737,119 @@ public sealed class GraphPanel : UserControl
         Rebuild(); // in case the name didn't change, so nothing else rebuilds
     }
 
-    // ----- Dragging
+    // ----- Pushing (spike/push-drag; release-0.2.0.md, owner, 18 November 2026)
+    //
+    // A drag pushes the node through the graph. The graph shown while dragging is a preview: each step is a real move
+    // (Moves.Step within a block, Moves.Into across one), carrying by default and alone with Shift, so it's valid at
+    // every step. The rows slide from where they were drawn to their new places, and the dragged row follows the pointer
+    // with some give: it has to be pushed past the middle of the run in the way, and a little further, before that run
+    // gives way.
 
-    /// <summary>Follows a drag: past a few pixels it becomes one, and the place it would drop at is marked.</summary>
+    // The feel, together so it can be tuned.
+    private const double StartDrag = 4, ResistBase = 10, ResistPerRow = 3, EdgeBand = 40, EdgeSpeed = 14;
+    private static readonly TimeSpan OpenAfter = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>The next step one way: the preview it would give, how far the rows passed reach (pixels, rows), or why
+    /// it can't go (and the row in the way), or a collapsed node to open first.</summary>
+    private sealed record Candidate(AppState? To, double Run, int Rows, string? Refused, NodeId? Wall, NodeId? Open);
+
+    private sealed class Push
+    {
+        public required NodeId Node { get; init; }
+        public required AppState Start { get; init; }
+        public required AppState Preview { get; set; }
+        public required double Grab { get; init; }
+        public required IReadOnlyDictionary<NodeId, Relation> Related { get; init; }
+        public bool Alone { get; set; }
+        public Point Pointer { get; set; }
+        public Point Viewport { get; set; }
+        public bool? Into { get; set; }
+        public Candidate? Up { get; set; }
+        public Candidate? Down { get; set; }
+        public NodeId? Opening { get; set; }
+        public DateTime OpeningSince { get; set; }
+        public HashSet<NodeId> Opened { get; } = [];
+        public NodeId? Wall { get; set; }
+        public string? Said { get; set; }
+        public IReadOnlySet<NodeId> Changed { get; set; } = new HashSet<NodeId>();
+    }
+
+    private Push? _push;
+    private AppState? _holding; // the preview, still shown while the drop is asked about
+    private bool _animate;
+    private Border? _marker;
+    private Avalonia.Threading.DispatcherTimer? _tick;
+
+    /// <summary>A push finished: the move to make. The head asks first if what any node uses changed.</summary>
+    public Func<Func<AppState, MoveOutcome>, Task>? Pushed { get; set; }
+
+    /// <summary>Why the node won't go further, said once each time it changes.</summary>
+    public Action<string>? Said { get; set; }
+
+    /// <summary>Whether a node is being dragged.</summary>
+    public bool Dragging => _push is not null;
+
+    private AppState Shown => _push?.Preview ?? _holding ?? _store.State;
+
+    /// <summary>Where a row is drawn: its place, moved by any slide still running.</summary>
+    private static double Top(Control view) => view.Bounds.Y + ((view.RenderTransform as TranslateTransform)?.Y ?? 0);
+
+    private static void Slide(Control view, double from)
+    {
+        var t = new TranslateTransform(0, from);
+        view.RenderTransform = t;
+        t.Transitions =
+        [
+            new Avalonia.Animation.DoubleTransition
+            {
+                Property = TranslateTransform.YProperty,
+                Duration = TimeSpan.FromMilliseconds(Math.Min(260, 110 + Math.Abs(from) * 0.4)),
+                Easing = new Avalonia.Animation.Easings.CubicEaseOut(),
+            },
+        ];
+        t.Y = 0;
+    }
+
+    /// <summary>The highlight for a row while pushing, if any: red for the row in the way, amber for a node whose input
+    /// would change, else how it's related to the node pushed.</summary>
+    private void Highlight(Border border, NodeId id)
+    {
+        if (_push is not { } p)
+        {
+            return;
+        }
+
+        if (id == p.Node)
+        {
+            border.Token(Border.BackgroundProperty, Tokens.Selected);
+            border.BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000");
+            border.ZIndex = 10;
+            _marker = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0), CornerRadius = new CornerRadius(1) };
+            ((Panel)border.Child!).Children.Add(_marker);
+            return;
+        }
+
+        (string Hex, byte Alpha)? tint =
+            p.Wall == id ? ("#DC2626", 0x66)
+            : p.Opening == id ? ("#7C3AED", 0x40)
+            : p.Changed.Contains(id) ? ("#D97706", 0x59)
+            : p.Related.TryGetValue(id, out var r) ? r switch
+            {
+                Relation.AboveDirect => ("#7C3AED", 0x59),
+                Relation.AboveIndirect => ("#7C3AED", 0x24),
+                Relation.UsesDirect => ("#2563EB", 0x59),
+                Relation.UsesIndirect => ("#2563EB", 0x24),
+                Relation.UsedByDirect => ("#16A34A", 0x59),
+                _ => ("#16A34A", 0x24),
+            }
+            : null;
+        if (tint is { } t)
+        {
+            var c = Avalonia.Media.Color.Parse(t.Hex);
+            border.Background = new SolidColorBrush(Avalonia.Media.Color.FromArgb(t.Alpha, c.R, c.G, c.B));
+        }
+    }
+
     private void DragMoved(PointerEventArgs e)
     {
         if (_press is not { } press || !e.GetCurrentPoint(_nodes).Properties.IsLeftButtonPressed)
@@ -755,105 +858,282 @@ public sealed class GraphPanel : UserControl
         }
 
         var at = e.GetPosition(_nodes);
-        if (!_dragging && Math.Abs(at.Y - press.Start.Y) < 4)
+        if (_push is null)
+        {
+            if (Math.Abs(at.Y - press.Start.Y) < StartDrag || !_views.TryGetValue(press.Node, out var view))
+            {
+                return;
+            }
+
+            var s = _store.State;
+            _push = new Push
+            {
+                Node = press.Node, Start = s, Preview = s, Grab = press.Start.Y - view.Bounds.Y, Related = Relations.Of(s.Graph, press.Node),
+            };
+            e.Pointer.Capture(_nodes);
+            _tick = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(16), Avalonia.Threading.DispatcherPriority.Normal, (_, _) => Tick());
+            _tick.Start();
+            Rebuild();
+        }
+
+        var p = _push;
+        p.Pointer = at;
+        p.Viewport = e.GetPosition(_scroll);
+        var alone = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (alone != p.Alone)
+        {
+            (p.Alone, p.Up, p.Down) = (alone, null, null);
+        }
+
+        Evaluate();
+    }
+
+    /// <summary>Takes a step if the pointer has pushed far enough, then puts the dragged row under the pointer.</summary>
+    private void Evaluate(int depth = 0)
+    {
+        if (_push is not { } p || !_views.TryGetValue(p.Node, out var view))
         {
             return;
         }
 
-        _dragging = true;
-        _drop = DropAt(press, at);
-        ShowDrop();
+        var into = p.Pointer.X >= _nodes.Bounds.Width - OutputWidth;
+        if (p.Into != into || p.Up is null || p.Down is null)
+        {
+            var mode = p.Alone ? MoveMode.Relink : MoveMode.Carry;
+            (p.Into, p.Up, p.Down) = (into, Next(p, -1, into, mode), Next(p, 1, into, mode));
+        }
+
+        var shift = p.Pointer.Y - p.Grab - view.Bounds.Y;
+        var c = shift < 0 ? p.Up : p.Down;
+        var far = Math.Abs(shift) > Threshold(c);
+
+        // Spring-loaded: pushing into a collapsed node opens it after a pause.
+        var opening = c.Open is { } o && Math.Abs(shift) > ResistBase ? o : (NodeId?)null;
+        if (opening != p.Opening)
+        {
+            (p.Opening, p.OpeningSince) = (opening, DateTime.UtcNow);
+            Rebuild();
+            return;
+        }
+
+        if (far && c.To is { } next && depth < 20)
+        {
+            Step(p, next);
+            Evaluate(depth + 1);
+            return;
+        }
+
+        var wall = far ? c.Wall : null;
+        if (wall != p.Wall)
+        {
+            p.Wall = wall;
+            Rebuild();
+        }
+
+        if (far && c.Refused is { } why && why != p.Said)
+        {
+            p.Said = why;
+            Said?.Invoke(why);
+        }
+
+        PlaceDragged();
     }
 
-    /// <summary>Ends a drag, handing the node, its place and the mode to <see cref="Dropped"/>.</summary>
+    private void Step(Push p, AppState next)
+    {
+        p.Preview = next with { Expanded = Opened(p), Selected = p.Node };
+        (p.Up, p.Down, p.Wall) = (null, null, null);
+        p.Changed = Moves.Changed(p.Start.Graph, p.Preview.Graph).ToHashSet();
+        _animate = true;
+        Rebuild();
+    }
+
+    private static HashSet<NodeId> Opened(Push p) => [.. p.Start.Expanded, .. p.Opened];
+
+    private static double Threshold(Candidate? c) => c is null ? ResistBase : c.Run / 2 + ResistBase + ResistPerRow * c.Rows;
+
+    /// <summary>Puts the dragged row under the pointer: freely at first, then with a little give as it pushes against
+    /// the run in the way; and the pointer's place from left to right marked in it.</summary>
+    private void PlaceDragged()
+    {
+        if (_push is not { } p || !_views.TryGetValue(p.Node, out var view))
+        {
+            return;
+        }
+
+        var shift = p.Pointer.Y - p.Grab - view.Bounds.Y;
+        var half = Threshold(shift < 0 ? p.Up : p.Down) / 2;
+        var shown = Math.Abs(shift) <= half ? shift : Math.Sign(shift) * (half + half * Math.Tanh((Math.Abs(shift) - half) / half));
+        view.RenderTransform = new TranslateTransform(0, shown);
+        if (_marker is not null)
+        {
+            var into = p.Pointer.X >= _nodes.Bounds.Width - OutputWidth;
+            _marker.Margin = new Thickness(Math.Clamp(p.Pointer.X - view.Bounds.X - view.Padding.Left, 0, Math.Max(0, view.Bounds.Width - 12)), 0, 0, 0);
+            _marker.Token(Border.BackgroundProperty, into ? Tokens.Accent : Tokens.Muted);
+        }
+    }
+
+    /// <summary>The next step up (−1) or down (+1) from the preview: past the nearest run in the way (carrying or alone),
+    /// into a node with blocks if the pointer is on the right, or out of the block at its end.</summary>
+    private Candidate Next(Push p, int by, bool into, MoveMode mode)
+    {
+        var s = p.Preview;
+        var id = p.Node;
+        if (s.Graph.Find(id) is not { } place)
+        {
+            return new Candidate(null, 0, 0, null, null, null);
+        }
+
+        var step = Moves.Step(s, id, by, mode);
+        if (step.Moved && step.State.Graph.Find(id) is { } after)
+        {
+            // The nearest sibling passed: into it, if it has blocks and the pointer says so.
+            var index = after.Nodes.Select((n, i) => (n.Id, i)).ToDictionary(e => e.Id, e => e.i);
+            var passed = place.Nodes.Select((n, i) => (n, i))
+                .Where(e => e.n.Id != id && (by < 0 ? e.i < place.Index && index[e.n.Id] > after.Index : e.i > place.Index && index[e.n.Id] < after.Index))
+                .Select(e => e.n).ToList();
+            var near = by < 0 ? passed[^1] : passed[0];
+            if (into && near.Blocks.Count > 0)
+            {
+                if (!s.Expanded.Contains(near.Id))
+                {
+                    return new Candidate(null, 0, 0, null, null, near.Id);
+                }
+
+                var block = by < 0 ? near.Blocks[^1] : near.Blocks[0];
+                var inside = Moves.Into(s, id, new Slot(near.Id, block.Name, by < 0 ? block.Nodes.Count : 0), mode);
+                return inside.Moved ? Make(s, inside.State, id) : new Candidate(null, 0, 0, inside.Refused, near.Id, null);
+            }
+
+            return Make(s, step.State, id);
+        }
+
+        // At the end of its block (or stopped by what it can't leave behind): out of the block, past the node holding it.
+        var edge = by < 0 ? place.Index == 0 : place.Index == place.Nodes.Count - 1;
+        if (place.Owners.Count > 0)
+        {
+            var outer = s.Graph.Find(place.Owners[^1].Owner.Id)!;
+            var at = outer.Index + (by > 0 ? 1 : 0);
+            var slot = outer.Owners.Count > 0 ? new Slot(outer.Owners[^1].Owner.Id, outer.Owners[^1].Block, at) : new Slot(null, null, at);
+            var exit = Moves.Into(s, id, slot, mode);
+            if (exit.Moved)
+            {
+                return Make(s, exit.State, id);
+            }
+
+            return new Candidate(null, 0, 0, edge ? exit.Refused : step.Refused, Neighbour(s, id, by), null);
+        }
+
+        return edge ? new Candidate(null, 0, 0, null, null, null) : new Candidate(null, 0, 0, step.Refused, Neighbour(s, id, by), null);
+    }
+
+    /// <summary>A step's preview, with how far the rows it passes reach, as drawn now.</summary>
+    private Candidate Make(AppState from, AppState to, NodeId id)
+    {
+        to = to with { Expanded = from.Expanded };
+        var was = Tree.Showing(from).Select(n => n.Id).ToList();
+        var now = Tree.Showing(to).Select(n => n.Id).ToList();
+        var (i, j) = (was.IndexOf(id), now.IndexOf(id));
+        var passed = was.Where((n, k) => n != id && now.IndexOf(n) is var m && m >= 0 && (k < i) != (m < j)).ToList();
+        var run = passed.Sum(n => _views.TryGetValue(n, out var v) ? v.Bounds.Height + 1 : 0);
+        return new Candidate(to, run, passed.Count, null, null, null);
+    }
+
+    private static NodeId? Neighbour(AppState s, NodeId id, int by)
+    {
+        var shown = Tree.Showing(s).Select(n => n.Id).ToList();
+        var k = shown.IndexOf(id) + by;
+        return k >= 0 && k < shown.Count ? shown[k] : null;
+    }
+
+    /// <summary>Scrolls while the pointer is near the top or bottom, and opens a collapsed node pushed into long enough.</summary>
+    private void Tick()
+    {
+        if (_push is not { } p)
+        {
+            return;
+        }
+
+        var vp = p.Viewport;
+        var height = _scroll.Bounds.Height;
+        var speed = vp.Y < EdgeBand ? -(EdgeBand - vp.Y) / EdgeBand : vp.Y > height - EdgeBand ? (vp.Y - (height - EdgeBand)) / EdgeBand : 0;
+        var max = Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height);
+        if (speed != 0 && (speed < 0 ? _scroll.Offset.Y > 0 : _scroll.Offset.Y < max))
+        {
+            _scroll.Offset = new Vector(_scroll.Offset.X, Math.Clamp(_scroll.Offset.Y + Math.Clamp(speed, -1, 1) * EdgeSpeed, 0, max));
+            _scroll.UpdateLayout();
+            if (_scroll.TranslatePoint(vp, _nodes) is { } content)
+            {
+                p.Pointer = content;
+            }
+
+            Evaluate();
+        }
+
+        if (p.Opening is { } open && DateTime.UtcNow - p.OpeningSince >= OpenAfter)
+        {
+            p.Opened.Add(open);
+            p.Opening = null;
+            Step(p, p.Preview);
+            Evaluate();
+        }
+    }
+
     private void DragReleased(PointerReleasedEventArgs e)
     {
-        var (press, drop) = (_press, _drop);
         _press = null;
-        _dragging = false;
-        _drop = null;
-        ShowDrop();
-        if (press is not { } p || drop is not { } to)
+        if (_push is not { } p)
         {
             return;
         }
 
-        var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-        var mode = e.KeyModifiers.HasFlag(command) ? MoveMode.Relink : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? MoveMode.Keep : MoveMode.Carry;
-        Dropped?.Invoke(p.Node, to.Slot, mode);
+        EndPush();
+        e.Pointer.Capture(null);
+        var graph = p.Preview.Graph;
+        _animate = true;
+        if (ReferenceEquals(graph, p.Start.Graph))
+        {
+            Rebuild();
+            return;
+        }
+
+        // Shown as dropped while the head asks (if it must), then from the store.
+        _holding = p.Preview;
+        Rebuild();
+        if (Pushed is { } pushed)
+        {
+            _ = Finish(pushed(s => new MoveOutcome(Commands.Edit(s, graph, p.Node), null, Moves.Changed(p.Start.Graph, graph))));
+        }
     }
 
-    /// <summary>
-    /// Where a node dropped at a point would go: before the first row whose middle is below the pointer. Where blocks end
-    /// just above that row, how far the pointer has moved sideways since the drag began chooses how deep: straight down
-    /// keeps the depth the node started at, a step right goes into the block ending there, a step left out of it. Null
-    /// for no move: its own place, or inside itself.
-    /// </summary>
-    private (Slot Slot, int Row, bool Top)? DropAt((NodeId Node, Point Start) press, Point at)
+    private async Task Finish(Task done)
     {
-        if (_rows.FirstOrDefault(r => r.Node == press.Node) is not { } mine)
-        {
-            return null;
-        }
-
-        var r = _rows.FindIndex(row => row.View.TranslatePoint(new Point(0, row.View.Bounds.Height / 2), _nodes) is { } middle && at.Y < middle.Y);
-        var ends = r >= 0 ? _rows[r].Ends : _ends;
-        var choices = new List<(Slot Slot, int Depth, bool Top)>();
-        if (r >= 0)
-        {
-            choices.Add((_rows[r].Before, _rows[r].Depth, true));
-        }
-
-        choices.AddRange(ends.Select(e => (e.Slot, e.Depth, false)));
-        var want = mine.Depth + (int)Math.Round((at.X - press.Start.X) / Indent);
-        var pick = choices.Where(c => c.Depth <= want).OrderByDescending(c => c.Depth).ThenByDescending(c => c.Top).Cast<(Slot, int, bool)?>().FirstOrDefault()
-                   ?? choices.MinBy(c => c.Depth);
-        var (slot, _, top) = pick;
-        var inside = _store.State.Graph.Find(press.Node) is { } place ? Inside(place.Node) : [];
-        if (slot.Owner is { } o && (o == press.Node || inside.Contains(o)))
-        {
-            return null;
-        }
-
-        if (slot.Owner == mine.Before.Owner && slot.Block == mine.Before.Block && (slot.Index == mine.Before.Index || slot.Index == mine.Before.Index + 1))
-        {
-            return null; // where it is already
-        }
-
-        // Marked at the top of the row it goes before, or at the bottom of the row just above a block's end.
-        var row = top ? r : (r >= 0 ? r : _rows.Count) - 1;
-        return row < 0 ? null : (slot, row, top);
+        await done;
+        _holding = null;
+        _animate = true;
+        Rebuild();
     }
 
-    /// <summary>Marks where a dragged node would land: a line at the edge of the row it would go before, or after.</summary>
-    private void ShowDrop()
+    /// <summary>Stops a drag (Esc), everything sliding back to where it was.</summary>
+    public void CancelDrag()
     {
-        foreach (var row in _rows)
-        {
-            if (row.View is Border view)
-            {
-                view.BorderThickness = new Thickness(0);
-                view.Tag = null;
-            }
-            else
-            {
-                row.View.Tag = null;
-            }
-        }
-
-        if (_press is null || _drop is not { } drop || drop.Row >= _rows.Count)
+        if (_push is null)
         {
             return;
         }
 
-        var target = _rows[drop.Row].View;
-        target.Tag = "drop"; // for tests: where it would land
-        if (target is Border border)
-        {
-            border.Token(Border.BorderBrushProperty, Tokens.Accent);
-            // A block's header marks its start below it, as the first node there will be.
-            border.BorderThickness = drop.Top && _rows[drop.Row].Node is not null ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
-        }
+        EndPush();
+        _press = null;
+        _animate = true;
+        Rebuild();
+    }
+
+    private void EndPush()
+    {
+        _tick?.Stop();
+        _tick = null;
+        _push = null;
+        _marker = null;
     }
 
     /// <summary>Every node inside a node's blocks, at any depth.</summary>

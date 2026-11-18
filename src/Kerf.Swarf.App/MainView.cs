@@ -25,6 +25,9 @@ public sealed class MainView : UserControl
 {
     private readonly Palette _palette;
     private readonly GraphPanel _graph;
+
+    /// <summary>The graph panel (for tests).</summary>
+    public GraphPanel Graph => _graph;
     private readonly TextBlock _title;
     private readonly Border _banner;
     private readonly Border _assistants;
@@ -48,7 +51,8 @@ public sealed class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
-        _graph.Dropped = (node, to, mode) => _ = MoveToAsync(node, to, mode);
+        _graph.Pushed = ApplyMoveAsync;
+        _graph.Said = text => ShowMessage(text, error: false, warning: true);
         var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
         Chat = Chats?.Invoke(this);
 
@@ -518,6 +522,7 @@ public sealed class MainView : UserControl
             (Key.K, true, _, _, _) => () => _palette.Show(),
             (Key.Space, false, false, false, false) => () => _palette.Show(),
             (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
+            (Key.Escape, _, _, _, _) when _graph.Dragging => _graph.CancelDrag,
             // Naming the selected node in place, in the graph (owner, 18 November 2026).
             (Key.F2 or Key.Enter, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),
             (Key.N, true, _, _, _) => () => _ = NewAsync(),

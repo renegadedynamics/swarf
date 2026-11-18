@@ -1,0 +1,127 @@
+using Kerf.Swarf.Core.Graphs;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>How a node is related to one being dragged (release-0.2.0.md, pushing; owner, 18 November 2026).</summary>
+public enum Relation
+{
+    /// <summary>Joined to it as "the node above", next to it.</summary>
+    AboveDirect,
+
+    /// <summary>Joined to it as "the node above", further along the run.</summary>
+    AboveIndirect,
+
+    /// <summary>What it uses by name.</summary>
+    UsesDirect,
+
+    /// <summary>What it uses, through other nodes.</summary>
+    UsesIndirect,
+
+    /// <summary>What uses it by name.</summary>
+    UsedByDirect,
+
+    /// <summary>What uses it, through other nodes.</summary>
+    UsedByIndirect,
+}
+
+/// <summary>
+/// The nodes related to one being dragged, for highlighting while it's pushed through the graph. "The node above" wins
+/// over a named link (it moves with the node), and direct wins over indirect. Named links are counted for the whole run
+/// joined by "the node above", since the run moves together.
+/// </summary>
+public static class Relations
+{
+    public static IReadOnlyDictionary<NodeId, Relation> Of(Graph graph, NodeId id)
+    {
+        var result = new Dictionary<NodeId, Relation>();
+        if (graph.Find(id) is not { } place)
+        {
+            return result;
+        }
+
+        // The run joined by "the node above", either side.
+        var nodes = place.Nodes;
+        var run = new HashSet<NodeId> { id };
+        for (var j = place.Index; j > 0 && Moves.TakesAbove(nodes[j]); j--)
+        {
+            result[nodes[j - 1].Id] = j == place.Index ? Relation.AboveDirect : Relation.AboveIndirect;
+            run.Add(nodes[j - 1].Id);
+        }
+
+        for (var j = place.Index + 1; j < nodes.Count && Moves.TakesAbove(nodes[j]); j++)
+        {
+            result[nodes[j].Id] = j == place.Index + 1 ? Relation.AboveDirect : Relation.AboveIndirect;
+            run.Add(nodes[j].Id);
+        }
+
+        // What each node names (references followed through groups and lists), both ways.
+        var names = new Dictionary<NodeId, HashSet<NodeId>>();
+        var namedBy = new Dictionary<NodeId, HashSet<NodeId>>();
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            var set = new HashSet<NodeId>();
+            foreach (var a in Flatten(node.Arguments.Values))
+            {
+                if (References.Resolve(graph, a) is { } r)
+                {
+                    set.Add(r.Target);
+                }
+            }
+
+            names[node.Id] = set;
+            foreach (var t in set)
+            {
+                (namedBy.TryGetValue(t, out var by) ? by : namedBy[t] = []).Add(node.Id);
+            }
+        }
+
+        var dependencies = new Dependencies(graph);
+        Spread(run.SelectMany(r => names.GetValueOrDefault(r) ?? []), n => [.. dependencies.Uses(n), .. names.GetValueOrDefault(n) ?? []],
+            Relation.UsesDirect, Relation.UsesIndirect);
+        Spread(run.SelectMany(r => namedBy.GetValueOrDefault(r) ?? []), n => [.. dependencies.UsedBy(n), .. namedBy.GetValueOrDefault(n) ?? []],
+            Relation.UsedByDirect, Relation.UsedByIndirect);
+        return result;
+
+        void Spread(IEnumerable<NodeId> direct, Func<NodeId, IEnumerable<NodeId>> next, Relation near, Relation far)
+        {
+            var todo = new Queue<NodeId>();
+            foreach (var d in direct.Where(d => !run.Contains(d)))
+            {
+                if (result.TryAdd(d, near) || result[d] is Relation.UsesIndirect or Relation.UsedByIndirect)
+                {
+                    result[d] = near;
+                }
+
+                todo.Enqueue(d);
+            }
+
+            var seen = new HashSet<NodeId>(todo);
+            while (todo.TryDequeue(out var n))
+            {
+                foreach (var m in next(n))
+                {
+                    if (!run.Contains(m) && seen.Add(m))
+                    {
+                        result.TryAdd(m, far);
+                        todo.Enqueue(m);
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Argument> Flatten(IEnumerable<Argument> arguments)
+    {
+        foreach (var a in arguments)
+        {
+            yield return a;
+            if (a is Call c)
+            {
+                foreach (var inner in Flatten(c.Arguments.Values))
+                {
+                    yield return inner;
+                }
+            }
+        }
+    }
+}
