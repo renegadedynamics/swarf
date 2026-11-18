@@ -183,7 +183,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// <summary>A group's last node that has something to show, as items: one shape, or a list's or group's.</summary>
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
-        var nodes = group.Block("properties")?.Nodes ?? [];
+        var nodes = group.Block("nodes")?.Nodes ?? [];
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
             var failed = 0;
@@ -214,7 +214,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 items.AddRange(LastShape(s, node) ?? []);
                 break;
             case ListValue or ObjectValue when node.Operation is Flow.Object or Flow.List:
-                foreach (var inner in node.Block(node.Operation == Flow.Object ? "properties" : "items")?.Nodes ?? [])
+                foreach (var inner in node.Block(node.Operation == Flow.Object ? "nodes" : "items")?.Nodes ?? [])
                 {
                     items.AddRange(ItemsOf(s, inner, s.ResultOf(inner.Id), ref failed));
                 }

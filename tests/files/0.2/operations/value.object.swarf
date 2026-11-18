@@ -13,7 +13,7 @@
       },
       "blocks": [
         {
-          "name": "properties",
+          "name": "nodes",
           "nodes": []
         }
       ]

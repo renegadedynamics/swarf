@@ -17,7 +17,7 @@ public sealed class FoldingTests
 
     private static Node Inputs(AppState s) => s.Graph.Nodes[0];
 
-    private static Node Length(AppState s) => Inputs(s).Block("properties")!.Nodes[0];
+    private static Node Length(AppState s) => Inputs(s).Block("nodes")!.Nodes[0];
 
     [Fact]
     public void A_graph_opens_with_every_node_collapsed()

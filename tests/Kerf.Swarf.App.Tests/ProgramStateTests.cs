@@ -31,7 +31,7 @@ public sealed class ProgramStateTests
     {
         var s = Add(AppState.Empty, "part.box", "flow.while", "value.object");
         Assert.Equal(["condition", "body"], s.Graph.Nodes[1].Blocks.Select(b => b.Name));
-        Assert.Equal(["properties"], s.Graph.Nodes[2].Blocks.Select(b => b.Name));
+        Assert.Equal(["nodes"], s.Graph.Nodes[2].Blocks.Select(b => b.Name));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class ProgramStateTests
     {
         var s = Add(AppState.Empty, "value.object");
         var obj = s.Graph.Nodes[0].Id;
-        s = Commands.AddInto(s, Registry, "value.number", obj, "properties");
+        s = Commands.AddInto(s, Registry, "value.number", obj, "nodes");
         var length = s.Selected!.Value;
         s = Commands.Rename(s, length, "length");
         s = Commands.Select(s, obj);
@@ -250,8 +250,8 @@ public sealed class ProgramStateTests
         var lid = s.Graph.Nodes[1];
         s = Commands.Rename(s, body.Id, "body");
         s = Commands.Rename(s, lid.Id, "lid");
-        s = Commands.AddInto(s, Registry, "part.box", lid.Id, "properties");
-        var inner = s.Graph[lid.Id].Block("properties")!.Nodes[0];
+        s = Commands.AddInto(s, Registry, "part.box", lid.Id, "nodes");
+        var inner = s.Graph[lid.Id].Block("nodes")!.Nodes[0];
         s = Commands.Rename(s, inner.Id, "body");
 
         Assert.Equal("body", Tree.QualifiedName(s.Graph, body.Id));

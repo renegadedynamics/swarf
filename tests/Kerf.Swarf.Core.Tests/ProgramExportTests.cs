@@ -122,11 +122,11 @@ public sealed class ProgramExportTests
 
             case "objects and lists":
             {
-                var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("properties",
+                var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("nodes",
                     Node("value.number", ("value", Mm(40))).Named("length"), Node("value.number", ("value", Mm(6))).Named("thickness")));
                 var radii = Node("value.list").Named("radii").WithBlocks(Block.Of("items",
                     Node("value.number", ("value", Mm(2))), Node("value.number", ("value", Mm(3)))));
-                var design = Node("value.object").Named("design").WithBlocks(Block.Of("properties", plate, radii));
+                var design = Node("value.object").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
                 var box = Node("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
                 var hole = Node("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
                 return Graph.Of(design, box, hole, Node("op.cut", ("shape", Ref(box)), ("tool", Up)));
@@ -135,9 +135,9 @@ public sealed class ProgramExportTests
             case "names repeated in objects":
             {
                 // A base and a lid, each with a node called body (C7, scoped names): two locals in C#, body and lidBody.
-                var base1 = Node("value.object").Named("base").WithBlocks(Block.Of("properties", Box(40, 40, 10).Named("body")));
+                var base1 = Node("value.object").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lidBody = Box(20, 20, 10).Named("body");
-                var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("properties", lidBody,
+                var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
                     Node("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
                 return Graph.Of(base1, lid, Node("op.union", ("shape", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }

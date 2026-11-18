@@ -23,9 +23,9 @@ public sealed class ScopedNameTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await tools.Add("value.object", name: "base", cancellationToken: Token);
-        await tools.Add("Box", Args(("length", "40 mm"), ("width", "40 mm"), ("height", "10 mm")), into: "1.properties", name: "body", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "40 mm"), ("height", "10 mm")), into: "1.nodes", name: "body", cancellationToken: Token);
         await tools.Add("value.object", name: "lid", cancellationToken: Token);
-        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "10 mm")), into: "2.properties", name: "body", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "10 mm")), into: "2.nodes", name: "body", cancellationToken: Token);
         return (w, tools);
     }
 
@@ -47,7 +47,7 @@ public sealed class ScopedNameTests
         Assert.Contains("\"body\" is inside groups, and names don't reach out of them: write base.body or lid.body.", outside.Message);
 
         var twice = await Assert.ThrowsAsync<AssistException>(() =>
-            tools.Add("Sphere", into: "2.properties", name: "body", cancellationToken: Token));
+            tools.Add("Sphere", into: "2.nodes", name: "body", cancellationToken: Token));
         Assert.Contains("already called \"body\"", twice.Message);
     }
 
@@ -58,7 +58,7 @@ public sealed class ScopedNameTests
         // A body at the top as well: inside the lid, @body is still the lid's own.
         await tools.Add("Sphere", Args(("radius", "1 mm")), name: "body", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("shape", "@body"), ("edges", "edges(@body: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")),
-                        into: "2.properties", name: "rounded", cancellationToken: Token);
+                        into: "2.nodes", name: "rounded", cancellationToken: Token);
         var lid = w.State.Graph.Nodes[1].Blocks[0].Nodes;
         Assert.Equal(new NodeReference(lid[0].Id), lid[1].Arguments["shape"]);
 
@@ -85,7 +85,7 @@ public sealed class ScopedNameTests
         s = Commands.Rename(s, s.Graph.Nodes[0].Id, "box1");
         s = Commands.AddNode(s with { Selected = null }, registry, "value.object");
         var obj = s.Graph.Nodes[1].Id;
-        s = Commands.AddInto(s, registry, "part.box", obj, "properties");
+        s = Commands.AddInto(s, registry, "part.box", obj, "nodes");
         var inner = s.Selected!.Value;
         Assert.Equal("box1", s.Graph.EnsureNamed(inner, "box")[inner].Name); // the top's box1 is elsewhere
     }

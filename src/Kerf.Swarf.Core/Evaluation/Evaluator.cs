@@ -230,7 +230,7 @@ public sealed class Evaluator
                 case Flow.Object:
                 {
                     // An object: its block's named nodes are its properties (C8); a failed one fails the object, saying which.
-                    var block = Inner(node.Block("properties"), seed);
+                    var block = Inner(node.Block("nodes"), seed);
                     await Block(block).ConfigureAwait(false);
                     var properties = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);
                     for (var i = 0; i < block.Nodes.Count; i++)

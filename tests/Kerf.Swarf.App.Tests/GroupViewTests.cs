@@ -26,7 +26,7 @@ public sealed class GroupViewTests
     private static Node Group(string name, bool all, params Node[] nodes)
     {
         var group = all ? Node.Create(Flow.Object, 1, (Flow.Shows, new Literal(new ChoiceValue(Flow.ShowsAll)))) : Node.Create(Flow.Object, 1);
-        return group.WithName(name).WithBlocks(Block.Of("properties", nodes));
+        return group.WithName(name).WithBlocks(Block.Of("nodes", nodes));
     }
 
     private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));

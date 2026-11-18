@@ -48,7 +48,7 @@ public sealed class ExampleTests
         Assert.Equal(8680, Assert.IsType<PartValue>(results[spacer]).Part.Volume, 6);
 
         // The length 100: everything follows, 100 × 30 × 5 − 320.
-        var length = s.Graph.Nodes[0].Block("properties")!.Nodes.Single(r => r.Name == "length");
+        var length = s.Graph.Nodes[0].Block("nodes")!.Nodes.Single(r => r.Name == "length");
         s = Commands.SetArgument(s, length.Id, "value", new Literal(new NumberValue(100, Dimension.Length)));
         results = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
         Assert.Equal(14680, Assert.IsType<PartValue>(results[spacer]).Part.Volume, 6);
