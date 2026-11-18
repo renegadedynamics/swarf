@@ -17,7 +17,7 @@ twenty minutes.
    horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
    it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
-   (T), **Point** (P), **Construction**, and **Finish**.
+   (T), **Point** (P), **Polygon** (G), **Slot** (O), **Rounded rectangle** (U), **Construction**, and **Finish**.
 
 ![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-mode.png)
 

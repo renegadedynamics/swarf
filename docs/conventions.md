@@ -407,7 +407,8 @@ PR #28; proposed by Claude at the owner's question): the solver is Kerf's, asked
 [kerf-solver-requirements.md](kerf-solver-requirements.md). Swarf keeps how constraints appear in the sheet and the
 view, dragging, and inferring constraints while drawing.
 
-*As built (roadmap step 10, construction):*
+*As built (roadmap step 10, construction):* (Release 0.2.0 removed the construction nodes below, Rectangle to Close; a
+sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix and Regions stay.)
 
 - **Value kinds:** sketch (Kerf's `Sketch`) and outline. An outline is the segments drawn so far, each one Kerf curve,
   end to end. Each segment row starts where the last ended, and a tangent arc carries on in its direction.

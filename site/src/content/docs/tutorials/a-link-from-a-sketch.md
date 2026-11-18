@@ -1,46 +1,45 @@
 ---
 title: "2. A link from a sketch"
-description: Draw an outline, cut a hole in it, extrude it, and add a boss on its top face.
+description: Start from a slot, cut a hole in it, extrude it, and add a boss on its top face.
 sidebar:
   order: 2
 ---
 
-Many parts are a flat shape made thick. You'll draw a link's outline segment by segment, cut a hole in it, extrude it
-8 mm, then sketch a boss on its top face and join it on. About fifteen minutes; the finished graph is the palette's
+Many parts are a flat shape made thick. You'll start from the palette's **Slot**, cut a hole in it, extrude it 8 mm,
+then add a boss on its top face and join it on. About fifteen minutes; the finished graph is the palette's
 **Example: a link, sketched and extruded**.
 
 Sketches are drawn on the XY plane, in millimetres, with the origin at (0, 0).
 
 ## The outline
 
-An outline is drawn a segment a node, each starting where the last one ended.
+The palette has **starter sketches**: a Rectangle, a Circle, a Polygon, a Slot and a Rounded rectangle. Each is a
+**Sketch** node holding the shape, already finished: held in place, centred on the origin, and sized by **named
+dimensions** you can change.
 
-1. Start a new graph (**Ctrl+N**), and add a **Line** from the palette: **From** `0`, `-10`, **To** `50`, `-10`.
-   Name it `outline`.
-2. Add a **Tangent arc to**, **To** `50`, `10`. It carries on in the direction the line ends in, with no corner: a
-   half circle round the end.
-3. Add a **Line to**, **To** `0`, `10`: back along the top.
-4. Add a **Close**, named `profile`. It joins the end to the start with a straight line and makes the face inside:
-   a **sketch** of **1,157 mm²**.
+1. Start a new graph (**Ctrl+N**), and add a **Slot** from the palette. Name it `outline`.
+2. Expand it in the graph (the arrow beside it) to see what it holds: two lines, two arcs, the constraints that
+   keep them a slot, and two dimensions, `centres` and `radius`. Select `centres` and set its **Value** to `50`, then
+   `radius` to `10`. The slot is now 50 mm between its ends' centres and 20 mm wide: a **sketch** of **1,314 mm²**.
 
-![The outline's four nodes, Close selected: the link's flat face in the view.](../../../assets/generated/screens/link-outline.png)
+![The slot starter, its centres and radius set: the link's flat face in the view.](../../../assets/generated/screens/link-outline.png)
 
-If Close says the outline doesn't make a face, its segments don't join into one loop: check each one starts where
-the last one ended.
+You can also click **Draw in the view** in the inspector and change the sketch there: see
+[a constrained sketch](/swarf/tutorials/a-constrained-sketch/).
 
 ## The hole
 
-5. Add a **Circle**, **Radius** `5`. It's centred on the origin.
-6. Add a **Move sketch**, **Offset** `50`, `0`, `0`, named `hole`: the arc's centre.
-7. Add a **Sketch cut**: its **Sketch** is the profile (node 4) and its **Tool** the node above, the moved circle.
-   The result is the outline with a hole, **1,079 mm²**.
+3. Add a **Circle** from the palette, and set its `diameter` to `10`. It's centred on the origin. Name it `circle`.
+4. Add a **Move sketch**, **Offset** `25`, `0`, `0`, named `hole`: the centre of the slot's right end.
+5. Add a **Sketch cut**: its **Sketch** is the outline (node 1) and its **Tool** the node above, the moved circle.
+   Name it `profile`. The result is the outline with a hole, **1,236 mm²**.
 
 ![The link's face with its hole, the sketch cut selected.](../../../assets/generated/screens/link-profile.png)
 
 ## Make it solid
 
-8. Add an **Extrude sketch**, **Distance** `8`, named `link`. The sketch becomes a solid 8 mm thick:
-   **8,628 mm³**.
+6. Add an **Extrude sketch**, **Distance** `8`, named `link`. The sketch becomes a solid 8 mm thick:
+   **9,885 mm³**.
 
 ![The link extruded 8 mm, with its hole through it.](../../../assets/generated/screens/link-extruded.png)
 
@@ -48,21 +47,22 @@ the last one ended.
 
 To sketch on a face, Swarf needs to know which face. Picking it and keeping the pick as a node does that.
 
-9. In the view, click the link's top face, then click **Selector node** in the sidebar. A node appears that selects
+7. In the view, click the link's top face, then click **Selector node** in the sidebar. A node appears that selects
    **Top faces**: the faces highest up, so it still finds the top if you change the thickness.
-10. Add a **Rounded rectangle**, `14` × `10`, corner radius `3`.
-11. Add a **Place on a face**: its **Sketch** is the node above, and its **Face** the selector node (node 9). The
-    rectangle moves onto the top face, centred on it.
-12. Add an **Extrude sketch**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
+8. Add a **Rounded rectangle** from the palette, named `boss`, and set its `width` to `14`, its `height` to `10`
+   and its `radius` to `3`.
+9. Add a **Place on a face**: its **Sketch** is the node above, and its **Face** the selector node (node 6). The
+   rectangle moves onto the top face, centred on it.
+10. Add an **Extrude sketch**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.
 
 ![The finished link, its boss on top, with every node of the graph.](../../../assets/generated/screens/link-finished.png)
 
-The finished part is **9,157 mm³**.
+The finished part is **10,414 mm³**.
 
 ## What you've learnt
 
-- Outlines: a line, then segments that each carry on from the last; **Close** makes the face.
+- Starter sketches: a shape, finished and sized by named dimensions you change in the graph.
 - Sketches can be moved, joined, cut and intersected, as solids can.
 - **Extrude sketch** makes them solid, and can join, cut or intersect a target in the same node:
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).

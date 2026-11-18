@@ -38,6 +38,12 @@ how to use it all.
   collapsed, saying what's in it; open it to see each line's length and what of it is free, each arc's radius, and each
   constraint holding, or red, by itself, if it can't. Select a line or a constraint in the graph and it's marked in the
   view; select it in the view and it's selected in the graph.
+- **Starter sketches** in the palette: Rectangle, Circle, Polygon (it asks how many sides), Slot and Rounded rectangle,
+  each a sketch, finished and sized by named dimensions; sketch mode draws the same shapes. They replace 0.1's
+  Rectangle, Circle, Polygon, Slot and Rounded rectangle nodes, and the outline's Line, Line to, Arc to, Radius arc to,
+  Tangent arc to and Close: draw those in a sketch.
+- **A path is a sketch.** Lines and arcs that enclose nothing stay in a sketch as open curves, and a sketch of nothing
+  else is a path that Sweep follows.
 - **Dimensions take any number,** typed or one the sketch can see (`inputs.width`). **Name a dimension** and it's one
   of the sketch's sizes, used by name by other dimensions and from after the sketch as `base.width`, as its lines are
   (`base.bottom.length`).
