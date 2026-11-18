@@ -212,7 +212,7 @@ reversing the one-node design of 0.1 (C20): with folding, a sketch is one collap
   rectangle; sketch mode has the same tools.
 - **Assistants and the command line** can write a sketch as nodes or as the text form, which becomes nodes.
 
-A plan document first (as constrained-sketches.md was), then about four pull requests: nodes and the solve; sketch
+A plan document first (as constrained-sketches.md was; [sketch-nodes.md](sketch-nodes.md), 18 November 2026), then about four pull requests: nodes and the solve; sketch
 mode editing them; starter sketches and the construction nodes' removal; the assistants and the guide (tutorials 2
 and 3).
 
