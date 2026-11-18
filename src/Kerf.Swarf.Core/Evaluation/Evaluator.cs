@@ -32,9 +32,11 @@ public sealed class Evaluator
     private readonly Registry _registry;
     private readonly Scheduler _schedule;
     private readonly object _lock = new();
-    private readonly Dictionary<CacheKey, Value> _cache = [];
+    // Each cached result, and the last run that used it, so results no recent run has used can go (Trim).
+    private readonly Dictionary<CacheKey, (Value Value, long Used)> _cache = [];
     private readonly Dictionary<CacheKey, Computation> _running = [];
     private long _computations;
+    private long _runs;
 
     public Evaluator(Registry? registry = null, Scheduler? scheduler = null)
     {
@@ -63,6 +65,13 @@ public sealed class Evaluator
         }
     }
 
+    /// <summary>
+    /// How many finished runs a cached result is kept for after its last use (C12): enough that undoing and redoing
+    /// recent edits is served from the cache, while a long session's memory doesn't only grow. A run is one evaluation of
+    /// the graph, or one preview of a function. Results a run in progress is using are never dropped.
+    /// </summary>
+    public int KeptForRuns { get; init; } = 25;
+
     /// <summary>Forgets every cached result.</summary>
     public void ClearCache()
     {
@@ -81,6 +90,7 @@ public sealed class Evaluator
     {
         var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
+        Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
     }
 
@@ -103,6 +113,7 @@ public sealed class Evaluator
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
         var run = new Run(this, graph, cancellationToken, onResult);
         await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
+        Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
     }
 
@@ -132,6 +143,9 @@ public sealed class Evaluator
     private sealed class Run(Evaluator evaluator, Graph graph, CancellationToken token, Action<NodeResult>? onResult)
     {
         private const int MaxDepth = 32;
+
+        /// <summary>This run's number, in the order runs start: the cache marks what each run uses with it.</summary>
+        public long Number { get; } = Interlocked.Increment(ref evaluator._runs);
 
         // Every node's latest result: for a node in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
@@ -525,7 +539,7 @@ public sealed class Evaluator
                 return (failure, false);
             }
 
-            var (value, fromCache) = await evaluator.Compute(operation, values, token).ConfigureAwait(false);
+            var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
             var inline = new List<string>();
@@ -767,7 +781,7 @@ public sealed class Evaluator
     }
 
     // Serves a result from the cache, joins a computation in progress, or starts one.
-    private async Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, CancellationToken token)
+    private async Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, long run, CancellationToken token)
     {
         var key = new CacheKey(operation.Id, operation.Version, values);
         Computation computation;
@@ -775,7 +789,8 @@ public sealed class Evaluator
         {
             if (_cache.TryGetValue(key, out var cached))
             {
-                return (cached, true);
+                _cache[key] = (cached.Value, Math.Max(cached.Used, run));
+                return (cached.Value, true);
             }
 
             // A cancelled computation has already left _running (Release), so whatever is here still runs.
@@ -788,7 +803,7 @@ public sealed class Evaluator
             {
                 computation = new Computation();
                 _running[key] = computation;
-                computation.Task = Start(operation, values, key, computation);
+                computation.Task = Start(operation, values, key, computation, run);
             }
         }
 
@@ -825,6 +840,21 @@ public sealed class Evaluator
         }
     }
 
+    // After a run finishes: forgets results no run has used in the last KeptForRuns. Runs still going used theirs at
+    // numbers above this one's, or will mark them again when they ask, so nothing they need is lost; at worst a result
+    // is worked out again.
+    private void Trim(long finished)
+    {
+        lock (_lock)
+        {
+            var oldest = finished - KeptForRuns;
+            foreach (var key in _cache.Where(e => e.Value.Used <= oldest).Select(e => e.Key).ToList())
+            {
+                _cache.Remove(key);
+            }
+        }
+    }
+
     // Takes a computation out of _running, unless a newer one for the same key has replaced it. Call under the lock.
     private void Forget(CacheKey key, Computation computation)
     {
@@ -834,7 +864,7 @@ public sealed class Evaluator
         }
     }
 
-    private async Task<Value> Start(Operation operation, Value[] values, CacheKey key, Computation computation)
+    private async Task<Value> Start(Operation operation, Value[] values, CacheKey key, Computation computation, long run)
     {
         try
         {
@@ -851,7 +881,7 @@ public sealed class Evaluator
             lock (_lock)
             {
                 Forget(key, computation);
-                _cache[key] = value;
+                _cache[key] = (value, run);
             }
 
             return value;

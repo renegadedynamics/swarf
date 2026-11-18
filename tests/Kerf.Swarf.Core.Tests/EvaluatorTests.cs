@@ -118,6 +118,30 @@ public sealed class EvaluatorTests
     }
 
     [Fact]
+    public async Task Results_no_recent_run_has_used_are_forgotten_and_the_rest_kept()
+    {
+        // Kept for two runs after their last use: the 30 mm box's, used by every run, stays; the 40 mm box's goes once
+        // two runs have finished without it.
+        var evaluator = new Evaluator { KeptForRuns = 2 };
+        var token = TestContext.Current.CancellationToken;
+        var kept = Box(30, 20, 10);
+        var dropped = Box(40, 20, 10);
+        await evaluator.Evaluate(Graph.Of(kept, dropped), token);
+        Assert.Equal(2, evaluator.CachedResults);
+
+        await evaluator.Evaluate(Graph.Of(kept), token);
+        Assert.Equal(2, evaluator.CachedResults); // one run without it: still kept, so undoing is instant
+        await evaluator.Evaluate(Graph.Of(kept), token);
+        Assert.Equal(1, evaluator.CachedResults);
+
+        var before = evaluator.Computations;
+        await evaluator.Evaluate(Graph.Of(kept), token);
+        Assert.Equal(before, evaluator.Computations); // the one in use is still served from the cache
+        await evaluator.Evaluate(Graph.Of(kept, dropped), token);
+        Assert.Equal(before + 1, evaluator.Computations); // the forgotten one is worked out again, the same
+    }
+
+    [Fact]
     public async Task Failures_are_cached_as_results_too()
     {
         var evaluator = new Evaluator();

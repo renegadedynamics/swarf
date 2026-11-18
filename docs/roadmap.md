@@ -70,8 +70,8 @@ the solution:
 ## Step 4. Core, with no UI
 
 *Done, 15 November 2026: the sheet, values, registry, caching evaluator, file and C# export, with 14 operations and 54
-tests. Two more requests for Kerf came of it (docs/kerf-requests.md, 4 and 5). Not yet: trimming the evaluator's cache,
-which keeps every result until cleared.*
+tests. Two more requests for Kerf came of it (docs/kerf-requests.md, 4 and 5). Trimming the evaluator's cache came later (18
+November 2026): a result goes once 25 runs have finished without using it (C12).*
 
 `Kerf.Swarf.Core`:
 
