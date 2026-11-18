@@ -352,7 +352,7 @@ public static class CSharpExport
 
             if (operation.Id == Operations.Flow.ConstrainedSketch)
             {
-                // Its Number and Calculate nodes in place, as an object's are; then the same calls on Kerf's
+                // Its Number nodes in place, as an object's are; then the same calls on Kerf's
                 // ConstrainedSketch (C20, docs/sketch-nodes.md), each dimension's value from what it refers to.
                 var inside = Sketching.SketchNodes.NodesOf(node);
                 for (var i = 0; i < inside.Count; i++)

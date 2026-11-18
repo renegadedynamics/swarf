@@ -91,7 +91,7 @@ public static class Examples
 
     /// <summary>
     /// A parametric spacer (the guide's tutorial 4): the sizes a maker sets in an object named inputs, a value worked out
-    /// from them in one named derived, and every node using them by name (@inputs.length), so changing one changes the part.
+    /// from them, an expression, in one named derived, and every node using them by name (@inputs.length), so changing one changes the part.
     /// </summary>
     public static Graph Spacer()
     {
@@ -106,7 +106,7 @@ public static class Examples
         var inputs = Node(Flow.Object).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
         var derived = Node(Flow.Object).WithName("derived").WithBlocks(Block.Of("nodes",
-            Node("math.calculate", ("a", Of(inputs, "hole")), ("operator", new Literal(new ChoiceValue("÷"))), ("b", Plain(2))).WithName("hole_radius")));
+            Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2), "b"))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
         var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
@@ -123,7 +123,7 @@ public static class Examples
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
-        static Node Calc(Argument a, string op, Argument b) => Node("math.calculate", ("a", a), ("operator", new Literal(new ChoiceValue(op))), ("b", b));
+        static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
         var up = Above.Instance;
 
         // The function: cut a hole of a radius from a shape, at an offset.
@@ -139,19 +139,24 @@ public static class Examples
 
         var length = Node("value.number", ("value", Mm(90))).WithName("length") with { IsParameter = true };
         var holes = Node("value.number", ("value", Plain(5))).WithName("holes") with { IsParameter = true };
-        var pitch = Calc(new NodeReference(length.Id), "÷", new NodeReference(holes.Id)).WithName("pitch");
-        var half = Calc(new NodeReference(length.Id), "÷", Plain(2)).WithName("half");
+        var pitch = Number("pitch", Expression("math.divide", new NodeReference(length.Id), new NodeReference(holes.Id)));
+        var half = Number("half", Expression("math.divide", new NodeReference(length.Id), Plain(2), "b"));
         var plate = Node("part.box", ("length", new NodeReference(length.Id)), ("width", Mm(24)), ("height", Mm(6))).WithName("plate");
 
-        // Each pass: the hole's x, (pass + ½) × pitch − half, so the holes are spread evenly about the plate's
+        // Each pass: the hole's x, (pass + 0.5) × pitch − half, so the holes are spread evenly about the plate's
         // centre; then the hole cut from the running result, which starts as the plate.
         var loop = Node("flow.for", ("count", new NodeReference(holes.Id))).WithName("drilled");
-        var middle = Calc(new LoopVariable(loop.Id), "+", Plain(0.5));
-        var along = Calc(up, "×", new NodeReference(pitch.Id));
-        var x = Calc(up, "−", new NodeReference(half.Id));
+        var x = Number("x", Expression("math.subtract",
+            Expression("math.multiply", Expression("math.add", new LoopVariable(loop.Id), Plain(0.5), "b"), new NodeReference(pitch.Id)),
+            new NodeReference(half.Id)));
         var offset = Node("value.vector", ("x", up));
         var call = Node("fn.hole", ("shape", new NodeReference(loop.Id)), ("at", up));
-        loop = loop.WithBlocks(Block.Of("body", middle, along, x, offset, call));
+        loop = loop.WithBlocks(Block.Of("body", x, offset, call));
         return Graph.Of(length, holes, pitch, half, plate, loop) with { Functions = [hole] };
     }
+
+    // An expression's call (docs/expressions.md), as the parser builds it: bare says which operands were written
+    // without a unit.
+    private static Call Expression(string operation, Argument a, Argument b, string bare = "") =>
+        new(operation, 1, Node.Args(("a", a), ("b", b), ("bare", new Literal(new TextValue(bare)))));
 }

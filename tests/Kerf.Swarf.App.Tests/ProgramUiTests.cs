@@ -110,14 +110,14 @@ public sealed class ProgramUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "flow.for"));
         var loop = view.Store.State.Graph.Nodes[1].Id;
-        view.Store.Dispatch(s => Commands.AddInto(s, registry, "math.calculate", loop, "body"));
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "value.number", loop, "body"));
         await Settle(view);
 
         // A number's box takes the loop's pass by name (docs/expressions.md).
-        var calculate = view.Store.State.Selected!.Value;
-        Type(window, Find<TextBox>(view, "Edit.a"), "pass * 2");
+        var number = view.Store.State.Selected!.Value;
+        Type(window, Find<TextBox>(view, "Edit.value"), "pass * 2");
         await Settle(view);
-        Assert.Equal("pass × 2", Expressions.Write(view.Store.State.Graph, calculate, view.Store.State.Graph[calculate].Arguments["a"]));
+        Assert.Equal("pass × 2", Expressions.Write(view.Store.State.Graph, number, view.Store.State.Graph[number].Arguments["value"]));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.cut"));
         await Settle(view);
         var shapes = Find<ComboBox>(view, "Source.shape").Items.Select(i => i!.ToString()).ToList();

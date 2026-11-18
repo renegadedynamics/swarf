@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "r76taar5hw",
+      "id": "kgkb6td5xu",
       "name": "length",
       "parameter": true,
       "operation": "value.number",
@@ -16,7 +16,7 @@
       }
     },
     {
-      "id": "itsei2sku9",
+      "id": "vxmf55e6vd",
       "name": "holes",
       "parameter": true,
       "operation": "value.number",
@@ -29,48 +29,60 @@
       }
     },
     {
-      "id": "pmmzwwh4rr",
+      "id": "ubpepfxgm9",
       "name": "pitch",
-      "operation": "math.calculate",
+      "operation": "value.number",
       "version": 1,
       "arguments": {
-        "a": {
-          "node": "r76taar5hw"
-        },
-        "operator": {
-          "choice": "\u00F7"
-        },
-        "b": {
-          "node": "itsei2sku9"
+        "value": {
+          "call": "math.divide",
+          "version": 1,
+          "arguments": {
+            "a": {
+              "node": "kgkb6td5xu"
+            },
+            "b": {
+              "node": "vxmf55e6vd"
+            },
+            "bare": {
+              "text": ""
+            }
+          }
         }
       }
     },
     {
-      "id": "5ich89enf9",
+      "id": "8i5i29sbfy",
       "name": "half",
-      "operation": "math.calculate",
+      "operation": "value.number",
       "version": 1,
       "arguments": {
-        "a": {
-          "node": "r76taar5hw"
-        },
-        "operator": {
-          "choice": "\u00F7"
-        },
-        "b": {
-          "number": 2,
-          "unit": ""
+        "value": {
+          "call": "math.divide",
+          "version": 1,
+          "arguments": {
+            "a": {
+              "node": "kgkb6td5xu"
+            },
+            "b": {
+              "number": 2,
+              "unit": ""
+            },
+            "bare": {
+              "text": "b"
+            }
+          }
         }
       }
     },
     {
-      "id": "wcb24qfgri",
+      "id": "nds4cgjmxb",
       "name": "plate",
       "operation": "part.box",
       "version": 1,
       "arguments": {
         "length": {
-          "node": "r76taar5hw"
+          "node": "kgkb6td5xu"
         },
         "width": {
           "number": 24,
@@ -83,13 +95,13 @@
       }
     },
     {
-      "id": "hbxs9f4rfz",
+      "id": "eirryjadp5",
       "name": "drilled",
       "operation": "flow.for",
       "version": 1,
       "arguments": {
         "count": {
-          "node": "itsei2sku9"
+          "node": "vxmf55e6vd"
         }
       },
       "blocks": [
@@ -97,52 +109,55 @@
           "name": "body",
           "nodes": [
             {
-              "id": "ar3qm57mn5",
-              "operation": "math.calculate",
+              "id": "v3jf7eiifk",
+              "name": "x",
+              "operation": "value.number",
               "version": 1,
               "arguments": {
-                "a": {
-                  "loop": "hbxs9f4rfz"
-                },
-                "operator": {
-                  "choice": "\u002B"
-                },
-                "b": {
-                  "number": 0.5,
-                  "unit": ""
+                "value": {
+                  "call": "math.subtract",
+                  "version": 1,
+                  "arguments": {
+                    "a": {
+                      "call": "math.multiply",
+                      "version": 1,
+                      "arguments": {
+                        "a": {
+                          "call": "math.add",
+                          "version": 1,
+                          "arguments": {
+                            "a": {
+                              "loop": "eirryjadp5"
+                            },
+                            "b": {
+                              "number": 0.5,
+                              "unit": ""
+                            },
+                            "bare": {
+                              "text": "b"
+                            }
+                          }
+                        },
+                        "b": {
+                          "node": "ubpepfxgm9"
+                        },
+                        "bare": {
+                          "text": ""
+                        }
+                      }
+                    },
+                    "b": {
+                      "node": "8i5i29sbfy"
+                    },
+                    "bare": {
+                      "text": ""
+                    }
+                  }
                 }
               }
             },
             {
-              "id": "cp2qnm7gxj",
-              "operation": "math.calculate",
-              "version": 1,
-              "arguments": {
-                "a": "above",
-                "operator": {
-                  "choice": "\u00D7"
-                },
-                "b": {
-                  "node": "pmmzwwh4rr"
-                }
-              }
-            },
-            {
-              "id": "ucaxq2q73d",
-              "operation": "math.calculate",
-              "version": 1,
-              "arguments": {
-                "a": "above",
-                "operator": {
-                  "choice": "\u2212"
-                },
-                "b": {
-                  "node": "5ich89enf9"
-                }
-              }
-            },
-            {
-              "id": "m45y8vrjsf",
+              "id": "r8nxb5z93w",
               "operation": "value.vector",
               "version": 1,
               "arguments": {
@@ -150,13 +165,13 @@
               }
             },
             {
-              "id": "6u9ztz7bss",
+              "id": "7vxw4fcjhg",
               "operation": "fn.hole",
               "version": 1,
               "arguments": {
                 "at": "above",
                 "shape": {
-                  "node": "hbxs9f4rfz"
+                  "node": "eirryjadp5"
                 }
               }
             }
@@ -198,7 +213,7 @@
       ],
       "nodes": [
         {
-          "id": "wsyneueqtg",
+          "id": "wbzvvr8dtp",
           "operation": "part.cylinder",
           "version": 1,
           "arguments": {
@@ -212,7 +227,7 @@
           }
         },
         {
-          "id": "iepcp6fhix",
+          "id": "3remw57m5b",
           "operation": "op.move",
           "version": 1,
           "arguments": {
@@ -223,7 +238,7 @@
           }
         },
         {
-          "id": "xm64wr9jg9",
+          "id": "dhhm7hmn5b",
           "operation": "op.cut",
           "version": 1,
           "arguments": {

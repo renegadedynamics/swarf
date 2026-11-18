@@ -254,7 +254,7 @@ public sealed class Evaluator
 
                 case Flow.ConstrainedSketch:
                 {
-                    // One block (docs/sketch-nodes.md): its Number and Calculate nodes run as any block's do; its geometry and
+                    // One block (docs/sketch-nodes.md): its Number nodes run as any block's do; its geometry and
                     // constraints wait for the one solve, which first takes each dimension's value from what it refers to.
                     var block = Inner(node.Block(Sketching.SketchNodes.Nodes), seed);
                     var waiting = new Dictionary<NodeId, TaskCompletionSource<Value>>();

@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "c9apjsqzf4",
+      "id": "6x86rggnbz",
       "name": "inputs",
       "operation": "value.object",
       "version": 1,
@@ -13,7 +13,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "6ch7g5tryj",
+              "id": "h7gt25pp6t",
               "name": "length",
               "operation": "value.number",
               "version": 1,
@@ -25,7 +25,7 @@
               }
             },
             {
-              "id": "r32zn5wvp8",
+              "id": "rk52p8cvfr",
               "name": "width",
               "operation": "value.number",
               "version": 1,
@@ -37,7 +37,7 @@
               }
             },
             {
-              "id": "eymzakb9vi",
+              "id": "9sq99yp539",
               "name": "thickness",
               "operation": "value.number",
               "version": 1,
@@ -49,7 +49,7 @@
               }
             },
             {
-              "id": "perv4966fr",
+              "id": "2g4zx48ajc",
               "name": "corner",
               "operation": "value.number",
               "version": 1,
@@ -61,7 +61,7 @@
               }
             },
             {
-              "id": "4ym4kgaj4h",
+              "id": "yxcab9t7ag",
               "name": "hole",
               "operation": "value.number",
               "version": 1,
@@ -77,7 +77,7 @@
       ]
     },
     {
-      "id": "whdx7j9pxb",
+      "id": "7shd8ac5k8",
       "name": "derived",
       "operation": "value.object",
       "version": 1,
@@ -87,27 +87,33 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "xmxfy7pmgq",
+              "id": "hm2u5gryep",
               "name": "hole_radius",
-              "operation": "math.calculate",
+              "operation": "value.number",
               "version": 1,
               "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "c9apjsqzf4"
+                "value": {
+                  "call": "math.divide",
+                  "version": 1,
+                  "arguments": {
+                    "a": {
+                      "path": {
+                        "root": {
+                          "node": "6x86rggnbz"
+                        },
+                        "steps": [
+                          "hole"
+                        ]
+                      }
                     },
-                    "steps": [
-                      "hole"
-                    ]
+                    "b": {
+                      "number": 2,
+                      "unit": ""
+                    },
+                    "bare": {
+                      "text": "b"
+                    }
                   }
-                },
-                "operator": {
-                  "choice": "\u00F7"
-                },
-                "b": {
-                  "number": 2,
-                  "unit": ""
                 }
               }
             }
@@ -116,7 +122,7 @@
       ]
     },
     {
-      "id": "vdscjns2gd",
+      "id": "2zww8vbnaa",
       "name": "plate",
       "operation": "part.box",
       "version": 1,
@@ -124,7 +130,7 @@
         "length": {
           "path": {
             "root": {
-              "node": "c9apjsqzf4"
+              "node": "6x86rggnbz"
             },
             "steps": [
               "length"
@@ -134,7 +140,7 @@
         "width": {
           "path": {
             "root": {
-              "node": "c9apjsqzf4"
+              "node": "6x86rggnbz"
             },
             "steps": [
               "width"
@@ -144,7 +150,7 @@
         "height": {
           "path": {
             "root": {
-              "node": "c9apjsqzf4"
+              "node": "6x86rggnbz"
             },
             "steps": [
               "thickness"
@@ -154,7 +160,7 @@
       }
     },
     {
-      "id": "qmu73ychcf",
+      "id": "4mkjzntu9h",
       "operation": "op.fillet",
       "version": 1,
       "arguments": {
@@ -175,7 +181,7 @@
         "radius": {
           "path": {
             "root": {
-              "node": "c9apjsqzf4"
+              "node": "6x86rggnbz"
             },
             "steps": [
               "corner"
@@ -185,7 +191,7 @@
       }
     },
     {
-      "id": "89b4qdxbvk",
+      "id": "784atep2ma",
       "name": "bore",
       "operation": "part.cylinder",
       "version": 1,
@@ -193,7 +199,7 @@
         "radius": {
           "path": {
             "root": {
-              "node": "whdx7j9pxb"
+              "node": "7shd8ac5k8"
             },
             "steps": [
               "hole_radius"
@@ -207,13 +213,13 @@
       }
     },
     {
-      "id": "t7t75fcf82",
+      "id": "v5h9rmn5v8",
       "name": "spacer",
       "operation": "op.cut",
       "version": 1,
       "arguments": {
         "shape": {
-          "node": "qmu73ychcf"
+          "node": "4mkjzntu9h"
         },
         "tool": "above"
       }

@@ -3,11 +3,11 @@
   "version": 3,
   "nodes": [
     {
-      "id": "aw4h3scd8b",
-      "operation": "logic.or",
+      "id": "47ngybv9vy",
+      "operation": "value.boolean",
       "version": 1,
       "arguments": {
-        "b": {
+        "value": {
           "boolean": true
         }
       }
