@@ -3,22 +3,309 @@
   "version": 3,
   "nodes": [
     {
-      "id": "mzjevh49r6",
-      "operation": "sketch.rectangle",
+      "id": "9v27sc44pr",
+      "operation": "sketch.constrained",
       "version": 1,
-      "arguments": {
-        "width": {
-          "number": 20,
-          "unit": "mm"
-        },
-        "height": {
-          "number": 10,
-          "unit": "mm"
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "5x6734d2s2",
+              "name": "bottom",
+              "operation": "geometry.line",
+              "version": 1,
+              "arguments": {
+                "start": {
+                  "vector": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    40,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "kwjf6hh6px",
+              "name": "right",
+              "operation": "geometry.line",
+              "version": 1,
+              "arguments": {
+                "start": {
+                  "vector": [
+                    40,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    40,
+                    20,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4vqpjbkk9t",
+              "name": "top",
+              "operation": "geometry.line",
+              "version": 1,
+              "arguments": {
+                "start": {
+                  "vector": [
+                    40,
+                    20,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    0,
+                    20,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "apndvaiq9w",
+              "name": "left",
+              "operation": "geometry.line",
+              "version": 1,
+              "arguments": {
+                "start": {
+                  "vector": [
+                    0,
+                    20,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "zj2ni4ian8",
+              "operation": "constraint.coincident",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "5x6734d2s2"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "kwjf6hh6px"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "jexak4w6qp",
+              "operation": "constraint.coincident",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "kwjf6hh6px"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "4vqpjbkk9t"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "etkabkeh8i",
+              "operation": "constraint.coincident",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "4vqpjbkk9t"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "apndvaiq9w"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "q9ufi3cd6t",
+              "operation": "constraint.coincident",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "apndvaiq9w"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "5x6734d2s2"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "3g7bfgt3pr",
+              "operation": "constraint.horizontal",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "node": "5x6734d2s2"
+                }
+              }
+            },
+            {
+              "id": "72a4qgerpw",
+              "operation": "constraint.horizontal",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "node": "4vqpjbkk9t"
+                }
+              }
+            },
+            {
+              "id": "awft5p3zu2",
+              "operation": "constraint.vertical",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "node": "apndvaiq9w"
+                }
+              }
+            },
+            {
+              "id": "7jtvv3uar8",
+              "operation": "constraint.vertical",
+              "version": 1,
+              "arguments": {
+                "a": {
+                  "node": "kwjf6hh6px"
+                }
+              }
+            },
+            {
+              "id": "ekua9wayft",
+              "operation": "constraint.fix",
+              "version": 1,
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "5x6734d2s2"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "ba5abdpazf",
+              "operation": "dimension.length",
+              "version": 1,
+              "arguments": {
+                "line": {
+                  "node": "5x6734d2s2"
+                },
+                "value": {
+                  "number": 40,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "nv5h5gwqdu",
+              "operation": "dimension.length",
+              "version": 1,
+              "arguments": {
+                "line": {
+                  "node": "apndvaiq9w"
+                },
+                "value": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "id": "d78nqe4pqy",
+      "id": "tim7pxzjsu",
       "operation": "op.hole",
       "version": 1,
       "arguments": {

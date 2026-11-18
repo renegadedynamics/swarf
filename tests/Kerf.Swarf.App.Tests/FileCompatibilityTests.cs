@@ -81,14 +81,15 @@ public sealed class FileCompatibilityTests
         }
 
         var registry = Registry.Default;
-        foreach (var op in registry.All)
+        // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
+        foreach (var op in registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id)))
         {
             var s = AppState.Empty;
             if (op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-                    ValueKind.Sketch => "sketch.rectangle",
-                    ValueKind.Outline => "outline.line",
+                    ValueKind.Sketch => "sketch.constrained",
+                    ValueKind.Outline => "outline.helix",
                     _ => null,
                 } is { } first)
             {

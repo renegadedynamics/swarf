@@ -62,33 +62,32 @@ public sealed class SketchUiTests
         Choose(window, view, "rectangle");
         await Settle(view);
         var rectangle = view.Store.State.Graph.Nodes[0];
-        Assert.Equal(200, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
+        Assert.Equal("sketch.constrained", rectangle.Operation); // the starter: a sketch holding a rectangle
+        Assert.Equal(800, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
         Assert.IsAssignableFrom<Sketch>(State.Shown.For(view.Store.State)!.Shape);
 
         Choose(window, view, "extrude sketch");
         await Settle(view);
         var solid = view.Store.State.Graph.Nodes[1];
         Assert.IsType<Above>(solid.Arguments["sketch"]); // takes the sketch above
-        Assert.Equal(2000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
+        Assert.Equal(8000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
     }
 
     [AvaloniaFact]
-    public async Task An_outline_is_drawn_node_by_node_and_shown_as_it_grows()
+    public async Task A_polygon_from_the_palette_asks_how_many_sides()
     {
-        var (_, view) = Open();
-        var registry = view.Store.Registry;
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.line"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.line-to"));
+        var (window, view) = Open();
+        Choose(window, view, "polygon");
         await Settle(view);
-        var outline = Assert.IsType<OutlineValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[1].Id));
-        Assert.Equal(2, outline.Segments.Count);
-        Assert.IsType<Curve>(State.Shown.For(view.Store.State)!.Shape);
-        Assert.Equal("no: Close adds a line back to the start", Find<TextBlock>(view, "Property.Closed").Text);
-
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "outline.close"));
+        Assert.Empty(view.Store.State.Graph.Nodes); // not yet: it asks first
+        Assert.Contains("6 sides, a hexagon", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Find<TextBox>(view, "PaletteSearch").Text = "8";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(view);
-        // (0,0) → (20,0) → (20,10), closed back to the start: a right triangle.
-        Assert.Equal(100, Assert.IsType<SketchValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[2].Id)).Sketch.Area, 6);
+        var polygon = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Equal(8, Core.Sketching.SketchNodes.NodesOf(polygon).Count(Core.Sketching.SketchNodes.IsGeometry) - 1); // and its rim
+        Assert.Equal(2 * Math.Sqrt(2) * 400, Assert.IsType<SketchValue>(view.Store.State.ResultOf(polygon.Id)).Sketch.Area, 6);
+        Assert.Empty(view.Store.State.ResultOf(polygon.Id)!.Warnings); // fully constrained
     }
 
     [AvaloniaFact]
@@ -100,7 +99,7 @@ public sealed class SketchUiTests
         var s = view.Store.State;
         var results = string.Join('\n', s.Graph.Nodes.Select((r, i) => $"node {i + 1}: {s.ResultOf(r.Id)?.Summary}"));
         var part = (s.ResultOf(s.Graph.Nodes[^1].Id) as PartValue)?.Part ?? throw new Xunit.Sdk.XunitException(results);
-        var link = (50 * 20 + Math.PI * 100 / 2 - Math.PI * 25) * 8;
+        var link = (50 * 20 + Math.PI * 100 - Math.PI * 25) * 8; // a slot, its ends' radius 10, with a hole of radius 5
         var boss = (14 * 10 - 4 * (9 - Math.PI * 9 / 4)) * 4;
         Assert.Equal(link + boss, part.Volume, 3);
     }
@@ -110,21 +109,21 @@ public sealed class SketchUiTests
     {
         var (_, view) = Open();
         var registry = view.Store.Registry;
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.circle"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.rectangle"));
+        view.Store.Dispatch(s => Commands.AddStarter(s, registry, "Circle"));
+        view.Store.Dispatch(s => Commands.AddStarter(s, registry, "Rectangle"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.move"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.union"));
         var nodes = view.Store.State.Graph.Nodes;
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", Above.Instance)); // the moved rectangle
-        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "offset", new Literal(new VectorValue(30, 0, 0))));
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "offset", new Literal(new VectorValue(40, 0, 0))));
         await Settle(view);
         var union = view.Store.State.Graph.Nodes[3];
         var sketch = Assert.IsType<SketchValue>(view.Store.State.ResultOf(union.Id)).Sketch;
         Assert.Equal(2, sketch.Faces().Count);
 
         // Pick the circle's face (the one nearer the origin) and extrude it, as the toolbar's Extrude does.
-        var circle = Enumerable.Range(0, 2).First(i => Math.Abs(sketch.Faces()[i].Area - Math.PI * 25) < 1e-6);
+        var circle = Enumerable.Range(0, 2).First(i => Math.Abs(sketch.Faces()[i].Area - Math.PI * 100) < 1e-6);
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(union.Id.Value, Scene.ElementKind.Face, circle) }));
         var picks = Assert.IsType<Views.PicksPanel.Picks>(Views.PicksPanel.Read(view.Store.State).Picks);
         Views.PicksPanel.Act(view.Store, picks, "extrude");
@@ -132,7 +131,7 @@ public sealed class SketchUiTests
 
         var extrusion = view.Store.State.Graph.Nodes[4];
         Assert.Equal("op.extrude", extrusion.Operation);
-        Assert.Equal(Math.PI * 25 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6);
+        Assert.Equal(Math.PI * 100 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6);
     }
 
     /// <summary>Screenshots in both themes: the link example's outline being drawn, and its sketch with the hole cut.</summary>

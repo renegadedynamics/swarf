@@ -857,7 +857,7 @@ public sealed class Inspector : UserControl
                 _properties.Children.Add(Property("Starts at", At(outline.Segments[0].PositionAt(0))));
                 _properties.Children.Add(Property("Ends at", At(outline.End)));
                 var closed = outline.End.IsEqual(outline.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
-                _properties.Children.Add(Property("Closed", closed ? "yes" : "no: Close adds a line back to the start"));
+                _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
                 Warnings(node, outline);
                 break;
             }

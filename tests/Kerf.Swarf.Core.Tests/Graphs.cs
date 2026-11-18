@@ -28,6 +28,13 @@ internal static class S
 
     public static Node Box(double l, double w, double h) => Node("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)));
 
+    // Sketches from the starters (docs/sketch-nodes.md, part 3), centred as 0.1's construction nodes were.
+    public static Node Sketch(string drawing) => Sketching.SketchNodes.Create(drawing);
+
+    public static Node Rect(double width, double height) => Sketch(Sketching.Starters.Rectangle(width, height));
+
+    public static Node Disc(double radius) => Sketch(Sketching.Starters.Circle(2 * radius));
+
     /// <summary>An inline selector of the shape above: edges or faces grouped along Z, the last group.</summary>
     public static Call TopOf(string selector, Argument shape) =>
         Call(selector, ("shape", shape), ("steps", Steps(".GroupBy(Axis.Z).Last()")));

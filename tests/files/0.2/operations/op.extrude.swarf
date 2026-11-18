@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "jvg2zeqjdd",
+      "id": "czx64zr7pv",
       "operation": "part.box",
       "version": 1,
       "arguments": {
@@ -22,7 +22,7 @@
       }
     },
     {
-      "id": "arqy67r2v5",
+      "id": "2ssayegtvs",
       "operation": "op.extrude",
       "version": 1,
       "arguments": {

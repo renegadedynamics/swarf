@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "3fcta2wm3a",
+      "id": "fp3gnn28db",
       "operation": "part.box",
       "version": 1,
       "arguments": {
@@ -22,7 +22,7 @@
       }
     },
     {
-      "id": "2buijcfwyp",
+      "id": "2nhs83b683",
       "operation": "op.chamfer",
       "version": 1,
       "arguments": {

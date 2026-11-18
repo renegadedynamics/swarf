@@ -68,7 +68,7 @@ public sealed class ShapingTests
     [Fact]
     public async Task A_thickened_sketch_is_a_plate_out_in_or_both_ways()
     {
-        var circle = Node("sketch.circle", ("radius", Mm(5)));
+        var circle = Disc(5);
         var outwards = PartOf(await Last(circle, ThickenNode(Up, 3)));
         Assert.Equal(75 * Math.PI, outwards.Volume, 6);
         Assert.Equal((0, 3), (outwards.Shape.Bounds().Min.Z, outwards.Shape.Bounds().Max.Z));
@@ -120,7 +120,7 @@ public sealed class ShapingTests
     {
         var box = Box(20, 20, 10);
         var drafted = DraftNode(box, 4);
-        var circle = Node("sketch.circle", ("radius", Mm(5)));
+        var circle = Disc(5);
         var plate = ThickenNode(Up, 2, "In");
         var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "Both ways", "Join", drafted);
         var halves = Node("op.split", ("shape", Ref(skin)), ("plane", Choice("YZ")), ("offset", Mm(3)), ("keep", Choice("Both")));

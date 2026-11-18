@@ -32,8 +32,8 @@ public sealed class LoftTests
     [Fact]
     public async Task A_square_to_a_smaller_square_is_a_frustum()
     {
-        var big = Node("sketch.rectangle", ("width", Mm(20)), ("height", Mm(20)));
-        var small = Node("sketch.rectangle", ("width", Mm(10)), ("height", Mm(10)));
+        var big = Rect(20, 20);
+        var small = Rect(10, 10);
         var part = PartOf(await Last(big, small, Sections(At(big, 0), At(small, 10)), LoftNode()));
         // A square frustum: h/3 (A₁ + A₂ + √(A₁A₂)).
         Assert.Equal(10.0 / 3 * (400 + 100 + 200), part.Volume, 6);
@@ -42,8 +42,8 @@ public sealed class LoftTests
     [Fact]
     public async Task Through_three_circles_ruled_is_two_cone_frusta_and_smooth_is_not()
     {
-        var wide = Node("sketch.circle", ("radius", Mm(10)));
-        var narrow = Node("sketch.circle", ("radius", Mm(5)));
+        var wide = Disc(10);
+        var narrow = Disc(5);
         Node[] Nodes(bool ruled) => [wide, narrow, Sections(At(wide, 0), At(narrow, 10), At(wide, 20)), LoftNode(ruled)];
         var ruled = PartOf(await Last(Nodes(true)));
         Assert.Equal(2 * Math.PI * 10 / 3 * (100 + 50 + 25), ruled.Volume, 6);
@@ -55,7 +55,7 @@ public sealed class LoftTests
     [Fact]
     public async Task Fewer_than_two_sections_or_a_solid_among_them_is_an_error()
     {
-        var circle = Node("sketch.circle", ("radius", Mm(5)));
+        var circle = Disc(5);
         Assert.Contains("at least two sections", Assert.IsType<ErrorValue>(await Last(circle, Sections(At(circle, 0)), LoftNode())).Message);
         var box = Box(4, 4, 4);
         var mixed = await Last(circle, box, Sections(At(circle, 0), Node("op.move", ("shape", Ref(box)), ("offset", Vector(0, 0, 10)))), LoftNode());
@@ -65,8 +65,8 @@ public sealed class LoftTests
     [Fact]
     public async Task Sections_with_different_numbers_of_holes_are_refused_saying_so()
     {
-        var square = Node("sketch.rectangle", ("width", Mm(20)), ("height", Mm(20)));
-        var hole = Node("sketch.circle", ("radius", Mm(3)));
+        var square = Rect(20, 20);
+        var hole = Disc(3);
         var holed = Node("sketch.cut", ("sketch", Ref(square)), ("tool", Ref(hole)));
         var value = await Last(square, hole, holed, Sections(At(holed, 0), At(square, 10)), LoftNode());
         Assert.StartsWith("The sections can't be lofted:", Assert.IsType<ErrorValue>(value).Message);
@@ -75,8 +75,8 @@ public sealed class LoftTests
     [Fact]
     public async Task It_exports_as_Kerfs_Loft_and_gives_the_graphs_result()
     {
-        var big = Node("sketch.rectangle", ("width", Mm(20)), ("height", Mm(20)));
-        var small = Node("sketch.circle", ("radius", Mm(5)));
+        var big = Rect(20, 20);
+        var small = Disc(5);
         var graph = Graph.Of(big, small, Sections(At(big, 0), At(small, 15)), LoftNode());
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         var code = CSharpExport.Export(graph);

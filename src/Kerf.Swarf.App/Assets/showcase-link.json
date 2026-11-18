@@ -7,7 +7,7 @@
   },
   {
     "kind": "said",
-    "text": "I\u0027ll make a 4 mm thick link with rounded ends and a 6 mm hole at each end, set up with parameters so the sizes are easy to change.",
+    "text": "I'll make a 4 mm thick link with rounded ends and a 6 mm hole at each end, set up with parameters so the sizes are easy to change.",
     "tool": null,
     "input": null
   },
@@ -116,7 +116,7 @@
       "name": "half",
       "arguments": {
         "a": "@centres",
-        "operator": "\u00F7",
+        "operator": "\u00f7",
         "b": "2"
       }
     }
@@ -130,7 +130,7 @@
       "name": "neg_half",
       "arguments": {
         "a": "@half",
-        "operator": "\u00D7",
+        "operator": "\u00d7",
         "b": "-1"
       }
     }
@@ -144,7 +144,7 @@
       "name": "hole_r",
       "arguments": {
         "a": "@hole",
-        "operator": "\u00F7",
+        "operator": "\u00f7",
         "b": "2"
       }
     }
@@ -178,10 +178,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.circle",
+      "operation": "sketch.constrained",
       "name": "hole_circle",
       "arguments": {
-        "radius": "@hole_r"
+        "drawing": "circle hole (0, 0) 3\nfix hole.center\nradius hole = hole_r"
       }
     }
   },
@@ -216,11 +216,24 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.slot",
+      "operation": "math.calculate",
+      "name": "end_r",
+      "arguments": {
+        "a": "@width",
+        "operator": "\u00f7",
+        "b": "2"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "text": "",
+    "tool": "add",
+    "input": {
+      "operation": "sketch.constrained",
       "name": "outline",
       "arguments": {
-        "centres": "@centres",
-        "width": "@width"
+        "drawing": "line top (-25, 8) (25, 8)\narc right (25, 0) (25, -8) (25, 8)\nline bottom (25, -8) (-25, -8)\narc left (-25, 0) (-25, 8) (-25, -8)\ncoincident top.end right.end\ncoincident right.start bottom.start\ncoincident bottom.end left.end\ncoincident left.start top.start\ntangent top right\ntangent bottom right\ntangent bottom left\ntangent top left\nequal left right\nhorizontal top\npoint centre (0, 0) construction\nfix centre\nsymmetric left.center right.center about centre\ndistance left.center right.center = centres\nradius left = end_r"
       }
     }
   },
@@ -283,7 +296,7 @@
   },
   {
     "kind": "said",
-    "text": "I\u0027ve made the link: it\u0027s 66 \u00D7 16 \u00D7 4 mm overall, with its two holes 50 mm apart. The volume matches what it should be, and Swarf showed no errors or warnings.\n\n**To change the sizes,** edit these four parameter nodes:\n- **centres** (node 1): distance between the hole centres, 50 mm\n- **width** (node 2): 16 mm\n- **hole** (node 3): hole diameter, 6 mm\n- **thickness** (node 4): 4 mm\n\n**How it\u0027s built:**\n- **outline** (node 13) is a 2D slot shape with rounded ends, sized from centres and width.\n- **right_hole** and **left_hole** (nodes 11\u201312) are two circles, each placed half the centre distance from the middle. They\u0027re cut out of the outline, giving **profile** (node 15).\n- **link** (node 16) raises that profile to the thickness to make the solid part.\n\nNodes 5\u20139 just work out the hole radius and where the holes go.",
+    "text": "I've made the link: it's 66 \u00d7 16 \u00d7 4 mm overall, with its two holes 50 mm apart. The volume matches what it should be, and Swarf showed no errors or warnings.\n\n**To change the sizes,** edit these four parameter nodes:\n- **centres** (node 1): distance between the hole centres, 50 mm\n- **width** (node 2): 16 mm\n- **hole** (node 3): hole diameter, 6 mm\n- **thickness** (node 4): 4 mm\n\n**How it's built:**\n- **outline** (node 13) is a 2D slot shape with rounded ends, sized from centres and width.\n- **right_hole** and **left_hole** (nodes 11\u201312) are two circles, each placed half the centre distance from the middle. They're cut out of the outline, giving **profile** (node 15).\n- **link** (node 16) raises that profile to the thickness to make the solid part.\n\nNodes 5\u20139 just work out the hole radius and where the holes go.",
     "tool": null,
     "input": null
   }

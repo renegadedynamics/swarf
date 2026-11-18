@@ -97,6 +97,32 @@ public sealed class SketchModeTests
     }
 
     [Fact]
+    public async Task The_starters_shapes_are_tools_too_drawn_where_clicked_and_held_in_shape()
+    {
+        var store = await Sketching(""); // an empty sketch
+
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Slot));
+        await Click(store, 0, 0);
+        await Click(store, 30, 0);
+        await Click(store, 30, 5); // ends of radius 5
+        var slot = (SketchValue)store.State.ResultOf(Node0(store.State))!;
+        Assert.Equal(30 * 10 + Math.PI * 25, slot.Sketch.Area, 6);
+
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon));
+        await Click(store, 0, 50);
+        await Click(store, 10, 50); // six sides, corners 10 from the centre
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.RoundedRectangle));
+        await Click(store, 50, 0);
+        await Click(store, 70, 10);
+        var text = Text(store.State);
+        Assert.Equal(2 + 6 + 4, text.Split('\n').Count(l => l.StartsWith("line ", StringComparison.Ordinal))); // slot, hexagon, rounded rectangle
+        Assert.Contains("equal arc", text); // the rounded rectangle's corners equal
+
+        var all = (SketchValue)store.State.ResultOf(Node0(store.State))!;
+        Assert.Equal(3, all.Sketch.Faces().Count);
+    }
+
+    [Fact]
     public async Task Selecting_one_of_the_sketchs_nodes_in_the_graph_selects_it_in_the_view_and_stays_in_sketch_mode()
     {
         var store = await Sketching();

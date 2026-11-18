@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "up2yuamtmh",
+      "id": "mcqe73p2a6",
       "name": "plate",
       "operation": "part.box",
       "version": 1,
@@ -23,7 +23,7 @@
       }
     },
     {
-      "id": "6i85beqwh6",
+      "id": "j6dfdd3zv5",
       "operation": "op.fillet",
       "version": 1,
       "arguments": {
@@ -48,7 +48,7 @@
       }
     },
     {
-      "id": "2zew9ku7fp",
+      "id": "ydmcrt3wcx",
       "name": "boss",
       "operation": "part.cylinder",
       "version": 1,
@@ -64,7 +64,7 @@
       }
     },
     {
-      "id": "gbau22kicv",
+      "id": "xwb339234s",
       "operation": "op.move",
       "version": 1,
       "arguments": {
@@ -80,20 +80,20 @@
       }
     },
     {
-      "id": "ge4hcgmrf6",
+      "id": "7uz9i2irhz",
       "operation": "op.union",
       "version": 1,
       "arguments": {
         "shape": {
-          "node": "6i85beqwh6"
+          "node": "j6dfdd3zv5"
         },
         "tool": {
-          "node": "gbau22kicv"
+          "node": "xwb339234s"
         }
       }
     },
     {
-      "id": "7hjffkd7wq",
+      "id": "edzg7hekgm",
       "name": "bore",
       "operation": "part.cylinder",
       "version": 1,
@@ -109,20 +109,20 @@
       }
     },
     {
-      "id": "mg92pftax7",
+      "id": "njfiimwxye",
       "operation": "op.cut",
       "version": 1,
       "arguments": {
         "shape": {
-          "node": "ge4hcgmrf6"
+          "node": "7uz9i2irhz"
         },
         "tool": {
-          "node": "7hjffkd7wq"
+          "node": "edzg7hekgm"
         }
       }
     },
     {
-      "id": "y58pfcts6k",
+      "id": "7j4mr29q94",
       "operation": "op.fillet",
       "version": 1,
       "arguments": {
@@ -147,7 +147,7 @@
       }
     },
     {
-      "id": "dz346cqzxi",
+      "id": "c9pzb7hzk2",
       "name": "slot",
       "operation": "part.box",
       "version": 1,
@@ -167,7 +167,7 @@
       }
     },
     {
-      "id": "8jtmefuxj5",
+      "id": "f4j2nbx9dc",
       "operation": "op.move",
       "version": 1,
       "arguments": {
@@ -183,16 +183,16 @@
       }
     },
     {
-      "id": "ahexuuw4kd",
+      "id": "q6kkx2jeag",
       "name": "bracket",
       "operation": "op.cut",
       "version": 1,
       "arguments": {
         "shape": {
-          "node": "y58pfcts6k"
+          "node": "7j4mr29q94"
         },
         "tool": {
-          "node": "8jtmefuxj5"
+          "node": "f4j2nbx9dc"
         }
       }
     }

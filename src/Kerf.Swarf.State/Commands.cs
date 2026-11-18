@@ -93,6 +93,25 @@ public static class Commands
         return ExpandNew(Edit(s, WithTarget(graph, registry, added.Id, keepResult: false), added.Id), added);
     }
 
+    /// <summary>
+    /// Adds a starter sketch (docs/sketch-nodes.md, part 3): a sketch node holding a rectangle, circle, polygon (of so many
+    /// sides), slot or rounded rectangle, fully constrained, its sizes named dimensions; where a node would be added (after
+    /// the selected node, or at the end of a block), selected. One undo step.
+    /// </summary>
+    public static AppState AddStarter(AppState s, Registry registry, string kind, int sides = 6, (NodeId Owner, string Block)? into = null)
+    {
+        var added = into is { } b ? AddInto(s, registry, Flow.ConstrainedSketch, b.Owner, b.Block) : AddNode(s, registry, Flow.ConstrainedSketch);
+        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.ConstrainedSketch } node)
+        {
+            return s;
+        }
+
+        var empty = node.WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes));
+        var starter = Core.Sketching.SketchNodes.WithText(empty, Core.Sketching.Starters.Of(kind, sides)).Sketch!;
+        var named = added.Graph.Replace(starter).EnsureNamed(id, kind.Split(' ')[^1].ToLowerInvariant());
+        return added with { Graph = named };
+    }
+
     /// <summary>Adds a node of an operation at the end of one of a node's blocks, and selects it.</summary>
     public static AppState AddInto(AppState s, Registry registry, string operation, NodeId owner, string block)
     {

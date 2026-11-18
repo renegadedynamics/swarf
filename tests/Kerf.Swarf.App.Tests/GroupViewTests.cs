@@ -126,8 +126,8 @@ public sealed class GroupViewTests
     [Fact]
     public async Task Sketches_shown_together_export_as_STEP_and_not_as_a_mesh()
     {
-        var circle = Node.Create("sketch.circle", 1, ("radius", Mm(5))).WithName("round");
-        var square = Node.Create("sketch.rectangle", 1, ("width", Mm(8)), ("height", Mm(8))).WithName("square");
+        var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("round");
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(8, 8)).WithName("square");
         var list = List("outlines", circle, square);
         var s = await Evaluated(Graph.Of(list), list.Id);
 

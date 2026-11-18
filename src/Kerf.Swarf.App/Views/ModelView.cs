@@ -162,7 +162,8 @@ public sealed class ModelView : UserControl
                  {
                      (SketchTool.Select, "Select", "S"), (SketchTool.Line, "Line", "L"), (SketchTool.Rectangle, "Rectangle", "R"),
                      (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.TangentArc, "Tangent arc", "T"),
-                     (SketchTool.Point, "Point", "P"),
+                     (SketchTool.Point, "Point", "P"), (SketchTool.Polygon, "Polygon", "G"), (SketchTool.Slot, "Slot", "O"),
+                     (SketchTool.RoundedRectangle, "Rounded rectangle", "U"),
                  })
         {
             var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");

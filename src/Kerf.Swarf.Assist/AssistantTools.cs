@@ -96,7 +96,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                                        op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        op.Category.Contains(w, StringComparison.OrdinalIgnoreCase);
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
-        var all = Registry.All.Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
+        var all = Registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0)
+            .Concat(StarterOperations).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var ops = all.Where(MatchesAll).ToList();
         if (ops.Count == 0 && words.Length > 1)
         {
@@ -229,7 +230,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case OutlineValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: an outline of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open (Close adds a line back)")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: an outline of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 
@@ -299,11 +300,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Add(string operation, IReadOnlyDictionary<string, string>? arguments = null, string? after = null, string? into = null,
                                   string? name = null, CancellationToken cancellationToken = default)
     {
+        // A starter sketch by its name (docs/sketch-nodes.md, part 3): a sketch holding the shape, its sizes from the arguments.
+        string? drawing = null;
+        if (Starter(operation) is { } starter)
+        {
+            drawing = StarterDrawing(starter, arguments);
+            (operation, arguments) = (Flow.ConstrainedSketch, null);
+        }
+
         var op = FindOperation(operation);
         NodeId? added = null;
 
         // A sketch's drawing, given whole in its text form, becomes its geometry and constraint nodes (docs/sketch-nodes.md).
-        string? drawing = null;
         if (op.Id == Flow.ConstrainedSketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
         {
             drawing = given.Value.Trim() is ['"', .. var inside, '"'] ? inside : given.Value.Trim();
@@ -531,6 +539,87 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return Commands.Rename(s, id, name);
+    }
+
+    // The starter sketches as the operations list shows them (docs/sketch-nodes.md, part 3): added by name, their sizes as
+    // arguments, each a named dimension in the sketch afterwards.
+    private static readonly Operation[] StarterOperations =
+    [
+        .. Core.Sketching.Starters.Kinds.Select(kind => new Operation
+        {
+            Id = kind.ToLowerInvariant().Replace(' ', '-'), DisplayName = kind, Category = "Starter sketches", NameStem = "sketch",
+            Documentation = $"A sketch node holding a {kind.ToLowerInvariant()}, fully constrained and centred, its sizes named dimensions in it " +
+                            "(change them with set, or drive them from a number: @inputs.width). Add it by this name.",
+            Parameters = [.. (kind switch
+            {
+                "Rectangle" => new[] { ("width", 40.0), ("height", 20.0) },
+                "Circle" => [("diameter", 20.0)],
+                "Polygon" => [("sides", 6.0), ("radius", 20.0)],
+                "Slot" => [("centres", 40.0), ("radius", 8.0)],
+                _ => [("width", 40.0), ("height", 20.0), ("radius", 4.0)],
+            }).Select(size => new Parameter(size.Item1, size.Item1, ValueKind.Number)
+            {
+                Dimension = size.Item1 == "sides" ? Dimension.None : Dimension.Length,
+                Default = new NumberValue(size.Item2, size.Item1 == "sides" ? Dimension.None : Dimension.Length),
+                Documentation = size.Item1 == "sides" ? "How many sides, 3 or more." : "In millimetres.",
+            })],
+            Output = ValueKind.Sketch,
+            Evaluate = _ => new ErrorValue("swarf.internal", "A starter is added as a sketch."),
+            Export = _ => throw new InvalidOperationException("A starter is added as a sketch."),
+        }),
+    ];
+
+    // A starter's name, as the palette has it, however it's written: "Rounded rectangle", "rounded-rectangle".
+    private static string? Starter(string text)
+    {
+        static string Plain(string t) => new([.. t.Where(char.IsLetter).Select(char.ToLowerInvariant)]);
+        return Core.Sketching.Starters.Kinds.FirstOrDefault(k => Plain(k) == Plain(text));
+    }
+
+    // A starter's drawing, at the sizes given (millimetres; a polygon's number of sides), or its usual ones.
+    private static string StarterDrawing(string kind, IReadOnlyDictionary<string, string>? arguments)
+    {
+        string[] sizes = kind switch
+        {
+            "Rectangle" => ["width", "height"],
+            "Circle" => ["diameter"],
+            "Polygon" => ["sides", "radius"],
+            "Slot" => ["centres", "radius"],
+            _ => ["width", "height", "radius"],
+        };
+        var given = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, text) in arguments ?? new Dictionary<string, string>())
+        {
+            if (!sizes.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new AssistException($"A {kind.ToLowerInvariant()} starter takes {string.Join(", ", sizes)}, not {name}. Its sizes are named dimensions " +
+                                          "in it afterwards, to change or to drive from a number (@inputs.width).");
+            }
+
+            var number = text.Trim().EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? text.Trim()[..^2] : text.Trim();
+            if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x) || x <= 0)
+            {
+                throw new AssistException($"{name} takes a size more than 0, such as 40 mm; not \"{text}\".");
+            }
+
+            given[name] = x;
+        }
+
+        double Of(string name, double usual) => given.TryGetValue(name, out var x) ? x : usual;
+        var sides = (int)Of("sides", 6);
+        if (sides != Of("sides", 6) || sides < 3)
+        {
+            throw new AssistException("A polygon's sides are a whole number, 3 or more.");
+        }
+
+        return kind switch
+        {
+            "Rectangle" => Core.Sketching.Starters.Rectangle(Of("width", 40), Of("height", 20)),
+            "Circle" => Core.Sketching.Starters.Circle(Of("diameter", 20)),
+            "Polygon" => Core.Sketching.Starters.Polygon(sides, Of("radius", 20)),
+            "Slot" => Core.Sketching.Starters.Slot(Of("centres", 40), Of("radius", 8)),
+            _ => Core.Sketching.Starters.RoundedRectangle(Of("width", 40), Of("height", 20), Of("radius", 4)),
+        };
     }
 
     private Operation FindOperation(string text)

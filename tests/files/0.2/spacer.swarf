@@ -3,7 +3,7 @@
   "version": 3,
   "nodes": [
     {
-      "id": "xbxkctzs6z",
+      "id": "c9apjsqzf4",
       "name": "inputs",
       "operation": "value.object",
       "version": 1,
@@ -13,7 +13,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "puj8ssjbcs",
+              "id": "6ch7g5tryj",
               "name": "length",
               "operation": "value.number",
               "version": 1,
@@ -25,7 +25,7 @@
               }
             },
             {
-              "id": "ciu8rcwdff",
+              "id": "r32zn5wvp8",
               "name": "width",
               "operation": "value.number",
               "version": 1,
@@ -37,7 +37,7 @@
               }
             },
             {
-              "id": "sxex8jjm9r",
+              "id": "eymzakb9vi",
               "name": "thickness",
               "operation": "value.number",
               "version": 1,
@@ -49,7 +49,7 @@
               }
             },
             {
-              "id": "dbfn7mejcu",
+              "id": "perv4966fr",
               "name": "corner",
               "operation": "value.number",
               "version": 1,
@@ -61,7 +61,7 @@
               }
             },
             {
-              "id": "drgj6idkj3",
+              "id": "4ym4kgaj4h",
               "name": "hole",
               "operation": "value.number",
               "version": 1,
@@ -77,7 +77,7 @@
       ]
     },
     {
-      "id": "pass4e3pcd",
+      "id": "whdx7j9pxb",
       "name": "derived",
       "operation": "value.object",
       "version": 1,
@@ -87,7 +87,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "z7nj2eudda",
+              "id": "xmxfy7pmgq",
               "name": "hole_radius",
               "operation": "math.calculate",
               "version": 1,
@@ -95,7 +95,7 @@
                 "a": {
                   "path": {
                     "root": {
-                      "node": "xbxkctzs6z"
+                      "node": "c9apjsqzf4"
                     },
                     "steps": [
                       "hole"
@@ -116,7 +116,7 @@
       ]
     },
     {
-      "id": "mscm8ih4e6",
+      "id": "vdscjns2gd",
       "name": "plate",
       "operation": "part.box",
       "version": 1,
@@ -124,7 +124,7 @@
         "length": {
           "path": {
             "root": {
-              "node": "xbxkctzs6z"
+              "node": "c9apjsqzf4"
             },
             "steps": [
               "length"
@@ -134,7 +134,7 @@
         "width": {
           "path": {
             "root": {
-              "node": "xbxkctzs6z"
+              "node": "c9apjsqzf4"
             },
             "steps": [
               "width"
@@ -144,7 +144,7 @@
         "height": {
           "path": {
             "root": {
-              "node": "xbxkctzs6z"
+              "node": "c9apjsqzf4"
             },
             "steps": [
               "thickness"
@@ -154,7 +154,7 @@
       }
     },
     {
-      "id": "6hfas7yw2z",
+      "id": "qmu73ychcf",
       "operation": "op.fillet",
       "version": 1,
       "arguments": {
@@ -175,7 +175,7 @@
         "radius": {
           "path": {
             "root": {
-              "node": "xbxkctzs6z"
+              "node": "c9apjsqzf4"
             },
             "steps": [
               "corner"
@@ -185,7 +185,7 @@
       }
     },
     {
-      "id": "rf3emt3s2i",
+      "id": "89b4qdxbvk",
       "name": "bore",
       "operation": "part.cylinder",
       "version": 1,
@@ -193,7 +193,7 @@
         "radius": {
           "path": {
             "root": {
-              "node": "pass4e3pcd"
+              "node": "whdx7j9pxb"
             },
             "steps": [
               "hole_radius"
@@ -207,13 +207,13 @@
       }
     },
     {
-      "id": "3ndve4scbs",
+      "id": "t7t75fcf82",
       "name": "spacer",
       "operation": "op.cut",
       "version": 1,
       "arguments": {
         "shape": {
-          "node": "6hfas7yw2z"
+          "node": "qmu73ychcf"
         },
         "tool": "above"
       }

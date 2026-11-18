@@ -35,6 +35,15 @@ public enum SketchTool
 
     /// <summary>A point.</summary>
     Point,
+
+    /// <summary>The centre, then a corner: six equal sides, corners on a construction circle (part 3, a starter's shape).</summary>
+    Polygon,
+
+    /// <summary>One end's centre, the other's, then how wide: two lines and two tangent arcs.</summary>
+    Slot,
+
+    /// <summary>Two corners: four sides and four equal arcs at the corners, tangent.</summary>
+    RoundedRectangle,
 }
 
 /// <summary>
@@ -88,6 +97,13 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.Arc, _) => "Click where it ends, counter-clockwise from the start.",
         (SketchTool.TangentArc, 0) => "Click the end of a line or an arc to carry on from.",
         (SketchTool.TangentArc, _) => "Click where the arc ends: it leaves tangent to what it starts from. Click the same point again to finish.",
+        (SketchTool.Polygon, 0) => "Click the centre.",
+        (SketchTool.Polygon, _) => "Click a corner: six equal sides. (Add a Polygon from the palette for another number of sides.)",
+        (SketchTool.Slot, 0) => "Click the centre of one end.",
+        (SketchTool.Slot, 1) => "Click the centre of the other end.",
+        (SketchTool.Slot, _) => "Click how wide: the distance from the second centre is the ends' radius.",
+        (SketchTool.RoundedRectangle, 0) => "Click one corner.",
+        (SketchTool.RoundedRectangle, _) => "Click the opposite corner; the corners are rounded a fifth of the short side.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
@@ -312,7 +328,7 @@ public static class SketchCommands
         var needed = m.Tool switch
         {
             SketchTool.Point => 1,
-            SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc => 2,
+            SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc or SketchTool.Polygon or SketchTool.RoundedRectangle => 2,
             _ => 3,
         };
         if (m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
@@ -366,6 +382,13 @@ public static class SketchCommands
 
         switch (m.Tool)
         {
+            case SketchTool.Polygon or SketchTool.Slot or SketchTool.RoundedRectangle:
+            {
+                // A starter's shape where the clicks put it, held in shape; placing and sizing it is the maker's to do.
+                var kind = m.Tool switch { SketchTool.Polygon => "Polygon", SketchTool.Slot => "Slot", _ => "Rounded rectangle" };
+                return (Core.Sketching.Starters.Lines(kind, [.. c.Select(x => x.At)], Id, construction), []);
+            }
+
             case SketchTool.Point:
             {
                 var id = Id("point");
@@ -848,6 +871,41 @@ public static class SketchCommands
             case SketchTool.Circle when c.Count == 1:
                 strokes.AddRange(Ring(c[0].At, Distance(c[0].At, at.At), 0, 360));
                 break;
+            case SketchTool.Polygon when c.Count == 1:
+            {
+                var r = Distance(c[0].At, at.At);
+                var start = Math.Atan2(at.At.Y - c[0].At.Y, at.At.X - c[0].At.X);
+                Point2D Corner(int k) => new(c[0].At.X + r * Math.Cos(start + Math.PI * k / 3), c[0].At.Y + r * Math.Sin(start + Math.PI * k / 3));
+                for (var k = 0; k < 6; k++)
+                {
+                    strokes.Add(new(V(Corner(k)), V(Corner(k + 1)), SketchMark.Preview));
+                }
+
+                break;
+            }
+
+            case SketchTool.Slot when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                break;
+            case SketchTool.Slot when c.Count == 2:
+            {
+                var r = Distance(c[1].At, at.At);
+                strokes.AddRange(Ring(c[0].At, r, 0, 360));
+                strokes.AddRange(Ring(c[1].At, r, 0, 360));
+                break;
+            }
+
+            case SketchTool.RoundedRectangle when c.Count == 1:
+            {
+                var (a, b) = (c[0].At, at.At);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                for (var i = 0; i < 4; i++)
+                {
+                    strokes.Add(new(V(corners[i]), V(corners[(i + 1) % 4]), SketchMark.Preview));
+                }
+
+                break;
+            }
             case SketchTool.Arc when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
                 break;
