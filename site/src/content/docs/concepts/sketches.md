@@ -47,9 +47,15 @@ the result to that solid, or cuts it in if you choose Cut (see
 
 ## Constrained sketches
 
-A [Constrained sketch](/swarf/reference/operations/sketches/sketch-constrained/) is one node for a whole drawing of
-lines, circles and arcs. You draw it roughly, then say how it must be: this line horizontal, these two equal, this arc
-tangent to that line, this length 40 mm. Kerf's solver moves the drawing to fit.
+A [Sketch](/swarf/reference/operations/sketches/sketch-constrained/) is a drawing of lines, circles and arcs. You draw
+it roughly, then say how it must be: this line horizontal, these two equal, this arc tangent to that line, this length
+40 mm. Kerf's solver moves the drawing to fit.
+
+Everything in it is a node, in three blocks under the sketch: its **dimensions** (the sizes you name and type), its
+**geometry** (each point, line, circle and arc, where you drew it) and its **constraints** (each relation and
+dimension that holds the geometry). A new sketch starts collapsed, saying what's in it, since you'll usually fill it by
+drawing in the view; expand it to see every node. Each geometry node's output is where the solve put it (a line's
+length, an arc's radius), and each constraint says it holds, or is red if it can't.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A), Tangent arc (T) and Point (P), with Construction

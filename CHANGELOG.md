@@ -33,6 +33,11 @@ how to use it all.
 - **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
   nodes that would take a different input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
   needed to move anything. Shift can be pressed or let go mid-drag.
+- **A sketch's drawing is nodes.** Constrained sketch is now **Sketch**, and its lines, arcs, circles and points are
+  nodes in its **geometry** block, each constraint and dimension a node in its **constraints**, beside its
+  **dimensions**. A new sketch starts collapsed, saying what's in it; open it to see each line's length, each arc's
+  radius, and each constraint holding, or red, by itself, if it can't. Sketch mode, the assistants and the command line
+  work as before, writing the nodes.
 - **`parent` and `root` in references.** Inside a group, a name the group's own nodes hide is written `parent.body`
   (one group out) or `root.body` (the top of the graph), wherever it shows; assistants and the command line can write
   them too. `parent` and `root` can no longer be names.

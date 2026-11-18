@@ -476,6 +476,12 @@ view, dragging, and inferring constraints while drawing.
   undo step, and the faces are worked out again. The viewer reports the grab (`CanGrab`, `PlaneDragged`,
   `PlaneDropped`) and doesn't orbit meanwhile.
 
+*As built (sketches as nodes, release 0.2.0; owner, 18 November 2026, [sketch-nodes.md](sketch-nodes.md)):* a sketch
+(`sketch.constrained`, now called Sketch) keeps its drawing as nodes in three blocks, dimensions, geometry and
+constraints, solved as one, each node given its part of the solution; the drawing's text is now its text form,
+written from the nodes and read back into them. The notes above and below describe 0.1's one-node design, where the
+drawing was the node's `drawing` argument; they're kept as they were, and sketch-nodes.md says what changed.
+
 *As built (sketch mode's rough edges, release 0.1.0 B10):*
 
 - **Notes drawn sharp:** a sketch's notes (constraint symbols, dimension values) are drawn as #47 drew the toolbar's

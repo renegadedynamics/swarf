@@ -1,7 +1,7 @@
 # Sketches as nodes: a plan
 
-*Written 18 November 2026, for release 0.2.0's "Sketch" (release-0.2.0.md, owner, 17 November 2026). A plan for the
-owner to approve or change; nothing here is built yet. It reverses part of 0.1's one-node design
+*Written 18 November 2026, for release 0.2.0's "Sketch" (release-0.2.0.md, owner, 17 November 2026). Approved by the
+owner the same day (#121), with all five recommendations below. It reverses part of 0.1's one-node design
 ([constrained-sketches.md](constrained-sketches.md)): a sketch keeps its drawing as nodes, not text.*
 
 ## What's agreed
@@ -150,7 +150,9 @@ Four pull requests, each after the one before is merged, each leaving `main` wor
    constrained sketch) and the how-to pages that drew with construction nodes (sweep, loft, thicken); the reference;
    the changelog.
 
-## What needs deciding
+## Decided
+
+*Settled* (owner, 18 November 2026): all five as recommended.
 
 1. **Dimension values and dimension constraints as separate nodes** (above): a Number in the dimensions block, and
    `Length: bottom = width` in constraints, or a value written straight into the constraint. *Recommended,* as it
@@ -171,3 +173,32 @@ Four pull requests, each after the one before is merged, each leaving `main` wor
    parts 1 and 2 as one large pull request. *Recommended.*
 5. **When C20 changes.** It gains an "as built" with part 1. Its constrained-sketch notes describe the one-node design,
    so they're kept under a dated note, as conventions.md does for the rename.
+
+## As built
+
+*Part 1, nodes and the solve (18 November 2026):*
+
+- **The operations** are `geometry.point`, `geometry.line`, `geometry.circle` and `geometry.arc`; `constraint.coincident`
+  and the rest of Kerf's relations; `dimension.length` and the rest of its dimensions. Prefixed by what they are, not
+  `sketch.`, since `sketch.circle` was taken by the construction node (and the operations *on* sketches are
+  `sketch.…`). Arguments are named for what they are: a line's `start` and `end`, a circle's `center` and `radius`,
+  a constraint's `a` and `b` (or `point` and `curve`, `target` and `at`), a dimension's `value` and `label`.
+- **`SketchNodes` (Core) is the text form both ways:** `Text` writes the geometry and constraint nodes as the drawing,
+  geometry first, each block in its order, so line *n* is a known node; `WithText` reads a drawing into nodes, keeping
+  the id of geometry of the same name and of a constraint that says the same thing, so an edit through the text
+  changes only what it changes. Everything that used the drawing's text (the solve, the view's marks, sketch mode, the
+  C# export, the assistants' sketch tools) now gets it from the nodes, and sketch mode writes back through `WithText`.
+- **The solve:** the evaluator works out the dimensions block, then `SketchNodes.Evaluate`: the drawing written from the
+  nodes, built, solved once. Each geometry node's result is a group of its solved values (a line's `start`, `end` and
+  `length`; an arc's `center`, `start`, `end`, `radius` and `sweep`); each relation's is yes, shown as "holds"; each
+  dimension's is what it measures. A conflict is the error of each constraint Kerf names, and the rest show they
+  didn't run; a node that can't be written or built (a missing reference, a value of the wrong kind) is the error of
+  that node, and the sketch's error names it.
+- **Seeing:** a sketch's later blocks see its earlier ones (`Tree.Visible`), so a constraint can refer to geometry and
+  dimensions, and `Moves.Invalid` keeps every sketch's blocks to what belongs in them, so no move takes geometry out
+  or a box in. The palette offers, in each of a sketch's blocks, what fits it, and outside a sketch none of its nodes.
+  A new sketch starts collapsed; its description counts what's in it.
+- **Not yet, for part 2:** a dimension's value from outside the sketch directly (`inputs.width`); for now a dimension
+  node takes it (`width = inputs.width`), and anything else is the constraint's error, saying so. Reaching a sketch's
+  geometry from outside (`base.bottom.length`). Free geometry marked on its own node (the sketch's warning says what's
+  free, as before).
