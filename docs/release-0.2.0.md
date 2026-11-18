@@ -226,7 +226,8 @@ dimension's value is any number it can see (sketch-nodes.md).
 dimension's value, so a Number node can hold a calculation and Calculate goes (and, likely, Compare, And and Or). Kept
 as a tree of calls with references by id, written and read as text as references are; units checked, loudly. In 0.2.0,
 so no 0.2 file is ever saved with a Calculate node. Expressions over geometry (edges, faces) are for later, with the
-syntax designed so they can come. A plan document first, after the Sketch work.
+syntax designed so they can come. A plan document first, after the Sketch work ([expressions.md](expressions.md), 18
+November 2026).
 
 ## Order
 
