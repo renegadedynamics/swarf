@@ -41,6 +41,8 @@ how to use it all.
 - **Expressions wherever a number goes:** type `inputs.length - 2 * wall`, `floor(inner / 15)` or `wall + 2` into a
   number's box, and what it comes to shows beneath. Names, units (checked), brackets, and functions such as `min`,
   `round`, `sqrt`, `sin` and `atan2`. The graph shows each as written; assistants and the command line write them too.
+- **Conditions are expressions:** an If's condition can be `width > 30 and not (holes = 4)`, and a **Yes or no** node
+  holds one by name, for several Ifs or a loop's condition.
 - **Starter sketches** in the palette: Rectangle, Circle, Polygon (it asks how many sides), Slot and Rounded rectangle,
   each a sketch, finished and sized by named dimensions; sketch mode draws the same shapes. They replace 0.1's
   Rectangle, Circle, Polygon, Slot and Rounded rectangle nodes, and the outline's Line, Line to, Arc to, Radius arc to,

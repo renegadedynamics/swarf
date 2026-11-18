@@ -158,3 +158,15 @@ Three pull requests, each after the one before is merged:
 - **Sketch dimensions:** a dimension's value can be an expression, written and read through the text form.
 - **Not yet:** vector parameters' three boxes (an offset's x, y and z) stay plain numbers; a Vector node's x, y and z,
   being numbers, take expressions.
+
+*Part 2, yes or no (18 November 2026):*
+
+- **Inline comparisons and logic:** `math.less`, `math.at-most`, `math.equal`, `math.not-equal`, `math.at-least`,
+  `math.greater` (two numbers of the same unit, a bare number taking its neighbour's, as in + and −), `math.and`,
+  `math.or`, `math.not`. `=` and `≠` (and the `=` in `≤` and `≥`) allow a billionth of the numbers' size, so a sum's
+  last bits don't make equal things unequal; the C# export writes the same test.
+- **Reading and writing:** `or`, then `and`, then `not`, then one comparison, then sums; `yes`, `no`, `true` and `false`
+  are values unless a node is called so; what `not` applies to is bracketed unless it's one value.
+- **Where:** a parameter marked a `Condition` (an If's condition, the new **Yes or no** node's value, `value.boolean`)
+  gets the expression box; other yes-or-nos are settings (Both ways, Ruled) and keep their tick box. Assistants write a
+  condition as they write a number's expression.

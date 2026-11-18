@@ -178,6 +178,8 @@ radius left = 8 mm                            # or a value written here
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
   `pass` in a loop. A bare number beside a length in `+` or `-` is mm. Prefer an expression to a `math.calculate` node.
+  **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
+  or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets. Prefer them to `math.compare`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
