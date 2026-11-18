@@ -123,7 +123,6 @@ public sealed class Inspector : UserControl
             _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
-        _parameters.Children.Add(Field("Name", NameEditor(node), null));
         if (op.Id == "value.number" && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
         {
             // Only a top-level number can be a parameter: it becomes an argument of the exported method (C8).
@@ -239,26 +238,6 @@ public sealed class Inspector : UserControl
 
         field.Children.Add(editor);
         return field;
-    }
-
-    private Control NameEditor(Node node)
-    {
-        var box = new TextBox { Text = node.Name ?? "", PlaceholderText = "No name (optional)", Name = "Edit.name" };
-        var error = Ui.Text("", Tokens.TextSmall, Tokens.Error);
-        error.IsVisible = false;
-        void Commit()
-        {
-            var problem = Commands.CheckName(S.Graph, node.Id, box.Text);
-            error.Text = problem ?? "";
-            error.IsVisible = problem is not null;
-            if (problem is null)
-            {
-                _store.Dispatch(s => Commands.Rename(s, node.Id, box.Text));
-            }
-        }
-
-        Ui.OnCommit(box, Commit);
-        return new StackPanel { Children = { box, error } };
     }
 
     /// <summary>Runs <paramref name="commit"/> on Enter and when the box loses the focus.</summary>
