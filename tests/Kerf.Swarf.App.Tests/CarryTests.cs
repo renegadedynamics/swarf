@@ -64,12 +64,12 @@ public sealed class CarryTests
     }
 
     [Fact]
-    public void Kept_alone_it_cant_reach_what_it_uses_from_inside()
+    public void On_its_own_it_cant_reach_what_it_uses_from_inside()
     {
         var group = Group("parts");
         var size = Number("size", 10);
         var plate = Box("plate", new NodeReference(size.Id));
-        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Keep);
+        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Relink);
         Assert.False(outcome.Moved);
         Assert.Contains("plate uses size", outcome.Refused);
     }
@@ -92,7 +92,7 @@ public sealed class CarryTests
         var cut = Cut(new NodeReference(plate.Id));
         var group = Group("parts");
         var s = State(plate, cut, group);
-        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Keep).Moved);
+        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Relink).Moved);
 
         var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
@@ -119,7 +119,7 @@ public sealed class CarryTests
         var keep = Number("thickness", 2);
         var group = Group("parts", plate, keep, cut);
         var s = State(group);
-        Assert.False(Moves.Out(s, plate.Id, MoveMode.Keep).Moved);
+        Assert.False(Moves.Out(s, plate.Id, MoveMode.Relink).Moved);
 
         var outcome = Moves.Out(s, plate.Id, MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
@@ -148,7 +148,7 @@ public sealed class CarryTests
         var plate = Box("plate", Mm(10));
         var outcome = Moves.Into(State(list, plate), plate.Id, new Slot(list.Id, "items", 0), MoveMode.Carry);
         Assert.False(outcome.Moved);
-        Assert.Contains("Hold Ctrl", outcome.Refused);
+        Assert.Contains("Hold Shift", outcome.Refused);
     }
 
     [Fact]

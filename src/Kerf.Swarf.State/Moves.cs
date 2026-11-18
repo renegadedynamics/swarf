@@ -6,16 +6,13 @@ namespace Kerf.Swarf.State;
 /// <summary>How a node is moved within its block (release-0.2.0.md, reordering; owner, 17 November 2026).</summary>
 public enum MoveMode
 {
-    /// <summary>The graph never changes: what every node uses stays the same. Stops at a node it uses or that uses
-    /// it, by name or as "the node above".</summary>
-    Keep,
-
     /// <summary>The graph never changes, and whatever must move with the node comes too: what it uses, moving up; what
     /// uses it, moving down; and the nodes joined to it by "the node above".</summary>
     Carry,
 
-    /// <summary>"The node above" follows the new order on purpose, so nodes may take a different input; named
-    /// references still can't end up below what they name. Asked first.</summary>
+    /// <summary>The node moves on its own (Shift; owner, 18 November 2026, replacing a mode that refused instead, and
+    /// Ctrl/Cmd to re-link): "the node above" follows the new order, so nodes may take a different input, asked about
+    /// first; named references still can't end up below what they name.</summary>
     Relink,
 }
 
@@ -62,7 +59,6 @@ public static class Moves
         var before = new Dependencies(s.Graph);
         return mode switch
         {
-            MoveMode.Keep => Keep(s, place, to, before),
             MoveMode.Carry => Carry(s, place, by, before),
             _ => Relink(s, place, to, before),
         };
@@ -70,7 +66,7 @@ public static class Moves
 
     /// <summary>
     /// Moves a node to a place in its block, as a drag drops it: <paramref name="to"/> is the index it should end at.
-    /// Keep and Re-link check where it ends, not the steps between. Carry steps until the node reaches the place,
+    /// Re-link checks where it ends, not the steps between. Carry steps until the node reaches the place,
     /// carrying as it goes; if it can't get all the way, it stops as near as it can and says why.
     /// </summary>
     public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode)
@@ -91,23 +87,6 @@ public static class Moves
         var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
         switch (mode)
         {
-            case MoveMode.Keep:
-            {
-                if (Invalid(moved) is { } bad)
-                {
-                    return new MoveOutcome(s, $"{name} can't go there: {bad}.", []);
-                }
-
-                if (Changed(s.Graph, moved, before) is { Count: > 0 } changed)
-                {
-                    var who = string.Join(", ", changed.Take(3).Select(c => Called(s.Graph, c)));
-                    return new MoveOutcome(s, $"{name} can't go there without changing what {who} {(changed.Count == 1 ? "uses" : "use")}. " +
-                                              "Let go of Shift to carry what it needs with it, or hold Ctrl (Cmd on a Mac) to re-link.", []);
-                }
-
-                return new MoveOutcome(Commands.Edit(s, moved, id), null, []);
-            }
-
             case MoveMode.Relink:
                 return Invalid(moved) is { } invalid
                     ? new MoveOutcome(s, $"{name} can't go there: {invalid}.", [])
@@ -457,7 +436,7 @@ public static class Moves
         {
             var (user, target) = lost[0];
             return new MoveOutcome(s, $"{name} can't move {where}: {Called(before, user)} uses {Called(before, target)}, and couldn't reach it there" +
-                                      (relink ? "." : ". Hold Ctrl (Cmd on a Mac) to have it use the output of what holds it instead."), []);
+                                      (relink ? "." : $". Hold Shift to move it on its own, and {Called(before, user)} will use the output of what holds it instead."), []);
         }
 
         if (Invalid(graph) is { } bad)
@@ -470,34 +449,10 @@ public static class Moves
         {
             var who = string.Join(", ", changed.Take(3).Select(c => Called(before, c)));
             return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}. " +
-                                      "Hold Ctrl (Cmd on a Mac) to re-link.", []);
+                                      "Hold Shift to move it on its own, re-linking.", []);
         }
 
         return new MoveOutcome(Commands.Edit(s, graph, id), null, changed);
-    }
-
-    // ----- Keep: one place, nothing any node uses may change.
-
-    private static MoveOutcome Keep(AppState s, NodePlace place, int to, Dependencies before)
-    {
-        var id = place.Node.Id;
-        var other = place.Nodes[to];
-        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
-        if (Changed(s.Graph, moved, before) is not { Count: > 0 } changed && Invalid(moved) is null)
-        {
-            return new MoveOutcome(Commands.Edit(s, moved, id), null, []);
-        }
-
-        var name = Capital(Called(s.Graph, id));
-        var otherName = Called(s.Graph, other.Id);
-        var subtree = Subtree(place.Node);
-        var otherTree = Subtree(other);
-        var why =
-            Uses(before, subtree, otherTree) ? $"it uses {otherName}"
-            : Uses(before, otherTree, subtree) ? $"{otherName} uses it"
-            : "a node that takes the node above would take a different one";
-        return new MoveOutcome(s, $"{name} can't move {(to < place.Index ? "above" : "below")} {otherName}: {why}. " +
-                                  "Let go of Shift to carry what it needs with it, or hold Ctrl (Cmd on a Mac) to re-link.", []);
     }
 
     // ----- Carry: units of nodes joined by "the node above" move together, with what they use or what uses them.
