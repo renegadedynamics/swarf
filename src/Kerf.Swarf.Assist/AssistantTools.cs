@@ -69,17 +69,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private string Line(Node node)
     {
         var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "");
-        return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, showAbove: true)} -> {Result(workspace.State.ResultOf(node.Id))}";
+        return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, showAbove: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }
 
-    private static string Result(Value? value) => value switch
+    // A result as the graph's output column says it for a node of an operation (a sketch's line by its length, a
+    // constraint as holding), else its summary; errors and warnings said loudly.
+    private static string Result(Value? value, string? operation = null) => value switch
     {
         null => "(not worked out yet)",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
-        { Warnings.Count: > 0 } v => $"{v.Summary}; WARNING {string.Join(" ", v.Warnings)}",
-        var v => v.Summary,
+        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; WARNING {string.Join(" ", v.Warnings)}",
+        var v => Said(v, operation),
     };
+
+    private static string Said(Value value, string? operation) =>
+        operation is not null && Core.Sketching.SketchNodes.InSketchOnly(operation) ? NodeText.Output(value, operation) : value.Summary;
 
     private static string Inputs(Function f) =>
         f.Inputs.Count == 0 ? "none" : string.Join(", ", f.Inputs.Select(i =>

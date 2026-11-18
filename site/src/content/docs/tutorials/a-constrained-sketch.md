@@ -26,7 +26,8 @@ and each dimension as a line with its value.
 
 ## What's free
 
-4. In the inspector's list of constraints, remove the bottom line's length with its **×**.
+4. Expand the sketch in the graph (the arrow beside it): each line, constraint and dimension is a node. Select the
+   one that reads **Length: bottom = 40 mm**, and press **Delete**.
 
 The sketch is no longer finished: the node warns **Not fully constrained: 1 degree of freedom left**, and the lines
 that can still move turn **blue**. With **Select**, drag the right-hand side: the rectangle stretches, and nothing
@@ -43,7 +44,7 @@ A **Length** dimension appears at the end of the sketch's nodes, set to the line
 again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**: the dimension
 line follows it, and it stays there.
 
-6. Expand the sketch in the graph and select the new **Length** node (or click its value in the view). Set its
+6. In the graph, select the new **Length** node, the last in the sketch. Set its
    **Value** to the node `length` (choose it in the value's list). The sketch is now 50 mm wide. Name it `width` if
    you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
