@@ -31,12 +31,50 @@ public static partial class BuiltIn
         Unary("math.acos", "acos", x => Math.Acos(x) * 180 / Math.PI, "(Math.Acos({0}) * 180 / Math.PI)", keepsUnit: false, takes: Dimension.None, gives: Dimension.Angle),
         Unary("math.atan", "atan", x => Math.Atan(x) * 180 / Math.PI, "(Math.Atan({0}) * 180 / Math.PI)", keepsUnit: false, takes: Dimension.None, gives: Dimension.Angle),
         Atan2(), Pi(),
+        Compare("math.less", "<", "<", (a, b) => a < b), Compare("math.at-most", "≤", "<=", (a, b) => a <= b || Near(a, b)),
+        Compare("math.equal", "=", "==", Near), Compare("math.not-equal", "≠", "!=", (a, b) => !Near(a, b)),
+        Compare("math.at-least", "≥", ">=", (a, b) => a >= b || Near(a, b)), Compare("math.greater", ">", ">", (a, b) => a > b),
+        Both("math.and", "and", "&&", (a, b) => a && b), Both("math.or", "or", "||", (a, b) => a || b),
+        Inline("math.not", "not", "Part of an expression: not x, true if x is false.", [new Parameter("a", "a", ValueKind.Boolean) { Documentation = "A yes or no." }],
+            i => new BooleanValue(!((BooleanValue)i["a"]).Boolean), e => $"!{e["a"]}", ValueKind.Boolean),
     ];
 
-    private static Operation Inline(string id, string name, string doc, IReadOnlyList<Parameter> parameters, Func<Inputs, Value> evaluate, Func<ExportInputs, string> export) => new()
+    // Equal to within a billionth of their size: a sum's last bits shouldn't make 0.1 + 0.2 unequal to 0.3, or a length
+    // worked out two ways differ (wrong must be loud: an equality that quietly fails is worse).
+    private static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
+
+    // A comparison of two numbers of the same unit (a bare number beside a length or angle taking its unit, as in + and −).
+    private static Operation Compare(string id, string symbol, string csharp, Func<double, double, bool> apply) => Inline(id, symbol,
+        $"Part of an expression: A {symbol} B, true or false, of the same unit.", [Operand("a"), Operand("b"), Bare()],
+        i =>
+        {
+            var (a, b) = ((NumberValue)i["a"], (NumberValue)i["b"]);
+            var bare = i.Text("bare");
+            (a, b) = (bare.Contains('a') && a.Dimension == Dimension.None ? a with { Dimension = b.Dimension } : a,
+                      bare.Contains('b') && b.Dimension == Dimension.None ? b with { Dimension = a.Dimension } : b);
+            return a.Dimension != b.Dimension
+                ? new ErrorValue("swarf.units", $"Can't compare {Kind(a.Dimension)} with {Kind(b.Dimension)}: their units differ.")
+                : new BooleanValue(apply(a.Number, b.Number));
+        },
+        // Equality to the same tolerance in C#.
+        e => symbol is "=" or "≠"
+            ? $"({(symbol == "≠" ? "!" : "")}(Math.Abs({e["a"]} - {e["b"]}) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs({e["a"]}), Math.Abs({e["b"]})))))"
+            : symbol is "≤" or "≥"
+                ? $"({e["a"]} {csharp} {e["b"]} || Math.Abs({e["a"]} - {e["b"]}) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs({e["a"]}), Math.Abs({e["b"]}))))"
+                : $"({e["a"]} {csharp} {e["b"]})",
+        ValueKind.Boolean);
+
+    private static Operation Both(string id, string word, string csharp, Func<bool, bool, bool> apply) => Inline(id, word,
+        $"Part of an expression: A {word} B, of two yes-or-nos.",
+        [new Parameter("a", "a", ValueKind.Boolean) { Documentation = "A yes or no." }, new Parameter("b", "b", ValueKind.Boolean) { Documentation = "A yes or no." }],
+        i => new BooleanValue(apply(((BooleanValue)i["a"]).Boolean, ((BooleanValue)i["b"]).Boolean)),
+        e => $"({e["a"]} {csharp} {e["b"]})", ValueKind.Boolean);
+
+    private static Operation Inline(string id, string name, string doc, IReadOnlyList<Parameter> parameters, Func<Inputs, Value> evaluate, Func<ExportInputs, string> export,
+        ValueKind output = ValueKind.Number) => new()
     {
         Id = id, DisplayName = name, Category = ExpressionCategory, Icon = "calculator", NameStem = "value", Documentation = doc,
-        Parameters = parameters, Output = ValueKind.Number, Evaluate = evaluate, Export = export,
+        Parameters = parameters, Output = output, Evaluate = evaluate, Export = export,
     };
 
     private static Parameter Operand(string name) => new(name, name, ValueKind.Number) { Documentation = "A number." };

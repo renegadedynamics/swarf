@@ -30,7 +30,11 @@ public static class Expressions
 
     private static readonly Dictionary<string, (string Symbol, int Precedence)> Operators = new(StringComparer.Ordinal)
     {
-        ["math.add"] = ("+", 1), ["math.subtract"] = ("−", 1), ["math.multiply"] = ("×", 2), ["math.divide"] = ("÷", 2),
+        // or, and, (not), comparisons, + −, × ÷, (−, a name): each binds tighter than the one before.
+        ["math.or"] = ("or", 1), ["math.and"] = ("and", 2),
+        ["math.less"] = ("<", 4), ["math.at-most"] = ("≤", 4), ["math.equal"] = ("=", 4), ["math.not-equal"] = ("≠", 4),
+        ["math.at-least"] = ("≥", 4), ["math.greater"] = (">", 4),
+        ["math.add"] = ("+", 5), ["math.subtract"] = ("−", 5), ["math.multiply"] = ("×", 6), ["math.divide"] = ("÷", 6),
     };
 
     /// <summary>Whether an argument is an expression's tree (a call of what expressions are made of).</summary>
@@ -54,10 +58,10 @@ public static class Expressions
         var reader = new Reader(graph, from, tokens);
         try
         {
-            var (argument, bare) = reader.Sum();
+            var (argument, bare) = reader.Or();
             if (!reader.Done)
             {
-                return new Parsed(null, $"\"{reader.Next.Text}\" doesn't follow on: an operator (+ - * /) or the end was expected.", reader.Next.At);
+                return new Parsed(null, $"\"{reader.Next.Text}\" doesn't follow on: an operator (+ - * /, a comparison, and, or) or the end was expected.", reader.Next.At);
             }
 
             // A number on its own, typed into a length's box, is millimetres: as a typed value always was.
@@ -158,6 +162,25 @@ public static class Expressions
                 continue;
             }
 
+            // Comparisons, typed or as Swarf shows them: < <= = == != >= > ≤ ≠ ≥.
+            if ("<>=!≤≥≠".Contains(c, StringComparison.Ordinal))
+            {
+                var two = i + 1 < text.Length && text[i + 1] == '=' && c is '<' or '>' or '=' or '!';
+                var symbol = (two ? text.Substring(i, 2) : c.ToString()) switch
+                {
+                    "<=" or "≤" => "<=", ">=" or "≥" => ">=", "!=" or "≠" => "!=", "==" or "=" => "=", var other => other,
+                };
+                if (symbol == "!")
+                {
+                    bad = i;
+                    return tokens;
+                }
+
+                tokens.Add(new Token(Kind.Symbol, symbol, i));
+                i += two ? 2 : 1;
+                continue;
+            }
+
             if ("+-−*×/÷().,[]@".Contains(c, StringComparison.Ordinal))
             {
                 tokens.Add(new Token(Kind.Symbol, c switch { '−' => "-", '×' => "*", '÷' => "/", _ => c.ToString() }, i));
@@ -186,6 +209,67 @@ public static class Expressions
         private Token Take() => tokens[_i++];
 
         private ExpressionException Fail(string message, Token? at = null) => new(message, (at ?? Next).At);
+
+        private bool IsWord(string word) => Next.Kind == Kind.Word && Next.Text.Equals(word, StringComparison.OrdinalIgnoreCase) &&
+                                            Scopes.Nearest(graph, from, Next.Text) is null;
+
+        // or: and ("or" and)*
+        public (Argument, bool Bare) Or()
+        {
+            var left = And();
+            while (IsWord("or"))
+            {
+                Take();
+                left = (CallOf("math.or", ("a", left.Item1), ("b", And().Item1)), false);
+            }
+
+            return left;
+        }
+
+        // and: not ("and" not)*
+        private (Argument, bool Bare) And()
+        {
+            var left = Not();
+            while (IsWord("and"))
+            {
+                Take();
+                left = (CallOf("math.and", ("a", left.Item1), ("b", Not().Item1)), false);
+            }
+
+            return left;
+        }
+
+        // not: "not" not | comparison
+        private (Argument, bool Bare) Not()
+        {
+            if (IsWord("not"))
+            {
+                Take();
+                return (CallOf("math.not", ("a", Not().Item1)), false);
+            }
+
+            return Comparison();
+        }
+
+        private static readonly Dictionary<string, string> Comparisons = new(StringComparer.Ordinal)
+        {
+            ["<"] = "math.less", ["<="] = "math.at-most", ["="] = "math.equal", ["!="] = "math.not-equal", [">="] = "math.at-least", [">"] = "math.greater",
+        };
+
+        // comparison: sum (comparator sum)?
+        private (Argument, bool Bare) Comparison()
+        {
+            var left = Sum();
+            if (Next.Kind == Kind.Symbol && Comparisons.TryGetValue(Next.Text, out var op))
+            {
+                Take();
+                var right = Sum();
+                var bare = (left.Item2 ? "a" : "") + (right.Item2 ? "b" : "");
+                return (CallOf(op, ("a", left.Item1), ("b", right.Item1), ("bare", new Literal(new TextValue(bare)))), false);
+            }
+
+            return left;
+        }
 
         // sum: product (("+" | "-") product)*
         public (Argument, bool Bare) Sum()
@@ -246,7 +330,7 @@ public static class Expressions
                 case Kind.Symbol when token.Text == "(":
                 {
                     Take();
-                    var inner = Sum();
+                    var inner = Or();
                     Expect(")", "a closing bracket");
                     return inner;
                 }
@@ -284,11 +368,11 @@ public static class Expressions
                 var arguments = new List<Argument>();
                 if (!Is(")"))
                 {
-                    arguments.Add(Sum().Item1);
+                    arguments.Add(Or().Item1);
                     while (Is(","))
                     {
                         Take();
-                        arguments.Add(Sum().Item1);
+                        arguments.Add(Or().Item1);
                     }
                 }
 
@@ -300,6 +384,13 @@ public static class Expressions
                 }
 
                 return CallOf(function, [.. arguments.Select((a, k) => ((k == 0 ? "a" : "b"), a))]);
+            }
+
+            // Yes and no (true and false too), unless a node is called so.
+            if (word.Text.ToLowerInvariant() is "yes" or "no" or "true" or "false" && Scopes.Nearest(graph, from, word.Text) is null)
+            {
+                Take();
+                return new Literal(new BooleanValue(word.Text.ToLowerInvariant() is "yes" or "true"));
             }
 
             if (word.Text.Equals("pi", StringComparison.OrdinalIgnoreCase) && Scopes.Nearest(graph, from, "pi") is null)
@@ -490,12 +581,14 @@ public static class Expressions
             case Literal { Value: NumberValue n }:
                 var number = NumberValue.Format(n.Number) + (bare && n.Dimension == Dimension.None ? "" : n.Dimension switch { Dimension.Length => " mm", Dimension.Angle => "°", _ => "" });
                 return n.Number < 0 && outer > 0 ? $"({number})" : number;
+            case Literal { Value: BooleanValue b }:
+                return b.Boolean ? "yes" : "no";
             case Literal l:
                 return l.Value.Summary;
             case NodeReference r:
                 return (from is { } at ? Scopes.Write(graph, at, r.Node) : null) ?? graph.Find(r.Node)?.Node.Name ?? Tree.Label(graph, r.Node);
             case PathReference p:
-                return Write(graph, from, p.Root, 3, false) + string.Concat(p.Steps.Select(s => s.ToString()));
+                return Write(graph, from, p.Root, 7, false) + string.Concat(p.Steps.Select(s => s.ToString()));
             case Input i:
                 return i.Name;
             case LoopVariable v:
@@ -513,7 +606,10 @@ public static class Expressions
             }
 
             case Call { Operation: "math.negate" } c:
-                return $"−{Write(graph, from, c.Arguments["a"], 3, false)}";
+                return $"−{Write(graph, from, c.Arguments["a"], 7, false)}";
+            case Call { Operation: "math.not" } c:
+                // What not applies to is bracketed unless it's one value, so "not (count = 5)" can't be read as (not count) = 5.
+                return 3 < outer ? $"(not {Write(graph, from, c.Arguments["a"], 5, false)})" : $"not {Write(graph, from, c.Arguments["a"], 5, false)}";
             case Call { Operation: "math.pi" }:
                 return "pi";
             case Call c when Functions.FirstOrDefault(f => f.Value == c.Operation).Key is { } name:

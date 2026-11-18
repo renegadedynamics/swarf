@@ -29,6 +29,13 @@ things to a place that's worked out.
 false. **[And](/swarf/reference/operations/logic/logic-and/)**, **[Or](/swarf/reference/operations/logic/logic-or/)**
 and **[Not](/swarf/reference/operations/logic/logic-not/)** combine them.
 
+A condition can also be written straight into an If's **Condition** box, as an expression: `width > 30 and holes < 5`,
+`not (count = 4)`. Comparisons are `<`, `<=`, `=`, `!=`, `>=` and `>` (shown as `≤`, `≠`, `≥`), of numbers of the same
+unit (a bare number beside a length is millimetres, as in a sum); `=` allows for a sum's last digits, so
+`0.1 + 0.2 = 0.3` is true. Join them with `and`, `or` and `not`, and use brackets. A
+**[Yes or no](/swarf/reference/operations/values/value-boolean/)** node holds a condition by name, for several Ifs to use,
+or as the last node of a While's or an Until's condition block.
+
 An **[If](/swarf/reference/operations/flow/flow-if/)** node has two blocks of nodes, *then* and *else*, shown indented
 beneath it. It runs one of them, and its result is the last node of the branch taken. The other branch's nodes say "Not
 taken", in grey, not as a failure. A **[Switch](/swarf/reference/operations/flow/flow-switch/)** runs the case whose

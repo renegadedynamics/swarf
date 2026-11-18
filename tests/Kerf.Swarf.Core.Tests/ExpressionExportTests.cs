@@ -33,4 +33,21 @@ public sealed class ExpressionExportTests
         Assert.Contains("Math.Floor(", code);
         Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }
+
+    [Theory]
+    [InlineData(3, 10 * 10 * 10)] // wall > 2 and not (wall = 5): then, a 10 mm box
+    [InlineData(5, 20 * 20 * 20)] // wall = 5: else, a 20 mm box
+    public async Task An_ifs_condition_as_an_expression_exports_and_chooses_the_same(double size, double volume)
+    {
+        var wall = Node("value.number", ("value", Mm(size))).Named("wall");
+        var condition = C("math.and",
+            ("a", C("math.greater", ("a", Ref(wall)), ("b", Plain(2)), ("bare", Steps("b")))),
+            ("b", C("math.not", ("a", C("math.equal", ("a", Ref(wall)), ("b", Mm(5)))))));
+        var choose = Node(Operations.Flow.If, ("condition", condition)).WithBlocks(Block.Of("then", Box(10, 10, 10)), Block.Of("else", Box(20, 20, 20)));
+        var graph = Graph.Of(wall, choose);
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.Equal(volume, Assert.IsType<PartValue>(results[choose.Id]).Part.Volume, 6);
+        var code = CSharpExport.Export(graph);
+        Assert.Equal(volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 6);
+    }
 }

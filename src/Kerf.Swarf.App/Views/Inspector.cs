@@ -217,6 +217,8 @@ public sealed class Inspector : UserControl
                 return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
             case ValueKind.Number when argument is not Above:
                 return ExpressionEditor(node, p, argument);
+            case ValueKind.Boolean when p.Condition && argument is not Above:
+                return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Object:
@@ -559,7 +561,7 @@ public sealed class Inspector : UserControl
         }
 
         // What it comes to, when that isn't plain from the box: a name's value, a sum's.
-        if (plain is null && current is not null)
+        if (plain is null && current is not null and not Literal)
         {
             var value = Expressions.Value(S, current);
             comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {value.Summary}" };

@@ -240,6 +240,28 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task An_ifs_condition_is_typed_as_an_expression_and_a_setting_keeps_its_tick_box()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "value.number"));
+        view.Store.Dispatch(s => Commands.Rename(s, s.Selected!.Value, "wall"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "flow.if"));
+        await Settle(view);
+        var branch = view.Store.State.Selected!.Value;
+        Assert.Equal("yes", Find<TextBox>(view, "Edit.condition").Text);
+
+        Type(window, Find<TextBox>(view, "Edit.condition"), "wall > 5 and wall < 20");
+        await Settle(view);
+        Assert.Equal("= true", Find<TextBlock>(view, "Comes.condition").Text); // wall is 10 mm
+        Assert.Equal("wall > 5 and wall < 20", Expressions.Write(view.Store.State.Graph, branch, view.Store.State.Graph[branch].Arguments["condition"]));
+
+        // A setting (an extrusion's Both ways) stays a tick box.
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.extrude-sketch"));
+        await Settle(view);
+        Assert.IsType<CheckBox>(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == "Edit.both"));
+    }
+
+    [AvaloniaFact]
     public async Task Text_that_isnt_a_number_changes_nothing_and_says_why()
     {
         var (window, view) = Open();

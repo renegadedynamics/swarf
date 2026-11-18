@@ -22,12 +22,12 @@ public sealed class ExpressionTests
         return (Core.Graphs.Graph.Of(inputs, Number("wall", 2), Number("count", 4, Dimension.None), Number("plate width", 50), at), at.Id);
     }
 
-    private static async Task<Value> Worked(string text, Dimension? unit = Dimension.Length)
+    private static async Task<Value> Worked(string text, Dimension? unit = Dimension.Length, string operation = "value.number")
     {
         var (graph, at) = Graph();
         var parsed = Expressions.Parse(graph, at, text, unit);
         Assert.True(parsed.Problem is null, parsed.Problem);
-        graph = graph.Replace(graph[at].WithArgument("value", parsed.Argument!));
+        graph = graph.Replace((graph[at] with { Operation = operation }).WithArgument("value", parsed.Argument!));
         return (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[at];
     }
 
@@ -44,6 +44,11 @@ public sealed class ExpressionTests
     [InlineData("-wall * 2", "−wall × 2")]
     [InlineData("sin(30°) * pi", "sin(30°) × pi")]
     [InlineData("@wall * 3", "wall × 3")]
+    [InlineData("wall > 1 and count < 5", "wall > 1 and count < 5")]
+    [InlineData("not (wall = 2 or count >= 4)", "not (wall = 2 or count ≥ 4)")]
+    [InlineData("wall <= 3 mm or not yes", "wall ≤ 3 mm or not yes")]
+    [InlineData("(wall > 1 or count > 1) and wall != 2", "(wall > 1 or count > 1) and wall ≠ 2")]
+    [InlineData("wall + 1 > count * 1 mm", "wall + 1 > count × 1 mm")]
     public void Read_and_written_back_as_the_graph_shows_it(string typed, string written)
     {
         var (graph, at) = Graph();
@@ -79,6 +84,18 @@ public sealed class ExpressionTests
     }
 
     [Theory]
+    [InlineData("wall > 1", true)] // the bare 1 is millimetres, beside a length
+    [InlineData("count != 4", false)]
+    [InlineData("inputs.width / 3 = 10", true)]
+    [InlineData("0.1 + 0.2 = 0.3", true)] // equal to within a billionth, so a sum's last bits don't matter
+    [InlineData("wall >= 2 and not (count < 4)", true)]
+    [InlineData("no or wall < 1", false)]
+    public async Task Yes_or_no_worked_out(string text, bool expected)
+    {
+        Assert.Equal(new BooleanValue(expected), await Worked(text, null, "value.boolean"));
+    }
+
+    [Theory]
     [InlineData("wall + 30°", "Can't add a length and an angle")]
     [InlineData("count + wall", "Can't add a plain number and a length")] // a plain number from a node isn't made millimetres
     [InlineData("sqrt(wall)", "sqrt takes a plain number, not a length")]
@@ -86,6 +103,8 @@ public sealed class ExpressionTests
     [InlineData("min(wall, count)", "min takes two of the same kind")]
     public async Task Units_that_dont_go_together_are_the_nodes_error(string text, string said)
     {
+        Assert.Contains("Can't compare a length with an angle",
+            Assert.IsType<ErrorValue>(await Worked("wall > 30°", null, "value.boolean")).Message);
         Assert.Contains(said, Assert.IsType<ErrorValue>(await Worked(text, null)).Message);
     }
 

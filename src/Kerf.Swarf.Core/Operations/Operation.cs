@@ -27,6 +27,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Whether a new node gives this parameter the node above (C7). At most one per operation.</summary>
     public bool TakesAbove { get; init; }
 
+    /// <summary>Whether this yes-or-no is worked out (an if's condition, a Yes or no node's value), so the inspector
+    /// gives it an expression's box, rather than a setting's tick box (docs/expressions.md, part 2).</summary>
+    public bool Condition { get; init; }
+
     /// <summary>Whether an error may be given, rather than the node not running (C8: "is error" tests one).</summary>
     public bool AcceptsErrors { get; init; }
 

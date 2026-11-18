@@ -19,7 +19,7 @@ public static partial class BuiltIn
 
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
@@ -58,6 +58,25 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Number,
+        Evaluate = i => i["value"],
+        Export = e => e["value"],
+    };
+
+    /// <summary>A yes or no, named to be used by name (docs/expressions.md, part 2): a condition worked out once and used
+    /// by several ifs, or a while's or an until's condition block.</summary>
+    private static Operation YesOrNo() => new()
+    {
+        Id = "value.boolean", DisplayName = "Yes or no", Category = "Values", Icon = "toggle-right", NameStem = "test",
+        Documentation = "A yes or no: typed, or an expression such as width > 30 and holes < 5. Name it to use it in other nodes.",
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Boolean)
+            {
+                Documentation = "Yes, no, or an expression that comes to one: comparisons (<, <=, =, !=, >=, >) joined by and, or, not.",
+                Default = new BooleanValue(true), Condition = true,
+            },
+        ],
+        Output = ValueKind.Boolean,
         Evaluate = i => i["value"],
         Export = e => e["value"],
     };
