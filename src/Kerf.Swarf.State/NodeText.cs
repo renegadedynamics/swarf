@@ -104,9 +104,16 @@ public static class NodeText
 
         if (op.Id == Flow.ConstrainedSketch)
         {
-            // Its drawing, in brief; its dimension nodes are shown beneath it.
-            var text = (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue ?? op.Parameter("drawing")?.Default as TextValue;
-            return Core.Sketching.Drawing.Read(text?.Text ?? "") is ({ } drawing, _) ? $"{op.DisplayName}: {drawing.Summary}" : $"{op.DisplayName}: a drawing it can't read";
+            // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
+            var written = Core.Sketching.SketchNodes.Text(node);
+            return written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
+                ? $"{op.DisplayName}: {drawing.Summary}"
+                : $"{op.DisplayName}: a drawing it can't write";
+        }
+
+        if (Core.Sketching.SketchNodes.InSketchOnly(op.Id))
+        {
+            return SketchPart(graph, registry, node, op);
         }
 
         if (op.Id is Flow.Object or Flow.List)
@@ -209,9 +216,54 @@ public static class NodeText
         return parts.Count == 0 ? op.DisplayName : $"{op.DisplayName}: {string.Join(op.Id == "part.box" ? " × " : ", ", parts)}";
     }
 
+    // A sketch's geometry, constraint or dimension node as it reads: "Line: (0, 0) to (40, 0)", "Coincident: bottom.end,
+    // right.start", "Length: bottom = width", "Length: right (driven)".
+    private static string SketchPart(Graph graph, Registry registry, Node node, Operation op)
+    {
+        static string P(Argument? a) => a is Literal { Value: VectorValue v } ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})" : "?";
+        string A(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a) : "?";
+        var kind = Core.Sketching.SketchNodes.KindOf(op.Id);
+        var construction = node.Arguments.GetValueOrDefault("construction") is Literal { Value: BooleanValue { Boolean: true } } ? ", construction" : "";
+        var text = kind switch
+        {
+            "point" => P(node.Arguments.GetValueOrDefault("at")),
+            "line" => $"{P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
+            "circle" => $"{P(node.Arguments.GetValueOrDefault("center"))}, radius {A("radius")}",
+            "arc" => $"about {P(node.Arguments.GetValueOrDefault("center"))}, {P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
+            "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
+            "midpoint" => $"{A("point")} at the middle of {A("curve")}",
+            "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
+            "fix" => node.Arguments.ContainsKey("at") ? $"{A("target")} at {P(node.Arguments["at"])}" : A("target"),
+            _ => string.Join(", ", op.Parameters.Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => A(p.Name))),
+        };
+        if (Core.Sketching.Drawing.Dimensions.Contains(kind ?? ""))
+        {
+            text += node.Arguments.ContainsKey("value") ? $" = {A("value")}" : " (driven)";
+        }
+
+        return $"{op.DisplayName}: {text}{construction}";
+    }
+
     /// <summary>A result as the output column shows it: rounded to what reads at a glance (the inspector gives it in
     /// full). Errors keep their whole message.</summary>
-    public static string Output(Value value) => value switch
+    public static string Output(Value value) => Output(value, null);
+
+    /// <summary>A result as the output column shows it, for a node of an operation: a sketch's geometry by its size, a
+    /// constraint as holding, rather than as the group of values or the yes it is.</summary>
+    public static string Output(Value value, string? operation) => (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
+    {
+        ("line", ObjectValue o) when o.Properties.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
+        ("circle", ObjectValue o) when o.Properties.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",
+        ("arc", ObjectValue o) when o.Properties.GetValueOrDefault("radius") is NumberValue r && o.Properties.GetValueOrDefault("sweep") is NumberValue w =>
+            $"radius {Round(r.Number)} mm, {Round(w.Number)}°",
+        ("point", ObjectValue o) when o.Properties.GetValueOrDefault("at") is VectorValue v => $"({Round(v.X)}, {Round(v.Y)})",
+        (not null, BooleanValue { Boolean: true }) => "holds",
+        (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
+            n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : $"{Round(n.Number)} mm",
+        _ => Plain(value),
+    };
+
+    private static string Plain(Value value) => value switch
     {
         PartValue p => $"solid, {Round(p.Part.Volume)} mm³",
         SketchValue k => Holes.PointsOf(k.Sketch).Count is var points && points > 0 && k.Sketch.Faces().Count == 0

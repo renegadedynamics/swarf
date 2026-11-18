@@ -89,8 +89,7 @@ public sealed record SketchView(
             return null;
         }
 
-        var text = (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value as TextValue;
-        if (SketchDrawing.Read(text?.Text ?? SketchDrawing.Rectangle) is not ({ } drawing, _))
+        if (SketchNodes.Text(node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
         }

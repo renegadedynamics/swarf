@@ -61,9 +61,9 @@ public static class DocScenes
             // The slot without its equal radii: the right arc's size is free, drawn blue.
             var graph = Examples.ConstrainedLink();
             var outline = graph.Nodes[1];
-            var drawing = ((Literal)outline.Arguments["drawing"]).Value is TextValue t ? t.Text : "";
+            var drawing = Core.Sketching.SketchNodes.Text(outline).Text;
             var unfinished = string.Join('\n', drawing.Split('\n').Where(line => line.Trim() != "equal left right"));
-            graph = graph with { Nodes = graph.Nodes.SetItem(1, outline.WithArgument("drawing", new Literal(new TextValue(unfinished)))) };
+            graph = graph with { Nodes = graph.Nodes.SetItem(1, Core.Sketching.SketchNodes.WithText(outline, unfinished).Sketch!) };
             await Example(v, graph, nodes: 2, select: 2);
             v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
         },

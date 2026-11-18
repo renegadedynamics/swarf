@@ -4,6 +4,7 @@ using Kerf.Geometry;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Schematiq.Collections;
@@ -630,7 +631,8 @@ public static class SketchCommands
         }
 
         var sketch = s.Graph[node];
-        var taken = (sketch.Block("dimensions")?.Nodes ?? []).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = s.Graph.NameNeighbours(sketch.Block("dimensions")?.Nodes.FirstOrDefault()?.Id ?? sketch.Id).Select(r => r.Name)
+            .Concat(sketch.Blocks.SelectMany(b => b.Nodes).Select(r => r.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var n = 1;
         while (taken.Contains($"d{n}"))
         {
@@ -644,18 +646,19 @@ public static class SketchCommands
         var graph = s.Graph.InsertInto(node, "dimensions", nodes.Count, dimension);
         var text = Text(graph[node]);
         var line = b is null ? $"{kind} {a} = {name}" : $"{kind} {a} {b} = {name}";
-        graph = graph.Replace(graph[node].WithArgument("drawing", new Literal(new TextValue(SketchDrawing.Append(text, [line])))));
-        return Commands.Edit(s, graph, node);
+        return SketchNodes.WithText(graph[node], SketchDrawing.Append(text, [line])) is ({ } withLine, null)
+            ? Commands.Edit(s, graph.Replace(withLine), node)
+            : s;
     }
 
     /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
     public static AppState Remove(AppState s, NodeId node, string id) =>
         Edit(s, node, d => SketchDrawing.Read(d).Drawing?.Without(id) ?? d);
 
-    // ----- The drawing's text
+    // ----- The drawing's text: sketch mode edits the sketch's nodes through it (docs/sketch-nodes.md, part 1), until it
+    // edits them directly.
 
-    private static string Text(Node node) =>
-        (node.Arguments.GetValueOrDefault("drawing") as Literal)?.Value is TextValue t ? t.Text : SketchDrawing.Rectangle;
+    private static string Text(Node node) => SketchNodes.Text(node).Text;
 
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
         SketchDrawing.Read(Text(s.Graph[node])).Drawing ?? SketchDrawing.Read("").Drawing!;
@@ -670,7 +673,7 @@ public static class SketchCommands
 
         var before = Text(place.Node);
         var after = change(before);
-        return after == before ? s : Commands.Edit(s, s.Graph.Replace(place.Node.WithArgument("drawing", new Literal(new TextValue(after)))), node);
+        return after == before || SketchNodes.WithText(place.Node, after) is not ({ } edited, null) ? s : Commands.Edit(s, s.Graph.Replace(edited), node);
     }
 
     // ----- Dragging (part 4): a point or an entity pulled, the sketch following, written back when let go.

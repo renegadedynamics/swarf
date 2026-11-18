@@ -83,10 +83,10 @@ public sealed class SketchToolTests : IDisposable
     {
         var (w, tools) = await Started();
         await tools.SketchRemove("outline", "horizontal1", Token);
-        var drawing = ((TextValue)((Literal)w.State.Graph.Nodes[1].Arguments["drawing"]).Value).Text;
+        var drawing = Core.Sketching.SketchNodes.Text(w.State.Graph.Nodes[1]).Text;
         Assert.DoesNotContain("horizontal top", drawing);
         await tools.SketchRemove("outline", "right", Token);
-        drawing = ((TextValue)((Literal)w.State.Graph.Nodes[1].Arguments["drawing"]).Value).Text;
+        drawing = Core.Sketching.SketchNodes.Text(w.State.Graph.Nodes[1]).Text;
         Assert.DoesNotContain("right", drawing);
         await Assert.ThrowsAsync<AssistException>(() => tools.SketchRemove("outline", "nothing", Token));
     }

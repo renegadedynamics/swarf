@@ -69,7 +69,10 @@ public static class Commands
 
         var version = op.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) ? 1 : op.Version;
         var node = Node.Create(op.Id, version, [.. arguments]);
-        return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
+        node = Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
+
+        // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
+        return op.Id == Flow.ConstrainedSketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
     }
 
     /// <summary>Adds a node of an operation after the selected node, in the same block (or at the end of what is being
@@ -546,8 +549,9 @@ public static class Commands
         node is { } r && graph.Find(r) is { } place && place.Owners.Any(o => o.Owner.Id == owner);
 
     /// <summary>A node just added with blocks to fill starts expanded.</summary>
+    // A new node with blocks opens, to fill; a sketch doesn't, as it's filled by drawing in the view (docs/sketch-nodes.md).
     private static AppState ExpandNew(AppState s, Node node) =>
-        node.Blocks.Count > 0 && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
+        node.Blocks.Count > 0 && node.Operation != Flow.ConstrainedSketch && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
 
     // ----- Selectors from picks (C14)
 

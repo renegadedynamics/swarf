@@ -57,7 +57,22 @@ public static class Tree
                 break;
             }
 
-            var owner = place.Owners[^1].Owner;
+            var (owner, block) = place.Owners[^1];
+            if (owner.Operation == Flow.ConstrainedSketch)
+            {
+                // A sketch's blocks follow one another (docs/sketch-nodes.md): its constraints see its geometry, and both
+                // see its dimensions, nearest first.
+                var at = owner.Blocks.Select((b, i) => (b, i)).First(x => x.b.Name == block).i;
+                for (var k = at - 1; k >= 0; k--)
+                {
+                    var earlier = owner.Blocks[k].Nodes;
+                    for (var i = earlier.Count - 1; i >= 0; i--)
+                    {
+                        result.Add((earlier[i], false));
+                    }
+                }
+            }
+
             result.Add((owner, true));
             place = graph.Find(owner.Id);
         }
