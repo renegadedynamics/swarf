@@ -61,9 +61,14 @@ public static class ConstrainedSketches
             warnings.Add($"The dimension node{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
         }
 
+        // Its open curves (decision 2): a sketch of nothing else is a path, kept as its edges with no faces and nothing
+        // said; beside faces, they're kept too, and Kerf's warning that they enclose nothing stands, as most often that's
+        // a gap in an outline.
         var profile = drawing.Profile;
+        var loose = drawing.Loose;
+        var edges = solution.Edges().Where(e => loose.Contains(e.Id)).Select(e => (Shape)e.Edge).ToList();
         IEnumerable<Shape> faces = [];
-        if (profile.Count > 0)
+        if (profile.Count > 0 && !profile.All(loose.Contains))
         {
             var regions = Faces(drawing, solution);
             if (!regions.TryGetValue(out var made))
@@ -72,7 +77,7 @@ public static class ConstrainedSketches
             }
 
             warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
-            if (drawing.Points.Count == 0)
+            if (drawing.Points.Count == 0 && edges.Count == 0)
             {
                 return new(new SketchValue(made) { Warnings = warnings }, drawing, solution);
             }
@@ -83,7 +88,8 @@ public static class ConstrainedSketches
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
         // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
-        return new(new SketchValue(new Sketch(faces.Concat(drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)))))) { Warnings = warnings }, drawing, solution);
+        var points = drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
+        return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, drawing, solution);
     }
 
     /// <summary>

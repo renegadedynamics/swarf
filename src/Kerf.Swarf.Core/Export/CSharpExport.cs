@@ -412,7 +412,7 @@ public static class CSharpExport
                     expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException($"{where}: there's no value called {name}.");
                 UsesSketching = true;
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
-                if (drawing.Points.Count == 0)
+                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
                     return;

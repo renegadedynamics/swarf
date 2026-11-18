@@ -21,8 +21,10 @@ public static partial class BuiltIn
 
     private static IEnumerable<Operation> Sketches() =>
     [
-        Rectangle(), RoundedRectangle(), Circle(), Polygon(), Slot(), Text(),
-        Line(), Helix(), LineTo(), ArcTo(), TangentArcTo(), RadiusArcTo(), Close(), Regions(),
+        // Rectangle, Rounded rectangle, Circle, Polygon and Slot, and the outline's Line, Line to, Arc to, Radius arc to,
+        // Tangent arc to and Close, went with release 0.2.0: a sketch draws them, and the palette's starters begin one
+        // (docs/sketch-nodes.md, part 3).
+        Text(), Helix(), Regions(),
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
@@ -49,12 +51,6 @@ public static partial class BuiltIn
     };
 
     private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
-
-    private static Parameter OutlineInput() =>
-        new("outline", "Outline", ValueKind.Outline) { TakesAbove = true, Documentation = "The outline to carry on: the node above, unless another is chosen." };
-
-    private static Parameter Point(string name, string display, double x, double y) =>
-        new(name, display, ValueKind.Vector) { Default = new VectorValue(x, y, 0), Documentation = "A point, in millimetres." };
 
     /// <summary>A length that may be negative or zero: an offset inwards, a plane's offset behind it.</summary>
     private static Parameter SignedLength(string name, string display, double @default) =>
@@ -127,7 +123,7 @@ public static partial class BuiltIn
     /// </summary>
     private static ErrorValue? NoFaces(Sketch sketch, string doing) =>
         sketch.Faces().Count == 0
-            ? new ErrorValue("swarf.no-faces", $"The sketch has no faces{(Holes.PointsOf(sketch).Count > 0 ? ", only points (where holes go)" : "")}, so there's nothing to {doing}.")
+            ? new ErrorValue("swarf.no-faces", $"The sketch has no faces{(Holes.PointsOf(sketch).Count > 0 ? ", only points (where holes go)" : Paths.LooseOf(sketch).Count > 0 ? ", only open curves (a path, to sweep along)" : "")}, so there's nothing to {doing}.")
             : null;
 
     /// <summary>
@@ -135,212 +131,16 @@ public static partial class BuiltIn
     /// refuse one, in words that don't say why, so this says why and what to do.
     /// </summary>
     private static ErrorValue? HasPoints(Sketch sketch, string which, string operation) =>
-        Holes.PointsOf(sketch).Count > 0
+        Paths.LooseOf(sketch).Count > 0
+            ? new ErrorValue("swarf.sketch-open-curves", $"The {which} has open curves (lines or arcs that enclose nothing), which {operation} can't " +
+                                                         "take. Make them construction, or close the outline they're part of.")
+        : Holes.PointsOf(sketch).Count > 0
             ? new ErrorValue("swarf.sketch-points", $"The {which} has points (where holes go), which {operation} can't take. Make them construction " +
                                                     "(point p (x, y) construction), or draw them in a sketch of their own.")
             : null;
 
     private static Value From(Result<Sketch> result) =>
         result.TryGetValue(out var sketch) ? new SketchValue(sketch) : ErrorValue.From(result.Error!);
-
-    // ----- Shapes, centred on the origin in the XY plane, as Kerf's are
-
-    private static Operation Rectangle() => new()
-    {
-        Id = "sketch.rectangle", DisplayName = "Rectangle", Category = "Sketches", Icon = "rectangle-horizontal", NameStem = "rectangle",
-        Documentation = "A rectangle in the XY plane, centred on the origin.",
-        Parameters =
-        [
-            Length("width", "Width", 20) with { Documentation = "The size along X." },
-            Length("height", "Height", 10) with { Documentation = "The size along Y." },
-        ],
-        Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new Rectangle(i.Number("width"), i.Number("height"))),
-        Export = e => $"new Rectangle({e["width"]}, {e["height"]})",
-    };
-
-    private static Operation RoundedRectangle() => new()
-    {
-        Id = "sketch.rounded-rectangle", DisplayName = "Rounded rectangle", Category = "Sketches", Icon = "square-round-corner", NameStem = "rectangle",
-        Documentation = "A rectangle with rounded corners in the XY plane, centred on the origin.",
-        Parameters =
-        [
-            Length("width", "Width", 20) with { Documentation = "The size along X." },
-            Length("height", "Height", 10) with { Documentation = "The size along Y." },
-            Length("radius", "Radius", 2) with { Documentation = "The corners' radius." },
-        ],
-        Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new RectangleRounded(i.Number("width"), i.Number("height"), i.Number("radius"))),
-        Export = e => $"new RectangleRounded({e["width"]}, {e["height"]}, {e["radius"]})",
-    };
-
-    private static Operation Circle() => new()
-    {
-        Id = "sketch.circle", DisplayName = "Circle", Category = "Sketches", Icon = "circle", NameStem = "circle",
-        Documentation = "A circle in the XY plane, centred on the origin.",
-        Parameters = [Length("radius", "Radius", 5) with { Documentation = "The circle's radius." }],
-        Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new Circle(i.Number("radius"))),
-        Export = e => $"new Circle({e["radius"]})",
-    };
-
-    private static Operation Slot() => new()
-    {
-        Id = "sketch.slot", DisplayName = "Slot", Category = "Sketches", Icon = "rectangle-horizontal", NameStem = "slot",
-        Documentation = "A slot along X, centred on the origin: two half circles of the slot's width, their centres a distance apart " +
-                        "(a circle when that is zero). A link's outline, or a slot to cut.",
-        Parameters =
-        [
-            new Parameter("centres", "Between centres", ValueKind.Number)
-            {
-                Dimension = Dimension.Length, Default = new NumberValue(20, Dimension.Length), Minimum = 0,
-                Documentation = "The distance between the centres of the two round ends.",
-            },
-            Length("width", "Width", 8) with { Documentation = "The slot's width: the diameter of its round ends." },
-        ],
-        Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new SlotCenterToCenter(i.Number("centres"), i.Number("width"))),
-        Export = e => $"new SlotCenterToCenter({e["centres"]}, {e["width"]})",
-    };
-
-    private static Operation Polygon() => new()
-    {
-        Id = "sketch.polygon", DisplayName = "Polygon", Category = "Sketches", Icon = "hexagon", NameStem = "polygon",
-        Documentation = "A regular polygon in the XY plane, centred on the origin, its corners on a circle of the radius.",
-        Parameters =
-        [
-            Length("radius", "Radius", 10) with { Documentation = "The radius of the circle its corners lie on." },
-            new Parameter("sides", "Sides", ValueKind.Number)
-            {
-                Documentation = "How many sides: a whole number, 3 or more.",
-                Dimension = Dimension.None,
-                Default = new NumberValue(6, Dimension.None),
-                Minimum = 3,
-            },
-        ],
-        Output = ValueKind.Sketch,
-        Evaluate = i =>
-        {
-            // A polygon has a whole number of sides: rounding 5.5 quietly would be wrong (it must be loud).
-            var sides = i.Number("sides");
-            return sides != Math.Floor(sides) || sides > 1000
-                ? new ErrorValue("swarf.sides", $"A polygon needs a whole number of sides, up to 1,000; it has {NumberValue.Format(sides)}.")
-                : new SketchValue(new RegularPolygon(i.Number("radius"), (int)sides));
-        },
-        Export = e => $"new RegularPolygon({e["radius"]}, (int){e["sides"]})",
-    };
-
-    // ----- Outlines: a segment a node, each starting where the last ended
-
-    private static Operation Line() => new()
-    {
-        Id = "outline.line", DisplayName = "Line", Category = "Outlines", Icon = "pen-line", NameStem = "outline",
-        Documentation = "Starts an outline with a line from one point to another. Nodes after it add segments; Close makes it a sketch.",
-        Parameters = [Point("from", "From", 0, 0), Point("to", "To", 20, 0)],
-        Output = ValueKind.Outline,
-        Evaluate = i => new OutlineValue(ImmutableList.Create<Curve>(new Line(i.Vector("from").ToVector().ToPoint(), i.Vector("to").ToVector().ToPoint()))),
-        Export = e => $"ImmutableList.Create<Curve>(new Line({e["from"]}.ToPoint(), {e["to"]}.ToPoint()))",
-    };
-
-    private static Operation LineTo() => new()
-    {
-        Id = "outline.line-to", DisplayName = "Line to", Category = "Outlines", Icon = "move-right", NameStem = "outline",
-        Documentation = "Adds a line from where the outline ends to a point.",
-        Parameters = [OutlineInput(), Point("to", "To", 20, 10)],
-        Output = ValueKind.Outline,
-        Evaluate = i =>
-        {
-            var o = i.Outline("outline");
-            return new OutlineValue(o.Segments.Add(new Line(o.End, i.Vector("to").ToVector().ToPoint())));
-        },
-        Export = e => $"{e["outline"]}.Add(new Line({e["outline"]}[^1].PositionAt(1), {e["to"]}.ToPoint()))",
-    };
-
-    private static Operation ArcTo() => new()
-    {
-        Id = "outline.arc-to", DisplayName = "Arc to", Category = "Outlines", Icon = "spline", NameStem = "outline",
-        Documentation = "Adds an arc from where the outline ends, through one point, to another.",
-        Parameters = [OutlineInput(), Point("through", "Through", 25, 5), Point("to", "To", 20, 10)],
-        Output = ValueKind.Outline,
-        Evaluate = i =>
-        {
-            var o = i.Outline("outline");
-            return new OutlineValue(o.Segments.Add(new ThreePointArc(o.End, i.Vector("through").ToVector().ToPoint(), i.Vector("to").ToVector().ToPoint())));
-        },
-        Export = e => $"{e["outline"]}.Add(new ThreePointArc({e["outline"]}[^1].PositionAt(1), {e["through"]}.ToPoint(), {e["to"]}.ToPoint()))",
-    };
-
-    private static Operation TangentArcTo() => new()
-    {
-        Id = "outline.tangent-arc-to", DisplayName = "Tangent arc to", Category = "Outlines", Icon = "corner-up-right", NameStem = "outline",
-        Documentation = "Adds an arc from where the outline ends to a point, carrying on in the direction it ends in, with no corner.",
-        Parameters = [OutlineInput(), Point("to", "To", 20, 10)],
-        Output = ValueKind.Outline,
-        Evaluate = i =>
-        {
-            var o = i.Outline("outline");
-            return new OutlineValue(o.Segments.Add(new TangentArc(o.End, i.Vector("to").ToVector().ToPoint(), o.Tangent)));
-        },
-        Export = e => $"{e["outline"]}.Add(new TangentArc({e["outline"]}[^1].PositionAt(1), {e["to"]}.ToPoint(), {e["outline"]}[^1].TangentAt(1)))",
-    };
-
-    private static Operation RadiusArcTo() => new()
-    {
-        Id = "outline.radius-arc-to", DisplayName = "Radius arc to", Category = "Outlines", Icon = "radius", NameStem = "outline",
-        Documentation = "Adds an arc of a radius from where the outline ends to a point: the shorter of the two such arcs. " +
-                        "A radius less than half the distance can't join them, and says so.",
-        Parameters =
-        [
-            OutlineInput(),
-            Point("to", "To", 20, 10),
-            Length("radius", "Radius", 10) with
-            {
-                Documentation = "The arc's radius: at least half the distance to the point, or no arc can join them.",
-            },
-        ],
-        Output = ValueKind.Outline,
-        Evaluate = i =>
-        {
-            var o = i.Outline("outline");
-            return new OutlineValue(o.Segments.Add(new RadiusArc(o.End, i.Vector("to").ToVector().ToPoint(), i.Number("radius"))));
-        },
-        Export = e => $"{e["outline"]}.Add(new RadiusArc({e["outline"]}[^1].PositionAt(1), {e["to"]}.ToPoint(), {e["radius"]}))",
-    };
-
-    private static Operation Close() => new()
-    {
-        Id = "outline.close", DisplayName = "Close", Category = "Outlines", Icon = "lasso", NameStem = "sketch",
-        Documentation = "Makes an outline a sketch: a line back to its start if it doesn't end there, then the face inside it. " +
-                        "An outline that crosses itself, has a tail or isn't flat can't be one face, and says so; Regions makes faces of " +
-                        "any curves.",
-        Parameters = [OutlineInput()],
-        Output = ValueKind.Sketch,
-        Evaluate = i =>
-        {
-            var segments = i.Outline("outline").Segments;
-            var (end, start) = (segments[^1].PositionAt(1), segments[0].PositionAt(0));
-            var closed = end.IsEqual(start, ClosedTolerance) ? segments : segments.Add(new Line(end, start));
-            // Since Kerf 0.7.0, MakeFace refuses segments it would leave out of the face (a tail, a line across) with
-            // modeling.curves-left-out, rather than dropping them (Swarf's request 8); the evaluator makes that the node's
-            // error.
-            try
-            {
-                return new SketchValue(MakeFace(closed));
-            }
-            catch (ArgumentException e)
-            {
-                // Kerf's message ("Face can only be created with closed wires") is about wires; say it as a maker would.
-                return new ErrorValue("swarf.not-a-face", $"The outline doesn't make a face: its segments don't join into one closed loop ({e.Message}).");
-            }
-        },
-        Export = e =>
-        {
-            var o = e["outline"];
-            return $"MakeFace({o}[^1].PositionAt(1).IsEqual({o}[0].PositionAt(0), {Results.CSharp(ClosedTolerance)}) ? {o} : {o}.Add(new Line({o}[^1].PositionAt(1), {o}[0].PositionAt(0))))";
-        },
-    };
-
-    private static Sketch MakeFace(IEnumerable<Curve> segments) => Kerf.Modeling.Operations.MakeFace(segments);
 
     private static Operation Regions() => new()
     {

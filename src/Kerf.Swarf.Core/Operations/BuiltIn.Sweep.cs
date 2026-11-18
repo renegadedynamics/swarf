@@ -40,15 +40,15 @@ public static partial class BuiltIn
     private static Operation Sweep() => new()
     {
         Id = "op.sweep", DisplayName = "Sweep", Category = "Features", Icon = "route", NameStem = "sweep",
-        Documentation = "A sketch swept along a path into a solid: a pipe, a handle, a spring. The path is an outline (lines and arcs end " +
-                        "to end, or a helix) or edges picked on a solid, which must join end to end. The sketch, drawn on XY about the " +
+        Documentation = "A sketch swept along a path into a solid: a pipe, a handle, a spring. The path is a sketch's open curves (lines " +
+                        "and arcs that enclose nothing), a helix, or edges picked on a solid, which must join end to end. The sketch, drawn on XY about the " +
                         "origin, is moved to the path's start and turned to face along it, unless it's left where it is.",
         Parameters =
         [
             new Parameter("path", "Path", ValueKind.Outline)
             {
                 TakesAbove = true,
-                AlsoAccepts = [ValueKind.Edges],
+                AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the sketch follows.",
             },
             SketchInput("sketch", "Sketch", above: false) with { Documentation = "The profile to sweep." },
@@ -71,6 +71,11 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Evaluate = i =>
         {
+            if (i["path"] is SketchValue { Sketch: var drawn } && Paths.LooseOf(drawn).Count == 0)
+            {
+                return new ErrorValue("swarf.sweep-path", "The path sketch has no open curves to follow: draw the path as lines and arcs that enclose nothing.");
+            }
+
             var wires = Wire.Combine(PathOf(i["path"]));
             if (wires.Count != 1)
             {
@@ -97,7 +102,8 @@ public static partial class BuiltIn
         Export = e =>
         {
             // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
-            var path = $"Wire.Combine((System.Collections.Generic.IEnumerable<IShape1D>){e["path"]}).Single()";
+            // A sketch's open curves, else the curves as they are (an outline's segments, edges): known only as it runs.
+            var path = $"Wire.Combine(((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}).Single()";
             var frenet = e["frenet"];
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "Where it is"
                 ? e["sketch"]
@@ -112,6 +118,7 @@ public static partial class BuiltIn
     {
         OutlineValue o => o.Segments,
         EdgesValue e => e.Edges.Cast<IShape1D>(),
-        _ => throw new ArgumentException($"A path is an outline or edges, not {value.Summary}."),
+        SketchValue k => Paths.LooseOf(k.Sketch).Cast<IShape1D>(),
+        _ => throw new ArgumentException($"A path is a sketch's open curves, an outline or edges, not {value.Summary}."),
     };
 }
