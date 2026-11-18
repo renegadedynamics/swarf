@@ -27,30 +27,22 @@ public static partial class BuiltIn
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
         MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
-        ConstrainedSketch(),
+        ConstrainedSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
     /// <summary>
-    /// A constrained sketch (C20, docs/constrained-sketches.md): points, lines, circles and arcs with constraints and
-    /// dimensions, solved by Kerf.Sketching. The evaluator runs it (its dimension nodes, then the solve:
-    /// Sketching.ConstrainedSketches), so its own Evaluate is never called.
+    /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles and arcs held by constraints and dimensions, each a
+    /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its dimension nodes, then the solve:
+    /// Sketching.SketchNodes), so its own Evaluate is never called.
     /// </summary>
     private static Operation ConstrainedSketch() => new()
     {
-        Id = Flow.ConstrainedSketch, DisplayName = "Constrained sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
+        Id = Flow.ConstrainedSketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
         Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
-                        "dimension nodes, in its block, are values like any other: a number, or a reference such as @inputs.width. Its points, " +
-                        "unless construction, stay in the sketch beside its faces, where a Hole node puts holes.",
-        Parameters =
-        [
-            new Parameter("drawing", "Drawing", ValueKind.Text)
-            {
-                Default = new TextValue(Sketching.Drawing.Rectangle),
-                Documentation = "The entities, constraints and dimensions, one a line: line bottom (0, 0) (40, 0); coincident bottom.end " +
-                                "right.start; horizontal bottom; length bottom = width (a dimension node) or = 40 mm. A dimension's " +
-                                "label placed by hand in sketch mode is kept as label (dx, dy) before its value.",
-            },
-        ],
+                        "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
+                        "constraints are nodes too, drawn in the view. Its points, unless construction, stay in the sketch beside " +
+                        "its faces, where a Hole node puts holes.",
+        Parameters = [],
         Output = ValueKind.Sketch,
         Evaluate = _ => new ErrorValue("swarf.internal", "A constrained sketch is run by the evaluator, with its dimension nodes."),
         Export = _ => throw new InvalidOperationException("A constrained sketch is written by the exporter, with its dimension nodes."),

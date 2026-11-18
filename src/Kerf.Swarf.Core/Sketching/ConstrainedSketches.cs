@@ -13,30 +13,37 @@ namespace Kerf.Swarf.Core.Sketching;
 /// </summary>
 public static class ConstrainedSketches
 {
-    public static Value Evaluate(string text, IReadOnlyDictionary<string, Value> nodes)
+    public static Value Evaluate(string text, IReadOnlyDictionary<string, Value> nodes) => Solve(text, nodes).Result;
+
+    /// <summary>A drawing worked out: the sketch's result, and the drawing and solution it came from (the solution where a
+    /// failed solve stopped, if it did), so each of the sketch's nodes can be given its part.</summary>
+    public sealed record Outcome(Value Result, Drawing? Drawing = null, SketchSolution? Solution = null, bool Failed = false);
+
+    public static Outcome Solve(string text, IReadOnlyDictionary<string, Value> nodes)
     {
         var (drawing, unreadable) = Drawing.Read(text);
         if (drawing is null)
         {
-            return new ErrorValue("swarf.drawing", unreadable!);
+            return new(new ErrorValue("swarf.drawing", unreadable!));
         }
 
         if (drawing.Profile.Count == 0 && drawing.Points.Count == 0)
         {
-            return new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points " +
-                                                   "that aren't construction either.");
+            return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points " +
+                                                   "that aren't construction either."), drawing);
         }
 
         var (sketch, problem) = drawing.Build(nodes);
         if (sketch is null)
         {
-            return new ErrorValue("swarf.drawing", problem!);
+            return new(new ErrorValue("swarf.drawing", problem!), drawing);
         }
 
         var solved = sketch.Solve();
         if (!solved.TryGetValue(out var solution))
         {
-            return ErrorValue.From(solved.Error!);
+            // Where it stopped, if Kerf says, so the nodes in conflict can be told.
+            return new(ErrorValue.From(solved.Error!), drawing, solved.TryGetInvalid(out var stopped) ? stopped : null, Failed: true);
         }
 
         var warnings = new List<string>();
@@ -61,13 +68,13 @@ public static class ConstrainedSketches
             var regions = Faces(drawing, solution);
             if (!regions.TryGetValue(out var made))
             {
-                return ErrorValue.From(regions.Error!);
+                return new(ErrorValue.From(regions.Error!), drawing, solution);
             }
 
             warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
             if (drawing.Points.Count == 0)
             {
-                return new SketchValue(made) { Warnings = warnings };
+                return new(new SketchValue(made) { Warnings = warnings }, drawing, solution);
             }
 
             faces = made.Faces().Select(f => (Shape)f);
@@ -76,7 +83,7 @@ public static class ConstrainedSketches
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
         // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
-        return new SketchValue(new Sketch(faces.Concat(drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)))))) { Warnings = warnings };
+        return new(new SketchValue(new Sketch(faces.Concat(drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)))))) { Warnings = warnings }, drawing, solution);
     }
 
     /// <summary>
