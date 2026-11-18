@@ -712,12 +712,15 @@ public static class Commands
     /// <summary>A new, empty graph. Undo doesn't reach back into another document.</summary>
     public static AppState New() => AppState.Empty;
 
-    public static AppState Opened(Graph graph, string fileName) => AppState.Empty with
+    /// <summary>A graph opened, with its nodes expanded as they were when it was last looked at (<see cref="Folding"/>);
+    /// collapsed otherwise.</summary>
+    public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null) => AppState.Empty with
     {
         Graph = graph,
         Saved = graph,
         FileName = fileName,
         Selected = graph.Nodes.Count > 0 ? graph.Nodes[^1].Id : null,
+        Expanded = expanded ?? new HashSet<NodeId>(),
     };
 
     public static AppState Saved(AppState s, string fileName) => s with { Saved = s.Graph, FileName = fileName };

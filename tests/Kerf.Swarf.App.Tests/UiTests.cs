@@ -403,6 +403,36 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task A_graph_opens_with_its_nodes_expanded_as_they_were_left()
+    {
+        // Folding (C8) isn't in the file, but the preferences remember it: the hole plate's loop expanded, then opened
+        // again, here and on the next start.
+        var preferences = new MemoryPreferences();
+        var (_, view) = Open();
+        view.UsePreferences(preferences);
+        var data = Encoding.UTF8.GetBytes(GraphFile.Write(Examples.HolePlate()));
+        _files.ToOpen = ("plate.swarf", data);
+        await view.OpenAsync();
+        await Settle(view);
+        var loop = view.Store.State.Graph.Nodes[^1].Id;
+        Assert.DoesNotContain(loop, view.Store.State.Expanded); // collapsed the first time
+
+        view.Store.Dispatch(s => Commands.Toggle(s, loop));
+        await Settle(view);
+        Assert.Contains(loop.Value, preferences.Get(Folding.Key), StringComparison.Ordinal);
+
+        var (_, again) = Open();
+        again.UsePreferences(preferences);
+        await again.OpenAsync();
+        await Settle(again);
+        Assert.Contains(loop, again.Store.State.Expanded);
+
+        again.Store.Dispatch(s => Commands.Toggle(s, loop)); // collapsed again: forgotten
+        await Settle(again);
+        Assert.DoesNotContain(loop.Value, preferences.Get(Folding.Key) ?? "", StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public async Task A_file_given_by_its_path_opens_and_a_missing_one_says_so()
     {
         // As a double-click on a .swarf file does: the desktop passes its path on the command line.
