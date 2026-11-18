@@ -18,8 +18,8 @@ public static class OperationPictures
     private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-        ValueKind.Sketch => "sketch.rectangle",
-        ValueKind.Outline => "outline.line",
+        ValueKind.Sketch => "sketch.constrained",
+        ValueKind.Outline => "outline.helix",
         null => null,
         _ => "unsupported",
     };
@@ -33,6 +33,15 @@ public static class OperationPictures
         s = Commands.AddNode(s, registry, op);
         var id = Last(s);
         return arguments.Aggregate(s, (st, a) => Commands.SetArgument(st, id, a.Name, a.Value));
+    }
+
+    // A sketch holding a drawing (docs/sketch-nodes.md): a starter's, or one of its own.
+    private static AppState Sketch(AppState s, Registry registry, string drawing)
+    {
+        s = Commands.AddNode(s, registry, Core.Operations.Flow.ConstrainedSketch);
+        var id = Last(s);
+        var sketch = Core.Sketching.SketchNodes.WithText(s.Graph[id].WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)), drawing).Sketch!;
+        return s with { Graph = s.Graph.Replace(sketch) };
     }
 
     /// <summary>
@@ -56,7 +65,7 @@ public static class OperationPictures
         },
         ["op.revolve"] = r =>
         {
-            var s = Add(AppState.Empty, r, "sketch.rectangle", ("width", Mm(6)), ("height", Mm(20)));
+            var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
             s = Add(s, r, "sketch.move", ("offset", new Literal(new VectorValue(15, 0, 0))));
             s = Add(s, r, "sketch.place", ("plane", new Literal(new ChoiceValue("XZ"))));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
@@ -65,14 +74,14 @@ public static class OperationPictures
         {
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
             var box = Last(s);
-            s = Add(s, r, "sketch.constrained", ("drawing", new Literal(new TextValue("point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b"))));
+            s = Sketch(s, r, "point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b");
             var top = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
             s = Add(s, r, "sketch.on-face", ("face", top));
             return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("Counterbored"))), ("size", new Literal(new ChoiceValue("M5"))));
         },
         ["op.sweep"] = r =>
         {
-            var s = Add(AppState.Empty, r, "sketch.circle", ("radius", Mm(1.5)));
+            var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
             s = Add(s, r, "outline.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
             return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
@@ -90,9 +99,9 @@ public static class OperationPictures
 
     private static AppState SketchBoolean(Registry r, string op)
     {
-        var s = Add(AppState.Empty, r, "sketch.rectangle", ("width", Mm(30)), ("height", Mm(20)));
+        var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(30, 20));
         var rectangle = Last(s);
-        s = Add(s, r, "sketch.circle", ("radius", Mm(9)));
+        s = Sketch(s, r, Core.Sketching.Starters.Circle(18));
         var circle = Last(s);
         s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("offset", new Literal(new VectorValue(15, 10, 0))));
         var moved = Last(s);
