@@ -30,6 +30,15 @@ public static class Tokens
     public const string Warning = "Swarf.Warning";           // might be wrong, though not an error
     public const string Uses = "Swarf.Uses";                 // nodes the highlighted node uses
     public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
+    public const string Joined = "Swarf.Joined";             // nodes joined as "the node above"
+
+    /// <summary>A colour as a row's background, strong (something direct) or faint (something further away): the
+    /// highlights while dragging, so a row's text stays readable over them.</summary>
+    public static string Tint(string key) => key + ".Tint";
+
+    public static string Faint(string key) => key + ".Faint";
+
+    private static readonly string[] Tinted = [Error, Warning, Uses, UsedBy, Joined];
 
     // ----- Spacing, radii and type, in device-independent pixels
     public const double SpaceXs = 4, SpaceS = 8, SpaceM = 12, SpaceL = 16, SpaceXl = 24;
@@ -52,6 +61,7 @@ public static class Tokens
         [Warning] = (Rgb(0xA86A00), Rgb(0xE8B341)),
         [Uses] = (Rgb(0x2F7DD1), Rgb(0x5AA2F0)),
         [UsedBy] = (Rgb(0x2E9E6B), Rgb(0x4CC38A)),
+        [Joined] = (Rgb(0x7C3AED), Rgb(0xA78BFA)),
     };
 
     private static Avalonia.Media.Color Rgb(uint rgb) => Avalonia.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
@@ -65,6 +75,15 @@ public static class Tokens
         {
             light[key] = new SolidColorBrush(l);
             dark[key] = new SolidColorBrush(d);
+        }
+
+        foreach (var key in Tinted)
+        {
+            var (l, d) = Colours[key];
+            light[Tint(key)] = new SolidColorBrush(l, 0.3);
+            light[Faint(key)] = new SolidColorBrush(l, 0.13);
+            dark[Tint(key)] = new SolidColorBrush(d, 0.3);
+            dark[Faint(key)] = new SolidColorBrush(d, 0.13);
         }
 
         app.Resources.ThemeDictionaries[ThemeVariant.Light] = light;

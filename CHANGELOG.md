@@ -24,7 +24,12 @@ how to use it all.
   come too. Add Shift to move it alone (it says why when it can't); add Ctrl (Cmd on a Mac) to re-link on purpose,
   after a question naming the nodes that will take a different input. No move can put a node below one that uses it
   by name. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
-  Nodes can be **dragged** too, into and out of blocks, with the same keys held as you let go.
+  Nodes can be **dragged** too, into and out of blocks, with the same keys held.
+- **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,
+  whatever has to come with it comes along, and the nodes it's related to are tinted (what it uses, what uses it, and
+  what's joined to it as the node above). Pushing back puts things back where they were; letting go on the Cancel strip
+  at the left edge, or Esc, cancels. A collapsed node opens if you hold the pointer over its output column for a
+  moment.
 - **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
   group is reached as `group.node`, one in a list as `list[2]`. Reordering a list's items keeps `list[2]` on the same
   item.

@@ -161,3 +161,26 @@ public sealed class CarryTests
         Assert.Contains("inside itself", outcome.Refused);
     }
 }
+
+/// <summary>How nodes are related to one being dragged, for highlighting while dragging.</summary>
+public sealed class RelationTests
+{
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    [Fact]
+    public void The_node_above_wins_then_direct_names_then_indirect_ones()
+    {
+        var size = Node.Create("value.number", 1, ("value", Mm(10))).WithName("size");
+        var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
+        var box = Node.Create("part.box", 1, ("length", new NodeReference(half.Id)), ("width", Mm(5)), ("height", Mm(5))).WithName("box");
+        var fillet = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
+        var cut = Node.Create("op.cut", 1, ("shape", new NodeReference(fillet.Id)), ("tool", Mm(1)));
+        var after = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
+        var r = Relations.Of(Graph.Of(size, half, box, fillet, cut, after), box.Id);
+        Assert.Equal(Relation.UsesDirect, r[half.Id]);
+        Assert.Equal(Relation.UsesIndirect, r[size.Id]);
+        Assert.Equal(Relation.AboveDirect, r[fillet.Id]);
+        Assert.Equal(Relation.UsedByDirect, r[cut.Id]); // uses the fillet, in the box's run
+        Assert.Equal(Relation.UsedByIndirect, r[after.Id]); // takes the cut as the node above
+    }
+}
