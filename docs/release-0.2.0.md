@@ -26,6 +26,8 @@ clicking a group's node shows the node above it. C8 records the decisions.
    - **groups:** a setting, **Shows: its last shape** (the default) **or all its shapes**.
 
    The setting changes only what's shown and exported, not the group's value (it may affect values later).
+   *Changed* (owner, 18 November 2026): the setting goes, and a group's **shape** is its last node that makes one,
+   used wherever a shape goes (see "A group is its shape", below).
 4. **Export what's shown:** exporting the selected node writes what the view shows for it, including a list's or a
    group's shapes together.
 
@@ -76,6 +78,14 @@ clicking a group's node shows the node above it. C8 records the decisions.
   shown together are each their own item in the view, keyed by their node, and a click on one selects that node. Export
   writes a Kerf part of them all (a sketch, if they're all sketches). Items no node stands behind (a loop's list) show
   every shape in them, a group's in its properties' order by name, since a group's value keeps no order.
+- **A group is its shape** (owner, 18 November 2026, replacing the Shows setting): its last node that makes one (a
+  solid, a sketch, or a list of them; numbers, yes-or-nos, offsets and selections don't count), as an If's result is
+  the last node of its branch. The group's value carries it, so `@lid` or the node after the group gets the finished
+  part, while `lid.wall` still reaches inside. One rule (`Flow.ShapeOf`, from the nodes, not their results) is shared
+  by the evaluator, the view, the inspector and the C# export. A failed shape fails the group rather than an earlier
+  shape standing in; a group with no shape (`inputs`) is fine until something wants a shape of it, which then says so.
+  A function's call counts as making a shape. A group ending in a group has that one's shape. Several shapes together
+  are a list. A file saved with the old setting loses it on opening, since it never changed a value.
 
 ## A graph of nodes (owner, 17 November 2026)
 
@@ -239,4 +249,5 @@ November 2026).
 ## Later, not yet planned
 
 - Remembering the folding for each graph.
-- A group's setting changing its value: a group set to its last shape usable as a solid.
+- ~~A group's setting changing its value: a group set to its last shape usable as a solid.~~ *Done otherwise* (18
+  November 2026): the setting went, and every group is its shape.

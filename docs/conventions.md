@@ -184,9 +184,13 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
     open (B2's promise), and its value is still an object of properties (`bracket.width`).
   - **What the view shows for a parent row,** and what exporting the selected row writes: an if or a switch, the branch
     taken's result, and a loop, the last pass's result (both as C8's results already are). A list shows all its items
-    together, each where it is, never spread out. A group has a setting, **Shows: its last shape** (the default) **or
-    all its shapes**, which changes only what's shown and exported, not the group's value (owner: values may follow
-    later). Picking on a list or a group shown whole comes later, if needed; until then the view says to select an
+    together, each where it is, never spread out. A group shows its **shape**: its last node that makes one (a solid, a sketch, a list of them; not a number, a yes or no,
+    text, a choice, an offset or a selection), as an if's result is its branch's last node. *Changed* (owner, 18 November
+    2026): the group's value carries that shape, used wherever a shape goes, by name or as the row above, while its
+    names still reach inside; a failed shape fails the group, and one with none says so where a shape is wanted. One
+    rule, `Flow.ShapeOf`, decides it from the rows, so the evaluator, the view and the C# export agree. This replaced a
+    **Shows** setting (its last shape or all its shapes), which a file saved with it loses on opening; several shapes
+    together are a list. Picking on a list or a group shown whole comes later, if needed; until then the view says to select an
     item.
 
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).

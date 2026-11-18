@@ -68,8 +68,10 @@ how to use it all.
   graph opens collapsed. A collapsed node marks nodes inside that failed, have warnings, are still being worked out or
   were added by an assistant, and selecting a node inside, from the view or an error, say, expands what holds it.
 - **Select a group or a list to see it.** A list shows all its items together, each where it is; a group shows its
-  last shape, or all its shapes if its new **Shows** setting says so. Exporting with one selected writes what's shown.
+  shape, its last node that makes one. Exporting with one selected writes what's shown.
   While several shapes are shown, a click on one selects its node, for picking on it.
+- **A group is its shape:** a part built in a group is used by the group's name, or as the node above the next node,
+  as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
   works as it did. The command line and the assistant tools still call the operation `value.object`.
 
