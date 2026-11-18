@@ -174,7 +174,10 @@ radius left = 8 mm                            # or a value written here
   fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
   pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE NODE on` makes it a parameter of the
-  graph), `math.calculate`, `math.compare`.
+  graph), `math.compare`. **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
+  `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
+  `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
+  `pass` in a loop. A bare number beside a length in `+` or `-` is mm. Prefer an expression to a `math.calculate` node.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
