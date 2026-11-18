@@ -257,6 +257,17 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public async Task A_yes_or_no_is_an_expression_too()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("value.number", Args(("value", "4")), name: "count", cancellationToken: Token);
+        var test = await tools.Add("Yes or no", Args(("value", "count >= 3 and not (count = 5)")), name: "enough", cancellationToken: Token);
+        Assert.Contains("count ≥ 3 and not (count = 5) -> true", test);
+        Assert.Equal(new BooleanValue(true), w.ResultOf(w.State.Graph.Nodes[^1].Id));
+        await Assert.ThrowsAsync<AssistException>(() => tools.Set("enough", Args(("value", "count >")), Token));
+    }
+
+    [Fact]
     public async Task An_extrusion_joins_the_solid_its_given_faces_came_from_and_cuts_when_asked()
     {
         var (w, tools) = Empty();

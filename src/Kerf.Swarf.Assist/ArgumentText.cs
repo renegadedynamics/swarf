@@ -48,17 +48,19 @@ public static partial class ArgumentText
         // A number's expression (docs/expressions.md): anything but a plain number or a single @reference (which may be a
         // place, @3) is read as one, from the node it's for.
         var form = Call().Match(t) is { Success: true } m && m.Groups[1].Value.ToLowerInvariant() is "pass" or "input" or "edges" or "faces";
-        if (p.Kind == ValueKind.Number && !form && TryNumber(t, p) is null && !(t.StartsWith('@') && !t.Any(c => " +-−*×/÷(),".Contains(c))))
+        var yesOrNo = t.ToLowerInvariant() is "yes" or "no" or "true" or "false" or "on" or "off";
+        if ((p.Kind == ValueKind.Number && TryNumber(t, p) is null || p.Kind == ValueKind.Boolean && !yesOrNo) && !form &&
+            !(t.StartsWith('@') && !t.Any(c => " +-−*×/÷(),<>=!≤≥≠".Contains(c))))
         {
             if (from is not { } at || graph.Find(at) is null)
             {
                 throw new AssistException($"{p.DisplayName}: an expression is read from the node it's for, which isn't in the graph yet.");
             }
 
-            var parsed = Expressions.Parse(graph, at, t, p.Dimension);
+            var parsed = Expressions.Parse(graph, at, t, p.Kind == ValueKind.Number ? p.Dimension : null);
             return parsed.Argument is { } expression
                 ? new Given(expression)
-                : throw new AssistException($"{p.DisplayName} takes {Wanted(p)}, a name it can see (@width), or an expression of them " +
+                : throw new AssistException($"{p.DisplayName} takes {(p.Kind == ValueKind.Boolean ? "yes, no" : Wanted(p))}, a name it can see (@width), or an expression of them " +
                                             $"(inputs.length - 2 * wall); not \"{t}\": {parsed.Problem} (at character {parsed.At + 1})");
         }
 
