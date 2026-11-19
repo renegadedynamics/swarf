@@ -253,7 +253,7 @@ After the expressions and the later list, in this order:
 1. **The viewer:** orthographic views; double-click to face a surface; camera history; dark theme colours.
 2. **Picking and seeing:** section boxes; focusing on one body among several; exploded views.
 3. **Trimming the evaluator's cache** (#132).
-4. **The VS Code extension.**
+4. **The VS Code extension:** planned in [vscode-extension.md](vscode-extension.md).
 
 Then the 0.2.0 release. **Assemblies** are the big feature for 0.3.0: planned in [assemblies.md](assemblies.md).
 
