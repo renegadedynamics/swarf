@@ -125,3 +125,25 @@ Four pull requests, each after the one before is merged:
    VS Code's test runner in CI.
 4. **Publishing:** the `.vsix` on releases, the Marketplace, Open VSX and nuget.org, and a guide page, "Seeing C#
    models in VS Code". The owner sets up the publisher accounts and keys.
+
+## As built
+
+*Part 1, `Kerf.Swarf.Show` (19 November 2026):*
+
+- **The scene file** is Scene's (`SceneFile`, `SceneBody`), so the viewer head reads it without Kerf: "SWSC", format
+  version 1, then each body's name and either the arrays a `SceneItem` holds or the error it couldn't be meshed for.
+  A reader refuses a newer format, a damaged or cut-short file, or something that isn't a scene, by saying which
+  (`SceneFileException`); bodies read back as items with their place as their id, as names may repeat. No
+  `SceneItem.FromArrays` was needed: `SceneItem`'s constructor takes the arrays and checks them.
+- **`Viewer.Show`** takes one shape, a name and a shape, named shapes, or shapes named by their place. It meshes each
+  with `SceneItem.FromShape`, sends the file by HTTP POST with the package's version in `X-Swarf-Show`, and returns
+  whether the viewer took it. `SWARF_VIEWER` is the full address to post to (the extension will put its token in the
+  path); without it, `http://127.0.0.1:3940/scene`. An address that isn't http, or isn't on this computer, sends
+  nothing.
+- **Warnings, on the standard error,** each starting "Swarf:": no viewer listening (with what to do), a viewer
+  refusing the scene (with its reason and status), a shape that couldn't be meshed (sent as an error), a bad address.
+  The address is shown without its path, so the token never appears in a log.
+- Tried as a maker would: a .NET 10 file-based program (`dotnet run bracket.cs`) with no viewer running warns and
+  finishes. The SDK warns there, too, of a vulnerable `Microsoft.DotNet.ILCompiler` that file-based programs pull in
+  for native AOT: not ours, but the guide page (part 4) should say how to quieten it.
+- CI now runs the Scene, Viewer and Show tests on every platform (Scene's and Viewer's weren't run there before).

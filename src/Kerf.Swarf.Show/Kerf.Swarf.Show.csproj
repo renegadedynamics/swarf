@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Show(part) from a maker's own C# program (docs/vscode-extension.md): meshes the shapes and sends them to the Swarf
+       viewer in VS Code. A package for makers, so it depends on Kerf and Scene alone. -->
+  <PropertyGroup>
+    <Description>Show Kerf models from a C# program in the Swarf viewer in VS Code: Viewer.Show(part).</Description>
+    <PackageTags>cad;kerf;swarf;vscode;viewer</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Kerf.Modeling" />
+    <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Show.Tests" />
+  </ItemGroup>
+</Project>
