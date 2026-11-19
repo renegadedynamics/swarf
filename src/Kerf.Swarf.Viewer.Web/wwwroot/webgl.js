@@ -166,6 +166,12 @@ export function texture(view, width, height) {
   return keep(t);
 }
 
+export function deleteTexture(handle) {
+  if (!objects[handle]) return;
+  gl.deleteTexture(objects[handle]);
+  objects[handle] = null;
+}
+
 export function bindTexture(t) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, objects[t]); }
 export const useProgram = p => gl.useProgram(objects[p]);
 export const bindVertexArray = v => gl.bindVertexArray(v ? objects[v].vao : null);
@@ -227,6 +233,7 @@ export function replay(canvas, view) {
       case 22: gl.drawElements(c[i], c[i + 1], gl.UNSIGNED_INT, c[i + 2] * 4); i += 3; break;
       case 23: gl.drawArrays(c[i], c[i + 1], c[i + 2]); i += 3; break;
       case 24: deleteVertexArray(c[i++]); break;
+      case 25: deleteTexture(c[i++]); break;
       default: throw new Error(`replay: no operation ${c[i - 1]} at ${i - 1} (webgl.js and BrowserGl.cs disagree)`);
     }
   }
