@@ -79,17 +79,34 @@ public sealed class FilePreferences : IPreferences
 
     public string? Get(string key) => _values.GetValueOrDefault(key);
 
+    /// <summary>
+    /// Sets one preference, and writes it into the file as it is now: read again under a lock, with only this key
+    /// changed, so two Swarfs running at once each keep what the other set (one's recent files aren't lost when the other
+    /// changes the theme). What the other set is taken up here too.
+    /// </summary>
     public void Set(string key, string value)
     {
-        if (_values.TryGetValue(key, out var was) && was == value)
-        {
-            return;
-        }
-
         _values[key] = value;
         try
         {
-            AtomicFile.Write(_file, Json(_values));
+            using (Lock())
+            {
+                var (now, problem) = Read(_file);
+                if (problem is not null)
+                {
+                    Report?.Invoke(problem);
+                }
+
+                foreach (var (k, v) in now)
+                {
+                    if (k != key)
+                    {
+                        _values[k] = v;
+                    }
+                }
+
+                AtomicFile.Write(_file, Json(_values));
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -98,6 +115,24 @@ public sealed class FilePreferences : IPreferences
             {
                 _toldWriteFailed = true;
                 Report?.Invoke($"Swarf's preferences couldn't be saved to {_file} ({e.Message}), so changes to them last until Swarf closes.");
+            }
+        }
+    }
+
+    /// <summary>A short-lived lock on the preferences, waited for a moment if another Swarf is writing them.</summary>
+    private FileStream Lock()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        var path = Path.Combine(Path.GetDirectoryName(_file)!, "preferences.lock");
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (tries < 20)
+            {
+                Thread.Sleep(50); // another Swarf is writing: it takes milliseconds
             }
         }
     }
