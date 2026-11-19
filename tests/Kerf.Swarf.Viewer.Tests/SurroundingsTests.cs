@@ -233,6 +233,17 @@ public sealed class SurroundingsTests
     }
 
     [Fact]
+    public void A_long_warning_is_broken_into_lines_after_its_colon_and_between_its_clauses()
+    {
+        var warning = "Doesn't fit the bed (Small, 100 × 100 × 100 mm): 20 mm past its right edge, 10 mm past its front";
+        Assert.Equal([warning], Drawing.Renderer.WarningLines(warning, 200));
+        Assert.Equal(["Doesn't fit the bed (Small, 100 × 100 × 100 mm):", "20 mm past its right edge,", "10 mm past its front"],
+                     Drawing.Renderer.WarningLines(warning, 30));
+        Assert.Equal(["Doesn't fit the bed (Small, 100 × 100 × 100 mm):", "20 mm past its right edge, 10 mm past its front"],
+                     Drawing.Renderer.WarningLines(warning, 60));
+    }
+
+    [Fact]
     public void The_warning_is_drawn_in_the_view_while_the_model_doesnt_fit()
     {
         _session.Bed = new PrinterBed("Tiny", 10, 10, 10);
