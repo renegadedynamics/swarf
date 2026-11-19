@@ -1,17 +1,57 @@
-import { dotnet } from './_framework/dotnet.js'
+// No static import of .NET's dotnet.js: the multithreaded build's asserts, as it loads, that the page can share memory
+// between threads, so on a page that can't (one that isn't cross-origin isolated) it would fail before anything here
+// ran, and the page would never reach the single-threaded build. It's imported at the end, once the checks have passed.
 
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
 
 // What the app needs, checked before .NET loads (web-app.md, step 2), each saying what's wrong rather than leaving a blank
-// or frozen page. This page is the multithreaded build unless it's under /basic/, the single-threaded one.
-const basic = location.pathname.includes('/basic/');
+// or frozen page.
 const out = document.getElementById('out');
+
+// This build's own folder: main.js sits at its root, which is the site's root for the multithreaded build and /basic/
+// for the single-threaded one.
+const here = new URL('./', import.meta.url);
+
+// Which build this is, from the import map the .NET SDK writes into index.html: only the multithreaded build has a
+// worker module. Asked of the build rather than of the address, so the single-threaded build runs wherever it's served.
+const threaded = (() => {
+  try {
+    const map = JSON.parse(document.querySelector('script[type="importmap"]')?.textContent || '{}');
+    return Object.keys(map.imports ?? {}).some(name => name.endsWith('/dotnet.native.worker.mjs'));
+  } catch {
+    return false;
+  }
+})();
+
+// Both builds are WebAssembly, so without it (turned off by a policy or a locked-down mode) neither can start.
+if (typeof WebAssembly !== 'object') {
+  stop('Swarf runs on WebAssembly, and this browser doesn\'t have it or has it turned off (some browsers turn it off in ' +
+       'a locked-down or extra-secure mode, or by an organisation\'s policy). Try a recent Chrome, Edge, Firefox or ' +
+       'Safari with WebAssembly allowed, or use the desktop app.');
+}
 
 // A page that can't be cross-origin isolated (an embedded browser, say) can't run the multithreaded build: the
 // single-threaded one, which says it will freeze while Kerf works, is under /basic/.
-if (!basic && !globalThis.crossOriginIsolated && !new URLSearchParams(location.search).has('scene')) {
-  location.replace(new URL('basic/' + location.search, location.href));
+if (threaded && !globalThis.crossOriginIsolated) await toBasic();
+
+async function toBasic() {
+  const basic = new URL('basic/', here);
+  const cant = 'Swarf\'s full version needs a page that can be cross-origin isolated, and this one can\'t be (an app ' +
+               'that embeds a browser often can\'t). ';
+  const elsewhere = 'Try a recent Chrome, Edge, Firefox or Safari on its own, or use the desktop app.';
+  // Already under /basic/ (a server that sent it to this build): going again would go round in circles.
+  if (here.pathname.endsWith('/basic/')) stop(cant + 'Its basic version isn\'t on this site either. ' + elsewhere);
+  // Asked first, so a site without it gets a plain message rather than a missing page.
+  const there = await fetch(new URL('index.html', basic), { cache: 'no-store' }).then(r => r.ok, () => false);
+  if (!there) stop(cant + 'Its basic version isn\'t on this site either. ' + elsewhere);
+  // The same page there: the rest of the path (index.html, if it was asked for), the query (a scene, say) and the hash.
+  // Set as the path rather than resolved from it, so no address can take the page off this site.
+  const target = new URL(basic);
+  if (location.pathname.startsWith(here.pathname)) target.pathname += location.pathname.slice(here.pathname.length);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target);
   await new Promise(() => { }); // the page is going
 }
 
@@ -57,10 +97,19 @@ addEventListener('beforeunload', e => {
   }
 });
 
-const dotnetRuntime = await dotnet
-    .withDiagnosticTracing(false)
-    .withApplicationArgumentsFromQuery()
-    .create();
+// .NET itself, now the checks have passed. If it can't load or start, the page says so rather than keeping its splash.
+let dotnetRuntime;
+try {
+  const { dotnet } = await import('./_framework/dotnet.js');
+  dotnetRuntime = await dotnet
+      .withDiagnosticTracing(false)
+      .withApplicationArgumentsFromQuery()
+      .create();
+} catch (e) {
+  console.error(e);
+  stop(`Swarf couldn't start its runtime in this browser (${e?.message ?? e}). Try a recent Chrome, Edge, Firefox or ` +
+       'Safari, or use the desktop app.');
+}
 
 const config = dotnetRuntime.getConfig();
 
