@@ -124,6 +124,34 @@ jobs:
           path: artifacts/show/wwwroot
           retention-days: 7
 
+  vscode:
+    name: VS Code extension
+    # The extension (docs/vscode-extension.md): its listener's rules in plain Node, then the extension inside a VS Code
+    # it downloads, under xvfb, with the viewer head the job above published.
+    needs: show-viewer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: show-viewer
+          path: show-viewer
+      - run: npm ci --no-audit --no-fund
+      - name: Put the viewer in
+        run: node scripts/viewer.mjs ../show-viewer
+      - name: Test the listener
+        run: npm run test:unit
+      - name: Test the extension in VS Code
+        run: xvfb-run -a npm run test:vscode
+
   guide:
     name: The user guide
     # The guide's generated pages come from the code (tools/Kerf.Swarf.Docs), so a change to an operation or a command
