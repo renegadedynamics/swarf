@@ -168,8 +168,15 @@ WebGL calls are recorded by `BrowserGl` and replayed by webgl.js in one call, as
 task of its own on the main thread and the browser showed frames half drawn between them; the few calls that return a
 handle (a new mesh or label texture) flush the record first, and the drawing buffer is preserved so a frame split there
 is drawn over, not on black. Checked with `tools/browser-screenshots.mjs` on both builds: picking, the toolbar,
-highlights, orbiting, the view cube, sections, hidden edges and box selection. Seen then and not yet looked into: in the
-multithreaded build, the palette's search box sometimes starts with the "k" of Ctrl+K.
+highlights, orbiting, the view cube, sections, hidden edges and box selection. Seen then: in the multithreaded build,
+the palette's search box sometimes starts with the "k" of Ctrl+K. *Looked into* (November 2026), the likely cause:
+Avalonia.Browser's `keydown` listener (in its `avalonia.js`) calls `preventDefault()` only once the promise from
+.NET's key handler settles. In the multithreaded build that handler runs on the UI thread, so the answer can come after
+the browser has finished with the event; the key is then treated as not handled, and its text reaches Swarf after the
+palette has taken the focus. (Avalonia's .NET side wasn't decompiled to confirm the last step, and it hasn't been
+reproduced in a real browser here.) The palette now ignores the opening key's character ("k", or the space of Space)
+when it arrives before any key has come down in its box, since a key typed on purpose always comes down first; the
+headless tests replay that order of events, and fail without the fix.
 
 ## Decided (owner, 16 November 2026)
 

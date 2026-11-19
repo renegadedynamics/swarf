@@ -91,6 +91,19 @@ how to use it all.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 
+### Finding things in the palette
+
+- **The palette knows the words you bring.** Type the word from Fusion, FreeCAD, Onshape, Tinkercad, OpenSCAD or
+  plain English, and Swarf's own comes up, saying why: "pocket" or "pad" finds Extrude sketch, "subtract" Cut,
+  "bevel" Chamfer, "hollow" Shell, "array" the patterns, "round" Fillet ("matches ‘round’"). Words match anywhere in a
+  title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
+  are searched last ("funnel" finds Loft). An exact title still comes first.
+- **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
+  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  rather than a near-match that isn't the answer. A search that finds nothing says what to try.
+- **What you used recently comes first** when the box is empty, remembered between launches.
+- **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
+
 ## 0.1.0 (not yet released)
 
 The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.
