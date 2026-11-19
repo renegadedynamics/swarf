@@ -310,7 +310,11 @@ each older format version is kept, with tests.
   and where it is: nothing is skipped quietly, since a file read with a part left out would be a different model shown
   as the same one. A node writes `version` only when it isn't 1 (C11). A parameter node is `"parameter": {}`, an
   object, so a customiser's range or label can be added to it. `"settings"` at the top is the document's, written
-  even while empty; it holds nothing yet, and an unknown setting is refused. Choices are stored by key (C11).
+  even while empty; it holds nothing yet, and an unknown setting is refused. Choices are stored by key (C11). One set
+  of checks (`GraphCheck`) serves reading and saving alike: a graph whose file would be refused isn't saved, and the
+  save says which node and why, so a fault in Swarf can't cost a maker a file. Left to the node's own error, since
+  ordinary edits can still make them: a reference to a node, loop or input that isn't there (until D2), a number of
+  the wrong dimension (until D8), and a literal of a kind a function's changed input no longer takes.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and

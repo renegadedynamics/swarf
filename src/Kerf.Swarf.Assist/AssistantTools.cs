@@ -456,6 +456,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public string NewFunction(string name, IEnumerable<string> inputs)
     {
         var parsed = inputs.Select(Input).ToList();
+        // Inputs are used by name, so each needs one of its own (Commands.SetFunction refuses others, and so would a file).
+        if (parsed.FirstOrDefault(i => i.Name.Length == 0) is not null)
+        {
+            throw new AssistException("Each input needs a name, as name:kind.");
+        }
+
+        if (parsed.GroupBy(i => i.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new AssistException($"Two inputs are called \"{twice.Key}\"; each needs a name of its own.");
+        }
+
         string? id = null;
         Edit(s =>
         {
