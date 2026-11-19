@@ -16,12 +16,23 @@ public interface IRecoveryStore
     /// <summary>Where the copies are, in words for the maker ("in /Users/…/recovery", "in this browser").</summary>
     string Where { get; }
 
+    /// <summary>What this store can't promise where it is (no locks there, so copies aren't protected from another
+    /// Swarf), for the maker to be told once; null if nothing. Known once <see cref="TakeLeftAsync"/> has run.</summary>
+    string? Caveat { get; }
+
     /// <summary>
     /// The copies no running Swarf is keeping: those left by a run that ended without saving (a crash, a power cut).
     /// Each is held for this run from now on, so another Swarf starting meanwhile doesn't offer it too. A copy that
-    /// can't be read comes back with the reason, not left out.
+    /// can't be read comes back with the reason, not left out; copies another running Swarf is keeping are counted.
     /// </summary>
-    IReadOnlyList<RecoveryEntry> TakeLeft();
+    Task<RecoveryScan> TakeLeftAsync();
+
+    /// <summary>The maker discarded an offered copy: it's kept aside for a while, not deleted, and lets go of the key.
+    /// Says where it went, in words for the maker.</summary>
+    string Discard(string key);
+
+    /// <summary>The file a copy is in, to show it to the maker; null where copies aren't files.</summary>
+    string? Locate(string key);
 
     /// <summary>A key for a document whose copies go under <paramref name="baseKey"/>: that key unless it is held, by
     /// this run or another, or has a copy no one has answered for; then baseKey-2, baseKey-3 and so on. Held from now
@@ -37,6 +48,10 @@ public interface IRecoveryStore
 
 /// <summary>A copy left from an earlier run: its text, or why it couldn't be read.</summary>
 public sealed record RecoveryEntry(string Key, string? Content, string? Problem = null);
+
+/// <summary>What a store found as Swarf started: the copies left to offer, and how many another running Swarf (or tab)
+/// is keeping.</summary>
+public sealed record RecoveryScan(IReadOnlyList<RecoveryEntry> Left, int InUse);
 
 /// <summary>
 /// What a recovery copy holds: the graph as its file would be, the document's name and where its file is, when it was
@@ -102,7 +117,9 @@ public sealed record RecoveryCopy(string Graph, string? FileName, string? Path, 
     }
 
     /// <summary>The fingerprint of a file's text, as <see cref="OriginalSha256"/> holds it.</summary>
-    public static string Fingerprint(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    /// <summary>The fingerprint of a file's bytes, as <see cref="OriginalSha256"/> holds it: bytes, not text, so a
+    /// byte-order mark or a line ending that text would hide or change is the same on both sides.</summary>
+    public static string Fingerprint(ReadOnlySpan<byte> data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
     /// <summary>
     /// The key a document's copies go under: "untitled" for one with no file, else the file's name with a short

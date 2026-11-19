@@ -23,19 +23,23 @@ internal sealed class Autosave
 
     private readonly IRecoveryStore _store;
     private readonly AppStore _app;
-    private readonly Func<string?> _path, _original;
+    private readonly Func<string?> _path;
+    private readonly Func<byte[]?> _original;
     private readonly Func<Graph, string> _write;
     private readonly Action<string, bool> _say;
     private readonly DispatcherTimer _timer;
     private string? _key, _base;
     private DateTimeOffset? _lastWritten;
-    private bool _failing;
+
+    // Why the last write failed, while writes are failing: told once for each reason, and forgotten when the graph is
+    // clean or a write works, so a later failure is never hidden behind an earlier one.
+    private string? _failure;
 
     /// <param name="path">Where the open document's file is, if it has one on a disk.</param>
-    /// <param name="original">The file's text as Swarf last read or wrote it, to tell later whether it changed.</param>
+    /// <param name="original">The file's bytes as Swarf last read or wrote them, to tell later whether it changed.</param>
     /// <param name="write">The graph as its file would be (<see cref="GraphFile.Write(Graph, Core.Operations.Registry?)"/>).</param>
     /// <param name="say">Tells the maker something: the message, and whether it's a warning.</param>
-    public Autosave(IRecoveryStore store, AppStore app, Func<string?> path, Func<string?> original, Func<Graph, string> write,
+    public Autosave(IRecoveryStore store, AppStore app, Func<string?> path, Func<byte[]?> original, Func<Graph, string> write,
         Action<string, bool> say, TimeSpan delay)
     {
         (_store, _app, _path, _original, _write, _say) = (store, app, path, original, write, say);
@@ -65,8 +69,25 @@ internal sealed class Autosave
         }
         else
         {
-            RemoveCopy(); // saved, or a new or opened document: nothing to recover
+            Clean(); // saved, or a new or opened document: nothing to recover
         }
+    }
+
+    /// <summary>The document was saved, perhaps to a new file (Save as…) while it changed: if it still has unsaved
+    /// changes, the copy is written now under the new file's key, with its path, and the old file's copy goes.</summary>
+    public void Saved()
+    {
+        if (_app.State.Dirty)
+        {
+            _timer.Stop();
+            Keep();
+        }
+    }
+
+    private void Clean()
+    {
+        _failure = null;
+        RemoveCopy();
     }
 
     /// <summary>Takes over a key this run already holds: a copy restored, which goes on being kept under its own key.</summary>
@@ -80,7 +101,7 @@ internal sealed class Autosave
     public void Discard()
     {
         _timer.Stop();
-        RemoveCopy();
+        Clean();
     }
 
     /// <summary>Writes the copy now, if one is waiting (tests, and a head about to close).</summary>
@@ -99,7 +120,7 @@ internal sealed class Autosave
         var path = _path();
         if (!s.Dirty || (path is null && s.Graph.Nodes.Count == 0 && s.Graph.Functions.Count == 0))
         {
-            RemoveCopy(); // nothing worth recovering
+            Clean(); // nothing worth recovering
             return;
         }
 
@@ -122,9 +143,9 @@ internal sealed class Autosave
             }
 
             _lastWritten = now;
-            if (_failing)
+            if (_failure is not null)
             {
-                _failing = false;
+                _failure = null;
                 _say("Autosave is working again: a recovery copy of your changes is kept.", false);
             }
         }
@@ -135,12 +156,13 @@ internal sealed class Autosave
                 Release(claimed);
             }
 
-            // Wrong must be loud, once: the copy before is kept (writes are atomic), and the maker is told why and what
-            // to do. Not again for each change while it goes on failing, so it doesn't nag every second.
-            if (!_failing)
+            // Wrong must be loud, once for each reason: the copy before is kept (writes are atomic), and the maker is told
+            // why and what to do. Not again for each change while it fails the same way, so it doesn't nag every second.
+            var why = Why(e);
+            if (why != _failure)
             {
-                _failing = true;
-                _say(Failed(e), true);
+                _failure = why;
+                _say(Failed(why), true);
             }
         }
     }
@@ -158,14 +180,15 @@ internal sealed class Autosave
         }
     }
 
-    private string Failed(Exception e)
+    private string Why(Exception e) => e switch
     {
-        var why = e switch
-        {
-            GraphFileException => $"Swarf can't write this graph as a file: {e.Message}",
-            IOException or UnauthorizedAccessException => $"the recovery copy can't be written {_store.Where}: {e.Message}",
-            _ => $"something went wrong writing the recovery copy: {e.Message}",
-        };
+        GraphFileException => $"Swarf can't write this graph as a file: {e.Message}",
+        IOException or UnauthorizedAccessException => $"the recovery copy can't be written {_store.Where}: {e.Message}",
+        _ => $"something went wrong writing the recovery copy: {e.Message}",
+    };
+
+    private string Failed(string why)
+    {
         var kept = _lastWritten is { } at
             ? $" The copy from {at.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} is kept, without your changes since."
             : "";
@@ -179,8 +202,7 @@ internal sealed class Autosave
             return;
         }
 
-        (_key, _base) = (null, null);
-        _failing = false;
+        (_key, _base, _lastWritten) = (null, null, null);
         try
         {
             _store.Remove(key);

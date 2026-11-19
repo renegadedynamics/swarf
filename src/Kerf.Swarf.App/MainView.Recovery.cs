@@ -1,9 +1,9 @@
 using System.Globalization;
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Files;
@@ -33,29 +33,56 @@ public sealed partial class MainView
         _autosave = new Autosave(store, Store, () => Files.CurrentPath, () => _onDisk, write ?? (g => GraphFile.Write(g, Store.Registry)),
             (message, warning) => ShowMessage(message, error: false, warning: warning), delay ?? Autosave.Delay);
 
-        IReadOnlyList<RecoveryEntry> left;
+        _ = OfferLeftAsync(store);
+    }
+
+    // The store's own scan: on the desktop it's done before this returns; in the browser it waits for the tab's locks.
+    private async Task OfferLeftAsync(IRecoveryStore store)
+    {
+        RecoveryScan scan;
         try
         {
-            left = store.TakeLeft();
+            scan = await store.TakeLeftAsync();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
             ShowMessage($"Swarf couldn't look for work kept from an earlier run {store.Where} ({e.Message}). Anything there is " +
                         "still there; Swarf looks again next time it starts.", error: false, warning: true);
             return;
         }
 
-        foreach (var entry in left)
+        foreach (var entry in scan.Left)
         {
             Offer(entry);
+        }
+
+        // Said, not hidden: copies another Swarf is keeping, and what the store can't promise here. One message, as the
+        // banner shows one thing at a time.
+        var said = new List<string>();
+        if (scan.InUse > 0)
+        {
+            said.Add(scan.InUse == 1
+                ? "1 kept copy is in use by another Swarf, so it isn't offered here; it's offered if that one closes without saving it."
+                : $"{scan.InUse} kept copies are in use by another Swarf, so they aren't offered here; they're offered if that one closes without saving them.");
+        }
+
+        if (store.Caveat is { } caveat)
+        {
+            said.Add(caveat);
+        }
+
+        if (said.Count > 0)
+        {
+            ShowMessage(string.Join(" ", said), error: false, warning: store.Caveat is not null);
         }
     }
 
     /// <summary>The recovery copy's key for the open graph (tests).</summary>
     internal string? RecoveryKey => _autosave?.Key;
 
-    /// <summary>Writes the recovery copy now if one is waiting (tests).</summary>
-    internal void FlushRecovery() => _autosave?.Flush();
+    /// <summary>Writes the recovery copy now if one is waiting: before the window asks about closing, so a shut-down
+    /// that doesn't wait for the answer leaves the copy current (and for tests).</summary>
+    public void FlushRecovery() => _autosave?.Flush();
 
     private void Offer(RecoveryEntry entry)
     {
@@ -98,12 +125,13 @@ public sealed partial class MainView
         {
             try
             {
-                _recoveryStore!.Remove(entry.Key);
+                var where = _recoveryStore!.Discard(entry.Key);
                 Done();
+                ShowMessage($"Discarded. {where}", error: false);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                ShowMessage($"The kept copy couldn't be discarded ({e.Message}); it's {_recoveryStore!.Where}.");
+                ShowMessage($"The kept copy couldn't be discarded ({e.Message}); it's still {_recoveryStore!.Where}.");
             }
         });
         discard.Name = "RecoveryDiscard";
@@ -114,7 +142,15 @@ public sealed partial class MainView
 
         if (copy is null || graph is null)
         {
-            Text($"Swarf found work kept from an earlier run {_recoveryStore!.Where}, but it can't be read, so it can't be restored: {problem}.", Tokens.Warning, "RecoveryText");
+            Text($"Swarf found work kept from an earlier run {_recoveryStore!.Where}, but this Swarf can't read it, so it can't be " +
+                 $"restored here. Why: {problem}. A newer Swarf may read it; it's kept until you discard it.", Tokens.Warning, "RecoveryText");
+            if (_recoveryStore.Locate(entry.Key) is { } file)
+            {
+                var show = Ui.Button("Show the file", () => _ = ShowFileAsync(file));
+                show.Name = "RecoveryShow";
+                buttons.Children.Add(show);
+            }
+
             buttons.Children.Add(discard);
             buttons.Children.Add(later);
         }
@@ -173,7 +209,7 @@ public sealed partial class MainView
 
         try
         {
-            var now = RecoveryCopy.Fingerprint(File.ReadAllText(path));
+            var now = RecoveryCopy.Fingerprint(File.ReadAllBytes(path));
             return copy.OriginalSha256 is { } was && was != now
                 ? $"{name} has changed on disk since (at {When(File.GetLastWriteTime(path))}). Restoring and then saving would " +
                   "replace those changes; use Save as… to keep both."
@@ -185,53 +221,83 @@ public sealed partial class MainView
         }
     }
 
+    /// <summary>Opens the folder a kept copy is in, in the system's file manager.</summary>
+    private async Task ShowFileAsync(string file)
+    {
+        var folder = Path.GetDirectoryName(file)!;
+        try
+        {
+            if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder)))
+            {
+                ShowMessage($"The folder couldn't be opened; the copy is {file}", error: false, warning: true);
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The folder couldn't be opened ({e.Message}); the copy is {file}", error: false, warning: true);
+        }
+    }
+
     private async Task RestoreAsync(string key, RecoveryCopy copy, Graph graph, Action done)
     {
-        if (!await ConfirmDiscardAsync("restore the kept copy"))
+        try
         {
-            return;
-        }
+            if (!await ConfirmDiscardAsync("restore the kept copy"))
+            {
+                return;
+            }
 
-        // The graph here goes (its changes were just discarded), and the restored one is kept under its own key.
-        Graph? saved = null;
-        if (copy.Path is { } path && File.Exists(path))
-        {
-            try
-            {
-                if (await Files.OpenPathAsync(path) is { } file)
-                {
-                    var text = Encoding.UTF8.GetString(file.Data);
-                    Watch(text);
-                    try
-                    {
-                        saved = GraphFile.Read(text);
-                    }
-                    catch (GraphFileException)
-                    {
-                        // The file on disk can't be read now: the restored graph counts as unsaved against nothing.
-                    }
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                ShowMessage($"{Path.GetFileName(path)} couldn't be opened ({e.Message}), so the copy is restored as a new graph: save it to keep it.",
-                    error: false, warning: true);
-                Files.Forget();
-                Watch(null);
-            }
-        }
-        else
-        {
+            // From here the document's file is the copy's own, or none: never the document open before.
             Files.Forget();
             Watch(null);
-        }
+            Graph? saved = null;
+            if (copy.Path is { } path && File.Exists(path))
+            {
+                var name = Path.GetFileName(path);
+                string? problem = null;
+                try
+                {
+                    if (await Files.OpenPathAsync(path) is { } file)
+                    {
+                        saved = ReadGraph(file.Data);
+                        Watch(file.Data);
+                    }
+                    else
+                    {
+                        problem = $"{name} couldn't be opened";
+                    }
+                }
+                catch (GraphFileException e)
+                {
+                    problem = $"{name} on disk can't be read now ({e.Message})";
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    problem = $"{name} couldn't be opened ({e.Message})";
+                }
 
-        _autosave?.Adopt(key, Files.CurrentPath);
-        // Unsaved, as it was: against the file as it is on disk, or against nothing, so Save asks where.
-        Store.Dispatch(_ => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph))
-            with { FileName = copy.FileName, Saved = saved ?? Core.Graphs.Graph.Empty });
-        done();
-        Model.FitWhenShown();
+                if (problem is not null)
+                {
+                    // Not tied to the file, so a save can't write over what's there unasked.
+                    Files.Forget();
+                    Watch(null);
+                    saved = null;
+                    ShowMessage($"{problem}, so the copy is restored as a new graph, not tied to it: use Save as… to keep it.",
+                        error: false, warning: true);
+                }
+            }
+
+            _autosave?.Adopt(key, Files.CurrentPath);
+            // Unsaved, as it was: against the file as it is on disk, or against nothing, so Save asks where.
+            Store.Dispatch(_ => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph))
+                with { FileName = copy.FileName, Saved = saved ?? Core.Graphs.Graph.Empty });
+            done();
+            Model.FitWhenShown();
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The kept copy couldn't be restored ({e.Message}). It's still kept {_recoveryStore?.Where}.");
+        }
     }
 
     /// <summary>

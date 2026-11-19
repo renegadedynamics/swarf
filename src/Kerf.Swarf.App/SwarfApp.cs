@@ -123,6 +123,9 @@ public sealed class SwarfApp : Application
             }
 
             e.Cancel = true;
+            // The copy made current before asking: a shut-down or log-out the system won't hold for the answer then loses
+            // nothing since the last keystroke.
+            view.FlushRecovery();
             if (await view.ConfirmCloseAsync())
             {
                 confirmed = true;

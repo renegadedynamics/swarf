@@ -116,7 +116,7 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [Fact]
-    public void Two_documents_and_two_runs_never_share_a_copy()
+    public async Task Two_documents_and_two_runs_never_share_a_copy()
     {
         var first = Run();
         var second = Run();
@@ -135,12 +135,12 @@ public sealed class SafetyNetTests : IDisposable
 
         // A run starting now sees nothing to offer: both are running. Once the first has crashed, its two are offered,
         // and the second's isn't.
-        Assert.Empty(Run().TakeLeft());
+        Assert.Empty((await Run().TakeLeftAsync()).Left);
         first.Dispose();
         var third = Run();
-        Assert.Equal(["untitled", "untitled-3"], third.TakeLeft().Select(e => e.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["untitled", "untitled-3"], (await third.TakeLeftAsync()).Left.Select(e => e.Key).Order(StringComparer.Ordinal));
         // Held by the run offering them: a fourth doesn't offer them too, and nothing claims their keys.
-        Assert.Empty(Run().TakeLeft());
+        Assert.Empty((await Run().TakeLeftAsync()).Left);
         Assert.Equal("untitled-4", third.Claim("untitled"));
     }
 
@@ -175,7 +175,7 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_copy_discarded_is_gone_and_one_left_for_later_stays()
+    public async Task A_copy_discarded_is_gone_and_one_left_for_later_stays()
     {
         var crashed = Run();
         crashed.Write(crashed.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
@@ -194,16 +194,30 @@ public sealed class SafetyNetTests : IDisposable
         Click(Find<Button>(again, "RecoveryDiscard"));
         Assert.Empty(Copies());
         Assert.Empty(again.Store.State.Graph.Nodes);
+
+        // Discarded is set aside for 30 days, not deleted, and the maker is told where.
+        var aside = Assert.Single(Directory.GetFiles(Path.Combine(_folder, "discarded")));
+        Assert.Contains(aside, Find<TextBlock>(again, "BannerText").Text);
+        Assert.Contains("deleted after 30 days", Find<TextBlock>(again, "BannerText").Text);
+
+        // Past its time, it goes as Swarf next starts.
+        File.SetLastWriteTimeUtc(aside, DateTime.UtcNow.AddDays(-31));
+        Directory.CreateDirectory(RecoveryFolder);
+        await Run().TakeLeftAsync();
+        Assert.Empty(Directory.GetFiles(Path.Combine(_folder, "discarded")));
     }
 
     [AvaloniaFact]
-    public void A_copy_that_cant_be_read_is_said_so_and_can_be_discarded()
+    public void A_copy_that_cant_be_read_says_why_and_can_be_shown_or_discarded()
     {
         Directory.CreateDirectory(RecoveryFolder);
-        File.WriteAllText(Path.Combine(RecoveryFolder, "untitled.swarf-recovery"), "{ half a cop");
+        File.WriteAllText(Path.Combine(RecoveryFolder, "untitled.swarf-recovery"), "{\"format\": 2, \"graph\": \"{}\"}");
         var (_, view, _) = Open();
         view.UseRecovery(Run(), Delay);
-        Assert.Contains("can't be read", Find<TextBlock>(view, "RecoveryText").Text);
+        var text = Find<TextBlock>(view, "RecoveryText").Text;
+        Assert.Contains("this Swarf can't read it", text);
+        Assert.Contains("written by another version of Swarf", text);
+        Assert.True(Find<Button>(view, "RecoveryShow").IsVisible);
         Assert.Single(Copies());
         Click(Find<Button>(view, "RecoveryDiscard"));
         Assert.Empty(Copies());
@@ -485,11 +499,17 @@ public sealed class SafetyNetTests : IDisposable
         Assert.Equal((50, 60, 1000d, 700d, false), (kept.X, kept.Y, kept.Width, kept.Height, kept.Maximised));
 
         var next = new Window();
+        // The headless platform's screen must hold the window, or this test proves nothing.
+        Assert.Contains(next.Screens.All, s => s.WorkingArea.Contains(new PixelRect(50, 60, 1000, 700)));
         WindowPlacement.Restore(next, preferences);
-        if (next.Screens.All.Any(s => s.WorkingArea.Contains(new PixelRect(50, 60, 1000, 700))))
-        {
-            Assert.Equal((new PixelPoint(50, 60), 1000d, 700d), (next.Position, next.Width, next.Height));
-        }
+        Assert.Equal((new PixelPoint(50, 60), 1000d, 700d, WindowStartupLocation.Manual),
+            (next.Position, next.Width, next.Height, next.WindowStartupLocation));
+
+        // Kept off every screen (one since unplugged): left where the system puts it.
+        preferences.Set(WindowPlacement.Key, new WindowPlacement(100_000, 60, 1000, 700, false).Format());
+        var lost = new Window();
+        WindowPlacement.Restore(lost, preferences);
+        Assert.NotEqual(100_000, lost.Position.X);
     }
 
     [Fact]
@@ -546,7 +566,7 @@ public sealed class SafetyNetTests : IDisposable
             var crashed = Run();
             var key = crashed.Claim(RecoveryCopy.BaseKey(path));
             crashed.Write(key, new RecoveryCopy(GraphFile.Write(Examples.Bracket()), "bracket.swarf", path, new DateTimeOffset(2026, 11, 19, 14, 32, 0, TimeSpan.Zero),
-                RecoveryCopy.Fingerprint("as it was")).ToJson());
+                RecoveryCopy.Fingerprint("as it was"u8)).ToJson());
             crashed.Dispose();
 
             var (window, view, _) = Open(new FakeFiles());
