@@ -7,7 +7,7 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Kerf.Swarf.Viewer.Drawing;
 
-namespace Kerf.Swarf.App.Theme;
+namespace Kerf.Swarf.Theme;
 
 /// <summary>
 /// The design tokens (C16): a small set of colours (light and dark), spacing, radii and type sizes. Colours are

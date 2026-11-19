@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Swarf's look (C16): the design tokens, the icons and the small control builders, shared by the app and the VS
+       Code viewer (docs/vscode-extension.md), which has none of the app's model behind it. -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
+  </ItemGroup>
+</Project>

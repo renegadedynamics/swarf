@@ -10,6 +10,7 @@ using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.Docs;
 

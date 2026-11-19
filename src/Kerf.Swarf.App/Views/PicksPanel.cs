@@ -5,7 +5,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Kerf.Modeling;
 using Kerf.Swarf.State;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Scene;

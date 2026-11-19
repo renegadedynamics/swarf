@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Avalonia.Themes.Fluent;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App;
 

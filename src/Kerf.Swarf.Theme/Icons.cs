@@ -2,7 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 
-namespace Kerf.Swarf.App.Theme;
+namespace Kerf.Swarf.Theme;
 
 /// <summary>Lucide icons (C16), drawn as Lucide draws them: a 2-unit round stroke in a 24-unit box, scaled.</summary>
 public static partial class Icons

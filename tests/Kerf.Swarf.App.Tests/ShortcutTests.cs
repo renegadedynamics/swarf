@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Kerf.Swarf.App.Views;
 using Xunit;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Tests;
 

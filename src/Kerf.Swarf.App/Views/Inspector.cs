@@ -8,7 +8,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.State;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Graphs;
