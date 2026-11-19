@@ -467,7 +467,7 @@
       "operation": "sketch.move",
       "arguments": {
         "sketch": "above",
-        "offset": {
+        "by": {
           "vector": [
             25,
             0,

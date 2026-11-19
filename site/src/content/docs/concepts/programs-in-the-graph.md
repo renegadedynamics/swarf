@@ -22,7 +22,7 @@ so. Any number box takes an expression, so a sum used once can be written where 
 several nodes to use or for the graph to read better. [The graph](/swarf/concepts/the-graph/) lists what an expression
 can use.
 
-An **[Offset](/swarf/reference/operations/values/value-vector/)** node makes three lengths into one offset, for moving
+A **[Vector](/swarf/reference/operations/values/value-vector/)** node makes three lengths into one vector, for moving
 things to a place that's worked out.
 
 ## Comparing and choosing

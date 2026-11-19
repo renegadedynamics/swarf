@@ -24,7 +24,7 @@ public sealed class FileTests
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1.5, -2, 0.25)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(1.5, -2, 0.25)));
         return Graph.Of(width, turn, box, fillet, rotated, moved);
     }
 
@@ -286,8 +286,8 @@ public sealed class FileTests
             "node 1, argument \"length\": a path needs a root."
         },
         {
-            File("""{ "id": "a", "operation": "op.move", "arguments": { "offset": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
-            "node 1, argument \"offset\": a vector is three numbers in mm."
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
+            "node 1, argument \"by\": a vector is three numbers in mm."
         },
         {
             File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "version": 2, "arguments": {} } } }"""),

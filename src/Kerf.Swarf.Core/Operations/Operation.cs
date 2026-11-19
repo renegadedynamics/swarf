@@ -135,7 +135,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public static string Describe(ValueKind kind) => kind switch
     {
         ValueKind.Part => "a solid",
-        ValueKind.Vector => "an offset",
+        ValueKind.Vector => "a vector",
         ValueKind.Sketch => "a sketch",
         ValueKind.Outline => "an outline",
         ValueKind.Edges => "edges",

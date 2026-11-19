@@ -146,7 +146,7 @@ public sealed class AssistantToolsTests
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
         await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
-        await tools.Add("op.move", Args(("shape", "above"), ("offset", "(50, 0, 0)")), cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "above"), ("by", "(50, 0, 0)")), cancellationToken: Token);
         var cut = await tools.Add("Cut", Args(("target", "@block"), ("tool", "above")), cancellationToken: Token);
         Assert.Contains("WARNING The tool doesn't touch the target: nothing was cut", cut);
         var join = await tools.Add("Join", Args(("target", "@block"), ("tool", "@3")), cancellationToken: Token);
@@ -156,7 +156,7 @@ public sealed class AssistantToolsTests
         var (_, joined) = Empty();
         await joined.Add("Box", Args(("length", "60"), ("width", "40"), ("height", "5")), name: "base", cancellationToken: Token);
         await joined.Add("Box", Args(("length", "60"), ("width", "5"), ("height", "35")), cancellationToken: Token);
-        await joined.Add("op.move", Args(("offset", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
+        await joined.Add("op.move", Args(("by", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
         var bracket = await joined.Add("Join", Args(("target", "@base"), ("tool", "@upright")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", bracket);
     }

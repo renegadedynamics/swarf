@@ -66,7 +66,7 @@
       "operation": "op.move",
       "arguments": {
         "shape": "above",
-        "offset": {
+        "by": {
           "vector": [
             0,
             0,
@@ -162,7 +162,7 @@
       "operation": "op.move",
       "arguments": {
         "shape": "above",
-        "offset": {
+        "by": {
           "vector": [
             0,
             -18,

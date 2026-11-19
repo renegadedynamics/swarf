@@ -40,7 +40,7 @@ Nodes inside a block can see out: a node in the lid can use `width` from above t
 except through the group's name.
 
 A group's **shape** is the last node in it that makes one: a solid, a sketch, or a list of them. Numbers, yes-or-nos,
-offsets and selections don't count, so a group can end with its sizes. A part built in a group is that group's shape,
+vectors and selections don't count, so a group can end with its sizes. A part built in a group is that group's shape,
 so the group is the finished part:
 
 - **By name:** a Cut whose tool is `lid` cuts the lid's finished shape, while `lid.wall` still reaches inside.

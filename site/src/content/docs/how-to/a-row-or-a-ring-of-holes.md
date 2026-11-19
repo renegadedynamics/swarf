@@ -13,7 +13,7 @@ the plate in the same node.
 1. Add a **Box** from the palette (**Ctrl+K**), 80 × 20 × 4 mm, and name it `plate`.
 2. Add a **Cylinder** for the hole: Radius 2 mm, Height 10 mm. Taller than the plate, so it goes right through (both
    are centred on the origin).
-3. Add a **Move** with Offset (−30, 0, 0) to put the first hole where it belongs.
+3. Add a **Move** with By (−30, 0, 0) to put the first hole where it belongs.
 4. Add **Pattern in a line**. Set Step to (20, 0, 0), the distance from one copy to the next, and Count to 4. The count
    includes the first hole.
 5. A new pattern node joins the copies to the solid it copies, so its Target starts as the hole. For holes, set Result
@@ -27,7 +27,7 @@ of the first pattern, with a step along Y, before cutting: leave the first on Jo
 ## A ring of holes
 
 1. Add a **Cylinder** for the disc, Radius 30 mm and Height 4 mm, and name it `disc`.
-2. Add a **Cylinder** for the hole, Radius 2.5 mm and Height 10 mm, and a **Move** with Offset (20, 0, 0): the bolt
+2. Add a **Cylinder** for the hole, Radius 2.5 mm and Height 10 mm, and a **Move** with By (20, 0, 0): the bolt
    circle's radius.
 3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
    Z axis through the origin.

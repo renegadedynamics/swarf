@@ -188,19 +188,19 @@ public static partial class BuiltIn
     private static Operation Move() => new()
     {
         Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid by an offset.",
+        Documentation = "Moves a solid by a vector.",
         Parameters =
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to move." },
-            new Parameter("offset", "Offset", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
         {
-            var o = i.Vector("offset");
+            var o = i.Vector("by");
             return new PartValue(new Location(o.ToVector()) * i.Part("shape"));
         },
-        Export = e => $"new Location({e["offset"]}) * {e["shape"]}",
+        Export = e => $"new Location({e["by"]}) * {e["shape"]}",
     };
 
     private static Operation Rotate() => new()

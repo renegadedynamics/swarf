@@ -5,7 +5,7 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The operations the graph as a program needs (roadmap step 9, C8): offsets, lists and groups (built functionally, as
+/// The operations the graph as a program needs (roadmap step 9, C8): vectors, lists and groups (built functionally, as
 /// loops build them), testing for an error, and Booleans of a whole list. Arithmetic, comparisons and logic are
 /// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and groups as System.Collections.Immutable's.
 /// </summary>
@@ -22,8 +22,8 @@ public static partial class BuiltIn
 
     private static Operation Vector() => new()
     {
-        Id = "value.vector", DisplayName = "Offset", Category = "Values", Icon = "move-3d", NameStem = "offset",
-        Documentation = "An offset made of three lengths, which can come from other nodes: a loop's copies placed by its variable, say.",
+        Id = "value.vector", DisplayName = "Vector", Category = "Values", Icon = "move-3d", NameStem = "vector",
+        Documentation = "A vector made of three lengths, which can come from other nodes: a loop's copies placed by its variable, say.",
         Parameters =
         [
             Length0("x", "X") with { Documentation = "The distance along X." },

@@ -71,7 +71,7 @@ public sealed class ParentAndRootTests
         var tools = new AssistantTools(w);
         await Box(tools, 40);
         var outside = await Assert.ThrowsAsync<AssistException>(() =>
-            tools.Add("op.move", Args(("shape", "@parent.body"), ("offset", "(0, 0, 10)")), cancellationToken: Token));
+            tools.Add("op.move", Args(("shape", "@parent.body"), ("by", "(0, 0, 10)")), cancellationToken: Token));
         Assert.Contains("isn't in one", outside.Message);
 
         var named = await Assert.ThrowsAnyAsync<Exception>(() => tools.Add("value.group", name: "root", cancellationToken: Token));

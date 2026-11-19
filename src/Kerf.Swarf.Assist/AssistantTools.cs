@@ -449,7 +449,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     /// <summary>
-    /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, offset,
+    /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, vector,
     /// yes-or-no, text, list, group), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
     /// <c>into "name:"</c>; it is called like an operation, by its name.
     /// </summary>
@@ -490,12 +490,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "length" => (ValueKind.Number, Dimension.Length),
             "angle" => (ValueKind.Number, Dimension.Angle),
             "number" => (ValueKind.Number, Dimension.None),
-            "offset" or "point" => (ValueKind.Vector, null),
+            "vector" or "point" => (ValueKind.Vector, null),
             "yes-or-no" or "boolean" => (ValueKind.Boolean, null),
             "text" => (ValueKind.Text, null),
             "list" => (ValueKind.List, null),
             "group" => (ValueKind.Group, null),
-            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, offset, yes-or-no, text, list, group."),
+            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group."),
         };
         Value? value = null;
         if (def is not null)

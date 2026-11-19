@@ -188,7 +188,7 @@
       "name": "right_hole",
       "arguments": {
         "sketch": "@hole_circle",
-        "offset": "@right_end"
+        "by": "@right_end"
       }
     }
   },
@@ -201,7 +201,7 @@
       "name": "left_hole",
       "arguments": {
         "sketch": "@hole_circle",
-        "offset": "@left_end"
+        "by": "@left_end"
       }
     }
   },

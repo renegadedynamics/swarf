@@ -280,7 +280,7 @@ public sealed partial class Inspector : UserControl
         ValueKind.Outline => "an outline",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
-        ValueKind.Vector => "an offset",
+        ValueKind.Vector => "a vector",
         ValueKind.Boolean => "yes or no",
         ValueKind.List => "a list",
         ValueKind.Group => "a group",
