@@ -94,19 +94,21 @@ public sealed record FrameState(
 public sealed class Renderer
 {
     // Every shader in world space cuts at the section's planes, up to six (a section box): "clips" are their equations,
-    // (0, 0, 0, -1) for each unused one.
+    // (0, 0, 0, -1) for each unused one. An item's faces and edges are drawn moved by its offset (an exploded view's),
+    // and cut where they're drawn.
     private const string MeshVs = """
         #version 300 es
         layout(location = 0) in vec3 position;
         layout(location = 1) in vec3 normal;
         uniform mat4 mvp;
         uniform mat4 view;
+        uniform vec3 offset;
         out vec3 n;
         out vec3 world;
         void main() {
-            gl_Position = mvp * vec4(position, 1.0);
+            world = position + offset;
+            gl_Position = mvp * vec4(world, 1.0);
             n = mat3(view) * normal;
-            world = position;
         }
         """;
 
@@ -132,8 +134,9 @@ public sealed class Renderer
         #version 300 es
         layout(location = 0) in vec3 position;
         uniform mat4 mvp;
+        uniform vec3 offset;
         out vec3 world;
-        void main() { gl_Position = mvp * vec4(position, 1.0); world = position; }
+        void main() { world = position + offset; gl_Position = mvp * vec4(world, 1.0); }
         """;
 
     private const string LineFs = """
@@ -368,8 +371,9 @@ public sealed class Renderer
     private readonly IGl _gl;
     private readonly Dictionary<SceneItem, GpuItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly float[] _m = new float[16];
-    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha;
-    private readonly int _line, _uLineMvp, _uLineColour, _uLineDashed;
+    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha, _uMeshOffset;
+    private readonly int _line, _uLineMvp, _uLineColour, _uLineDashed, _uLineOffset;
+    private SceneModel _drawing = SceneModel.Empty; // the scene being drawn, for its items' offsets
     private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint;
     private readonly int _point, _uPointMvp, _uPointSize;
     private readonly int _cap, _uCapMvp, _uCapCentre, _uCapU, _uCapV, _uCapColour, _uCapHatch, _uCapAcross;
@@ -396,9 +400,11 @@ public sealed class Renderer
         (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha) =
             (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "alpha"));
         _uMeshClip = Clips(gl, _mesh);
+        _uMeshOffset = gl.Uniform(_mesh, "offset");
         _line = gl.Program(LineVs, LineFs);
         (_uLineMvp, _uLineColour, _uLineDashed) = (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "dashed"));
         _uLineClip = Clips(gl, _line);
+        _uLineOffset = gl.Uniform(_line, "offset");
         _thick = gl.Program(ThickVs, ColourFs);
         (_uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint) =
             (gl.Uniform(_thick, "mvp"), gl.Uniform(_thick, "model"), gl.Uniform(_thick, "viewport"), gl.Uniform(_thick, "width"),
@@ -487,6 +493,7 @@ public sealed class Renderer
     public void Draw(FrameState s)
     {
         Sync(s.Scene);
+        _drawing = s.Scene;
         var c = s.Colours;
         _gl.Viewport(0, 0, s.Width, s.Height);
         _gl.ClearColor(c.Background.X, c.Background.Y, c.Background.Z, 1);
@@ -522,6 +529,7 @@ public sealed class Renderer
             if (g is not null && element.Index < g.Item.FaceCount && !s.Peeled.Contains(element))
             {
                 Colour3(_uMeshColour, colour);
+                Offset(_uMeshOffset, g);
                 _gl.BindVertexArray(g.Faces);
                 var first = g.Item.FaceTriangles[element.Index];
                 _gl.DrawElements(Gl.Triangles, (g.Item.FaceTriangles[element.Index + 1] - first) * 3, first * 3);
@@ -637,6 +645,7 @@ public sealed class Renderer
             return;
         }
 
+        Offset(_uMeshOffset, g); // faces are only ever drawn with the mesh program
         _gl.BindVertexArray(g.Faces);
         if (peeled.Count == 0 || !peeled.Any(p => p.Item == item.Id && p.Kind == ElementKind.Face))
         {
@@ -661,10 +670,17 @@ public sealed class Renderer
         }
     }
 
+    private void Offset(int uniform, GpuItem g)
+    {
+        var o = _drawing.OffsetOf(g.Item.Id);
+        _gl.Uniform3f(uniform, o.X, o.Y, o.Z);
+    }
+
     private void DrawEdges(List<GpuItem> items)
     {
         foreach (var g in items.Where(g => g.Edges != 0))
         {
+            Offset(_uLineOffset, g); // and edges with the line program
             _gl.BindVertexArray(g.Edges);
             _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
         }
@@ -1010,9 +1026,10 @@ public sealed class Renderer
             var item = shown.FirstOrDefault(g => g.Item.Id == e.Item)?.Item;
             if (item is not null && e.Index < item.EdgeCount)
             {
+                var o = s.Scene.OffsetOf(item.Id);
                 for (var seg = item.EdgeSegments[e.Index]; seg < item.EdgeSegments[e.Index + 1]; seg++)
                 {
-                    AddThick(lines, item.EdgePoint(2 * seg), item.EdgePoint(2 * seg + 1), colour);
+                    AddThick(lines, item.EdgePoint(2 * seg) + o, item.EdgePoint(2 * seg + 1) + o, colour);
                 }
             }
         }
@@ -1023,7 +1040,7 @@ public sealed class Renderer
             var item = shown.FirstOrDefault(g => g.Item.Id == e.Item)?.Item;
             if (item is not null && e.Index < item.VertexCount)
             {
-                var p = item.Points[e.Index];
+                var p = item.Points[e.Index] + s.Scene.OffsetOf(item.Id);
                 points.AddRange([p.X, p.Y, p.Z, colour.X, colour.Y, colour.Z]);
             }
         }

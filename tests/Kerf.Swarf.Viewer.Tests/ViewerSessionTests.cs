@@ -174,6 +174,27 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void An_exploded_item_is_drawn_and_box_picked_where_its_moved_to_and_faced_from_there()
+    {
+        // An exploded view (docs/picking-and-seeing.md, part 3): the shaders add each item's offset, faces and edges alike.
+        var moving = _gl.Shaders.Where(sh => sh.Contains("uniform vec3 offset")).ToList();
+        Assert.Equal(2, moving.Count); // the mesh's and the edges' (highlights are moved as they're built)
+        Assert.All(moving, sh => Assert.Contains("world = position + offset", sh));
+        _session.Scene = _session.Scene.WithOffsets(new Dictionary<string, Vector3> { ["box"] = new(0, 0, 40) });
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.Contains(_gl.Calls, c => c == "Colour 0.00 0.00 40.00"); // set before its faces and edges are drawn
+
+        _session.FitAll(animate: false);
+        var top = At(new Vector3(2, 3, 45)); // the top face, where it's drawn
+        var box = new PixelRect(top.X - 3, top.Y - 3, 6, 6);
+        Assert.Contains(_session.InBox(box, inside: false), e => e is { Item: "box", Kind: ElementKind.Face });
+        Assert.True(_session.FaceOn(top.X, top.Y));
+        Settle();
+        Assert.True(_session.Camera.Forward.Z < -0.99f); // looking straight down on the moved top
+    }
+
+    [Fact]
     public void Marks_are_drawn_thick_in_their_own_colours_and_notes_where_their_points_are()
     {
         // A host's marks and notes (a constrained sketch's geometry and symbols, C20 part 2).

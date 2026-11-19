@@ -126,3 +126,23 @@ GL view itself is tried on the desktop).
   and with a list shown and nothing under the cursor, it says to point at one.
 - **Fitting:** the view fits the focused shape once when focus starts or moves to another shape, not on every edit.
 - The status line says what's focused, among how many, and how to leave.
+
+*Part 3, exploded views (19 November 2026):*
+
+- **The scene holds the offsets:** `SceneModel` takes an offset for each item (`OffsetOf`, `WithOffsets`, `Moved`),
+  and its bounds, its picking and `BoundsOf` are where items are drawn. Picking takes the ray back by each item's
+  offset and puts what it hits forward again, so a hit is still the item's own element (C17), at the point it's drawn,
+  and a section keeps or cuts it where it's drawn. A new scene of the same items re-uploads nothing.
+- **The renderer** adds an `offset` uniform to the mesh and edge shaders (`world = position + offset`, set before each
+  item's faces or edges), and moves highlighted edges and vertices as it builds them. Box selection and facing a
+  surface (a double-click) work where items are drawn too.
+- **How far** (`Exploding.Offsets`): each body straight out from the middle of them all by up to the largest body's
+  size at 1, so bodies on one line from the middle move alike and none passes another. One body at the middle moves
+  up, as planned. *Changed from the plan:* several at the middle (parts each modelled at the origin, the usual case
+  for a list of parts) would all move up together and still overlap, so they spread round a ring in the XY plane
+  instead, wide enough that neighbours the largest body's size don't meet.
+- **The app:** an **Explode** slider under the view, shown while several shapes are (a list whole, or one focused
+  among the rest); a Boolean's tool doesn't move. `ViewOptions.Exploded` holds the list or group and the amount, not
+  undone; it's dropped when the selection leaves that list or group, so the shapes come back together, and kept
+  while focusing on one of them. The toolbar near the picks sits where they're drawn; focusing fits where the shape is
+  drawn. Exports use the shapes themselves, unmoved, and the status line says so while exploded.

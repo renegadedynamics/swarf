@@ -323,7 +323,9 @@ written inline in an argument.
   run before; rows still being worked out show as such.
 - *Step 8 added* `ViewOptions` to the state: the selection filter, the section, hidden edges, whether a Boolean's tool
   is shown, and peeled faces. They aren't undone. *0.2.0 added* orthographic, a section box, and focus (the list or
-  group whose other shapes are ghosted round the selected one; picking-and-seeing.md).
+  group whose other shapes are ghosted round the selected one; picking-and-seeing.md), and an exploded view (the list or
+  group drawn apart, and how far). A `SceneModel` holds an offset for each item, which the viewer draws and picks it
+  at; a pick is still the item's own element.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
