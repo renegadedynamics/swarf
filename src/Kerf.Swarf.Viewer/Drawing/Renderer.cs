@@ -30,6 +30,18 @@ public sealed record ViewerColours
     /// <summary>A section plane's caps, and their hatching.</summary>
     public Vector3 Cap { get; init; } = new(0.78f, 0.62f, 0.55f);
     public Vector3 Hatch { get; init; } = new(0.45f, 0.3f, 0.25f);
+
+    /// <summary>The ground grid's lines, drawn translucent over the background.</summary>
+    public Vector3 Grid { get; init; } = new(0.42f, 0.45f, 0.5f);
+
+    /// <summary>The X, Y and Z axes: red, green and blue, told apart by their letters too, never by colour alone.</summary>
+    public Vector3 AxisX { get; init; } = new(0.8f, 0.1f, 0.2f);
+    public Vector3 AxisY { get; init; } = new(0.2f, 0.58f, 0.18f);
+    public Vector3 AxisZ { get; init; } = new(0.15f, 0.4f, 0.85f);
+
+    /// <summary>The printer's bed and build volume; and the warning colour, for a model that doesn't fit it.</summary>
+    public Vector3 Bed { get; init; } = new(0.42f, 0.45f, 0.5f);
+    public Vector3 Warning { get; init; } = new(0.66f, 0.42f, 0f);
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
@@ -83,6 +95,18 @@ public sealed record FrameState(
 
     /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
     public bool HiddenEdges { get; init; }
+
+    /// <summary>Whether the ground grid is drawn on Z = 0.</summary>
+    public bool Grid { get; init; }
+
+    /// <summary>Whether the origin and its axes are drawn.</summary>
+    public bool Origin { get; init; }
+
+    /// <summary>The printer's bed, or none.</summary>
+    public PrinterBed? Bed { get; init; }
+
+    /// <summary>A line of warning drawn in the view, such as why the model doesn't fit the bed.</summary>
+    public string? Warning { get; init; }
 }
 
 /// <summary>
@@ -343,6 +367,131 @@ public sealed class Renderer
         }
         """;
 
+    // The ground: one square on Z = 0, drawn with the grid's lines, the X and Y axes along it and the printer's bed
+    // filled faintly. It reaches far beyond the scene, which the scene's own near and far planes would cut off, so it's
+    // placed on screen by a projection wide enough to hold it ("mvp") but takes its depth from the scene's ("depthMvp"):
+    // the model hides it where the model is in front, and it shows over the model where it's in front, and the scene's
+    // depth keeps all its precision. Where it lies beyond the scene's far plane its depth is the far plane's, behind
+    // everything; nothing of the scene is there to hide.
+    private const string GroundVs = """
+        #version 300 es
+        layout(location = 0) in vec2 corner;
+        uniform mat4 mvp;
+        uniform vec4 area;   // the square's min x, min y, max x, max y
+        out vec3 world;
+        void main() {
+            world = vec3(mix(area.xy, area.zw, corner), 0.0);
+            gl_Position = mvp * vec4(world, 1.0);
+        }
+        """;
+
+    // The spacing is the rule GroundGrid.At gives, worked out per pixel from how long a pixel is there, so lines far off
+    // in perspective step up a decade rather than crowding into a solid sheet. Lines fade with distance from the eye
+    // (orthographically, from the view's middle across the plane) and as the plane turns edge-on.
+    private const string GroundFs = """
+        #version 300 es
+        precision highp float;
+        in vec3 world;
+        uniform mat4 depthMvp;
+        uniform vec3 eye;
+        uniform vec3 forward;
+        uniform float ortho;
+        uniform vec3 fadeFrom;
+        uniform float reach;
+        uniform float scale;        // device pixels per device-independent pixel
+        uniform float grid;         // 1: the grid's lines
+        uniform float axes;         // 1: the X and Y axes along the plane
+        uniform vec4 rule;          // the closest lines come in pixels, the finest and coarsest decades, unused
+        uniform vec2 alphas;        // the finest lines' opacity, the heaviest's
+        uniform vec3 colour;
+        uniform vec3 xColour;
+        uniform vec3 yColour;
+        uniform vec3 bedColour;
+        uniform vec4 bed;           // the bed's min x, min y, max x, max y; min above max for none
+        uniform float bedAlpha;
+        out vec4 o;
+
+        const float LN10 = 2.302585093;
+
+        // How much of a pixel lines of a spacing cover, each line a width in device pixels, smoothed over one pixel.
+        float lines(float spacing, float width) {
+            vec2 c = world.xy / spacing;
+            vec2 d = max(fwidth(c), vec2(1e-7));
+            vec2 g = abs(fract(c - 0.5) - 0.5) / d;
+            return clamp(width * 0.5 + 0.5 - min(g.x, g.y), 0.0, 1.0);
+        }
+
+        void main() {
+            vec4 p = depthMvp * vec4(world, 1.0);
+            gl_FragDepth = clamp(p.z / p.w * 0.5 + 0.5, 0.0, 1.0);
+
+            float away = ortho > 0.5 ? length(world.xy - fadeFrom.xy) : length(world - eye);
+            vec3 towards = ortho > 0.5 ? forward : normalize(world - eye);
+            float fade = (1.0 - smoothstep(0.3 * reach, reach, away)) * smoothstep(0.02, 0.3, abs(towards.z));
+
+            // How long a device-independent pixel is here, along whichever of X and Y it's longer.
+            vec2 dx = dFdx(world.xy);
+            vec2 dy = dFdy(world.xy);
+            float perPixel = max(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))) * scale;
+
+            float a = 0.0;
+            vec3 c = colour;
+            if (grid > 0.5) {
+                float wanted = max(perPixel * rule.x, 1e-9);
+                float level = clamp(ceil(log(wanted) / LN10), rule.y, rule.z);
+                float s = pow(10.0, level);
+                float t = clamp(log(s / wanted) / LN10, 0.0, 1.0);
+                t = t * t * (3.0 - 2.0 * t);
+                a = max(max(alphas.x * t * lines(s, scale),
+                            mix(alphas.x, alphas.y, t) * lines(s * 10.0, scale * mix(1.0, 1.5, t))),
+                        alphas.y * lines(s * 100.0, scale * 1.5));
+                a *= fade;
+            }
+
+            if (axes > 0.5) {
+                // The X axis is the line y = 0, the Y axis x = 0, a little wider than the grid's heaviest lines.
+                vec2 d = max(fwidth(world.xy), vec2(1e-7));
+                float w = 2.0 * scale;
+                float ax = clamp(w * 0.5 + 0.5 - abs(world.y) / d.y, 0.0, 1.0) * 0.85 * fade;
+                float ay = clamp(w * 0.5 + 0.5 - abs(world.x) / d.x, 0.0, 1.0) * 0.85 * fade;
+                if (ax > a) { a = ax; c = xColour; }
+                if (ay > a) { a = ay; c = yColour; }
+            }
+
+            float inBed = step(bed.x, world.x) * step(world.x, bed.z) * step(bed.y, world.y) * step(world.y, bed.w);
+            float fill = inBed * bedAlpha;
+            float total = a + fill * (1.0 - a);
+            if (total < 0.003) discard;
+            o = vec4((c * a + bedColour * fill * (1.0 - a)) / total, total);
+        }
+        """;
+
+    // Lines in the scene that aren't the scene's (the bed's outline, the axes): the thick-line shader's quads, placed by
+    // the wide projection and given the scene's depth, as the ground is, a little in front as edges are, translucent.
+    private const string WorldFs = """
+        #version 300 es
+        precision highp float;
+        in vec3 c;
+        in vec3 world;
+        uniform mat4 depthMvp;
+        uniform float alpha;
+        out vec4 o;
+        void main() {
+            vec4 p = depthMvp * vec4(world, 1.0);
+            gl_FragDepth = clamp(p.z / p.w * 0.5 + 0.5 - 0.001, 0.0, 1.0);
+            o = vec4(c, alpha);
+        }
+        """;
+
+    /// <summary>The axes' length on screen, in device-independent pixels, and their lines' width.</summary>
+    public const float AxisPixels = 64, AxisWidth = 2.5f;
+
+    /// <summary>The bed's faint fill, its outline's opacity and its build volume's.</summary>
+    private const float BedFill = 0.07f, BedOutline = 0.9f, BedVolume = 0.35f;
+
+    /// <summary>How strongly the axes show through the model that hides them: a faint mark, so the origin is never lost.</summary>
+    private const float HiddenAxes = 0.3f;
+
     /// <summary>Floats a vertex in a thick-line buffer: a, b, corner, colour.</summary>
     private const int ThickStride = 11;
 
@@ -386,6 +535,15 @@ public sealed class Renderer
     private readonly LabelArtist? _labelArtist;
     private readonly Dictionary<string, int> _labelTextures = [];
 
+    // The ground, and the lines round it (the bed's, the axes'), with their geometry, rebuilt when the bed or the colours
+    // change.
+    private readonly int _ground, _uGroundMvp, _uGroundArea, _uGroundDepth, _uGroundEye, _uGroundForward, _uGroundOrtho, _uGroundFadeFrom;
+    private readonly int _uGroundReach, _uGroundScale, _uGroundGrid, _uGroundAxes, _uGroundRule, _uGroundAlphas, _uGroundColour;
+    private readonly int _uGroundX, _uGroundY, _uGroundBedColour, _uGroundBed, _uGroundBedAlpha;
+    private readonly int _world, _uWorldMvp, _uWorldModel, _uWorldViewport, _uWorldWidth, _uWorldTint, _uWorldDepth, _uWorldAlpha;
+    private int _bedLines, _axisLines;
+    private object? _bedKey, _axisKey;
+
     // The hovered and highlighted edges and vertices, rebuilt when what they show changes.
     private int _overlayLines, _overlayLineCount, _overlayPoints, _overlayPointCount;
     private object? _overlayKey;
@@ -427,6 +585,17 @@ public sealed class Renderer
         (_uOverlayColour, _uOverlayText, _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed) =
             (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"), gl.Uniform(_overlay, "alpha"),
              gl.Uniform(_overlay, "dashed"));
+        _ground = gl.Program(GroundVs, GroundFs);
+        int G(string name) => gl.Uniform(_ground, name);
+        (_uGroundMvp, _uGroundArea, _uGroundDepth, _uGroundEye, _uGroundForward, _uGroundOrtho, _uGroundFadeFrom) =
+            (G("mvp"), G("area"), G("depthMvp"), G("eye"), G("forward"), G("ortho"), G("fadeFrom"));
+        (_uGroundReach, _uGroundScale, _uGroundGrid, _uGroundAxes, _uGroundRule, _uGroundAlphas, _uGroundColour) =
+            (G("reach"), G("scale"), G("grid"), G("axes"), G("rule"), G("alphas"), G("colour"));
+        (_uGroundX, _uGroundY, _uGroundBedColour, _uGroundBed, _uGroundBedAlpha) = (G("xColour"), G("yColour"), G("bedColour"), G("bed"), G("bedAlpha"));
+        _world = gl.Program(ThickVs, WorldFs);
+        int W(string name) => gl.Uniform(_world, name);
+        (_uWorldMvp, _uWorldModel, _uWorldViewport, _uWorldWidth, _uWorldTint, _uWorldDepth, _uWorldAlpha) =
+            (W("mvp"), W("model"), W("viewport"), W("width"), W("tint"), W("depthMvp"), W("alpha"));
 
         var cube = ViewCube.Mesh();
         _cubeMesh = gl.VertexArray(Bytes(cube), [], [3, 3, 1, 2]);
@@ -580,6 +749,7 @@ public sealed class Renderer
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
         }
 
+        DrawSurroundings(s, view, mvp);
         DrawGhosts(s, visible, mvp, view, clip);
 
         if (s.Pivot is { } pivot)
@@ -749,6 +919,162 @@ public sealed class Renderer
         _gl.Disable(Gl.StencilTest);
     }
 
+    /// <summary>The axes' length in the scene, so they're <see cref="AxisPixels"/> long on screen however far the origin is.</summary>
+    private static float AxisLength(FrameState s) => PixelSize(s, Vector3.Zero) * (float)(AxisPixels * s.Scale);
+
+    /// <summary>
+    /// What's drawn round the model and isn't the model: the ground (the grid, the X and Y axes along it, the bed's fill),
+    /// the bed's outline and build volume, and the axes from the origin. All translucent, after the model's solid faces
+    /// and edges and without writing depth, so they never hide each other or what's drawn after. The axes show faintly
+    /// where the model hides them, so the origin is never lost inside a part centred on it.
+    /// </summary>
+    private void DrawSurroundings(FrameState s, Matrix4x4 view, Matrix4x4 depthMvp)
+    {
+        if (!s.Grid && !s.Origin && s.Bed is null)
+        {
+            return;
+        }
+
+        var c = s.Colours;
+        var aspect = (float)s.Width / s.Height;
+        var (centre, reach) = GroundGrid.Extent(s.Camera, s.Scene.Bounds, aspect);
+        var reaching = new Vector3(reach, reach, 0);
+        var area = s.Grid || s.Origin ? new Bounds(centre - reaching, centre + reaching) : Bounds.Empty;
+        var bed = s.Bed?.Volume ?? Bounds.Empty;
+        var axis = s.Origin ? AxisLength(s) : 0;
+        var held = s.Scene.Bounds.Union(area).Union(bed).Union(new Bounds(Vector3.Zero, new Vector3(axis)));
+        var wide = view * s.Camera.Projection(aspect, held);
+        var plane = area.Union(bed);
+
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.UseProgram(_ground);
+        _gl.UniformMatrix4(_uGroundMvp, Columns(wide));
+        _gl.UniformMatrix4(_uGroundDepth, Columns(depthMvp));
+        _gl.Uniform4f(_uGroundArea, plane.Min.X, plane.Min.Y, plane.Max.X, plane.Max.Y);
+        var eye = s.Camera.Eye;
+        var forward = s.Camera.Forward;
+        _gl.Uniform3f(_uGroundEye, eye.X, eye.Y, eye.Z);
+        _gl.Uniform3f(_uGroundForward, forward.X, forward.Y, forward.Z);
+        _gl.Uniform1f(_uGroundOrtho, s.Camera.Orthographic ? 1 : 0);
+        _gl.Uniform3f(_uGroundFadeFrom, centre.X, centre.Y, centre.Z);
+        _gl.Uniform1f(_uGroundReach, reach);
+        _gl.Uniform1f(_uGroundScale, (float)s.Scale);
+        _gl.Uniform1f(_uGroundGrid, s.Grid ? 1 : 0);
+        _gl.Uniform1f(_uGroundAxes, s.Origin ? 1 : 0);
+        _gl.Uniform4f(_uGroundRule, GroundGrid.MinPixels, MathF.Log10(GroundGrid.Finest), MathF.Log10(GroundGrid.Coarsest), 0);
+        _gl.Uniform2f(_uGroundAlphas, GroundGrid.MinorAlpha, GroundGrid.MajorAlpha);
+        Colour3(_uGroundColour, c.Grid);
+        Colour3(_uGroundX, c.AxisX);
+        Colour3(_uGroundY, c.AxisY);
+        var bedColour = s.Warning is null ? c.Bed : c.Warning;
+        Colour3(_uGroundBedColour, bedColour);
+        _gl.Uniform4f(_uGroundBed, bed.Min.X, bed.Min.Y, bed.Max.X, bed.Max.Y);
+        _gl.Uniform1f(_uGroundBedAlpha, s.Bed is null ? 0 : BedFill);
+        _gl.BindVertexArray(_quad);
+        _gl.DrawArrays(Gl.Triangles, 0, 6);
+
+        if (s.Bed is { } printer)
+        {
+            UpdateBedLines(printer, bedColour, c.Bed);
+            WorldProgram(s, wide, depthMvp, Matrix4x4.Identity, 1.5, BedOutline);
+            _gl.BindVertexArray(_bedLines);
+            _gl.DrawArrays(Gl.Triangles, 0, 4 * 6);
+            _gl.Uniform1f(_uWorldAlpha, BedVolume);
+            _gl.DrawArrays(Gl.Triangles, 4 * 6, 8 * 6);
+        }
+
+        if (s.Origin)
+        {
+            UpdateAxisLines(c);
+            var model = Matrix4x4.CreateScale(axis);
+            _gl.BindVertexArray(_axisLines);
+            // Where the model hides them, faintly; then where it doesn't, fully.
+            WorldProgram(s, model * wide, depthMvp, model, AxisWidth, HiddenAxes);
+            _gl.DepthFunc(Gl.Greater);
+            _gl.DrawArrays(Gl.Triangles, 0, 3 * 6);
+            _gl.DepthFunc(Gl.LessOrEqual);
+            _gl.Uniform1f(_uWorldAlpha, 1);
+            _gl.DrawArrays(Gl.Triangles, 0, 3 * 6);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+    }
+
+    private void WorldProgram(FrameState s, Matrix4x4 mvp, Matrix4x4 depthMvp, Matrix4x4 model, double width, float alpha)
+    {
+        _gl.UseProgram(_world);
+        _gl.UniformMatrix4(_uWorldMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uWorldModel, Columns(model));
+        _gl.UniformMatrix4(_uWorldDepth, Columns(depthMvp));
+        _gl.Uniform2f(_uWorldViewport, s.Width, s.Height);
+        _gl.Uniform1f(_uWorldWidth, (float)(width * s.Scale));
+        Colour3(_uWorldTint, Vector3.One);
+        _gl.Uniform1f(_uWorldAlpha, alpha);
+    }
+
+    /// <summary>The bed's outline on Z = 0 (four segments, in its colour, or the warning's), then its build volume (the
+    /// top's four and the four uprights).</summary>
+    private void UpdateBedLines(PrinterBed bed, Vector3 outline, Vector3 volume)
+    {
+        var key = (bed, outline, volume);
+        if (Equals(key, _bedKey))
+        {
+            return;
+        }
+
+        _bedKey = key;
+        if (_bedLines != 0)
+        {
+            _gl.DeleteVertexArray(_bedLines);
+        }
+
+        var b = bed.Volume;
+        Vector3 At(int x, int y, int z) => new(x == 0 ? b.Min.X : b.Max.X, y == 0 ? b.Min.Y : b.Max.Y, z == 0 ? 0 : b.Max.Z);
+        var data = new List<float>();
+        (int, int)[] around = [(0, 0), (1, 0), (1, 1), (0, 1)];
+        for (var i = 0; i < 4; i++)
+        {
+            var (x0, y0) = around[i];
+            var (x1, y1) = around[(i + 1) % 4];
+            AddThick(data, At(x0, y0, 0), At(x1, y1, 0), outline);
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var (x0, y0) = around[i];
+            var (x1, y1) = around[(i + 1) % 4];
+            AddThick(data, At(x0, y0, 1), At(x1, y1, 1), volume);
+            AddThick(data, At(x0, y0, 0), At(x0, y0, 1), volume);
+        }
+
+        _bedLines = _gl.VertexArray(Bytes([.. data]), [], [3, 3, 2, 3]);
+    }
+
+    /// <summary>The axes from the origin, a unit long (scaled to their size on screen as they're drawn), in their colours.</summary>
+    private void UpdateAxisLines(ViewerColours c)
+    {
+        var key = (c.AxisX, c.AxisY, c.AxisZ);
+        if (Equals(key, _axisKey))
+        {
+            return;
+        }
+
+        _axisKey = key;
+        if (_axisLines != 0)
+        {
+            _gl.DeleteVertexArray(_axisLines);
+        }
+
+        var data = new List<float>();
+        AddThick(data, Vector3.Zero, Vector3.UnitX, c.AxisX);
+        AddThick(data, Vector3.Zero, Vector3.UnitY, c.AxisY);
+        AddThick(data, Vector3.Zero, Vector3.UnitZ, c.AxisZ);
+        _axisLines = _gl.VertexArray(Bytes([.. data]), [], [3, 3, 2, 3]);
+    }
+
     /// <summary>Ghosted items: translucent in their tint, without writing depth, their edges faint, after the rest.</summary>
     private void DrawGhosts(FrameState s, List<GpuItem> visible, Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
     {
@@ -830,7 +1156,7 @@ public sealed class Renderer
 
     private void DrawOverlays(FrameState s)
     {
-        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0)
+        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null)
         {
             return;
         }
@@ -844,6 +1170,16 @@ public sealed class Renderer
         var c = s.Colours;
         var edge = Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f);
         var button = c.Button;
+
+        if (s.Origin)
+        {
+            DrawAxisLetters(s);
+        }
+
+        if (s.Warning is { } warning)
+        {
+            DrawWarning(s, warning);
+        }
 
         if (s.Box is { } box)
         {
@@ -928,6 +1264,55 @@ public sealed class Renderer
                 OverlayRect(s, rect, s.Colours.CubeFace, rect.Height / 2, labels, texts.IndexOf(note.Text), texts.Count);
             }
         }
+    }
+
+    /// <summary>
+    /// Each axis's letter just beyond its tip, in the background's colour on a small round pill of the axis's: the letter
+    /// tells the axes apart as well as the colour does, for anyone who can't tell red from green. Over everything, as the
+    /// view cube's names are, so it can always be read.
+    /// </summary>
+    private void DrawAxisLetters(FrameState s)
+    {
+        if (s.Camera.Project(Vector3.Zero, s.Width, s.Height) is not { } origin)
+        {
+            return; // behind the camera
+        }
+
+        var c = s.Colours;
+        var size = MathF.Round((float)(16 * s.Scale));
+        var labels = LabelTexture(["X", "Y", "Z"], (int)size, (int)size, NoteLayout.TextSize * s.Scale);
+        var length = AxisLength(s);
+        (Vector3 Axis, Vector3 Colour)[] axes = [(Vector3.UnitX, c.AxisX), (Vector3.UnitY, c.AxisY), (Vector3.UnitZ, c.AxisZ)];
+        for (var i = 0; i < axes.Length; i++)
+        {
+            if (s.Camera.Project(axes[i].Axis * length, s.Width, s.Height) is not { } tip)
+            {
+                continue;
+            }
+
+            // Beyond the tip along the axis on screen; an axis pointing at the eye has no direction there, so up and right.
+            var along = tip - origin;
+            var direction = along.Length() > 4 * s.Scale ? Vector2.Normalize(along) : Vector2.Normalize(new Vector2(1, -1));
+            var at = tip + direction * (float)(12 * s.Scale);
+            var rect = Snap(new PixelRect(at.X - size / 2, at.Y - size / 2, size, size));
+            OverlayRect(s, rect, axes[i].Colour, size / 2, labels, i, 3, text: c.Background);
+        }
+    }
+
+    /// <summary>A warning in the view, top left (the view cube is top right): one line, in the warning colour, on a pill.</summary>
+    private void DrawWarning(FrameState s, string warning)
+    {
+        var c = s.Colours;
+        var margin = (float)(12 * s.Scale);
+        // Wide enough for the text at the app's small size (about 6.2 pixels a character in Inter), but inside the view
+        // and clear of the view cube; the label artist shrinks the text if it's still too long.
+        var room = s.Width - 2 * margin - (float)(140 * s.Scale);
+        var width = MathF.Round(MathF.Max(40, MathF.Min((float)((warning.Length * 6.2 + 24) * s.Scale), room)));
+        var height = MathF.Round((float)(22 * s.Scale));
+        var rect = new PixelRect(MathF.Round(margin), MathF.Round(margin), width, height);
+        var labels = LabelTexture([warning], (int)width, (int)height, NoteLayout.TextSize * s.Scale);
+        OverlayPanel(s, rect, c.Warning, c.CubeFace, (float)(Toolbar.Radius * s.Scale));
+        OverlayRect(s, rect, c.CubeFace, (float)(Toolbar.Radius * s.Scale), labels, 0, 1, text: c.Warning);
     }
 
     /// <summary>A panel: a one-pixel edge, then the panel inside it.</summary>
