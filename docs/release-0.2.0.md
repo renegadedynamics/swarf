@@ -273,6 +273,12 @@ steps less than 600 ms apart, any move to a pose: a fit, the view cube, facing a
 where it left for going forward, and a new change forgets those, as a browser does. A pick isn't a change. The
 browser's mouse buttons are left alone for now, since the page's own back would leave the app.
 
+Dark theme colours: everything the viewer draws comes from the theme (`Tokens.ViewerColours`). New `ViewerColours`
+for a toolbar or list button and the text on a hovered one; the pivot, a section's caps and hatching, a Boolean's
+ghosted tool (Error, UsedBy, Uses) and a sketch's conflicts and warnings (Error, Warning) themed; a theme change redraws
+a sketch's marks and re-tints the ghost. Tested: no colour in the dark theme is left at the light theme's, and text and
+lines meet a contrast ratio on what they're drawn on (4.5 for text) in both themes.
+
 ## Later, not yet planned
 
 - ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the

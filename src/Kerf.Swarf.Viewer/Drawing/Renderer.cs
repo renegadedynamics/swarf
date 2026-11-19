@@ -17,6 +17,12 @@ public sealed record ViewerColours
     /// <summary>What the cursor is over.</summary>
     public Vector3 Hover { get; init; } = new(1.0f, 0.72f, 0.42f);
 
+    /// <summary>Text on the hover colour: a hovered button's in the toolbar or the list under the cursor.</summary>
+    public Vector3 HoverText { get; init; } = new(0.25f, 0.28f, 0.33f);
+
+    /// <summary>A button in the toolbar near the selection or the list under the cursor, on its panel (CubeFace).</summary>
+    public Vector3 Button { get; init; } = new(0.94f, 0.95f, 0.965f);
+
     public Vector3 Pivot { get; init; } = new(0.85f, 0.15f, 0.1f);
     public Vector3 CubeFace { get; init; } = new(0.88f, 0.9f, 0.93f);
     public Vector3 CubeText { get; init; } = new(0.25f, 0.28f, 0.33f);
@@ -787,7 +793,7 @@ public sealed class Renderer
         _gl.BindVertexArray(_quad);
         var c = s.Colours;
         var edge = Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f);
-        var button = Vector3.Lerp(c.CubeFace, Vector3.One, 0.5f);
+        var button = c.Button;
 
         if (s.Box is { } box)
         {
@@ -821,7 +827,8 @@ public sealed class Renderer
             OverlayPanel(s, stack.Panel, edge, c.CubeFace);
             for (var i = 0; i < rows.Length; i++)
             {
-                OverlayRect(s, rows[i], stack.Hovered == i ? c.Hover : button, (float)(4 * s.Scale), labels, i, rows.Length);
+                OverlayRect(s, rows[i], stack.Hovered == i ? c.Hover : button, (float)(4 * s.Scale), labels, i, rows.Length,
+                            text: stack.Hovered == i ? c.HoverText : null);
             }
         }
 
@@ -832,7 +839,8 @@ public sealed class Renderer
             OverlayPanel(s, toolbar.Bar, edge, c.CubeFace);
             for (var i = 0; i < buttons.Length; i++)
             {
-                OverlayRect(s, buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, buttons.Length);
+                OverlayRect(s, buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, buttons.Length,
+                            text: toolbar.Hovered == i ? c.HoverText : null);
             }
         }
 
@@ -882,12 +890,12 @@ public sealed class Renderer
     }
 
     private void OverlayRect(FrameState s, PixelRect r, Vector3 colour, float radius, int labels = 0, int cell = -1, int cells = 1,
-                             float alpha = 1, bool dashed = false)
+                             float alpha = 1, bool dashed = false, Vector3? text = null)
     {
         _gl.Uniform4f(_uOverlayRect, r.X, r.Y, r.Width, r.Height);
         _gl.Uniform1f(_uOverlayRadius, Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
         Colour3(_uOverlayColour, colour);
-        Colour3(_uOverlayText, s.Colours.CubeText);
+        Colour3(_uOverlayText, text ?? s.Colours.CubeText);
         var textured = cell >= 0 && labels != 0;
         _gl.Uniform1f(_uOverlayTextured, textured ? 1 : 0);
         _gl.Uniform1f(_uOverlayAlpha, alpha);
