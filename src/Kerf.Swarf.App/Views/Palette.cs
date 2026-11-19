@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Swarf.Theme;
@@ -9,8 +10,12 @@ namespace Kerf.Swarf.App.Views;
 
 /// <summary>One thing the palette can do: add a node of an operation, or run a command. The description, if any, shows
 /// under the list while the item is highlighted (an operation's own documentation), so a maker can tell what it does
-/// before adding it.</summary>
-public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null);
+/// before adding it. The id is an operation's; a command, which has none, is known by its title.</summary>
+public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null)
+{
+    /// <summary>What the synonyms, the absences and the recently used know the item by: its operation's id, or its title.</summary>
+    public string Key => Id ?? Title;
+}
 
 /// <summary>
 /// The command palette (vision.md: the toolbox mainly as a palette, Ctrl+K or Space). A search box at the top of the
@@ -20,21 +25,32 @@ public sealed record PaletteItem(string Title, string Detail, string Icon, Actio
 public sealed class Palette : UserControl
 {
     private readonly Func<IReadOnlyList<PaletteItem>> _items;
+    private readonly Func<IPreferences?> _preferences;
     private readonly TextBox _search;
+    private readonly TextBlock _note;
     private readonly StackPanel _list = new();
     private readonly Border _results;
     private readonly TextBlock _description;
     private readonly Border _descriptionBox;
-    private List<PaletteItem> _shown = [];
+    private List<PaletteFound> _shown = [];
+
+    // Whether the next text typed may be the character of the key that opened the palette (the "k" of Ctrl+K, the
+    // Space). In the multithreaded browser build a key is handled on the UI thread after the browser has already
+    // turned it into text, and that text arrives once the palette has the focus. It's the opening key's echo only if
+    // no key has come down in the box first: a key typed on purpose always does.
+    private bool _openingEcho;
 
     // A follow-up choice the palette asks for in place of everything it offers (a polygon's number of sides), until it
     // closes.
     private IReadOnlyList<PaletteItem>? _choices;
     private int _index;
 
-    public Palette(Func<IReadOnlyList<PaletteItem>> items)
+    /// <summary>A palette of the items; <paramref name="preferences"/>, where the head keeps them, remember what was
+    /// used recently between launches.</summary>
+    public Palette(Func<IReadOnlyList<PaletteItem>> items, Func<IPreferences?>? preferences = null)
     {
         _items = items;
+        _preferences = preferences ?? (() => null);
         _search = new TextBox
         {
             PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
@@ -52,6 +68,22 @@ public sealed class Palette : UserControl
             }
         });
         _search.KeyDown += OnKey;
+        _search.AddHandler(KeyDownEvent, (_, _) => _openingEcho = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _search.AddHandler(TextInputEvent, (_, e) =>
+        {
+            if (_openingEcho && e.Text is "k" or "K" or " ")
+            {
+                e.Handled = true;
+            }
+
+            _openingEcho = false;
+        }, RoutingStrategies.Tunnel);
+        _note = Ui.Text("", colour: Tokens.Muted);
+        _note.TextWrapping = TextWrapping.Wrap;
+        _note.TextTrimming = TextTrimming.None;
+        _note.Name = "PaletteNote";
+        _note.Margin = new Thickness(Tokens.SpaceS);
+        _note.IsVisible = false;
         _description = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _description.TextWrapping = TextWrapping.Wrap;
         _description.Name = "PaletteDescription";
@@ -65,7 +97,9 @@ public sealed class Palette : UserControl
         }.Token(Border.BorderBrushProperty, Tokens.Border);
         var results = new DockPanel();
         DockPanel.SetDock(_descriptionBox, Dock.Bottom);
+        DockPanel.SetDock(_note, Dock.Top);
         results.Children.Add(_descriptionBox);
+        results.Children.Add(_note);
         results.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 420 });
         _results = new Border
         {
@@ -98,6 +132,7 @@ public sealed class Palette : UserControl
         else
         {
             _search.SelectAll();
+            _openingEcho = true;
         }
 
         Open();
@@ -120,6 +155,7 @@ public sealed class Palette : UserControl
 
     public void Close()
     {
+        _openingEcho = false;
         _choices = null;
         _search.PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}";
         _results.IsVisible = false;
@@ -130,23 +166,47 @@ public sealed class Palette : UserControl
     /// <summary>The palette closed, however it closed (after running a choice, if one was made).</summary>
     public event Action? Closed;
 
-    /// <summary>Items whose words all start a word of the title or detail: a title that is exactly what was typed first
-    /// ("sketch" finds Sketch before Sketch union), then the title's matches.</summary>
-    public static List<PaletteItem> Match(IEnumerable<PaletteItem> items, string? query)
+    /// <summary>The preference that keeps the keys of the items used most recently, newest first, one to a line.</summary>
+    public const string RecentKey = "palette.recent";
+
+    /// <summary>How many recently used items lead the list when the box is empty.</summary>
+    public const int RecentCount = 5;
+
+    /// <summary>The recently used list with <paramref name="key"/> put first (once), kept to <see cref="RecentCount"/>.</summary>
+    public static string Remember(string? remembered, string key) =>
+        string.Join('\n', new[] { key }.Concat(Recent(remembered).Where(k => k != key)).Take(RecentCount));
+
+    /// <summary>The keys in a recently used list, newest first.</summary>
+    public static IReadOnlyList<string> Recent(string? remembered) =>
+        (remembered ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>The items with the recently used first, newest first, then the rest in the catalogue's order. A key
+    /// remembered for something not offered now (a sketch's node outside a sketch, a deleted function) is passed over.</summary>
+    public static List<PaletteItem> RecentFirst(IReadOnlyList<PaletteItem> items, string? remembered)
     {
-        var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        static bool Starts(string text, string word) =>
-            text.Split(' ', '-', '›').Any(w => w.StartsWith(word, StringComparison.OrdinalIgnoreCase));
-        return items
-            .Where(i => words.All(w => Starts(i.Title, w) || Starts(i.Detail, w)))
-            .OrderBy(i => string.Equals(i.Title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? 0
-                : words.Length > 0 && Starts(i.Title, words[0]) ? 1 : 2)
-            .ToList();
+        var recent = Recent(remembered).Select(k => items.FirstOrDefault(i => i.Key == k)).OfType<PaletteItem>().Distinct().ToList();
+        return [.. recent, .. items.Where(i => !recent.Contains(i))];
+    }
+
+    /// <summary>What the palette lists for a search: a follow-up choice's items by title only; the catalogue by
+    /// <see cref="PaletteSearch"/>, or, with nothing typed, the recently used first.</summary>
+    public PaletteResult Search(string? text)
+    {
+        if (_choices is { } choices)
+        {
+            return PaletteSearch.Find(choices, text, catalogue: false);
+        }
+
+        var items = _items();
+        return string.IsNullOrWhiteSpace(text)
+            ? new([.. RecentFirst(items, _preferences()?.Get(RecentKey)).Select(i => new PaletteFound(i, PaletteTier.Title, null))], null)
+            : PaletteSearch.Find(items, text);
     }
 
     private void Filter()
     {
-        _shown = Match(_choices ?? _items(), _search.Text);
+        var result = Search(_search.Text);
+        _shown = [.. result.Found];
         _index = 0;
         _list.Children.Clear();
         for (var i = 0; i < _shown.Count; i++)
@@ -154,24 +214,42 @@ public sealed class Palette : UserControl
             _list.Children.Add(ItemView(_shown[i], i));
         }
 
-        if (_shown.Count == 0)
-        {
-            _list.Children.Add(Ui.Text($"Nothing matches \"{_search.Text}\".", colour: Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS)));
-        }
-
+        // Said plainly above the list: what Swarf hasn't got (the ways round it listed below), or that nothing matched
+        // and what to try.
+        var note = result.Absent?.Message ?? (_shown.Count == 0 ? Nothing(_search.Text ?? "") : null);
+        _note.Text = note ?? "";
+        _note.IsVisible = note is not null;
+        _note.Token(TextBlock.ForegroundProperty, result.Absent is null ? Tokens.Muted : Tokens.Text);
         Highlight();
     }
 
-    private Control ItemView(PaletteItem item, int index)
+    /// <summary>What an empty result says: that nothing matched, and what to try.</summary>
+    public static string Nothing(string text) =>
+        $"Nothing matches “{text.Trim()}”. Try the start of a word, one word at a time, or another word for the same " +
+        "thing: Swarf says Cut for subtract, Union for combine, Fillet for round. Clear the box to see everything.";
+
+    private Control ItemView(PaletteFound found, int index)
     {
+        var item = found.Item;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*,Auto") };
         grid.Children.Add(Icons.Create(Icons.Has(item.Icon) ? item.Icon : Icons.Plus, 14, Tokens.Muted));
         var text = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Text(item.Title), Ui.Text(item.Detail, Tokens.TextSmall, Tokens.Muted) } };
+        if (found.Hint is { } hint)
+        {
+            // Why it was found when its title doesn't say, so the maker learns Swarf's word for it: a synonym in the
+            // accent, as it's the answer; a description's word quieter, as it's only a lead.
+            var why = Ui.Text(hint, Tokens.TextSmall, found.Tier == PaletteTier.Synonym ? Tokens.Accent : Tokens.Muted);
+            why.Name = "PaletteHint";
+            text.Children.Add(why);
+        }
+
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         if (item.Shortcut is not null)
         {
             var shortcut = Ui.Text(Ui.Keys(item.Shortcut), Tokens.TextSmall, Tokens.Muted);
+            shortcut.Name = "PaletteShortcut";
+            shortcut.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0);
             Grid.SetColumn(shortcut, 2);
             grid.Children.Add(shortcut);
         }
@@ -192,7 +270,7 @@ public sealed class Palette : UserControl
 
     private void Highlight()
     {
-        var description = _index < _shown.Count ? _shown[_index].Description : null;
+        var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
         _description.Text = description ?? "";
         _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)
@@ -225,7 +303,7 @@ public sealed class Palette : UserControl
                 e.Handled = true;
                 break;
             case Key.Enter when _shown.Count > 0:
-                Run(_shown[_index]);
+                Run(_shown[_index].Item);
                 e.Handled = true;
                 break;
             case Key.Escape:
@@ -238,7 +316,13 @@ public sealed class Palette : UserControl
 
     private void Run(PaletteItem item)
     {
-        // Run before closing, so the item still knows what the palette was opened for (a block to add to).
+        // Run before closing, so the item still knows what the palette was opened for (a block to add to). Remembered
+        // for the next empty palette; a follow-up choice (a polygon's sides) isn't something to look for again.
+        if (_choices is null && _preferences() is { } preferences)
+        {
+            preferences.Set(RecentKey, Remember(preferences.Get(RecentKey), item.Key));
+        }
+
         _results.IsVisible = false;
         item.Run();
         Close();
