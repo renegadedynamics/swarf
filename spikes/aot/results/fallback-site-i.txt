@@ -1,0 +1,5 @@
+site no frame within 60 s
+at http://127.0.0.1:8802/ isolated=false
+errors: MONO_WASM: Assert failed: SharedArrayBuffer is not enabled on this page. Please use a modern browser and set Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy http headers. See also https://aka.ms/dotnet-wasm-features Error: Assert failed: SharedArrayBuffer is not enabled on this page. Please use a modern browser and set Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy http headers. See also https://aka.ms/dotnet-wasm-features | EXCEPTION Error: Assert failed: SharedArrayBuffer is not enabled on this page. Please use a modern browser and set Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy http headers. See also https://aka.ms/dotnet-wasm-features
+    at qe (http://127.0.0.1:8802/_framework/dotnet.xk8k2bmjac.js:4:23172)
+    at http://127.0.0.1:8802/_framework/dotnet.xk8k2bmjac.js:4:39438

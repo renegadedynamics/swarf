@@ -1,0 +1,12 @@
+st-interp exit=0 seconds=45
+brotli= 10830486
+uncompressed= 34719273
+   2510615 dotnet.native.dj525f2xob.wasm.br
+   2295152 Kerf.Kernel.ModelingAlgorithms.d0cp29gjct.wasm.br
+   1131704 Kerf.Kernel.ModelingData.hwpf5s4foq.wasm.br
+    570200 System.Private.CoreLib.vkcepvkjsf.wasm.br
+    474193 Avalonia.Fonts.Inter.oxv7xlfdb3.wasm.br
+    467076 Kerf.Kernel.Foundation.x084awx58p.wasm.br
+    459404 Avalonia.Base.7yq25aao5b.wasm.br
+    264699 Avalonia.Controls.03hernyidz.wasm.br
+warnings:        0

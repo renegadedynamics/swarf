@@ -1,0 +1,6 @@
+cold swarf-ready 4205 served=20730289
+warm swarf-ready 934 served=678
+cold-20mbit swarf-ready 9395 served=20730289
+cold swarf-ready 900 served=20730289
+warm HUNG (no frame within 60 s); last lines:  served=678
+run-failed Network.emulateNetworkConditions not answered in 60 s
