@@ -19,7 +19,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 
 /// <summary>
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
-/// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
+/// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name or key (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
 /// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into an object or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
 /// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
@@ -253,12 +253,11 @@ public static partial class ArgumentText
         _ => throw new AssistException($"{p.DisplayName} takes yes or no; not \"{text}\"."),
     };
 
-    private static ChoiceValue Choice(string text, Parameter p)
-    {
-        var choices = p.Choices ?? [];
-        var match = choices.FirstOrDefault(c => string.Equals(c, Unquote(text), StringComparison.OrdinalIgnoreCase));
-        return match is not null ? new ChoiceValue(match) : throw new AssistException($"{p.DisplayName} is one of {string.Join(", ", choices)}; not \"{text}\".");
-    }
+    // By its name or its key, either way (D15 of docs/format-4.md): "New solid" or new. Stored by the key.
+    private static ChoiceValue Choice(string text, Parameter p) =>
+        p.OptionNamed(Unquote(text)) is { } match
+            ? new ChoiceValue(match.Key)
+            : throw new AssistException($"{p.DisplayName} is one of {string.Join(", ", (p.Choices ?? []).Select(o => o.Name))}; not \"{text}\".");
 
     private static string Unquote(string text) => text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;
 

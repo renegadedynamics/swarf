@@ -27,7 +27,8 @@ public static class McpTools
         WARNING is never noise: fix its cause.
 
         Nodes run top to bottom, and most operations take the node above as their shape. Nodes are named by name or place:
-        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, Z, "text", above,
+        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, a choice by its name
+        or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
         a number's expression (inputs.length - 2 * wall, floor(inner / 15), wall + 2: names bare or with @; + - * /,
         min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi; a bare number beside a
         length in + or - is mm), and a condition's (width > 30 and not (holes = 4): < <= = != >= >, and, or, not; an

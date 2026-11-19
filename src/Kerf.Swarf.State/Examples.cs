@@ -44,11 +44,11 @@ public static class Examples
         var hole = Node("sketch.move", ("sketch", up), ("offset", new Literal(new VectorValue(25, 0, 0)))).WithName("hole"); // the right end's centre
         var cut = Node("sketch.cut", ("sketch", new NodeReference(outline.Id)), ("tool", up)).WithName("profile");
         var link = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(8))).WithName("link");
-        var top = Core.Graphs.Node.Create("select.faces", Core.Operations.BuiltIn.SelectorVersion, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
+        var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
         var onTop = Node("sketch.on-face", ("sketch", up), ("face", new NodeReference(top.Id)));
         // The boss, joined to the link in the same node.
-        var raised = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("Join"))),
+        var raised = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
                          ("target", new NodeReference(link.Id))).WithName("part");
         return Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised);
     }

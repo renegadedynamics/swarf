@@ -1,0 +1,40 @@
+{
+  "1": {
+    "kind": "number",
+    "number": 50,
+    "dimension": "length",
+    "warnings": 0
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 1001.0619298297468,
+    "bounds": [
+      -8,
+      -8,
+      0,
+      58,
+      8,
+      0
+    ],
+    "warnings": 0
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 4004.2477199250197,
+    "area": 2603.18578948924,
+    "bounds": [
+      -8,
+      -8,
+      0,
+      58,
+      8,
+      4
+    ],
+    "warnings": 0
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "budghipqny",
+      "operation": "op.loft",
+      "arguments": {
+        "ruled": {
+          "boolean": false
+        },
+        "result": {
+          "choice": "new"
+        }
+      }
+    }
+  ]
+}
