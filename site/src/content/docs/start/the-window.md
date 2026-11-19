@@ -70,3 +70,11 @@ says so.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.
+
+## What Swarf remembers
+
+Swarf keeps your choices between runs: the theme you chose in the palette (**Light theme**, **Dark theme**, or **Theme
+as the system's**), how wide the sidebar is and how it's shared between the graph and the inspector (drag the lines
+between them), which nodes you had open in each graph, and the questions you chose not to be asked again. On the
+desktop it also keeps the window's size and place, and whether it was maximised; if that place is on a screen that's
+no longer connected, the window opens where the system puts it instead.

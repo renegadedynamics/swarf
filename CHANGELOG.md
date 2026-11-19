@@ -17,6 +17,19 @@ how to use it all.
 - **0.2 doesn't open 0.1's files.** The file format changed with the names (version 3). A 0.1 file is refused with a
   message saying so, never opened wrongly. Only Swarf's owner and one tester had used 0.1.
 
+### Keeping your work
+
+- **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never
+  your own file). If Swarf crashes or the power goes, the next start offers it back with the file's name and when it
+  was last changed, to restore or discard; it says too if the file has changed on disk since. Saving, or closing without
+  saving, removes the copy. If a copy can't be written, Swarf says so once, with why, and keeps the last good one. The
+  web app's copy in the browser now works the same way.
+- **Closing with unsaved changes asks** whether to save them, not save them, or cancel.
+- **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
+  the welcome panel; a file that's gone is marked missing and can be taken off the list.
+- **Swarf remembers** the theme, the window's size and place (if it still fits a screen), and the sidebar's width and
+  split. Preferences that can't be read are kept aside and said, and Swarf starts with the defaults.
+
 ### Exploring a large graph
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:

@@ -355,6 +355,27 @@ prefers another.
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
   .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
 
+**C23. The maker's work and choices are kept.** *Proposed* (Claude, 19 November 2026, with the desktop's safety nets;
+for the owner to settle). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.
+
+- **Autosave writes a recovery copy, never the maker's file.** Saving stays the maker's act. `Autosave` (in the app,
+  shared by both heads) writes a copy of a graph with unsaved changes a second after the last change, under a key of
+  its own for each open document (from its file's path, or "untitled"), and removes it on a clean save, or when the
+  changes are discarded. The store is the head's (`IRecoveryStore`): files in `recovery` beside `preferences.json` on
+  the desktop (`FileRecoveryStore`), local storage in the browser. Every write is atomic: a temporary file, then a move.
+  A run holds its keys by an unshared lock file, which the system lets go of when the run ends, however it ends; a copy
+  whose lock can be taken was left by a run that's gone.
+- **A copy left by an earlier run is offered, never restored or discarded unasked:** in a panel of its own at the top
+  of the sidebar (not the banner, which other messages replace), with the file's name, when it was last changed, and
+  whether the file has changed on disk since or gone (from a SHA-256 of the file as Swarf last read or wrote it).
+- **A copy that can't be written** (a graph the file's checks refuse, a full disk, a folder that can't be written)
+  leaves the last good one, and the maker is told once, with the reason; then again only when it works again.
+- **Closing with unsaved changes asks:** Save, Don't save, or Cancel.
+- **Preferences** are one JSON object of strings, written whole and atomically. One that can't be read is moved aside
+  (`preferences.unreadable-<date>.json`), Swarf starts with the defaults, and says so once; one that can't be written
+  is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits a connected
+  screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask again".
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
