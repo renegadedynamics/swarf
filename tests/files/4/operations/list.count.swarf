@@ -1,0 +1,13 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "5845yg2btw",
+      "operation": "list.count",
+      "arguments": {}
+    }
+  ]
+}

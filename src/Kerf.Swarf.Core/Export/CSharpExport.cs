@@ -738,7 +738,7 @@ public static class CSharpExport
         }
     }
 
-    // Choices are written bare (the operation turns "Z" into Axis.Z); the rest as C# literals.
+    // Choices are written bare, by key (the operation turns "z" into Axis.Z); the rest as C# literals.
     private static string Literal(Value value, string where) => value switch
     {
         NumberValue n => Results.CSharp(n.Number),

@@ -301,6 +301,158 @@ app, and the command line, from one tag.
 *Planned:* see [release-0.2.0.md](release-0.2.0.md). `main` is 0.2.0 from 17 November 2026; 0.1.x is on
 `release/0.1`. First: exploring a large sheet (collapsing, groups, what a parent row shows).
 
+## Closing the gap, to 1.0 (owner, 19 November 2026)
+
+*Written 19 November 2026, after an analysis of Swarf against Fusion, SOLIDWORKS, Onshape, FreeCAD and the maker-first
+and code-first modellers, from their documents and from what their users say. This is the order of work from here to
+1.0, and it comes before everything under "Later".*
+
+**What the analysis found.** Swarf is ahead of every tool surveyed on what makers come to fear in their second year:
+history that breaks quietly, and files a vendor holds. It is behind nearly all of them on what a maker touches in the
+first hour: a sketch is drawn out of context on world XY, nothing is dragged, position is typed arithmetic, one hole
+takes five or six nodes, nothing comes in and nothing can be measured. Users of every rival forgive missing features
+and don't forgive a bewildering first hour. So the engine's ideas stay (the model at any node, selectors you can see,
+errors as values, reordering that can't break the model, control flow and functions, the C# export, no modes, a
+plain-text file) and the front door is rebuilt on them.
+
+**The owner's terms** (19 November 2026):
+
+- Remove anti-patterns early. The aim is a base with no bad or limiting legacy by 1.0.
+- The file format and every integration may break. Old files need not load, and no migration is wanted before 1.0.
+- Any convention may change, so long as the change is recorded in [conventions.md](conventions.md) and reported to
+  the owner.
+- Kerf may be changed by pull request where Swarf needs it (CLAUDE.md).
+- `release/0.1` is left alone: nothing here is taken back to it.
+- The work is done by agents on branches, several at once, and the session that directs them reviews and merges
+  their pull requests (CLAUDE.md gives the rule for merging).
+
+### How the work is run
+
+- **Lanes.** Four at most are open at once, and each owns its files: Core (the model, the file, the operations),
+  sketching, the viewer, and the shell with the documents. Two pull requests that would meet in one file are done one
+  after the other. There are no stacked pull requests.
+- **Every pull request** branches from `main` and does one thing. A fault is first shown by a failing test. A change
+  to the interface comes with headless screenshots. What it changes in the examples, `tests/files`, the guide, the
+  assistant tools, the C# export and conventions.md changes in the same pull request, so `main` works after each one.
+- **Review.** Each is read by the directing session, and anything that isn't small is also read by a reviewer that
+  sees only the change and what it was asked to do. It merges when every check has passed and nothing conflicts. If
+  `main` goes red, mending it comes before all else.
+- **What tests can't judge.** Whether a drag or a sketch feels right is the owner's to say. Interface work merges
+  without waiting, each with a note of what to try, and is changed afterwards if he finds it wrong.
+
+### Phase 0. Groundwork
+
+*Done, 19 November 2026,* except the last two.
+
+- The audit's claims were run against `main`: all but two held, and four more faults were found on the way.
+- Kerf was audited at the commit to be released as 0.9.0. Much that was thought missing is there and unused: STEP and
+  STL reading, DXF writing, extruding to a face and with a taper, chamfers of two distances, scaling, shells with
+  chosen openings, every measurement, text, counterbored and countersunk holes, a helix to sweep along, a plane from a
+  face, and (new in 0.9.0) ellipses, splines and model edges projected into a sketch. Not there: ready-made threads,
+  reading SVG, DXF and 3MF, sketch trimming and offsetting that keep their constraints, and wall thickness.
+- The breaking changes were designed as one window: [format-4.md](format-4.md).
+- *To do:* take Kerf 0.9.0.
+- *To do:* split the four largest interface files (`GraphPanel.cs`, `MainView.cs`, `Inspector.cs`, `SketchMode.cs`)
+  along their regions, with no change in behaviour, so that lanes don't meet in them.
+
+### Phase 1. Format 4, and the anti-patterns
+
+Every breaking change to the model, the file and the integrations lands together, so the format can then hold steady
+to 1.0. [format-4.md](format-4.md) has the decisions and the pull requests. In brief: inputs are references by id, and
+"the node above" is a default and a picture; no selection is chosen for the maker; a selection knows its shape and
+what it selected; planes and axes are values; a Sketch takes a plane or a face and starts empty; one operation per
+idea; numbers keep their units; errors are data that name the failing edges; tables are data.
+
+Beside it, in the lanes it leaves free:
+
+- **The desktop's safety nets:** autosave and recovery (shared with the browser's), recent files, and the theme and
+  other preferences saved.
+- **Finding things:** a palette that matches loosely, by synonyms ("pocket", "round", "subtract", "thread") and by
+  descriptions, with what was used lately first and each item's shortcut shown.
+- **Seeing where things are:** a grid, the origin and axes, and an optional outline of the printer's bed.
+- **The browser's speed:** a trial of ahead-of-time compilation, which Kerf measures as four to seven times faster.
+- **The guide's stale pages:** the FAQ's claim of a Linux desktop app, the pages that still say "Swarf 0.1", and the
+  keys the guide doesn't list.
+- **Kerf:** history recorded by every operation (for "made by this node"); request 12; a chamfer that throws where a
+  fillet fails properly; a through hole.
+
+### Phase 2. The front door
+
+- **Drawing in context:** the model in view while sketching, ghosted or sliced at the sketch's plane; model edges as
+  references; the origin and the grid to snap to; double-click to enter.
+- **Editing a sketch in the view:** double-click a dimension; sizes typed while drawing; inference for midpoints,
+  tangents, perpendiculars and the origin; every constraint reachable from the canvas; a click on "N free" that
+  selects what is free; a legend for the sketch's colours.
+- **The sketch tools every rival has:** trim, extend, offset, corner fillet, mirror, pattern; an arc through three
+  points, a rectangle from its centre, a polygon of any number of sides; ellipses and splines.
+- **Legible failure:** the failing edge or face drawn on the model; one list of problems with the root cause first;
+  `check` in the app.
+- **Measure and context:** a measure tool, and the size of the bare selection on the status line; the rest of the
+  model ghosted behind the selected node, with a colour and an eye for each body.
+
+### Phase 3. Touch and reach
+
+- **Handles and placement,** on one pattern for every tool: a handle to move and turn, with Tab to type; drag an
+  Extrude's distance and a Fillet's radius; "put this on that face"; align.
+- **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
+  with clearance, never cosmetic; pockets for heat-set inserts.
+- **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
+  along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
+- **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
+  sketches; a reference image scaled by two points.
+- **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
+  SVG and DXF from a sketch or a face.
+- **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall.
+- **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
+  operations, shown and changeable; navigation presets; two-finger pan and pinch.
+
+### Phase 4. Ship
+
+A first project guided in the app, on a real part; one pass over the vocabulary, tested on newcomers; the format
+fixed, with the promise that every later Swarf opens every file from 1.0 on; signed and notarised installers, a
+Linux package and the public web app (the certificates and the tags are the owner's).
+
+### Soon after 1.0
+
+A printer's fit profile; parameters as a customiser, then a page to share one; deeper selectors and their repair;
+text on curved faces; splitting with connectors; a shared library of functions; variable fillets and per-face shells;
+variants; colour by body in 3MF; checks an assistant can assert; curated hardware; laser basics. Assemblies
+([assemblies.md](assemblies.md)) follow once one part is right.
+
+### Deliberately not
+
+CAM, slicing and mass estimates. One-shot text-to-CAD. A canvas of nodes and wires. A scripting language of Swarf's
+own. Accounts, cloud storage, licence gates, metered AI or paid export. Cosmetic threads. An AI that constrains
+sketches in place of the count of what is free. A ribbon, workbenches or modes, a history-free mode among them. A
+vendor's catalogue. Photoreal rendering, simulation, generative design and sculpting.
+
+### The anti-patterns, and where each one goes
+
+The analysis listed 38 things users of other tools report as faults. Swarf does ten of them today and fourteen in
+part. Each is closed where the table says.
+
+| What Swarf does today | Closed by |
+|---|---|
+| Inserting or deleting a node changes its neighbour's input without a word | Phase 1: inputs by id; delete asks |
+| A view and an input that depend on which node is above or selected | Phase 1: inputs by id |
+| A default Fillet rounds a hole's rim; a new Cut takes the wrong operand; primitives sit half below the bed; a cylinder takes a radius | Phase 1: no selection chosen for the maker; the Boolean's defaults; primitives on the bed, by diameter |
+| "Offset" means three things, "Sweep" two; two Extrudes; Union and Join | Phase 1: one operation and one word per idea |
+| "Group", "Regions", "Outline", "node above" to learn before a first part | Phase 1 for the names in the file; phase 4's vocabulary pass for the rest |
+| Kerf's own words reach the maker; a failure isn't shown on the model | Phase 1: errors as data. Phase 2: drawn, and listed |
+| No list of problems; `check` only on the command line | Phase 2 |
+| Two Kerf faults are quiet (requests 11 and 12) | 11 is fixed in Kerf 0.9.0; 12 by a pull request to Kerf |
+| A fingerprint that misses a different edge of the same size | Phase 1: what a selection selected, element by element |
+| Descriptions that promise more than the operation does (holes, text, patterns, mirror) | Phase 1, as each operation is changed; phase 3's depth |
+| No catalogue but a palette that matches word beginnings; no shortcuts for operations | Phase 1: the palette. Phase 3: shortcuts |
+| The sketch's colours have no legend | Phase 2 |
+| Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
+| No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |
+| No printability checks | Phase 3 |
+| The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
+| Tutorials are the only way in | Phase 4: the guided first project |
+| An unsigned installer; no Linux package; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
+| A file format that later versions can't open | Allowed until 1.0 by the owner's terms; the promise from 1.0 on |
+
 ## Later
 
 - ~~**Text in the view** (owner, 16 November 2026: "it's not pretty at the moment").~~ *Done, 16 November 2026:* the

@@ -1,0 +1,239 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "icm8eperj2",
+      "name": "length",
+      "parameter": {},
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "number": 90,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "dq3u2f2s5v",
+      "name": "holes",
+      "parameter": {},
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "number": 5,
+          "unit": ""
+        }
+      }
+    },
+    {
+      "id": "fxxnjm6cbc",
+      "name": "pitch",
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "call": "math.divide",
+          "arguments": {
+            "a": {
+              "node": "icm8eperj2"
+            },
+            "b": {
+              "node": "dq3u2f2s5v"
+            },
+            "bare": {
+              "text": ""
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "t28fg7pdbc",
+      "name": "half",
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "call": "math.divide",
+          "arguments": {
+            "a": {
+              "node": "icm8eperj2"
+            },
+            "b": {
+              "number": 2,
+              "unit": ""
+            },
+            "bare": {
+              "text": "b"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "7ed8b4zkq7",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "node": "icm8eperj2"
+        },
+        "width": {
+          "number": 24,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "qtw4vfskp4",
+      "name": "drilled",
+      "operation": "flow.for",
+      "arguments": {
+        "count": {
+          "node": "dq3u2f2s5v"
+        }
+      },
+      "blocks": [
+        {
+          "name": "body",
+          "nodes": [
+            {
+              "id": "rihbpuh87n",
+              "name": "x",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.subtract",
+                  "arguments": {
+                    "a": {
+                      "call": "math.multiply",
+                      "arguments": {
+                        "a": {
+                          "call": "math.add",
+                          "arguments": {
+                            "a": {
+                              "loop": "qtw4vfskp4"
+                            },
+                            "b": {
+                              "number": 0.5,
+                              "unit": ""
+                            },
+                            "bare": {
+                              "text": "b"
+                            }
+                          }
+                        },
+                        "b": {
+                          "node": "fxxnjm6cbc"
+                        },
+                        "bare": {
+                          "text": ""
+                        }
+                      }
+                    },
+                    "b": {
+                      "node": "t28fg7pdbc"
+                    },
+                    "bare": {
+                      "text": ""
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "2x6bjjfuau",
+              "operation": "value.vector",
+              "arguments": {
+                "x": "above"
+              }
+            },
+            {
+              "id": "pr3t6x9pgb",
+              "operation": "fn.hole",
+              "arguments": {
+                "at": "above",
+                "shape": {
+                  "node": "qtw4vfskp4"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "id": "fn.hole",
+      "name": "Hole",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        },
+        {
+          "name": "at",
+          "kind": "vector",
+          "default": {
+            "vector": [
+              0,
+              0,
+              0
+            ],
+            "unit": "mm"
+          }
+        },
+        {
+          "name": "radius",
+          "kind": "number",
+          "unit": "mm",
+          "default": {
+            "number": 3,
+            "unit": "mm"
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "id": "4gcpiwtbb3",
+          "operation": "part.cylinder",
+          "arguments": {
+            "radius": {
+              "input": "radius"
+            },
+            "height": {
+              "number": 30,
+              "unit": "mm"
+            }
+          }
+        },
+        {
+          "id": "8ivcsjtu76",
+          "operation": "op.move",
+          "arguments": {
+            "shape": "above",
+            "offset": {
+              "input": "at"
+            }
+          }
+        },
+        {
+          "id": "r78twsevp5",
+          "operation": "op.cut",
+          "arguments": {
+            "shape": {
+              "input": "shape"
+            },
+            "tool": "above"
+          }
+        }
+      ]
+    }
+  ]
+}

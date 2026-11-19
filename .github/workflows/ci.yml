@@ -97,6 +97,32 @@ jobs:
           path: artifacts/browser/wwwroot
           retention-days: 7
 
+  browser-fallback:
+    name: Browser fallback to /basic/
+    # The two builds put together as the web app's site (tools/web/site.mjs), then started in headless Chrome with and
+    # without cross-origin isolation (tools/web/check-fallback.mjs): a page that can't run threads must end up in the
+    # single-threaded build, started, and a browser that can run neither must say so. It needs both builds, so it
+    # runs once they're made, from their artifacts: about a minute, most of it the runner starting.
+    needs: browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: browser-multithreaded
+          path: artifacts/site
+      - uses: actions/download-artifact@v8
+        with:
+          name: browser-single-threaded
+          path: artifacts/basic
+      - name: Put the site together
+        run: node tools/web/site.mjs artifacts/site artifacts/basic
+      - name: Start it with and without isolation
+        run: node tools/web/check-fallback.mjs artifacts/site
+
   show-viewer:
     name: VS Code viewer head
     # The viewer the VS Code extension shows (docs/vscode-extension.md): single-threaded always, in its own clean

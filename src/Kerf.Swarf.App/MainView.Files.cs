@@ -1,0 +1,302 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.App;
+
+public sealed partial class MainView
+{
+    // ----- Files
+
+    /// <summary>Asks whether to throw away unsaved changes; true straight away if there are none.</summary>
+    public Task<bool> ConfirmDiscardAsync(string doing)
+    {
+        if (!Store.State.Dirty)
+        {
+            return Task.FromResult(true);
+        }
+
+        var answer = new TaskCompletionSource<bool>();
+        void Answer(bool discard)
+        {
+            _banner.IsVisible = false;
+            answer.TrySetResult(discard);
+        }
+
+        var text = Ui.Text($"{Store.State.FileName ?? "This graph"} has unsaved changes. Discard them and {doing}?");
+        text.TextWrapping = TextWrapping.Wrap;
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children =
+            {
+                text,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
+            },
+        };
+        _banner.IsVisible = true;
+        return answer.Task;
+    }
+
+    // ----- The file changed on disk (C21: the swarf command line, or an assistant through it)
+
+    private FileSystemWatcher? _watcher;
+    private string? _onDisk; // the file's text as Swarf last read or wrote it, so its own saves aren't news
+
+    /// <summary>Watches the current file, if it is on a disk, for changes made outside Swarf.</summary>
+    private void Watch(string? text)
+    {
+        _watcher?.Dispose();
+        _watcher = null;
+        _onDisk = text;
+        if (Files.CurrentPath is not { } path || !File.Exists(path))
+        {
+            return;
+        }
+
+        _watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
+            EnableRaisingEvents = true,
+        };
+        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => _ = CheckDiskAsync());
+        _watcher.Changed += Changed;
+        _watcher.Renamed += (s, e) => Changed(s, e); // the command line writes beside the file and moves it over
+        _watcher.Created += Changed;
+    }
+
+    /// <summary>
+    /// Looks at the current file on disk; if it isn't what Swarf last read or wrote, offers to reload it (warning that
+    /// unsaved changes would go). Reloading is one undo step, and keeps the assistant's marks.
+    /// </summary>
+    public async Task CheckDiskAsync()
+    {
+        if (Files.CurrentPath is not { } path || !File.Exists(path))
+        {
+            return;
+        }
+
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(path);
+        }
+        catch (IOException)
+        {
+            return; // still being written: the next change notice comes when it's done
+        }
+
+        if (text == _onDisk)
+        {
+            return;
+        }
+
+        var name = Path.GetFileName(path);
+        var dirty = Store.State.Dirty;
+        var message = Ui.Text(dirty
+            ? $"{name} has changed on disk (by the swarf command line, perhaps). Reloading it discards your unsaved changes here."
+            : $"{name} has changed on disk (by the swarf command line, perhaps). Reload it? Undo takes you back.",
+            colour: dirty ? Tokens.Warning : Tokens.Text);
+        message.TextWrapping = TextWrapping.Wrap;
+        message.Name = "BannerText";
+        var reload = Ui.Button("Reload", () =>
+        {
+            _banner.IsVisible = false;
+            try
+            {
+                var graph = GraphFile.Read(Encoding.UTF8.GetBytes(text));
+                _onDisk = text;
+                Store.Dispatch(s => Commands.Reloaded(s, graph));
+            }
+            catch (GraphFileException e)
+            {
+                ShowMessage($"{name} couldn't be read: {e.Message}");
+            }
+        }, accent: true);
+        reload.Name = "Reload";
+        var keep = Ui.Button("Keep mine", () =>
+        {
+            _banner.IsVisible = false;
+            _onDisk = text; // asked once for this change
+        });
+        _banner.Child = new StackPanel
+        {
+            Spacing = Tokens.SpaceS,
+            Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
+        };
+        _banner.IsVisible = true;
+    }
+
+    public async Task NewAsync()
+    {
+        if (await ConfirmDiscardAsync("start a new graph"))
+        {
+            Files.Forget();
+            Watch(null);
+            Store.Dispatch(_ => Commands.New());
+        }
+    }
+
+    public async Task OpenAsync()
+    {
+        if (!await ConfirmDiscardAsync("open another"))
+        {
+            return;
+        }
+
+        try
+        {
+            if (await Files.OpenAsync() is { } file)
+            {
+                var graph = GraphFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                Watch(Encoding.UTF8.GetString(file.Data));
+                Model.FitWhenShown();
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage(e is GraphFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+        }
+    }
+
+    /// <summary>Opens a graph by its path, as the desktop does with a file on its command line (a double-click on a
+    /// .swarf file). Nothing to discard: it happens as Swarf starts.</summary>
+    public async Task OpenPathAsync(string path)
+    {
+        try
+        {
+            if (await Files.OpenPathAsync(path) is { } file)
+            {
+                var graph = GraphFile.Read(file.Data);
+                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                Watch(Encoding.UTF8.GetString(file.Data));
+                Model.FitWhenShown();
+            }
+            else
+            {
+                ShowMessage($"There's no file at {path}.");
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage(e is GraphFileException ? e.Message : $"The file couldn't be opened: {e.Message}");
+        }
+    }
+
+    /// <summary>Opens a graph the system hands Swarf while it may already have one open (Finder on a Mac): asks first
+    /// if there are unsaved changes.</summary>
+    public async Task OpenFromSystemAsync(string path)
+    {
+        if (await ConfirmDiscardAsync($"open {Path.GetFileName(path)}"))
+        {
+            await OpenPathAsync(path);
+        }
+    }
+
+    public Task OpenExampleAsync() => OpenExampleAsync(Examples.Bracket(), "Bracket example");
+
+    public async Task OpenExampleAsync(Core.Graphs.Graph graph, string name)
+    {
+        if (await ConfirmDiscardAsync("open the example"))
+        {
+            Files.Forget();
+            Watch(null);
+            // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
+            Store.Dispatch(_ => Commands.Opened(graph, name) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
+            Model.FitWhenShown();
+        }
+    }
+
+    public async Task SaveAsync(bool ask)
+    {
+        try
+        {
+            var s = Store.State;
+            var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
+            if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
+            {
+                // The graph saved is the one written, even if it changed while the dialog was open.
+                Store.Dispatch(now => ReferenceEquals(now.Graph, s.Graph) ? Commands.Saved(now, name) : now with { FileName = name });
+                Watch(Encoding.UTF8.GetString(data));
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The graph couldn't be saved: {e.Message}");
+        }
+    }
+
+    /// <summary>Writes the graph's result (its last node's, as the C# export's) as STL, 3MF or STEP, once the evaluation
+    /// has finished. Kerf's warnings show in the banner with the file's name; a result that can't be written says why.</summary>
+    public async Task ExportShapeAsync(ShapeFormat format)
+    {
+        try
+        {
+            await Store.Idle;
+            var s = Store.State;
+            // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
+            // the message says which node was written either way. A list or a group writes what the view shows for it
+            // (C8, 0.2.0): its shapes together, or a group's last.
+            var chosen = s.SelectedNode is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
+            {
+                PartValue => true,
+                SketchValue => format == ShapeFormat.Step,
+                ListValue or ObjectValue => State.Shown.WholeOf(s, selected.Id) is not null,
+                _ => false,
+            }
+                ? selected.Id
+                : (NodeId?)null;
+
+            var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
+            var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
+            var file = await Task.Run(() =>
+                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format)
+                : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
+                : ShapeExport.Write(s.Graph, s.Results, format));
+            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+            var extension = ShapeExport.Extension(format);
+            if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
+            {
+                var label = Tree.Label(s.Graph, file.Node);
+                var message = $"Exported {label}'s result as {name}.";
+                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: false, warning: file.Warnings.Count > 0);
+            }
+        }
+        catch (ShapeExportException e)
+        {
+            ShowMessage(e.Message);
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The graph's result couldn't be exported: {e.Message}");
+        }
+    }
+
+    public async Task ExportAsync()
+    {
+        try
+        {
+            var s = Store.State;
+            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+            var className = CSharpExport.Identifier(stem, "Model", pascal: true);
+            var code = CSharpExport.Export(s.Graph, className, Store.Registry);
+            if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
+            {
+                ShowMessage($"Exported as {name}.", error: false);
+            }
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"The graph couldn't be exported as C#: {e.Message}");
+        }
+    }
+}

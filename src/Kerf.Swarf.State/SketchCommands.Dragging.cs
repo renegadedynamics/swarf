@@ -1,0 +1,240 @@
+using System.Numerics;
+using Kerf.Geometry;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
+
+namespace Kerf.Swarf.State;
+
+public static partial class SketchCommands
+{
+    // ----- Dragging (part 4): a point or an entity pulled, the sketch following, written back when let go.
+
+    /// <summary>
+    /// What a press at a point grabs, in sketch mode with the select tool: the nearest point within the tolerance (a
+    /// line's end, a centre, a point), else the nearest entity's points (a line's two ends; a circle's centre; an
+    /// arc's centre and ends), which move together. Null if there's nothing there.
+    /// </summary>
+    public static SketchGrab? Grab(AppState s, Point2D at, double tolerance)
+    {
+        if (s.Sketching is not { Tool: SketchTool.Select } m || SketchView.Of(s, m.Node) is not { } view || view.State.StartsWith("Not solved", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var point = Points(view).Where(p => Distance(p.At, at) <= tolerance).OrderBy(p => Distance(p.At, at)).Select(p => p.Reference).FirstOrDefault();
+        IReadOnlyList<string> points = point is not null ? [point]
+            : EntityAt(view, at, tolerance) is { } entity ? view.Solution.Entity(entity) switch
+            {
+                SketchLine => [$"{entity}.start", $"{entity}.end"],
+                SketchCircle => [$"{entity}.center"],
+                SketchArc => [$"{entity}.center", $"{entity}.start", $"{entity}.end"],
+                _ => [entity],
+            }
+            : [];
+        return points.Count == 0
+            ? null
+            : new SketchGrab(m.Node, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution);
+    }
+
+    /// <summary>
+    /// One step of a drag: the grabbed points pulled after the pointer, from the last step's solution (as Kerf's drag is
+    /// meant to be used), each as near its target as the constraints allow and the rest moving as little as it can. A
+    /// step the solve refuses keeps the last one: the sketch stops where it can't go.
+    /// </summary>
+    public static SketchGrab DragTo(SketchGrab grab, Point2D to)
+    {
+        var (dx, dy) = (to.X - grab.At.X, to.Y - grab.At.Y);
+        var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy))).ToList();
+        var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
+        return solved.TryGetValue(out var solution) ? grab with { Last = solution.Sketch, Solution = solution } : grab;
+    }
+
+    /// <summary>Lets go: the drawing written with where the drag left everything, one undo step. Nothing if it didn't move.</summary>
+    public static AppState Drop(AppState s, SketchGrab grab) =>
+        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Node, (sketch, ids) => SketchNodes.WithPositions(sketch, grab.Solution, ids));
+
+    /// <summary>
+    /// Whether every entity is where it was, to a millionth of a millimetre (the drawing is written to a thousandth). By
+    /// position, not by identity: Kerf's drag gives a new sketch even where the constraints hold everything still.
+    /// </summary>
+    private static bool Unmoved(SketchSolution before, SketchSolution after)
+    {
+        const double tolerance = 1e-6;
+        static bool Near(Point2D a, Point2D b) => Math.Abs(a.X - b.X) <= tolerance && Math.Abs(a.Y - b.Y) <= tolerance;
+        var was = before.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && (e, w) switch
+        {
+            (SketchPoint a, SketchPoint b) => Near(a.Position, b.Position),
+            (SketchLine a, SketchLine b) => Near(a.Start, b.Start) && Near(a.End, b.End),
+            (SketchCircle a, SketchCircle b) => Near(a.Center, b.Center) && Math.Abs(a.Radius - b.Radius) <= tolerance,
+            (SketchArc a, SketchArc b) => Near(a.Center, b.Center) && Near(a.Start, b.Start) && Near(a.End, b.End),
+            _ => false,
+        });
+    }
+
+    // ----- Placing a dimension's label by hand: dragged with the select tool, kept in the drawing as "label (dx, dy)".
+
+    /// <summary>
+    /// Grabs a dimension's label (a note of the sketch's view that has a dimension) where the pointer pressed, with the
+    /// select tool; null for any other note, another tool, or a sketch that didn't solve (its labels aren't where they
+    /// belong).
+    /// </summary>
+    public static SketchLabelGrab? GrabLabel(AppState s, SketchNote note, Point2D at) =>
+        s.Sketching is { Tool: SketchTool.Select } m && note.Dimension is { } id &&
+        SketchView.Of(s, m.Node) is { } view && !view.State.StartsWith("Not solved", StringComparison.Ordinal)
+            ? new SketchLabelGrab(m.Node, id, new Point2D(note.At.X, note.At.Y), new Point2D(note.Anchor.X, note.Anchor.Y), at)
+            : null;
+
+    /// <summary>The sketch's view with a label dragged to the pointer, before it's written back; null if the sketch has
+    /// gone.</summary>
+    public static SketchView? DraggingLabel(AppState s, SketchLabelGrab grab, Point2D pointer)
+    {
+        if (SketchView.Of(s, grab.Node) is not { } view || SketchDrawing.Read(view.Drawing.WithLabel(grab.Dimension, grab.OffsetAt(pointer))).Drawing is not { } drawing)
+        {
+            return null;
+        }
+
+        var selected = s.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
+        return SketchView.OfDrag(drawing, view.Solution, selected);
+    }
+
+    /// <summary>Lets a dragged label go: its place written into the dimension's line of the drawing, one undo step.</summary>
+    public static AppState PlaceLabel(AppState s, SketchLabelGrab grab, Point2D pointer) =>
+        Edit(s, grab.Node, (sketch, ids) => ids.TryGetValue(grab.Dimension, out var dimension) && grab.OffsetAt(pointer) is var o
+            ? SketchNodes.With(sketch, dimension, n => n.WithArgument("label", new Literal(new VectorValue(Math.Round(o.X, 3) + 0.0, Math.Round(o.Y, 3) + 0.0, 0))))
+            : sketch);
+
+    // ----- The preview, for the view: what the next click will make, drawn from the clicks so far to the pointer.
+
+    /// <summary>The preview's strokes and notes: where the pointer would snap (a dot), whether a line would be made
+    /// horizontal or vertical (H, V), and the shape the next click would finish or extend.</summary>
+    public static (IReadOnlyList<SketchStroke> Strokes, IReadOnlyList<SketchNote> Notes) Preview(AppState s, Point2D pointer, double tolerance, bool snapping)
+    {
+        if (s.Sketching is not { Tool: not SketchTool.Select } m)
+        {
+            return ([], []);
+        }
+
+        var view = SketchView.Of(s, m.Node);
+        var at = Snap(view, pointer, tolerance, snapping);
+        var strokes = new List<SketchStroke>();
+        var notes = new List<SketchNote>();
+        static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
+        if (at.Reference is not null)
+        {
+            notes.Add(new SketchNote(V(at.At), "●", SketchMark.Preview));
+        }
+
+        var c = m.Clicks;
+        switch (m.Tool)
+        {
+            case SketchTool.Line when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                if (snapping && Square(c[0].At, at.At) is { } square)
+                {
+                    notes.Add(new SketchNote((V(c[0].At) + V(at.At)) / 2, square == "horizontal" ? "H" : "V", SketchMark.Preview));
+                }
+
+                break;
+            case SketchTool.Rectangle when c.Count == 1:
+            {
+                var (a, b) = (c[0].At, at.At);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                for (var i = 0; i < 4; i++)
+                {
+                    strokes.Add(new(V(corners[i]), V(corners[(i + 1) % 4]), SketchMark.Preview));
+                }
+
+                break;
+            }
+
+            case SketchTool.Circle when c.Count == 1:
+                strokes.AddRange(Ring(c[0].At, Distance(c[0].At, at.At), 0, 360));
+                break;
+            case SketchTool.Polygon when c.Count == 1:
+            {
+                var r = Distance(c[0].At, at.At);
+                var start = Math.Atan2(at.At.Y - c[0].At.Y, at.At.X - c[0].At.X);
+                Point2D Corner(int k) => new(c[0].At.X + r * Math.Cos(start + Math.PI * k / 3), c[0].At.Y + r * Math.Sin(start + Math.PI * k / 3));
+                for (var k = 0; k < 6; k++)
+                {
+                    strokes.Add(new(V(Corner(k)), V(Corner(k + 1)), SketchMark.Preview));
+                }
+
+                break;
+            }
+
+            case SketchTool.Slot when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                break;
+            case SketchTool.Slot when c.Count == 2:
+            {
+                var r = Distance(c[1].At, at.At);
+                strokes.AddRange(Ring(c[0].At, r, 0, 360));
+                strokes.AddRange(Ring(c[1].At, r, 0, 360));
+                break;
+            }
+
+            case SketchTool.RoundedRectangle when c.Count == 1:
+            {
+                var (a, b) = (c[0].At, at.At);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                for (var i = 0; i < 4; i++)
+                {
+                    strokes.Add(new(V(corners[i]), V(corners[(i + 1) % 4]), SketchMark.Preview));
+                }
+
+                break;
+            }
+            case SketchTool.Arc when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                break;
+            case SketchTool.TangentArc when c.Count == 1 && view is not null && TangentArcTo(view, c[0], at.At) is var (centre, start, end, _):
+            {
+                var from = Math.Atan2(start.Y - centre.Y, start.X - centre.X) * 180 / Math.PI;
+                var sweep = Math.Atan2(end.Y - centre.Y, end.X - centre.X) * 180 / Math.PI - from;
+                while (sweep <= 0)
+                {
+                    sweep += 360;
+                }
+
+                strokes.AddRange(Ring(centre, Distance(centre, start), from, sweep));
+                break;
+            }
+
+            case SketchTool.Arc when c.Count == 2:
+            {
+                var start = Math.Atan2(c[1].At.Y - c[0].At.Y, c[1].At.X - c[0].At.X) * 180 / Math.PI;
+                var end = Math.Atan2(at.At.Y - c[0].At.Y, at.At.X - c[0].At.X) * 180 / Math.PI;
+                var sweep = end - start;
+                while (sweep <= 0)
+                {
+                    sweep += 360;
+                }
+
+                strokes.AddRange(Ring(c[0].At, Distance(c[0].At, c[1].At), start, sweep));
+                break;
+            }
+        }
+
+        return (strokes, notes);
+    }
+
+    private static IEnumerable<SketchStroke> Ring(Point2D centre, double radius, double start, double sweep)
+    {
+        var segments = Math.Max(8, (int)Math.Ceiling(Math.Abs(sweep) / 6));
+        Vector3 At(int i)
+        {
+            var a = (start + sweep * i / segments) * Math.PI / 180;
+            return new Vector3((float)(centre.X + radius * Math.Cos(a)), (float)(centre.Y + radius * Math.Sin(a)), 0);
+        }
+
+        for (var i = 0; i < segments; i++)
+        {
+            yield return new SketchStroke(At(i), At(i + 1), SketchMark.Preview);
+        }
+    }
+}

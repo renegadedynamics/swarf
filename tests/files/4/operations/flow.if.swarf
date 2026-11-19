@@ -1,0 +1,27 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "dgmaf78tna",
+      "operation": "flow.if",
+      "arguments": {
+        "condition": {
+          "boolean": true
+        }
+      },
+      "blocks": [
+        {
+          "name": "then",
+          "nodes": []
+        },
+        {
+          "name": "else",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}

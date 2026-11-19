@@ -86,7 +86,9 @@ public sealed record TextValue(string Text) : Value
     public override string Summary => Text;
 }
 
-/// <summary>One of a parameter's named options (an axis, a group to pick), kept by name so files stay readable.</summary>
+/// <summary>One of a parameter's options (an axis, a side to keep), by its stable key: <c>z</c>, <c>to-depth</c>. The
+/// parameter gives the name shown (<see cref="Operations.Parameter.Shown"/>), so a label can be reworded without
+/// changing a file (D15 of docs/format-4.md).</summary>
 public sealed record ChoiceValue(string Choice) : Value
 {
     public override ValueKind Kind => ValueKind.Choice;
