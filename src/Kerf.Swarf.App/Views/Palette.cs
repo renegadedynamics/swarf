@@ -216,17 +216,25 @@ public sealed class Palette : UserControl
 
         // Said plainly above the list: what Swarf hasn't got (the ways round it listed below), or that nothing matched
         // and what to try.
-        var note = result.Absent?.Message ?? (_shown.Count == 0 ? Nothing(_search.Text ?? "") : null);
+        var note = result.Absent?.Message ?? (_shown.Count == 0 ? Nothing(_search.Text ?? "", _items()) : null);
         _note.Text = note ?? "";
         _note.IsVisible = note is not null;
         _note.Token(TextBlock.ForegroundProperty, result.Absent is null ? Tokens.Muted : Tokens.Text);
         Highlight();
     }
 
-    /// <summary>What an empty result says: that nothing matched, and what to try.</summary>
-    public static string Nothing(string text) =>
-        $"Nothing matches “{text.Trim()}”. Try the start of a word, one word at a time, or another word for the same " +
-        "thing: Swarf says Cut for subtract, Union for combine, Fillet for round. Clear the box to see everything.";
+    /// <summary>What an empty result says: that nothing matched, and what to try. The examples of Swarf's words are
+    /// the catalogue's own names, looked up by id, so a rename (Union to Join, say) changes them too; one not offered
+    /// here (in a sketch) is left out.</summary>
+    public static string Nothing(string text, IReadOnlyList<PaletteItem> catalogue)
+    {
+        var examples = new[] { ("op.cut", "subtract"), ("op.union", "combine"), ("op.fillet", "round") }
+            .Select(e => catalogue.FirstOrDefault(i => i.Key == e.Item1) is { } item ? $"{item.Title} for {e.Item2}" : null)
+            .OfType<string>().ToList();
+        var swarfSays = examples.Count == 0 ? "" : $": Swarf says {string.Join(", ", examples)}";
+        return $"Nothing matches “{text.Trim()}”. Try the start of a word, one word at a time, or another word for the " +
+               $"same thing{swarfSays}. Clear the box to see everything.";
+    }
 
     private Control ItemView(PaletteFound found, int index)
     {
@@ -238,7 +246,7 @@ public sealed class Palette : UserControl
         {
             // Why it was found when its title doesn't say, so the maker learns Swarf's word for it: a synonym in the
             // accent, as it's the answer; a description's word quieter, as it's only a lead.
-            var why = Ui.Text(hint, Tokens.TextSmall, found.Tier == PaletteTier.Synonym ? Tokens.Accent : Tokens.Muted);
+            var why = Ui.Text(hint, Tokens.TextSmall, found.Tier is PaletteTier.Synonym or PaletteTier.ExactSynonym ? Tokens.Accent : Tokens.Muted);
             why.Name = "PaletteHint";
             text.Children.Add(why);
         }

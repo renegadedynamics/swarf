@@ -41,8 +41,10 @@ Type the word you know, from another program or plain English; you don't need Sw
   thread operation yet and offers Helix and Sweep, which make one; "import", "spline", "measure", "scale" and
   "assembly" do the same. If nothing matches, the palette says what to try.
 
-The order is always the same: a title that is exactly what you typed, then titles that start with it, then other
-titles, titles with a typing error, other programs' words, and descriptions last.
+The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
+operation whose other word is exactly what you typed ("round" lists Fillet straight after Round corners and Rounded
+rectangle), then other titles with the word in them, titles with a typing error, the starts of other programs' words,
+and descriptions last.
 
 ## Moving round the view
 

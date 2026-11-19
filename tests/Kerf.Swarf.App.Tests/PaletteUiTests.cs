@@ -134,9 +134,22 @@ public sealed class PaletteUiTests
         Search(window, view, "xyzzy");
         var note = Find<TextBlock>(view, "PaletteNote");
         Assert.True(note.IsEffectivelyVisible);
-        Assert.Equal(Palette.Nothing("xyzzy"), note.Text);
+        Assert.Equal(Palette.Nothing("xyzzy", view.PaletteCommands()), note.Text);
         Assert.StartsWith("Nothing matches “xyzzy”. Try", note.Text, StringComparison.Ordinal);
+        Assert.Contains($"{view.Store.Registry["op.union"].DisplayName} for combine", note.Text, StringComparison.Ordinal);
         Assert.Empty(Rows(view));
+    }
+
+    [Fact]
+    public void The_empty_results_examples_are_the_catalogues_own_names()
+    {
+        // Renamed, the example follows (Union is to become Join); not offered (in a sketch), it's left out.
+        PaletteItem Op(string title, string id) => new(title, "Booleans", "", () => { }, Id: id);
+        var renamed = Palette.Nothing("x", [Op("Cut", "op.cut"), Op("Join", "op.union"), Op("Fillet", "op.fillet")]);
+        Assert.Contains("Swarf says Cut for subtract, Join for combine, Fillet for round.", renamed, StringComparison.Ordinal);
+        var none = Palette.Nothing("x", []);
+        Assert.DoesNotContain("Swarf says", none, StringComparison.Ordinal);
+        Assert.EndsWith("another word for the same thing. Clear the box to see everything.", none, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

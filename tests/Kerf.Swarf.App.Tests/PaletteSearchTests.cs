@@ -75,13 +75,14 @@ public sealed class PaletteSearchTests
     [InlineData("draw", "Draw the selected sketch in the view", null)] // a title starting with the word comes first
     [InlineData("2d", "Sketch", "2d")]
     [InlineData("dimension", "Sketch", "dimension")]
-    [InlineData("constrain", "Example: a constrained sketch, a link", null)] // a title word before a synonym
+    [InlineData("constrain", "Sketch", "constrain")] // a whole synonym before a title that has the word
+    [InlineData("size", "Number", "size")]
     [InlineData("cube", "Box", "cube")]
     [InlineData("ball", "Sphere", "ball")]
     [InlineData("slice", "Split", "slice")]
     [InlineData("taper", "Draft", "taper")]
     [InlineData("spiral", "Helix", "spiral")]
-    [InlineData("help", "Open the guide", null)]
+    [InlineData("help", "Open the guide", "help")]
     [InlineData("zoom", "Fit the model in the view", "zoom to fit")]
     // Typing errors.
     [InlineData("filet", "Fillet", null)]
@@ -110,13 +111,46 @@ public sealed class PaletteSearchTests
     }
 
     [AvaloniaFact]
-    public void Round_finds_Fillet_and_says_why()
+    public void Round_finds_Fillet_third_and_says_why()
     {
-        // Titles with "round" in them come first (the rule), Fillet next, saying it matched "round".
+        // Titles starting with "round" first, then Fillet, whose synonym is the whole word, saying so; titles that only
+        // have "round" further in come after it.
         var found = Find("round").Found;
-        Assert.Equal(["Round corners", "Rounded rectangle", "Pattern round a circle", "Section box round the picks", "Fillet"],
-            found.Take(5).Select(f => f.Item.Title));
-        Assert.Equal("matches ‘round’", found[4].Hint);
+        Assert.Equal(
+            [("Round corners", PaletteTier.TitleStart), ("Rounded rectangle", PaletteTier.TitleStart), ("Fillet", PaletteTier.ExactSynonym),
+             ("Pattern round a circle", PaletteTier.Title), ("Section box round the picks", PaletteTier.Title)],
+            found.Take(5).Select(f => (f.Item.Title, f.Tier)));
+        Assert.Equal("matches ‘round’", found[2].Hint);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("draw", "Sketch", 1)] // after Draw the selected sketch in the view, whose title starts with the word
+    [InlineData("size", "Number", 0)]
+    [InlineData("constrain", "Sketch", 0)]
+    public void A_whole_synonym_comes_before_commands_and_examples_that_only_contain_the_word(string query, string operation, int place)
+    {
+        var found = Find(query).Found;
+        Assert.Equal(operation, found[place].Item.Title);
+        Assert.Equal(PaletteTier.ExactSynonym, found[place].Tier);
+        Assert.DoesNotContain(found.Take(place), f => f.Item.Title.StartsWith("Example", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public void A_synonym_that_starts_other_titles_doesnt_jump_them()
+    {
+        // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Union's (Tinkercad's)
+        // synonym: the title stays first, the synonym's operation next, before titles that only contain it.
+        Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
+        Assert.Equal(["Group", "Union"], Find("group").Found.Take(2).Select(f => f.Item.Title));
+
+        // "sketch" starts four titles and is one word of several synonyms ("sketch fillet", "translate sketch"): a
+        // word of a longer synonym lifts nothing, so the titles keep their order.
+        var sketch = Find("sketch").Found;
+        Assert.Equal(["Sketch", "Sketch union", "Sketch cut", "Sketch intersection"], sketch.Take(4).Select(f => f.Item.Title));
+        Assert.DoesNotContain(sketch, f => f.Tier == PaletteTier.ExactSynonym);
+
+        // Two words of one synonym, in any order, are a whole synonym.
+        Assert.Equal(PaletteTier.ExactSynonym, Find("pull press").Found[0].Tier);
     }
 
     [AvaloniaFact]
@@ -129,11 +163,13 @@ public sealed class PaletteSearchTests
 
         // Equal matches keep the catalogue's order: a line before a circle, Union before Union all.
         Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
-        Assert.Equal(["Union", "Sketch union", "Union all"], Find("merge").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Union", "Union all", "Sketch union"], Find("merge").Found.Select(f => f.Item.Title));
 
-        // A synonym before a description: Rotate ("turn") before Draft (whose description "turns").
+        // A whole synonym before the start of one ("merge sketches"), as above, and before a description: Rotate
+        // ("turn") before Draft (whose description "turns").
+        Assert.Equal([PaletteTier.ExactSynonym, PaletteTier.ExactSynonym, PaletteTier.Synonym], Find("merge").Found.Select(f => f.Tier));
         var turn = Find("turn").Found;
-        Assert.Equal(PaletteTier.Synonym, turn[0].Tier);
+        Assert.Equal(PaletteTier.ExactSynonym, turn[0].Tier);
         Assert.Contains(turn, f => f.Item.Title == "Draft" && f.Tier == PaletteTier.Description);
         Assert.True(turn.Select(f => f.Tier).SequenceEqual(turn.Select(f => f.Tier).Order()));
 
