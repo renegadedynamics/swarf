@@ -85,7 +85,10 @@ If the headers can't make the page cross-origin isolated, a service worker that 
 - **Licences and privacy, in the site.** NOTICE as a page (Apache 2.0; Kerf.Kernel's LGPL 2.1 with Open CASCADE's
   exception and how to rebuild with a changed Kerf, as C2 requires; Lucide's ISC; Inter's OFL), and a short privacy
   note: sheets and any API key stay in the maker's browser; nothing is sent to Swarf; the chat panel talks to
-  Anthropic directly. The interpreted build only, as C2 says.
+  Anthropic directly. The interpreted build only, as C2 said then. *Changed* (owner, 19 November 2026; C2): the site
+  ships compiled ahead of time, Kerf.Kernel's code inside `dotnet.native.wasm`, and serves the LGPL 2.1 and the Open
+  CASCADE exception under `/licences/` beside LICENSE and NOTICE (checked by `tools/web/site.mjs`); About links to them
+  and to the exact source the app was built from.
 
 **As built:**
 

@@ -106,6 +106,13 @@ how to use it all.
   in another app, say) now gets the basic version, which freezes while Kerf works and says so. Before, it showed an
   error and Swarf's logo, and never started. A browser with WebAssembly turned off, or one where Swarf can't start
   at all, now says so plainly.
+- **The web app is four to five times quicker at modelling.** It's now compiled ahead of time rather than interpreted:
+  a change that took a second takes about a fifth of one, and the web app is three to five times slower than the
+  desktop rather than about twenty. Its first visit downloads about 21 MB rather than 11; later visits use the
+  browser's copy until the next release. Results are the same to the last digit.
+- **About Swarf links to the source it was built from:** Swarf at its commit, Kerf at its version, the README's steps
+  for rebuilding Swarf with a changed Kerf, and the licences. The web app now serves the LGPL 2.1 and the Open CASCADE
+  exception, which cover Kerf's kernel, beside Swarf's licence and NOTICE.
 
 ## 0.1.0 (not yet released)
 
