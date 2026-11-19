@@ -29,13 +29,18 @@ Schematiq.Collections (MIT, on nuget.org), but on no Bento package. Bento may de
 
 **C2. Licence: Apache 2.0.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*): Apache 2.0;
 a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and the README says how to build Swarf from
-source with a changed Kerf. *Changed* (19 November 2026, after the AOT spike, [write-up](spikes/browser-aot.md)): the
-browser ships compiled ahead of time, both the web app's multithreaded build and `/basic/`, where Kerf's code is
-compiled into the one runtime binary with everything else; a changed Kerf goes in by rebuilding Swarf from source, as
-the README says. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the
-release branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's
-assemblies stay separate files, until the owner decides on AOT (if and when it runs). The text as first proposed
-follows. This matches
+source with a changed Kerf. *Changed* (owner, 19 November 2026, after the AOT spike,
+[write-up](spikes/browser-aot.md)): the browser ships compiled ahead of time, both the web app's multithreaded build
+and `/basic/`, with Kerf.Kernel's code compiled into the one runtime binary with everything else, provided three
+things are in place, and they are: **the notice** (NOTICE and the README say what is true for each build); **the offer
+of source where the program is** (About, in both heads, links to Swarf's commit and to Kerf's tag, says Kerf.Kernel is
+LGPL 2.1 with the Open CASCADE exception and that Swarf can be rebuilt with a changed Kerf, and the web app serves the
+LGPL 2.1, the exception, LICENSE and NOTICE as plain files, which `tools/web/site.mjs` checks); and **the rebuild,
+proved** (CI's "Rebuilt with a changed Kerf" follows the README: Kerf packed at Swarf's tag with a version of its own,
+the web app's build published AOT against it, checked and started). The desktop keeps Kerf's assemblies as separate
+files. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the release
+branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's assemblies stay
+separate files, until the owner decides on AOT (if and when it runs). The text as first proposed follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
@@ -92,9 +97,11 @@ settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the ap
 Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.6.0 now), not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request
-for Kerf's repository rather than changing Kerf from here. If co-development gets heavy, a local package feed is the
-fallback, not project references.
+`Kerf.Modeling` package (0.8.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
+something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here. If
+co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
+maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
+build.
 
 ## Projects
 

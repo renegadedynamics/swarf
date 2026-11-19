@@ -343,12 +343,47 @@ public sealed partial class MainView : UserControl
     }
 
     /// <summary>About Swarf (release-0.1.0.md, B1): the version and Kerf's, with the guide and a way to report a problem;
-    /// in the banner, so it can be copied into a report.</summary>
-    public void ShowAbout()
+    /// in the banner, so it can be copied into a report. And the source it was built from, Kerf's at its tag, and the
+    /// licences (C2): the browser build has Kerf.Kernel compiled in, so a changed Kerf goes in by rebuilding Swarf.</summary>
+    public void ShowAbout() => ShowAbout(About.Current);
+
+    /// <summary>About for a given build's facts (tests show a build with a commit and one without).</summary>
+    public void ShowAbout(AboutInfo about)
     {
-        var text = new SelectableTextBlock { Text = About.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var text = new SelectableTextBlock { Text = about.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var kernel = new SelectableTextBlock
+        {
+            Text = about.NoCommitText is { } none ? $"{about.KernelText} {none}" : about.KernelText,
+            TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
+        };
         var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
-        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(About.Issues));
+        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(AboutInfo.Issues));
+        Button Link(string label, Uri address, string name)
+        {
+            var button = Ui.Button(label, () => _ = OpenAddressAsync(address.AbsoluteUri));
+            button.Name = name;
+            ToolTip.SetTip(button, address.AbsoluteUri);
+            return button;
+        }
+
+        var links = new WrapPanel { Name = "AboutLinks" };
+        if (about.Source is { } source)
+        {
+            links.Children.Add(Link($"Swarf's source ({about.Version})", source, "AboutSource"));
+        }
+
+        links.Children.Add(Link($"Kerf {about.KerfVersion}'s source", about.KerfSource, "AboutKerfSource"));
+        links.Children.Add(Link("Rebuilding with a changed Kerf", about.Rebuilding, "AboutRebuilding"));
+        foreach (var (name, address) in about.Licences)
+        {
+            links.Children.Add(Link(name, address, "AboutLicence" + name.Replace(" ", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal)));
+        }
+
+        foreach (var child in links.Children.OfType<Control>())
+        {
+            child.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceS);
+        }
+
         var close = Ui.IconButton(Icons.X, "Close", () => _banner.IsVisible = false);
         DockPanel.SetDock(close, Dock.Right);
         _banner.Child = new DockPanel
@@ -359,7 +394,7 @@ public sealed partial class MainView : UserControl
                 new StackPanel
                 {
                     Spacing = Tokens.SpaceS,
-                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } } },
+                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } }, kernel, links },
                 },
             },
         };

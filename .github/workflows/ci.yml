@@ -177,7 +177,9 @@ jobs:
           dotnet nuget add source "$PWD/../local-kerf" --name local-kerf
           sed -i -E "s/(Include=\"Kerf\.(Modeling|Sketching)\" Version=\")[^\"]*/\1$CHANGED/" Directory.Packages.props
           grep -n 'Kerf\.' Directory.Packages.props
+      # In Swarf's folder, so it goes to the SDK Swarf's global.json picks.
       - name: Install the wasm-tools workload
+        working-directory: swarf
         run: dotnet workload install wasm-tools
       - name: Publish the web app's build, compiled ahead of time
         working-directory: swarf
