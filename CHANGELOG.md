@@ -25,6 +25,12 @@ how to use it all.
 - **Choices are kept by a key.** A file stores `"choice": "to-depth"` where it stored the words shown, "To a depth",
   so a label can be reworded without breaking files. The app shows the names as before; assistants and the command line
   take either the name or the key. Text's alignment now reads **Centre**.
+- **One word for each idea,** in the app, the file, the guide, the command line and the assistants' tools: Union is
+  **Join** (`op.join`), and a Join's, Cut's or Intersect's first solid is its **Target**, as a feature's is; the
+  Offset node is **Vector**, and Move's offset is **By**; an arc's Sweep dimension is its **Arc angle**
+  (`arc-angle`, and `angle` on the arc), since Sweep is the feature; Outline is **Curve** (`curve.helix`); and the ids
+  follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
+  selected when made. Files from an earlier development build aren't opened.
 
 ### Exploring a large graph
 
@@ -58,7 +64,7 @@ how to use it all.
   Rectangle, Circle, Polygon, Slot and Rounded rectangle nodes, and the outline's Line, Line to, Arc to, Radius arc to,
   Tangent arc to and Close: draw those in a sketch.
 - **A path is a sketch.** Lines and arcs that enclose nothing stay in a sketch as open curves, and a sketch of nothing
-  else is a path that Sweep follows.
+  else ("sketch, 3 open curves") is what Sweep follows.
 - **Dimensions take any number,** typed or one the sketch can see (`inputs.width`). **Name a dimension** and it's one
   of the sketch's sizes, used by name by other dimensions and from after the sketch as `base.width`, as its lines are
   (`base.bottom.length`).
@@ -83,7 +89,7 @@ how to use it all.
 - **A group is its shape:** a part built in a group is used by the group's name, or as the node above the next node,
   as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
-  works as it did. The command line and the assistant tools still call the operation `value.object`.
+  works as it did. The command line and the assistant tools call the operation `value.group`.
 - **Orthographic views:** **5**, or **Orthographic** under the view, shows parallel lines parallel, as a drawing does,
   keeping what you're looking at the same size as it changes; zooming then changes the scale.
 - **Double-click a surface to face it:** the view turns to look straight at it, centred where you clicked.
