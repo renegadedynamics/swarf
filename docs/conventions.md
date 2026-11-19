@@ -28,9 +28,14 @@ which is remembered in the preferences and can be turned back on.*
 Schematiq.Collections (MIT, on nuget.org), but on no Bento package. Bento may depend on Swarf's packages.
 
 **C2. Licence: Apache 2.0.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*): Apache 2.0;
-the browser ships only as the interpreted build, in which Kerf's assemblies stay separate files, until the owner
-decides on AOT (if and when it runs); a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and
-the README says how to build Swarf from source with a changed Kerf. The text as first proposed follows. This matches
+a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and the README says how to build Swarf from
+source with a changed Kerf. *Changed* (19 November 2026, after the AOT spike, [write-up](spikes/browser-aot.md)): the
+browser ships compiled ahead of time, both the web app's multithreaded build and `/basic/`, where Kerf's code is
+compiled into the one runtime binary with everything else; a changed Kerf goes in by rebuilding Swarf from source, as
+the README says. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the
+release branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's
+assemblies stay separate files, until the owner decides on AOT (if and when it runs). The text as first proposed
+follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
@@ -43,6 +48,12 @@ loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are u
 replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
 had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
 be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
+
+*Found in the AOT spike* ([write-up](spikes/browser-aot.md)), with Kerf 0.8.0, which fixed that bug: AOT runs, with no
+trimming warnings, and gives the interpreted build's results to the bit; evaluation is 4.3 times quicker
+single-threaded and 5.2 times multithreaded (about 5 and 3.5 times slower than the desktop, against about 20). The
+download is 21.2 MB compressed against 10.8 MB, and each AOT build takes about 11.5 minutes on GitHub's runners against
+about 2.
 
 **C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
@@ -76,7 +87,7 @@ warnings now go to standard error, not only to the trace.
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
 `WasmEnableThreads` over a previous build's `obj/` gave a runtime that failed at start-up. Trimmed, the interpreted
-build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet. On the desktop, Kerf's recommended runtime
+build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet (it does since Kerf 0.7.0, and ships: C2). On the desktop, Kerf's recommended runtime
 settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
 Booleans at once from 114 ms to 47 ms.
 
