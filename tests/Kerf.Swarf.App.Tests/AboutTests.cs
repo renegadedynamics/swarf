@@ -87,6 +87,25 @@ public sealed class AboutTests
             Links(view));
     }
 
+    // A Kerf someone changed and packed for themselves ("0.8.0-rebuilt.3") has no tag in Kerf's repository: About says so
+    // and offers no link there, rather than one that leads nowhere.
+    [AvaloniaFact]
+    public void About_for_a_build_on_a_changed_Kerf_says_so_and_links_to_no_Kerf_source()
+    {
+        var about = AboutInfo.From($"0.2.0+{Sha}", "0.8.0-rebuilt.3");
+        Assert.Null(about.KerfSource);
+        Assert.NotNull(AboutInfo.From($"0.2.0+{Sha}", "0.8.0").KerfSource);
+        Assert.Null(AboutInfo.From($"0.2.0+{Sha}", "0.8.0").ChangedKerfText);
+
+        var view = Shown(out _);
+        view.ShowAbout(about);
+        Assert.EndsWith("This build uses a Kerf that isn't one of Kerf's releases (0.8.0-rebuilt.3), so it can't link to that Kerf's " +
+                        "source: whoever built it has it.", Text(view, "AboutLicence"), StringComparison.Ordinal);
+        var links = Links(view);
+        Assert.DoesNotContain(links, l => l.Label.Contains("Kerf 0.8.0", StringComparison.Ordinal));
+        Assert.Contains(links, l => l.Label == "Rebuilding with a changed Kerf");
+    }
+
     [AvaloniaFact]
     public void About_for_an_unstamped_build_says_it_has_no_commit()
     {
