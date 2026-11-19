@@ -62,7 +62,7 @@ internal sealed class BrowserGl(JSObject canvas) : IGl
     {
         BindTexture = 1, UseProgram, BindVertexArray, Viewport, ClearColor, Clear, Enable, Disable, DepthFunc, DepthMask,
         ColorMask, CullFace, BlendFunc, StencilFunc, StencilOp, PolygonOffset, Uniform1f, Uniform2f, Uniform3f, Uniform4f,
-        UniformMatrix4, DrawElements, DrawArrays, DeleteVertexArray,
+        UniformMatrix4, DrawElements, DrawArrays, DeleteVertexArray, DeleteTexture,
     }
 
     private void Record(Op op, ReadOnlySpan<double> arguments)
@@ -123,6 +123,7 @@ internal sealed class BrowserGl(JSObject canvas) : IGl
     }
 
     public void DeleteVertexArray(int vertexArray) => Record(Op.DeleteVertexArray, [vertexArray]);
+    public void DeleteTexture(int texture) => Record(Op.DeleteTexture, [texture]);
     public void BindTexture(int texture) => Record(Op.BindTexture, [texture]);
     public void UseProgram(int program) => Record(Op.UseProgram, [program]);
     public void BindVertexArray(int vertexArray) => Record(Op.BindVertexArray, [vertexArray]);

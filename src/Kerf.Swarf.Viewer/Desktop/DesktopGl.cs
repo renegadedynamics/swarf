@@ -167,6 +167,8 @@ internal sealed unsafe class DesktopGl : IGl
         return texture;
     }
 
+    public void DeleteTexture(int texture) => _gl.DeleteTexture(texture);
+
     public void BindTexture(int texture)
     {
         _gl.ActiveTexture(GL_TEXTURE0);
