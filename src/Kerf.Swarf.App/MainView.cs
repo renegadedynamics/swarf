@@ -551,7 +551,11 @@ public sealed class MainView : UserControl
             new("Hidden edges dashed, or not", "View", Icons.Search, () => Store.Dispatch(s => Commands.View(s, v => v with { HiddenEdges = !v.HiddenEdges }))),
             new("Peel the face under the cursor", "View", Icons.Search, Model.PeelHovered, "H"),
             new("Isolate the picked faces", "View", Icons.Search, Model.IsolatePicked, "I"),
-            new("Show all faces", "View", Icons.Search, () => Store.Dispatch(Commands.ShowAll), "A"),
+            new("Show all faces and shapes", "View", Icons.Search, () => Store.Dispatch(Commands.ShowAll), "A",
+                Description: "Shows the faces peeled away, and the shapes ghosted round a focused one."),
+            new("Focus on the selected shape", "View", Icons.Search, Focus, "Q",
+                Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +
+                             "With a list shown, press Q over the shape to focus on."),
             new("List everything under the cursor", "Select", Icons.Search, Model.Session.OpenStack, "L or Alt+wheel"),
             new("Select similar", "Select", Icons.Search, () =>
             {
@@ -565,6 +569,15 @@ public sealed class MainView : UserControl
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default)),
         ]);
         return items;
+    }
+
+    /// <summary>Focuses on a shape among others (Q), or says why it can't.</summary>
+    private void Focus()
+    {
+        if (Model.Focus() is { } problem)
+        {
+            ShowMessage(problem);
+        }
     }
 
     internal static void SetTheme(ThemeVariant variant)
@@ -635,11 +648,13 @@ public sealed class MainView : UserControl
             (Key.D5 or Key.NumPad5, false, false, false, false) => () => Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = !v.Orthographic })),
             (Key.I, false, false, false, false) => Model.IsolatePicked,
             (Key.A, false, false, false, false) => () => Store.Dispatch(Commands.ShowAll),
+            (Key.Q, false, false, false, false) => Focus,
             (Key.L, false, false, false, false) => Model.Session.OpenStack,
             (Key.Escape, false, _, _, false) => () =>
             {
                 Model.Session.CloseStack();
-                Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+                // Esc lets go of the picks first, then leaves focus.
+                Store.Dispatch(s => s.Picked.Count == 0 ? Commands.Unfocus(s) : Commands.Pick(s, new HashSet<Scene.ElementRef>()));
             },
             _ => null,
         };

@@ -47,6 +47,13 @@ box. What you've picked shows in the sidebar with what you can do with it: round
 shell faces, and more. A long press shows a list of everything under the pointer, to pick one that's hidden. The
 first list under the view chooses what picking finds: faces, edges, or both.
 
+**Focus on one shape among several.** A list shows all its shapes together, and a click on one selects it, shown on
+its own. To see it among the others instead, point at it and press **Q**: it stays solid, for picking on, and the rest
+are drawn see-through in grey round it, with their edges, and can't be picked. With one of a list's shapes selected,
+**Q** (or the palette's **Focus on the selected shape**) does the same. **Q** again, **Esc** or **Show all** (**A**)
+shows them all again, with the list selected. A shape shown on its own has nothing round it to focus among, so Swarf
+says so.
+
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.
 
