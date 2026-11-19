@@ -1,0 +1,13 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "fzicmbt5h3",
+      "operation": "value.is-error",
+      "arguments": {}
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "zumvat6s93",
+      "operation": "list.push",
+      "arguments": {}
+    }
+  ]
+}

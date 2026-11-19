@@ -144,7 +144,11 @@ public static class NodeText
             if (p.OnlyWhen is { } when)
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
-                var how = choice switch { "Join" => "joined to", "Cut" => "cut from", "Intersect" => "intersected with", _ => choice.ToLowerInvariant() };
+                var how = choice switch
+                {
+                    "join" => "joined to", "cut" => "cut from", "intersect" => "intersected with",
+                    _ => (op.Parameter(when.Choice)?.Option(choice)?.Name ?? choice).ToLowerInvariant(),
+                };
                 var to = node.Arguments.TryGetValue(p.Name, out var t) ? (t is Above ? "the node above" : Argument(graph, registry, node.Id, t)) : "no target yet";
                 parts.Add($"{how} {to}");
                 continue;
@@ -170,7 +174,7 @@ public static class NodeText
             {
                 parts.Add(p.Kind is ValueKind.Part or ValueKind.Sketch ? $"{p.DisplayName.ToLowerInvariant()}: the node above" : "the node above");
             }
-            else if (Argument(graph, registry, node.Id, a) is { Length: > 0 } text)
+            else if (Argument(graph, registry, node.Id, a, p) is { Length: > 0 } text)
             {
                 parts.Add(text);
             }
@@ -253,8 +257,9 @@ public static class NodeText
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
 
     /// <summary>One argument as the graph shows it, written from the node it's for (a name hidden there reads
-    /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>); empty for the node above.</summary>
-    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument) => argument switch
+    /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>); empty for the node above. A choice reads as its
+    /// option's name where the parameter is given, else as its key.</summary>
+    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument, Parameter? parameter = null) => argument switch
     {
         Above => "",
         NodeReference r => graph.Find(r.Node) is { } place
@@ -263,7 +268,7 @@ public static class NodeText
         PathReference p => (Argument(graph, registry, from, p.Root) is { Length: > 0 } root ? root : "the node above") + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
-        Literal { Value: ChoiceValue c } => c.Choice,
+        Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) => Expressions.Write(graph, from, c),
         Call c => Selector(graph, registry, from, c),

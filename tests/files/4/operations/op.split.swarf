@@ -1,0 +1,43 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "xb6diiy9pb",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "tsjstkbdxc",
+      "operation": "op.split",
+      "arguments": {
+        "shape": "above",
+        "plane": {
+          "choice": "xy"
+        },
+        "offset": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "keep": {
+          "choice": "top"
+        }
+      }
+    }
+  ]
+}

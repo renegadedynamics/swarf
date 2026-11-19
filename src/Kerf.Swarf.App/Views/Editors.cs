@@ -38,13 +38,13 @@ internal static class Editors
     internal static ComboBox ChoiceEditor(Parameter p, Argument? argument, Action<Argument> set, string name)
     {
         var choices = p.Choices ?? [];
-        var current = argument is Literal { Value: ChoiceValue c } ? c.Choice : (p.Default as ChoiceValue)?.Choice;
+        var current = p.Option(argument is Literal { Value: ChoiceValue c } ? c.Choice : (p.Default as ChoiceValue)?.Choice);
         var combo = new ComboBox { ItemsSource = choices, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch, Name = name };
         combo.SelectionChanged += (_, _) =>
         {
-            if (combo.SelectedItem is string chosen && chosen != current)
+            if (combo.SelectedItem is ChoiceOption chosen && chosen != current)
             {
-                set(new Literal(new ChoiceValue(chosen)));
+                set(new Literal(new ChoiceValue(chosen.Key)));
             }
         };
         return combo;
