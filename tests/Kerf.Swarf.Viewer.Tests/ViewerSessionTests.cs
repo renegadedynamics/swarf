@@ -422,6 +422,41 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_section_box_cuts_away_whats_outside_it_and_caps_each_face()
+    {
+        // The box is 30 × 20 × 10 about the origin; the section box keeps z ≤ 2, and everything else round it.
+        _session.SectionBox = new SectionBox(new Vector3(-20, -20, -20), new Vector3(20, 20, 2));
+        var hit = _session.PickAt(OnTop.X, OnTop.Y, ElementKinds.Faces).Top!.Value;
+        Assert.True(hit.Point.Z <= 2 + 1e-3f); // the top face at z = 5 is cut away
+        Assert.Equal(6, _session.SectionHandles().Count);
+
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.Equal(6, _gl.Calls.Count(c => c == $"Clear {Drawing.Gl.StencilBufferBit}")); // each face's caps counted afresh
+    }
+
+    [Fact]
+    public void Dragging_a_section_box_handle_moves_that_face_and_not_past_the_one_opposite()
+    {
+        SectionBox? heard = null;
+        _session.SectionBoxChanged += b => heard = b;
+        _session.SectionBox = new SectionBox(new Vector3(-20, -20, -20), new Vector3(20, 20, 20));
+        _session.Render();
+        var top = Assert.NotNull(_session.SectionHandles()[4]); // +Z
+        var (x, y) = (top.X + top.Width / 2, top.Y + top.Height / 2);
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerMove(x, y + 60); // down the screen: down Z
+        _session.PointerUp(x, y + 60, PointerButton.Left, Modifiers.None);
+        var moved = Assert.NotNull(heard);
+        Assert.True(moved.Max.Z < 20);
+        Assert.Equal(new Vector3(-20, -20, -20), moved.Min); // only that face
+
+        var box = new SectionBox(new Vector3(0, 0, 0), new Vector3(10, 10, 10));
+        Assert.Equal(1, box.WithFace(4, -50, gap: 1).Max.Z); // the top can't go below the bottom
+        Assert.Equal(9, box.WithFace(5, -50, gap: 1).Min.Z); // nor the bottom above the top (−Z's offset is −z)
+    }
+
+    [Fact]
     public void Peeled_faces_arent_drawn_or_picked_and_what_is_behind_shows()
     {
         var top = _session.PickAt(OnTop.X, OnTop.Y, ElementKinds.Faces).Top!.Value.Element;
