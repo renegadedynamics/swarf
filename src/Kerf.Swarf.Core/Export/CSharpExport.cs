@@ -519,7 +519,7 @@ public static class CSharpExport
                     break;
                 }
 
-                case Operations.Flow.For:
+                case Operations.Flow.Repeat:
                 {
                     var pass = PassName(context);
                     var seedShape = context.SeedShape ?? Shape.Unknown;
@@ -585,7 +585,7 @@ public static class CSharpExport
             }
 
             // A loop starts from the node above; an if or switch is assigned in every branch.
-            var isLoop = operation.Id is Operations.Flow.For or Operations.Flow.While or Operations.Flow.Until;
+            var isLoop = operation.Id is Operations.Flow.Repeat or Operations.Flow.While or Operations.Flow.Until;
             _shapes[node.Id] = shape;
             s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id);
             if (isLoop)

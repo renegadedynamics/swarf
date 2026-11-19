@@ -31,7 +31,7 @@ public sealed class FoldingTests
     [Fact]
     public void A_node_added_with_blocks_starts_expanded_to_be_filled()
     {
-        var s = Commands.AddNode(Spacer(), Registry, Flow.For);
+        var s = Commands.AddNode(Spacer(), Registry, Flow.Repeat);
         Assert.Contains(s.Selected!.Value, s.Expanded);
 
         var plain = Commands.AddNode(s, Registry, "part.box");

@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Operations;
 public static class Flow
 {
     public const string Category = "Flow";
-    public const string If = "flow.if", Switch = "flow.switch", For = "flow.for", While = "flow.while", Until = "flow.until";
+    public const string If = "flow.if", Switch = "flow.switch", Repeat = "flow.repeat", While = "flow.while", Until = "flow.until";
 
     /// <summary>Structures (C8): a group is a block of nodes, the named ones used by name; a list, a block whose nodes
     /// are its items. Run like flow, as blocks.</summary>
@@ -72,7 +72,7 @@ public static class Flow
     {
         If => ["then", "else"],
         Switch => [Default],
-        For => ["body"],
+        Repeat => ["body"],
         While => ["condition", "body"],
         Until => ["body", "condition"],
         Group => ["nodes"],
@@ -104,7 +104,7 @@ public static class Flow
                         {
                             Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
                         });
-        yield return Op(For, "Repeat", "repeat", "Runs its nodes a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
+        yield return Op(Repeat, "Repeat", "repeat", "Runs its nodes a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
                         new Parameter("count", "Count", ValueKind.Number)
                         {
                             Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0,

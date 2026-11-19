@@ -48,7 +48,7 @@ public sealed partial class Inspector
             if (owner)
             {
                 // Inside a block, its owner means what the block works on: a loop's running result (C8).
-                if (r.Operation is Flow.For or Flow.While or Flow.Until && Gives(r, kind, also))
+                if (r.Operation is Flow.Repeat or Flow.While or Flow.Until && Gives(r, kind, also))
                 {
                     sources.Add(new Source($"{name}: its running result ({where})", null, r.Id));
                 }

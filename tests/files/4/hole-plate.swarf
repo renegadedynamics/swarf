@@ -92,7 +92,7 @@
     {
       "id": "qtw4vfskp4",
       "name": "drilled",
-      "operation": "flow.for",
+      "operation": "flow.repeat",
       "arguments": {
         "count": {
           "node": "dq3u2f2s5v"

@@ -54,7 +54,7 @@ public sealed class ProgramExportTests
             case "a loop of holes":
             {
                 var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(20)), ("height", Mm(5)));
-                var loop = Node("flow.for", ("count", Plain(4)));
+                var loop = Node("flow.repeat", ("count", Plain(4)));
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
                 var minus = Calc(Up, "−", Mm(22.5));
                 var vector = Node("value.vector", ("x", Up));
@@ -67,7 +67,7 @@ public sealed class ProgramExportTests
             case "a list cut all at once":
             {
                 var empty = Node("value.list");
-                var loop = Node("flow.for", ("count", Plain(3)));
+                var loop = Node("flow.repeat", ("count", Plain(3)));
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
                 var vector = Node("value.vector", ("x", Up));
                 var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));

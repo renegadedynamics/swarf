@@ -205,7 +205,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));
-        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.For or Flow.While or Flow.Until).ToList();
+        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.Repeat or Flow.While or Flow.Until).ToList();
         if (visible.Count > 0)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{Scopes.Write(Graph, id, v.Node.Id) ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
