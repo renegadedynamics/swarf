@@ -279,7 +279,7 @@ ghosted tool (Error, UsedBy, Uses) and a sketch's conflicts and warnings (Error,
 a sketch's marks and re-tints the ghost. Tested: no colour in the dark theme is left at the light theme's, and text and
 lines meet a contrast ratio on what they're drawn on (4.5 for text) in both themes.
 
-Section boxes and focus (picking-and-seeing.md, parts 1 and 2, "As built" there).
+Section boxes, focus and exploded views (picking-and-seeing.md, parts 1 to 3, "As built" there): step 2 is done.
 
 ## Later, not yet planned
 

@@ -33,6 +33,9 @@ public sealed class ModelView : UserControl
     private readonly ComboBox _filter, _section;
     private readonly ToggleButton _orthographic, _hidden, _operands;
     private readonly Button _flip, _showAll;
+    private readonly Slider _explode;
+    private readonly StackPanel _exploding;
+    private bool _showingExplode; // setting the slider from the state, not the maker moving it
 
     // Sketch mode (C20, part 3): its bar above the view (not over it: the browser's canvas covers what's drawn on it),
     // the pointer's point on the sketch, and the sketch node the camera last turned to.
@@ -142,6 +145,22 @@ public sealed class ModelView : UserControl
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
+        // Exploding (docs/picking-and-seeing.md, part 3): shown only while several shapes are, from together to apart.
+        _explode = new Slider { Minimum = 0, Maximum = 1, Width = 110, Name = "Explode", VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(_explode, "Draw the shapes shown apart, moved out from their middle; only the view moves, and exporting writes them where they are");
+        _explode.ValueChanged += (_, e) =>
+        {
+            if (!_showingExplode && BodiesOf(_shown) is { } of)
+            {
+                _store.Dispatch(st => Commands.View(st, v => v with { Exploded = e.NewValue > 0 ? (of, (float)e.NewValue) : null }));
+            }
+        };
+        _exploding = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
+            Children = { Ui.Text("Explode", Tokens.TextSmall, Tokens.Muted), _explode },
+        };
+        _exploding.Children[0].VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
@@ -151,7 +170,7 @@ public sealed class ModelView : UserControl
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _showAll, _filter, _section, _flip, _orthographic, _hidden, _operands },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands },
         };
         var barContent = new DockPanel { Name = "ViewBar" };
         DockPanel.SetDock(options, Dock.Right);
@@ -424,7 +443,47 @@ public sealed class ModelView : UserControl
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
         _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null;
+        _exploding.IsVisible = BodiesOf(_shown) is not null;
+        _showingExplode = true;
+        _explode.Value = Explosion();
+        _showingExplode = false;
     }
+
+    /// <summary>The list or group whose shapes the view shows together, whole or round a focused one, so they can be
+    /// exploded; null when it shows one shape.</summary>
+    private static Core.Graphs.NodeId? BodiesOf(Shown? shown) =>
+        shown is null ? null : shown.IsWhole ? shown.Node : shown.FocusedAmong;
+
+    /// <summary>How far the shapes shown are exploded: the state's amount if it's for them, else 0 (together).</summary>
+    private float Explosion() =>
+        _store.State.View.Exploded is { } e && BodiesOf(_shown) == e.Of ? e.Amount : 0;
+
+    /// <summary>The scene drawn exploded as far as the state says: every shape shown moved out from their middle, not a
+    /// Boolean's tool. Only the view moves (SceneModel offsets); the shapes, and so picks, exports and the model, don't.</summary>
+    private void Explode()
+    {
+        var scene = Session.Scene;
+        var amount = Explosion();
+        if (ReferenceEquals(scene, _explodedScene) && amount == _explodedBy)
+        {
+            return;
+        }
+
+        var bodies = scene.Items.Where(i => i.Id != _tool?.Id).ToList();
+        var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount));
+        (_explodedScene, _explodedBy) = (exploded, amount);
+        if (scene.Moved || exploded.Moved)
+        {
+            Session.Scene = exploded;
+        }
+        else
+        {
+            _explodedScene = scene; // nothing moved before or now: keep the scene as it is
+        }
+    }
+
+    private SceneModel? _explodedScene;
+    private float _explodedBy;
 
     /// <summary>Peels away the face under the cursor (H).</summary>
     public void PeelHovered()
@@ -562,6 +621,7 @@ public sealed class ModelView : UserControl
         }
 
         ApplyView();
+        Explode();
         Highlight();
         UpdateSketchMode();
         UpdateToolbar();
@@ -712,7 +772,8 @@ public sealed class ModelView : UserControl
             : picks.Part is Sketch
             ? [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")]
             : [new("extrude", "Extrude"), new("shell", "Shell"), new("selector", "Selector"), new("similar", "Similar")];
-        Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Centre);
+        // Beside the picks where they're drawn, which an exploded view moves.
+        Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Moved(Session.Scene.OffsetOf(_item.Id)).Centre);
     }
 
     /// <summary>Meshes the solid off the UI thread (C18) and shows it, unless something newer has been asked for.</summary>
@@ -749,9 +810,11 @@ public sealed class ModelView : UserControl
             _item = item;
             Session.Scene = new SceneModel([item, .. ghosted]);
             Session.Ghosts = Ghosts(shown, tool);
+            Explode();
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
-                Session.Fit(item.Bounds); // focusing on a shape fits it, as Fusion's does; moving round it after doesn't
+                // Focusing on a shape fits it, as Fusion's does (where it's drawn, exploded or not); moving round it after doesn't.
+                Session.Fit(item.Bounds.Moved(Session.Scene.OffsetOf(item.Id)));
             }
 
             _fitted = shown.FocusedAmong is { } a ? (a, shown.Node) : null;
@@ -804,6 +867,7 @@ public sealed class ModelView : UserControl
         _item = null;
         Session.Scene = new SceneModel(items);
         Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        Explode();
         UpdateToolbar();
         if (_fitPending)
         {
@@ -861,6 +925,11 @@ public sealed class ModelView : UserControl
             else
             {
                 parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph[shown.Node].Name is { } n ? $", {n}" : "")}");
+            }
+
+            if (Explosion() > 0)
+            {
+                parts.Add("Exploded: only the view has moved them; exporting writes them as modelled");
             }
 
             if (shown.FocusedAmong is { } among)
