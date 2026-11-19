@@ -5,7 +5,7 @@
 //   dotnet publish src/Kerf.Swarf.Show.Web -c Release -o <folder>
 //   node tools/show-screenshots.mjs <folder>/wwwroot <scene file> <output folder>
 //
-// It serves the files and the scene, opens the page with ?scene=, waits for the "Swarf viewer: showing" console line,
+// It serves the files and the scene (the page with the extension's Content Security Policy), opens the page with ?scene=, waits for the "Swarf viewer: showing" console line,
 // then saves: the scene as it opens; a body focused (its name clicked); a face picked; exploded. Console lines go to
 // console.txt beside them. CHROME names the browser (Chrome, or Playwright's Chrome for Testing).
 import { createServer } from 'node:http';
@@ -31,6 +31,19 @@ const server = createServer(async (request, response) => {
 
   const file = normalize(join(root, path === '/' ? 'index.html' : path));
   if (!file.startsWith(normalize(root))) { response.writeHead(403).end(); return; }
+  if (path === '/' || path === '/index.html') {
+    // As the extension serves it in the webview (vscode/src/viewer.ts): the same Content Security Policy, with 'self'
+    // for the webview's own files, and the import map and script let in by a nonce.
+    const nonce = 'c3dhcmYtdGVzdA==';
+    const csp = [`default-src 'none'`, `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`, `style-src 'self' 'unsafe-inline'`,
+                 `img-src 'self' data: blob:`, `font-src 'self' data:`, `connect-src 'self'`].join('; ');
+    const html = (await readFile(join(root, 'index.html'), 'utf8'))
+      .replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}">`)
+      .replace(/<script type="importmap">/, `<script type="importmap" nonce="${nonce}">`)
+      .replace(/<script type='module'/, `<script type='module' nonce="${nonce}"`);
+    response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
+    return;
+  }
   try {
     // No COOP or COEP: a webview has neither, and this build is single-threaded for that.
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }).end(await readFile(file));
@@ -65,6 +78,7 @@ try {
       lines.push(text);
       waiters.filter(w => text.startsWith(w.prefix)).forEach(w => w.resolve(text));
     }
+    if (m.method === 'Log.entryAdded') lines.push(`LOG ${m.params.entry.level}: ${m.params.entry.text}`); // blocked by the policy, say
     if (m.method === 'Runtime.exceptionThrown') lines.push('EXCEPTION: ' + JSON.stringify(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
   };
   const send = (method, params = {}) => new Promise(resolve => {
@@ -91,6 +105,7 @@ try {
   const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
 
   await send('Runtime.enable');
+  await send('Log.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const shown = waitFor('Swarf viewer: showing', 240000);

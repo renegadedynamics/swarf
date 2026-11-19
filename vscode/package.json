@@ -1,0 +1,51 @@
+{
+  "name": "swarf",
+  "displayName": "Swarf viewer",
+  "description": "See Kerf models from your C# programs beside the code: Viewer.Show(part).",
+  "version": "0.2.0",
+  "publisher": "renegadedynamics",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "repository": { "type": "git", "url": "https://github.com/renegadedynamics/swarf" },
+  "homepage": "https://renegadedynamics.github.io/swarf/",
+  "categories": ["Visualization", "Other"],
+  "keywords": ["cad", "kerf", "3d", "viewer", "csharp"],
+  "engines": { "vscode": "^1.100.0" },
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "swarf.openViewer", "title": "Open viewer", "category": "Swarf" },
+      { "command": "swarf.viewerAddress", "title": "Viewer address", "category": "Swarf" }
+    ],
+    "configuration": {
+      "title": "Swarf",
+      "properties": {
+        "swarf.viewer.port": {
+          "type": "number",
+          "default": 3940,
+          "description": "The port the viewer listens on for scenes. If it's taken, another is used, and VS Code's terminals are told which."
+        },
+        "swarf.viewer.acceptWithoutToken": {
+          "type": "boolean",
+          "default": true,
+          "description": "Take scenes sent to the usual address without the token in SWARF_VIEWER, from programs run outside VS Code's terminals. Turn off to take scenes only from programs that have the token."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "viewer": "node scripts/viewer.mjs",
+    "compile": "tsc -p .",
+    "test:unit": "npm run compile && node --test out/test/*.test.js",
+    "test:vscode": "npm run compile && node out/test/run.js"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.5",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "3.1.0",
+    "mocha": "12.0.3",
+    "typescript": "6.0.3"
+  }
+}
