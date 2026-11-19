@@ -63,7 +63,8 @@ public sealed record FrameState(
     public ToolbarFrame? Toolbar { get; init; }
     public StackFrame? Stack { get; init; }
     public BoxFrame? Box { get; init; }
-    public HandleFrame? Handle { get; init; }
+    /// <summary>The section's handles: one for a plane, one on each face of a box.</summary>
+    public IReadOnlyList<HandleFrame> Handles { get; init; } = [];
 
     /// <summary>Items drawn translucent in a tint (not picked), such as a Boolean's tool.</summary>
     public IReadOnlyDictionary<string, Vector3> Ghosts { get; init; } = new Dictionary<string, Vector3>();
@@ -77,7 +78,8 @@ public sealed record FrameState(
     /// <summary>Labels pinned to points in the scene.</summary>
     public IReadOnlyList<Note> Notes { get; init; } = [];
 
-    public SectionPlane? Section { get; init; }
+    /// <summary>The section: one plane, a box's six, or none. What's beyond any of them is cut away.</summary>
+    public IReadOnlyList<SectionPlane> Sections { get; init; } = [];
 
     /// <summary>Whether edges hidden behind faces are drawn dashed.</summary>
     public bool HiddenEdges { get; init; }
@@ -91,7 +93,8 @@ public sealed record FrameState(
 /// </summary>
 public sealed class Renderer
 {
-    // Every shader in world space cuts at the section plane: "clip" is its equation, (0, 0, 0, -1) when there is none.
+    // Every shader in world space cuts at the section's planes, up to six (a section box): "clips" are their equations,
+    // (0, 0, 0, -1) for each unused one.
     private const string MeshVs = """
         #version 300 es
         layout(location = 0) in vec3 position;
@@ -113,11 +116,11 @@ public sealed class Renderer
         in vec3 n;
         in vec3 world;
         uniform vec3 colour;
-        uniform vec4 clip;
+        uniform vec4 clips[6];
         uniform float alpha;
         out vec4 o;
         void main() {
-            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
             // A light over the viewer's shoulder, in view space; both sides lit, so an open shell still reads.
             vec3 l = normalize(vec3(0.3, 0.5, 1.0));
             float d = abs(dot(normalize(n), l));
@@ -138,11 +141,11 @@ public sealed class Renderer
         precision highp float;
         in vec3 world;
         uniform vec4 colour;
-        uniform vec4 clip;
+        uniform vec4 clips[6];
         uniform float dashed;
         out vec4 o;
         void main() {
-            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
             if (dashed > 0.5 && mod(gl_FragCoord.x + gl_FragCoord.y, 10.0) < 5.0) discard;   // dashes across the screen
             o = colour;
         }
@@ -185,10 +188,10 @@ public sealed class Renderer
         precision highp float;
         in vec3 c;
         in vec3 world;
-        uniform vec4 clip;
+        uniform vec4 clips[6];
         out vec4 o;
         void main() {
-            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
             o = vec4(c, 1.0);
         }
         """;
@@ -216,10 +219,10 @@ public sealed class Renderer
         precision highp float;
         in vec3 c;
         in vec3 world;
-        uniform vec4 clip;
+        uniform vec4 clips[6];
         out vec4 o;
         void main() {
-            if (dot(vec4(world, 1.0), clip) > 0.0) discard;
+            for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
             if (length(gl_PointCoord - vec2(0.5)) > 0.5) discard;   // round dots
             o = vec4(c, 1.0);
         }
@@ -247,8 +250,10 @@ public sealed class Renderer
         uniform vec3 colour;
         uniform vec3 hatch;
         uniform vec3 across;   // the hatching's direction across its lines, in the plane, divided by their spacing
+        uniform vec4 clips[6]; // a box's other faces, so its caps meet at its edges
         out vec4 o;
         void main() {
+            for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
             o = vec4(fract(dot(world, across)) < 0.2 ? hatch : colour, 1.0);
         }
         """;
@@ -340,16 +345,35 @@ public sealed class Renderer
 
     private static readonly Vector4 NoClip = new(0, 0, 0, -1);
 
+    // Six unused planes: nothing cut.
+    private static readonly Vector4[] NoClips = [NoClip, NoClip, NoClip, NoClip, NoClip, NoClip];
+
+    // A program's six clip planes' locations.
+    private static int[] Clips(IGl gl, int program) => [.. Enumerable.Range(0, 6).Select(i => gl.Uniform(program, $"clips[{i}]"))];
+
+    // The section's planes as the shaders take them, unused ones not cutting; with one left out (a box's cap's own).
+    private static Vector4[] ClipsOf(IReadOnlyList<SectionPlane> planes, int except = -1) =>
+        [.. Enumerable.Range(0, 6).Select(i => i < planes.Count && i != except ? planes[i].Equation : NoClip)];
+
+    private void SetClips(int[] locations, Vector4[] planes)
+    {
+        for (var i = 0; i < locations.Length; i++)
+        {
+            _gl.Uniform4f(locations[i], planes[i].X, planes[i].Y, planes[i].Z, planes[i].W);
+        }
+    }
+
     private sealed record GpuItem(SceneItem Item, int Faces, int Edges);
 
     private readonly IGl _gl;
     private readonly Dictionary<SceneItem, GpuItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly float[] _m = new float[16];
-    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshClip, _uMeshAlpha;
-    private readonly int _line, _uLineMvp, _uLineColour, _uLineClip, _uLineDashed;
-    private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickClip;
-    private readonly int _point, _uPointMvp, _uPointSize, _uPointClip;
+    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha;
+    private readonly int _line, _uLineMvp, _uLineColour, _uLineDashed;
+    private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint;
+    private readonly int _point, _uPointMvp, _uPointSize;
     private readonly int _cap, _uCapMvp, _uCapCentre, _uCapU, _uCapV, _uCapColour, _uCapHatch, _uCapAcross;
+    private readonly int[] _uMeshClip, _uLineClip, _uThickClip, _uPointClip, _uCapClip;
     private readonly int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
     private readonly int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
     private readonly int _marker, _shaft;
@@ -369,20 +393,24 @@ public sealed class Renderer
         _gl = gl;
         _labelArtist = labels;
         _mesh = gl.Program(MeshVs, MeshFs);
-        (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshClip, _uMeshAlpha) =
-            (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "clip"), gl.Uniform(_mesh, "alpha"));
+        (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha) =
+            (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "alpha"));
+        _uMeshClip = Clips(gl, _mesh);
         _line = gl.Program(LineVs, LineFs);
-        (_uLineMvp, _uLineColour, _uLineClip, _uLineDashed) =
-            (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "clip"), gl.Uniform(_line, "dashed"));
+        (_uLineMvp, _uLineColour, _uLineDashed) = (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "dashed"));
+        _uLineClip = Clips(gl, _line);
         _thick = gl.Program(ThickVs, ColourFs);
-        (_uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickClip) =
+        (_uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint) =
             (gl.Uniform(_thick, "mvp"), gl.Uniform(_thick, "model"), gl.Uniform(_thick, "viewport"), gl.Uniform(_thick, "width"),
-             gl.Uniform(_thick, "tint"), gl.Uniform(_thick, "clip"));
+             gl.Uniform(_thick, "tint"));
+        _uThickClip = Clips(gl, _thick);
         _point = gl.Program(PointVs, PointFs);
-        (_uPointMvp, _uPointSize, _uPointClip) = (gl.Uniform(_point, "mvp"), gl.Uniform(_point, "size"), gl.Uniform(_point, "clip"));
+        (_uPointMvp, _uPointSize) = (gl.Uniform(_point, "mvp"), gl.Uniform(_point, "size"));
+        _uPointClip = Clips(gl, _point);
         _cap = gl.Program(CapVs, CapFs);
         (_uCapMvp, _uCapCentre, _uCapU, _uCapV) = (gl.Uniform(_cap, "mvp"), gl.Uniform(_cap, "centre"), gl.Uniform(_cap, "u"), gl.Uniform(_cap, "v"));
         (_uCapColour, _uCapHatch, _uCapAcross) = (gl.Uniform(_cap, "colour"), gl.Uniform(_cap, "hatch"), gl.Uniform(_cap, "across"));
+        _uCapClip = Clips(gl, _cap);
         _cube = gl.Program(CubeVs, CubeFs);
         (_uCubeMvp, _uCubeView, _uCubeHovered) = (gl.Uniform(_cube, "mvp"), gl.Uniform(_cube, "view"), gl.Uniform(_cube, "hovered"));
         (_uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText) =
@@ -469,7 +497,7 @@ public sealed class Renderer
 
         var view = s.Camera.View();
         var mvp = view * s.Camera.Projection((float)s.Width / s.Height, s.Scene.Bounds);
-        var clip = s.Section is { } section ? section.Equation : NoClip;
+        var clip = ClipsOf(s.Sections);
         var visible = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
         var solid = visible.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
 
@@ -480,7 +508,7 @@ public sealed class Renderer
         _gl.UseProgram(_mesh);
         _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
         _gl.UniformMatrix4(_uMeshView, Columns(view));
-        _gl.Uniform4f(_uMeshClip, clip.X, clip.Y, clip.Z, clip.W);
+        SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 1);
         Colour3(_uMeshColour, c.Face);
         foreach (var g in solid)
@@ -501,14 +529,14 @@ public sealed class Renderer
         }
 
         _gl.Disable(Gl.PolygonOffsetFill);
-        if (s.Section is { } plane)
+        for (var i = 0; i < s.Sections.Count; i++)
         {
-            DrawCaps(s, plane, solid, mvp);
+            DrawCaps(s, i, solid, mvp);
         }
 
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
-        _gl.Uniform4f(_uLineClip, clip.X, clip.Y, clip.Z, clip.W);
+        SetClips(_uLineClip, clip);
         _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.Edge.X, c.Edge.Y, c.Edge.Z, 1);
         DrawEdges(solid);
@@ -539,7 +567,7 @@ public sealed class Renderer
             _gl.UseProgram(_point);
             _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
             _gl.Uniform1f(_uPointSize, (float)(9 * s.Scale));
-            _gl.Uniform4f(_uPointClip, clip.X, clip.Y, clip.Z, clip.W);
+            SetClips(_uPointClip, clip);
             _gl.BindVertexArray(_overlayPoints);
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
         }
@@ -552,19 +580,19 @@ public sealed class Renderer
             var size = PixelSize(s, pivot) * (float)(20 * s.Scale);
             var model = Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(pivot);
             _gl.Disable(Gl.DepthTest);
-            ThickProgram(s, model * mvp, model, 2, c.Pivot, NoClip);
+            ThickProgram(s, model * mvp, model, 2, c.Pivot, NoClips);
             _gl.BindVertexArray(_marker);
             _gl.DrawArrays(Gl.Triangles, 0, 18);
             _gl.Enable(Gl.DepthTest);
         }
 
-        if (s.Handle is { } handle)
+        foreach (var handle in s.Handles)
         {
             // The section handle's shaft: from the plane's centre along its normal, over everything.
             var d = handle.To - handle.From;
             var model = Basis(d) * Matrix4x4.CreateTranslation(handle.From);
             _gl.Disable(Gl.DepthTest);
-            ThickProgram(s, model * mvp, model, 2, handle.Active ? c.Hover : c.Accent, NoClip);
+            ThickProgram(s, model * mvp, model, 2, handle.Active ? c.Hover : c.Accent, NoClips);
             _gl.BindVertexArray(_shaft);
             _gl.DrawArrays(Gl.Triangles, 0, 6);
             _gl.Enable(Gl.DepthTest);
@@ -587,7 +615,7 @@ public sealed class Renderer
 
     private static float PixelSize(FrameState s, Vector3 at) => s.Camera.PerPixel(at, s.Height);
 
-    private void ThickProgram(FrameState s, Matrix4x4 mvp, Matrix4x4 model, double width, Vector3 tint, Vector4 clip)
+    private void ThickProgram(FrameState s, Matrix4x4 mvp, Matrix4x4 model, double width, Vector3 tint, Vector4[] clip)
     {
         _gl.UseProgram(_thick);
         _gl.UniformMatrix4(_uThickMvp, Columns(mvp));
@@ -595,7 +623,7 @@ public sealed class Renderer
         _gl.Uniform2f(_uThickViewport, s.Width, s.Height);
         _gl.Uniform1f(_uThickWidth, (float)(width * s.Scale));
         Colour3(_uThickTint, tint);
-        _gl.Uniform4f(_uThickClip, clip.X, clip.Y, clip.Z, clip.W);
+        SetClips(_uThickClip, clip);
     }
 
     /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
@@ -649,9 +677,12 @@ public sealed class Renderer
     /// zero, with the depth test, so a cap behind the model stays hidden. Peeled faces still count: a peeled solid is
     /// still a solid.
     /// </summary>
-    private void DrawCaps(FrameState s, SectionPlane plane, List<GpuItem> solid, Matrix4x4 mvp)
+    private void DrawCaps(FrameState s, int index, List<GpuItem> solid, Matrix4x4 mvp)
     {
+        // A box's caps one face at a time: counted with only that face's plane cutting, drawn within the other five.
+        var plane = s.Sections[index];
         var c = s.Colours;
+        _gl.Clear(Gl.StencilBufferBit);
         _gl.ColorMask(false, false, false, false);
         _gl.DepthMask(false);
         _gl.Disable(Gl.DepthTest);
@@ -659,6 +690,7 @@ public sealed class Renderer
         _gl.StencilFunc(Gl.Always, 0, 0xFF);
         _gl.Enable(Gl.CullFace);
         _gl.UseProgram(_mesh);
+        SetClips(_uMeshClip, ClipsOf([plane]));
         foreach (var (cull, op) in new[] { (Gl.Back, Gl.DecrementWrap), (Gl.Front, Gl.IncrementWrap) })
         {
             _gl.CullFace(cull);
@@ -695,13 +727,14 @@ public sealed class Renderer
         Colour3(_uCapColour, c.Cap);
         Colour3(_uCapHatch, c.Hatch);
         _gl.Uniform3f(_uCapAcross, across.X, across.Y, across.Z);
+        SetClips(_uCapClip, ClipsOf(s.Sections, except: index));
         _gl.BindVertexArray(_quad);
         _gl.DrawArrays(Gl.Triangles, 0, 6);
         _gl.Disable(Gl.StencilTest);
     }
 
     /// <summary>Ghosted items: translucent in their tint, without writing depth, their edges faint, after the rest.</summary>
-    private void DrawGhosts(FrameState s, List<GpuItem> visible, Matrix4x4 mvp, Matrix4x4 view, Vector4 clip)
+    private void DrawGhosts(FrameState s, List<GpuItem> visible, Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
     {
         var ghosts = visible.Where(g => s.Ghosts.ContainsKey(g.Item.Id)).ToList();
         if (ghosts.Count == 0)
@@ -717,7 +750,7 @@ public sealed class Renderer
         _gl.UseProgram(_mesh);
         _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
         _gl.UniformMatrix4(_uMeshView, Columns(view));
-        _gl.Uniform4f(_uMeshClip, clip.X, clip.Y, clip.Z, clip.W);
+        SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 0.28f);
         foreach (var g in ghosts)
         {
@@ -728,7 +761,7 @@ public sealed class Renderer
         _gl.Disable(Gl.CullFace);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
-        _gl.Uniform4f(_uLineClip, clip.X, clip.Y, clip.Z, clip.W);
+        SetClips(_uLineClip, clip);
         foreach (var g in ghosts)
         {
             var tint = s.Ghosts[g.Item.Id];
@@ -768,7 +801,7 @@ public sealed class Renderer
         _gl.Disable(Gl.PolygonOffsetFill);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
-        _gl.Uniform4f(_uLineClip, NoClip.X, NoClip.Y, NoClip.Z, NoClip.W);
+        SetClips(_uLineClip, NoClips);
         _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.CubeText.X, c.CubeText.Y, c.CubeText.Z, 1);
         _gl.BindVertexArray(_cubeOutline);
@@ -780,7 +813,7 @@ public sealed class Renderer
 
     private void DrawOverlays(FrameState s)
     {
-        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handle is null && s.Notes.Count == 0)
+        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0)
         {
             return;
         }
@@ -813,7 +846,7 @@ public sealed class Renderer
             DrawNotes(s, edge);
         }
 
-        if (s.Handle is { } handle)
+        foreach (var handle in s.Handles)
         {
             OverlayRect(s, handle.Rect, handle.Active ? c.Hover : c.Accent, handle.Rect.Width / 2);
         }

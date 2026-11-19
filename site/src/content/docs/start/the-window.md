@@ -52,7 +52,9 @@ first list under the view chooses what picking finds: faces, edges, or both.
 
 ## Under the view
 
-- **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it.
+- **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it. Or a
+  **section box**: it starts round the whole model, and you drag the handles on its six faces to cut away what's
+  outside. The palette's **Section box round the picks** puts it round what you've picked, to look into one corner.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.

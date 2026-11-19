@@ -61,6 +61,7 @@ public sealed class ViewerSession
     private IReadOnlyDictionary<string, Vector3> _ghosts = new Dictionary<string, Vector3>();
     private IReadOnlySet<ElementRef> _peeled = new HashSet<ElementRef>();
     private SectionPlane? _section;
+    private SectionBox? _sectionBox;
     private bool _hiddenEdges;
 
     // A selection box being dragged (Shift and drag), from where to where.
@@ -68,7 +69,8 @@ public sealed class ViewerSession
     private double _boxX, _boxY;
 
     // The section handle: held, and whether the cursor is over it.
-    private bool _handleDown, _handleHover;
+    private bool _handleDown;
+    private int? _handleIndex, _handleHover;
 
     // The list of everything under the cursor: its entries, where it opened, which entry is hovered or stepped to,
     // and whether it opened from a long press (so letting go over an entry chooses it).
@@ -143,6 +145,9 @@ public sealed class ViewerSession
 
     /// <summary>The section plane was moved by its handle in the view.</summary>
     public event Action<SectionPlane?>? SectionChanged;
+
+    /// <summary>The section box moved by dragging one of its handles.</summary>
+    public event Action<SectionBox>? SectionBoxChanged;
 
     /// <summary>Items drawn translucent in a tint and not picked (a host command), such as a Boolean's tool.</summary>
     public IReadOnlyDictionary<string, Vector3> Ghosts
@@ -291,6 +296,23 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>The section box, or none (a host command; its six handles in the view move its faces). With a section
+    /// plane too, both cut.</summary>
+    public SectionBox? SectionBox
+    {
+        get => _sectionBox;
+        set
+        {
+            _sectionBox = value;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    // Every plane that cuts: the section plane's, and the box's six.
+    private IReadOnlyList<SectionPlane> Sections =>
+        [.. _section is { } p ? [p] : Array.Empty<SectionPlane>(), .. _sectionBox?.Planes ?? []];
+
     /// <summary>Whether the view is orthographic (a view option): changing it keeps what's at the pivot, or the scene's
     /// middle, the same size.</summary>
     public bool Orthographic
@@ -402,38 +424,72 @@ public sealed class ViewerSession
         return -1;
     }
 
-    // ----- The section handle: a dot at the end of a short shaft from the plane's middle along its normal.
+    // ----- The section's handles: a dot at the end of a short shaft along a plane's normal, from the plane's middle (the
+    // section plane's, in the scene) or the middle of a box's face.
 
-    private (Vector3 Centre, Vector3 Tip)? HandlePoints()
+    private IReadOnlyList<(Vector3 Centre, Vector3 Tip, Vector3 Normal)> HandlePoints()
     {
-        if (_section is not { } plane || _scene.Bounds.IsEmpty)
+        if (_scene.Bounds.IsEmpty)
         {
-            return null;
+            return [];
         }
 
-        var n = Vector3.Normalize(plane.Normal);
-        var centre = _scene.Bounds.Centre;
-        centre += n * (plane.Offset - Vector3.Dot(n, centre));
-        var pixel = Camera.PerPixel(centre, Height);
-        return (centre, centre + n * pixel * (float)(60 * Scale));
+        var handles = new List<(Vector3, Vector3, Vector3)>();
+        (Vector3, Vector3, Vector3) At(Vector3 centre, Vector3 n) => (centre, centre + n * Camera.PerPixel(centre, Height) * (float)(60 * Scale), n);
+        if (_section is { } plane)
+        {
+            var n = Vector3.Normalize(plane.Normal);
+            var centre = _scene.Bounds.Centre;
+            handles.Add(At(centre + n * (plane.Offset - Vector3.Dot(n, centre)), n));
+        }
+
+        if (_sectionBox is { } box)
+        {
+            var middle = (box.Min + box.Max) / 2;
+            foreach (var face in box.Planes)
+            {
+                handles.Add(At(middle + face.Normal * (face.Offset - Vector3.Dot(face.Normal, middle)), face.Normal));
+            }
+        }
+
+        return handles;
     }
 
-    /// <summary>Where the section plane's handle is on screen, or null if there is no section.</summary>
-    public PixelRect? SectionHandle()
+    /// <summary>Where the section's handles are on screen: one for a plane, then one on each face of a box; empty if
+    /// there's no section.</summary>
+    public IReadOnlyList<PixelRect?> SectionHandles()
     {
-        if (HandlePoints() is not { } h || Camera.Project(h.Tip, Width, Height) is not { } at)
-        {
-            return null;
-        }
-
         var size = (float)(16 * Scale);
-        return new PixelRect(at.X - size / 2, at.Y - size / 2, size, size);
+        return [.. HandlePoints().Select(h => Camera.Project(h.Tip, Width, Height) is { } at ? new PixelRect(at.X - size / 2, at.Y - size / 2, size, size) : (PixelRect?)null)];
     }
 
-    private void DragHandle(double dx, double dy)
+    /// <summary>Where the section plane's handle is on screen, or null if there is no section plane.</summary>
+    public PixelRect? SectionHandle() => _section is null ? null : SectionHandles().FirstOrDefault();
+
+    private int? HandleAt(double x, double y)
     {
-        if (_section is not { } plane || HandlePoints() is not { } h ||
-            Camera.Project(h.Centre, Width, Height) is not { } p0 || Camera.Project(h.Centre + Vector3.Normalize(plane.Normal), Width, Height) is not { } p1)
+        var rects = SectionHandles();
+        for (var i = rects.Count - 1; i >= 0; i--)
+        {
+            if (rects[i] is { } r && r.Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private void DragHandle(int index, double dx, double dy)
+    {
+        var handles = HandlePoints();
+        if (index >= handles.Count)
+        {
+            return;
+        }
+
+        var h = handles[index];
+        if (Camera.Project(h.Centre, Width, Height) is not { } p0 || Camera.Project(h.Centre + h.Normal, Width, Height) is not { } p1)
         {
             return;
         }
@@ -447,11 +503,23 @@ public sealed class ViewerSession
         }
 
         var moved = (float)((dx * along.X + dy * along.Y) / squared);
-        var n = Vector3.Normalize(plane.Normal);
-        var depths = _scene.Bounds.Corners().Select(c => Vector3.Dot(n, c)).ToArray();
-        var offset = Math.Clamp(plane.Offset + moved * plane.Normal.Length(), depths.Min(), depths.Max());
-        _section = plane with { Offset = offset };
-        SectionChanged?.Invoke(_section);
+        var depths = _scene.Bounds.Corners().Select(c => Vector3.Dot(h.Normal, c)).ToArray();
+        if (_section is { } plane && index == 0)
+        {
+            var offset = Math.Clamp(plane.Offset + moved * plane.Normal.Length(), depths.Min(), depths.Max());
+            _section = plane with { Offset = offset };
+            SectionChanged?.Invoke(_section);
+        }
+        else if (_sectionBox is { } box)
+        {
+            // A box's face may go a little beyond the scene (where it starts), but not past the face opposite.
+            var face = index - (_section is null ? 0 : 1);
+            var slack = 0.05f * MathF.Max(_scene.Bounds.Diagonal, 1e-3f);
+            var offset = Math.Clamp(box.Planes[face].Offset + moved, depths.Min() - slack, depths.Max() + slack);
+            _sectionBox = box.WithFace(face, offset, gap: 1e-3f * MathF.Max(_scene.Bounds.Diagonal, 1));
+            SectionBoxChanged?.Invoke(_sectionBox.Value);
+        }
+
         Request();
     }
 
@@ -550,7 +618,7 @@ public sealed class ViewerSession
         return result;
     }
 
-    private bool Kept(Vector3 p) => _section is not { } plane || plane.Keeps(p);
+    private bool Kept(Vector3 p) => (_section is not { } plane || plane.Keeps(p)) && (_sectionBox is not { } box || box.Planes.All(f => f.Keeps(p)));
 
     private static bool SegmentMeetsBox(Vector2 a, Vector2 b, PixelRect r)
     {
@@ -854,13 +922,16 @@ public sealed class ViewerSession
         {
             var toolbar = ToolbarLayout() is { } layout ? new ToolbarFrame(_toolbar, layout.Bar, layout.Buttons, _toolbarHover) : null;
             var stack = StackLayout() is { } list ? new StackFrame([.. _stack!.Select(Describe)], list.Panel, list.Rows, _stackHover) : null;
-            var handle = HandlePoints() is { } h && SectionHandle() is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown || _handleHover) : null;
+            var points = HandlePoints();
+            var rects = SectionHandles();
+            var handles = points.Select((h, i) => rects[i] is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown ? _handleIndex == i : _handleHover == i) : null)
+                                .OfType<HandleFrame>().ToList();
             var orbiting = _button == PointerButton.Left && _dragging && !_boxing && !_handleDown;
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
-                Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handle = handle,
-                Ghosts = _ghosts, Peeled = _peeled, Section = _section, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
+                Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
             });
         }
         catch (Exception e)
@@ -906,9 +977,9 @@ public sealed class ViewerSession
             return;
         }
 
-        if (button == PointerButton.Left && SectionHandle() is { } handle && handle.Contains(x, y))
+        if (button == PointerButton.Left && HandleAt(x, y) is { } handle)
         {
-            (_button, _handleDown, _lastX, _lastY) = (button, true, x, y);
+            (_button, _handleDown, _handleIndex, _lastX, _lastY) = (button, true, handle, x, y);
             Request();
             return;
         }
@@ -979,7 +1050,7 @@ public sealed class ViewerSession
 
         if (_handleDown)
         {
-            DragHandle(x - _lastX, y - _lastY);
+            DragHandle(_handleIndex ?? 0, x - _lastX, y - _lastY);
             (_lastX, _lastY) = (x, y);
             return;
         }
@@ -1245,7 +1316,7 @@ public sealed class ViewerSession
 
         var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         Func<string, bool>? include = _hidden.Count == 0 && _ghosts.Count == 0 ? null : id => !_hidden.Contains(id) && !_ghosts.ContainsKey(id);
-        Func<ElementRef, Vector3, bool>? keep = _section is null && _peeled.Count == 0
+        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0
             ? null
             : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e));
         return _scene.Pick(ray, Camera.Tolerance((float)(PickRadius * Scale), Height), kinds, include, keep);
@@ -1259,7 +1330,7 @@ public sealed class ViewerSession
             PlanePointer?.Invoke(OnPlane(x, y));
         }
 
-        var onHandle = SectionHandle() is { } handle && handle.Contains(x, y);
+        var onHandle = HandleAt(x, y);
         if (onHandle != _handleHover)
         {
             _handleHover = onHandle;
