@@ -29,37 +29,76 @@ public sealed class SurroundingsUiTests
 
     private static void Run(MainView view, string title) => view.PaletteCommands().Single(i => i.Title == title).Run();
 
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.True(DateTime.UtcNow < deadline, "The app didn't settle.");
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
     [Fact]
     public void The_preferences_keep_the_surroundings_and_give_them_back()
     {
         var preferences = new MemoryPreferences();
         Assert.Equal(new Surroundings(), Surroundings.Load(preferences)); // nothing kept: grid and origin on, no bed
-        Assert.True(new Surroundings() is { Grid: true, Origin: true, Bed: false });
+        Assert.True(new Surroundings() is { Grid: true, Origin: true, Bed: false, Problem: null });
 
-        var custom = new Surroundings
-        {
-            Grid = false, Origin = true, Bed = true, Printer = new PrinterBed(PrinterBed.Custom, 123.5f, 98, 140, BedOrigin.Corner),
-        };
+        var custom = new Surroundings { Grid = false, Origin = true, Bed = true, Printer = PrinterBed.Own(123.5f, 98, 140, BedOrigin.Centre) };
         custom.Save(preferences);
         Assert.Equal(custom, Surroundings.Load(preferences));
 
         var common = custom with { Printer = PrinterBed.Common[4] };
         common.Save(preferences);
         Assert.Equal(common, Surroundings.Load(preferences));
+        Assert.Equal(PrinterBed.Common[4].Key, preferences.Get("bed.printer")); // by its key, which lasts, not its name
     }
 
     [Fact]
-    public void A_printer_or_a_size_the_preferences_dont_read_as_one_is_left_at_the_first_not_guessed()
+    public void A_printer_without_a_choice_of_place_is_placed_where_it_counts_from()
+    {
+        var preferences = new MemoryPreferences();
+        preferences.Set("bed.printer", "prusa-mini");
+        Assert.Equal(PrinterBed.Find("prusa-mini"), Surroundings.Load(preferences).Printer);
+        preferences.Set("bed.origin", "centre");
+        Assert.Equal(BedOrigin.Centre, Surroundings.Load(preferences).Printer.Origin);
+    }
+
+    [Fact]
+    public void A_printer_or_a_size_the_preferences_dont_read_as_one_is_said_not_swapped_quietly()
     {
         var preferences = new MemoryPreferences();
         preferences.Set("view.bed", "on");
-        preferences.Set("bed.printer", "A printer since withdrawn");
-        Assert.Equal(PrinterBed.Common[0], Surroundings.Load(preferences).Printer);
+        preferences.Set("bed.printer", "a-printer-since-withdrawn");
+        var loaded = Surroundings.Load(preferences);
+        Assert.Equal(PrinterBed.Common[0], loaded.Printer);
+        Assert.Equal($"Your saved printer \"a-printer-since-withdrawn\" isn't in this version's list; showing the {PrinterBed.Common[0].Name}'s bed.", loaded.Problem);
+
         preferences.Set("bed.printer", PrinterBed.Custom);
         preferences.Set("bed.size", "200 x lots x 200");
-        Assert.Equal(PrinterBed.Common[0], Surroundings.Load(preferences).Printer);
+        loaded = Surroundings.Load(preferences);
+        Assert.Equal(PrinterBed.Common[0], loaded.Printer);
+        Assert.Equal($"Your saved printer size \"200 x lots x 200\" doesn't read as one; showing the {PrinterBed.Common[0].Name}'s bed.", loaded.Problem);
         Assert.Null(Surroundings.Length("-5"));
         Assert.Equal(220f, Surroundings.Length("220 mm"));
+    }
+
+    [AvaloniaFact]
+    public void What_the_preferences_couldnt_give_is_said_in_the_view_until_the_maker_chooses()
+    {
+        var (_, view) = Open();
+        var preferences = new MemoryPreferences();
+        preferences.Set("welcome-seen", "yes");
+        preferences.Set("bed.printer", "a-printer-since-withdrawn");
+        view.UsePreferences(preferences);
+        var status = Find<TextBlock>(view, "ViewStatus");
+        Assert.Contains("isn't in this version's list", status.Text);
+        Run(view, "Printer bed: Prusa MINI+");
+        Assert.DoesNotContain("isn't in this version's list", status.Text);
     }
 
     [AvaloniaFact]
@@ -95,15 +134,16 @@ public sealed class SurroundingsUiTests
         Assert.True(Find<ComboBox>(view, "Printer").IsEffectivelyVisible);
 
         Find<ComboBox>(view, "Printer").SelectedIndex = 1;
+        Assert.Equal(PrinterBed.Common[1], session.Bed); // where that printer counts from
         Find<ComboBox>(view, "BedPlaced").SelectedIndex = 1;
-        Assert.Equal(PrinterBed.Common[1] with { Origin = BedOrigin.Corner }, session.Bed);
+        Assert.Equal(PrinterBed.Common[1] with { Origin = BedOrigin.Centre }, session.Bed);
 
         // A new run, with the same preferences: as it was left.
         var (_, again) = Open();
         again.UsePreferences(preferences);
         Assert.False(again.Model.Session.ShowGrid);
         Assert.False(again.Model.Session.ShowOrigin);
-        Assert.Equal(PrinterBed.Common[1] with { Origin = BedOrigin.Corner }, again.Model.Session.Bed);
+        Assert.Equal(PrinterBed.Common[1] with { Origin = BedOrigin.Centre }, again.Model.Session.Bed);
         Assert.False(Find<ToggleButton>(again, "Grid").IsChecked);
         Assert.Equal(1, Find<ComboBox>(again, "Printer").SelectedIndex);
     }
@@ -114,7 +154,7 @@ public sealed class SurroundingsUiTests
         var (_, view) = Open();
         Run(view, "Printer bed: a size of your own");
         var session = view.Model.Session;
-        Assert.Equal(PrinterBed.Custom, session.Bed?.Name);
+        Assert.Equal(PrinterBed.Custom, session.Bed?.Key);
         var width = Find<TextBox>(view, "BedWidth");
         Assert.True(width.IsEffectivelyVisible);
 
@@ -141,30 +181,37 @@ public sealed class SurroundingsUiTests
         Run(view, "Origin and axes, shown or hidden");
         Assert.False(session.ShowOrigin);
         Run(view, "Printer bed: Prusa MINI+");
-        Assert.Equal("Prusa MINI+", session.Bed?.Name);
-        Run(view, "Printer bed with its front-left corner at the origin");
-        Assert.Equal(BedOrigin.Corner, session.Bed?.Origin);
+        Assert.Equal("prusa-mini", session.Bed?.Key);
+        Run(view, "Printer bed centred on the origin");
+        Assert.Equal(BedOrigin.Centre, session.Bed?.Origin);
         Run(view, "Printer bed, shown or hidden");
         Assert.Null(session.Bed);
         Assert.False(Find<ToggleButton>(view, "Bed").IsChecked);
     }
 
     [AvaloniaFact]
-    public async Task A_model_too_big_for_the_bed_is_warned_of_in_the_view()
+    public async Task A_model_too_big_for_the_bed_is_warned_of_and_one_off_the_bed_isnt()
     {
         var (_, view) = Open();
-        await view.OpenExampleAsync(); // the bracket: 60 mm or so across
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted || view.Model.Session.Scene.Items.Count == 0)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-            Assert.True(DateTime.UtcNow < deadline, "The app didn't settle.");
-        }
+        await view.OpenExampleAsync(); // the bracket: 60 mm or so across, centred on the origin
+        await Settle(view);
 
-        view.Model.Surroundings = view.Model.Surroundings with { Bed = true };
-        Assert.Null(view.Model.Session.BedProblem);
-        view.Model.Surroundings = view.Model.Surroundings with { Printer = new PrinterBed(PrinterBed.Custom, 20, 20, 5) };
-        Assert.StartsWith("Doesn't fit the bed (Your printer, 20 × 20 × 5 mm):", view.Model.Session.BedProblem);
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true }; // its corner at the origin: half the bracket off it
+        Assert.Equal(BedFit.Fits, view.Model.Session.BedFit);
+        view.Model.Surroundings = view.Model.Surroundings with { Printer = PrinterBed.Own(20, 20, 5) };
+        Assert.StartsWith("Too big for the bed (Your printer, 20 × 20 × 5 mm):", view.Model.Session.BedFit.Problem);
+    }
+
+    [AvaloniaFact]
+    public async Task A_sketch_shown_isnt_a_print_so_it_isnt_warned_of()
+    {
+        var (_, view) = Open();
+        await view.OpenExampleAsync(Examples.SketchedLink(), "Sketched link example");
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[0].Id)); // the link's outline, a sketch
+        await Settle(view);
+        Assert.NotEmpty(view.Model.Session.Scene.Items);
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = PrinterBed.Own(1, 1, 1) };
+        Assert.Equal(BedFit.Fits, view.Model.Session.BedFit);
     }
 }

@@ -381,8 +381,11 @@ prefers another.
 - *0.2.0 added* the view's surroundings, host commands that are drawn but never part of the scene, so never picked,
   fitted to, exported or sent as meshes: `ShowGrid` (a grid on Z = 0, spaced in decades by zoom, `GroundGrid`),
   `ShowOrigin` (the X, Y and Z axes from the origin, a fixed size on screen, lettered, faint through the model) and
-  `Bed` (a `PrinterBed`'s outline and build volume, and `BedProblem`, drawn in the view as a warning when the model
-  doesn't fit). Off until the host turns them on; Swarf's view and the VS Code viewer turn the grid and the origin on.
+  `Bed` (a `PrinterBed`'s outline and build volume, from printers.tsv by a lasting key or a size of the maker's own,
+  and `BedFit`, by size alone, footprint as it is or turned a quarter turn and height, of the items the host says are
+  `Printed`, drawn in the view as a warning when the model is too big, or a quiet note when it fits only turned). Off
+  until the host turns them on; Swarf's view and the VS Code viewer turn the grid and the origin on, each with a
+  switch.
   They're placed on screen by a projection wide enough to hold them but take their depth from the scene's, so the
   scene's near and far planes still hug the model.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
