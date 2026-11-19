@@ -22,7 +22,7 @@ public static partial class BuiltIn
         Parameters =
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to mirror." },
-            ChoiceOf("plane", "Plane", ["YZ", "XZ", "XY"], "YZ") with
+            ChoiceOf("plane", "Plane", [Planes[2], Planes[1], Planes[0]], "yz") with
             {
                 Documentation = "The plane it's mirrored about, through the origin: YZ mirrors across X, XZ across Y, XY across Z.",
             },
@@ -35,7 +35,7 @@ public static partial class BuiltIn
             var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
             return Combined(i, "mirror", Kerf.Modeling.Operations.Mirror(i.Part("shape"), plane));
         },
-        Export = e => Combined(e, $"Mirror({e["shape"]}, Plane.{e["plane"]}.Offset({e["offset"]}))"),
+        Export = e => Combined(e, $"Mirror({e["shape"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}))"),
     };
 
     private static Operation PatternLine() => new()
@@ -79,7 +79,7 @@ public static partial class BuiltIn
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to copy." },
             Count(6),
-            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis the copies turn about, through the origin." },
+            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis the copies turn about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
@@ -106,7 +106,7 @@ public static partial class BuiltIn
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
             var step = e.Literal("angle") is NumberValue { Number: 360 } ? $"360.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate(Axis.{e["axis"]}, n * {step}).Shape)).Value");
+            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate(Axis.{KerfName(e["axis"])}, n * {step}).Shape)).Value");
         },
     };
 
@@ -132,5 +132,11 @@ public static partial class BuiltIn
         return shape.Add(list); // adding nothing (a count of 1) gives the shape itself
     }
 
-    private static Plane PlaneNamed(string name) => name switch { "XZ" => Plane.XZ, "XY" => Plane.XY, _ => Plane.YZ };
+    private static Plane PlaneNamed(string key) => key switch
+    {
+        "xy" => Plane.XY,
+        "xz" => Plane.XZ,
+        "yz" => Plane.YZ,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a plane."),
+    };
 }

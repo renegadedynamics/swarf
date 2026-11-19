@@ -1,0 +1,56 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "m4syddrq64",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "pjgzaqg7r4",
+      "operation": "op.draft",
+      "arguments": {
+        "shape": "above",
+        "faces": {
+          "call": "select.faces",
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".GroupBy(Axis.Z)[1]"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "angle": {
+          "number": 3,
+          "unit": "deg"
+        },
+        "plane": {
+          "choice": "xy"
+        },
+        "offset": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

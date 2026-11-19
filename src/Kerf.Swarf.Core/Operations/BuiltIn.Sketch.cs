@@ -13,8 +13,6 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    // A property, not a field: fields in another part of a partial class may be set after All, which uses this.
-    private static string[] Planes => ["XY", "XZ", "YZ"];
 
     /// <summary>Two points closer than this are the same point: an outline ending there is already closed.</summary>
     public const double ClosedTolerance = 1e-6;
@@ -75,12 +73,18 @@ public static partial class BuiltIn
             },
             Length("size", "Size", 10) with { Documentation = "The font's em, in millimetres: about the height of a capital and a bit." },
             new Parameter("font", "Font", ValueKind.Text) { Default = new TextValue("Liberation Sans"), Documentation = "A font's family name." },
-            ChoiceOf("style", "Style", ["Regular", "Bold", "Italic", "Bold italic"], "Regular") with
+            ChoiceOf("style", "Style", [new("regular", "Regular"), new("bold", "Bold"), new("italic", "Italic"), new("bold-italic", "Bold italic")], "regular") with
             {
                 Documentation = "Regular, bold, italic, or bold and italic.",
             },
-            ChoiceOf("across", "Across", ["Left", "Center", "Right"], "Center") with { Documentation = "Where the origin is across the text." },
-            ChoiceOf("down", "Down", ["Bottom", "Center", "Top"], "Center") with { Documentation = "Where the origin is up and down the text." },
+            ChoiceOf("across", "Across", [new("left", "Left"), new(Centre, "Centre"), new("right", "Right")], Centre) with
+            {
+                Documentation = "Where the origin is across the text.",
+            },
+            ChoiceOf("down", "Down", [new("bottom", "Bottom"), new(Centre, "Centre"), new("top", "Top")], Centre) with
+            {
+                Documentation = "Where the origin is up and down the text.",
+            },
         ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
@@ -95,26 +99,31 @@ public static partial class BuiltIn
             // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong).
             return new SketchValue(sketch) { Warnings = [.. result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message)] };
         },
-        Export = e => $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "Regular")}, " +
-                      $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? "Center")}, " +
-                      $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? "Center")})).Value",
+        Export = e => $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+                      $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
+                      $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)})).Value",
     };
 
-    private static Kerf.Fonts.FontStyle StyleOf(string style) => style switch
+    // Kerf spells it Center; the maker reads Centre, and the key is the maker's word.
+    private const string Centre = "centre";
+
+    private static Kerf.Fonts.FontStyle StyleOf(string key) => key switch
     {
-        "Bold" => Kerf.Fonts.FontStyle.Bold,
-        "Italic" => Kerf.Fonts.FontStyle.Italic,
-        "Bold italic" => Kerf.Fonts.FontStyle.BoldItalic,
-        _ => Kerf.Fonts.FontStyle.Regular,
+        "regular" => Kerf.Fonts.FontStyle.Regular,
+        "bold" => Kerf.Fonts.FontStyle.Bold,
+        "italic" => Kerf.Fonts.FontStyle.Italic,
+        "bold-italic" => Kerf.Fonts.FontStyle.BoldItalic,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a style of type."),
     };
 
-    private static Kerf.Fonts.TextAlign AlignOf(string align) => align switch
+    private static Kerf.Fonts.TextAlign AlignOf(string key) => key switch
     {
-        "Left" => Kerf.Fonts.TextAlign.Left,
-        "Right" => Kerf.Fonts.TextAlign.Right,
-        "Bottom" => Kerf.Fonts.TextAlign.Bottom,
-        "Top" => Kerf.Fonts.TextAlign.Top,
-        _ => Kerf.Fonts.TextAlign.Center,
+        "left" => Kerf.Fonts.TextAlign.Left,
+        "right" => Kerf.Fonts.TextAlign.Right,
+        "bottom" => Kerf.Fonts.TextAlign.Bottom,
+        "top" => Kerf.Fonts.TextAlign.Top,
+        Centre => Kerf.Fonts.TextAlign.Center,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not an alignment."),
     };
 
     /// <summary>
@@ -321,16 +330,16 @@ public static partial class BuiltIn
         Parameters =
         [
             SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch, drawn in XY about the origin." },
-            ChoiceOf("plane", "Plane", Planes, "XY") with { Documentation = "The plane to put it on, through the origin." },
+            ChoiceOf("plane", "Plane", Planes, "xy") with { Documentation = "The plane to put it on, through the origin." },
             SignedLength("offset", "Offset", 0) with { Documentation = "Moves it along the plane's normal." },
         ],
         Output = ValueKind.Sketch,
         Evaluate = i =>
         {
-            var plane = i.Choice("plane") switch { "XZ" => Plane.XZ, "YZ" => Plane.YZ, _ => Plane.XY };
+            var plane = PlaneNamed(i.Choice("plane"));
             return new SketchValue(new Location(plane.Offset(i.Number("offset"))) * i.Sketch("sketch"));
         },
-        Export = e => $"new Location(Plane.{e["plane"]}.Offset({e["offset"]})) * {e["sketch"]}",
+        Export = e => $"new Location(Plane.{KerfName(e["plane"])}.Offset({e["offset"]})) * {e["sketch"]}",
     };
 
     private static Operation PlaceOnFace() => new()
@@ -464,7 +473,7 @@ public static partial class BuiltIn
             {
                 Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
             },
-            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis it turns about, through the origin." },
+            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis it turns about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn.",
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
@@ -473,6 +482,6 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
-        Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{e["axis"]}, {e["angle"]}).Value"),
+        Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{KerfName(e["axis"])}, {e["angle"]}).Value"),
     };
 }

@@ -1,0 +1,80 @@
+{
+  "1": {
+    "kind": "object",
+    "count": 5,
+    "warnings": 0
+  },
+  "2": {
+    "kind": "object",
+    "count": 1,
+    "warnings": 0
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 9000,
+    "area": 4500,
+    "bounds": [
+      -30,
+      -15,
+      -2.5,
+      30,
+      15,
+      2.5
+    ],
+    "warnings": 0
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 10,
+    "edges": 24,
+    "volume": 8931.327412326222,
+    "area": 4438.194671058463,
+    "bounds": [
+      -30,
+      -15,
+      -2.5,
+      30,
+      15,
+      2.5
+    ],
+    "warnings": 0
+  },
+  "5": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 1005.309649148734,
+    "area": 603.18578948924,
+    "bounds": [
+      -4,
+      -4,
+      -10,
+      4,
+      4,
+      10
+    ],
+    "warnings": 0
+  },
+  "6": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 11,
+    "edges": 27,
+    "volume": 8680.000000039037,
+    "area": 4463.3274122871835,
+    "bounds": [
+      -30,
+      -15,
+      -2.5,
+      30,
+      15,
+      2.5
+    ],
+    "warnings": 0
+  }
+}

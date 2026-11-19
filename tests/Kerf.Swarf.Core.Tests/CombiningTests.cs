@@ -31,10 +31,10 @@ public sealed class CombiningTests
     }
 
     [Theory]
-    [InlineData("New solid", 30 * 20 * 4)] // the slab above the box, on its own
-    [InlineData("Join", 30 * 20 * 14)] // the box, 4 mm taller
-    [InlineData("Cut", 30 * 20 * 6)] // into the material: the box, 4 mm shorter
-    [InlineData("Intersect", 30 * 20 * 4)] // into the material: the top 4 mm of the box
+    [InlineData("new", 30 * 20 * 4)] // the slab above the box, on its own
+    [InlineData("join", 30 * 20 * 14)] // the box, 4 mm taller
+    [InlineData("cut", 30 * 20 * 6)] // into the material: the box, 4 mm shorter
+    [InlineData("intersect", 30 * 20 * 4)] // into the material: the top 4 mm of the box
     public async Task Extruding_faces_makes_joins_cuts_or_intersects(string result, double volume)
     {
         var value = await Last(TopExtruded(result));
@@ -45,7 +45,7 @@ public sealed class CombiningTests
     [Fact]
     public async Task A_negative_distance_goes_the_other_way_so_a_cut_out_of_the_material_cuts_nothing_and_says_so()
     {
-        var value = await Last(TopExtruded("Cut", -4));
+        var value = await Last(TopExtruded("cut", -4));
         Assert.Equal(6000, PartOf(value).Volume, 6);
         Assert.Contains("The extrusion doesn't touch the target: nothing was cut", Assert.Single(value.Warnings));
     }
@@ -57,7 +57,7 @@ public sealed class CombiningTests
         var far = Node("op.move", ("shape", Ref(small)), ("offset", Vector(100, 0, 0)));
         var box = Box(30, 20, 10);
         var value = await Last(small, far, box,
-            Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("Join")), ("target", Ref(far))));
+            Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(far))));
         Assert.Contains("The extrusion doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings));
     }
 
@@ -65,20 +65,20 @@ public sealed class CombiningTests
     public async Task Joining_without_a_target_is_an_error_and_a_new_solid_ignores_one()
     {
         var box = Box(30, 20, 10);
-        var missing = await Last(box, Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("Join"))));
+        var missing = await Last(box, Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join"))));
         Assert.Equal("Extrude needs Target.", Assert.IsType<ErrorValue>(missing).Message);
 
         // A target that has failed doesn't matter when it isn't used.
         var broken = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
         var value = await Last(box, broken,
-            Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("New solid")), ("target", Ref(broken))));
+            Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("new")), ("target", Ref(broken))));
         Assert.Equal(2400, PartOf(value).Volume, 6);
     }
 
     [Fact]
     public async Task A_zero_distance_is_refused()
     {
-        var value = await Last(TopExtruded("Join", 0));
+        var value = await Last(TopExtruded("join", 0));
         Assert.Equal("swarf.zero-distance", Assert.IsType<ErrorValue>(value).Code);
     }
 
@@ -102,9 +102,9 @@ public sealed class CombiningTests
     }
 
     [Theory]
-    [InlineData("Join", 16000 + 75 * Math.PI)] // a boss on top
-    [InlineData("Cut", 16000 - 75 * Math.PI)] // a blind hole, into the face the sketch is on
-    [InlineData("Intersect", 75 * Math.PI)] // the plug the hole would remove
+    [InlineData("join", 16000 + 75 * Math.PI)] // a boss on top
+    [InlineData("cut", 16000 - 75 * Math.PI)] // a blind hole, into the face the sketch is on
+    [InlineData("intersect", 75 * Math.PI)] // the plug the hole would remove
     public async Task Extruding_a_sketch_on_a_face_joins_cuts_or_intersects(string result, double volume) =>
         Assert.Equal(volume, PartOf(await Last(CircleOnTop(result))).Volume, 6);
 
@@ -115,19 +115,19 @@ public sealed class CombiningTests
         // axis, of which the top 1 mm is in the box.
         var box = Box(40, 40, 10);
         var value = await Last(box,
-            Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", Choice("XZ"))),
+            Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", Choice("xz"))),
             Node("sketch.move", ("sketch", Up), ("offset", Vector(10, 0, 5))),
-            Node("op.revolve", ("sketch", Up), ("axis", Choice("Z")), ("result", Choice("Cut")), ("target", Ref(box))));
+            Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("result", Choice("cut")), ("target", Ref(box))));
         Assert.Equal(16000 - Math.PI * (144 - 64), PartOf(value).Volume, 6);
     }
 
-    public static TheoryData<string> Exported => new() { "Join", "Cut", "Intersect", "New solid" };
+    public static TheoryData<string> Exported => new() { "join", "cut", "intersect", "new" };
 
     [Theory]
     [MemberData(nameof(Exported))]
     public async Task Each_way_exports_as_the_same_Kerf_calls(string result)
     {
-        foreach (var nodes in new[] { TopExtruded(result), CircleOnTop(result == "New solid" ? "Join" : result) })
+        foreach (var nodes in new[] { TopExtruded(result), CircleOnTop(result == "new" ? "join" : result) })
         {
             var graph = Graph.Of(nodes);
             var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
@@ -141,14 +141,14 @@ public sealed class CombiningTests
     [Fact]
     public void The_export_reads_as_a_maker_would_write_it()
     {
-        var code = CSharpExport.Export(Graph.Of(TopExtruded("Cut")));
+        var code = CSharpExport.Export(Graph.Of(TopExtruded("cut")));
         Assert.Contains("Part extrusion1 = box1.Subtract(Extrude(box1.Faces().GroupBy(Axis.Z).Last(), -4.0).Value).Value;", code);
     }
 
     [Fact]
     public async Task The_choice_and_target_survive_the_file()
     {
-        var graph = Graph.Of(TopExtruded("Cut"));
+        var graph = Graph.Of(TopExtruded("cut"));
         var read = GraphFile.Read(GraphFile.Write(graph));
         var results = await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken);
         Assert.Equal(3600, PartOf(results[read.Nodes[^1].Id]).Volume, 6);

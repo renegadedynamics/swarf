@@ -14,9 +14,17 @@ public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Shaping() => [Draft(), Thicken(), Split()];
 
-    private static string[] Thickenings => ["Out", "In", "Both ways"];
+    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new("both-ways", "Both ways")];
 
-    private static string[] Keeps => ["Top", "Bottom", "Both"];
+    private static ChoiceOption[] Keeps => [new("top", "Top"), new("bottom", "Bottom"), new("both", "Both")];
+
+    private static Keep KeepOf(string key) => key switch
+    {
+        "top" => Keep.Top,
+        "bottom" => Keep.Bottom,
+        "both" => Keep.Both,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a side to keep."),
+    };
 
     /// <summary>
     /// Faces of a solid tilted by an angle about where they cross a neutral plane, so a mould lets go of the part: Kerf's
@@ -41,7 +49,7 @@ public static partial class BuiltIn
                 Dimension = Dimension.Angle, Default = new NumberValue(3, Dimension.Angle), Minimum = -89, Maximum = 89,
                 Documentation = "How far each face tilts; negative widens instead.",
             },
-            ChoiceOf("plane", "Neutral plane", ["XY", "XZ", "YZ"], "XY") with
+            ChoiceOf("plane", "Neutral plane", Planes, "xy") with
             {
                 Documentation = "Where the faces keep their place: they turn about it.",
             },
@@ -66,7 +74,7 @@ public static partial class BuiltIn
                 return new ErrorValue("swarf.draft", $"Those faces can't be drafted: {e.Message}");
             }
         },
-        Export = e => $"Draft({e["shape"]}, {e["faces"]}, Plane.{e["plane"]}.Offset({e["offset"]}), {e["angle"]}).Value",
+        Export = e => $"Draft({e["shape"]}, {e["faces"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}), {e["angle"]}).Value",
     };
 
     /// <summary>
@@ -88,7 +96,7 @@ public static partial class BuiltIn
                 Documentation = "A sketch, or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; both ways, this much on each side." },
-            ChoiceOf("direction", "Direction", Thickenings, "Out") with
+            ChoiceOf("direction", "Direction", Thickenings, "out") with
             {
                 Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or both ways.",
             },
@@ -98,8 +106,8 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var direction = i.Choice("direction");
-            var amount = direction == "In" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == "Both ways" };
+            var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
+            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == "both-ways" };
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;
@@ -114,12 +122,12 @@ public static partial class BuiltIn
         },
         Export = e =>
         {
-            var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "Out";
-            var amount = direction == "In" ? Negated(e["thickness"]) : e["thickness"];
+            var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "out";
+            var amount = direction == "in" ? Negated(e["thickness"]) : e["thickness"];
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == "Both ways" ? "true" : "false")} }}).Value");
+            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == "both-ways" ? "true" : "false")} }}).Value");
         },
     };
 
@@ -135,24 +143,24 @@ public static partial class BuiltIn
         Parameters =
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to cut in two." },
-            ChoiceOf("plane", "Plane", ["XY", "XZ", "YZ"], "XY") with
+            ChoiceOf("plane", "Plane", Planes, "xy") with
             {
                 Documentation = "The plane that cuts it, through the origin before the offset moves it.",
             },
             SignedLength("offset", "Offset", 0) with { Documentation = "The plane moved along its normal." },
-            ChoiceOf("keep", "Keep", Keeps, "Top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
+            ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
         {
             var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
-            var keep = Enum.Parse<Keep>(i.Choice("keep"));
+            var keep = KeepOf(i.Choice("keep"));
             var part = Kerf.Modeling.Operations.Split(i.Part("shape"), plane, keep);
             // A plane that misses the solid on the side kept leaves nothing: say so rather than show an empty solid.
             return part.Solids().Count == 0
                 ? new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
                 : new PartValue(part);
         },
-        Export = e => $"Split({e["shape"]}, Plane.{e["plane"]}.Offset({e["offset"]}), Keep.{(e.Literal("keep") as ChoiceValue)?.Choice ?? "Top"})",
+        Export = e => $"Split({e["shape"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}), Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
     };
 }
