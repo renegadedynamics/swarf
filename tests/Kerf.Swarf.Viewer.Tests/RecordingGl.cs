@@ -28,7 +28,32 @@ internal sealed class RecordingGl : IGl
         return Next();
     }
 
-    public int Uniform(int program, string name) => Next();
+    /// <summary>Each uniform's name, by the location handed out for it.</summary>
+    public Dictionary<int, string> UniformNames { get; } = [];
+
+    public int Uniform(int program, string name)
+    {
+        var location = Next();
+        UniformNames[location] = name;
+        return location;
+    }
+
+    /// <summary>The last values set for each uniform of one to four numbers, by name.</summary>
+    public float[] UniformValue(string name) => Uniforms[UniformNames.Single(u => u.Value == name).Key];
+
+    // The state drawing depends on, as last set: what's enabled, the depth test's function and whether depth is written.
+    public HashSet<int> Enabled { get; } = [];
+    public int DepthFunction { get; private set; } = Drawing.Gl.Less;
+    public bool DepthWrite { get; private set; } = true;
+
+    /// <summary>Each draw call, with the depth and blending state it was drawn in.</summary>
+    public List<(string Call, bool DepthTest, int DepthFunc, bool DepthWrite, bool Blend)> Draws { get; } = [];
+
+    private void Drew(string call)
+    {
+        Calls.Add(call);
+        Draws.Add((call, Enabled.Contains(Drawing.Gl.DepthTest), DepthFunction, DepthWrite, Enabled.Contains(Drawing.Gl.Blend)));
+    }
 
     public int VertexArray(ReadOnlySpan<byte> vertices, ReadOnlySpan<byte> indices, int[] floatSizes)
     {
@@ -44,31 +69,70 @@ internal sealed class RecordingGl : IGl
         Calls.Add($"DeleteVertexArray {vertexArray}");
     }
 
-    public int Texture(ReadOnlySpan<byte> rgba, int width, int height) => Next();
+    public HashSet<int> LiveTextures { get; } = [];
+
+    public int Texture(ReadOnlySpan<byte> rgba, int width, int height)
+    {
+        var handle = Next();
+        LiveTextures.Add(handle);
+        Calls.Add($"Texture {handle} {width}x{height}");
+        return handle;
+    }
+
+    public void DeleteTexture(int texture)
+    {
+        LiveTextures.Remove(texture);
+        Calls.Add($"DeleteTexture {texture}");
+    }
+
     public void BindTexture(int texture) { }
     public void UseProgram(int program) { }
     public void BindVertexArray(int vertexArray) { }
     public void Viewport(int x, int y, int width, int height) => Calls.Add($"Viewport {x} {y} {width} {height}");
     public void ClearColor(float r, float g, float b, float a) { }
     public void Clear(int bits) => Calls.Add($"Clear {bits}");
-    public void Enable(int cap) => Calls.Add($"Enable {cap}");
-    public void Disable(int cap) { }
-    public void DepthFunc(int func) { }
-    public void DepthMask(bool write) { }
+    public void Enable(int cap)
+    {
+        Enabled.Add(cap);
+        Calls.Add($"Enable {cap}");
+    }
+
+    public void Disable(int cap)
+    {
+        Enabled.Remove(cap);
+        Calls.Add($"Disable {cap}");
+    }
+
+    public void DepthFunc(int func)
+    {
+        DepthFunction = func;
+        Calls.Add($"DepthFunc {func}");
+    }
+
+    public void DepthMask(bool write)
+    {
+        DepthWrite = write;
+        Calls.Add($"DepthMask {write}");
+    }
     public void ColorMask(bool red, bool green, bool blue, bool alpha) { }
     public void CullFace(int face) { }
     public void BlendFunc(int source, int destination) { }
     public void StencilFunc(int func, int reference, int mask) => Calls.Add($"StencilFunc {func} {reference}");
     public void StencilOp(int fail, int depthFail, int pass) { }
     public void PolygonOffset(float factor, float units) { }
-    public void Uniform1f(int location, float x) { }
+    public void Uniform1f(int location, float x) => Uniforms[location] = [x];
     public Dictionary<int, float[]> Uniforms { get; } = [];
-    public void Uniform2f(int location, float x, float y) { }
-    public void Uniform3f(int location, float x, float y, float z) => Calls.Add($"Colour {x:F2} {y:F2} {z:F2}");
-    public void Uniform4f(int location, float x, float y, float z, float w) { }
+    public void Uniform2f(int location, float x, float y) => Uniforms[location] = [x, y];
+    public void Uniform3f(int location, float x, float y, float z)
+    {
+        Uniforms[location] = [x, y, z];
+        Calls.Add($"Colour {x:F2} {y:F2} {z:F2}");
+    }
+
+    public void Uniform4f(int location, float x, float y, float z, float w) => Uniforms[location] = [x, y, z, w];
     public void UniformMatrix4(int location, ReadOnlySpan<float> columnMajor) { }
-    public void DrawElements(int mode, int count, int first) => Calls.Add($"DrawElements {mode} {count} {first}");
-    public void DrawArrays(int mode, int first, int count) => Calls.Add($"DrawArrays {mode} {first} {count}");
+    public void DrawElements(int mode, int count, int first) => Drew($"DrawElements {mode} {count} {first}");
+    public void DrawArrays(int mode, int first, int count) => Drew($"DrawArrays {mode} {first} {count}");
     public int GetError() => Error;
 }
 

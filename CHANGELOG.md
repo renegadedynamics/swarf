@@ -97,8 +97,27 @@ how to use it all.
   on, and the others are drawn see-through in grey round it; **Q**, **Esc** or **Show all** shows them all again.
 - **Exploded views:** while several shapes are shown, the **Explode** slider under the view draws them apart, each
   moving straight out from their middle. Only the view moves: exporting writes them where they are.
+- **The view shows where things are:** a grid on Z = 0, the print bed's plane, in 1, 10 and 100 mm squares as you
+  zoom; the origin, with the X, Y and Z axes in red, green and blue, each lettered, showing faintly through a model
+  that covers it; and, if you turn it on, your printer's bed and build height, from a list of common printers or a
+  size of your own, with a warning in the view when the model is too big for it. **Grid**, **Origin** and **Bed** under the
+  view, and the palette, show or hide each; Swarf remembers them, and your printer, between runs. The VS Code viewer
+  shows the grid and the origin too, with switches to hide them.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
+
+### Finding things in the palette
+
+- **The palette knows the words you bring.** Type the word from Fusion, FreeCAD, Onshape, Tinkercad, OpenSCAD or
+  plain English, and Swarf's own comes up, saying why: "pocket" or "pad" finds Extrude sketch, "subtract" Cut,
+  "bevel" Chamfer, "hollow" Shell, "array" the patterns, "round" Fillet ("matches ‘round’"). Words match anywhere in a
+  title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
+  are searched last ("funnel" finds Loft). An exact title still comes first.
+- **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
+  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  rather than a near-match that isn't the answer. A search that finds nothing says what to try.
+- **What you used recently comes first** when the box is empty, remembered between launches.
+- **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
 
 ### The web app
 
