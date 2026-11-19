@@ -344,6 +344,52 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>Whether the ground grid is drawn on Z = 0 (a host command; off until the host turns it on). It's never
+    /// part of the scene: never picked, never fitted to.</summary>
+    public bool ShowGrid
+    {
+        get => _showGrid;
+        set
+        {
+            _showGrid = value;
+            Request();
+        }
+    }
+
+    /// <summary>Whether the origin and its X, Y and Z axes are drawn (a host command; off until the host turns it on).</summary>
+    public bool ShowOrigin
+    {
+        get => _showOrigin;
+        set
+        {
+            _showOrigin = value;
+            Request();
+        }
+    }
+
+    /// <summary>The printer's bed drawn on Z = 0, with its build height, or none (a host command). While there is one,
+    /// a model that wouldn't print on it is said so in the view (<see cref="BedProblem"/>).</summary>
+    public PrinterBed? Bed
+    {
+        get => _bed;
+        set
+        {
+            _bed = value;
+            Request();
+        }
+    }
+
+    private bool _showGrid, _showOrigin;
+    private PrinterBed? _bed;
+
+    /// <summary>The model's bounds as modelled: the items shown solid, not hidden or ghosted (a Boolean's tool isn't the
+    /// model), and where they are, not where an exploded view draws them.</summary>
+    public Bounds ModelBounds => _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id))
+                                       .Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds));
+
+    /// <summary>Why the model shown wouldn't print on the bed, or null if it would or there's no bed.</summary>
+    public string? BedProblem => _bed?.Check(ModelBounds);
+
     /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
     public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);
 
@@ -934,6 +980,7 @@ public sealed class ViewerSession
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedProblem,
             });
         }
         catch (Exception e)
