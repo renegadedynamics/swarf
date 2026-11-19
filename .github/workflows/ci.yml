@@ -47,6 +47,9 @@ jobs:
           dotnet build tests/Kerf.Swarf.Core.Tests -c Release
           dotnet build tests/Kerf.Swarf.App.Tests -c Release
           dotnet build tests/Kerf.Swarf.Assist.Tests -c Release
+          dotnet build tests/Kerf.Swarf.Scene.Tests -c Release
+          dotnet build tests/Kerf.Swarf.Viewer.Tests -c Release
+          dotnet build tests/Kerf.Swarf.Show.Tests -c Release
       # Avalonia's headless platform: no display needed (C4).
       - name: Test Core
         run: dotnet test tests/Kerf.Swarf.Core.Tests -c Release --no-build
@@ -54,6 +57,13 @@ jobs:
         run: dotnet test tests/Kerf.Swarf.App.Tests -c Release --no-build
       - name: Test the assistant tools and the command line
         run: dotnet test tests/Kerf.Swarf.Assist.Tests -c Release --no-build
+      - name: Test the scene and the viewer
+        run: |
+          dotnet test tests/Kerf.Swarf.Scene.Tests -c Release --no-build
+          dotnet test tests/Kerf.Swarf.Viewer.Tests -c Release --no-build
+      # Show(part) for makers' own programs (docs/vscode-extension.md): sends to a listener on this computer.
+      - name: Test Show
+        run: dotnet test tests/Kerf.Swarf.Show.Tests -c Release --no-build
 
   browser:
     name: Browser head (${{ matrix.build }})
