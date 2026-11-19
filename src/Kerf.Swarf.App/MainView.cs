@@ -292,6 +292,7 @@ public sealed partial class MainView : UserControl
     public void UsePreferences(IPreferences preferences)
     {
         Preferences = preferences;
+        Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {
             ShowWelcome();

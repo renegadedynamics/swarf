@@ -186,20 +186,90 @@ public static class DocScenes
             await v.OpenExampleAsync();
             v.ShowPalette("fillet");
         },
+
+        // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
+        ["view-bed"] = async v =>
+        {
+            await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
+            Bed(v, "prusa-mk4", Viewer.BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
+        },
+    };
+
+    /// <summary>
+    /// Scenes for looking at the view's surroundings (the grid, the origin, the printer's bed) when they change, in both
+    /// themes and from the angles in <see cref="Cameras"/>: run as any scene is, but not photographed for the guide.
+    /// </summary>
+    private static readonly Dictionary<string, Func<MainView, Task>> Looks = new(StringComparer.Ordinal)
+    {
+        ["view-small"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-large"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-above"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-grazing"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-below"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-section-box"] = async v =>
+        {
+            await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | thickness=2 mm");
+            v.Store.Dispatch(s => Commands.View(s, o => o with { SectionBox = (new(-25, -20, -15), new(5, 20, 15)) }));
+        },
+        // Too big for a Prusa MINI+: a warning in the view.
+        ["view-bed-misfit"] = async v =>
+        {
+            await Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm");
+            Bed(v, "prusa-mini");
+        },
+        // Fits a Prusa MK4 only turned a quarter turn: a quiet note.
+        ["view-bed-turned"] = async v =>
+        {
+            await Script(v, "part.box | length=200 mm; width=240 mm; height=20 mm");
+            Bed(v, "prusa-mk4");
+        },
+    };
+
+    /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
+    private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
+    {
+        var printer = Viewer.PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = printer with { Origin = origin ?? printer.Origin } };
+    }
+
+    /// <summary>Where scenes look from, once the model is shown: along these directions, from the eye to the model.</summary>
+    private static readonly Dictionary<string, System.Numerics.Vector3> Cameras = new(StringComparer.Ordinal)
+    {
+        ["view-above"] = new(0, 0, -1),
+        ["view-grazing"] = new(-1, 0.6f, -0.12f),
+        ["view-below"] = new(-1, 1, 0.7f),
+    };
+
+    /// <summary>Guide scenes drawn without the origin's axes: in each the model covers the origin, and the axes and their
+    /// letters crowd a sketch's own marks, or the text cut into a plate, that the picture is about.</summary>
+    private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
+    {
+        "sketch-mode", "sketch-free", "link-outline", "link-profile", "engraved-plate",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
 
-    /// <summary>Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console.</summary>
+    /// <summary>
+    /// Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console. A name ending
+    /// "-dark" runs the scene in the dark theme.
+    /// </summary>
     public static async Task Run(MainView view, string name)
     {
-        if (!Scenes.TryGetValue(name, out var scene))
+        var full = name;
+        var dark = name.EndsWith("-dark", StringComparison.Ordinal);
+        name = dark ? name[..^"-dark".Length] : name;
+        if (!Scenes.TryGetValue(name, out var scene) && !Looks.TryGetValue(name, out scene))
         {
-            Console.WriteLine($"Swarf docs: no scene \"{name}\"; there are {string.Join(", ", Scenes.Keys)}.");
+            Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys))}.");
             return;
         }
 
-        MainView.SetTheme(ThemeVariant.Light);
+        MainView.SetTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        if (WithoutOrigin.Contains(name))
+        {
+            view.Model.Surroundings = view.Model.Surroundings with { Origin = false };
+        }
+
         try
         {
             await scene(view);
@@ -207,18 +277,31 @@ public static class DocScenes
             // The whole model in view, as F does: a change can leave the camera where the old model was.
             if (view.Store.State.Sketching is null)
             {
-                view.Model.FitAll();
+                if (Cameras.TryGetValue(name, out var direction))
+                {
+                    view.Model.Session.LookAlong(direction, animate: false);
+                }
+                else if (view.Model.Surroundings.Bed)
+                {
+                    // The bed in view too, as the scene is about it.
+                    view.Model.Session.Fit(view.Model.Session.ModelBounds.Union(view.Model.Surroundings.Printer.Volume), animate: false);
+                }
+                else
+                {
+                    view.Model.FitAll();
+                }
+
                 await Settled(view);
             }
         }
         catch (Exception e)
         {
             // Loud: the screenshot tool stops on this rather than waiting, and says why.
-            Console.WriteLine($"Swarf docs: failed {name}: {e.Message}");
+            Console.WriteLine($"Swarf docs: failed {full}: {e.Message}");
             return;
         }
 
-        Console.WriteLine($"{Ready} {name}");
+        Console.WriteLine($"{Ready} {full}");
     }
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>
