@@ -8,7 +8,7 @@ namespace Kerf.Swarf.Browser;
 /// What the web app does that the desktop doesn't need (web-app.md, step 2): it tells the page when there are unsaved
 /// changes, so closing the tab asks first; it saves by downloading where the browser can't pick where to save; and the
 /// single-threaded build says it will freeze while Kerf works. Keeping a copy of unsaved changes, and offering it back on
-/// the next visit, is the app's own (Autosave, in the app), over the page's storage (<see cref="BrowserRecoveryStore"/>).
+/// the next visit, is the app's own (Autosave, in the app), over the page's storage and Web Locks (WebRecoveryStore, <see cref="LocalStorage"/>, <see cref="WebLocks"/>).
 /// </summary>
 internal static partial class BrowserSession
 {
@@ -52,7 +52,7 @@ internal static partial class BrowserSession
             error: false, warning: true);
 #endif
 
-        view.UseRecovery(new BrowserRecoveryStore());
+        _ = UseRecoveryAsync(view);
         view.Store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Saved, after.Saved))
@@ -60,6 +60,20 @@ internal static partial class BrowserSession
                 Try(() => SetUnsaved(after.Dirty));
             }
         };
+    }
+
+    /// <summary>Recovery copies in the page's storage, once this tab holds its lock.</summary>
+    private static async Task UseRecoveryAsync(MainView view)
+    {
+        try
+        {
+            view.UseRecovery(await WebRecoveryStore.CreateAsync(new LocalStorage(), WebLocks.IfAny()));
+        }
+        catch (Exception e)
+        {
+            view.ShowMessage($"Swarf can't keep recovery copies in this browser ({e.Message}), so save your work to a file before " +
+                             "closing the tab.", error: false, warning: true);
+        }
     }
 
     private static void Try(Action action)
