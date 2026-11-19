@@ -7,7 +7,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Kerf.Swarf.State;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;

@@ -820,6 +820,7 @@ public sealed class Renderer
         SetClips(_uLineClip, NoClips);
         _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.CubeText.X, c.CubeText.Y, c.CubeText.Z, 1);
+        _gl.Uniform3f(_uLineOffset, 0, 0, 0); // not an item's: left at the last item's, an exploded view moved it off the cube
         _gl.BindVertexArray(_cubeOutline);
         _gl.DrawArrays(Gl.Lines, 0, _cubeOutlineCount);
         _gl.Viewport(0, 0, s.Width, s.Height);

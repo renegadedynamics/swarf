@@ -3,12 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Kerf.Swarf.App.Theme;
 
-namespace Kerf.Swarf.App.Views;
+namespace Kerf.Swarf.Theme;
 
 /// <summary>Small builders for the app's controls, so every view uses the tokens (C16) the same way.</summary>
-internal static class Ui
+public static class Ui
 {
     public static TextBlock Text(string text, double size = Tokens.TextBody, string colour = Tokens.Text, FontWeight weight = FontWeight.Normal) =>
         new TextBlock { Text = text, FontSize = size, FontWeight = weight, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }

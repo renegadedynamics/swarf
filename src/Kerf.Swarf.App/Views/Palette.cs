@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
 

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Swarf viewer in VS Code (docs/vscode-extension.md, part 2): a scene from a maker's program, its bodies listed,
+       and the view. Plain .NET, so it's tested headlessly; Kerf.Swarf.Show.Web hosts it in the webview. No Kerf: the
+       scenes come meshed. -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="..\Kerf.Swarf.Viewer\Kerf.Swarf.Viewer.csproj" />
+    <ProjectReference Include="..\Kerf.Swarf.Theme\Kerf.Swarf.Theme.csproj" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Show.Tests" />
+  </ItemGroup>
+</Project>

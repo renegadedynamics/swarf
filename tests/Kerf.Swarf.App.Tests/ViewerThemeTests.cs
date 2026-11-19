@@ -1,6 +1,6 @@
 using System.Numerics;
 using Avalonia.Styling;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer.Drawing;
 using Xunit;
 

@@ -1,0 +1,136 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Topology;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.Show.View;
+using Xunit;
+
+namespace Kerf.Swarf.Show.Tests;
+
+/// <summary>The viewer in VS Code (docs/vscode-extension.md, part 2), headless: a scene's bodies listed and shown,
+/// focused, hidden and exploded, picks described, and what can't be shown said so.</summary>
+public sealed class ShowViewTests
+{
+    private static byte[] Scene(params SceneBody[] bodies) => SceneFile.Write(bodies);
+
+    private static SceneBody Body(string name, IShape shape) => SceneBody.Of(name, SceneItem.FromShape(name, shape));
+
+    private static readonly byte[] Three = Scene(
+        Body("plate", new Box(30, 20, 4)),
+        Body("pin", new Kerf.Modeling.Location(new Point3D(0, 0, 10)) * new Cylinder(2, 12)),
+        SceneBody.Failed("fillet", "The fillet is too large."));
+
+    private static (Window Window, ShowView View) Open()
+    {
+        var view = new ShowView();
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static T Find<T>(ShowView view, string name) where T : Control =>
+        view.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    [AvaloniaFact]
+    public void A_scene_lists_its_bodies_draws_the_meshed_ones_and_says_which_failed()
+    {
+        var (_, view) = Open();
+        Assert.True(Find<TextBlock>(view, "ShowEmpty").IsVisible); // what to do, before anything arrives
+
+        Assert.Null(view.Load(Three));
+        Assert.False(Find<TextBlock>(view, "ShowEmpty").IsVisible);
+        Assert.Equal(["plate", "pin", "fillet"], view.Bodies.Select(b => b.Name));
+        Assert.Equal(["0", "1"], view.Session.Scene.Items.Select(i => i.Id));
+        Assert.Contains("fillet: The fillet is too large.", Find<TextBlock>(view, "Body.fillet").Text);
+        Assert.Contains("1 of 3 couldn't be meshed", Find<TextBlock>(view, "ShowStatus").Text);
+    }
+
+    [AvaloniaFact]
+    public void A_scene_that_cant_be_read_says_so_over_the_view_and_the_last_stays()
+    {
+        var (_, view) = Open();
+        view.Load(Three);
+
+        var problem = view.Load("not a scene"u8);
+        Assert.Contains("isn't a Swarf scene", problem);
+        Assert.Contains("The last scene is still shown", problem);
+        Assert.True(Find<TextBlock>(view, "ShowProblem").IsVisible);
+        Assert.Equal(2, view.Session.Scene.Items.Count);
+
+        view.Load(Three); // a good one clears it
+        Assert.False(Find<TextBlock>(view, "ShowProblem").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void A_body_is_focused_the_rest_ghosted_and_hidden_bodies_arent_drawn_or_exploded()
+    {
+        var (_, view) = Open();
+        view.Load(Three);
+
+        view.Focus("1");
+        Assert.Equal(["0"], view.Session.Ghosts.Keys);
+        Assert.Contains("Focused on pin", Find<TextBlock>(view, "ShowStatus").Text);
+        view.Focus("1"); // its name again: all shown
+        Assert.Empty(view.Session.Ghosts);
+
+        var explode = Find<Slider>(view, "ShowExplode");
+        explode.Value = 1;
+        Assert.True(view.Session.Scene.Moved);
+        Assert.Contains("Exploded", Find<TextBlock>(view, "ShowStatus").Text);
+
+        view.SetShown("0", false);
+        Assert.Contains("0", view.Session.Hidden);
+        Assert.False(view.Session.Scene.Moved); // one body left: nothing to move apart
+        Assert.False(explode.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void Running_again_keeps_what_was_hidden_and_focused_by_name_and_the_camera()
+    {
+        var (_, view) = Open();
+        view.Load(Three);
+        view.SetShown("0", false);
+        view.Focus("1");
+        var pose = view.Session.Camera.Pose;
+
+        view.Load(Scene(Body("pin", new Cylinder(3, 12)), Body("plate", new Box(40, 20, 4)))); // reordered, changed
+        Assert.Equal(["1"], view.Session.Hidden); // the plate, now second
+        Assert.Contains("Focused on pin", Find<TextBlock>(view, "ShowStatus").Text); // the pin, now first
+        Assert.Empty(view.Session.Ghosts); // the only other body is hidden
+        Assert.Equal(pose, view.Session.Camera.Pose);
+    }
+
+    [AvaloniaFact]
+    public void A_pick_is_described_with_its_index_and_its_size_from_the_mesh()
+    {
+        var (_, view) = Open();
+        view.Load(Scene(Body("block", new Box(30, 20, 10))));
+        var item = view.Session.Scene.Items[0];
+        var top = Enumerable.Range(0, item.FaceCount).Single(f => item.BoundsOf(ElementKind.Face, f) is { Min.Z: > 4.9f });
+        var edge = Enumerable.Range(0, item.EdgeCount).First(e => item.EdgeBounds(e).Size.X > 29);
+
+        Assert.Equal($"block, face {top}: about 600 mm²", view.Describe(new ElementRef("0", ElementKind.Face, top)));
+        Assert.Equal($"block, edge {edge}: about 30 mm long", view.Describe(new ElementRef("0", ElementKind.Edge, edge)));
+        Assert.Matches(@"^block, vertex 0: \(-?15, -?10, -?5\)$", view.Describe(new ElementRef("0", ElementKind.Vertex, 0)));
+    }
+
+    [AvaloniaFact]
+    public void The_section_choice_cuts_with_a_plane_or_a_box()
+    {
+        var (_, view) = Open();
+        view.Load(Three);
+        var section = Find<ComboBox>(view, "ShowSection");
+
+        section.SelectedIndex = 3;
+        Assert.Equal(System.Numerics.Vector3.UnitZ, view.Session.Section?.Normal);
+        section.SelectedIndex = 4;
+        Assert.Null(view.Session.Section);
+        Assert.NotNull(view.Session.SectionBox);
+        section.SelectedIndex = 0;
+        Assert.Null(view.Session.SectionBox);
+    }
+}
