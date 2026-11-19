@@ -3,22 +3,26 @@ using System.Numerics;
 namespace Kerf.Swarf.Scene;
 
 /// <summary>
-/// What the viewer shows (C17): items, each with an id its host chose. Immutable: changing it makes a new scene, and
-/// items that didn't change are shared, so the viewer re-uploads only new items.
+/// What the viewer shows (C17): items, each with an id its host chose, and where each is drawn moved from where it is
+/// (an exploded view's offsets; none by default). Immutable: changing it makes a new scene, and items that didn't change
+/// are shared, so the viewer re-uploads only new items. Bounds, picking and elements' bounds are where items are drawn;
+/// what's picked is still the item's own element, as Kerf numbers it (C17).
 /// </summary>
 public sealed class SceneModel
 {
     public static SceneModel Empty { get; } = new([]);
 
     private readonly Dictionary<string, SceneItem> _byId;
+    private readonly IReadOnlyDictionary<string, Vector3> _offsets;
 
     public IReadOnlyList<SceneItem> Items { get; }
     public Bounds Bounds { get; }
 
-    /// <summary>A scene of these items; two with one id is an error.</summary>
-    public SceneModel(IEnumerable<SceneItem> items)
+    /// <summary>A scene of these items, each drawn moved by its offset if it has one; two with one id is an error.</summary>
+    public SceneModel(IEnumerable<SceneItem> items, IReadOnlyDictionary<string, Vector3>? offsets = null)
     {
         Items = [.. items];
+        _offsets = offsets ?? new Dictionary<string, Vector3>();
         _byId = new Dictionary<string, SceneItem>(StringComparer.Ordinal);
         var bounds = Bounds.Empty;
         foreach (var item in Items)
@@ -28,7 +32,7 @@ public sealed class SceneModel
                 throw new ArgumentException($"Two scene items have the id \"{item.Id}\".", nameof(items));
             }
 
-            bounds = bounds.Union(item.Bounds);
+            bounds = bounds.Union(item.Bounds.Moved(OffsetOf(item.Id)));
         }
 
         Bounds = bounds;
@@ -36,11 +40,20 @@ public sealed class SceneModel
 
     public SceneItem? Find(string id) => _byId.GetValueOrDefault(id);
 
+    /// <summary>How far an item is drawn from where it is (zero unless the view is exploded).</summary>
+    public Vector3 OffsetOf(string id) => _offsets.GetValueOrDefault(id);
+
+    /// <summary>Whether any item is drawn moved.</summary>
+    public bool Moved => _offsets.Values.Any(o => o != Vector3.Zero);
+
+    /// <summary>The same items, drawn moved by these offsets (none: where they are).</summary>
+    public SceneModel WithOffsets(IReadOnlyDictionary<string, Vector3>? offsets) => new(Items, offsets);
+
     /// <summary>This scene with the item added, or replacing the one with its id.</summary>
     public SceneModel With(SceneItem item) =>
-        new(_byId.ContainsKey(item.Id) ? Items.Select(i => i.Id == item.Id ? item : i) : Items.Append(item));
+        new(_byId.ContainsKey(item.Id) ? Items.Select(i => i.Id == item.Id ? item : i) : Items.Append(item), _offsets);
 
-    public SceneModel Without(string id) => new(Items.Where(i => i.Id != id));
+    public SceneModel Without(string id) => new(Items.Where(i => i.Id != id), _offsets);
 
     /// <summary>The bounds of some elements (empty if none of them are in the scene).</summary>
     public Bounds BoundsOf(IEnumerable<ElementRef> elements)
@@ -50,7 +63,7 @@ public sealed class SceneModel
         {
             if (Find(e.Item) is { } item && e.Index >= 0 && e.Index < item.Count(e.Kind))
             {
-                b = b.Union(item.BoundsOf(e.Kind, e.Index));
+                b = b.Union(item.BoundsOf(e.Kind, e.Index).Moved(OffsetOf(item.Id)));
             }
         }
 
@@ -73,7 +86,7 @@ public sealed class SceneModel
     public PickResult Pick(Ray ray, PickTolerance tolerance, ElementKinds kinds = ElementKinds.All, Func<string, bool>? include = null,
                            Func<ElementRef, Vector3, bool>? keep = null)
     {
-        keep ??= static (_, _) => true;
+        var kept = keep ?? (static (_, _) => true);
         var hits = new List<Hit>();
         foreach (var item in Items)
         {
@@ -82,21 +95,32 @@ public sealed class SceneModel
                 continue;
             }
 
-            var far = Far(item.Bounds, ray.Origin);
-            if (item.Bounds.Inflated(tolerance.Radius(far)).Enter(ray) is null)
+            // A moved item is picked where it's drawn: the ray taken back by its offset, and what it hits put forward
+            // again, so distances along the ray and what a section keeps are as drawn.
+            var offset = OffsetOf(item.Id);
+            var local = new Ray(ray.Origin - offset, ray.Direction);
+            Func<ElementRef, Vector3, bool> keepHere = offset == Vector3.Zero ? kept : (e, p) => kept(e, p + offset);
+            var from = hits.Count;
+            var far = Far(item.Bounds, local.Origin);
+            if (item.Bounds.Inflated(tolerance.Radius(far)).Enter(local) is null)
             {
                 continue;
             }
 
-            PickFaces(item, ray, hits, keep);
+            PickFaces(item, local, hits, keepHere);
             if (kinds.HasFlag(ElementKinds.Edges))
             {
-                PickEdges(item, ray, tolerance, hits, keep);
+                PickEdges(item, local, tolerance, hits, keepHere);
             }
 
             if (kinds.HasFlag(ElementKinds.Vertices))
             {
-                PickVertices(item, ray, tolerance, hits, keep);
+                PickVertices(item, local, tolerance, hits, keepHere);
+            }
+
+            for (var i = from; offset != Vector3.Zero && i < hits.Count; i++)
+            {
+                hits[i] = hits[i] with { Point = hits[i].Point + offset };
             }
         }
 

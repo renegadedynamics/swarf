@@ -530,7 +530,6 @@ public sealed class ViewerSession
     public IReadOnlySet<ElementRef> InBox(PixelRect box, bool inside)
     {
         var result = new HashSet<ElementRef>();
-        Vector2? Screen(Vector3 p) => Kept(p) ? Camera.Project(p, Width, Height) : null;
         bool In(Vector2 p) => box.Contains(p.X, p.Y);
 
         // Whether a set of screen points, joined in order (closed if it is a triangle), meets the box.
@@ -555,6 +554,9 @@ public sealed class ViewerSession
 
         foreach (var item in _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id)))
         {
+            // Where the item is drawn: moved by its offset in an exploded view.
+            var offset = _scene.OffsetOf(item.Id);
+            Vector2? Screen(Vector3 p) => Kept(p + offset) ? Camera.Project(p + offset, Width, Height) : null;
             if (Filter.HasFlag(ElementKinds.Vertices))
             {
                 for (var v = 0; v < item.VertexCount; v++)
@@ -1239,7 +1241,7 @@ public sealed class ViewerSession
     public bool FaceOn(double x, double y)
     {
         if (PickAt(x, y, ElementKinds.Faces).Top is not { Element.Kind: ElementKind.Face } hit ||
-            _scene.Find(hit.Element.Item)?.NormalAt(hit.Element.Index, Camera.RayThrough(x, y, Width, Height, _scene.Bounds)) is not { } normal)
+            _scene.Find(hit.Element.Item)?.NormalAt(hit.Element.Index, Local(hit.Element.Item, Camera.RayThrough(x, y, Width, Height, _scene.Bounds))) is not { } normal)
         {
             return false;
         }
@@ -1250,6 +1252,9 @@ public sealed class ViewerSession
         MoveTo(new CameraPose(hit.Point - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half));
         return true;
     }
+
+    /// <summary>A ray as an item sees it: taken back by the offset it's drawn at.</summary>
+    private Ray Local(string item, Ray ray) => ray with { Origin = ray.Origin - _scene.OffsetOf(item) };
 
     /// <summary>The pointer left the viewer.</summary>
     public void PointerLeave()
