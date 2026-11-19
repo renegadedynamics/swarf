@@ -22,6 +22,11 @@
     <ProjectReference Include="..\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Viewer.Web\Kerf.Swarf.Viewer.Web.csproj" />
   </ItemGroup>
+  <!-- The AOT spike's workload (docs/spikes/browser-aot.md), with the graphs under tests/files. -->
+  <ItemGroup>
+    <Compile Include="..\..\spikes\aot\AotBench.cs" />
+    <EmbeddedResource Include="..\..\tests\files\**\*.swarf" LogicalName="files/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <StaticWebAssetFingerprintPattern Include="JS" Pattern="*.js" Expression="#[.{fingerprint}]!" />
   </ItemGroup>

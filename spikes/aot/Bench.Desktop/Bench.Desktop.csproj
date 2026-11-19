@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The AOT spike's desktop side: the same workload as the browser's, with the desktop head's runtime settings. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\AotBench.cs" />
+    <ProjectReference Include="..\..\..\src\Kerf.Swarf.State\Kerf.Swarf.State.csproj" />
+  </ItemGroup>
+</Project>

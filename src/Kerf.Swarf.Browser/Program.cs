@@ -6,8 +6,11 @@ using Kerf.Swarf.Viewer.Web;
 
 namespace Kerf.Swarf.Browser;
 
-internal static class Program
+internal static partial class Program
 {
+    [System.Runtime.InteropServices.JavaScript.JSImport("globalThis.performance.now")]
+    private static partial double Now();
+
     private static async Task Main(string[] args)
     {
         // The viewer draws on a canvas of its own here, through WebGL2 (C19, A2).
@@ -17,7 +20,23 @@ internal static class Program
         // ?scene=window: a scene for the guide's screenshots (DocScenes), run once the view exists. main.js passes the
         // page's address as the only argument.
         var query = args.Length > 0 && Uri.TryCreate(args[0], UriKind.Absolute, out var address) ? address.Query : "";
-        if (Query(query, "scene") is { } scene)
+        if (Query(query, "bench") is { } bench)
+        {
+            // The AOT spike (docs/spikes/browser-aot.md): the workload, in the running app, its lines on the console.
+            SwarfApp.Browser = _ => _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Kerf.Swarf.Spikes.Aot.AotBench.Run(() => Kerf.Swarf.Spikes.Aot.AotBench.Embedded(typeof(Program).Assembly),
+                        Console.WriteLine, int.Parse(bench, System.Globalization.CultureInfo.InvariantCulture));
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine("bench-failed " + e);
+                }
+            });
+        }
+        else if (Query(query, "scene") is { } scene)
         {
             SwarfApp.Browser = view => _ = DocScenes.Run(view, scene);
         }
@@ -28,6 +47,9 @@ internal static class Program
             {
                 view.UsePreferences(new BrowserPreferences());
                 BrowserSession.Start(view);
+                // The AOT spike: the app is usable once its view has drawn a frame; the time since navigation.
+                view.Loaded += (_, _) => Avalonia.Controls.TopLevel.GetTopLevel(view)?.RequestAnimationFrame(_ =>
+                    Console.WriteLine($"swarf-ready {Now():F0}"));
             };
         }
 
