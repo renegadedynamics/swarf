@@ -23,8 +23,9 @@ This deletes `tests/files/4/`, writes every file and its results from the build,
 from each file's name and the node's place, not at random, so the diff shows only what the build changed. Look over that
 diff before committing it: every changed result should be one the pull request meant.
 
-A pull request that changes what the file holds also raises `GraphFile.Draft`, so a file from another development build
-is refused rather than misread. Two open pull requests that both raise it collide on purpose: the second to merge
+**A pull request that changes the format raises `GraphFile.Draft`** (in `src/Kerf.Swarf.Core/Files/GraphFile.cs`) by
+one, and then writes the kept files again as above, so a file from another development build is refused rather than
+misread. `The_kept_files_are_at_this_builds_draft` fails if the kept files' draft and the build's differ. Two open pull requests that both raise it collide on purpose: the second to merge
 rebases, takes the next number and writes the files again.
 
 ## From 1.0

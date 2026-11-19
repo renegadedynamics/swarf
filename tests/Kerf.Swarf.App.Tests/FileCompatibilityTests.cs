@@ -63,6 +63,22 @@ public sealed class FileCompatibilityTests
     }
 
     [Fact]
+    public void The_kept_files_are_at_this_builds_draft()
+    {
+        // A pull request that changes the format raises GraphFile.Draft and writes the kept files again; one that raises
+        // it alone, or writes them alone, is caught here by name.
+        var folder = Path.Combine(Root(), Current);
+        foreach (var path in Directory.EnumerateFiles(folder, "*.swarf", SearchOption.AllDirectories))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            var draft = document.RootElement.TryGetProperty("draft", out var d) ? d.GetInt32() : (int?)null;
+            Assert.True(draft == GraphFile.Draft,
+                $"{Path.GetRelativePath(folder, path)} is at draft {draft?.ToString(CultureInfo.InvariantCulture) ?? "none"}, the build at {GraphFile.Draft}: " +
+                $"write the kept files again with {RewriteSwitch}=1.");
+        }
+    }
+
+    [Fact]
     public async Task The_rewrite_writes_files_that_pass_and_a_changed_result_is_caught()
     {
         // The switch's own work, into a folder of its own, so the kept files aren't touched: what it writes must pass,
