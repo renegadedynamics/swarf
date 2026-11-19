@@ -164,7 +164,7 @@ radius left = 8 mm                            # or a value written here
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
-  enclose nothing are a path sketch, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
+  enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
   `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.

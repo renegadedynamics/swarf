@@ -195,7 +195,7 @@ public sealed partial class Inspector : UserControl
                 return ExpressionEditor(node, p, argument);
             case ValueKind.Boolean when p.Condition && argument is not Above:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
-            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
+            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
                 or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
@@ -277,7 +277,7 @@ public sealed partial class Inspector : UserControl
     {
         ValueKind.Part => "a solid",
         ValueKind.Sketch => "a sketch",
-        ValueKind.Outline => "an outline",
+        ValueKind.Curve => "a curve",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Vector => "a vector",
@@ -398,15 +398,15 @@ public sealed partial class Inspector : UserControl
                 break;
             }
 
-            case OutlineValue outline:
+            case CurveValue curve:
             {
                 static string At(Kerf.Geometry.Point3D p) => new VectorValue(p.X, p.Y, p.Z).Summary;
-                _properties.Children.Add(Property("Segments", outline.Segments.Count.ToString(CultureInfo.InvariantCulture)));
-                _properties.Children.Add(Property("Starts at", At(outline.Segments[0].PositionAt(0))));
-                _properties.Children.Add(Property("Ends at", At(outline.End)));
-                var closed = outline.End.IsEqual(outline.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
+                _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
+                _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
+                _properties.Children.Add(Property("Ends at", At(curve.End)));
+                var closed = curve.End.IsEqual(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
                 _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
-                Warnings(node, outline);
+                Warnings(node, curve);
                 break;
             }
 

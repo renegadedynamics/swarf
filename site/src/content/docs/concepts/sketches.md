@@ -29,11 +29,11 @@ sketch.
 
 ## Paths and regions
 
-Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A sketch of nothing else is a **path**
-(its output says *path, 3 curves*), which a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
+Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A sketch of nothing else
+(its output says *sketch, 3 open curves*) is a path a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
 curves beside faces are kept too, but warned about, as they're most often a gap in an outline.
 
-[Regions](/swarf/reference/operations/outlines/sketch-regions/) makes a face of every region some sketches' curves
+[Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
 
 ## Placing on planes and faces

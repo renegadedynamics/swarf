@@ -640,7 +640,7 @@ public sealed class Renderer
         var item = g.Item;
         if (item.Indices.Length == 0)
         {
-            // Nothing to draw (an outline has edges only), and WebGL 2 refuses drawElements with no index buffer bound,
+            // Nothing to draw (a curve has edges only), and WebGL 2 refuses drawElements with no index buffer bound,
             // even for no triangles.
             return;
         }

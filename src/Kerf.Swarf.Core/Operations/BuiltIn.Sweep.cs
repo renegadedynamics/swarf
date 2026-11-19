@@ -8,7 +8,7 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// Sweeping (owner's order, 16 November 2026): a sketch along a path, Kerf's Sweep, and a helix to start a path with,
-/// for springs and threads. The path is an outline (lines and arcs end to end) or edges picked on a solid.
+/// for springs and threads. The path is a curve (a helix), a sketch's open curves, or edges picked on a solid.
 /// </summary>
 public static partial class BuiltIn
 {
@@ -26,8 +26,8 @@ public static partial class BuiltIn
 
     private static Operation Helix() => new()
     {
-        Id = "outline.helix", DisplayName = "Helix", Category = "Outlines", Icon = "tornado", NameStem = "outline",
-        Documentation = "Starts an outline with a helix about the Z axis, from the XY plane up: a path to sweep a spring's or a thread's " +
+        Id = "curve.helix", DisplayName = "Helix", Category = "Curves", Icon = "tornado", NameStem = "helix",
+        Documentation = "A helix about the Z axis, from the XY plane up: a curve to sweep a spring's or a thread's " +
                         "profile along. The pitch is the rise in one turn.",
         Parameters =
         [
@@ -35,8 +35,8 @@ public static partial class BuiltIn
             Length("height", "Height", 20) with { Documentation = "How tall it is, from the XY plane up." },
             Length("radius", "Radius", 8) with { Documentation = "How far it is from the Z axis." },
         ],
-        Output = ValueKind.Outline,
-        Evaluate = i => new OutlineValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
+        Output = ValueKind.Curve,
+        Evaluate = i => new CurveValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
         Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {e["radius"]}))",
     };
 
@@ -53,7 +53,7 @@ public static partial class BuiltIn
                         "origin, is moved to the path's start and turned to face along it, unless it's left where it is.",
         Parameters =
         [
-            new Parameter("path", "Path", ValueKind.Outline)
+            new Parameter("path", "Path", ValueKind.Curve)
             {
                 Lead = true,
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
@@ -110,7 +110,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
-            // A sketch's open curves, else the curves as they are (an outline's segments, edges): known only as it runs.
+            // A sketch's open curves, else the curves as they are (a curve's segments, edges): known only as it runs.
             var path = $"Wire.Combine(((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}).Single()";
             var frenet = e["frenet"];
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
@@ -121,12 +121,12 @@ public static partial class BuiltIn
         },
     };
 
-    /// <summary>A path's curves: an outline's segments or picked edges.</summary>
+    /// <summary>A path's curves: a curve's segments, a sketch's open curves or picked edges.</summary>
     private static IEnumerable<IShape1D> PathOf(Value value) => value switch
     {
-        OutlineValue o => o.Segments,
+        CurveValue o => o.Segments,
         EdgesValue e => e.Edges.Cast<IShape1D>(),
         SketchValue k => Paths.LooseOf(k.Sketch).Cast<IShape1D>(),
-        _ => throw new ArgumentException($"A path is a sketch's open curves, an outline or edges, not {value.Summary}."),
+        _ => throw new ArgumentException($"A path is a sketch's open curves, a curve or edges, not {value.Summary}."),
     };
 }

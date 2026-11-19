@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "yjiyadn9sz",
-      "operation": "outline.helix",
+      "operation": "curve.helix",
       "arguments": {
         "pitch": {
           "number": 5,

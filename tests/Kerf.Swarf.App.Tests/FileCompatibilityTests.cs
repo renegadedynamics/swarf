@@ -198,7 +198,7 @@ public sealed class FileCompatibilityTests
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
                     ValueKind.Sketch => "sketch.drawn",
-                    ValueKind.Outline => "outline.helix",
+                    ValueKind.Curve => "curve.helix",
                     _ => null,
                 } is { } first)
             {
@@ -304,7 +304,7 @@ public sealed class FileCompatibilityTests
                 case FacesValue f:
                     r["count"] = f.Faces.Count;
                     break;
-                case OutlineValue o:
+                case CurveValue o:
                     r["count"] = o.Segments.Count;
                     break;
                 case ListValue l:

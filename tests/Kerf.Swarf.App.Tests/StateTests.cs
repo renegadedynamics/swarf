@@ -201,7 +201,7 @@ public sealed class CommandsTests
     [Fact]
     public async Task Sweep_along_picked_edges_takes_them_as_its_path_and_asks_for_a_sketch()
     {
-        // The path takes edges as well as an outline (AlsoAccepts), and the picks go there; the sketch to sweep is the
+        // The path takes edges as well as a curve (AlsoAccepts), and the picks go there; the sketch to sweep is the
         // user's to choose, so the node says it needs one rather than guessing.
         var store = new PumpedStore();
         store.Dispatch(s => Add(s, "part.box"));

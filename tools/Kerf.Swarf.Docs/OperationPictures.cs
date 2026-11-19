@@ -19,7 +19,7 @@ public static class OperationPictures
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
         ValueKind.Sketch => "sketch.drawn",
-        ValueKind.Outline => "outline.helix",
+        ValueKind.Curve => "curve.helix",
         null => null,
         _ => "unsupported",
     };
@@ -83,7 +83,7 @@ public static class OperationPictures
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
-            s = Add(s, r, "outline.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
+            s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
             return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
         },
     };
