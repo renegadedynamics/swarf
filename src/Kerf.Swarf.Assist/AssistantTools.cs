@@ -155,7 +155,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             parts.Add($"default {p.Shown(value)}");
         }
-        else if (p.TakesAbove)
+        else if (p.Lead)
         {
             parts.Add("the node above unless given");
         }
@@ -200,7 +200,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
                 ? (NodeText.Argument(Graph, Registry, id, a, p) is { Length: > 0 } t ? t : "the node above")
-                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.TakesAbove ? "not given" : "MISSING";
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Lead ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
         }
 

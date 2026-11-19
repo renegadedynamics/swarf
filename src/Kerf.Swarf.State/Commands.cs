@@ -132,9 +132,9 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.TakesAbove && hasAbove:
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.Lead && hasAbove:
                 return Above.Instance;
-            case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
+            case ValueKind.Edges or ValueKind.Faces when p.Lead && above == p.Kind:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when hasAbove:
                 var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
@@ -688,7 +688,7 @@ public static class Commands
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
                 }
-                else if (p.Kind == ValueKind.Part && p.TakesAbove)
+                else if (p.Kind == ValueKind.Part && p.Lead)
                 {
                     arguments.Add((p.Name, Above.Instance));
                 }

@@ -194,7 +194,7 @@ public sealed class FileCompatibilityTests
                                        .OrderBy(o => o.Id, StringComparer.Ordinal))
         {
             var s = AppState.Empty;
-            if (op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
+            if (op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
                     ValueKind.Sketch => "sketch.constrained",

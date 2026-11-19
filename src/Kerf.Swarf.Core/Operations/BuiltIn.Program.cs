@@ -73,7 +73,7 @@ public static partial class BuiltIn
             new Parameter("value", "Value", ValueKind.Any)
             {
                 Documentation = "The node to test: true if it failed.",
-                TakesAbove = true,
+                Lead = true,
                 AcceptsErrors = true,
             },
         ],
@@ -93,7 +93,7 @@ public static partial class BuiltIn
             new Parameter("list", "List", ValueKind.List)
             {
                 Documentation = "The list to add to: the node above, unless another is chosen.",
-                TakesAbove = true,
+                Lead = true,
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },
         ],
@@ -106,7 +106,7 @@ public static partial class BuiltIn
     {
         Id = "list.count", DisplayName = "Count", Category = "Lists", Icon = "hash", NameStem = "count",
         Documentation = "How many items a list has.",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", TakesAbove = true }],
+        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", Lead = true }],
         Output = ValueKind.Number,
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),
         Export = e => $"(double){e["list"]}.Count",

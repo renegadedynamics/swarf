@@ -15,7 +15,7 @@ namespace Kerf.Swarf.Docs;
 public static class OperationPictures
 {
     /// <summary>What a new node starts from, for an operation whose first input is the node above.</summary>
-    private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
+    private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
         ValueKind.Sketch => "sketch.constrained",

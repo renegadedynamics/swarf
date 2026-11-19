@@ -48,7 +48,7 @@ public static partial class BuiltIn
         Export = _ => throw new InvalidOperationException("A sketch is written by the exporter, with its numbers."),
     };
 
-    private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
+    private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { Lead = above };
 
     /// <summary>A length that may be negative or zero: an offset inwards, a plane's offset behind it.</summary>
     private static Parameter SignedLength(string name, string display, double @default) =>
@@ -162,7 +162,7 @@ public static partial class BuiltIn
             new Parameter("curves", "Curves", ValueKind.List)
             {
                 Documentation = "Outlines, sketches, or a list of them: every region they enclose becomes a face.",
-                TakesAbove = true,
+                Lead = true,
                 AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch],
             },
         ],
@@ -415,7 +415,7 @@ public static partial class BuiltIn
                         "number of holes.",
         Parameters =
         [
-            new Parameter("sections", "Sections", ValueKind.List) { TakesAbove = true, Documentation = "The sketches to loft through, in order." },
+            new Parameter("sections", "Sections", ValueKind.List) { Lead = true, Documentation = "The sketches to loft through, in order." },
             new Parameter("ruled", "Ruled", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),
