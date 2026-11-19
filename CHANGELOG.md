@@ -31,8 +31,9 @@ how to use it all.
 - **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never
   your own file). If Swarf crashes or the power goes, the next start offers it back with the file's name and when it
   was last changed, to restore or discard; it says too if the file has changed on disk since. Saving, or closing without
-  saving, removes the copy. If a copy can't be written, Swarf says so once, with why, and keeps the last good one. The
-  web app's copy in the browser now works the same way.
+  saving, removes the copy. A discarded copy is kept aside for 30 days. If a copy can't be written, Swarf says so, with
+  why, and keeps the last good one. Two windows, or two browser tabs, never write over each other's copies. The web
+  app's copy in the browser now works the same way.
 - **Closing with unsaved changes asks** whether to save them, not save them, or cancel.
 - **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
   the welcome panel; a file that's gone is marked missing and can be taken off the list.
