@@ -27,6 +27,8 @@ public sealed partial class MainView : UserControl
     private readonly Border _banner;
     private readonly Border _assistants;
     private readonly Border _welcome;
+    private readonly Border _recovery;
+    private readonly Grid _layout, _panels;
     private readonly Button _undo, _redo;
 
     public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
@@ -87,6 +89,12 @@ public sealed partial class MainView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Welcome",
         }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
 
+        _recovery = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Recovery",
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Warning);
+
         _assistants = new Border
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
@@ -95,9 +103,10 @@ public sealed partial class MainView : UserControl
 
         // The graph and the inspector share the sidebar's height, with a splitter between; the palette's results
         // drop down over the graph.
-        var panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
+        var panels = _panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
         panels.Children.Add(_graph);
         var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+        split.DragCompleted += (_, _) => RememberPanels();
         Grid.SetRow(split, 1);
         panels.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, Tokens.Border).Also(b => Grid.SetRow(b, 1)));
         panels.Children.Add(split);
@@ -111,7 +120,7 @@ public sealed partial class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _welcome, _banner, _assistants })
+        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, _banner, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -121,9 +130,10 @@ public sealed partial class MainView : UserControl
         var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
+        var layout = _layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
         layout.Children.Add(sidebarBorder);
         var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        sideSplit.DragCompleted += (_, _) => RememberPanels();
         Grid.SetColumn(sideSplit, 1);
         layout.Children.Add(sideSplit);
         Grid.SetColumn(Model, 2);
@@ -288,10 +298,15 @@ public sealed partial class MainView : UserControl
 
     private const string WelcomeSeen = "welcome-seen";
 
-    /// <summary>Keeps preferences, and shows the welcome if this is the first run.</summary>
+    /// <summary>Keeps preferences, puts back the theme and the panels' sizes as the maker left them, and shows the
+    /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
     {
         Preferences = preferences;
+        // Only where files have paths to open again by: the browser's have none (RecentFiles).
+        Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
+        RestoreTheme();
+        RestorePanels();
         if (preferences.Get(WelcomeSeen) != "yes")
         {
             ShowWelcome();
@@ -323,7 +338,7 @@ public sealed partial class MainView : UserControl
         var close = Ui.IconButton(Icons.X, "Close the welcome", CloseWelcome, "WelcomeClose");
         DockPanel.SetDock(close, Dock.Right);
         var head = new DockPanel { Children = { close, heading } };
-        _welcome.Child = new StackPanel
+        var welcome = new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children =
@@ -339,6 +354,12 @@ public sealed partial class MainView : UserControl
                 Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => _ = OpenGuideAsync("claude/the-chat-panel/")),
             },
         };
+        if (RecentSection() is { } recent)
+        {
+            welcome.Children.Add(recent);
+        }
+
+        _welcome.Child = welcome;
         _welcome.IsVisible = true;
     }
 
