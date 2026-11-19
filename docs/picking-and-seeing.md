@@ -92,3 +92,19 @@ Three pull requests, each after the one before is merged:
 
 Each with the guide's page on the window, the roadmap and the changelog, and tests in Viewer and App (headless; the
 GL view itself is tried on the desktop).
+
+## As built
+
+*Part 1, section boxes (19 November 2026):*
+
+- **The viewer:** `SectionBox` (a min and max corner, its six faces as `SectionPlane`s, +X, −X, +Y, −Y, +Z, −Z, and
+  `WithFace` to move one, never past the face opposite). `ViewerSession.SectionBox` beside `Section`, both cutting if
+  both are set (the app sets one or the other); `SectionBoxChanged` when a handle is dragged; `SectionHandles()` gives
+  every handle (the plane's first, then the box's faces). A face may be dragged a little past the scene, where it
+  starts, and no further.
+- **The renderer:** every shader takes six clip planes (`clips[6]`), unused ones not cutting. Each face's caps are
+  counted in the stencil, cleared first, with only that face's plane cutting, and the cap is drawn only within the
+  other five, so the caps meet at the box's edges.
+- **The app:** "Section box" in the section list, and the palette's **Section box** and **Section box round the
+  picks** (the picked elements' bounds, 5% larger; with nothing picked it says so). `ViewOptions.SectionBox`, not
+  undone; choosing a plane clears the box and the other way round.

@@ -95,6 +95,37 @@ public sealed class SeeingUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_section_box_starts_round_the_model_or_the_picks_and_a_plane_replaces_it()
+    {
+        var (_, view) = Open();
+        await Bracket(view);
+        var session = view.Model.Session;
+        Find<ComboBox>(view, "Section").SelectedIndex = 4; // a section box
+        await Settle(view);
+
+        var bounds = session.Scene.Bounds;
+        var box = Assert.NotNull(session.SectionBox);
+        Assert.True(box.Min.X < bounds.Min.X && box.Max.Z > bounds.Max.Z); // round the model, a little larger: nothing cut
+        Assert.Null(session.Section);
+
+        // Round the picks: a pick on the model, then the palette's command.
+        var face = new Scene.ElementRef(session.Scene.Items[0].Id, Scene.ElementKind.Face, 0);
+        view.Store.Dispatch(s => s with { Picked = new HashSet<Scene.ElementRef> { face } });
+        Assert.True(view.Model.SectionBox(view.Store.State.Picked));
+        await Settle(view);
+        var round = Assert.NotNull(session.SectionBox);
+        var picked = session.Scene.BoundsOf([face]);
+        Assert.True(round.Min.X <= picked.Min.X && round.Max.X >= picked.Max.X);
+        Assert.True(round.Max.X - round.Min.X < box.Max.X - box.Min.X || round.Max.Z - round.Min.Z < box.Max.Z - box.Min.Z);
+
+        Find<ComboBox>(view, "Section").SelectedIndex = 1; // a plane across X instead
+        await Settle(view);
+        Assert.Null(session.SectionBox);
+        Assert.NotNull(session.Section);
+        Assert.Null(view.Store.State.View.SectionBox);
+    }
+
+    [AvaloniaFact]
     public async Task Faces_can_be_peeled_isolated_and_all_shown_again()
     {
         var (_, view) = Open();

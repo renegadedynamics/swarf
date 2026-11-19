@@ -532,6 +532,15 @@ public sealed class MainView : UserControl
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X)),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y)),
             new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z)),
+            new("Section box", "View", Icons.Search, () => Model.SectionBox(),
+                Description: "A box round the model, cutting away what's outside it; drag the handles on its faces."),
+            new("Section box round the picks", "View", Icons.Search, () =>
+            {
+                if (Store.State.Picked.Count == 0 || !Model.SectionBox(Store.State.Picked))
+                {
+                    ShowMessage("Pick some faces or edges first: the box goes round them.");
+                }
+            }, Description: "A section box round the picked faces and edges, a little larger, to look into one part of the model."),
             new("No section", "View", Icons.X, () => Model.Section(null)),
             new("Previous view", "View", Icons.Search, Model.Session.Back, "[",
                 Description: "Back to the view before the last orbit, pan, zoom or fit; the mouse's back button does the same."),
