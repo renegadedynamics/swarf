@@ -1,0 +1,214 @@
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Files;
+
+/// <summary>
+/// What a graph must be for its file to open (D16 of docs/format-4.md), in one place for reading and writing alike: a
+/// file is checked by it as it is read, and a graph before it is written, so Swarf can never save a file it would then
+/// refuse. Each fault names its place as the file's messages do (<see cref="Places"/>).
+/// <para>
+/// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a reference to a node,
+/// a loop or a function's input that isn't there (deleting a node that others use leaves one, until docs/format-4.md's
+/// D2 hands its users on); a number of the wrong dimension (a bare number is a plain one until D8); a call's argument of
+/// a kind its function's input no longer takes (an input's kind can be changed after calls are made).
+/// </para>
+/// </summary>
+internal static class GraphCheck
+{
+    /// <summary>Throws a <see cref="GraphFileException"/> naming the first fault and where it is, if there is one.</summary>
+    public static void Check(Graph graph, Registry registry)
+    {
+        var functions = new Dictionary<string, Operation>(StringComparer.Ordinal);
+        for (var i = 0; i < graph.Functions.Count; i++)
+        {
+            var f = graph.Functions[i];
+            var where = Places.Function(f.Name, i + 1);
+            if (!f.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) || f.Id.Length == Function.Prefix.Length)
+            {
+                throw new GraphFileException($"{where}: its id \"{f.Id}\" doesn't start with \"{Function.Prefix}\" and a name.");
+            }
+
+            if (!functions.TryAdd(f.Id, Functions.AsOperation(f)))
+            {
+                throw new GraphFileException($"{where}: the id \"{f.Id}\" is used by an earlier function too.");
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var input in f.Inputs)
+            {
+                var here = $"{where}, input \"{input.Name}\"";
+                if (string.IsNullOrWhiteSpace(input.Name))
+                {
+                    throw new GraphFileException($"{where}: an input has no name.");
+                }
+
+                if (!names.Add(input.Name))
+                {
+                    throw new GraphFileException($"{where}: two inputs are called \"{input.Name}\".");
+                }
+
+                if (input.Default is { } value)
+                {
+                    Literal(value, $"{here}, its default");
+                }
+            }
+        }
+
+        var check = new Checker(registry, functions);
+        check.Nodes(graph.Nodes, "", inSketch: false);
+        for (var i = 0; i < graph.Functions.Count; i++)
+        {
+            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false);
+        }
+    }
+
+    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions)
+    {
+        private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+
+        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch)
+        {
+            for (var n = 0; n < nodes.Count; n++)
+            {
+                var node = nodes[n];
+                var where = prefix + Places.Node(node.Name, n + 1);
+                if (string.IsNullOrEmpty(node.Id.Value))
+                {
+                    throw new GraphFileException($"{where}: its id is empty.");
+                }
+
+                if (!_ids.Add(node.Id.Value))
+                {
+                    throw new GraphFileException($"{where}: the id \"{node.Id.Value}\" is used by an earlier node too.");
+                }
+
+                var operation = Operation(node.Operation, node.Version, where);
+                if (SketchNodes.InSketchOnly(operation.Id) && !inSketch)
+                {
+                    throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
+                }
+
+                // Only a number can be a graph's parameter: it becomes an argument of the exported method (C8).
+                if (node.IsParameter && operation.Id != "value.number")
+                {
+                    throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
+                }
+
+                Arguments(operation, node.Arguments, where);
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var block in node.Blocks)
+                {
+                    var known = Flow.BlocksOf(operation.Id).Contains(block.Name) ||
+                                operation.Id == Flow.Switch && block.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal);
+                    if (!known)
+                    {
+                        throw new GraphFileException($"{where}: {operation.DisplayName} has no block \"{block.Name}\".");
+                    }
+
+                    if (!names.Add(block.Name))
+                    {
+                        throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
+                    }
+
+                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.ConstrainedSketch);
+                }
+            }
+        }
+
+        /// <summary>The operation a node or a call names, which this Swarf must have, at the version it has: there are no
+        /// conversions between versions until format 4 is released (D16).</summary>
+        private Operation Operation(string id, int version, string where)
+        {
+            var operation = registry.Find(id) ?? functions.GetValueOrDefault(id) ?? throw new GraphFileException($"{where}: unknown operation \"{id}\".");
+            if (version != operation.Version)
+            {
+                throw new GraphFileException(
+                    $"{where}: {operation.DisplayName} ({id}) is at version {version} here, but this Swarf has only version {operation.Version}.");
+            }
+
+            return operation;
+        }
+
+        private void Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, string where)
+        {
+            // A call of the graph's own function: its inputs' kinds can change after calls are made, so a literal's kind
+            // is left to evaluation there (see the class's summary).
+            var builtIn = registry.Find(operation.Id) is not null;
+            foreach (var (name, argument) in arguments)
+            {
+                var here = Places.Argument(where, name);
+                var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
+                Argument(argument, parameter, here, builtIn);
+            }
+        }
+
+        private void Argument(Argument argument, Parameter? parameter, string where, bool builtIn)
+        {
+            switch (argument)
+            {
+                case Literal { Value: var value }:
+                    Literal(value, where);
+                    if (parameter is null)
+                    {
+                        break;
+                    }
+
+                    if (value is ChoiceValue c && parameter.Choices is { } choices && parameter.Option(c.Choice) is null)
+                    {
+                        throw new GraphFileException(
+                            $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                    }
+
+                    // A literal is given to the operation as it is, so one of a kind the parameter can't take is plainly wrong.
+                    if (builtIn && parameter.Kind != ValueKind.Any && !parameter.Accepts(value.Kind))
+                    {
+                        throw new GraphFileException($"{where}: {parameter.DisplayName} takes {Parameter.Describe(parameter.Kind)}, not {Parameter.Describe(value.Kind)}.");
+                    }
+
+                    break;
+                case PathReference path:
+                    Argument(path.Root, null, $"{where}, the path's root", builtIn);
+                    break;
+                case Call call:
+                    Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where);
+                    break;
+                case Above or NodeReference or LoopVariable or Input:
+                    break; // checked as the node runs: see the class's summary
+                default:
+                    throw new GraphFileException($"{where}: an argument of a kind files don't hold ({argument.GetType().Name}).");
+            }
+        }
+    }
+
+    /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a vector; never a result.</summary>
+    private static void Literal(Value value, string where)
+    {
+        switch (value)
+        {
+            case NumberValue n when !double.IsFinite(n.Number):
+                throw new GraphFileException($"{where}: the number is too large to hold (or not a number).");
+            case VectorValue v when !double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z):
+                throw new GraphFileException($"{where}: a vector's numbers must be finite.");
+            case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue:
+                break;
+            default:
+                // Shapes, selections and errors are results, recalculated, never saved (C13).
+                throw new GraphFileException($"{where}: {Parameter.Describe(value.Kind)} is a result, which a file never holds.");
+        }
+    }
+}
+
+/// <summary>How the file's messages name a place: a node by its name where it has one, else its place in its block.</summary>
+internal static class Places
+{
+    public static string Node(string? name, int position) => name is { Length: > 0 } ? $"node \"{name}\"" : $"node {position}";
+
+    public static string Function(string? name, int position) => name is { Length: > 0 } ? $"function \"{name}\"" : $"function {position}";
+
+    public static string Block(string node, string name) => $"{node}, block \"{name}\"";
+
+    public static string Argument(string where, string name) => $"{where}, argument \"{name}\"";
+}
