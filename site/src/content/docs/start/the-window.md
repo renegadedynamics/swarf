@@ -62,6 +62,11 @@ says so.
 - **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it. Or a
   **section box**: it starts round the whole model, and you drag the handles on its six faces to cut away what's
   outside. The palette's **Section box round the picks** puts it round what you've picked, to look into one corner.
+- **Explode**, shown while the view shows several shapes (a list, or one focused among the rest), draws them apart:
+  slide it right and each moves straight out from their middle; shapes that share a middle, such as parts each
+  modelled at the origin, spread round a ring. You can still pick on a focused shape where it's drawn. Only the view
+  moves: the model doesn't change, and exporting writes the shapes where they are, which the status line reminds you.
+  Selecting something outside the list puts them back together.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.

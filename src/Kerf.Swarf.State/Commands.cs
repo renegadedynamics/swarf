@@ -482,7 +482,11 @@ public static class Commands
             : s with
             {
                 Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
-                View = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? s.View with { Focus = null } : s.View,
+                View = s.View with
+                {
+                    Focus = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? null : s.View.Focus,
+                    Exploded = s.View.Exploded is { } e && id != e.Of && !Inside(s.Graph, id, e.Of) ? null : s.View.Exploded,
+                },
             };
 
     /// <summary>Focuses (docs/picking-and-seeing.md) on the selected node's shape among the others of a list or group
