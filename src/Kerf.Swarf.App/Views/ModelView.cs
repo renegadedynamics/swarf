@@ -327,7 +327,12 @@ public sealed class ModelView : UserControl
             }
         };
         store.Changed += (_, _) => Update();
-        ActualThemeVariantChanged += (_, _) => Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            // The viewer's colours, and everything drawn in them: a sketch's marks, a Boolean's ghosted tool.
+            Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+            Update();
+        };
         Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
         Update();
     }
@@ -404,7 +409,7 @@ public sealed class ModelView : UserControl
     }
 
     /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a union, blue for an intersection.</summary>
-    private static (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
+    private (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
     {
         if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node ||
             node.Operation is not ("op.cut" or "op.union" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
@@ -415,9 +420,9 @@ public sealed class ModelView : UserControl
 
         var tint = node.Operation switch
         {
-            "op.cut" => new System.Numerics.Vector3(0.9f, 0.2f, 0.15f),
-            "op.union" => new System.Numerics.Vector3(0.15f, 0.7f, 0.3f),
-            _ => new System.Numerics.Vector3(0.2f, 0.45f, 0.9f),
+            "op.cut" => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
+            "op.union" => Tokens.ViewerColour(Tokens.UsedBy, ActualThemeVariant),
+            _ => Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant),
         };
         return (part, $"{node.Id.Value}/tool", tint);
     }
@@ -458,6 +463,10 @@ public sealed class ModelView : UserControl
         else if (!samePart)
         {
             Shown = Load(shown, tool, ++_version);
+        }
+        else if (tool is { } g && Session.Ghosts.TryGetValue(g.Id, out var tint) && tint != g.Tint)
+        {
+            Session.Ghosts = new Dictionary<string, System.Numerics.Vector3> { [g.Id] = g.Tint }; // the theme changed
         }
 
         ApplyView();
@@ -542,8 +551,8 @@ public sealed class ModelView : UserControl
             SketchMark.Preview => c.Hover,
             SketchMark.Free => dark ? new(0.35f, 0.62f, 1f) : new(0.1f, 0.42f, 0.9f),
             SketchMark.Construction => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.55f),
-            SketchMark.Conflict => new(0.86f, 0.16f, 0.12f),
-            SketchMark.Warning => new(0.88f, 0.58f, 0.05f),
+            SketchMark.Conflict => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
+            SketchMark.Warning => Tokens.ViewerColour(Tokens.Warning, ActualThemeVariant),
             SketchMark.Dimension => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.2f),
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,

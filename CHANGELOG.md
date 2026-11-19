@@ -80,6 +80,8 @@ how to use it all.
 - **Double-click a surface to face it:** the view turns to look straight at it, centred where you clicked.
 - **Back and forward through views:** **[** and **]**, or a mouse's back and forward buttons, step through the views
   you've looked from, as a browser steps through pages.
+- **The view in the dark theme:** everything the view draws now takes the theme's colours, the toolbar, the list under
+  the cursor, a section's caps, the pivot, a Boolean's tool and a sketch's warnings included, and changes with it.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 

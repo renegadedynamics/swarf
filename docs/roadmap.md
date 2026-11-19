@@ -88,9 +88,10 @@ November 2026): a result goes once 25 runs have finished without using it (C12).
 line of sight; the viewer has the turntable camera, a labelled view cube, animated moves, hover, click and highlights,
 in both heads; the app shows a bracket made by a sheet. 55 tests, and screenshots from headless Chrome. The attempt
 from Bento's side was left out (owner, 15 November 2026). Orthographic views came later (18 November 2026: **5**, keeping
-what's looked at the same size), double-clicking a surface to face it, and camera history. Not yet: the desktop drawing seen on screen (it shares
+what's looked at the same size), double-clicking a surface to face it, camera history, and the dark theme's colours. Not yet: the desktop drawing seen on screen (it shares
 everything but the drawing calls with the browser, which was), a weak GPU (C19's caveat),
-ghosting, section planes, box selection, and a dark theme's colours.*
+ghosting, section planes and box selection. A dark theme's colours for everything the view draws came on 19 November
+2026.*
 
 - `Kerf.Swarf.Scene`: meshes, edges, vertices, ids and the bounding-volume tree.
 - `Kerf.Swarf.Viewer`:

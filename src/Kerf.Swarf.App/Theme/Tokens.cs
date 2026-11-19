@@ -95,21 +95,37 @@ public static class Tokens
     public static Avalonia.Media.Color ColourOf(string key, ThemeVariant variant) =>
         variant == ThemeVariant.Dark ? Colours[key].Dark : Colours[key].Light;
 
-    /// <summary>The viewer's colours for a theme, from the same tokens.</summary>
+    /// <summary>A token's colour for a theme, as the viewer takes colours.</summary>
+    public static Vector3 ViewerColour(string key, ThemeVariant variant)
+    {
+        var c = ColourOf(key, variant);
+        return new(c.R / 255f, c.G / 255f, c.B / 255f);
+    }
+
+    /// <summary>The viewer's colours for a theme, from the same tokens: everything it draws, so nothing is left in the
+    /// light theme's colours on a dark background.</summary>
     public static ViewerColours ViewerColours(ThemeVariant variant)
     {
-        static Vector3 V(Avalonia.Media.Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
         var dark = variant == ThemeVariant.Dark;
-        var accent = V(ColourOf(Accent, variant));
+        var accent = ViewerColour(Accent, variant);
+        var cubeFace = dark ? new Vector3(0.24f, 0.26f, 0.29f) : new Vector3(0.88f, 0.9f, 0.93f);
+        var cubeText = dark ? new Vector3(0.85f, 0.87f, 0.9f) : new Vector3(0.25f, 0.28f, 0.33f);
         return new ViewerColours
         {
-            Background = V(ColourOf(Background, variant)),
+            Background = ViewerColour(Background, variant),
             Face = dark ? new Vector3(0.52f, 0.57f, 0.64f) : new Vector3(0.62f, 0.68f, 0.76f),
             Edge = dark ? new Vector3(0.08f, 0.09f, 0.1f) : new Vector3(0.12f, 0.14f, 0.18f),
             Accent = accent,
             Hover = Vector3.Lerp(accent, Vector3.One, dark ? 0.25f : 0.4f),
-            CubeFace = dark ? new Vector3(0.24f, 0.26f, 0.29f) : new Vector3(0.88f, 0.9f, 0.93f),
-            CubeText = dark ? new Vector3(0.85f, 0.87f, 0.9f) : new Vector3(0.25f, 0.28f, 0.33f),
+            // On the light hover colour, the light theme's dark text; on the dark theme's, the text on the accent.
+            HoverText = dark ? ViewerColour(AccentText, variant) : cubeText,
+            Button = dark ? Vector3.Lerp(cubeFace, Vector3.One, 0.08f) : Vector3.Lerp(cubeFace, Vector3.One, 0.5f),
+            Pivot = ViewerColour(Error, variant),
+            CubeFace = cubeFace,
+            CubeText = cubeText,
+            // A section's caps a darker clay on a dark background, their hatching lighter, so the lines still show.
+            Cap = dark ? new Vector3(0.46f, 0.36f, 0.32f) : new Vector3(0.78f, 0.62f, 0.55f),
+            Hatch = dark ? new Vector3(0.76f, 0.6f, 0.52f) : new Vector3(0.45f, 0.3f, 0.25f),
         };
     }
 
