@@ -63,15 +63,22 @@ top of the sidebar: the file's name, when it was last changed, and **Restore it*
 time**. Nothing is restored or thrown away until you choose. A restored graph is unsaved, as it was, and saving it writes
 to its file. If the file has changed on disk since (another program, or the `swarf` command line, saved it), the offer
 says so in amber, since restoring and saving would replace those changes; **Save as…** keeps both. If the file has
-gone, the copy opens as a new graph, to save somewhere.
+gone, or can't be read, the copy opens as a new graph, to save somewhere, and Swarf says why.
+
+**Discard it** doesn't delete the copy straight away: it moves it to a `discarded` folder (in the web app, your
+browser's storage) for 30 days, and says where, in case you change your mind. A copy this Swarf can't read (one saved
+by a newer Swarf, say) says why, and **Show the file** opens its folder.
 
 On the desktop the copies are files in the `recovery` folder beside Swarf's preferences: `~/Library/Application
 Support/Swarf/recovery` on a Mac, `%LOCALAPPDATA%\Swarf\recovery` on Windows, `~/.local/share/Swarf/recovery` on Linux.
-Each open graph has its own, so two Swarf windows never write over each other's. In the web app the copy is kept in
-your browser.
+Each open graph has its own, so two Swarf windows never write over each other's, and a Swarf starting while another
+runs says how many copies the other is using rather than offering them. In the web app each tab keeps its own copies
+in your browser, and a tab still open keeps its copies from being offered in another; a browser too old for this is
+said to share them.
 
 If a copy can't be written (the disk is full, the folder can't be written to, or the graph can't be written as a file),
-Swarf says so once, in amber, with the reason, and keeps the last copy it could write. Save your work to a file then.
+Swarf says so in amber, with the reason, and keeps the last copy it could write. It says it once for each reason, and
+again once it works. Save your work to a file then.
 
 On the desktop, Swarf watches the open file. If something else changes it, such as the `swarf` command line or Claude
 working on the file, Swarf offers to **Reload** it (undo takes you back) or **Keep mine**.
