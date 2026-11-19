@@ -1,0 +1,36 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 999.9999999999999,
+    "area": 600,
+    "bounds": [
+      -5,
+      -5,
+      -5,
+      5,
+      5,
+      5
+    ],
+    "warnings": 0
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 3000,
+    "area": 1400,
+    "bounds": [
+      -5,
+      -5,
+      -5,
+      25,
+      5,
+      5
+    ],
+    "warnings": 0
+  }
+}
