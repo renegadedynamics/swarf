@@ -13,7 +13,7 @@ a **function**, a few nodes become one operation of your own. About twenty minut
 
 1. Start a new graph and add a **Box**, `90` × `24` × `6`, named `plate`.
 2. Add a **Cylinder**, **Radius** `3`, **Height** `20`.
-3. Add a **Move**, **Offset** `-36`, `0`, `0`: the first hole's place, near the left end.
+3. Add a **Move**, **By** `-36`, `0`, `0`: the first hole's place, near the left end.
 4. Add a **Pattern in a line**: **Step** `18`, `0`, `0`, **Count** `5`. Set **Result** to **Cut** and **Target**
    to `plate`.
 
@@ -34,7 +34,7 @@ Read it from the top:
 - **`drilled`** is a **Repeat** node: it runs the nodes in its **body** `holes` times. Each pass works on the last
   pass's result, starting from the node above, the plate, and its variable counts the passes from 0.
 - In the body, a **Number**, `x`, works out the hole's x as an expression, `(pass + 0.5) × pitch − half`, so the holes
-  are spread evenly about the middle; an **Offset** makes it a position.
+  are spread evenly about the middle; a **Vector** makes it a position.
 - The last node calls **Hole**, a function of this graph's: a cylinder of a radius, moved to a position, cut from a
   shape. Functions are listed in the palette with the operations, and their nodes can be edited like any others.
 

@@ -6,7 +6,7 @@ sidebar:
 ---
 
 You'll drill four holes for M5 socket head cap screws into a 60 × 30 × 8 mm plate, counterbored so the heads sit below
-the top. The holes go at the points of a constrained sketch placed on the plate's top face.
+the top. The holes go at the points of a sketch placed on the plate's top face.
 
 ## Steps
 
@@ -53,7 +53,7 @@ alone.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the Points input is a sketch without points (a rectangle, say, or a
-  constrained sketch whose points are all construction).
+  sketch whose points are all construction).
 - **"The hole must be deeper than its counterbore"** or **"… at least … deep, the depth of the countersink's cone":**
   a blind hole too shallow for its head. Make the depth more, or choose Through.
 - **"The counterbore must be wider than the hole":** with Custom, the head diameter must be more than the diameter.

@@ -488,7 +488,7 @@ public static class Expressions
                         throw Fail("A name was expected after the dot.");
                     }
 
-                    steps.Add(new PropertyStep(string.Join(' ', parts)));
+                    steps.Add(new NameStep(string.Join(' ', parts)));
                 }
                 else
                 {
@@ -531,8 +531,8 @@ public static class Expressions
                 {
                     value = (step, value) switch
                     {
-                        (PropertyStep property, ObjectValue o) => o.Properties.GetValueOrDefault(property.Name),
-                        (PropertyStep property, SketchValue k) => k.Parts.GetValueOrDefault(property.Name),
+                        (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,
                     };

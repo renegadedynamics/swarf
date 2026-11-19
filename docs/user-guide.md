@@ -54,7 +54,7 @@ are under "Decided".*
    1. *A bracket:* a box, rounded edges, a hole, by picking (fillet, chamfer, cut, the picks panel).
    2. *A link from a sketch:* sketch, extrude, join a boss, export for printing (STL and 3MF).
    3. *A constrained sketch:* sketch mode, constraints, dimensions, what's free, dragging.
-   4. *Make it parametric:* an inputs object, names, changing a size and watching everything follow.
+   4. *Make it parametric:* an inputs group, names, changing a size and watching everything follow.
    5. *Patterns and programs:* a plate of holes by a loop and a function; mirror half a part.
    6. *Designing with Claude:* the chat panel, attaching a sketch photo, reviewing and accepting its changes.
 3. **How-to guides,** a page each, short: shell an enclosure, engrave text, sweep a pipe or a spring, loft, thicken a

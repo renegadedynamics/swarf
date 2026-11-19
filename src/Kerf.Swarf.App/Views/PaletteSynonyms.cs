@@ -20,7 +20,7 @@ public static class PaletteSynonyms
         // ----- Values
         ["value.number"] = ["parameter", "variable", "user parameter", "size", "value", "constant"],
         ["value.boolean"] = ["boolean", "true or false", "checkbox", "toggle", "flag", "switch on or off"],
-        ["value.vector"] = ["vector", "xyz", "position", "point in space"],
+        ["value.vector"] = ["xyz", "position", "point in space"],
 
         // ----- Primitives
         ["part.box"] = ["cube", "cuboid", "block", "rectangular prism", "brick"],
@@ -35,7 +35,7 @@ public static class PaletteSynonyms
         ["op.rotate"] = ["turn", "orient", "angle", "tilt"],
 
         // ----- Booleans
-        ["op.union"] = ["combine", "merge", "add", "join", "fuse", "weld", "group", "boolean add"],
+        ["op.join"] = ["union", "combine", "merge", "add", "fuse", "weld", "group", "boolean add"],
         ["op.cut"] = ["subtract", "difference", "remove", "minus", "carve", "boolean subtract"],
         ["op.intersect"] = ["intersection", "common", "overlap", "keep shared"],
         ["op.union-all"] = ["combine", "merge", "add", "join", "fuse", "many"],
@@ -60,8 +60,8 @@ public static class PaletteSynonyms
         ["op.pattern-line"] = ["array", "linear array", "linear pattern", "rectangular pattern", "repeat", "copy", "duplicate", "grid", "row"],
         ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar array", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
 
-        // ----- Outlines
-        ["outline.helix"] = ["spiral", "coil", "spring", "corkscrew"],
+        // ----- Curves
+        ["curve.helix"] = ["spiral", "coil", "spring", "corkscrew"],
         ["sketch.regions"] = ["profile", "profiles", "faces of a sketch", "enclosed areas"],
 
         // ----- Selectors
@@ -69,7 +69,7 @@ public static class PaletteSynonyms
         ["select.faces"] = ["pick faces", "face selection", "choose faces"],
 
         // ----- Sketches
-        ["sketch.constrained"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
+        ["sketch.drawn"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
         ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
         ["sketch.union"] = ["combine sketches", "merge sketches"],
         ["sketch.cut"] = ["subtract sketches", "difference of sketches"],
@@ -109,7 +109,7 @@ public static class PaletteSynonyms
         ["dimension.radius"] = ["dimension", "size"],
         ["dimension.diameter"] = ["dimension", "size", "dia", "bore size"],
         ["dimension.angle"] = ["dimension", "degrees"],
-        ["dimension.sweep"] = ["dimension", "arc angle"],
+        ["dimension.arc-angle"] = ["dimension", "included angle"],
 
         // ----- Programs
         ["value.is-error"] = ["try", "catch", "failed", "fallback"],
@@ -117,10 +117,10 @@ public static class PaletteSynonyms
         ["list.count"] = ["length of list", "number of items", "how many"],
         ["flow.if"] = ["condition", "branch", "else", "when"],
         ["flow.switch"] = ["case", "choose", "match"],
-        ["flow.for"] = ["loop", "for", "iterate", "times"],
+        ["flow.repeat"] = ["loop", "for", "iterate", "times"],
         ["flow.while"] = ["loop", "repeat while"],
         ["flow.until"] = ["loop", "repeat until"],
-        ["value.object"] = ["object", "struct", "folder", "inputs"],
+        ["value.group"] = ["object", "struct", "folder", "inputs"],
         ["value.list"] = ["sequence", "collection", "items"],
         ["New function"] = ["module", "macro", "reusable", "subroutine", "define"],
 

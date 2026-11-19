@@ -15,11 +15,11 @@ namespace Kerf.Swarf.Docs;
 public static class OperationPictures
 {
     /// <summary>What a new node starts from, for an operation whose first input is the node above.</summary>
-    private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
+    private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-        ValueKind.Sketch => "sketch.constrained",
-        ValueKind.Outline => "outline.helix",
+        ValueKind.Sketch => "sketch.drawn",
+        ValueKind.Curve => "curve.helix",
         null => null,
         _ => "unsupported",
     };
@@ -38,7 +38,7 @@ public static class OperationPictures
     // A sketch holding a drawing (docs/sketch-nodes.md): a starter's, or one of its own.
     private static AppState Sketch(AppState s, Registry registry, string drawing)
     {
-        s = Commands.AddNode(s, registry, Core.Operations.Flow.ConstrainedSketch);
+        s = Commands.AddNode(s, registry, Core.Operations.Flow.Sketch);
         var id = Last(s);
         var sketch = Core.Sketching.SketchNodes.WithText(s.Graph[id].WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)), drawing).Sketch!;
         return s with { Graph = s.Graph.Replace(sketch) };
@@ -50,7 +50,7 @@ public static class OperationPictures
     /// </summary>
     private static readonly Dictionary<string, Func<Registry, AppState>> Recipes = new(StringComparer.Ordinal)
     {
-        ["op.union"] = r => Boolean(r, "op.union"),
+        ["op.join"] = r => Boolean(r, "op.join"),
         ["op.cut"] = r => Boolean(r, "op.cut"),
         ["op.intersect"] = r => Boolean(r, "op.intersect"),
         ["sketch.union"] = r => SketchBoolean(r, "sketch.union"),
@@ -66,7 +66,7 @@ public static class OperationPictures
         ["op.revolve"] = r =>
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
-            s = Add(s, r, "sketch.move", ("offset", new Literal(new VectorValue(15, 0, 0))));
+            s = Add(s, r, "sketch.move", ("by", new Literal(new VectorValue(15, 0, 0))));
             s = Add(s, r, "sketch.place", ("plane", new Literal(new ChoiceValue("xz"))));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
@@ -83,7 +83,7 @@ public static class OperationPictures
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
-            s = Add(s, r, "outline.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
+            s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
             return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
         },
     };
@@ -103,7 +103,7 @@ public static class OperationPictures
         var rectangle = Last(s);
         s = Sketch(s, r, Core.Sketching.Starters.Circle(18));
         var circle = Last(s);
-        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("offset", new Literal(new VectorValue(15, 10, 0))));
+        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("by", new Literal(new VectorValue(15, 10, 0))));
         var moved = Last(s);
         return Add(s, r, op, ("sketch", new NodeReference(rectangle)), ("tool", new NodeReference(moved)));
     }

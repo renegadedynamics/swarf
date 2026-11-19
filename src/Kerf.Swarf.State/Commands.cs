@@ -72,7 +72,7 @@ public static class Commands
         node = Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
 
         // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
-        return op.Id == Flow.ConstrainedSketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
+        return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
     }
 
     /// <summary>Adds a node of an operation after the selected node, in the same block (or at the end of what is being
@@ -100,8 +100,8 @@ public static class Commands
     /// </summary>
     public static AppState AddStarter(AppState s, Registry registry, string kind, int sides = 6, (NodeId Owner, string Block)? into = null)
     {
-        var added = into is { } b ? AddInto(s, registry, Flow.ConstrainedSketch, b.Owner, b.Block) : AddNode(s, registry, Flow.ConstrainedSketch);
-        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.ConstrainedSketch } node)
+        var added = into is { } b ? AddInto(s, registry, Flow.Sketch, b.Owner, b.Block) : AddNode(s, registry, Flow.Sketch);
+        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
         {
             return s;
         }
@@ -132,9 +132,9 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.TakesAbove && hasAbove:
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Boolean when p.Lead && hasAbove:
                 return Above.Instance;
-            case ValueKind.Edges or ValueKind.Faces when p.TakesAbove && above == p.Kind:
+            case ValueKind.Edges or ValueKind.Faces when p.Lead && above == p.Kind:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when hasAbove:
                 var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
@@ -316,7 +316,7 @@ public static class Commands
                 return source;
             }
 
-            if (node.Operation == Flow.Object)
+            if (node.Operation == Flow.Group)
             {
                 // A group's solid is its shape's (Flow.ShapeOf).
                 return Flow.ShapeOf(node, registry.Find) is { } made ? SolidOf(made.Id) : null;
@@ -641,7 +641,7 @@ public static class Commands
     /// <summary>A node just added with blocks to fill starts expanded.</summary>
     // A new node with blocks opens, to fill; a sketch doesn't, as it's filled by drawing in the view (docs/sketch-nodes.md).
     private static AppState ExpandNew(AppState s, Node node) =>
-        node.Blocks.Count > 0 && node.Operation != Flow.ConstrainedSketch && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
+        node.Blocks.Count > 0 && node.Operation != Flow.Sketch && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
 
     // ----- Selectors from picks (C14)
 
@@ -683,12 +683,12 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                // Its own kind or one it also takes: a sweep's path is an outline or edges.
+                // Its own kind or one it also takes: a sweep's path is a curve or edges.
                 if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
                 }
-                else if (p.Kind == ValueKind.Part && p.TakesAbove)
+                else if (p.Kind == ValueKind.Part && p.Lead)
                 {
                     arguments.Add((p.Name, Above.Instance));
                 }

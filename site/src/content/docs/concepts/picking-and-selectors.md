@@ -50,13 +50,13 @@ Sometimes no selector picks exactly what you want. Then Swarf picks them by numb
 always warns that the numbers can mean other edges or faces after a change above. Treat it as a last resort, and check
 the node whenever you change something above it.
 
-## Fingerprints: noticing when a selection changes
+## What it selected when made: noticing when a selection changes
 
 Even a good selector can select something you didn't expect after a big change. Round the vertical edges of a box, and
 "top edges" now finds eight edges, four of them arcs, rather than four straight ones. Usually that's what you want,
 but not always.
 
-So a selector also remembers a **fingerprint** of what it selected when it was made: how many, what kind, and roughly
+So a selector also remembers **what it selected when made**: how many, what kind, and roughly
 where and how big. If a change above makes it select something quite different, its node shows a warning saying what
 changed, such as "This selector now selects 8 edges instead of 4, circle and line instead of line, unlike when it was
 made." The same edges moved or resized a little don't warn: only a move or a change of size larger than the

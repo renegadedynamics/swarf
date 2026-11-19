@@ -24,7 +24,7 @@ public sealed class PatternTests
     private static Node[] Half(double from = 0)
     {
         var box = Box(10, 4, 4);
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(from + 5, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(from + 5, 0, 0)));
         return [box, moved];
     }
 
@@ -74,7 +74,7 @@ public sealed class PatternTests
     public async Task Round_a_circle_all_the_way_or_over_an_angle()
     {
         var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
         var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("z")),
             ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(6 * Math.PI * 16, ring.Volume, 6);
@@ -104,7 +104,7 @@ public sealed class PatternTests
     {
         var half = Half();
         var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
         var boss = Box(4, 4, 4);
         var graphs = new[]
         {

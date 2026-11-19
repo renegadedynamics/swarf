@@ -98,12 +98,12 @@ public static class ShapeExport
     {
         if (format != ShapeFormat.Step && shape is not Part)
         {
-            throw new ShapeExportException($"{what} is sketches or outlines, not solids; {TypeName(format)} needs solids. STEP takes sketches.");
+            throw new ShapeExportException($"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP takes sketches.");
         }
 
         if (shape is Curve)
         {
-            throw new ShapeExportException($"{what} is outlines only; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.");
+            throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.");
         }
 
         using var stream = new MemoryStream();

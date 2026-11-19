@@ -27,7 +27,7 @@ intersect with; it's only asked for, and only used, when the result isn't a new 
 say it: "Extrude sketch: 4 mm, joined to link".
 
 For combining any two solids you already have, the separate
-[Union](/swarf/reference/operations/booleans/op-union/), [Cut](/swarf/reference/operations/booleans/op-cut/) and
+[Join](/swarf/reference/operations/booleans/op-join/), [Cut](/swarf/reference/operations/booleans/op-cut/) and
 [Intersect](/swarf/reference/operations/booleans/op-intersect/) nodes are still there.
 
 ## How a new node picks Join

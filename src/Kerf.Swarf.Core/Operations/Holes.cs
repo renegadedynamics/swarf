@@ -37,7 +37,7 @@ public static class Holes
     public const double OnFace = 1e-5;
 
     /// <summary>
-    /// A sketch's points: its vertices that aren't the ends of any of its edges. A constrained sketch keeps its points so
+    /// A sketch's points: its vertices that aren't the ends of any of its edges. A sketch keeps its points so
     /// (ConstrainedSketches); a rectangle or a circle has none.
     /// </summary>
     public static IReadOnlyList<Point3D> PointsOf(Sketch sketch) => Found.GetValue(sketch, s =>

@@ -62,7 +62,7 @@ public sealed record SketchEntityState(string Id, string Kind, bool Construction
 public sealed record SketchConstraintState(string Id, string Line, SketchMark Kind);
 
 /// <summary>
-/// A constrained sketch as the view shows it (C20, docs/constrained-sketches.md part 2): its geometry coloured by how
+/// A sketch as the view shows it (C20, docs/constrained-sketches.md part 2): its geometry coloured by how
 /// it stands, its constraints' symbols, and its dimensions' lines and values; and for the inspector, its state in words
 /// and every entity and constraint. Worked out by solving the node's drawing again with the results of what its dimensions use,
 /// which gives exactly the node's own solution (Kerf's solve is the same, bit for bit). A failed solve shows where it
@@ -81,10 +81,10 @@ public sealed record SketchView(
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
 
-    /// <summary>The view of a node, if it's a constrained sketch whose drawing can be read and built.</summary>
+    /// <summary>The view of a node, if it's a sketch whose drawing can be read and built.</summary>
     public static SketchView? Of(AppState s, NodeId id)
     {
-        if (s.Graph.Find(id) is not { Node: { Operation: Flow.ConstrainedSketch } node })
+        if (s.Graph.Find(id) is not { Node: { Operation: Flow.Sketch } node })
         {
             return null;
         }

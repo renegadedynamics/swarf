@@ -7,7 +7,7 @@ namespace Kerf.Swarf.App.Tests;
 /// <summary>Folding remembered between runs (C8): one list of expanded nodes' ids for every graph.</summary>
 public sealed class RememberedFoldingTests
 {
-    private static Node Group(string name, params Node[] nodes) => Node.Create("value.object", 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node.Create("value.group", 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static Node Box() => Node.Create("part.box", 1);
 

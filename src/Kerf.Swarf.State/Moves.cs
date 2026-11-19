@@ -212,8 +212,8 @@ public static class Moves
 
         var moving = mode == MoveMode.Carry ? Carried(graph, top, place, slot, there) : [id];
 
-        // A group's properties are its named nodes: name what goes in, if anything uses it.
-        if (slot.Owner is { } g && graph[g].Operation == Flow.Object)
+        // A group's named nodes are what it holds: name what goes in, if anything uses it.
+        if (slot.Owner is { } g && graph[g].Operation == Flow.Group)
         {
             var dependencies = new Dependencies(graph);
             foreach (var m in moving.Where(m => graph[m].Name is null && dependencies.UsedBy(m).Count > 0))
@@ -589,7 +589,7 @@ public static class Moves
         foreach (var node in Tree.AllNodes(graph))
         {
             var place = graph.Find(node.Id)!;
-            var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.ConstrainedSketch;
+            var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.Sketch;
             if (Core.Sketching.SketchNodes.InSketchOnly(node.Operation) && !inSketch)
             {
                 return $"{Called(graph, node.Id)} is part of a sketch, and can't be anywhere else";

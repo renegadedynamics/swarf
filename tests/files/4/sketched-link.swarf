@@ -1,13 +1,13 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
       "id": "a53p5aewkx",
       "name": "outline",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
@@ -402,7 +402,7 @@
     {
       "id": "txc9a2yg9f",
       "name": "circle",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
@@ -467,7 +467,7 @@
       "operation": "sketch.move",
       "arguments": {
         "sketch": "above",
-        "offset": {
+        "by": {
           "vector": [
             25,
             0,
@@ -516,7 +516,7 @@
     {
       "id": "73k6tu5zgd",
       "name": "boss",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {

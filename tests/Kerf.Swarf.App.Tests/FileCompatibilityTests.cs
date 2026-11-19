@@ -194,11 +194,11 @@ public sealed class FileCompatibilityTests
                                        .OrderBy(o => o.Id, StringComparer.Ordinal))
         {
             var s = AppState.Empty;
-            if (op.Parameters.FirstOrDefault(p => p.TakesAbove)?.Kind switch
+            if (op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-                    ValueKind.Sketch => "sketch.constrained",
-                    ValueKind.Outline => "outline.helix",
+                    ValueKind.Sketch => "sketch.drawn",
+                    ValueKind.Curve => "curve.helix",
                     _ => null,
                 } is { } first)
             {
@@ -304,14 +304,14 @@ public sealed class FileCompatibilityTests
                 case FacesValue f:
                     r["count"] = f.Faces.Count;
                     break;
-                case OutlineValue o:
+                case CurveValue o:
                     r["count"] = o.Segments.Count;
                     break;
                 case ListValue l:
                     r["count"] = l.Items.Count;
                     break;
-                case ObjectValue o:
-                    r["count"] = o.Properties.Count;
+                case GroupValue o:
+                    r["count"] = o.Named.Count;
                     break;
                 case ErrorValue e:
                     r["code"] = e.Code;
