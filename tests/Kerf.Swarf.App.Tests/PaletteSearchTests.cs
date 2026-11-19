@@ -40,9 +40,9 @@ public sealed class PaletteSearchTests
     [InlineData("array", "Pattern in a line", "array")]
     [InlineData("subtract", "Cut", "subtract")]
     [InlineData("difference", "Cut", "difference")]
-    [InlineData("combine", "Union", "combine")]
-    [InlineData("merge", "Union", "merge")]
-    [InlineData("add", "Union", "add")]
+    [InlineData("combine", "Join", "combine")]
+    [InlineData("merge", "Join", "merge")]
+    [InlineData("add", "Join", "add")]
     [InlineData("bevel", "Chamfer", "bevel")]
     [InlineData("hollow", "Shell", "hollow")]
     [InlineData("thicken", "Thicken", null)]
@@ -138,10 +138,10 @@ public sealed class PaletteSearchTests
     [AvaloniaFact]
     public void A_synonym_that_starts_other_titles_doesnt_jump_them()
     {
-        // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Union's (Tinkercad's)
+        // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Join's (Tinkercad's)
         // synonym: the title stays first, the synonym's operation next, before titles that only contain it.
         Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
-        Assert.Equal(["Group", "Union"], Find("group").Found.Take(2).Select(f => f.Item.Title));
+        Assert.Equal(["Group", "Join"], Find("group").Found.Take(2).Select(f => f.Item.Title));
 
         // "sketch" starts four titles and is one word of several synonyms ("sketch fillet", "translate sketch"): a
         // word of a longer synonym lifts nothing, so the titles keep their order.
@@ -161,9 +161,9 @@ public sealed class PaletteSearchTests
             [("Cut", PaletteTier.ExactTitle), ("Cut all", PaletteTier.TitleStart), ("Sketch cut", PaletteTier.Title), ("Extrude sketch", PaletteTier.Synonym)],
             Find("cut").Found.Take(4).Select(f => (f.Item.Title, f.Tier)));
 
-        // Equal matches keep the catalogue's order: a line before a circle, Union before Union all.
+        // Equal matches keep the catalogue's order: a line before a circle, Join before Union all.
         Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
-        Assert.Equal(["Union", "Union all", "Sketch union"], Find("merge").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Join", "Union all", "Sketch union"], Find("merge").Found.Select(f => f.Item.Title));
 
         // A whole synonym before the start of one ("merge sketches"), as above, and before a description: Rotate
         // ("turn") before Draft (whose description "turns").
@@ -232,7 +232,7 @@ public sealed class PaletteSearchTests
         Assert.StartsWith("Swarf has no thread operation yet.", thread.Absent!.Message, StringComparison.Ordinal);
         Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
         // True today: the helix is a path to sweep a thread's profile along.
-        Assert.Contains("thread", Registry.Default["outline.helix"].Documentation, StringComparison.Ordinal);
+        Assert.Contains("thread", Registry.Default["curve.helix"].Documentation, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -240,8 +240,8 @@ public sealed class PaletteSearchTests
     {
         Assert.Null(Find("spli").Absent); // Split, not "spline"
         Assert.Equal("Split", Find("spli").Found[0].Item.Title);
-        Assert.Null(Find("join").Absent); // Union's synonym, not "joint"
-        Assert.Equal("Union", Find("join").Found[0].Item.Title);
+        Assert.Null(Find("join").Absent); // Join's title, not "joint"
+        Assert.Equal("Join", Find("join").Found[0].Item.Title);
     }
 
     /// <summary>The list can't go stale quietly: once Swarf has something (a title or a synonym matches the word as
