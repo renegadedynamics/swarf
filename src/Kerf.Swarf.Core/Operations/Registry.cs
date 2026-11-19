@@ -33,11 +33,50 @@ public sealed class Registry
             throw new ArgumentException($"{operation.Id}: parameter names must be unique.", nameof(operation));
         }
 
+        CheckChoices(operation);
         if (!_operations.TryAdd(operation.Id, operation))
         {
             throw new ArgumentException($"{operation.Id} is registered already.", nameof(operation));
         }
     }
+
+    /// <summary>
+    /// A choice's keys are what files hold and code compares (D15 of docs/format-4.md), so a wrong one is refused here,
+    /// when Swarf starts, rather than written into a maker's file: each is lower case and hyphenated and used once, a
+    /// default is one of them, and a parameter used only for some options names options that exist.
+    /// </summary>
+    private static void CheckChoices(Operation operation)
+    {
+        foreach (var p in operation.Parameters)
+        {
+            if (p.Choices is { } choices)
+            {
+                foreach (var o in choices.Where(o => !IsKey(o.Key)))
+                {
+                    throw new ArgumentException($"{operation.Id}, {p.Name}: the key \"{o.Key}\" isn't lower case and hyphenated.", nameof(operation));
+                }
+
+                if (choices.Select(o => o.Key).Distinct(StringComparer.Ordinal).Count() != choices.Count ||
+                    choices.Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != choices.Count)
+                {
+                    throw new ArgumentException($"{operation.Id}, {p.Name}: each choice's key and name must be its own.", nameof(operation));
+                }
+
+                if (p.Default is Values.ChoiceValue d && p.Option(d.Choice) is null)
+                {
+                    throw new ArgumentException($"{operation.Id}, {p.Name}: the default \"{d.Choice}\" isn't one of its keys.", nameof(operation));
+                }
+            }
+
+            if (p.OnlyWhen is { } when && (operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
+            {
+                throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
+            }
+        }
+    }
+
+    private static bool IsKey(string key) =>
+        key.Length > 0 && key[0] != '-' && key[^1] != '-' && !key.Contains("--", StringComparison.Ordinal) && key.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
     public Operation? Find(string id) => _operations.GetValueOrDefault(id);
 

@@ -26,9 +26,9 @@ public sealed class SweepTests
     // A path: a sketch of one open line from the origin (docs/sketch-nodes.md, decision 2).
     private static Node LineNode(double x, double y) => Sketch($"line path (0, 0) ({x}, {y})\nfix path.start\nfix path.end");
 
-    private static Node SweepNode(Node sketch, string profile = "At the start", bool frenet = false, string corners = "Transformed") =>
+    private static Node SweepNode(Node sketch, string profile = "at-start", bool frenet = false, string corners = "transformed") =>
         Node("op.sweep", ("path", Up), ("sketch", Ref(sketch)), ("profile", Choice(profile)),
-            ("frenet", new Literal(new BooleanValue(frenet))), ("corners", Choice(corners)), ("result", Choice("New solid")));
+            ("frenet", new Literal(new BooleanValue(frenet))), ("corners", Choice(corners)), ("result", Choice("new")));
 
     [Fact]
     public async Task A_circle_along_a_line_is_a_cylinder_lying_along_it()
@@ -82,12 +82,12 @@ public sealed class SweepTests
     {
         // On YZ the circle already faces along X; left there it sweeps the same cylinder. Moved again, it would too.
         var circle = Circle(2);
-        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("YZ")), ("offset", Mm(0)));
-        var part = PartOf(await Last(circle, placed, LineNode(30, 0), SweepNode(placed, profile: "Where it is")));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("yz")), ("offset", Mm(0)));
+        var part = PartOf(await Last(circle, placed, LineNode(30, 0), SweepNode(placed, profile: "where-it-is")));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
 
         // Left on XY, a circle can't sweep along a line in its own plane into a solid: the node says so (Kerf's words).
-        var flat = await Last(circle, LineNode(30, 0), SweepNode(circle, profile: "Where it is"));
+        var flat = await Last(circle, LineNode(30, 0), SweepNode(circle, profile: "where-it-is"));
         Assert.Contains("edge-on", Assert.IsType<ErrorValue>(flat).Message);
     }
 
@@ -99,7 +99,7 @@ public sealed class SweepTests
         var box = Box(20, 20, 10);
         var top = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
         var circle = Circle(1);
-        var part = PartOf(await Last(box, circle, top, SweepNode(circle, corners: "Right")));
+        var part = PartOf(await Last(box, circle, top, SweepNode(circle, corners: "right")));
         Assert.Equal(Math.PI * 80, part.Volume, 4);
     }
 
@@ -114,15 +114,15 @@ public sealed class SweepTests
     }
 
     [Theory]
-    [InlineData("At the start", false)]
-    [InlineData("Where it is", true)]
+    [InlineData("at-start", false)]
+    [InlineData("where-it-is", true)]
     public async Task It_exports_as_Kerfs_Sweep_and_gives_the_graphs_result(string profile, bool frenet)
     {
         var circle = Circle(1);
-        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("XZ")), ("offset", Mm(0)));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("xz")), ("offset", Mm(0)));
         // Left where it is, the circle on XZ faces along Y, so its path runs along Y from the origin.
-        var path = profile == "Where it is" ? LineNode(0, 25) : Node("outline.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
-        var graph = Graph.Of(circle, placed, path, SweepNode(profile == "Where it is" ? placed : circle, profile, frenet));
+        var path = profile == "where-it-is" ? LineNode(0, 25) : Node("outline.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
+        var graph = Graph.Of(circle, placed, path, SweepNode(profile == "where-it-is" ? placed : circle, profile, frenet));
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         var code = CSharpExport.Export(graph);
         Assert.Contains("Sweep(", code);

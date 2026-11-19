@@ -28,7 +28,7 @@ public sealed class ShellTests
     [Fact]
     public async Task Inside_keeps_the_outside_and_takes_the_walls_in()
     {
-        var part = Assert.IsType<PartValue>(await Last(Box("Inside"))).Part;
+        var part = Assert.IsType<PartValue>(await Last(Box("inside"))).Part;
         // The box, less a 36 × 26 × 18 cavity open at the top.
         Assert.Equal(40 * 30 * 20 - 36 * 26 * 18, part.Volume, 6);
         Assert.Equal(40, part.Shape.Bounds().Max.X - part.Shape.Bounds().Min.X, 6);
@@ -37,7 +37,7 @@ public sealed class ShellTests
     [Fact]
     public async Task Outside_keeps_the_inside_and_puts_the_walls_round_it()
     {
-        var part = Assert.IsType<PartValue>(await Last(Box("Outside"))).Part;
+        var part = Assert.IsType<PartValue>(await Last(Box("outside"))).Part;
         // Walls 2 mm round the box and under it, their outer edges rounded: wider than the box, the cavity the box itself.
         Assert.Equal(44, part.Shape.Bounds().Max.X - part.Shape.Bounds().Min.X, 6);
         Assert.InRange(part.Volume, 44 * 34 * 22 - 40 * 30 * 20 - 300, 44 * 34 * 22 - 40 * 30 * 20);
@@ -47,14 +47,14 @@ public sealed class ShellTests
     [Fact]
     public async Task Walls_too_thick_for_the_shape_are_Kerfs_error()
     {
-        var value = await Last(Box("Inside", thickness: 16));
+        var value = await Last(Box("inside", thickness: 16));
         Assert.IsType<ErrorValue>(value);
     }
 
     [Fact]
     public async Task It_exports_as_Kerfs_Offset_and_gives_the_graphs_result()
     {
-        foreach (var side in new[] { "Inside", "Outside" })
+        foreach (var side in new[] { "inside", "outside" })
         {
             var graph = Graph.Of(Box(side));
             var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];

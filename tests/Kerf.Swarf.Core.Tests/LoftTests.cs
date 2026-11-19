@@ -22,12 +22,12 @@ public sealed class LoftTests
 
     // A sketch placed on XY at a height: an item of the sections list.
     private static Node At(Node sketch, double height) =>
-        Node("sketch.place", ("sketch", Ref(sketch)), ("plane", Choice("XY")), ("offset", Mm(height)));
+        Node("sketch.place", ("sketch", Ref(sketch)), ("plane", Choice("xy")), ("offset", Mm(height)));
 
     private static Node Sections(params Node[] items) => Node("value.list").WithBlocks(Block.Of("items", items));
 
     private static Node LoftNode(bool ruled = false) =>
-        Node("op.loft", ("sections", Up), ("ruled", new Literal(new BooleanValue(ruled))), ("result", Choice("New solid")));
+        Node("op.loft", ("sections", Up), ("ruled", new Literal(new BooleanValue(ruled))), ("result", Choice("new")));
 
     [Fact]
     public async Task A_square_to_a_smaller_square_is_a_frustum()

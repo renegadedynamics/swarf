@@ -291,6 +291,36 @@ public sealed class AssistantToolsTests
         Assert.DoesNotContain("joined", kept);
     }
 
+    [Theory]
+    [InlineData("to-depth")]
+    [InlineData("To a depth")]
+    [InlineData("to a DEPTH")]
+    public async Task A_choice_is_read_by_its_key_or_its_name_and_written_by_its_name(string given)
+    {
+        // The file keeps the key (D15 of docs/format-4.md); an assistant may give either, and reads the name back.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("op.hole", Args(("ends", given), ("depth", "3 mm")), cancellationToken: Token);
+        var hole = w.State.Graph.Nodes[^1];
+        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(hole.Arguments["ends"]).Value);
+
+        var described = await tools.Describe("2", Token);
+        Assert.Contains("ends = To a depth", described);
+        Assert.Contains("one of Through, To a depth", described);
+        Assert.DoesNotContain("to-depth", described);
+        Assert.Contains("\"choice\": \"to-depth\"", GraphFile.Write(w.State.Graph));
+    }
+
+    [Fact]
+    public async Task A_choice_that_is_neither_a_key_nor_a_name_is_refused_listing_the_names()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), cancellationToken: Token);
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.rotate", Args(("axis", "W")), cancellationToken: Token));
+        Assert.Equal("Axis is one of X, Y, Z; not \"W\".", e.Message);
+        Assert.Single(w.State.Graph.Nodes);
+    }
+
     [Fact]
     public async Task A_hole_drills_the_solid_its_given_points_are_placed_on()
     {
