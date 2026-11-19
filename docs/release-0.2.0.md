@@ -267,6 +267,12 @@ pixels, no modifier keys), so every head has it. The first click picks as usual;
 surface's normal where it was clicked (interpolated from the mesh's normals, so a curved face is faced square at that
 point, and on the side it was seen from), with that point in the middle, the zoom kept and the point the pivot.
 
+Camera history: **[** and **]**, the palette's Previous view and Next view, and a mouse's back and forward buttons on
+the desktop. The session keeps the view as it stood before each change (an orbit or a pan once it moves, a run of wheel
+steps less than 600 ms apart, any move to a pose: a fit, the view cube, facing a surface), up to 50; going back keeps
+where it left for going forward, and a new change forgets those, as a browser does. A pick isn't a change. The
+browser's mouse buttons are left alone for now, since the page's own back would leave the app.
+
 ## Later, not yet planned
 
 - ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the

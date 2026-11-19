@@ -551,4 +551,71 @@ public sealed class ViewerSessionTests
         Assert.False(_session.FaceOn(5, 5)); // empty space, top left
         Assert.Equal(start, _session.Camera.Pose);
     }
+
+    private void Settle()
+    {
+        _time.Advance(ViewerSession.MoveTime);
+        _session.Render();
+    }
+
+    private void Drag(PointerButton button, double dx, double dy)
+    {
+        _session.PointerDown(400, 300, button);
+        _session.PointerMove(400 + dx / 2, 300 + dy / 2);
+        _session.PointerMove(400 + dx, 300 + dy);
+        _session.PointerUp(400 + dx, 300 + dy, button, Modifiers.None);
+    }
+
+    [Fact]
+    public void Back_and_forward_step_through_the_views_as_a_browser_does()
+    {
+        var start = _session.Camera.Pose;
+        Drag(PointerButton.Left, 80, 0); // an orbit
+        var orbited = _session.Camera.Pose;
+        _session.Wheel(400, 300, 1);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        _session.Wheel(400, 300, 1); // the same run of zooming: one step
+        var zoomed = _session.Camera.Pose;
+        Assert.NotEqual(start, orbited);
+
+        _session.Back();
+        Settle();
+        Assert.Equal(orbited, _session.Camera.Pose);
+        _session.Back();
+        Settle();
+        Assert.Equal(start, _session.Camera.Pose);
+        Assert.False(_session.CanGoBack);
+
+        _session.Forward();
+        Settle();
+        Assert.Equal(orbited, _session.Camera.Pose);
+        _session.Forward();
+        Settle();
+        Assert.Equal(zoomed, _session.Camera.Pose);
+        Assert.False(_session.CanGoForward);
+
+        // Going back, then changing the view, forgets what was gone back from.
+        _session.Back();
+        Settle();
+        Drag(PointerButton.Right, 0, 40); // a pan
+        Assert.False(_session.CanGoForward);
+        _session.Back();
+        Settle();
+        Assert.Equal(orbited, _session.Camera.Pose);
+    }
+
+    [Fact]
+    public void A_fit_or_a_view_cube_click_is_a_step_and_a_click_isnt()
+    {
+        var start = _session.Camera.Pose;
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None); // a pick: no step
+        Assert.False(_session.CanGoBack);
+
+        _session.LookAlong(-Vector3.UnitZ);
+        Settle();
+        _session.Back(); // during or after the move, back is where it started
+        Settle();
+        Assert.Equal(start, _session.Camera.Pose);
+    }
 }
