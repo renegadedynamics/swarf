@@ -31,6 +31,9 @@ public static class Tokens
     public const string Uses = "Swarf.Uses";                 // nodes the highlighted node uses
     public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
     public const string Joined = "Swarf.Joined";             // nodes joined as "the node above"
+    public const string AxisX = "Swarf.AxisX";               // the X axis in the view: red
+    public const string AxisY = "Swarf.AxisY";               // the Y axis: green
+    public const string AxisZ = "Swarf.AxisZ";               // the Z axis: blue
 
     /// <summary>A colour as a row's background, strong (something direct) or faint (something further away): the
     /// highlights while dragging, so a row's text stays readable over them.</summary>
@@ -62,6 +65,12 @@ public static class Tokens
         [Uses] = (Rgb(0x2F7DD1), Rgb(0x5AA2F0)),
         [UsedBy] = (Rgb(0x2E9E6B), Rgb(0x4CC38A)),
         [Joined] = (Rgb(0x7C3AED), Rgb(0xA78BFA)),
+        // The axes' red, green and blue: the red pinker than the accent's orange, and red and green apart in lightness
+        // as well as hue, for the commonest colour blindness. Each axis has its letter, in the background colour on a
+        // pill of the axis's, readable on it (4.5:1 or more), so colour is never all that tells them apart.
+        [AxisX] = (Rgb(0xB5172F), Rgb(0xFF5C72)),
+        [AxisY] = (Rgb(0x2E7D32), Rgb(0x7BD86A)),
+        [AxisZ] = (Rgb(0x1D4ED8), Rgb(0x5B9BFF)),
     };
 
     private static Avalonia.Media.Color Rgb(uint rgb) => Avalonia.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
@@ -126,6 +135,13 @@ public static class Tokens
             // A section's caps a darker clay on a dark background, their hatching lighter, so the lines still show.
             Cap = dark ? new Vector3(0.46f, 0.36f, 0.32f) : new Vector3(0.78f, 0.62f, 0.55f),
             Hatch = dark ? new Vector3(0.76f, 0.6f, 0.52f) : new Vector3(0.45f, 0.3f, 0.25f),
+            // The grid and the bed in the muted text colour, which the grid draws translucent over the background.
+            Grid = ViewerColour(Muted, variant),
+            AxisX = ViewerColour(Tokens.AxisX, variant),
+            AxisY = ViewerColour(Tokens.AxisY, variant),
+            AxisZ = ViewerColour(Tokens.AxisZ, variant),
+            Bed = ViewerColour(Muted, variant),
+            Warning = ViewerColour(Tokens.Warning, variant),
         };
     }
 

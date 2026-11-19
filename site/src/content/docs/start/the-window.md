@@ -90,3 +90,25 @@ says so.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.
+- **Grid**, **Origin** and **Bed** show or hide what the view draws round your model (below).
+
+## The grid, the origin and your printer's bed
+
+![A 60 by 40 by 30 mm block on the grid, with the X, Y and Z axes at the origin in red, green and blue, inside the outline and build volume of a Prusa MK4's bed, centred on the origin.](../../../assets/generated/screens/view-bed.png)
+
+- **The grid** lies on Z = 0, where a print sits on the bed. Its squares are 1, 10 or 100 mm, changing as you zoom:
+  the finer lines fade in as you zoom in, and every tenth line is heavier, so you can count. It fades into the
+  distance, and your model hides it, as a floor would.
+- **The origin** is where the **X** (red), **Y** (green) and **Z** (blue) axes start, each with its letter at its tip.
+  They stay the same size however far you zoom, and when your model covers the origin, as it does a part centred on
+  it, they show faintly through it. Along the grid, the X and Y axes run as coloured lines.
+- **Your printer's bed** is off at first. Turn on **Bed** under the view and choose your printer from the list, or
+  **Custom size** and type its width, depth and build height in millimetres. **Corner at origin** puts the bed's
+  front-left corner at the origin, where most printers count from; **Centred** puts its middle there. When the model
+  is too big for your printer (too long, too wide or too tall), the view says what, and by how much, at its top left.
+  Only its size counts, not where it is, since your slicer places it on the bed; if it fits only turned a quarter turn,
+  the view says that, quietly. A sketch shown on its own isn't a print, so it's never warned of.
+
+None of these is part of your model: they're never picked, the view never fits round them, and they're never
+exported. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
+palette has each too: type **grid**, **origin** or **printer bed**.
