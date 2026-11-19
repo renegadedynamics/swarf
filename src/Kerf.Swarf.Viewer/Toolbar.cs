@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Viewer;
 /// <summary>A button on the toolbar near the selection: the id the host hears back, and its label.</summary>
 public sealed record ToolbarItem(string Id, string Label);
 
-/// <summary>A line the host draws over the model in a colour of its own (a host command), such as a constrained sketch's
+/// <summary>A line the host draws over the model in a colour of its own (a host command), such as a sketch's
 /// geometry coloured by whether it's free. Drawn thick, like the selection, and not picked.</summary>
 public sealed record Mark(Vector3 From, Vector3 To, Vector3 Colour);
 

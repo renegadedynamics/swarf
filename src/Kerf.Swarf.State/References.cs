@@ -7,12 +7,12 @@ namespace Kerf.Swarf.State;
 /// <summary>
 /// References kept working as nodes move (release-0.2.0.md, owner, 17 November 2026). A reference is stored by id, but
 /// what it may say depends on where it's written from (C7: nothing outside sees in except by a path). So after a move,
-/// every reference is resolved to the node it really reaches, through groups' properties and lists' items, and written
+/// every reference is resolved to the node it really reaches, through groups' named nodes and lists' items, and written
 /// again from where it now is: plainly, or as a path such as <c>base.body</c> or <c>parts[2]</c>.
 /// </summary>
 public static class References
 {
-    /// <summary>What a reference reaches: a node (through groups' properties and lists' items) and any steps left over
+    /// <summary>What a reference reaches: a node (through groups' named nodes and lists' items) and any steps left over
     /// (into a value no node stands behind). Null for an argument that isn't a reference.</summary>
     public static (NodeId Target, IReadOnlyList<PathStep> Left)? Resolve(Graph graph, Argument argument)
     {
@@ -38,7 +38,7 @@ public static class References
 
             Node? next = (node.Operation, s.Steps[k]) switch
             {
-                (Flow.Object, PropertyStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.Group, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when node.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
                 _ => null,
             };
@@ -80,7 +80,7 @@ public static class References
             var owner = place.Owners[^1].Owner;
             PathStep? step = owner.Operation switch
             {
-                Flow.Object => place.Node.Name is { } name ? new PropertyStep(name) : null,
+                Flow.Group => place.Node.Name is { } name ? new NameStep(name) : null,
                 Flow.List => new IndexStep(place.Index),
                 _ => null,
             };
@@ -206,7 +206,7 @@ public static class References
                         // A list's value is its items in order.
                         set.Add("items:" + string.Join(",", block.Nodes.Select(n => n.Id.Value)));
                     }
-                    else if (node.Operation != Flow.Object && block.Nodes.Count > 0)
+                    else if (node.Operation != Flow.Group && block.Nodes.Count > 0)
                     {
                         set.Add("last:" + block.Name + ":" + block.Nodes[^1].Id.Value);
                     }

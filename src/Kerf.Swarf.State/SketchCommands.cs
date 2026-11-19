@@ -13,15 +13,15 @@ public static partial class SketchCommands
     // How near a line must be to horizontal or vertical to be made so, as it's drawn.
     private const double SquareWithin = 4;
 
-    /// <summary>Starts sketch mode on a constrained sketch node, selecting it.</summary>
+    /// <summary>Starts sketch mode on a sketch node, selecting it.</summary>
     public static AppState Enter(AppState s, NodeId node) =>
-        s.Graph.Find(node) is { Node.Operation: Flow.ConstrainedSketch }
+        s.Graph.Find(node) is { Node.Operation: Flow.Sketch }
             ? s with { Selected = node, Sketching = new SketchMode(node, SketchTool.Select, [], [], false), Picked = new HashSet<ElementRef>(), Inspecting = null }
             : s;
 
     /// <summary>
-    /// The sketch to draw for the selected node: the node itself if it's a constrained sketch, the sketch a node
-    /// belongs to, else the nearest constrained sketch above it (nodes it can see, nearest first); null if none.
+    /// The sketch to draw for the selected node: the node itself if it's a sketch, the sketch a node
+    /// belongs to, else the nearest sketch above it (nodes it can see, nearest first); null if none.
     /// </summary>
     public static NodeId? SketchFor(AppState s)
     {
@@ -30,17 +30,17 @@ public static partial class SketchCommands
             return null;
         }
 
-        if (place.Node.Operation == Flow.ConstrainedSketch)
+        if (place.Node.Operation == Flow.Sketch)
         {
             return id;
         }
 
-        if (place.Owners.LastOrDefault().Owner is { Operation: Flow.ConstrainedSketch } owner)
+        if (place.Owners.LastOrDefault().Owner is { Operation: Flow.Sketch } owner)
         {
             return owner.Id;
         }
 
-        return Tree.Visible(s.Graph, id).Select(v => v.Node).FirstOrDefault(r => r.Operation == Flow.ConstrainedSketch)?.Id;
+        return Tree.Visible(s.Graph, id).Select(v => v.Node).FirstOrDefault(r => r.Operation == Flow.Sketch)?.Id;
     }
 
     public static AppState Exit(AppState s) => s.Sketching is null ? s : s with { Sketching = null };

@@ -102,7 +102,7 @@ public static class NodeText
             return $"{node.Operation} (unknown operation)";
         }
 
-        if (op.Id == Flow.ConstrainedSketch)
+        if (op.Id == Flow.Sketch)
         {
             // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
             // Written as the graph writes it, so a dimension using a number from outside the sketch reads (inputs.width).
@@ -117,11 +117,11 @@ public static class NodeText
             return SketchPart(graph, registry, node, op);
         }
 
-        if (op.Id is Flow.Object or Flow.List)
+        if (op.Id is Flow.Group or Flow.List)
         {
             // A structure reads as what is in it: its nodes are shown beneath it.
             var count = node.Blocks.Sum(b => b.Nodes.Count);
-            var noun = op.Id == Flow.Object ? "propert" + (count == 1 ? "y" : "ies") : "item" + (count == 1 ? "" : "s");
+            var noun = op.Id == Flow.Group ? "named node" + (count == 1 ? "" : "s") : "item" + (count == 1 ? "" : "s");
             return $"{op.DisplayName}: {count} {noun}";
         }
 
@@ -227,16 +227,16 @@ public static class NodeText
     /// <summary>A result as the output column shows it, for a node of an operation: a sketch's geometry by its size, a
     /// constraint as holding, rather than as the group of values or the yes it is.</summary>
     public static string Output(Value value, string? operation) =>
-        Sized(value, operation) + (value is ObjectValue { Properties: var p } && p.GetValueOrDefault("free") is TextValue free && Core.Sketching.SketchNodes.InSketchOnly(operation ?? "")
+        Sized(value, operation) + (value is GroupValue { Named: var p } && p.GetValueOrDefault("free") is TextValue free && Core.Sketching.SketchNodes.InSketchOnly(operation ?? "")
             ? $" · free: {free.Text}" : "");
 
     private static string Sized(Value value, string? operation) => (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
     {
-        ("line", ObjectValue o) when o.Properties.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
-        ("circle", ObjectValue o) when o.Properties.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",
-        ("arc", ObjectValue o) when o.Properties.GetValueOrDefault("radius") is NumberValue r && o.Properties.GetValueOrDefault("sweep") is NumberValue w =>
+        ("line", GroupValue o) when o.Named.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
+        ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",
+        ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
             $"radius {Round(r.Number)} mm, {Round(w.Number)}°",
-        ("point", ObjectValue o) when o.Properties.GetValueOrDefault("at") is VectorValue v => $"({Round(v.X)}, {Round(v.Y)})",
+        ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(v.X)}, {Round(v.Y)})",
         (not null, BooleanValue { Boolean: true }) => "holds",
         (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
             n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : $"{Round(n.Number)} mm",

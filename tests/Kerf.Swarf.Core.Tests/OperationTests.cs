@@ -104,10 +104,10 @@ public sealed class OperationTests
     }
 
     [Fact]
-    public async Task Move_offsets_and_rotate_turns()
+    public async Task Move_moves_and_rotate_turns()
     {
         var box = Box(30, 20, 10);
-        var moved = PartOf(await Last(box, Node("op.move", ("shape", Up), ("offset", Vector(10, 0, 5)))));
+        var moved = PartOf(await Last(box, Node("op.move", ("shape", Up), ("by", Vector(10, 0, 5)))));
         Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
         Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
 
@@ -125,9 +125,9 @@ public sealed class OperationTests
         Part kBox = new Box(30, 20, 10);
         Part kTool = new Cylinder(5, 30);
 
-        var union = PartOf(await Last(tool, box, Node("op.union", ("shape", Up), ("tool", Ref(tool)))));
-        var cut = PartOf(await Last(tool, box, Node("op.cut", ("shape", Up), ("tool", Ref(tool)))));
-        var common = PartOf(await Last(tool, box, Node("op.intersect", ("shape", Up), ("tool", Ref(tool)))));
+        var union = PartOf(await Last(tool, box, Node("op.join", ("target", Up), ("tool", Ref(tool)))));
+        var cut = PartOf(await Last(tool, box, Node("op.cut", ("target", Up), ("tool", Ref(tool)))));
+        var common = PartOf(await Last(tool, box, Node("op.intersect", ("target", Up), ("tool", Ref(tool)))));
 
         Assert.Equal(kBox.Add(kTool).Value.Volume, union.Volume);
         Assert.Equal(6000 - Math.PI * 25 * 10, cut.Volume, 6);

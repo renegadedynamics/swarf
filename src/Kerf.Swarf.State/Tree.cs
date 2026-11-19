@@ -68,12 +68,12 @@ public static class Tree
     /// <summary>The sketch a node is part of (its geometry, a constraint, a number in it), if any; for showing the sketch
     /// with that node marked (docs/sketch-nodes.md).</summary>
     public static NodeId? SketchOf(Graph graph, NodeId id) =>
-        graph.Find(id)?.Owners.LastOrDefault().Owner is { Operation: Flow.ConstrainedSketch } sketch ? sketch.Id : null;
+        graph.Find(id)?.Owners.LastOrDefault().Owner is { Operation: Flow.Sketch } sketch ? sketch.Id : null;
 
     /// <summary>The loops a node is in, innermost first (their variables are visible to it).</summary>
     public static IReadOnlyList<Node> Loops(Graph graph, NodeId id) =>
         graph.Find(id) is { } place
-            ? [.. place.Owners.Select(o => o.Owner).Where(o => o.Operation is Flow.For or Flow.While or Flow.Until).Reverse()]
+            ? [.. place.Owners.Select(o => o.Owner).Where(o => o.Operation is Flow.Repeat or Flow.While or Flow.Until).Reverse()]
             : [];
 
     /// <summary>The function whose body a node is in, if any (its inputs are visible to the node).</summary>
@@ -84,7 +84,7 @@ public static class Tree
     /// from the outermost owner in); in a function, "Hole, node 2".
     /// </summary>
     /// <summary>
-    /// A node's name as it reads from outside the objects it's in (C7, scoped names): <c>lid.body</c>, so a lid's body and
+    /// A node's name as it reads from outside the groups it's in (C7, scoped names): <c>lid.body</c>, so a lid's body and
     /// a base's, or a body at the top, can't be mistaken for each other. Null for a node with no name.
     /// </summary>
     public static string? QualifiedName(Graph graph, NodeId id)
@@ -94,8 +94,8 @@ public static class Tree
             return null;
         }
 
-        var objects = place.Owners.Where(o => o.Owner.Operation == Flow.Object).Select(o => o.Owner.Name ?? "group");
-        return string.Join('.', objects.Append(name));
+        var groups = place.Owners.Where(o => o.Owner.Operation == Flow.Group).Select(o => o.Owner.Name ?? "group");
+        return string.Join('.', groups.Append(name));
     }
 
     public static string Label(Graph graph, NodeId id)

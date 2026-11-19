@@ -1,12 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
       "id": "dct758mbqm",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {

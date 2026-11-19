@@ -70,6 +70,6 @@ Try it: remove **equal** from the drawing's constraints, and the right arc's siz
   solver stopped, in red. Remove one of them.
 
 [Sketches](/swarf/concepts/sketches/) explains more, and the
-[Constrained sketch](/swarf/reference/operations/sketches/sketch-constrained/) page lists its drawing's words.
+[Sketch](/swarf/reference/operations/sketches/sketch-drawn/) page lists its drawing's words.
 
 **Next:** [make it parametric](/swarf/tutorials/make-it-parametric/), with every size in one place.

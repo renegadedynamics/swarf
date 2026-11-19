@@ -1,19 +1,19 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
-      "id": "uvf85rpxb4",
-      "operation": "sketch.constrained",
+      "id": "vg28etz2e8",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
           "name": "nodes",
           "nodes": [
             {
-              "id": "df6pcxcxym",
+              "id": "8nw6fwy2bn",
               "name": "bottom",
               "operation": "geometry.line",
               "arguments": {
@@ -36,7 +36,7 @@
               }
             },
             {
-              "id": "jy5kaxrazu",
+              "id": "y9zz3fsuqg",
               "name": "right",
               "operation": "geometry.line",
               "arguments": {
@@ -59,7 +59,7 @@
               }
             },
             {
-              "id": "f6yeym8vb9",
+              "id": "r7rx8uqjy2",
               "name": "top",
               "operation": "geometry.line",
               "arguments": {
@@ -82,7 +82,7 @@
               }
             },
             {
-              "id": "d9xzqjgwh2",
+              "id": "e2gx34xdtj",
               "name": "left",
               "operation": "geometry.line",
               "arguments": {
@@ -105,13 +105,13 @@
               }
             },
             {
-              "id": "ms73gai3eq",
+              "id": "xpzzq6ydvy",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "df6pcxcxym"
+                      "node": "8nw6fwy2bn"
                     },
                     "steps": [
                       "end"
@@ -121,7 +121,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "jy5kaxrazu"
+                      "node": "y9zz3fsuqg"
                     },
                     "steps": [
                       "start"
@@ -131,13 +131,13 @@
               }
             },
             {
-              "id": "rzkbd2a22y",
+              "id": "ciankfsman",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "jy5kaxrazu"
+                      "node": "y9zz3fsuqg"
                     },
                     "steps": [
                       "end"
@@ -147,7 +147,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "f6yeym8vb9"
+                      "node": "r7rx8uqjy2"
                     },
                     "steps": [
                       "start"
@@ -157,13 +157,13 @@
               }
             },
             {
-              "id": "tnk3489tfw",
+              "id": "9fx4tmzhwg",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "f6yeym8vb9"
+                      "node": "r7rx8uqjy2"
                     },
                     "steps": [
                       "end"
@@ -173,7 +173,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "d9xzqjgwh2"
+                      "node": "e2gx34xdtj"
                     },
                     "steps": [
                       "start"
@@ -183,13 +183,13 @@
               }
             },
             {
-              "id": "zqqwhvwi44",
+              "id": "4ny7yeu26c",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "d9xzqjgwh2"
+                      "node": "e2gx34xdtj"
                     },
                     "steps": [
                       "end"
@@ -199,7 +199,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "df6pcxcxym"
+                      "node": "8nw6fwy2bn"
                     },
                     "steps": [
                       "start"
@@ -209,49 +209,49 @@
               }
             },
             {
-              "id": "efuj5kc8me",
+              "id": "y2gq4u28ra",
               "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "df6pcxcxym"
+                  "node": "8nw6fwy2bn"
                 }
               }
             },
             {
-              "id": "yxgecw739k",
+              "id": "mfpe2w4a39",
               "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "f6yeym8vb9"
+                  "node": "r7rx8uqjy2"
                 }
               }
             },
             {
-              "id": "hp7tp8tsyd",
+              "id": "77i2xfwrdq",
               "operation": "constraint.vertical",
               "arguments": {
                 "a": {
-                  "node": "d9xzqjgwh2"
+                  "node": "e2gx34xdtj"
                 }
               }
             },
             {
-              "id": "i58dfjhu7z",
+              "id": "zcirat3was",
               "operation": "constraint.vertical",
               "arguments": {
                 "a": {
-                  "node": "jy5kaxrazu"
+                  "node": "y9zz3fsuqg"
                 }
               }
             },
             {
-              "id": "2kevnvx54e",
+              "id": "van6kwduhd",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
                   "path": {
                     "root": {
-                      "node": "df6pcxcxym"
+                      "node": "8nw6fwy2bn"
                     },
                     "steps": [
                       "start"
@@ -261,11 +261,11 @@
               }
             },
             {
-              "id": "2e7f4gph7d",
+              "id": "g8k9aqb9ym",
               "operation": "dimension.length",
               "arguments": {
                 "line": {
-                  "node": "df6pcxcxym"
+                  "node": "8nw6fwy2bn"
                 },
                 "value": {
                   "number": 40,
@@ -274,11 +274,11 @@
               }
             },
             {
-              "id": "6gg69f6sfx",
+              "id": "dmwmqwkynn",
               "operation": "dimension.length",
               "arguments": {
                 "line": {
-                  "node": "d9xzqjgwh2"
+                  "node": "e2gx34xdtj"
                 },
                 "value": {
                   "number": 20,

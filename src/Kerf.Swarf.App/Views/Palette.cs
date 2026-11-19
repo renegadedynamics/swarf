@@ -228,7 +228,7 @@ public sealed class Palette : UserControl
     /// here (in a sketch) is left out.</summary>
     public static string Nothing(string text, IReadOnlyList<PaletteItem> catalogue)
     {
-        var examples = new[] { ("op.cut", "subtract"), ("op.union", "combine"), ("op.fillet", "round") }
+        var examples = new[] { ("op.cut", "subtract"), ("op.join", "combine"), ("op.fillet", "round") }
             .Select(e => catalogue.FirstOrDefault(i => i.Key == e.Item1) is { } item ? $"{item.Title} for {e.Item2}" : null)
             .OfType<string>().ToList();
         var swarfSays = examples.Count == 0 ? "" : $": Swarf says {string.Join(", ", examples)}";

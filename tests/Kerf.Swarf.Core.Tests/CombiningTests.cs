@@ -54,7 +54,7 @@ public sealed class CombiningTests
     public async Task A_join_that_doesnt_touch_the_target_says_so()
     {
         var small = Box(5, 5, 5);
-        var far = Node("op.move", ("shape", Ref(small)), ("offset", Vector(100, 0, 0)));
+        var far = Node("op.move", ("shape", Ref(small)), ("by", Vector(100, 0, 0)));
         var box = Box(30, 20, 10);
         var value = await Last(small, far, box,
             Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(far))));
@@ -116,7 +116,7 @@ public sealed class CombiningTests
         var box = Box(40, 40, 10);
         var value = await Last(box,
             Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", Choice("xz"))),
-            Node("sketch.move", ("sketch", Up), ("offset", Vector(10, 0, 5))),
+            Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 5))),
             Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("result", Choice("cut")), ("target", Ref(box))));
         Assert.Equal(16000 - Math.PI * (144 - 64), PartOf(value).Volume, 6);
     }

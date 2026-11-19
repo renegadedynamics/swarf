@@ -57,7 +57,7 @@ public static partial class SketchNodes
         ["radius"] = [("curve", "R")],
         ["diameter"] = [("curve", "R")],
         ["angle"] = [("a", "R"), ("b", "R")],
-        ["sweep"] = [("arc", "R")],
+        ["arc-angle"] = [("arc", "R")],
     };
 
     private static readonly Dictionary<string, (string Display, string Doc)> Kinds = new(StringComparer.Ordinal)
@@ -86,7 +86,7 @@ public static partial class SketchNodes
         ["radius"] = ("Radius", "An arc's or a circle's radius."),
         ["diameter"] = ("Diameter", "A circle's or an arc's diameter."),
         ["angle"] = ("Angle", "The angle between two lines."),
-        ["sweep"] = ("Sweep", "How far round an arc goes."),
+        ["arc-angle"] = ("Arc angle", "How far round an arc goes."),
     };
 
     /// <summary>The kind a node's operation draws or constrains ("line", "coincident", "length"), or null.</summary>
@@ -163,7 +163,7 @@ public static partial class SketchNodes
 
         if (dimension)
         {
-            var angle = kind is "angle" or "sweep";
+            var angle = kind is "angle" or "arc-angle";
             parameters.Add(new Parameter("value", "Value", ValueKind.Number)
             {
                 Dimension = angle ? Dimension.Angle : Dimension.Length,
@@ -181,7 +181,7 @@ public static partial class SketchNodes
             Category = geometry ? "Sketch geometry" : dimension ? "Sketch dimensions" : "Sketch constraints",
             Documentation = doc + " Only in a sketch.",
             Parameters = parameters,
-            Output = geometry ? ValueKind.Object : dimension ? ValueKind.Number : ValueKind.Boolean,
+            Output = geometry ? ValueKind.Group : dimension ? ValueKind.Number : ValueKind.Boolean,
             Evaluate = _ => new ErrorValue("swarf.internal", "A sketch's nodes are worked out with their sketch."),
             Export = _ => throw new InvalidOperationException("A sketch's nodes are written with their sketch."),
         };
@@ -348,7 +348,7 @@ public static partial class SketchNodes
     private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
-        PathReference { Root: NodeReference r, Steps: [PropertyStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
+        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
         _ => null,
     };
 
@@ -576,7 +576,7 @@ public static partial class SketchNodes
 
                     arguments.Add((parameter, part is null
                         ? new NodeReference(target)
-                        : new PathReference(new NodeReference(target), SchematiqList.Create<PathStep>(new PropertyStep(part)))));
+                        : new PathReference(new NodeReference(target), SchematiqList.Create<PathStep>(new NameStep(part)))));
                     break;
             }
         }
@@ -624,7 +624,7 @@ public static partial class SketchNodes
     /// <summary>A new sketch node with its drawing read from text, after these Number nodes.</summary>
     public static Node Create(string text, params Node[] numbers)
     {
-        var empty = Node.Create(Flow.ConstrainedSketch, 1).WithBlocks(Block.Of(Nodes, numbers));
+        var empty = Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(Nodes, numbers));
         var (sketch, problem) = WithText(empty, text);
         return sketch ?? throw new ArgumentException(problem, nameof(text));
     }
@@ -822,7 +822,7 @@ public static partial class SketchNodes
             {
                 var stem = argument switch
                 {
-                    PathReference { Steps: [.., PropertyStep last] } => last.Name,
+                    PathReference { Steps: [.., NameStep last] } => last.Name,
                     NodeReference r => nameOf(r.Node) ?? "value",
                     _ => "value",
                 };
@@ -893,7 +893,7 @@ public static partial class SketchNodes
             Value value = line.Kind switch
             {
                 "point" or "line" or "circle" or "arc" => Entity(solution.Entity(kerf), free.TryGetValue(kerf, out var loose) ? loose : null, kerf),
-                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "sweep" ? Dimension.Angle : Dimension.Length),
+                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
             var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(x => x.Message).ToList();
@@ -924,7 +924,7 @@ public static partial class SketchNodes
             SketchPoint p => [("at", P(p.Position))],
             SketchLine l => [("start", P(l.Start)), ("end", P(l.End)), ("length", L(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2))))],
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
-            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("sweep", new NumberValue(a.SweepAngle, Dimension.Angle))],
+            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
             _ => [],
         };
         if (free is { Count: > 0 })
@@ -932,7 +932,7 @@ public static partial class SketchNodes
             values = [.. values, ("free", new TextValue(string.Join(", ", free.Select(c => c.StartsWith(id + ".", StringComparison.Ordinal) ? c[(id.Length + 1)..] : c))))];
         }
 
-        return new ObjectValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
+        return new GroupValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"Line (\d+)")]

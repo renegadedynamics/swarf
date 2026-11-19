@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and outlines in the graph, the view and the
+/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and curves in the graph, the view and the
 /// inspector.</summary>
 public sealed class SketchUiTests
 {
@@ -62,7 +62,7 @@ public sealed class SketchUiTests
         Choose(window, view, "rectangle");
         await Settle(view);
         var rectangle = view.Store.State.Graph.Nodes[0];
-        Assert.Equal("sketch.constrained", rectangle.Operation); // the starter: a sketch holding a rectangle
+        Assert.Equal("sketch.drawn", rectangle.Operation); // the starter: a sketch holding a rectangle
         Assert.Equal(800, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
         Assert.IsAssignableFrom<Sketch>(State.Shown.For(view.Store.State)!.Shape);
 
@@ -116,7 +116,7 @@ public sealed class SketchUiTests
         var nodes = view.Store.State.Graph.Nodes;
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", Above.Instance)); // the moved rectangle
-        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "offset", new Literal(new VectorValue(40, 0, 0))));
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "by", new Literal(new VectorValue(40, 0, 0))));
         await Settle(view);
         var union = view.Store.State.Graph.Nodes[3];
         var sketch = Assert.IsType<SketchValue>(view.Store.State.ResultOf(union.Id)).Sketch;

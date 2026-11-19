@@ -26,15 +26,15 @@ public sealed class ParentAndRootTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await Box(tools, 40);
-        await tools.Add("value.object", name: "lid", cancellationToken: Token);
+        await tools.Add("value.group", name: "lid", cancellationToken: Token);
         await Box(tools, 20, into: "2.nodes");
-        var added = await tools.Add("op.union", Args(("shape", "@body"), ("tool", "@parent.body")), into: "2.nodes", name: "both", cancellationToken: Token);
+        var added = await tools.Add("op.join", Args(("target", "@body"), ("tool", "@parent.body")), into: "2.nodes", name: "both", cancellationToken: Token);
         Assert.Contains("No errors or warnings", added);
 
         var both = w.State.Graph.Nodes[1].Blocks[0].Nodes[1];
         Assert.Equal(40 * 40 * 10, Assert.IsType<PartValue>(w.ResultOf(both.Id)).Part.Volume, 6); // the big one, not the lid's twice
         var described = await tools.Describe("2.nodes.2", Token);
-        Assert.Contains("shape = body", described);
+        Assert.Contains("target = body", described);
         Assert.Contains("tool = parent.body", described);
         Assert.Contains("@parent.body", described); // what it can refer to, written the same way
 
@@ -49,15 +49,15 @@ public sealed class ParentAndRootTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await Box(tools, 40); // 1: the top's body
-        await tools.Add("value.object", name: "base", cancellationToken: Token);
+        await tools.Add("value.group", name: "base", cancellationToken: Token);
         await Box(tools, 30, into: "2.nodes"); // base's body
-        await tools.Add("value.object", into: "2.nodes", name: "lid", cancellationToken: Token);
+        await tools.Add("value.group", into: "2.nodes", name: "lid", cancellationToken: Token);
         await Box(tools, 20, into: "2.nodes.2.nodes"); // lid's body
-        await tools.Add("op.union", Args(("shape", "@parent.body"), ("tool", "@root.body")), into: "2.nodes.2.nodes", name: "both", cancellationToken: Token);
+        await tools.Add("op.join", Args(("target", "@parent.body"), ("tool", "@root.body")), into: "2.nodes.2.nodes", name: "both", cancellationToken: Token);
 
         var graph = w.State.Graph;
         var both = graph.Nodes[1].Blocks[0].Nodes[1].Blocks[0].Nodes[1];
-        Assert.Equal(new NodeReference(graph.Nodes[1].Blocks[0].Nodes[0].Id), both.Arguments["shape"]); // base's
+        Assert.Equal(new NodeReference(graph.Nodes[1].Blocks[0].Nodes[0].Id), both.Arguments["target"]); // base's
         Assert.Equal(new NodeReference(graph.Nodes[0].Id), both.Arguments["tool"]); // the top's
         Assert.Equal("parent.body", Scopes.Write(graph, both.Id, graph.Nodes[1].Blocks[0].Nodes[0].Id));
         Assert.Equal("root.body", Scopes.Write(graph, both.Id, graph.Nodes[0].Id));
@@ -71,10 +71,10 @@ public sealed class ParentAndRootTests
         var tools = new AssistantTools(w);
         await Box(tools, 40);
         var outside = await Assert.ThrowsAsync<AssistException>(() =>
-            tools.Add("op.move", Args(("shape", "@parent.body"), ("offset", "(0, 0, 10)")), cancellationToken: Token));
+            tools.Add("op.move", Args(("shape", "@parent.body"), ("by", "(0, 0, 10)")), cancellationToken: Token));
         Assert.Contains("isn't in one", outside.Message);
 
-        var named = await Assert.ThrowsAnyAsync<Exception>(() => tools.Add("value.object", name: "root", cancellationToken: Token));
+        var named = await Assert.ThrowsAnyAsync<Exception>(() => tools.Add("value.group", name: "root", cancellationToken: Token));
         Assert.Contains("can't be a name", named.Message);
     }
 }

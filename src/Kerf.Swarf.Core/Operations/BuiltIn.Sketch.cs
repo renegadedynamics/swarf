@@ -14,7 +14,7 @@ namespace Kerf.Swarf.Core.Operations;
 public static partial class BuiltIn
 {
 
-    /// <summary>Two points closer than this are the same point: an outline ending there is already closed.</summary>
+    /// <summary>Two points closer than this are the same point: a curve ending there is closed.</summary>
     public const double ClosedTolerance = 1e-6;
 
     private static IEnumerable<Operation> Sketches() =>
@@ -27,7 +27,7 @@ public static partial class BuiltIn
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
         MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
-        ConstrainedSketch(), .. Sketching.SketchNodes.Operations(),
+        DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
     /// <summary>
@@ -35,9 +35,9 @@ public static partial class BuiltIn
     /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its numbers, then the solve:
     /// Sketching.SketchNodes), so its own Evaluate is never called.
     /// </summary>
-    private static Operation ConstrainedSketch() => new()
+    private static Operation DrawnSketch() => new()
     {
-        Id = Flow.ConstrainedSketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
+        Id = Flow.Sketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
         Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
                         "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
                         "constraints are nodes too, drawn in the view. Its points, unless construction, stay in the sketch beside " +
@@ -48,7 +48,7 @@ public static partial class BuiltIn
         Export = _ => throw new InvalidOperationException("A sketch is written by the exporter, with its numbers."),
     };
 
-    private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { TakesAbove = above };
+    private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { Lead = above };
 
     /// <summary>A length that may be negative or zero: an offset inwards, a plane's offset behind it.</summary>
     private static Parameter SignedLength(string name, string display, double @default) =>
@@ -153,17 +153,17 @@ public static partial class BuiltIn
 
     private static Operation Regions() => new()
     {
-        Id = "sketch.regions", DisplayName = "Regions", Category = "Outlines", Icon = "layout-grid", NameStem = "regions",
-        Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: outlines open or closed, crossing or " +
+        Id = "sketch.regions", DisplayName = "Regions", Category = "Curves", Icon = "layout-grid", NameStem = "regions",
+        Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: curves open or closed, crossing or " +
                         "dividing one another, sketches' edges, or a list of them. Curves that enclose nothing are left out, with a " +
                         "warning. Choose regions with a face selector (pick them in the view) and extrude just those.",
         Parameters =
         [
             new Parameter("curves", "Curves", ValueKind.List)
             {
-                Documentation = "Outlines, sketches, or a list of them: every region they enclose becomes a face.",
-                TakesAbove = true,
-                AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch],
+                Documentation = "Curves, sketches, or a list of them: every region they enclose becomes a face.",
+                Lead = true,
+                AlsoAccepts = [ValueKind.Curve, ValueKind.Sketch],
             },
         ],
         Output = ValueKind.Sketch,
@@ -185,21 +185,21 @@ public static partial class BuiltIn
             var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message).ToList();
             return new SketchValue(sketch) { Warnings = warnings };
         },
-        // The input is an outline, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
+        // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
         Export = e => $"MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
                       "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
-                      "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }), " +
-                      "_ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }).Value",
+                      "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
+                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
     };
 
-    /// <summary>The curves in an outline (its segments), a sketch (its edges) or a list of them; an error for anything
+    /// <summary>The curves in a curve (its segments), a sketch (its edges) or a list of them; an error for anything
     /// else, naming it.</summary>
     private static ErrorValue? CurvesOf(Value value, List<IShape> into)
     {
         switch (value)
         {
-            case OutlineValue o:
+            case CurveValue o:
                 into.AddRange(o.Segments);
                 return null;
             case SketchValue s:
@@ -216,7 +216,7 @@ public static partial class BuiltIn
 
                 return null;
             default:
-                return new ErrorValue("swarf.not-curves", $"Regions takes outlines and sketches, not {value.Summary}.");
+                return new ErrorValue("swarf.not-curves", $"Regions takes curves and sketches, not {value.Summary}.");
         }
     }
 
@@ -267,15 +267,15 @@ public static partial class BuiltIn
     private static Operation MoveSketch() => new()
     {
         Id = "sketch.move", DisplayName = "Move sketch", Category = "Sketches", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a sketch by an offset: to put a shape, which is drawn centred on the origin, where it belongs.",
+        Documentation = "Moves a sketch by a vector: to put a shape, which is drawn centred on the origin, where it belongs.",
         Parameters =
         [
             SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to move." },
-            new Parameter("offset", "Offset", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new Location(i.Vector("offset").ToVector()) * i.Sketch("sketch")),
-        Export = e => $"new Location({e["offset"]}) * {e["sketch"]}",
+        Evaluate = i => new SketchValue(new Location(i.Vector("by").ToVector()) * i.Sketch("sketch")),
+        Export = e => $"new Location({e["by"]}) * {e["sketch"]}",
     };
 
     private static Operation OffsetSketch() => new()
@@ -415,7 +415,7 @@ public static partial class BuiltIn
                         "number of holes.",
         Parameters =
         [
-            new Parameter("sections", "Sections", ValueKind.List) { TakesAbove = true, Documentation = "The sketches to loft through, in order." },
+            new Parameter("sections", "Sections", ValueKind.List) { Lead = true, Documentation = "The sketches to loft through, in order." },
             new Parameter("ruled", "Ruled", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),

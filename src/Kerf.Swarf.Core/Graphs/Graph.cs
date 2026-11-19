@@ -57,10 +57,10 @@ public sealed record LoopVariable(NodeId Loop) : Argument;
 /// <summary>One of a function's inputs (C8), usable in the function's body: by name.</summary>
 public sealed record Input(string Name) : Argument;
 
-/// <summary>A step into an object or a list (C8): a property by name, or an item by index from 0.</summary>
+/// <summary>A step into a group or a list (C8): a name, or an item by index from 0.</summary>
 public abstract record PathStep;
 
-public sealed record PropertyStep(string Name) : PathStep
+public sealed record NameStep(string Name) : PathStep
 {
     public override string ToString() => "." + Name;
 }
@@ -71,8 +71,8 @@ public sealed record IndexStep(int Position) : PathStep
 }
 
 /// <summary>
-/// A value inside an object or list (C8): a root (a node, the node above, an input) and steps into it, written
-/// <c>bracket.width</c> or <c>holes[4]</c>, nested as deep as objects nest: <c>bracket.holes[4].radius</c>.
+/// A value inside a group or list (C8): a root (a node, the node above, an input) and steps into it, written
+/// <c>bracket.width</c> or <c>holes[4]</c>, nested as deep as groups nest: <c>bracket.holes[4].radius</c>.
 /// </summary>
 public sealed record PathReference(Argument Root, ISchematiqList<PathStep> Steps) : Argument
 {
@@ -345,7 +345,7 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// <summary>
     /// Where a node's name lives (C7, scoped names: owner, 16 November 2026): its innermost enclosing object, or null for
     /// the graph. Names are unique where they live, so a base and a lid can each have a node called body; a name
-    /// doesn't reach out of its object unless qualified by the object's name (<c>lid.body</c>). The blocks of ifs,
+    /// doesn't reach out of its group unless qualified by the group's name (<c>lid.body</c>). The blocks of ifs,
     /// loops and functions share the names around them.
     /// </summary>
     public NodeId? NameScope(NodeId id) =>

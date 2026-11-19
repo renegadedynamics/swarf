@@ -15,7 +15,7 @@ public sealed class SketchModeTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    // A constrained sketch with the given drawing (or the new node's rectangle), evaluated, in sketch mode.
+    // A sketch with the given drawing (or the new node's rectangle), evaluated, in sketch mode.
     private static async Task<PumpedStore> Sketching(string? drawing = null)
     {
         var store = new PumpedStore();

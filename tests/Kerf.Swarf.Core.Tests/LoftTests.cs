@@ -58,7 +58,7 @@ public sealed class LoftTests
         var circle = Disc(5);
         Assert.Contains("at least two sections", Assert.IsType<ErrorValue>(await Last(circle, Sections(At(circle, 0)), LoftNode())).Message);
         var box = Box(4, 4, 4);
-        var mixed = await Last(circle, box, Sections(At(circle, 0), Node("op.move", ("shape", Ref(box)), ("offset", Vector(0, 0, 10)))), LoftNode());
+        var mixed = await Last(circle, box, Sections(At(circle, 0), Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 10)))), LoftNode());
         Assert.Contains("Sections must all be sketches; item 1 is solid", Assert.IsType<ErrorValue>(mixed).Message);
     }
 

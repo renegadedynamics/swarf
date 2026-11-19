@@ -17,7 +17,7 @@ From release-0.2.0.md:
 ## What it looks like
 
 ```
-1  inputs   Group: 3 properties
+1  inputs   Group: 3 named nodes
 2  wall     Number: 2 mm                                  2 mm
 3  inner    Number: inputs.length - 2 × wall              56 mm
 4  plate    Box: inner × inputs.width × 4 mm              …
@@ -156,7 +156,7 @@ Three pull requests, each after the one before is merged:
 - **Assistants and the command line:** a number argument that isn't a plain number or a single `@reference` (which
   may be a place, `@3`) is an expression, read from the node it's for; a mistake says what the parameter takes.
 - **Sketch dimensions:** a dimension's value can be an expression, written and read through the text form.
-- **Not yet:** vector parameters' three boxes (an offset's x, y and z) stay plain numbers; a Vector node's x, y and z,
+- **Not yet:** vector parameters' three boxes (a vector's x, y and z) stay plain numbers; a Vector node's x, y and z,
   being numbers, take expressions.
 
 *Part 2, yes or no (18 November 2026):*

@@ -91,7 +91,7 @@ public static class DocScenes
             "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),
         ["swept-pipe"] = v => Script(v,
             "Circle | diameter=6 mm | rod",
-            "sketch.constrained | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
+            "sketch.drawn | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
             "op.sweep | sketch=@rod"),
         ["loft-square-to-round"] = v => Script(v,
             "part:Rectangle | width=20 mm; height=20 mm | square",
@@ -111,21 +111,21 @@ public static class DocScenes
             "op.split | plane=XY; offset=2 mm; keep=Both"),
         ["mirrored-half"] = v => Script(v,
             "part.box | length=10 mm; width=20 mm; height=8 mm",
-            "op.move | offset=(5, 0, 0)",
+            "op.move | by=(5, 0, 0)",
             "op.mirror | plane=YZ"),
         ["plate-row-of-holes"] = v => Script(v,
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
             "part.cylinder | radius=2 mm; height=10 mm",
-            "op.move | offset=(-30, 0, 0)",
+            "op.move | by=(-30, 0, 0)",
             "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
             "part.cylinder | radius=30 mm; height=4 mm | disc",
             "part.cylinder | radius=2.5 mm; height=10 mm",
-            "op.move | offset=(20, 0, 0)",
+            "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
-            "sketch.constrained | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
+            "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
             "sketch.on-face | face=faces(@plate: .GroupBy(Axis.Z).Last())",
             "op.hole | shape=@plate; kind=Counterbored; size=M5"),
         ["filleted-box"] = v => Script(v,
@@ -143,9 +143,9 @@ public static class DocScenes
         {
             await Example(v, Examples.Spacer(), nodes: 2, select: 1);
             await Steps(v, accept: true,
-                "value.object | | base",
+                "value.group | | base",
                 "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.nodes",
-                "value.object | | lid | after:3",
+                "value.group | | lid | after:3",
                 "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.nodes");
             var lidBody = v.Store.State.Graph.Nodes[3].Block("nodes")!.Nodes[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
@@ -164,7 +164,7 @@ public static class DocScenes
             "part.box | length=30 mm; width=20 mm; height=10 mm",
             "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=50 mm",
             "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm",
-            "op.move | offset=(0, 0, 5)"),
+            "op.move | by=(0, 0, 5)"),
         ["assistant-marks"] = async v =>
         {
             // Left as the assistant made them: marked until the maker looks them over.

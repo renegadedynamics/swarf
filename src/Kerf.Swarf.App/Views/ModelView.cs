@@ -707,11 +707,11 @@ public sealed class ModelView : UserControl
         }
     }
 
-    /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a union, blue for an intersection.</summary>
+    /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a join, blue for an intersection.</summary>
     private (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
     {
         if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node ||
-            node.Operation is not ("op.cut" or "op.union" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
+            node.Operation is not ("op.cut" or "op.join" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
             State.Shown.SolidOf(s, node.Id, tool) is not { Part: Part part })
         {
             return null;
@@ -720,7 +720,7 @@ public sealed class ModelView : UserControl
         var tint = node.Operation switch
         {
             "op.cut" => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
-            "op.union" => Tokens.ViewerColour(Tokens.UsedBy, ActualThemeVariant),
+            "op.join" => Tokens.ViewerColour(Tokens.UsedBy, ActualThemeVariant),
             _ => Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant),
         };
         return (part, $"{node.Id.Value}/tool", tint);
@@ -865,7 +865,7 @@ public sealed class ModelView : UserControl
     private SketchMode? _sketchMode;
 
     /// <summary>
-    /// A constrained sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
+    /// A sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
     /// construction lighter, conflicts in red; its constraints' symbols; its dimensions' lines and values. Worked out
     /// again only when the graph, its results or the theme change.
     /// </summary>

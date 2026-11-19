@@ -17,7 +17,7 @@ public static class PaletteAbsent
         new(["thread", "threads", "threaded", "tapped"],
             "Swarf has no thread operation yet. You can model a thread by sweeping its profile along a Helix (the guide's " +
             "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
-            ["outline.helix", "op.sweep", "op.hole"]),
+            ["curve.helix", "op.sweep", "op.hole"]),
         new(["import", "stl import", "step import", "dxf", "svg"],
             "Swarf can't import STEP, STL, DXF, SVG or other files yet; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
@@ -40,7 +40,7 @@ public static class PaletteAbsent
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
             "Swarf models parts, not assemblies, yet: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",
-            ["value.list", "value.object"]),
+            ["value.list", "value.group"]),
         new(["scale", "resize", "stretch"],
             "Swarf has no scale operation yet. Change the sizes the part is made from instead: give them names in Number " +
             "nodes, and everything after them follows.",

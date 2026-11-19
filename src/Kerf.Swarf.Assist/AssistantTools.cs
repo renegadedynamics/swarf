@@ -155,7 +155,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             parts.Add($"default {p.Shown(value)}");
         }
-        else if (p.TakesAbove)
+        else if (p.Lead)
         {
             parts.Add("the node above unless given");
         }
@@ -200,12 +200,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
                 ? (NodeText.Argument(Graph, Registry, id, a, p) is { Length: > 0 } t ? t : "the node above")
-                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.TakesAbove ? "not given" : "MISSING";
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Lead ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));
-        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.For or Flow.While or Flow.Until).ToList();
+        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.Repeat or Flow.While or Flow.Until).ToList();
         if (visible.Count > 0)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{Scopes.Write(Graph, id, v.Node.Id) ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
@@ -234,10 +234,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 break;
             }
 
-            case OutlineValue o:
+            case CurveValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: an outline of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 
@@ -312,14 +312,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (Starter(operation) is { } starter)
         {
             drawing = StarterDrawing(starter, arguments);
-            (operation, arguments) = (Flow.ConstrainedSketch, null);
+            (operation, arguments) = (Flow.Sketch, null);
         }
 
         var op = FindOperation(operation);
         NodeId? added = null;
 
         // A sketch's drawing, given whole in its text form, becomes its geometry and constraint nodes (docs/sketch-nodes.md).
-        if (op.Id == Flow.ConstrainedSketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
+        if (op.Id == Flow.Sketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
         {
             drawing = given.Value.Trim() is ['"', .. var inside, '"'] ? inside : given.Value.Trim();
             arguments = arguments.Where(a => a.Key != given.Key).ToDictionary(a => a.Key, a => a.Value);
@@ -449,8 +449,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     /// <summary>
-    /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, offset,
-    /// yes-or-no, text, list, object), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
+    /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, vector,
+    /// yes-or-no, text, list, group), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
     /// <c>into "name:"</c>; it is called like an operation, by its name.
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
@@ -490,12 +490,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "length" => (ValueKind.Number, Dimension.Length),
             "angle" => (ValueKind.Number, Dimension.Angle),
             "number" => (ValueKind.Number, Dimension.None),
-            "offset" or "point" => (ValueKind.Vector, null),
+            "vector" or "point" => (ValueKind.Vector, null),
             "yes-or-no" or "boolean" => (ValueKind.Boolean, null),
             "text" => (ValueKind.Text, null),
             "list" => (ValueKind.List, null),
-            "group" or "object" => (ValueKind.Object, null), // "object" from before groups were called groups
-            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, offset, yes-or-no, text, list, object."),
+            "group" => (ValueKind.Group, null),
+            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group."),
         };
         Value? value = null;
         if (def is not null)

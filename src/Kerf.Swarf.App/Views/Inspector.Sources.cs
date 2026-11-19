@@ -15,7 +15,7 @@ namespace Kerf.Swarf.App.Views;
 public sealed partial class Inspector
 {
     /// <summary>Where an input comes from: a value typed here, an inline selector, the node above, a node it can see by
-    /// name (C7), a property or item of an object or list it can see, a loop's variable, or a function's input (C8).
+    /// name (C7), a named node or item of a group or list it can see, a loop's variable, or a function's input (C8).
     /// Nodes are offered only if their operation gives the right kind of result.</summary>
     private sealed record Source(string Label, Func<Argument?>? Make, NodeId? Node, IReadOnlyList<PathStep>? Path = null, Argument? Is = null)
     {
@@ -26,7 +26,7 @@ public sealed partial class Inspector
         kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Output is { } output &&
         (output == kind || output == ValueKind.Any || also?.Contains(output) == true ||
          // A group with a shape gives it where a shape goes (Flow.ShapeOf).
-         r.Operation == Flow.Object && Flow.ShapeOf(r, Registry.Find) is { } made && Gives(made, kind, also));
+         r.Operation == Flow.Group && Flow.ShapeOf(r, Registry.Find) is { } made && Gives(made, kind, also));
 
     /// <summary>What can feed a parameter of a kind (and any it also accepts: a selector takes a solid or a sketch), seen
     /// from a node.</summary>
@@ -48,7 +48,7 @@ public sealed partial class Inspector
             if (owner)
             {
                 // Inside a block, its owner means what the block works on: a loop's running result (C8).
-                if (r.Operation is Flow.For or Flow.While or Flow.Until && Gives(r, kind, also))
+                if (r.Operation is Flow.Repeat or Flow.While or Flow.Until && Gives(r, kind, also))
                 {
                     sources.Add(new Source($"{name}: its running result ({where})", null, r.Id));
                 }
@@ -61,7 +61,7 @@ public sealed partial class Inspector
                 sources.Add(new Source($"{name} ({where})", null, r.Id));
             }
 
-            if (r.Operation is Flow.Object or Flow.List)
+            if (r.Operation is Flow.Group or Flow.List)
             {
                 Paths(r, written ?? where, [], kind, also, sources, r.Id);
             }
@@ -88,17 +88,17 @@ public sealed partial class Inspector
         return sources;
     }
 
-    /// <summary>The properties of an object node and the items of a list node, as deep as they go (C8), that give a kind.</summary>
+    /// <summary>The named nodes of a group node and the items of a list node, as deep as they go (C8), that give a kind.</summary>
     private void Paths(Node structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, IReadOnlyList<ValueKind>? also, List<Source> into, NodeId root)
     {
         var nodes = structure.Blocks.SelectMany(b => b.Nodes).ToList();
         for (var i = 0; i < nodes.Count; i++)
         {
             var r = nodes[i];
-            PathStep step = structure.Operation == Flow.Object ? new PropertyStep(r.Name ?? "") : new IndexStep(i);
-            if (step is PropertyStep { Name: "" })
+            PathStep step = structure.Operation == Flow.Group ? new NameStep(r.Name ?? "") : new IndexStep(i);
+            if (step is NameStep { Name: "" })
             {
-                continue; // an unnamed node in an object isn't a property
+                continue; // an unnamed node in a group isn't one of its named nodes
             }
 
             var deeper = path.Append(step).ToList();
@@ -108,7 +108,7 @@ public sealed partial class Inspector
                 into.Add(new Source(label, null, root, deeper));
             }
 
-            if (r.Operation is Flow.Object or Flow.List)
+            if (r.Operation is Flow.Group or Flow.List)
             {
                 Paths(r, label, deeper, kind, also, into, root);
             }

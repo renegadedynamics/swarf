@@ -167,7 +167,7 @@ public sealed partial class Inspector : UserControl
 
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
         // it, and how each part stands, is in the graph (docs/sketch-nodes.md), so the inspector lists none of it.
-        if ((op.Id == Flow.ConstrainedSketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)
+        if ((op.Id == Flow.Sketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)
         {
             var drawing = S.Sketching?.Node == sketchId;
             var draw = Ui.Button(drawing ? "Finish drawing" : "Draw in the view",
@@ -195,9 +195,9 @@ public sealed partial class Inspector : UserControl
                 return ExpressionEditor(node, p, argument);
             case ValueKind.Boolean when p.Condition && argument is not Above:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
-            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
+            case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
-                or ValueKind.List or ValueKind.Object:
+                or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
             default:
             {
@@ -206,7 +206,7 @@ public sealed partial class Inspector : UserControl
                 void Commit() => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(new TextValue(box.Text ?? ""))));
                 if (p.Default is TextValue { Text: var usual } && usual.Contains('\n', StringComparison.Ordinal))
                 {
-                    // Text of many lines (a constrained sketch's drawing): Enter is a new line; leaving the box, or
+                    // Text of many lines (a sketch's drawing): Enter is a new line; leaving the box, or
                     // Ctrl+Enter, keeps it.
                     (box.AcceptsReturn, box.TextWrapping, box.MinHeight, box.MaxHeight) = (true, TextWrapping.NoWrap, 120, 320);
                     box.FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace");
@@ -277,13 +277,13 @@ public sealed partial class Inspector : UserControl
     {
         ValueKind.Part => "a solid",
         ValueKind.Sketch => "a sketch",
-        ValueKind.Outline => "an outline",
+        ValueKind.Curve => "a curve",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
-        ValueKind.Vector => "an offset",
+        ValueKind.Vector => "a vector",
         ValueKind.Boolean => "yes or no",
         ValueKind.List => "a list",
-        ValueKind.Object => "a group",
+        ValueKind.Group => "a group",
         ValueKind.Any => "a value",
         _ => "a number",
     };
@@ -398,27 +398,27 @@ public sealed partial class Inspector : UserControl
                 break;
             }
 
-            case OutlineValue outline:
+            case CurveValue curve:
             {
                 static string At(Kerf.Geometry.Point3D p) => new VectorValue(p.X, p.Y, p.Z).Summary;
-                _properties.Children.Add(Property("Segments", outline.Segments.Count.ToString(CultureInfo.InvariantCulture)));
-                _properties.Children.Add(Property("Starts at", At(outline.Segments[0].PositionAt(0))));
-                _properties.Children.Add(Property("Ends at", At(outline.End)));
-                var closed = outline.End.IsEqual(outline.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
+                _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
+                _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
+                _properties.Children.Add(Property("Ends at", At(curve.End)));
+                var closed = curve.End.IsEqual(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
                 _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
-                Warnings(node, outline);
+                Warnings(node, curve);
                 break;
             }
 
-            case ObjectValue o:
-                // A group's shape (Flow.ShapeOf), then its properties (C8), one level: a nested one shows its summary.
+            case GroupValue o:
+                // A group's shape (Flow.ShapeOf), then its named nodes (C8), one level: a nested one shows its summary.
                 _properties.Children.Add(Property("Shape", o.Shape switch
                 {
                     null => "none: nothing in it makes one",
                     PartValue op => NodeText.Output(op),
                     var shape => shape.Summary,
                 }));
-                foreach (var (name, v) in o.Properties.OrderBy(p => p.Key, StringComparer.Ordinal))
+                foreach (var (name, v) in o.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     _properties.Children.Add(Property($".{name}", v.Summary));
                 }
@@ -500,7 +500,7 @@ public sealed partial class Inspector : UserControl
         _properties.Children.Add(Property("Surface area", $"{NumberValue.Format(part.Area)} mm²"));
         var b = part.Bounds();
         _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
-        // How many separate solids (release-0.1.0.md, B8): a union of parts that don't touch is several pieces, which
+        // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;
         _properties.Children.Add(Property("Solids", solids switch

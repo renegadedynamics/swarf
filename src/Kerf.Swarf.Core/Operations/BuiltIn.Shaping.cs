@@ -91,7 +91,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                TakesAbove = true,
+                Lead = true,
                 AlsoAccepts = [ValueKind.Sketch],
                 Documentation = "A sketch, or faces picked on a solid.",
             },
