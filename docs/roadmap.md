@@ -310,7 +310,7 @@ app, and the command line, from one tag.
   those branches merge.
 
 - The browser head as a published web app: *planned,* see [web-app.md](web-app.md) (Azure Static Web Apps, Free plan).
-- The VS Code extension and `Kerf.Swarf.Show`.
+- The VS Code extension and `Kerf.Swarf.Show`: *planned* for 0.2.0 in [vscode-extension.md](vscode-extension.md).
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
   "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
   exporters and default mesh deflections. Kerf's warnings show with the file's name; a result that can't be written
