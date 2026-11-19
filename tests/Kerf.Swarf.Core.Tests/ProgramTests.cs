@@ -32,7 +32,7 @@ public sealed class ProgramTests
         var box = Box(30, 20, 10);
         var half = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
         var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
-        var cut = Node("op.cut", ("shape", Ref(box)), ("tool", Up));
+        var cut = Node("op.cut", ("target", Ref(box)), ("tool", Up));
         var test = Node("flow.if", ("condition", Bool(condition))).WithBlocks(Block.Of("then"), Block.Of("else", half, moved, cut));
         var results = await Run(Graph.Of(box, test));
         Assert.Equal(volume, VolumeOf(results[test.Id]), 6);
@@ -84,7 +84,7 @@ public sealed class ProgramTests
         var offset = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
         var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
-        var cut = Node("op.cut", ("shape", Ref(loop)), ("tool", Up)); // the loop itself: its running result
+        var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up)); // the loop itself: its running result
         loop = loop.WithBlocks(Block.Of("body", x, minus, offset, hole, placed, cut));
         var results = await Run(Graph.Of(plate, loop));
 
@@ -121,7 +121,7 @@ public sealed class ProgramTests
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", x, offset, hole, placed, push));
         var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
-        var cut = Node("op.cut-all", ("shape", Up), ("tools", Ref(loop)));
+        var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
         Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Graph.Of(empty, loop, plate, cut))), 3);
     }
 
@@ -247,7 +247,7 @@ public sealed class ProgramTests
     public async Task A_function_runs_its_body_with_its_inputs()
     {
         var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
-        var cut = Node("op.cut", ("shape", new Input("shape")), ("tool", Up));
+        var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
         var function = new Function("fn.hole", "Hole",
             SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length))),
             SchematiqList.Create(hole, cut));

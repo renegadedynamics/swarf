@@ -227,7 +227,7 @@
           "id": "r78twsevp5",
           "operation": "op.cut",
           "arguments": {
-            "shape": {
+            "target": {
               "input": "shape"
             },
             "tool": "above"

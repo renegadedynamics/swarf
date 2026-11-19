@@ -60,7 +60,7 @@ public sealed class ProgramExportTests
                 var offset = Node("value.vector", ("x", Up));
                 var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
                 var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
-                var cut = Node("op.cut", ("shape", Ref(loop)), ("tool", Up));
+                var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up));
                 return Graph.Of(plate, loop.WithBlocks(Block.Of("body", x, minus, offset, hole, placed, cut)));
             }
 
@@ -74,7 +74,7 @@ public sealed class ProgramExportTests
                 var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
                 var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
-                var cut = Node("op.cut-all", ("shape", Up), ("tools", Ref(loop)));
+                var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
                 return Graph.Of(empty, loop.WithBlocks(Block.Of("body", x, offset, hole, placed, push)), plate, cut);
             }
 
@@ -93,7 +93,7 @@ public sealed class ProgramExportTests
             case "a function":
             {
                 var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
-                var cut = Node("op.cut", ("shape", new Input("shape")), ("tool", Up));
+                var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
                 var function = new Function("fn.hole", "Hole",
                     SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length))),
                     SchematiqList.Create(hole, cut));
@@ -128,7 +128,7 @@ public sealed class ProgramExportTests
                 var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
                 var box = Node("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
                 var hole = Node("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
-                return Graph.Of(design, box, hole, Node("op.cut", ("shape", Ref(box)), ("tool", Up)));
+                return Graph.Of(design, box, hole, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
             case "names repeated in groups":
@@ -138,7 +138,7 @@ public sealed class ProgramExportTests
                 var lidBody = Box(20, 20, 10).Named("body");
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
                     Node("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
-                return Graph.Of(base1, lid, Node("op.union", ("shape", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
+                return Graph.Of(base1, lid, Node("op.join", ("target", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }
 
             case "groups used as solids":
@@ -148,7 +148,7 @@ public sealed class ProgramExportTests
                 var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
                     Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
-                return Graph.Of(base1, lid, Node("op.union", ("shape", Up), ("tool", Ref(base1))));
+                return Graph.Of(base1, lid, Node("op.join", ("target", Up), ("tool", Ref(base1))));
             }
 
             default:

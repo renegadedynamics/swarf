@@ -120,8 +120,8 @@ public sealed class ProgramUiTests
         Assert.Equal("pass × 2", Expressions.Write(view.Store.State.Graph, number, view.Store.State.Graph[number].Arguments["value"]));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.cut"));
         await Settle(view);
-        var shapes = Find<ComboBox>(view, "Source.shape").Items.Select(i => i!.ToString()).ToList();
-        Assert.Contains(shapes, x => x!.Contains("its running result", StringComparison.Ordinal));
+        var targets = Find<ComboBox>(view, "Source.target").Items.Select(i => i!.ToString()).ToList();
+        Assert.Contains(targets, x => x!.Contains("its running result", StringComparison.Ordinal));
     }
 
     [AvaloniaFact]

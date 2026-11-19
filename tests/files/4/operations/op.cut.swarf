@@ -26,7 +26,7 @@
       "id": "2mcct5ctmn",
       "operation": "op.cut",
       "arguments": {
-        "shape": "above"
+        "target": "above"
       }
     }
   ]

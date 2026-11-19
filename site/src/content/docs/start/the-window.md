@@ -69,4 +69,4 @@ says so.
   Selecting something outside the list puts them back together.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
-- **Tool** shows a cut's or a union's tool, see-through, so you can see what was taken away.
+- **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.

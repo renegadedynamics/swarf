@@ -91,7 +91,7 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   nodes block, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
-  count). So `@lid` is the finished lid (`op.union shape=@base tool=@lid`), and a node right after a group works on its
+  count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node right after a group works on its
   shape as the node above. A group with no shape (`inputs`) can't be used as one, and says so.
 - **Names belong to their group:** each part can have its own `body`, reached from outside as `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
@@ -145,8 +145,8 @@ radius left = 8 mm                            # or a value written here
 ## Building blocks
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
-  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.union`, `op.cut`,
-  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
+  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.join`, `op.cut`,
+  `op.intersect` (target and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
 - **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
@@ -169,7 +169,7 @@ radius left = 8 mm                            # or a value written here
   `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
 - **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
-  solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:
+  solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the
   material (against the face's or sketch plane's normal), so the distance is a depth; a negative distance goes the
   other way. When the faces or sketch lead back to a solid (faces of it, or a sketch placed on one of its faces), Swarf
@@ -185,7 +185,7 @@ radius left = 8 mm                            # or a value written here
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.group` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
-  name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
+  name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
 - **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its nodes with
@@ -200,7 +200,7 @@ swarf new plate.swarf
 swarf add plate.swarf Box length="80 mm" width=50 height=8 --name plate
 swarf add plate.swarf op.fillet 'edges=edges(.ParallelTo(Axis.Z))' radius=6
 swarf add plate.swarf Cylinder radius=7 height=60 --name bore
-swarf add plate.swarf Cut shape=@2 tool=@bore
+swarf add plate.swarf Cut target=@2 tool=@bore
 swarf render plate.swarf --out plate.png
 swarf check plate.swarf
 ```

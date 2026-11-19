@@ -50,7 +50,7 @@ public static class OperationPictures
     /// </summary>
     private static readonly Dictionary<string, Func<Registry, AppState>> Recipes = new(StringComparer.Ordinal)
     {
-        ["op.union"] = r => Boolean(r, "op.union"),
+        ["op.join"] = r => Boolean(r, "op.join"),
         ["op.cut"] = r => Boolean(r, "op.cut"),
         ["op.intersect"] = r => Boolean(r, "op.intersect"),
         ["sketch.union"] = r => SketchBoolean(r, "sketch.union"),

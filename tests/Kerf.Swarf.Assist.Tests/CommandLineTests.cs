@@ -22,7 +22,7 @@ public sealed class CommandLineTests : IDisposable
         await Program.Run(["add", graph, "Box", "length=80 mm", "width=50", "height=8", "--name", "plate"]);
         await Program.Run(["add", graph, "op.fillet", "edges=edges(.ParallelTo(Axis.Z))", "radius=6"]);
         await Program.Run(["add", graph, "Cylinder", "radius=7", "height=60", "--name", "bore"]);
-        var cut = await Program.Run(["add", graph, "Cut", "shape=@2", "tool=@bore"]);
+        var cut = await Program.Run(["add", graph, "Cut", "target=@2", "tool=@bore"]);
         Assert.Contains("No errors or warnings", cut);
 
         // The file is an ordinary graph, its nodes marked as the assistant's.

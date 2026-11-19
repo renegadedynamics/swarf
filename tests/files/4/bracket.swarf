@@ -78,9 +78,9 @@
     },
     {
       "id": "7xm5bzf7sj",
-      "operation": "op.union",
+      "operation": "op.join",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "7ctygm8ig2"
         },
         "tool": {
@@ -107,7 +107,7 @@
       "id": "n8xcziaisj",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "7xm5bzf7sj"
         },
         "tool": {
@@ -177,7 +177,7 @@
       "name": "bracket",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "ba3yfqwi9x"
         },
         "tool": {

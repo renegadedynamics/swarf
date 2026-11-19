@@ -64,7 +64,7 @@ public sealed class SketchTests
                 var grownSolid = Node("op.extrude-sketch", ("sketch", Ref(grown)), ("distance", Mm(1)));
                 var roundedSolid = Node("op.extrude-sketch", ("sketch", Ref(rounded)), ("distance", Mm(1)));
                 var both = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
-                var union = Node("op.union", ("shape", Ref(grownSolid)), ("tool", Up));
+                var union = Node("op.join", ("target", Ref(grownSolid)), ("tool", Up));
                 var grownArea = 400 + 4 * 20 * 2 + Math.PI * 4;
                 var roundedArea = 256 - 4 * (9 - Math.PI * 9 / 4);
                 return (Graph.Of(square, grown, shrunk, rounded, grownSolid, roundedSolid, both, union), grownArea + roundedArea);
@@ -88,7 +88,7 @@ public sealed class SketchTests
                 var circle = Disc(5);
                 var placed = Node("sketch.on-face", ("sketch", Up), ("face", Ref(top)));
                 var boss = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
-                var joined = Node("op.union", ("shape", Ref(box)), ("tool", Up));
+                var joined = Node("op.join", ("target", Ref(box)), ("tool", Up));
                 return (Graph.Of(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);
             }
 
@@ -108,7 +108,7 @@ public sealed class SketchTests
                 var solid = Node("op.extrude-sketch", ("sketch", Ref(joined)), ("distance", Mm(1)));
                 var other = Node("op.extrude-sketch", ("sketch", Ref(common)), ("distance", Mm(1)));
                 var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 3)));
-                var both = Node("op.union", ("shape", Ref(solid)), ("tool", Up));
+                var both = Node("op.join", ("target", Ref(solid)), ("tool", Up));
                 return (Graph.Of(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
             }
 
