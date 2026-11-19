@@ -142,7 +142,7 @@ public sealed class ModelView : UserControl
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
-        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces)");
+        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
         _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
@@ -423,7 +423,7 @@ public sealed class ModelView : UserControl
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
-        _showAll.IsVisible = v.Peeled.Count > 0;
+        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null;
     }
 
     /// <summary>Peels away the face under the cursor (H).</summary>
@@ -463,6 +463,60 @@ public sealed class ModelView : UserControl
         return (part, $"{node.Id.Value}/tool", tint);
     }
 
+    /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
+    /// in a neutral grey.</summary>
+    private Dictionary<string, System.Numerics.Vector3> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
+    {
+        var grey = System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.35f);
+        var ghosts = shown.Others.ToDictionary(o => o.Id, _ => grey);
+        if (tool is { } g)
+        {
+            ghosts[g.Id] = g.Tint;
+        }
+
+        return ghosts;
+    }
+
+    /// <summary>
+    /// Focus (docs/picking-and-seeing.md, Q): one shape among the others of a list or group, which are ghosted round it
+    /// and can't be picked, while it's solid and picked on; Q again shows them all. With several shapes shown, it's the
+    /// one under the cursor; otherwise the selected node's. What's wrong, if it can't, so nothing happens quietly.
+    /// </summary>
+    public string? Focus()
+    {
+        var s = _store.State;
+        if (s.View.Focus is not null)
+        {
+            _store.Dispatch(Commands.Unfocus);
+            return null;
+        }
+
+        if (_shown is { IsWhole: true } whole)
+        {
+            if (Session.Hover.Top is not { } hover || whole.Items.FirstOrDefault(i => i.Id == hover.Element.Item)?.Node is not { } node)
+            {
+                return "Point at one of the shapes shown and press Q to focus on it, or select it in the graph and focus on it there.";
+            }
+
+            _store.Dispatch(st => Commands.Focus(Commands.Select(st, node), whole.Node));
+            return null;
+        }
+
+        if (_shown is not { } shown)
+        {
+            return "There's no shape shown to focus on.";
+        }
+
+        if (State.Shown.FocusAmong(s, shown.Node) is not { } among)
+        {
+            return $"Nothing else is shown with {Tree.Label(s.Graph, shown.Node)}, so there's nothing to ghost: focus is for one shape " +
+                   "among several, such as one of a list's.";
+        }
+
+        _store.Dispatch(st => Commands.Focus(st, among));
+        return null;
+    }
+
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
     {
         var picked = new HashSet<ElementRef>(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
@@ -483,7 +537,9 @@ public sealed class ModelView : UserControl
                        (shown.IsWhole
                            ? _shown.IsWhole && shown.Items.Count == _shown.Items.Count &&
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
-                           : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape));
+                           : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape)) &&
+                       shown.Others.Count == _shown.Others.Count &&
+                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         _shown = shown;
         _tool = tool;
         if (shown is null && _store.State.Sketching is null)
@@ -500,9 +556,9 @@ public sealed class ModelView : UserControl
         {
             Shown = Load(shown, tool, ++_version);
         }
-        else if (tool is { } g && Session.Ghosts.TryGetValue(g.Id, out var tint) && tint != g.Tint)
+        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key)))
         {
-            Session.Ghosts = new Dictionary<string, System.Numerics.Vector3> { [g.Id] = g.Tint }; // the theme changed
+            Session.Ghosts = ghosts; // the theme changed
         }
 
         ApplyView();
@@ -672,11 +728,17 @@ public sealed class ModelView : UserControl
 
             var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
-            SceneItem? toolItem = null;
+            var ghosted = new List<SceneItem>();
             if (tool is { } t)
             {
                 var toolMesh = await Meshes.GetValue(t.Part, p => Task.Run(() => p.Triangulate()));
-                toolItem = await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh));
+                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh)));
+            }
+
+            foreach (var other in shown.Others)
+            {
+                var otherMesh = await Meshes.GetValue(other.Shape, p => Task.Run(() => p.Triangulate()));
+                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
             }
 
             if (version != _version)
@@ -685,8 +747,14 @@ public sealed class ModelView : UserControl
             }
 
             _item = item;
-            Session.Scene = new SceneModel(toolItem is null ? [item] : [item, toolItem]);
-            Session.Ghosts = tool is { } g ? new Dictionary<string, System.Numerics.Vector3> { [g.Id] = g.Tint } : new Dictionary<string, System.Numerics.Vector3>();
+            Session.Scene = new SceneModel([item, .. ghosted]);
+            Session.Ghosts = Ghosts(shown, tool);
+            if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
+            {
+                Session.Fit(item.Bounds); // focusing on a shape fits it, as Fusion's does; moving round it after doesn't
+            }
+
+            _fitted = shown.FocusedAmong is { } a ? (a, shown.Node) : null;
             UpdateToolbar();
             if (_fitPending && shown.Note is null)
             {
@@ -713,6 +781,9 @@ public sealed class ModelView : UserControl
     }
 
     private string? _meshFailure;
+
+    // The focused shape last fitted, and what it was among, so the view fits once on focusing, not on every edit.
+    private (Core.Graphs.NodeId Among, Core.Graphs.NodeId Node)? _fitted;
 
     /// <summary>Several shapes shown together, each its own item in the scene, where it is: its node's id, so hovering
     /// and clicking know which it is. No item is the one picked on.</summary>
@@ -790,6 +861,11 @@ public sealed class ModelView : UserControl
             else
             {
                 parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph[shown.Node].Name is { } n ? $", {n}" : "")}");
+            }
+
+            if (shown.FocusedAmong is { } among)
+            {
+                parts.Add($"Focused among the {shown.Others.Count + 1} shapes of {Tree.Label(s.Graph, among)}; Q or Show all shows them all");
             }
             if (shown.Edges.Count > 0)
             {

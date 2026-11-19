@@ -29,8 +29,38 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         _ => null,
     };
 
-    /// <summary>What to show for a state, or null if there is no solid at or above the selected node yet.</summary>
-    public static Shown? For(AppState s)
+    /// <summary>What to show for a state, or null if there is no solid at or above the selected node yet. While focused
+    /// (<see cref="ViewOptions.Focus"/>), with the other shapes of the list or group it's focused among.</summary>
+    public static Shown? For(AppState s) => Focused(s, Plain(s));
+
+    /// <summary>The list or group a node's shape is one of several in, shown together: the nearest that holds it, for
+    /// focusing on it among the rest; null if there is none, so nothing else to ghost.</summary>
+    public static NodeId? FocusAmong(AppState s, NodeId node)
+    {
+        foreach (var (owner, _) in s.Graph.Find(node)?.Owners.Reverse() ?? [])
+        {
+            if (WholeOf(s, owner.Id) is { Items.Count: > 1 } whole && whole.Items.Any(i => i.Node == node))
+            {
+                return owner.Id;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>One shape, with the others it's focused among; as it is when not focused, or the focus doesn't hold it.</summary>
+    private static Shown? Focused(AppState s, Shown? shown)
+    {
+        if (s.View.Focus is not { } among || shown is null || shown.IsWhole || WholeOf(s, among) is not { Items.Count: > 1 } whole ||
+            !whole.Items.Any(i => i.Node == shown.Node))
+        {
+            return shown;
+        }
+
+        return shown with { Others = [.. whole.Items.Where(i => i.Node != shown.Node)], FocusedAmong = among };
+    }
+
+    private static Shown? Plain(AppState s)
     {
         var graph = s.Graph;
         var nodes = Tree.Nodes(s);
@@ -132,6 +162,13 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// exporting and pictures. Picking works on one node's shape, so it's off while several are shown.</summary>
     public IReadOnlyList<ShownItem> Items { get; init; } = [];
 
+    /// <summary>While focused (docs/picking-and-seeing.md), the other shapes of the list or group it's among, ghosted
+    /// round this one and not picked; else empty.</summary>
+    public IReadOnlyList<ShownItem> Others { get; init; } = [];
+
+    /// <summary>The list or group this shape is focused among, while focused.</summary>
+    public NodeId? FocusedAmong { get; init; }
+
     /// <summary>Whether several shapes are shown together (a list, or a group showing all of them).</summary>
     public bool IsWhole => Items.Count > 0;
 
@@ -161,7 +198,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return null;
         }
 
-        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it";
+        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and press Q to focus on it among the rest";
         return Together(target.Id, items, failed > 0 ? $"{note}; {failed} failed and aren't shown" : note);
     }
 
