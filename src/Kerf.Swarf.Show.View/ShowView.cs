@@ -35,6 +35,10 @@ public sealed class ShowView : UserControl
     public ShowView()
     {
         Session = ViewerControls.NewSession();
+        // The ground grid and the origin, as Swarf's own view draws them at first, so a program's parts show where they
+        // are. No printer's bed: that's a preference of Swarf's, which this viewer has no way to keep.
+        Session.ShowGrid = true;
+        Session.ShowOrigin = true;
         var viewer = ViewerControls.Create(Session);
 
         _list = new StackPanel { Spacing = 2, Margin = new Thickness(Tokens.SpaceS) };

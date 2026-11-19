@@ -37,6 +37,16 @@ public sealed class ModelView : UserControl
     private readonly StackPanel _exploding;
     private bool _showingExplode; // setting the slider from the state, not the maker moving it
 
+    // What's drawn round the model (the grid, the origin, the printer's bed): the maker's preferences, not the model's,
+    // so kept in the preferences rather than the app state, and never undone. Their switches sit with the view's others.
+    private Surroundings _surroundings = new();
+    private IPreferences? _preferences;
+    private readonly ToggleButton _grid, _origin, _bed;
+    private readonly ComboBox _printer, _placed;
+    private readonly TextBox _bedWidth, _bedDepth, _bedHeight;
+    private readonly StackPanel _bedOptions, _bedSize;
+    private bool _showingSurroundings; // setting the controls from the preferences, not the maker changing them
+
     // Sketch mode (C20, part 3): its bar above the view (not over it: the browser's canvas covers what's drawn on it),
     // the pointer's point on the sketch, and the sketch node the camera last turned to.
     private readonly Border _sketchBar;
@@ -167,10 +177,39 @@ public sealed class ModelView : UserControl
         _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
         _hidden.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { HiddenEdges = _hidden.IsChecked == true }));
         _operands.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Operands = _operands.IsChecked == true }));
+        // The grid, the origin and the printer's bed: on or off, and while the bed is shown, which printer's and where.
+        _grid = Toggle("Grid", "Grid", "The ground grid on Z = 0, the print bed's plane: 1, 10 and 100 mm squares as you zoom");
+        _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled");
+        _bed = Toggle("Bed", "Bed", "Your printer's bed and build height, with a warning in the view when the model doesn't fit");
+        _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed");
+        _placed = Choice("BedPlaced", ["Centred", "Corner at origin"], "The bed centred on the origin, or its front-left corner there, as most printers number it");
+        _bedWidth = SizeBox("BedWidth", "Width (X), mm");
+        _bedDepth = SizeBox("BedDepth", "Depth (Y), mm");
+        _bedHeight = SizeBox("BedHeight", "Build height (Z), mm");
+        _bedSize = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center,
+            Children = { _bedWidth, Ui.Text("×", Tokens.TextSmall, Tokens.Muted), _bedDepth, Ui.Text("×", Tokens.TextSmall, Tokens.Muted), _bedHeight, Ui.Text("mm", Tokens.TextSmall, Tokens.Muted) },
+        };
+        foreach (var label in _bedSize.Children.OfType<TextBlock>())
+        {
+            label.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        _bedOptions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
+            Children = { _printer, _bedSize, _placed },
+        };
+        _grid.IsCheckedChanged += (_, _) => ChangeSurroundings(v => v with { Grid = _grid.IsChecked == true });
+        _origin.IsCheckedChanged += (_, _) => ChangeSurroundings(v => v with { Origin = _origin.IsChecked == true });
+        _bed.IsCheckedChanged += (_, _) => ChangeSurroundings(v => v with { Bed = _bed.IsChecked == true });
+        _printer.SelectionChanged += (_, _) => ChoosePrinter(_printer.SelectedIndex);
+        _placed.SelectionChanged += (_, _) => ChangeSurroundings(v => v with { Printer = v.Printer with { Origin = _placed.SelectedIndex == 1 ? BedOrigin.Corner : BedOrigin.Centre } });
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
         };
         var barContent = new DockPanel { Name = "ViewBar" };
         DockPanel.SetDock(options, Dock.Right);
@@ -355,10 +394,168 @@ public sealed class ModelView : UserControl
             Update();
         };
         Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+        ShowSurroundings();
         Update();
     }
 
     public ViewerSession Session { get; }
+
+    // ----- What's drawn round the model
+
+    /// <summary>The grid, the origin and the printer's bed as the view draws them now. Setting them draws them so,
+    /// shows them in the bar, and keeps them in the preferences, if there are any.</summary>
+    public Surroundings Surroundings
+    {
+        get => _surroundings;
+        set
+        {
+            _surroundings = value;
+            if (_preferences is { } preferences)
+            {
+                value.Save(preferences);
+            }
+
+            ShowSurroundings();
+        }
+    }
+
+    /// <summary>Keeps the surroundings in the maker's preferences, starting from what they have.</summary>
+    public void UsePreferences(IPreferences preferences)
+    {
+        _preferences = preferences;
+        _surroundings = Surroundings.Load(preferences);
+        ShowSurroundings();
+    }
+
+    private void ChangeSurroundings(Func<Surroundings, Surroundings> change)
+    {
+        if (!_showingSurroundings)
+        {
+            Surroundings = change(_surroundings);
+        }
+    }
+
+    /// <summary>The surroundings in the viewer and in the bar's controls.</summary>
+    private void ShowSurroundings()
+    {
+        var v = _surroundings;
+        Session.ShowGrid = v.Grid;
+        Session.ShowOrigin = v.Origin;
+        Session.Bed = v.Bed ? v.Printer : null;
+        _showingSurroundings = true;
+        _grid.IsChecked = v.Grid;
+        _origin.IsChecked = v.Origin;
+        _bed.IsChecked = v.Bed;
+        _bedOptions.IsVisible = v.Bed;
+        var custom = v.Printer.Name == PrinterBed.Custom;
+        _printer.SelectedIndex = custom ? PrinterBed.Common.Count : Math.Max(0, PrinterBed.Common.ToList().FindIndex(b => b.Name == v.Printer.Name));
+        _placed.SelectedIndex = v.Printer.Origin == BedOrigin.Corner ? 1 : 0;
+        _bedSize.IsVisible = custom;
+        foreach (var (box, value) in new[] { (_bedWidth, v.Printer.Width), (_bedDepth, v.Printer.Depth), (_bedHeight, v.Printer.Height) })
+        {
+            if (!box.IsFocused)
+            {
+                box.Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            box.ClearValue(TextBox.BorderBrushProperty);
+        }
+
+        ToolTip.SetTip(_bed, $"Your printer's bed and build height ({v.Printer.Describe()}), with a warning in the view when the model doesn't fit");
+        _showingSurroundings = false;
+        ShowStatus();
+    }
+
+    /// <summary>A common printer's bed by its place in the list, or after them a size of the maker's own (starting
+    /// from the bed shown, to be typed over).</summary>
+    private void ChoosePrinter(int index)
+    {
+        if (index < 0)
+        {
+            return;
+        }
+
+        ChangeSurroundings(v =>
+        {
+            var printer = index < PrinterBed.Common.Count
+                ? PrinterBed.Common[index]
+                : v.Printer.Name == PrinterBed.Custom ? v.Printer : v.Printer with { Name = PrinterBed.Custom };
+            return v with { Bed = true, Printer = printer with { Origin = v.Printer.Origin } };
+        });
+    }
+
+    /// <summary>A box for one of a custom bed's sizes: taken when Enter is pressed or it loses the focus, and if it isn't
+    /// a length, edged in the error colour and not taken, rather than quietly read as something else.</summary>
+    private TextBox SizeBox(string name, string tip)
+    {
+        var box = new TextBox { Name = name, Width = 52, FontSize = Tokens.TextSmall, Padding = new Thickness(4, 2), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(box, tip);
+        void Take()
+        {
+            if (_showingSurroundings)
+            {
+                return;
+            }
+
+            if (Surroundings.Length(box.Text) is not { } length)
+            {
+                box.Token(TextBox.BorderBrushProperty, Tokens.Error);
+                return;
+            }
+
+            ChangeSurroundings(v => v with
+            {
+                Printer = box == _bedWidth ? v.Printer with { Name = PrinterBed.Custom, Width = length }
+                    : box == _bedDepth ? v.Printer with { Name = PrinterBed.Custom, Depth = length }
+                    : v.Printer with { Name = PrinterBed.Custom, Height = length },
+            });
+        }
+
+        box.LostFocus += (_, _) => Take();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+            {
+                Take();
+                e.Handled = true;
+            }
+        };
+        return box;
+    }
+
+    /// <summary>The view's palette commands for its surroundings: each shown or hidden, and the bed's printer and place.</summary>
+    public IReadOnlyList<PaletteItem> SurroundingsCommands()
+    {
+        var items = new List<PaletteItem>
+        {
+            new("Grid, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Grid = !_surroundings.Grid },
+                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier."),
+            new("Origin and axes, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Origin = !_surroundings.Origin },
+                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden."),
+            new("Printer bed, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Bed = !_surroundings.Bed },
+                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit."),
+            new("Printer bed centred on the origin", "View", Icons.Search,
+                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }),
+            new("Printer bed with its front-left corner at the origin", "View", Icons.Search,
+                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Corner } },
+                Description: "As most printers number their beds: X to the right, Y to the back."),
+            new("Printer bed: a size of your own", "View", Icons.Search, () =>
+            {
+                ChoosePrinter(PrinterBed.Common.Count);
+                _bedWidth.Focus();
+                _bedWidth.SelectAll();
+            }, Description: "Type your bed's width, depth and build height in millimetres, under the view."),
+        };
+        for (var i = 0; i < PrinterBed.Common.Count; i++)
+        {
+            var index = i;
+            var bed = PrinterBed.Common[i];
+            items.Add(new PaletteItem($"Printer bed: {bed.Name}", "View", Icons.Search, () => ChoosePrinter(index),
+                                      Description: $"{bed.Describe()}."));
+        }
+
+        return items;
+    }
 
     /// <summary>Finishes when the latest change to what is shown is in the viewer (for tests).</summary>
     public Task Shown { get; private set; } = Task.CompletedTask;
