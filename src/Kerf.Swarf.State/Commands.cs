@@ -479,7 +479,18 @@ public static class Commands
     public static AppState Select(AppState s, NodeId? id) =>
         s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
             ? s
-            : s with { Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id) };
+            : s with
+            {
+                Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
+                View = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? s.View with { Focus = null } : s.View,
+            };
+
+    /// <summary>Focuses (docs/picking-and-seeing.md) on the selected node's shape among the others of a list or group
+    /// shown round it, ghosted; or, given null, shows them all again.</summary>
+    public static AppState Focus(AppState s, NodeId? among) => among is null ? Unfocus(s) : View(s, v => v with { Focus = among });
+
+    /// <summary>Leaves focus: the list or group it was among is selected again, so every shape in it shows, solid.</summary>
+    public static AppState Unfocus(AppState s) => s.View.Focus is { } among ? Select(View(s, v => v with { Focus = null }), among) : s;
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
     public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
@@ -704,8 +715,9 @@ public static class Commands
         return View(s, v => v with { Peeled = peeled });
     }
 
-    /// <summary>Shows every face again.</summary>
-    public static AppState ShowAll(AppState s) => s.View.Peeled.Count == 0 ? s : View(s, v => v with { Peeled = new HashSet<ElementRef>() });
+    /// <summary>Shows everything again: every face peeled away, and the shapes ghosted round a focused one.</summary>
+    public static AppState ShowAll(AppState s) =>
+        s.View.Peeled.Count == 0 && s.View.Focus is null ? s : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>() }));
 
     // ----- Files
 

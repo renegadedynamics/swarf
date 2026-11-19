@@ -84,6 +84,8 @@ how to use it all.
   the cursor, a section's caps, the pivot, a Boolean's tool and a sketch's warnings included, and changes with it.
 - **Section boxes:** choose **Section box** under the view and drag the handles on its faces to cut away what's
   outside it, each cut face filled and hatched; or put the box round what you've picked, from the palette.
+- **Focus on one shape among several:** with a list shown, point at a shape and press **Q**. It stays solid, to pick
+  on, and the others are drawn see-through in grey round it; **Q**, **Esc** or **Show all** shows them all again.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 

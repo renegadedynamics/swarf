@@ -108,3 +108,21 @@ GL view itself is tried on the desktop).
 - **The app:** "Section box" in the section list, and the palette's **Section box** and **Section box round the
   picks** (the picked elements' bounds, 5% larger; with nothing picked it says so). `ViewOptions.SectionBox`, not
   undone; choosing a plane clears the box and the other way round.
+
+*Part 2, focus (19 November 2026):*
+
+- **What's focused:** the selected node's shape, among the others of the nearest list or group it's shown with
+  (`Shown.FocusAmong`: the innermost block holding it whose shapes, shown together, are several and include it).
+  `ViewOptions.Focus` holds that list or group; `Shown.For` then gives the one shape as usual, picked on as any one
+  node's, with the rest as `Others`, which the view ghosts in a neutral grey (from the theme's view-cube text towards
+  its background). Ghosts were already neither hovered nor picked, so nothing in the viewer changed.
+- **How:** **Q** and the palette's **Focus on the selected shape**. With a list shown whole, it's the shape under the
+  cursor (selected, then focused); otherwise the selected node's shape. No button in the picks panel after all: picks
+  are only ever on the focused shape, so a button there would only leave focus, which Q, Esc and Show all already do.
+- **Leaving:** **Q** again, **Esc** once the picks are let go, or **Show all** (A, and the button, shown while focused)
+  select the list or group again, so every shape shows solid, rather than leaving the one shape alone. Selecting a
+  node outside it leaves focus too; one inside keeps it, focused on that one.
+- **Nothing to ghost:** a shape shown on its own says so ("Nothing else is shown with … so there's nothing to ghost"),
+  and with a list shown and nothing under the cursor, it says to point at one.
+- **Fitting:** the view fits the focused shape once when focus starts or moves to another shape, not on every edit.
+- The status line says what's focused, among how many, and how to leave.
