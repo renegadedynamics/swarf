@@ -234,7 +234,7 @@ public static class NodeText
     {
         ("line", GroupValue o) when o.Named.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
         ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",
-        ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("sweep") is NumberValue w =>
+        ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
             $"radius {Round(r.Number)} mm, {Round(w.Number)}°",
         ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(v.X)}, {Round(v.Y)})",
         (not null, BooleanValue { Boolean: true }) => "holds",
