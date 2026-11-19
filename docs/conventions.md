@@ -106,7 +106,8 @@ fallback, not project references.
 | `Kerf.Swarf.Show` | `Viewer.Show(part)` for makers' own C# programs (docs/vscode-extension.md): meshes the shapes and sends them, as a scene file (Scene's `SceneFile`), to the Swarf viewer in VS Code. A NuGet package | Scene, Kerf |
 | `Kerf.Swarf.Show.View` | The viewer in VS Code: a scene's bodies listed beside the view, shown, hidden, focused and exploded, and picks described. Plain .NET, tested headlessly | Viewer, Theme |
 | `Kerf.Swarf.Show.Web` | Its head in the webview: single-threaded WebAssembly, taking scenes and the theme from the page's script | Show.View, Viewer.Web |
-| Later: `Kerf.Swarf.Sketch`, a VS Code extension folder | | |
+| `vscode/` | The VS Code extension, in TypeScript with no runtime dependencies: the listener for scenes, `SWARF_VIEWER`, the viewer's webview, the commands | (the viewer head's published files) |
+| Later: `Kerf.Swarf.Sketch` | | |
 
 - **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
   .NET's multithreaded WebAssembly. It does use tasks (C12). Where it schedules them is pluggable, so the browser can
