@@ -5,7 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Swarf.State;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;

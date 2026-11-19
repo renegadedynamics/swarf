@@ -184,6 +184,9 @@ public sealed class ViewerSessionTests
         _gl.Calls.Clear();
         _session.Render();
         Assert.Contains(_gl.Calls, c => c == "Colour 0.00 0.00 40.00"); // set before its faces and edges are drawn
+        // The view cube's outline, drawn last with the edges' program, isn't moved with the last item.
+        var outline = _gl.Calls.FindLastIndex(c => c.StartsWith("DrawArrays 1 "));
+        Assert.Equal("Colour 0.00 0.00 0.00", _gl.Calls.Take(outline).Last(c => c.StartsWith("Colour")));
 
         _session.FitAll(animate: false);
         var top = At(new Vector3(2, 3, 45)); // the top face, where it's drawn

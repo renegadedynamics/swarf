@@ -61,6 +61,11 @@ because Avalonia links SkiaSharp's native library into the WebAssembly binary; w
 Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
 presented at about 40 fps where ANGLE reached 60.
 
+*Found building the VS Code viewer on macOS* (19 November 2026): Homebrew's .NET SDK (built from source) takes the
+`wasm-tools` workload without complaint, but its builds don't see it, so SkiaSharp's native library is left out (the
+same warning, and a page that stops at start-up). Build browser heads with Microsoft's SDK (from dot.net or its
+installer), as CI does.
+
 *Found on the first run on macOS* (17 November 2026): Avalonia's default there is Metal, which can't host the viewer's
 OpenGL control, so the view stayed blank and only Avalonia's trace said why. The desktop head asks for OpenGL on a Mac
 (software as the fallback), and a Mac's OpenGL is desktop 4.1 core, which refuses GLSL ES: the shaders stay GLSL ES
@@ -95,10 +100,13 @@ fallback, not project references.
 | `Kerf.Swarf.Cli` | The `swarf` command line over the assistant tools, published as self-contained single files | Assist |
 | `Kerf.Swarf.Chat` | The chat panel's conversation with Claude (C21): the tools for the API, the loop, models and prices, the showcase, finding the key. No UI | Assist, Anthropic |
 | `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, chat panel | State, Viewer, Chat |
+| `Kerf.Swarf.Theme` | Swarf's look (C16): the design tokens, the icons and `Ui`'s control builders, for the app and the VS Code viewer | Viewer, Avalonia |
 | `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento). Built with the Razor SDK only to ship `webgl.js` as a static web asset | Viewer, Avalonia.Browser |
 | `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
 | `Kerf.Swarf.Show` | `Viewer.Show(part)` for makers' own C# programs (docs/vscode-extension.md): meshes the shapes and sends them, as a scene file (Scene's `SceneFile`), to the Swarf viewer in VS Code. A NuGet package | Scene, Kerf |
-| Later: `Kerf.Swarf.Sketch`, the VS Code viewer's head (`Kerf.Swarf.Show.Web`), a VS Code extension folder | | |
+| `Kerf.Swarf.Show.View` | The viewer in VS Code: a scene's bodies listed beside the view, shown, hidden, focused and exploded, and picks described. Plain .NET, tested headlessly | Viewer, Theme |
+| `Kerf.Swarf.Show.Web` | Its head in the webview: single-threaded WebAssembly, taking scenes and the theme from the page's script | Show.View, Viewer.Web |
+| Later: `Kerf.Swarf.Sketch`, a VS Code extension folder | | |
 
 - **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
   .NET's multithreaded WebAssembly. It does use tasks (C12). Where it schedules them is pluggable, so the browser can
@@ -336,7 +344,7 @@ confirmed. Avalonia's Fluent theme, restyled through a small set of design token
 and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC licence), unless the owner
 prefers another.
 
-- *As built in step 6:* the tokens are in `Kerf.Swarf.App.Theme.Tokens`: twelve colours, each with a light and a
+- *As built in step 6:* the tokens are in `Kerf.Swarf.Theme.Tokens` (in `Kerf.Swarf.App` until 0.2.0, when they moved to a project of their own, with the icons and `Ui`, for the VS Code viewer): twelve colours, each with a light and a
   dark value, as Avalonia theme resources (background, surface, hover, selected, border, text, muted, accent, text on
   the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
   the same tokens. The theme follows the system's, and the palette can set light or dark. Lucide's icons are

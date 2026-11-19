@@ -97,6 +97,33 @@ jobs:
           path: artifacts/browser/wwwroot
           retention-days: 7
 
+  show-viewer:
+    name: VS Code viewer head
+    # The viewer the VS Code extension shows (docs/vscode-extension.md): single-threaded always, in its own clean
+    # checkout as the browser heads are.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Publish
+        run: dotnet publish src/Kerf.Swarf.Show.Web -c Release -o artifacts/show
+      - name: Check the build
+        run: |
+          fw=artifacts/show/wwwroot/_framework
+          test -f artifacts/show/wwwroot/index.html
+          ! ls $fw/dotnet.native.worker*.mjs 2>/dev/null
+          ! ls $fw/Kerf.Swarf.Core*.wasm 2>/dev/null # the viewer never models
+          echo "Brotli-compressed size: $(cat $fw/*.br | wc -c) bytes"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: show-viewer
+          path: artifacts/show/wwwroot
+          retention-days: 7
+
   guide:
     name: The user guide
     # The guide's generated pages come from the code (tools/Kerf.Swarf.Docs), so a change to an operation or a command
