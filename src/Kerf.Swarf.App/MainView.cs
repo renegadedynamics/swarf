@@ -323,6 +323,7 @@ public sealed class MainView : UserControl
     public void UsePreferences(IPreferences preferences)
     {
         Preferences = preferences;
+        Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {
             ShowWelcome();
@@ -542,6 +543,7 @@ public sealed class MainView : UserControl
                 }
             }, Description: "A section box round the picked faces and edges, a little larger, to look into one part of the model."),
             new("No section", "View", Icons.X, () => Model.Section(null)),
+            .. Model.SurroundingsCommands(),
             new("Previous view", "View", Icons.Search, Model.Session.Back, "[",
                 Description: "Back to the view before the last orbit, pan, zoom or fit; the mouse's back button does the same."),
             new("Next view", "View", Icons.Search, Model.Session.Forward, "]",
