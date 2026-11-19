@@ -25,6 +25,17 @@ the same solids, sketches and numbers.
 nodes, in the file as well as on screen, and a 0.1 file is refused with a message saying so, never opened wrongly.
 Swarf is young enough that a clean break now is better than carrying the old names for good.
 
+**0.2's file is format 4.** It's being settled so that it can hold steady to 1.0, and files saved by earlier 0.2
+builds (format 3) don't open in it either. Until it's settled, a file also records which development build's version
+of format 4 it is, and another build refuses it rather than read it wrongly.
+
+**Swarf reads a file strictly.** Anything in it Swarf doesn't know, such as an operation or a setting from a newer
+Swarf, or a misspelt field in a file edited by hand, is refused with a message naming it and where it is. Nothing is
+skipped quietly, since a file read with a part left out would be a different model shown as if it were the same.
+
+A choice, such as an extrusion's Result, is kept by a short key (`"choice": "join"`) rather than the words you see
+(*Join*), so the words can change without breaking any file.
+
 A file saved by a newer Swarf than yours says so, and asks you to update, rather than opening wrongly.
 
 ## Saving
