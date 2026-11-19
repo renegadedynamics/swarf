@@ -11,13 +11,18 @@ public enum PaletteTier
     /// <summary>Every word typed starts a word of the title, the first word typed its first word ("pat" finds Pattern in a line).</summary>
     TitleStart,
 
+    /// <summary>What was typed is a whole synonym, or every word typed is a whole word of one synonym ("round" finds
+    /// Fillet): someone who types a complete synonym almost always means that operation.</summary>
+    ExactSynonym,
+
     /// <summary>Every word typed is in the title or the category, anywhere in a word and in any order ("sketch extrude").</summary>
     Title,
 
     /// <summary>As <see cref="Title"/>, with a small typing error ("filet", "chamfre", "extude").</summary>
     TitleTypo,
 
-    /// <summary>A word typed needed a synonym: a word from another program or plain English ("round" finds Fillet).</summary>
+    /// <summary>A word typed needed a synonym, as the start of one of its words or with a typing error ("roun" finds
+    /// Fillet).</summary>
     Synonym,
 
     /// <summary>A word typed was found only in the item's description ("screw" finds Hole).</summary>
@@ -31,7 +36,7 @@ public sealed record PaletteFound(PaletteItem Item, PaletteTier Tier, string? Be
     /// <summary>What the row says beside the title, so the maker learns Swarf's word; null when the title matched.</summary>
     public string? Hint => Tier switch
     {
-        PaletteTier.Synonym => $"matches ‘{Because}’",
+        PaletteTier.ExactSynonym or PaletteTier.Synonym => $"matches ‘{Because}’",
         PaletteTier.Description => $"mentions ‘{Because}’",
         _ => null,
     };
@@ -51,9 +56,11 @@ public sealed record PaletteResult(IReadOnlyList<PaletteFound> Found, PaletteAbs
 /// found: starting a title word (0), inside a title word or starting a category word (1), a title word with a small
 /// typing error (2), starting a synonym's word (3), a synonym with a typing error (4), starting a description word
 /// (5), unless it's a little word such as "round" or "with" that descriptions use for everything. Inside a synonym's
-/// word doesn't count ("move" is inside Cut's "remove"). The item's tier is set by its weakest word (<see cref="PaletteTier"/>): the exact title first,
-/// then titles that start with what was typed, other title matches, title matches with a typing error, synonyms, and
-/// descriptions last. Within a tier the item whose words scored lower in total comes first; a tie keeps the
+/// word doesn't count ("move" is inside Cut's "remove"). The item's tier is set by its weakest word
+/// (<see cref="PaletteTier"/>): the exact title first, then titles that start with what was typed (the first word typed
+/// starting the title's first word), then an exact whole-word synonym (the search is a whole synonym, or its two or more
+/// words are each a whole word of one: "round" puts Fillet before Pattern round a circle), other title matches, title
+/// matches with a typing error, synonyms by the start of a word or with a typing error, and descriptions last. Within a tier the item whose words scored lower in total comes first; a tie keeps the
 /// catalogue's order (operations, then sketches, functions and commands, as the main view lists them).</para>
 /// <para><b>Typing errors</b> are an insertion, deletion, substitution or swap of neighbours (optimal string alignment
 /// distance). Against a title word: none for a word of up to four letters, one up to eight, two from nine; a word of
@@ -167,8 +174,22 @@ public static class PaletteSearch
             InDescription => PaletteTier.Description,
             _ => PaletteTier.Synonym,
         };
+
+        // A whole synonym typed outranks a title that only has the word in it ("round": Fillet before Pattern round a
+        // circle), though not the exact title or one that starts with it.
+        if (tier > PaletteTier.TitleStart && synonyms.FirstOrDefault(s => WholeSynonym(words, Words(s))) is { } whole)
+        {
+            return (PaletteTier.ExactSynonym, total, worst, whole);
+        }
+
         return (tier, total, worst, because);
     }
+
+    // The whole search is the synonym, or the search's two or more words are each a whole word of it ("pull press"). A
+    // single word must be the whole synonym: one word of a longer synonym ("sketch" of Round corners' "sketch fillet",
+    // "back" of Undo's "step back") lifted too much above titles that have it.
+    private static bool WholeSynonym(string[] typed, string[] synonym) =>
+        typed.SequenceEqual(synonym) || (typed.Length > 1 && typed.All(synonym.Contains));
 
     // The best a word does among the synonyms, and the synonym it matched (the hint names it).
     private static int SynonymLevel(string word, IReadOnlyList<string> synonyms, out string? why)
