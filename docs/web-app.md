@@ -101,6 +101,18 @@ If the headers can't make the page cross-origin isolated, a service worker that 
 - **The fallback:** main.js sends a page that isn't cross-origin isolated to `/basic/`; that build (compiled with
   `SWARF_SINGLE_THREADED`) says in the banner that it stops responding while Kerf works. Without WebGL 2, main.js shows
   a message and doesn't start .NET.
+  - *Mended 19 November 2026* (it never worked in 0.1: the AOT spike found it, [write-up](spikes/browser-aot.md)). main.js
+    imported .NET's `dotnet.js` statically, and the multithreaded one asserts as it loads that the page can share
+    memory, so a page that wasn't isolated showed an error and the splash before main.js's check ran. Now main.js
+    checks first and imports `dotnet.js` after. It knows which build it is from the import map (only the multithreaded
+    build has a worker module), not from the address. The page goes to the same address under `/basic/` (the rest of
+    the path, the query and the hash), once it has asked that `/basic/index.html` is there: a site without it, or a
+    server that sends `/basic/` back to the multithreaded build, gets a plain message rather than a missing page or a
+    loop. No WebAssembly at all (turned off by a policy or a locked-down mode) gets a plain message too, as does a
+    runtime that fails to load or start.
+  - **Tested in CI** (`browser-fallback`): the two builds are put together as the site and started in headless Chrome
+    by `tools/web/check-fallback.mjs`, isolated, not isolated, not isolated without `/basic/`, and without WebAssembly.
+    A browser too old for module scripts still shows only the splash: main.js never runs there.
 - **Never lose work:** `BrowserSession` keeps the sheet in local storage (a second after the last change) while it has
   unsaved changes, forgets it once saved, offers it back on the next visit (opened as unsaved), and tells main.js when
   there are unsaved changes, which asks before the tab closes. Local storage, not the origin-private file system: a
@@ -168,8 +180,15 @@ WebGL calls are recorded by `BrowserGl` and replayed by webgl.js in one call, as
 task of its own on the main thread and the browser showed frames half drawn between them; the few calls that return a
 handle (a new mesh or label texture) flush the record first, and the drawing buffer is preserved so a frame split there
 is drawn over, not on black. Checked with `tools/browser-screenshots.mjs` on both builds: picking, the toolbar,
-highlights, orbiting, the view cube, sections, hidden edges and box selection. Seen then and not yet looked into: in the
-multithreaded build, the palette's search box sometimes starts with the "k" of Ctrl+K.
+highlights, orbiting, the view cube, sections, hidden edges and box selection. Seen then: in the multithreaded build,
+the palette's search box sometimes starts with the "k" of Ctrl+K. *Looked into* (November 2026), the likely cause:
+Avalonia.Browser's `keydown` listener (in its `avalonia.js`) calls `preventDefault()` only once the promise from
+.NET's key handler settles. In the multithreaded build that handler runs on the UI thread, so the answer can come after
+the browser has finished with the event; the key is then treated as not handled, and its text reaches Swarf after the
+palette has taken the focus. (Avalonia's .NET side wasn't decompiled to confirm the last step, and it hasn't been
+reproduced in a real browser here.) The palette now ignores the opening key's character ("k", or the space of Space)
+when it arrives before any key has come down in its box, since a key typed on purpose always comes down first; the
+headless tests replay that order of events, and fail without the fix.
 
 ## Decided (owner, 16 November 2026)
 
@@ -191,3 +210,22 @@ multithreaded build, the palette's search box sometimes starts with the "k" of C
   hear it from us first.
 - **The Free plan's quota:** the site stops when it's used up. The budget alert and Azure's usage figures give
   warning; moving to Standard is a setting, not a migration.
+- **The hang:** the multithreaded build sometimes hangs as it starts, in headless Chrome at least. The AOT spike saw it
+  on loading the page again in the same tab; it isn't the reload: a first visit in a fresh Chrome hangs too. Looked into
+  for an hour (19 November 2026, with the fallback's fix), on an M1 Pro with Playwright's Chrome for Testing (build
+  1243), not in a headed browser:
+  - **How often:** 4 in 12 fresh start-ups of the build from `main`, and 4 in 20 with the fallback's fix, so not the
+    fix's doing. The machine was busy (two hung renderers left from the spike's runs were spinning throughout), which
+    may make it likelier. The single-threaded build has never hung.
+  - **What it is:** the renderer sits at 100% of a core and stops answering Chrome's debugging protocol. Paused
+    through the protocol, the page's main thread is in .NET's runtime: a JavaScript promise resolving into .NET
+    (`complete_task_wrapper`, then `mono_wasm_invoke_jsexport_async_post`) calls `malloc`, which spins waiting for a
+    lock (the main thread can't block, so it spins and runs other threads' queued calls meanwhile); one of those calls
+    spins on a lock in its turn. A macOS sample shows a worker thread blocked in a wait inside WebAssembly at the same
+    time. That looks like a deadlock in the runtime's threads (a worker holding the lock and waiting on the main
+    thread), not in Swarf's code; the names below `malloc` are stripped in the published build, so which locks isn't
+    known.
+  - **Not done:** a fix (none is small and sure from here); a headed browser, Firefox or Safari; a debug build of the
+    runtime with names, which would say which locks. A person who meets it sees the splash for ever, and reloading
+    may start it. CI's fallback check tries the multithreaded start-up twice, warning on the first failure, so it shows
+    up in the run's annotations without failing it at random.

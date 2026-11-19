@@ -16,6 +16,15 @@ how to use it all.
   spreadsheet, which it isn't.
 - **0.2 doesn't open 0.1's files.** The file format changed with the names (version 3). A 0.1 file is refused with a
   message saying so, never opened wrongly. Only Swarf's owner and one tester had used 0.1.
+- **Format 3 files no longer open either.** 0.2's file is format 4, the first of a set of changes that settle the
+  format before 1.0. A file saved by an earlier 0.2 build (format 3), or by 0.1, is refused with a message saying so;
+  nothing converts it. While the changes are being made, a file also records which development build's draft of
+  format 4 it is, and a build refuses another draft rather than misread it.
+- **A file is read strictly.** Anything in a file that Swarf doesn't know (a field, an operation, a parameter, a choice,
+  a block, a setting) is refused, saying what and where, never skipped quietly.
+- **Choices are kept by a key.** A file stores `"choice": "to-depth"` where it stored the words shown, "To a depth",
+  so a label can be reworded without breaking files. The app shows the names as before; assistants and the command line
+  take either the name or the key. Text's alignment now reads **Centre**.
 
 ### Exploring a large graph
 
@@ -96,6 +105,26 @@ how to use it all.
   shows the grid and the origin too, with switches to hide them.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
+
+### Finding things in the palette
+
+- **The palette knows the words you bring.** Type the word from Fusion, FreeCAD, Onshape, Tinkercad, OpenSCAD or
+  plain English, and Swarf's own comes up, saying why: "pocket" or "pad" finds Extrude sketch, "subtract" Cut,
+  "bevel" Chamfer, "hollow" Shell, "array" the patterns, "round" Fillet ("matches ‘round’"). Words match anywhere in a
+  title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
+  are searched last ("funnel" finds Loft). An exact title still comes first.
+- **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
+  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  rather than a near-match that isn't the answer. A search that finds nothing says what to try.
+- **What you used recently comes first** when the box is empty, remembered between launches.
+- **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
+
+### The web app
+
+- **The basic version opens where the full one can't.** A browser that can't run the web app's threads (one embedded
+  in another app, say) now gets the basic version, which freezes while Kerf works and says so. Before, it showed an
+  error and Swarf's logo, and never started. A browser with WebAssembly turned off, or one where Swarf can't start
+  at all, now says so plainly.
 
 ## 0.1.0 (not yet released)
 

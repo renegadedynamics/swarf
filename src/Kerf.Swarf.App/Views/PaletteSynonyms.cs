@@ -1,0 +1,161 @@
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// The words people bring to the palette from other programs (Fusion, FreeCAD, Onshape, Tinkercad, OpenSCAD) and from
+/// plain English, for Swarf's operations and commands. Kept here, by the operation's id or the command's title, not in
+/// the operations' definitions: they are how the palette finds things, not what the operations are. A test checks
+/// every key names something the palette offers, so a rename fails loudly rather than leaving a synonym behind.
+/// </summary>
+/// <remarks>
+/// A word here must be something Swarf really does: a word for something it hasn't got belongs in
+/// <see cref="PaletteAbsent"/>, which a test keeps apart from this table. A word the title already has isn't needed.
+/// </remarks>
+public static class PaletteSynonyms
+{
+    /// <summary>The synonyms of an operation (by id) or a command (by title); empty if it has none.</summary>
+    public static IReadOnlyList<string> For(string key) => Table.GetValueOrDefault(key) ?? [];
+
+    public static readonly IReadOnlyDictionary<string, string[]> Table = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        // ----- Values
+        ["value.number"] = ["parameter", "variable", "user parameter", "size", "value", "constant"],
+        ["value.boolean"] = ["boolean", "true or false", "checkbox", "toggle", "flag", "switch on or off"],
+        ["value.vector"] = ["vector", "xyz", "position", "point in space"],
+
+        // ----- Primitives
+        ["part.box"] = ["cube", "cuboid", "block", "rectangular prism", "brick"],
+        ["part.cylinder"] = ["rod", "disc", "disk", "puck", "post"],
+        ["part.sphere"] = ["ball", "globe", "dome"],
+        ["part.cone"] = ["frustum", "pointed"],
+        ["part.torus"] = ["ring", "donut", "doughnut", "o-ring"],
+        ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
+
+        // ----- Placing
+        ["op.move"] = ["translate", "position", "shift", "nudge", "place"],
+        ["op.rotate"] = ["turn", "orient", "angle", "tilt"],
+
+        // ----- Booleans
+        ["op.union"] = ["combine", "merge", "add", "join", "fuse", "weld", "group", "boolean add"],
+        ["op.cut"] = ["subtract", "difference", "remove", "minus", "carve", "boolean subtract"],
+        ["op.intersect"] = ["intersection", "common", "overlap", "keep shared"],
+        ["op.union-all"] = ["combine", "merge", "add", "join", "fuse", "many"],
+        ["op.cut-all"] = ["subtract", "difference", "remove", "minus", "many"],
+
+        // ----- Features
+        ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
+        ["op.chamfer"] = ["bevel", "angled edge", "edge break"],
+        ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
+        ["op.extrude"] = ["press pull", "push pull", "raise", "offset face"],
+        ["op.extrude-sketch"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut"],
+        ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole"],
+        ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
+        ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
+        ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half"],
+        ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
+        ["op.loft"] = ["blend", "transition", "morph"],
+        ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail"],
+
+        // ----- Patterns
+        ["op.mirror"] = ["flip", "reflect", "symmetry", "mirror image"],
+        ["op.pattern-line"] = ["array", "linear array", "linear pattern", "rectangular pattern", "repeat", "copy", "duplicate", "grid", "row"],
+        ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar array", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
+
+        // ----- Outlines
+        ["outline.helix"] = ["spiral", "coil", "spring", "corkscrew"],
+        ["sketch.regions"] = ["profile", "profiles", "faces of a sketch", "enclosed areas"],
+
+        // ----- Selectors
+        ["select.edges"] = ["pick edges", "edge selection", "choose edges"],
+        ["select.faces"] = ["pick faces", "face selection", "choose faces"],
+
+        // ----- Sketches
+        ["sketch.constrained"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
+        ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
+        ["sketch.union"] = ["combine sketches", "merge sketches"],
+        ["sketch.cut"] = ["subtract sketches", "difference of sketches"],
+        ["sketch.intersect"] = ["common area"],
+        ["sketch.move"] = ["translate sketch", "position sketch"],
+        ["sketch.offset"] = ["inset", "outset", "grow", "shrink", "outline"],
+        ["sketch.round-corners"] = ["fillet corners", "sketch fillet", "radius corners"],
+        ["sketch.place"] = ["workplane", "plane", "construction plane", "sketch plane"],
+        ["sketch.on-face"] = ["workplane", "sketch on face", "on a face", "face sketch"],
+        ["Rectangle"] = ["square", "rect"],
+        ["Circle"] = ["disc", "disk"],
+        ["Polygon"] = ["hexagon", "hex", "triangle", "octagon", "pentagon", "nut"],
+        ["Slot"] = ["obround", "stadium", "oblong", "elongated hole"],
+        ["Rounded rectangle"] = ["rounded square", "rounded box", "pill"],
+
+        // ----- In a sketch only
+        ["geometry.point"] = ["dot", "vertex", "hole centre"],
+        ["geometry.line"] = ["segment", "straight", "edge"],
+        ["geometry.arc"] = ["curve", "radius line"],
+        ["constraint.coincident"] = ["constrain", "join points", "connect", "snap together"],
+        ["constraint.on"] = ["constrain", "point on curve", "on line"],
+        ["constraint.horizontal"] = ["constrain", "level"],
+        ["constraint.vertical"] = ["constrain", "upright", "plumb"],
+        ["constraint.parallel"] = ["constrain"],
+        ["constraint.perpendicular"] = ["constrain", "right angle", "square to", "normal"],
+        ["constraint.collinear"] = ["constrain", "in line"],
+        ["constraint.tangent"] = ["constrain", "smooth", "touching"],
+        ["constraint.equal"] = ["constrain", "same length", "same size", "same radius"],
+        ["constraint.concentric"] = ["constrain", "same centre", "same center"],
+        ["constraint.midpoint"] = ["constrain", "middle", "centre of line"],
+        ["constraint.symmetric"] = ["constrain", "mirror about"],
+        ["constraint.fix"] = ["constrain", "lock", "anchor", "ground", "pin"],
+        ["dimension.distance"] = ["dimension", "size", "spacing", "gap"],
+        ["dimension.hdistance"] = ["dimension", "size", "width"],
+        ["dimension.vdistance"] = ["dimension", "size", "height"],
+        ["dimension.length"] = ["dimension", "size", "long"],
+        ["dimension.radius"] = ["dimension", "size"],
+        ["dimension.diameter"] = ["dimension", "size", "dia", "bore size"],
+        ["dimension.angle"] = ["dimension", "degrees"],
+        ["dimension.sweep"] = ["dimension", "arc angle"],
+
+        // ----- Programs
+        ["value.is-error"] = ["try", "catch", "failed", "fallback"],
+        ["list.push"] = ["append", "add to list"],
+        ["list.count"] = ["length of list", "number of items", "how many"],
+        ["flow.if"] = ["condition", "branch", "else", "when"],
+        ["flow.switch"] = ["case", "choose", "match"],
+        ["flow.for"] = ["loop", "for", "iterate", "times"],
+        ["flow.while"] = ["loop", "repeat while"],
+        ["flow.until"] = ["loop", "repeat until"],
+        ["value.object"] = ["object", "struct", "folder", "inputs"],
+        ["value.list"] = ["sequence", "collection", "items"],
+        ["New function"] = ["module", "macro", "reusable", "subroutine", "define"],
+
+        // ----- Commands
+        ["Undo"] = ["revert", "step back"],
+        ["Delete the node"] = ["remove", "erase", "trash"],
+        ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
+        ["Open…"] = ["load", "open file"],
+        ["Save"] = ["store", "write"],
+        ["Export as C#…"] = ["code", "csharp", "c sharp", "program"],
+        ["Export as STL… (for 3D printing)"] = ["print", "slicer", "download", "mesh", "cura", "prusa", "bambu"],
+        ["Export as 3MF… (for 3D printing)"] = ["print", "slicer", "download", "prusa", "bambu", "orca"],
+        ["Export as STEP… (for other CAD programs)"] = ["download", "fusion", "freecad", "onshape", "solidworks", "stp", "cad"],
+        ["Draw the selected sketch in the view"] = ["edit sketch", "sketch mode", "enter sketch"],
+        ["Fit the model in the view"] = ["zoom to fit", "zoom all", "zoom extents", "home", "frame"],
+        ["Expand every node"] = ["unfold", "open all", "show blocks"],
+        ["Collapse every node"] = ["fold", "close all", "hide blocks"],
+        ["Open the guide"] = ["help", "docs", "documentation", "manual", "tutorial", "how to"],
+        ["Welcome"] = ["getting started", "start", "begin", "first steps"],
+        ["About Swarf"] = ["version", "report a problem", "bug"],
+        ["Section box"] = ["clip", "cross section", "clipping box"],
+        ["Section across X"] = ["clip", "cross section", "section plane"],
+        ["Section across Y"] = ["clip", "cross section", "section plane"],
+        ["Section across Z"] = ["clip", "cross section", "section plane"],
+        ["Previous view"] = ["back", "last view"],
+        ["Orthographic or perspective"] = ["projection", "parallel", "ortho"],
+        ["Hidden edges dashed, or not"] = ["x-ray", "see through", "hidden lines"],
+        ["Isolate the picked faces"] = ["solo", "hide others"],
+        ["Show all faces and shapes"] = ["unhide", "show hidden", "reveal"],
+        ["Focus on the selected shape"] = ["solo", "ghost the rest"],
+        ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
+        ["Select similar"] = ["select same", "select like", "matching"],
+        ["Dark theme"] = ["dark mode", "night"],
+        ["Light theme"] = ["light mode", "day"],
+        ["Theme as the system's"] = ["auto theme", "follow the system"],
+        ["Chat with Claude"] = ["ai", "assistant", "llm"],
+    };
+}

@@ -1,0 +1,28 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "92tbnx8sv5",
+      "operation": "flow.while",
+      "arguments": {
+        "limit": {
+          "number": 1000,
+          "unit": ""
+        }
+      },
+      "blocks": [
+        {
+          "name": "condition",
+          "nodes": []
+        },
+        {
+          "name": "body",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}
