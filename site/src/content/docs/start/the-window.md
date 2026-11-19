@@ -32,7 +32,7 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 Type the word you know, from another program or plain English; you don't need Swarf's.
 
 - **Other programs' words** find Swarf's, and the row says why: "pocket", "pad" or "boss" finds **Extrude sketch**,
-  "subtract" or "difference" **Cut**, "combine" **Union**, "bevel" **Chamfer**, "hollow" **Shell**, "array"
+  "subtract" or "difference" **Cut**, "combine" **Join**, "bevel" **Chamfer**, "hollow" **Shell**, "array"
   the patterns, and "round" **Fillet**, marked *matches ‘round’*, so you learn Swarf's word as you go.
 - **Anywhere, in any order:** "rude" finds Extrude, and "sketch extrude" finds Extrude sketch.
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
