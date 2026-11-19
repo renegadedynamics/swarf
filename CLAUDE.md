@@ -16,8 +16,9 @@ with). Spike write-ups go in `docs/spikes/`.
   Kerf's GitHub is `renegadedynamics/kerf`; clone it to `../kerf` if it isn't there. Where Swarf needs something Kerf
   lacks, make the change on a branch in Kerf, by Kerf's own rules (`kernel/docs/agents/common-rules-19.md` and
   `kernel/docs/design-rules.md`), and open a pull request there saying what Swarf needs and why, with a small example.
-  The owner merges Kerf's pull requests. Swarf's `main` builds only against a Kerf that is on nuget.org, so a Swarf
-  change that needs a new Kerf waits for its release. A fault found in Kerf and not fixed is written up in
+  The session directing the work reviews and merges them, by the rule under **Merging** below (owner, 19 November
+  2026); Kerf's tags and releases stay the owner's. Swarf's `main` builds only against a Kerf that is on nuget.org, so
+  a Swarf change that needs a new Kerf waits for its release. A fault found in Kerf and not fixed is written up in
   [docs/kerf-requests.md](docs/kerf-requests.md), as before.
 - **Build on settled conventions only.** Ask before relying heavily on a *proposed* one, and don't build on an *open*
   one. When work settles or changes a convention, update conventions.md in the same change. Until 1.0 any convention
@@ -33,7 +34,8 @@ with). Spike write-ups go in `docs/spikes/`.
   Spikes go on `spike/…` branches and aren't merged; their write-ups are. Base every pull request on `main` (or the
   release branch it fixes), never on another open branch.
 - **Merging** (owner, 19 November 2026): while the work in the roadmap's "Closing the gap" is under way, the session
-  directing it reviews and merges the pull requests of the agents it has set to work, so the owner isn't waited on.
+  directing it reviews and merges the pull requests of the agents it has set to work, in Swarf and in Kerf, so the
+  owner isn't waited on.
   An agent never merges its own. Nothing merges with a conflict or a failed check. The one exception is a check that
   timed out because no runner was free (most often macOS), and only when the same change passed on the other
   platforms and touches nothing particular to that one. Tags and releases stay the owner's.
