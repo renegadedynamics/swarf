@@ -159,6 +159,7 @@ public sealed partial class MainView
                 var graph = GraphFile.Read(file.Data);
                 Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
                 Watch(Encoding.UTF8.GetString(file.Data));
+                RememberRecent();
                 Model.FitWhenShown();
             }
         }
@@ -179,6 +180,7 @@ public sealed partial class MainView
                 var graph = GraphFile.Read(file.Data);
                 Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
                 Watch(Encoding.UTF8.GetString(file.Data));
+                RememberRecent();
                 Model.FitWhenShown();
             }
             else
@@ -227,6 +229,7 @@ public sealed partial class MainView
                 // The graph saved is the one written, even if it changed while the dialog was open.
                 Store.Dispatch(now => ReferenceEquals(now.Graph, s.Graph) ? Commands.Saved(now, name) : now with { FileName = name });
                 Watch(Encoding.UTF8.GetString(data));
+                RememberRecent();
             }
         }
         catch (Exception e)

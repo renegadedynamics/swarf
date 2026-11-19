@@ -199,7 +199,7 @@ public static class DocScenes
             return;
         }
 
-        MainView.SetTheme(ThemeVariant.Light);
+        MainView.ApplyTheme(ThemeVariant.Light);
         try
         {
             await scene(view);
