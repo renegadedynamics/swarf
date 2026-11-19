@@ -105,8 +105,11 @@ public sealed record FrameState(
     /// <summary>The printer's bed, or none.</summary>
     public PrinterBed? Bed { get; init; }
 
-    /// <summary>A line of warning drawn in the view, such as why the model doesn't fit the bed.</summary>
+    /// <summary>A warning drawn in the view, such as why the model doesn't fit the bed.</summary>
     public string? Warning { get; init; }
+
+    /// <summary>A quieter note drawn where a warning would be, such as that the model fits the bed only turned.</summary>
+    public string? Remark { get; init; }
 }
 
 /// <summary>
@@ -193,8 +196,18 @@ public sealed class Renderer
         out vec3 c;
         out vec3 world;
         void main() {
-            vec4 ca = mvp * vec4(a, 1.0);
-            vec4 cb = mvp * vec4(b, 1.0);
+            // Clipped to the near plane (z = -w) first: a segment passing behind the eye (the eye inside a printer's
+            // build volume) would otherwise divide by a w of the wrong sign and swing across the screen. The same in C#,
+            // tested: Renderer.ClipToNear.
+            vec3 pa = a;
+            vec3 pb = b;
+            vec4 ca = mvp * vec4(pa, 1.0);
+            vec4 cb = mvp * vec4(pb, 1.0);
+            float da = ca.z + ca.w;
+            float db = cb.z + cb.w;
+            if (da < 0.0 && db < 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); c = vec3(0.0); world = a; return; }  // all behind: off
+            if (da < 0.0) { pa = mix(a, b, da / (da - db)); ca = mvp * vec4(pa, 1.0); }
+            if (db < 0.0) { pb = mix(b, a, db / (db - da)); cb = mvp * vec4(pb, 1.0); }
             vec2 half_ = viewport * 0.5;
             vec2 d = cb.xy / cb.w * half_ - ca.xy / ca.w * half_;
             float len = length(d);
@@ -206,7 +219,7 @@ public sealed class Renderer
             p.z -= 0.002 * p.w;   // in front of the faces the edge lies on, and of its own thin line
             gl_Position = p;
             c = colour * tint;
-            world = (model * vec4(corner.x < 0.5 ? a : b, 1.0)).xyz;
+            world = (model * vec4(corner.x < 0.5 ? pa : pb, 1.0)).xyz;
         }
         """;
 
@@ -385,10 +398,12 @@ public sealed class Renderer
         }
         """;
 
-    // The spacing is the rule GroundGrid.At gives, worked out per pixel from how long a pixel is there, so lines far off
-    // in perspective step up a decade rather than crowding into a solid sheet. Lines fade with distance from the eye
-    // (orthographically, from the view's middle across the plane) and as the plane turns edge-on.
-    private const string GroundFs = """
+    // The spacing is the rule GroundGrid.At gives (its C# copy, which the tests check: change both together), worked out
+    // per pixel from how long a pixel is there, so lines far off in perspective step up a decade rather than crowding
+    // into a solid sheet. Its constants come in as uniforms ("rule", "alphas") from GroundGrid's, never written here.
+    // Lines fade with distance from the eye (orthographically, from the view's middle across the plane) and as the plane
+    // turns edge-on.
+    internal const string GroundFs = """
         #version 300 es
         precision highp float;
         in vec3 world;
@@ -413,10 +428,12 @@ public sealed class Renderer
 
         const float LN10 = 2.302585093;
 
-        // How much of a pixel lines of a spacing cover, each line a width in device pixels, smoothed over one pixel.
-        float lines(float spacing, float width) {
+        // How much of a pixel lines of a spacing cover, each line a width in device pixels, smoothed over one pixel. The
+        // derivative is the world's, taken once and divided by the spacing: the spacing changes from pixel to pixel where
+        // it steps a decade, and fwidth of world / spacing there would be huge, a bright seam on GPUs with fine derivatives.
+        float lines(vec2 fw, float spacing, float width) {
             vec2 c = world.xy / spacing;
-            vec2 d = max(fwidth(c), vec2(1e-7));
+            vec2 d = max(fw / spacing, vec2(1e-7));
             vec2 g = abs(fract(c - 0.5) - 0.5) / d;
             return clamp(width * 0.5 + 0.5 - min(g.x, g.y), 0.0, 1.0);
         }
@@ -429,6 +446,7 @@ public sealed class Renderer
             vec3 towards = ortho > 0.5 ? forward : normalize(world - eye);
             float fade = (1.0 - smoothstep(0.3 * reach, reach, away)) * smoothstep(0.02, 0.3, abs(towards.z));
 
+            vec2 fw = fwidth(world.xy);
             // How long a device-independent pixel is here, along whichever of X and Y it's longer.
             vec2 dx = dFdx(world.xy);
             vec2 dy = dFdy(world.xy);
@@ -442,15 +460,15 @@ public sealed class Renderer
                 float s = pow(10.0, level);
                 float t = clamp(log(s / wanted) / LN10, 0.0, 1.0);
                 t = t * t * (3.0 - 2.0 * t);
-                a = max(max(alphas.x * t * lines(s, scale),
-                            mix(alphas.x, alphas.y, t) * lines(s * 10.0, scale * mix(1.0, 1.5, t))),
-                        alphas.y * lines(s * 100.0, scale * 1.5));
+                a = max(max(alphas.x * t * lines(fw, s, scale),
+                            mix(alphas.x, alphas.y, t) * lines(fw, s * 10.0, scale * mix(1.0, 1.5, t))),
+                        alphas.y * lines(fw, s * 100.0, scale * 1.5));
                 a *= fade;
             }
 
             if (axes > 0.5) {
                 // The X axis is the line y = 0, the Y axis x = 0, a little wider than the grid's heaviest lines.
-                vec2 d = max(fwidth(world.xy), vec2(1e-7));
+                vec2 d = max(fw, vec2(1e-7));
                 float w = 2.0 * scale;
                 float ax = clamp(w * 0.5 + 0.5 - abs(world.y) / d.y, 0.0, 1.0) * 0.85 * fade;
                 float ay = clamp(w * 0.5 + 0.5 - abs(world.x) / d.x, 0.0, 1.0) * 0.85 * fade;
@@ -1156,7 +1174,8 @@ public sealed class Renderer
 
     private void DrawOverlays(FrameState s)
     {
-        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null)
+        if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
+            s.Remark is null)
         {
             return;
         }
@@ -1176,9 +1195,9 @@ public sealed class Renderer
             DrawAxisLetters(s);
         }
 
-        if (s.Warning is { } warning)
+        if ((s.Warning ?? s.Remark) is { } said)
         {
-            DrawWarning(s, warning);
+            DrawWarning(s, said, warning: s.Warning is not null);
         }
 
         if (s.Box is { } box)
@@ -1299,26 +1318,77 @@ public sealed class Renderer
         }
     }
 
-    /// <summary>A warning in the view, top left (the view cube is top right), in the warning colour on a panel: as many
-    /// lines as it needs to fit beside the cube, broken after its colon and between its clauses.</summary>
-    private void DrawWarning(FrameState s, string warning)
+    /// <summary>
+    /// A warning in the view, top left (the view cube is top right), in the warning colour on a panel; or, in its place, a
+    /// quieter remark in the panel's text colour. As many lines as it needs to fit beside the cube, broken after its colon
+    /// and between its clauses. Laid out, and its text drawn into a texture, only when the text or the view's width
+    /// changes; the texture before is deleted then, so changing numbers and resizing don't pile textures up.
+    /// </summary>
+    private void DrawWarning(FrameState s, string text, bool warning)
     {
         var c = s.Colours;
-        var margin = (float)(12 * s.Scale);
-        // About 6.2 pixels a character at the app's small size in Inter; the room is the view's width, clear of the cube.
-        const double perCharacter = 6.2, padding = 24;
-        var room = s.Width - 2 * margin - (float)(140 * s.Scale);
-        var lines = WarningLines(warning, (int)Math.Max(20, (room / s.Scale - padding) / perCharacter));
-        var width = MathF.Round(MathF.Max(40, MathF.Min((float)((lines.Max(l => l.Length) * perCharacter + padding) * s.Scale), room)));
-        var line = MathF.Round((float)(18 * s.Scale));
-        var pad = MathF.Round((float)(3 * s.Scale));
-        var panel = new PixelRect(MathF.Round(margin), MathF.Round(margin), width, lines.Count * line + 2 * pad);
-        var labels = LabelTexture(lines, (int)width, (int)line, NoteLayout.TextSize * s.Scale);
-        OverlayPanel(s, panel, c.Warning, c.CubeFace, (float)(Toolbar.Radius * s.Scale));
-        for (var i = 0; i < lines.Count; i++)
+        var key = (text, s.Width, s.Scale);
+        if (!Equals(key, _warningKey))
         {
-            OverlayRect(s, new PixelRect(panel.X, panel.Y + pad + i * line, width, line), c.CubeFace, 0, labels, i, lines.Count, text: c.Warning);
+            if (_warningTexture != 0)
+            {
+                _gl.DeleteTexture(_warningTexture);
+                _warningTexture = 0;
+            }
+
+            _warningKey = key;
+            var margin = (float)(12 * s.Scale);
+            // About 6.2 pixels a character at the app's small size in Inter; the room is the view's width, clear of the cube.
+            const double perCharacter = 6.2, padding = 24;
+            var room = s.Width - 2 * margin - (float)(140 * s.Scale);
+            _warningLines = WarningLines(text, (int)Math.Max(20, (room / s.Scale - padding) / perCharacter));
+            var width = MathF.Round(MathF.Max(40, MathF.Min((float)((_warningLines.Max(l => l.Length) * perCharacter + padding) * s.Scale), room)));
+            var line = MathF.Round((float)(18 * s.Scale));
+            var pad = MathF.Round((float)(3 * s.Scale));
+            _warningPanel = new PixelRect(MathF.Round(margin), MathF.Round(margin), width, _warningLines.Count * line + 2 * pad);
+            if (_labelArtist is not null)
+            {
+                var (rgba, w, h) = _labelArtist(_warningLines, (int)width, (int)line, NoteLayout.TextSize * s.Scale);
+                _warningTexture = _gl.Texture(rgba, w, h);
+            }
         }
+
+        var colour = warning ? c.Warning : c.CubeText;
+        var edge = warning ? c.Warning : Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f);
+        var panel = _warningPanel;
+        var rows = _warningLines.Count;
+        var rowHeight = MathF.Round((float)(18 * s.Scale));
+        var top = MathF.Round((float)(3 * s.Scale));
+        OverlayPanel(s, panel, edge, c.CubeFace, (float)(Toolbar.Radius * s.Scale));
+        for (var i = 0; i < rows; i++)
+        {
+            OverlayRect(s, new PixelRect(panel.X, panel.Y + top + i * rowHeight, panel.Width, rowHeight), c.CubeFace, 0, _warningTexture, i, rows, text: colour);
+        }
+    }
+
+    // The warning or remark as last laid out: its text and the view's width and scale, its lines, its panel and texture.
+    private object? _warningKey;
+    private List<string> _warningLines = [];
+    private PixelRect _warningPanel;
+    private int _warningTexture;
+
+    /// <summary>
+    /// A segment's ends in clip space, clipped to the near plane (z = −w), as the thick-line shader (ThickVs) clips them
+    /// before dividing by w: change one, change the other. Null if all of it is behind the near plane.
+    /// </summary>
+    internal static (Vector3 A, Vector3 B)? ClipToNear(Vector3 a, Vector3 b, Matrix4x4 mvp)
+    {
+        var ca = Vector4.Transform(new Vector4(a, 1), mvp);
+        var cb = Vector4.Transform(new Vector4(b, 1), mvp);
+        float da = ca.Z + ca.W, db = cb.Z + cb.W;
+        if (da < 0 && db < 0)
+        {
+            return null;
+        }
+
+        var pa = da < 0 ? Vector3.Lerp(a, b, da / (da - db)) : a;
+        var pb = db < 0 ? Vector3.Lerp(b, a, db / (db - da)) : b;
+        return (pa, pb);
     }
 
     /// <summary>A warning in lines of at most about <paramref name="most"/> characters: its first line to its colon, then
