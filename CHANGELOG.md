@@ -91,6 +91,13 @@ how to use it all.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 
+### The web app
+
+- **The basic version opens where the full one can't.** A browser that can't run the web app's threads (one embedded
+  in another app, say) now gets the basic version, which freezes while Kerf works and says so. Before, it showed an
+  error and Swarf's logo, and never started. A browser with WebAssembly turned off, or one where Swarf can't start
+  at all, now says so plainly.
+
 ## 0.1.0 (not yet released)
 
 The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.
