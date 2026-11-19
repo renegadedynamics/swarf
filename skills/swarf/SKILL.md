@@ -46,7 +46,7 @@ it, so check each node works on what you meant.
 | `90°` | an angle |
 | `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
 | `yes`, `no` | yes or no |
-| `Z` | a choice, by name (`swarf ops` lists them) |
+| `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `above` | the node above |
 | `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a property of a group, an item of a list (from 0) |
