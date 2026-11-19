@@ -396,9 +396,58 @@ public static class Commands
     /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
     public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
 
-    /// <summary>Renames a function, or changes its inputs.</summary>
-    public static AppState SetFunction(AppState s, Function function) =>
-        s.Graph.Function(function.Id) is { } old && old != function ? Edit(s, s.Graph.WithFunction(function)) : s;
+    /// <summary>
+    /// Renames a function, or changes its inputs. Inputs' names are how calls give them and the body uses them, so they
+    /// must be there and unique (a file with two alike is refused), and calls follow: a renamed input (one whose place
+    /// is kept) is renamed in every call and in the body, and a removed one's argument leaves its calls, since a call
+    /// giving an input its function hasn't got is refused on opening too. A body's use of a removed input stays, and is
+    /// its node's error.
+    /// </summary>
+    public static AppState SetFunction(AppState s, Function function)
+    {
+        if (s.Graph.Function(function.Id) is not { } old || old == function ||
+            function.Inputs.Any(i => string.IsNullOrWhiteSpace(i.Name)) ||
+            function.Inputs.Select(i => i.Name).Distinct(StringComparer.Ordinal).Count() != function.Inputs.Count)
+        {
+            return s;
+        }
+
+        var renamed = old.Inputs.Count == function.Inputs.Count
+            ? old.Inputs.Zip(function.Inputs).Where(p => p.First.Name != p.Second.Name).ToDictionary(p => p.First.Name, p => p.Second.Name, StringComparer.Ordinal)
+            : [];
+        var kept = function.Inputs.Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
+        var graph = s.Graph.WithFunction(renamed.Count == 0 ? function : function with { Body = WithInputsRenamed(function.Body, renamed) });
+        foreach (var call in Tree.AllNodes(graph).Where(n => n.Operation == function.Id).ToList())
+        {
+            var arguments = call.Arguments
+                .Select(a => (Name: renamed.GetValueOrDefault(a.Key, a.Key), Argument: a.Value))
+                .Where(a => kept.Contains(a.Name))
+                .ToSchematiqDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal);
+            if (!arguments.SequenceEqual(call.Arguments))
+            {
+                graph = graph.Replace(call with { Arguments = arguments });
+            }
+        }
+
+        return Edit(s, graph);
+    }
+
+    private static ISchematiqList<Node> WithInputsRenamed(ISchematiqList<Node> nodes, IReadOnlyDictionary<string, string> renamed)
+    {
+        Argument Renamed(Argument a) => a switch
+        {
+            Input i when renamed.TryGetValue(i.Name, out var name) => new Input(name),
+            PathReference p => p with { Root = Renamed(p.Root) },
+            Call c => c with { Arguments = c.Arguments.ToSchematiqDictionary(x => x.Key, x => Renamed(x.Value), StringComparer.Ordinal) },
+            _ => a,
+        };
+
+        return nodes.Select(n => n with
+        {
+            Arguments = n.Arguments.ToSchematiqDictionary(x => x.Key, x => Renamed(x.Value), StringComparer.Ordinal),
+            Blocks = n.Blocks.Select(b => b with { Nodes = WithInputsRenamed(b.Nodes, renamed) }).ToSchematiqList(),
+        }).ToSchematiqList();
+    }
 
     /// <summary>
     /// The graph as it now is on disk, changed outside Swarf (by the swarf command line, say), taken in as one undo

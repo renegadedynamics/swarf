@@ -62,8 +62,8 @@ public sealed class TextTests
         // 1 mm deep into the top of a 60 × 20 × 5 box: the box less the letters' area × 1 mm.
         var box = Box(60, 20, 5);
         var text = TextNode("Swarf");
-        var onTop = Node("sketch.place", ("sketch", Up), ("plane", Choice("XY")), ("offset", Mm(2.5)));
-        var engraved = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("Cut")), ("target", Ref(box)));
+        var onTop = Node("sketch.place", ("sketch", Up), ("plane", Choice("xy")), ("offset", Mm(2.5)));
+        var engraved = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("cut")), ("target", Ref(box)));
         var letters = SketchOf(await Last(text));
         var part = Assert.IsType<PartValue>(await Last(box, text, onTop, engraved)).Part;
         Assert.Equal(60 * 20 * 5 - letters.Area * 1, part.Volume, 4);
@@ -72,7 +72,7 @@ public sealed class TextTests
     [Fact]
     public async Task It_exports_as_Kerfs_MakeText_and_gives_the_graphs_result()
     {
-        var graph = Graph.Of(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("Bold")), ("across", Choice("Left"))),
+        var graph = Graph.Of(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("bold")), ("across", Choice("left"))),
                              Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2))));
         var expected = ((PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]).Part;
         var code = CSharpExport.Export(graph);

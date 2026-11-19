@@ -1,0 +1,216 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "htc47iknbc",
+      "name": "inputs",
+      "operation": "value.object",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "8jz486tfse",
+              "name": "length",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 60,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "k96ufbz58m",
+              "name": "width",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 30,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "3uecv2bxbb",
+              "name": "thickness",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "uf4bphjfwq",
+              "name": "corner",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "8vexr2ztff",
+              "name": "hole",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qzxs9msq3f",
+      "name": "derived",
+      "operation": "value.object",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "uydj5983np",
+              "name": "hole_radius",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.divide",
+                  "arguments": {
+                    "a": {
+                      "path": {
+                        "root": {
+                          "node": "htc47iknbc"
+                        },
+                        "steps": [
+                          "hole"
+                        ]
+                      }
+                    },
+                    "b": {
+                      "number": 2,
+                      "unit": ""
+                    },
+                    "bare": {
+                      "text": "b"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sujkmav72n",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "length"
+            ]
+          }
+        },
+        "width": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "width"
+            ]
+          }
+        },
+        "height": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "thickness"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "rcjmv94534",
+      "operation": "op.fillet",
+      "arguments": {
+        "shape": "above",
+        "edges": {
+          "call": "select.edges",
+          "arguments": {
+            "shape": "above",
+            "steps": {
+              "text": ".ParallelTo(Axis.Z)"
+            },
+            "fingerprint": {
+              "text": ""
+            }
+          }
+        },
+        "radius": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "corner"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "2577xzebiv",
+      "name": "bore",
+      "operation": "part.cylinder",
+      "arguments": {
+        "radius": {
+          "path": {
+            "root": {
+              "node": "qzxs9msq3f"
+            },
+            "steps": [
+              "hole_radius"
+            ]
+          }
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "dcgiuzbv2r",
+      "name": "spacer",
+      "operation": "op.cut",
+      "arguments": {
+        "shape": {
+          "node": "rcjmv94534"
+        },
+        "tool": "above"
+      }
+    }
+  ]
+}

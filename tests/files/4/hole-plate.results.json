@@ -1,0 +1,60 @@
+{
+  "1": {
+    "kind": "number",
+    "number": 90,
+    "dimension": "length",
+    "warnings": 0
+  },
+  "2": {
+    "kind": "number",
+    "number": 5,
+    "dimension": "none",
+    "warnings": 0
+  },
+  "3": {
+    "kind": "number",
+    "number": 18,
+    "dimension": "length",
+    "warnings": 0
+  },
+  "4": {
+    "kind": "number",
+    "number": 45,
+    "dimension": "length",
+    "warnings": 0
+  },
+  "5": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 12960,
+    "area": 5688,
+    "bounds": [
+      -45,
+      -12,
+      -3,
+      45,
+      12,
+      3
+    ],
+    "warnings": 0
+  },
+  "6": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 11,
+    "edges": 27,
+    "volume": 12111.76998353076,
+    "area": 5970.743338823083,
+    "bounds": [
+      -45,
+      -12,
+      -3,
+      45,
+      12,
+      3
+    ],
+    "warnings": 0
+  }
+}

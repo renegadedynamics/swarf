@@ -12,9 +12,17 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    private static string[] Profiles => ["At the start", "Where it is"];
+    private static ChoiceOption[] Profiles => [new("at-start", "At the start"), new("where-it-is", "Where it is")];
 
-    private static string[] Corners => ["Transformed", "Round", "Right"];
+    private static ChoiceOption[] Corners => [new("transformed", "Transformed"), new("round", "Round"), new("right", "Right")];
+
+    private static Transition TransitionOf(string key) => key switch
+    {
+        "transformed" => Transition.Transformed,
+        "round" => Transition.Round,
+        "right" => Transition.Right,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a way to turn a corner."),
+    };
 
     private static Operation Helix() => new()
     {
@@ -52,7 +60,7 @@ public static partial class BuiltIn
                 Documentation = "What the sketch follows.",
             },
             SketchInput("sketch", "Sketch", above: false) with { Documentation = "The profile to sweep." },
-            ChoiceOf("profile", "Profile", Profiles, "At the start") with
+            ChoiceOf("profile", "Profile", Profiles, "at-start") with
             {
                 Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",
             },
@@ -62,7 +70,7 @@ public static partial class BuiltIn
                 Documentation = "Keep the profile turned towards the path's centre of curvature: on for a thread's profile on a helix, so " +
                                 "it keeps facing the axis. Off, it twists as little as it can.",
             },
-            ChoiceOf("corners", "Corners", Corners, "Transformed") with
+            ChoiceOf("corners", "Corners", Corners, "transformed") with
             {
                 Documentation = "How the profile turns a sharp corner of the path: stretched round it, rounded, or mitred square.",
             },
@@ -91,12 +99,12 @@ public static partial class BuiltIn
                 return faceless;
             }
 
-            if (i.Choice("profile") == "At the start")
+            if (i.Choice("profile") == "at-start")
             {
                 sketch = path.LocationAt(0, frameMethod: frenet ? FrameMethod.Frenet : FrameMethod.Corrected) * sketch;
             }
 
-            var options = new Kerf.Modeling.Operations.SweepOptions { IsFrenet = frenet, Transition = Enum.Parse<Transition>(i.Choice("corners")) };
+            var options = new Kerf.Modeling.Operations.SweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
             return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options));
         },
         Export = e =>
@@ -105,10 +113,10 @@ public static partial class BuiltIn
             // A sketch's open curves, else the curves as they are (an outline's segments, edges): known only as it runs.
             var path = $"Wire.Combine(((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}).Single()";
             var frenet = e["frenet"];
-            var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "Where it is"
+            var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
                 ? e["sketch"]
                 : $"({path}.LocationAt(0, frameMethod: {frenet} ? FrameMethod.Frenet : FrameMethod.Corrected) * {e["sketch"]})";
-            var corners = (e.Literal("corners") as ChoiceValue)?.Choice ?? "Transformed";
+            var corners = TransitionOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "transformed");
             return Combined(e, $"Sweep({sketch}, {path}, new SweepOptions {{ IsFrenet = {frenet}, Transition = Transition.{corners} }}).Value");
         },
     };

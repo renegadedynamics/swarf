@@ -168,6 +168,39 @@ public sealed class ProgramStateTests
     }
 
     [Fact]
+    public void Renaming_or_removing_an_input_carries_its_calls_so_the_file_still_opens()
+    {
+        // A call giving an input its function hasn't got is refused on opening (review of #149): calls follow.
+        var s = Commands.NewFunction(AppState.Empty, "Plate");
+        var f = s.Graph.Function(s.Editing!)!;
+        var size = new FunctionInput("size", ValueKind.Number, Dimension.Length, new NumberValue(20, Dimension.Length));
+        var depth = new FunctionInput("depth", ValueKind.Number, Dimension.Length, new NumberValue(2, Dimension.Length));
+        s = Commands.SetFunction(s, f with { Inputs = [size, depth] });
+        s = Commands.AddNode(s, Registry, "part.box"); // into the body, being edited
+        f = s.Graph.Function(f.Id)!;
+        s = Commands.SetFunction(s, f with { Body = [f.Body[0].WithArgument("length", new Input("size"))] });
+        s = Commands.EditFunction(s, null);
+        s = Commands.AddNode(s, Registry, f.Id);
+        var call = s.Graph.Nodes[^1].Id;
+
+        f = s.Graph.Function(f.Id)!;
+        s = Commands.SetFunction(s, f with { Inputs = [size with { Name = "width" }, depth] });
+        Assert.Equal(["depth", "width"], s.Graph[call].Arguments.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new Input("width"), s.Graph.Function(f.Id)!.Body[0].Arguments["length"]);
+
+        f = s.Graph.Function(f.Id)!;
+        s = Commands.SetFunction(s, f with { Inputs = [f.Inputs[0]] });
+        Assert.Equal(["width"], s.Graph[call].Arguments.Keys);
+        Assert.Equal(GraphFileText(s.Graph), GraphFileText(Core.Files.GraphFile.Read(GraphFileText(s.Graph))));
+
+        // Two inputs of one name aren't made at all.
+        f = s.Graph.Function(f.Id)!;
+        Assert.Same(s, Commands.SetFunction(s, f with { Inputs = [f.Inputs[0], f.Inputs[0]] }));
+    }
+
+    private static string GraphFileText(Graph graph) => Core.Files.GraphFile.Write(graph);
+
+    [Fact]
     public void Only_top_level_numbers_matter_as_parameters_and_the_flag_is_one_undo_step()
     {
         var s = Add(AppState.Empty, "value.number");
