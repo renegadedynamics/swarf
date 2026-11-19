@@ -12,13 +12,18 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    private static string[] HoleKinds => ["Plain", "Counterbored", "Countersunk"];
+    private static ChoiceOption[] HoleKinds => [new("plain", "Plain"), new("counterbored", "Counterbored"), new("countersunk", "Countersunk")];
 
-    private const string CustomSize = "Custom";
+    private const string CustomSize = "custom";
 
-    private static string[] HoleSizes => [.. Holes.Screws.Keys, CustomSize];
+    // A screw's key is its name in lower case ("m3" for M3), as every choice's key is (D15 of docs/format-4.md).
+    private static ChoiceOption[] HoleSizes => [.. Holes.Screws.Keys.Select(k => new ChoiceOption(k.ToLowerInvariant(), k)), new(CustomSize, "Custom")];
 
-    private static string[] HoleEnds => ["Through", "To a depth"];
+    private static ScrewSize ScrewOf(string key) => Holes.Screws[key.ToUpperInvariant()];
+
+    private const string Through = "through";
+
+    private static ChoiceOption[] HoleEnds => [new(Through, "Through"), new("to-depth", "To a depth")];
 
     private static Operation Hole() => new()
     {
@@ -38,12 +43,12 @@ public static partial class BuiltIn
                 FilledFromSketch = true,
                 Documentation = "The solid to drill. A new node fills it in from the face its sketch is placed on.",
             },
-            ChoiceOf("kind", "Kind", HoleKinds, "Plain") with
+            ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {
                 Documentation = "A plain hole; counterbored, so a socket head cap screw's head sits below the surface; or countersunk, so a " +
                                 "countersunk screw's head sits flush.",
             },
-            ChoiceOf("size", "Size", HoleSizes, "M3") with
+            ChoiceOf("size", "Size", HoleSizes, "m3") with
             {
                 Documentation = "The screw: its clearance hole, counterbore and countersink are filled in from the standards. Custom gives them " +
                                 "by hand.",
@@ -70,13 +75,13 @@ public static partial class BuiltIn
                 OnlyWhen = new UsedWhen("size", [CustomSize]),
                 Documentation = "For a countersunk hole: the countersink's included angle, 90° for metric screws (82° for most imperial ones).",
             },
-            ChoiceOf("ends", "Ends", HoleEnds, "Through") with
+            ChoiceOf("ends", "Ends", HoleEnds, Through) with
             {
                 Documentation = "Right through the solid, or to a depth.",
             },
             Length("depth", "Depth", 10) with
             {
-                OnlyWhen = new UsedWhen("ends", ["To a depth"]),
+                OnlyWhen = new UsedWhen("ends", ["to-depth"]),
                 Documentation = "How deep the hole goes from the surface, its counterbore or countersink included.",
             },
         ],
@@ -91,8 +96,8 @@ public static partial class BuiltIn
     private static HoleSizing SizingOf(Inputs i) => i.Choice("size") switch
     {
         CustomSize => new(i.Number("diameter") / 2, i.Number("head") / 2, i.Number("bore"), i.Number("angle")),
-        var size => Holes.Screws[size] is var s
-            ? new(s.Clearance / 2, (i.Choice("kind") == "Countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2, s.CounterboreDepth,
+        var size => ScrewOf(size) is var s
+            ? new(s.Clearance / 2, (i.Choice("kind") == "countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2, s.CounterboreDepth,
                   Holes.CountersinkAngle)
             : throw new InvalidOperationException(size),
     };
@@ -116,7 +121,7 @@ public static partial class BuiltIn
         }
 
         var size = SizingOf(i);
-        var through = i.Choice("ends") == "Through";
+        var through = i.Choice("ends") == Through;
         var depth = through ? Holes.ThroughDepth(shape) : i.Number("depth");
         if (Refused(kind, size, through, depth) is { } refused)
         {
@@ -125,8 +130,8 @@ public static partial class BuiltIn
 
         var made = kind switch
         {
-            "Counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
-            "Countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, size.Angle),
+            "counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
+            "countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, size.Angle),
             _ => Kerf.Modeling.Operations.MakeHole(size.Radius, depth),
         };
         if (!made.TryGetValue(out var hole))
@@ -147,19 +152,19 @@ public static partial class BuiltIn
     private static ErrorValue? Refused(string kind, HoleSizing size, bool through, double depth)
     {
         string F(double x) => NumberValue.Format(x);
-        if (kind != "Plain" && size.HeadRadius <= size.Radius)
+        if (kind != "plain" && size.HeadRadius <= size.Radius)
         {
-            return new ErrorValue("swarf.hole-size", $"The {(kind == "Counterbored" ? "counterbore" : "countersink")} must be wider than the hole: its diameter is " +
+            return new ErrorValue("swarf.hole-size", $"The {(kind == "counterbored" ? "counterbore" : "countersink")} must be wider than the hole: its diameter is " +
                                                      $"{F(2 * size.HeadRadius)} mm, and the hole's {F(2 * size.Radius)} mm.");
         }
 
-        if (kind == "Counterbored" && !through && depth <= size.BoreDepth)
+        if (kind == "counterbored" && !through && depth <= size.BoreDepth)
         {
             return new ErrorValue("swarf.hole-size", $"The hole must be deeper than its counterbore: it is {F(depth)} mm deep, and the counterbore {F(size.BoreDepth)} mm.");
         }
 
         var cone = size.HeadRadius / Math.Tan(size.Angle / 2 * Math.PI / 180);
-        if (kind == "Countersunk" && !through && depth < cone)
+        if (kind == "countersunk" && !through && depth < cone)
         {
             return new ErrorValue("swarf.hole-size", $"The hole must be at least {F(cone)} mm deep, the depth of the countersink's cone to its tip, or the tip " +
                                                      $"would poke out below the hole's floor; it is {F(depth)} mm deep.");
@@ -174,7 +179,7 @@ public static partial class BuiltIn
                                       throw new InvalidOperationException($"A hole's {name} must be chosen in the node, not taken from another.");
         var kind = Chosen("kind");
         var size = Chosen("size");
-        var depth = Chosen("ends") == "Through" ? $"ThroughDepth({e["shape"]})" : e["depth"];
+        var depth = Chosen("ends") == Through ? $"ThroughDepth({e["shape"]})" : e["depth"];
         string radius, head, bore, angle;
         if (size == CustomSize)
         {
@@ -182,16 +187,16 @@ public static partial class BuiltIn
         }
         else
         {
-            var s = Holes.Screws[size];
+            var s = ScrewOf(size);
             (radius, head, bore, angle) = (Results.CSharp(s.Clearance / 2),
-                Results.CSharp((kind == "Countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2), Results.CSharp(s.CounterboreDepth),
+                Results.CSharp((kind == "countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2), Results.CSharp(s.CounterboreDepth),
                 Results.CSharp(Holes.CountersinkAngle));
         }
 
         var hole = kind switch
         {
-            "Counterbored" => $"MakeCounterBoreHole({radius}, {head}, {bore}, {depth}).Value",
-            "Countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle}).Value",
+            "counterbored" => $"MakeCounterBoreHole({radius}, {head}, {bore}, {depth}).Value",
+            "countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle}).Value",
             _ => $"MakeHole({radius}, {depth}).Value",
         };
         return $"{e["shape"]}.Subtract(HoleLocations({e["shape"]}, {e["sketch"]}).Select(l => (Shape)(l * {hole}).Shape)).Value";

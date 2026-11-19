@@ -146,7 +146,7 @@ public sealed class SketchUiTests
         await Settle(view);
         Assert.NotNull(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "Source.target"));
 
-        view.Store.Dispatch(st => Commands.SetArgument(st, boss, "result", new Literal(new ChoiceValue("New solid")), view.Store.Registry));
+        view.Store.Dispatch(st => Commands.SetArgument(st, boss, "result", new Literal(new ChoiceValue("new")), view.Store.Registry));
         await Settle(view);
         Assert.Null(view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "Source.target"));
         Assert.Equal((14 * 10 - 4 * (9 - Math.PI * 9 / 4)) * 4, ((PartValue)view.Store.State.ResultOf(boss)!).Part.Volume, 3);

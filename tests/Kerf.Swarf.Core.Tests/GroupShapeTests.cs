@@ -75,15 +75,18 @@ public sealed class GroupShapeTests
     }
 
     [Fact]
-    public void A_group_saved_with_the_old_Shows_setting_opens_without_it()
+    public void A_group_with_the_old_Shows_setting_is_refused_naming_it()
     {
+        // Format 4 reads strictly (docs/format-4.md, D16): the setting early 0.2 builds saved is no longer dropped
+        // quietly, but named, since nothing in a file is skipped.
         const string json = """
             {
-              "format": "swarf", "version": 3,
-              "nodes": [{ "id": "stk5r99fk2", "operation": "value.object", "version": 1,
-                          "arguments": { "shows": { "choice": "All shapes" } }, "blocks": [{ "name": "nodes", "nodes": [] }] }]
+              "format": "swarf", "version": 4, "draft": 1,
+              "nodes": [{ "id": "stk5r99fk2", "operation": "value.object",
+                          "arguments": { "shows": { "choice": "all" } }, "blocks": [{ "name": "nodes", "nodes": [] }] }]
             }
             """;
-        Assert.Empty(Files.GraphFile.Read(json).Nodes[0].Arguments);
+        var e = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(json));
+        Assert.Equal("node 1, argument \"shows\": Group has no parameter \"shows\".", e.Message);
     }
 }

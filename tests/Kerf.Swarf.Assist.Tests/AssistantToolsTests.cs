@@ -291,6 +291,70 @@ public sealed class AssistantToolsTests
         Assert.DoesNotContain("joined", kept);
     }
 
+    [Theory]
+    [InlineData("to-depth")]
+    [InlineData("To a depth")]
+    [InlineData("to a DEPTH")]
+    public async Task A_choice_is_read_by_its_key_or_its_name_and_written_by_its_name(string given)
+    {
+        // The file keeps the key (D15 of docs/format-4.md); an assistant may give either, and reads the name back.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("op.hole", Args(("ends", given), ("depth", "3 mm")), cancellationToken: Token);
+        var hole = w.State.Graph.Nodes[^1];
+        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(hole.Arguments["ends"]).Value);
+
+        var described = await tools.Describe("2", Token);
+        Assert.Contains("ends = To a depth", described);
+        Assert.Contains("one of Through, To a depth", described);
+        Assert.DoesNotContain("to-depth", described);
+        Assert.Contains("\"choice\": \"to-depth\"", GraphFile.Write(w.State.Graph));
+    }
+
+    [Fact]
+    public void A_function_with_two_inputs_of_one_name_is_refused()
+    {
+        // A file holding one is refused on opening (review of #149), so the tools don't make one.
+        var (w, tools) = Empty();
+        var e = Assert.Throws<AssistException>(() => tools.NewFunction("Peg", ["size:length", "size:number"]));
+        Assert.Equal("Two inputs are called \"size\"; each needs a name of its own.", e.Message);
+        Assert.Empty(w.State.Graph.Functions);
+    }
+
+    [Fact]
+    public async Task A_graph_that_would_be_refused_on_opening_isnt_saved_and_the_file_is_left_as_it_was()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-save-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "part.swarf");
+            var good = Graph.Of(Node.Create("part.box", 1));
+            await GraphFiles.Save(path, good, Token);
+            var before = await File.ReadAllTextAsync(path, Token);
+
+            // A node of an operation this Swarf hasn't got: only a fault in Swarf could make one.
+            var bad = Graph.Of(Node.Create("part.gear", 1));
+            var e = await Assert.ThrowsAsync<GraphFileException>(() => GraphFiles.Save(path, bad, Token));
+            Assert.Contains("node 1: unknown operation \"part.gear\".", e.Message);
+            Assert.Equal(before, await File.ReadAllTextAsync(path, Token));
+            Assert.Equal(["part.swarf"], Directory.EnumerateFiles(folder).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_choice_that_is_neither_a_key_nor_a_name_is_refused_listing_the_names()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), cancellationToken: Token);
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.rotate", Args(("axis", "W")), cancellationToken: Token));
+        Assert.Equal("Axis is one of X, Y, Z; not \"W\".", e.Message);
+        Assert.Single(w.State.Graph.Nodes);
+    }
+
     [Fact]
     public async Task A_hole_drills_the_solid_its_given_points_are_placed_on()
     {

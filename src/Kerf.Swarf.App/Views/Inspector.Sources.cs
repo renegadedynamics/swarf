@@ -1,0 +1,217 @@
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Kerf.Modeling;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using static Kerf.Swarf.App.Views.Editors;
+
+namespace Kerf.Swarf.App.Views;
+
+public sealed partial class Inspector
+{
+    /// <summary>Where an input comes from: a value typed here, an inline selector, the node above, a node it can see by
+    /// name (C7), a property or item of an object or list it can see, a loop's variable, or a function's input (C8).
+    /// Nodes are offered only if their operation gives the right kind of result.</summary>
+    private sealed record Source(string Label, Func<Argument?>? Make, NodeId? Node, IReadOnlyList<PathStep>? Path = null, Argument? Is = null)
+    {
+        public override string ToString() => Label;
+    }
+
+    private bool Gives(Node r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
+        kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Output is { } output &&
+        (output == kind || output == ValueKind.Any || also?.Contains(output) == true ||
+         // A group with a shape gives it where a shape goes (Flow.ShapeOf).
+         r.Operation == Flow.Object && Flow.ShapeOf(r, Registry.Find) is { } made && Gives(made, kind, also));
+
+    /// <summary>What can feed a parameter of a kind (and any it also accepts: a selector takes a solid or a sketch), seen
+    /// from a node.</summary>
+    private List<Source> Sources(Node node, ValueKind kind, IReadOnlyList<ValueKind>? also = null)
+    {
+        var sources = new List<Source>();
+        if (Tree.Above(S.Graph, node.Id) is not null)
+        {
+            sources.Add(new Source("The node above", () => Above.Instance, null));
+        }
+
+        foreach (var (r, owner) in Tree.Visible(S.Graph, node.Id))
+        {
+            // Named nodes as a reference from here writes them (parent.body where the group's own body hides it), with
+            // their place, so two bodies can't be mistaken.
+            var written = Scopes.Write(S.Graph, node.Id, r.Id);
+            var name = written ?? NodeText.Describe(S.Graph, Registry, r);
+            var where = Tree.Label(S.Graph, r.Id);
+            if (owner)
+            {
+                // Inside a block, its owner means what the block works on: a loop's running result (C8).
+                if (r.Operation is Flow.For or Flow.While or Flow.Until && Gives(r, kind, also))
+                {
+                    sources.Add(new Source($"{name}: its running result ({where})", null, r.Id));
+                }
+
+                continue;
+            }
+
+            if (Gives(r, kind, also))
+            {
+                sources.Add(new Source($"{name} ({where})", null, r.Id));
+            }
+
+            if (r.Operation is Flow.Object or Flow.List)
+            {
+                Paths(r, written ?? where, [], kind, also, sources, r.Id);
+            }
+        }
+
+        if (kind is ValueKind.Number or ValueKind.Any)
+        {
+            foreach (var loop in Tree.Loops(S.Graph, node.Id))
+            {
+                var variable = new LoopVariable(loop.Id);
+                sources.Add(new Source($"Pass of {loop.Name ?? Tree.Label(S.Graph, loop.Id)}, from 0", () => variable, null, null, variable));
+            }
+        }
+
+        if (Tree.FunctionOf(S.Graph, node.Id) is { } function)
+        {
+            foreach (var input in function.Inputs.Where(i => kind == ValueKind.Any || i.Kind == kind || also?.Contains(i.Kind) == true))
+            {
+                var argument = new Input(input.Name);
+                sources.Add(new Source($"Input {input.Name}", () => argument, null, null, argument));
+            }
+        }
+
+        return sources;
+    }
+
+    /// <summary>The properties of an object node and the items of a list node, as deep as they go (C8), that give a kind.</summary>
+    private void Paths(Node structure, string text, IReadOnlyList<PathStep> path, ValueKind kind, IReadOnlyList<ValueKind>? also, List<Source> into, NodeId root)
+    {
+        var nodes = structure.Blocks.SelectMany(b => b.Nodes).ToList();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var r = nodes[i];
+            PathStep step = structure.Operation == Flow.Object ? new PropertyStep(r.Name ?? "") : new IndexStep(i);
+            if (step is PropertyStep { Name: "" })
+            {
+                continue; // an unnamed node in an object isn't a property
+            }
+
+            var deeper = path.Append(step).ToList();
+            var label = text + step;
+            if (Gives(r, kind, also))
+            {
+                into.Add(new Source(label, null, root, deeper));
+            }
+
+            if (r.Operation is Flow.Object or Flow.List)
+            {
+                Paths(r, label, deeper, kind, also, into, root);
+            }
+        }
+    }
+
+    private Source? Current(List<Source> sources, Argument? argument) => argument switch
+    {
+        Literal => sources.FirstOrDefault(x => x.Label == "A value"),
+        Call => sources.FirstOrDefault(x => x.Label == "A selector"),
+        Above => sources.FirstOrDefault(x => x.Label == "The node above"),
+        NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
+        PathReference { Root: NodeReference r } p => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } path && path.SequenceEqual(p.Steps)),
+        LoopVariable or Input => sources.FirstOrDefault(x => Equals(x.Is, argument)),
+        _ => null,
+    };
+
+    private Control SourcedEditor(Node node, Parameter p, Argument? argument)
+    {
+        var sources = new List<Source>();
+        var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any;
+        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces;
+        if (literal)
+        {
+            sources.Add(new Source("A value", () => new Literal(p.Default ?? p.Kind switch
+            {
+                ValueKind.Vector => new VectorValue(0, 0, 0),
+                ValueKind.Boolean => new BooleanValue(true),
+                ValueKind.Any => new TextValue(""),
+                _ => new NumberValue(0, p.Dimension ?? Dimension.None),
+            }), null));
+        }
+
+        if (selector)
+        {
+            sources.Add(new Source("A selector", () => Selectors.New(_store.State, node.Id, p.Kind), null));
+        }
+
+        sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
+        var current = Current(sources, argument);
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs };
+        if (sources.Count > 1 || current is null)
+        {
+            var combo = new ComboBox
+            {
+                ItemsSource = sources, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch,
+                PlaceholderText = $"Choose {Describe(p.Kind)}…", Name = $"Source.{p.Name}",
+            };
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedItem is Source chosen && chosen != current)
+                {
+                    _store.Dispatch(s => chosen.Node is { } target
+                        ? Commands.Reference(s, Registry, node.Id, p.Name, target, chosen.Path)
+                        : Commands.SetArgument(s, node.Id, p.Name, chosen.Make!()));
+                }
+            };
+            panel.Children.Add(combo);
+        }
+
+        void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
+        switch (argument)
+        {
+            case Literal { Value: NumberValue n }:
+                panel.Children.Add(NumberEditor(p, n, v => Set(v), $"Edit.{p.Name}"));
+                break;
+            case Literal { Value: VectorValue v }:
+                panel.Children.Add(VectorEditor(v, value => Set(value), p.Name));
+                break;
+            case Literal { Value: BooleanValue b }:
+            {
+                var check = new CheckBox { IsChecked = b.Boolean, Content = Ui.Text(b.Boolean ? "Yes" : "No"), Name = $"Edit.{p.Name}" };
+                check.IsCheckedChanged += (_, _) => Set(new BooleanValue(check.IsChecked == true));
+                panel.Children.Add(check);
+                break;
+            }
+
+            case Literal { Value: TextValue or ChoiceValue } l when p.Kind == ValueKind.Any:
+            {
+                // A switch's value: typed as text, which matches a case by name (C8).
+                var box = new TextBox { Text = Flow.CaseKey(l.Value), Name = $"Edit.{p.Name}" };
+                Ui.OnCommit(box, () =>
+                {
+                    var text = box.Text ?? "";
+                    Value typed = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x)
+                        ? new NumberValue(x, Dimension.None) : new TextValue(text);
+                    Set(typed);
+                });
+                panel.Children.Add(box);
+                break;
+            }
+
+            case Call call:
+                panel.Children.Add(SelectorEditor(node, p, call));
+                break;
+            case null when p.Default is null:
+                panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
+                break;
+            case null:
+                panel.Children.Add(Ui.Text($"Not given: its default, {p.Default.Summary}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                break;
+        }
+
+        return panel;
+    }
+}
