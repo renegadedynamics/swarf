@@ -316,4 +316,5 @@ app, and the command line, from one tag.
   exporters and default mesh deflections. Kerf's warnings show with the file's name; a result that can't be written
   (still being worked out, failed, or a sketch as a mesh) says why. STEP takes a sketch's faces too.
 - A 3D mouse.
-- Assemblies.
+- Assemblies: the big feature for 0.3.0, planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of
+  Kerf (request 13).

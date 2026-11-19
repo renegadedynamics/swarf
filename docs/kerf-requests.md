@@ -82,6 +82,49 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
   a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
 - *Raised 16 November 2026 (release 0.1.0, B11).*
 
+### 13. A 3D joint solver for assemblies
+
+- **What:** a solver that places the parts of an assembly from **joints**, as Kerf.Sketching places a sketch's
+  entities from constraints (request 10). Each part is a rigid body with a `Location`; each joint links a frame on one
+  part to a frame on another and leaves some freedom: rigid (none), revolute (turning about Z), slider (along Z),
+  cylindrical (both), planar (in the XY plane and about Z), ball (any turn about the point), and later pin-slot. A joint
+  may give a value for its freedom (an angle, a distance) and limits. One part is grounded. It returns each part's
+  `Location`, and reports, by joint:
+  - the degrees of freedom left, and which parts can still move, and how;
+  - joints that are redundant (already implied) or conflicting (can't all hold), naming them;
+  - a value outside its limits, failure to converge, and a closed loop that can be assembled two ways (flipped), as
+    the sketch solver does.
+
+  It's deterministic, starts from the parts where they are (so a mechanism moves to its nearest solution, not a
+  mirror image), and fast enough to drag a joint's value: a few dozen parts and joints at interactive rates.
+- **Why:** assemblies are Swarf's big feature for 0.3.0 ([assemblies.md](assemblies.md)), with Fusion-style joints
+  (owner, 19 November 2026). A chain of joints from the grounded part needs no solver: each joint places the next part
+  directly, as build123d's `connect_to` does, and Swarf can do that with `Location` products alone. A **closed loop**
+  can't be placed that way: a four-bar linkage, a scissor lift, a parallel gripper, a lid with two hinges and a stay,
+  or a part held by two joints at once. Those are common in what makers build, and need the joints solved together.
+  It's geometry, with the same needs for loud diagnostics and determinism as the sketch solver, and it should run
+  wherever Kerf does (the browser too). Swarf keeps the graph, the joints' frames from picks (as selectors), the view,
+  and dragging.
+- **Example** (as proposed; the names are only a suggestion):
+
+  ```csharp
+  // A four-bar linkage in the XY plane: ground, crank (20 mm), coupler (50 mm), rocker (40 mm), pivots 45 mm apart.
+  var bodies = new[] { "ground", "crank", "coupler", "rocker" };
+  var joints = new[]
+  {
+      Joint.Revolute("ground", new Location(new Point3D(0, 0, 0)), "crank", new Location(), angle: 60),
+      Joint.Revolute("crank", new Location(new Point3D(20, 0, 0)), "coupler", new Location()),
+      Joint.Revolute("coupler", new Location(new Point3D(50, 0, 0)), "rocker", new Location(new Point3D(40, 0, 0))),
+      Joint.Revolute("rocker", new Location(), "ground", new Location(new Point3D(45, 0, 0))),
+  };
+  Result<AssemblySolution> r = AssemblySolver.Solve(bodies, joints, ground: "ground", start: current);
+  // r.Value.Locations["coupler"], …; DegreesOfFreedom 0 with the crank's angle given, 1 without it;
+  // the crank's angle at 200° can't close the loop: a failure naming the four joints.
+  ```
+
+- *Raised 19 November 2026 (assemblies.md), for 0.3.0. Swarf places trees of joints itself until it comes, and refuses
+  loops, naming the joints.*
+
 ## Done
 
 ### 10. A 2D constraint solver
