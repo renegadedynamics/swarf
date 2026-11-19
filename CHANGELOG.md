@@ -16,6 +16,15 @@ how to use it all.
   spreadsheet, which it isn't.
 - **0.2 doesn't open 0.1's files.** The file format changed with the names (version 3). A 0.1 file is refused with a
   message saying so, never opened wrongly. Only Swarf's owner and one tester had used 0.1.
+- **Format 3 files no longer open either.** 0.2's file is format 4, the first of a set of changes that settle the
+  format before 1.0. A file saved by an earlier 0.2 build (format 3), or by 0.1, is refused with a message saying so;
+  nothing converts it. While the changes are being made, a file also records which development build's draft of
+  format 4 it is, and a build refuses another draft rather than misread it.
+- **A file is read strictly.** Anything in a file that Swarf doesn't know (a field, an operation, a parameter, a choice,
+  a block, a setting) is refused, saying what and where, never skipped quietly.
+- **Choices are kept by a key.** A file stores `"choice": "to-depth"` where it stored the words shown, "To a depth",
+  so a label can be reworded without breaking files. The app shows the names as before; assistants and the command line
+  take either the name or the key. Text's alignment now reads **Centre**.
 
 ### Keeping your work
 

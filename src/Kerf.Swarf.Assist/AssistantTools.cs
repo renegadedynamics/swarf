@@ -124,7 +124,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {op.Id} ({op.DisplayName}): {op.Documentation}");
                 foreach (var p in op.Parameters)
                 {
-                    text.AppendLine(CultureInfo.InvariantCulture, $"    {p.Name}: {ParameterLine(p)}");
+                    text.AppendLine(CultureInfo.InvariantCulture, $"    {p.Name}: {ParameterLine(op, p)}");
                 }
             }
         }
@@ -132,7 +132,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
-    private static string ParameterLine(Parameter p)
+    private static string ParameterLine(Operation op, Parameter p)
     {
         var kind = string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
         if (p.Kind == ValueKind.Number && p.Dimension is { } d)
@@ -143,16 +143,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var parts = new List<string> { kind };
         if (p.Choices is { Count: > 0 } choices)
         {
-            parts.Add($"one of {string.Join(", ", choices)}");
+            parts.Add($"one of {string.Join(", ", choices.Select(o => o.Name))}");
         }
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {when.Choice} is {string.Join(", ", when.Options)}; filled in with the solid the faces or sketch came from when Swarf can tell");
+            parts.Add($"only when {when.Choice} is {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}; " +
+                      "filled in with the solid the faces or sketch came from when Swarf can tell");
         }
         else if (p.Default is { } value)
         {
-            parts.Add($"default {value.Summary}");
+            parts.Add($"default {p.Shown(value)}");
         }
         else if (p.TakesAbove)
         {
@@ -192,14 +193,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             if (!op.Uses(p, r.Arguments))
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name}: not used, as {p.OnlyWhen!.Choice} isn't {string.Join(", ", p.OnlyWhen.Options)}");
+                text.AppendLine(CultureInfo.InvariantCulture,
+                    $"  {p.Name}: not used, as {p.OnlyWhen!.Choice} isn't {string.Join(", ", p.OnlyWhen.Options.Select(k => op.Parameter(p.OnlyWhen.Choice)?.Option(k)?.Name ?? k))}");
                 continue;
             }
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
-                ? (NodeText.Argument(Graph, Registry, id, a) is { Length: > 0 } t ? t : "the node above")
-                : p.Default is { } d ? $"not given: its default, {d.Summary}" : p.TakesAbove ? "not given" : "MISSING";
-            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(p)})");
+                ? (NodeText.Argument(Graph, Registry, id, a, p) is { Length: > 0 } t ? t : "the node above")
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.TakesAbove ? "not given" : "MISSING";
+            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));
@@ -454,6 +456,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public string NewFunction(string name, IEnumerable<string> inputs)
     {
         var parsed = inputs.Select(Input).ToList();
+        // Inputs are used by name, so each needs one of its own (Commands.SetFunction refuses others, and so would a file).
+        if (parsed.FirstOrDefault(i => i.Name.Length == 0) is not null)
+        {
+            throw new AssistException("Each input needs a name, as name:kind.");
+        }
+
+        if (parsed.GroupBy(i => i.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new AssistException($"Two inputs are called \"{twice.Key}\"; each needs a name of its own.");
+        }
+
         string? id = null;
         Edit(s =>
         {
