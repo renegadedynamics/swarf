@@ -34,6 +34,10 @@ public sealed record ViewOptions
     public float SectionAt { get; init; }
     public bool SectionFlipped { get; init; }
 
+    /// <summary>A section box, square to the axes, or none: what's outside it is cut away. One or the other of it and
+    /// the section plane (docs/picking-and-seeing.md).</summary>
+    public (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)? SectionBox { get; init; }
+
     /// <summary>Whether the view is orthographic, as drawings are, rather than in perspective.</summary>
     public bool Orthographic { get; init; }
 

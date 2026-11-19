@@ -134,7 +134,8 @@ public sealed class ModelView : UserControl
         _status.Name = "ViewStatus";
         // The view's options, beside the status (C15: in the app state, not undone).
         _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)");
-        _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z"], "A section plane, with its cut faces filled and hatched; drag its handle in the view");
+        _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z", "Section box"],
+                          "A section plane or box, with its cut faces filled and hatched; drag its handles in the view");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
         _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
@@ -233,6 +234,7 @@ public sealed class ModelView : UserControl
                 _store.Dispatch(st => Commands.View(st, v => v with { SectionAt = v.SectionFlipped ? -p.Offset : p.Offset }));
             }
         };
+        Session.SectionBoxChanged += box => _store.Dispatch(st => Commands.View(st, v => v with { SectionBox = (box.Min, box.Max) }));
         Session.PlaneClicked += (point, modifiers) =>
         {
             // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection.
@@ -358,15 +360,48 @@ public sealed class ModelView : UserControl
         return toggle;
     }
 
-    private void ChooseSection(int index) =>
-        Section(index switch { 1 => SectionAxis.X, 2 => SectionAxis.Y, 3 => SectionAxis.Z, _ => (SectionAxis?)null });
+    private void ChooseSection(int index)
+    {
+        if (index == 4)
+        {
+            if (_store.State.View.SectionBox is null)
+            {
+                SectionBox();
+            }
 
-    /// <summary>Starts a section across an axis through the middle of the model, or ends it (null).</summary>
+            return;
+        }
+
+        Section(index switch { 1 => SectionAxis.X, 2 => SectionAxis.Y, 3 => SectionAxis.Z, _ => (SectionAxis?)null });
+    }
+
+    /// <summary>Starts a section across an axis through the middle of the model, or ends it (null). It replaces a section
+    /// box.</summary>
     public void Section(SectionAxis? axis)
     {
         var bounds = Session.Scene.Bounds;
         var middle = bounds.IsEmpty || axis is null ? 0 : axis switch { SectionAxis.X => bounds.Centre.X, SectionAxis.Y => bounds.Centre.Y, _ => bounds.Centre.Z };
-        _store.Dispatch(st => st.View.Section == axis ? st : Commands.View(st, v => v with { Section = axis, SectionAt = middle, SectionFlipped = false }));
+        _store.Dispatch(st => st.View.Section == axis && st.View.SectionBox is null
+            ? st
+            : Commands.View(st, v => v with { Section = axis, SectionAt = middle, SectionFlipped = false, SectionBox = null }));
+    }
+
+    /// <summary>
+    /// Starts a section box (docs/picking-and-seeing.md) round the shown shape, a little larger, so nothing is cut until
+    /// a face is dragged; or, given some, round the picked elements. It replaces a section plane. False, with nothing
+    /// changed, when there's nothing to put it round.
+    /// </summary>
+    public bool SectionBox(IEnumerable<ElementRef>? round = null)
+    {
+        var bounds = round is null ? Session.Scene.Bounds : Session.Scene.BoundsOf(round);
+        if (bounds.IsEmpty)
+        {
+            return false;
+        }
+
+        var margin = new System.Numerics.Vector3(0.05f * MathF.Max(bounds.Diagonal, 1));
+        _store.Dispatch(st => Commands.View(st, v => v with { Section = null, SectionBox = (bounds.Min - margin, bounds.Max + margin) }));
+        return true;
     }
 
     /// <summary>The view options, as the viewer takes them, and the bar's controls showing them.</summary>
@@ -377,12 +412,13 @@ public sealed class ModelView : UserControl
         Session.HiddenEdges = v.HiddenEdges;
         Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;
+        Session.SectionBox = v.SectionBox is { } b ? new SectionBox(b.Min, b.Max) : null;
         Session.Section = v.Section is { } axis
             ? new SectionPlane((axis switch { SectionAxis.X => System.Numerics.Vector3.UnitX, SectionAxis.Y => System.Numerics.Vector3.UnitY, _ => System.Numerics.Vector3.UnitZ }) * (v.SectionFlipped ? -1 : 1),
                                v.SectionFlipped ? -v.SectionAt : v.SectionAt)
             : null;
         _filter.SelectedIndex = Array.IndexOf(Filters, v.Filter) is var f and >= 0 ? f : 0;
-        _section.SelectedIndex = v.Section is { } a ? (int)a + 1 : 0;
+        _section.SelectedIndex = v.SectionBox is not null ? 4 : v.Section is { } a ? (int)a + 1 : 0;
         _flip.IsVisible = v.Section is not null;
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
