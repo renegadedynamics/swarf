@@ -807,7 +807,8 @@ Each is walked through the rules above. Names are as the graph would show them.
    solid above the group. In a loop's body, the lead is the loop itself, meaning its running result, and later nodes
    in the body that worked on the running result now work on the fillet. In a function's body, it is the function's
    first input, if that is a solid.
-10. **Splicing.** `cylinder1`, `plate`, `cut1` (target plate, tool cylinder1), `fillet1` (of cut1). Shift-drag fillet1 above cut1. Out: nothing uses fillet1, so
+10. **Splicing.** `cylinder1`, `plate`, `cut1` (target plate, tool cylinder1), `fillet1` (of cut1). Shift-drag fillet1
+    above cut1. Out: nothing uses fillet1, so
     nothing to hand on. In: its base becomes plate, the node before its new place, and it takes plate's place below:
     `cut1`'s target becomes fillet1. Asked first: "fillet1 will round plate; cut1 will cut from fillet1."
 11. **A made-by selector when a step is added.** `cut1`; `fillet1`, whose edges are `edges(@cut1: .MadeBy(@cut1))`.
