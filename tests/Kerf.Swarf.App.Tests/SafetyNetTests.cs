@@ -356,23 +356,25 @@ public sealed class SafetyNetTests : IDisposable
     [Fact]
     public void Recent_files_are_newest_first_once_each_and_ten_at_most()
     {
+        // Full paths of this system's kind ("/models/part1.swarf" becomes "D:\models\part1.swarf" on Windows).
+        string Part(int i) => Path.Combine(_folder, "models", $"part{i}.swarf");
         var recent = new RecentFiles(new MemoryPreferences());
         for (var i = 0; i < 12; i++)
         {
-            recent.Add($"/models/part{i}.swarf");
+            recent.Add(Part(i));
         }
 
         Assert.Equal(10, recent.All.Count);
-        Assert.Equal("/models/part11.swarf", recent.All[0]);
-        Assert.Equal("/models/part2.swarf", recent.All[^1]);
+        Assert.Equal(Part(11), recent.All[0]);
+        Assert.Equal(Part(2), recent.All[^1]);
 
-        recent.Add("/models/part5.swarf");
-        Assert.Equal("/models/part5.swarf", recent.All[0]);
+        recent.Add(Part(5));
+        Assert.Equal(Part(5), recent.All[0]);
         Assert.Equal(10, recent.All.Count);
-        Assert.Single(recent.All, p => p == "/models/part5.swarf");
+        Assert.Single(recent.All, p => p == Part(5));
 
-        recent.Remove("/models/part5.swarf");
-        Assert.DoesNotContain("/models/part5.swarf", recent.All);
+        recent.Remove(Part(5));
+        Assert.DoesNotContain(Part(5), recent.All);
     }
 
     [AvaloniaFact]
