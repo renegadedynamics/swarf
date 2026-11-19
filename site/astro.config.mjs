@@ -17,6 +17,14 @@ export default defineConfig({
     // Sheets became graphs, and rows nodes (owner, 17 November 2026).
     '/concepts/the-sheet/': '/swarf/concepts/the-graph/',
     '/concepts/programs-in-the-sheet/': '/swarf/concepts/programs-in-the-graph/',
+    // One word per idea (docs/format-4.md, D14): the reference pages named for the old ids.
+    '/reference/operations/structure/value-object/': '/swarf/reference/operations/structure/value-group/',
+    '/reference/operations/sketches/sketch-constrained/': '/swarf/reference/operations/sketches/sketch-drawn/',
+    '/reference/operations/booleans/op-union/': '/swarf/reference/operations/booleans/op-join/',
+    '/reference/operations/sketch-dimensions/dimension-sweep/': '/swarf/reference/operations/sketch-dimensions/dimension-arc-angle/',
+    '/reference/operations/outlines/outline-helix/': '/swarf/reference/operations/curves/curve-helix/',
+    '/reference/operations/outlines/sketch-regions/': '/swarf/reference/operations/curves/sketch-regions/',
+    '/reference/operations/flow/flow-for/': '/swarf/reference/operations/flow/flow-repeat/',
   },
   integrations: [
     starlight({
