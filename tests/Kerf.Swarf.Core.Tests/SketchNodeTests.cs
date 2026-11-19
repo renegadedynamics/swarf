@@ -54,7 +54,7 @@ public sealed class SketchNodeTests
         Assert.Equal("geometry.line", Named(sketch, "bottom").Operation);
 
         // A point of an entity is a path from its node; a dimension's value names the number.
-        Assert.Equal(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("end"))),
+        Assert.Equal(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new NameStep("end"))),
             Constraints(sketch)[0].Arguments["a"]);
         Assert.Equal(new NodeReference(nodes[0].Id), Constraints(sketch)[^2].Arguments["value"]);
 
@@ -81,12 +81,12 @@ public sealed class SketchNodeTests
         var results = await Results(sketch);
         Assert.Equal(800, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
 
-        var bottom = Assert.IsType<ObjectValue>(results[Named(sketch, "bottom").Id]);
-        Assert.Equal(new NumberValue(40, Dimension.Length), bottom.Properties["length"]);
-        var end = Assert.IsType<VectorValue>(bottom.Properties["end"]);
+        var bottom = Assert.IsType<GroupValue>(results[Named(sketch, "bottom").Id]);
+        Assert.Equal(new NumberValue(40, Dimension.Length), bottom.Named["length"]);
+        var end = Assert.IsType<VectorValue>(bottom.Named["end"]);
         Assert.Equal(40, end.X, 9);
         Assert.Equal(0, end.Y, 9);
-        Assert.False(bottom.Properties.ContainsKey("free"));
+        Assert.False(bottom.Named.ContainsKey("free"));
         Assert.Equal(new BooleanValue(true), results[Constraints(sketch)[0].Id]); // coincident: holds
         Assert.Equal(20, Assert.IsType<NumberValue>(results[Constraints(sketch)[^1].Id]).Number, 9); // the driven length measures
     }
@@ -97,7 +97,7 @@ public sealed class SketchNodeTests
         // Without its fix (a blank line left; Windows checks this file out with \r\n, so no newline is matched).
         var sketch = SketchNodes.Create(Rectangle.Replace("fix bottom.start", "", StringComparison.Ordinal), Width(40));
         var results = await Results(sketch);
-        Assert.Contains("x", Assert.IsType<TextValue>(Assert.IsType<ObjectValue>(results[Named(sketch, "bottom").Id]).Properties["free"]).Text);
+        Assert.Contains("x", Assert.IsType<TextValue>(Assert.IsType<GroupValue>(results[Named(sketch, "bottom").Id]).Named["free"]).Text);
     }
 
     [Fact]
@@ -107,9 +107,9 @@ public sealed class SketchNodeTests
         var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "width: length bottom = 40 mm", StringComparison.Ordinal) +
                                         "\nlength top = width").Named("base");
         Assert.Equal(new NodeReference(Named(sketch, "width").Id), Constraints(sketch)[^1].Arguments["value"]);
-        var fromOutside = Node("value.number", ("value", new PathReference(new NodeReference(sketch.Id), SchematiqList.Create<PathStep>(new PropertyStep("width")))));
+        var fromOutside = Node("value.number", ("value", new PathReference(new NodeReference(sketch.Id), SchematiqList.Create<PathStep>(new NameStep("width")))));
         var length = Node("value.number", ("value", new PathReference(new NodeReference(sketch.Id),
-            SchematiqList.Create<PathStep>(new PropertyStep("bottom"), new PropertyStep("length")))));
+            SchematiqList.Create<PathStep>(new NameStep("bottom"), new NameStep("length")))));
         var results = await Results(sketch, fromOutside, length);
         Assert.Equal(800, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
         Assert.Equal(40, Assert.IsType<NumberValue>(results[fromOutside.Id]).Number, 9);
@@ -119,11 +119,11 @@ public sealed class SketchNodeTests
     [Fact]
     public async Task A_dimension_can_take_its_value_from_a_node_above_the_sketch()
     {
-        var inputs = Node(Operations.Flow.Object).Named("inputs").WithBlocks(Block.Of("nodes", Width(50)));
+        var inputs = Node(Operations.Flow.Group).Named("inputs").WithBlocks(Block.Of("nodes", Width(50)));
         var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "length bottom = 10 mm", StringComparison.Ordinal));
         var dimension = Constraints(sketch)[^2];
         sketch = SketchNodes.With(sketch, dimension.Id, n => n.WithArgument("value",
-            new PathReference(new NodeReference(inputs.Id), SchematiqList.Create<PathStep>(new PropertyStep("width")))));
+            new PathReference(new NodeReference(inputs.Id), SchematiqList.Create<PathStep>(new NameStep("width")))));
         var results = await Results(inputs, sketch);
         Assert.Equal(1000, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
         Assert.Equal(50, Assert.IsType<NumberValue>(results[dimension.Id]).Number, 9);
@@ -134,7 +134,7 @@ public sealed class SketchNodeTests
     {
         // half is the bottom's solved length halved, and the right's length would be half: the solve would need itself.
         var sketch = SketchNodes.Create(Rectangle.Replace("length bottom = width", "length bottom = 40 mm", StringComparison.Ordinal));
-        var half = Calc(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new PropertyStep("length"))),
+        var half = Calc(new PathReference(new NodeReference(Named(sketch, "bottom").Id), SchematiqList.Create<PathStep>(new NameStep("length"))),
             "÷", new Literal(new NumberValue(2, Dimension.None))).Named("half");
         sketch = sketch.WithBlocks(Block.Of(SketchNodes.Nodes, [.. SketchNodes.NodesOf(sketch), half]));
         var (looped, problem) = SketchNodes.Add(sketch, ["length right = half"]);

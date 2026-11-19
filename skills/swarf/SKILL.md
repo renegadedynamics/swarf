@@ -49,7 +49,7 @@ it, so check each node works on what you meant.
 | `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `above` | the node above |
 | `@plate`, `@3` | another node, by name or place |
-| `@design.plate.length`, `@radii[1]` | a property of a group, an item of a list (from 0) |
+| `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
 | `pass(@drilled)` | a loop's pass, counting from 0 |
 | `input(radius)` | a function's input, inside its body |
 | `edges(.GroupBy(Axis.Z).Last())` | a selector of the node above's edges |
@@ -80,8 +80,8 @@ description, and which you estimated.
 
 The graph's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
 
-- **More than two numbers the user sets** go in a group named `inputs` (a `value.object` node, which Swarf shows as
-  a Group): `swarf add F value.object --name inputs`,
+- **More than two numbers the user sets** go in a group named `inputs` (a `value.group` node, which Swarf shows as
+  a Group): `swarf add F value.group --name inputs`,
   then each one `swarf add F value.number value="40 mm" --into 1.nodes --name width` (if `inputs` is node 1). Use
   them as `@inputs.width`.
 - **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`), each a Number node
@@ -183,7 +183,7 @@ radius left = 8 mm                            # or a value written here
   **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
   or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
 - **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
-  `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
+  `flow.while`, `flow.until`, `value.group` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built

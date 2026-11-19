@@ -310,8 +310,8 @@ public sealed class FileCompatibilityTests
                 case ListValue l:
                     r["count"] = l.Items.Count;
                     break;
-                case ObjectValue o:
-                    r["count"] = o.Properties.Count;
+                case GroupValue o:
+                    r["count"] = o.Named.Count;
                     break;
                 case ErrorValue e:
                     r["code"] = e.Code;

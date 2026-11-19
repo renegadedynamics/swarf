@@ -19,12 +19,12 @@ public sealed class ProgramExportTests
     private static Literal Text(string t) => new(new TextValue(t));
 
     private static PathReference Path(Argument root, params object[] steps) =>
-        new(root, steps.Select(st => st is string name ? (PathStep)new PropertyStep(name) : new IndexStep((int)st)).ToSchematiqList());
+        new(root, steps.Select(st => st is string name ? (PathStep)new NameStep(name) : new IndexStep((int)st)).ToSchematiqList());
 
     public static TheoryData<string> Graphs => new()
     {
         "an if", "a switch", "a loop of holes", "a list cut all at once", "while", "until", "a function", "a parameter", "is error",
-        "objects and lists", "names repeated in objects", "groups used as solids",
+        "groups and lists", "names repeated in groups", "groups used as solids",
     };
 
     private static Graph Build(string name)
@@ -119,24 +119,24 @@ public sealed class ProgramExportTests
                 return Graph.Of(box, fillet, failed, Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep)));
             }
 
-            case "objects and lists":
+            case "groups and lists":
             {
-                var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("nodes",
+                var plate = Node("value.group").Named("plate").WithBlocks(Block.Of("nodes",
                     Node("value.number", ("value", Mm(40))).Named("length"), Node("value.number", ("value", Mm(6))).Named("thickness")));
                 var radii = Node("value.list").Named("radii").WithBlocks(Block.Of("items",
                     Node("value.number", ("value", Mm(2))), Node("value.number", ("value", Mm(3)))));
-                var design = Node("value.object").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
+                var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
                 var box = Node("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
                 var hole = Node("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
                 return Graph.Of(design, box, hole, Node("op.cut", ("shape", Ref(box)), ("tool", Up)));
             }
 
-            case "names repeated in objects":
+            case "names repeated in groups":
             {
                 // A base and a lid, each with a node called body (C7, scoped names): two locals in C#, body and lidBody.
-                var base1 = Node("value.object").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
+                var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lidBody = Box(20, 20, 10).Named("body");
-                var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
+                var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
                     Node("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
                 return Graph.Of(base1, lid, Node("op.union", ("shape", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }
@@ -145,8 +145,8 @@ public sealed class ProgramExportTests
             {
                 // A group's shape is its last node that makes one (owner, 18 November 2026): the base, by name, and the
                 // lid, as the node above, each its finished part; the lid's last node, a number, isn't its shape.
-                var base1 = Node("value.object").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
-                var lid = Node("value.object").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
+                var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
+                var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
                     Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
                 return Graph.Of(base1, lid, Node("op.union", ("shape", Up), ("tool", Ref(base1))));
             }

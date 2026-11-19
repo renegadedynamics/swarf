@@ -5,9 +5,9 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The operations the graph as a program needs (roadmap step 9, C8): offsets, lists and objects (built functionally, as
+/// The operations the graph as a program needs (roadmap step 9, C8): offsets, lists and groups (built functionally, as
 /// loops build them), testing for an error, and Booleans of a whole list. Arithmetic, comparisons and logic are
-/// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and objects as System.Collections.Immutable's.
+/// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and groups as System.Collections.Immutable's.
 /// </summary>
 public static partial class BuiltIn
 {

@@ -19,7 +19,7 @@ public sealed partial class GraphPanel
     [
         ("solid", ValueKind.Part, null), ("sketch", ValueKind.Sketch, null), ("length", ValueKind.Number, Dimension.Length), ("angle", ValueKind.Number, Dimension.Angle),
         ("number", ValueKind.Number, Dimension.None), ("yes or no", ValueKind.Boolean, null), ("offset", ValueKind.Vector, null), ("text", ValueKind.Text, null),
-        ("list", ValueKind.List, null), ("group", ValueKind.Object, null),
+        ("list", ValueKind.List, null), ("group", ValueKind.Group, null),
     ];
 
     private void FunctionHeader(Function function)

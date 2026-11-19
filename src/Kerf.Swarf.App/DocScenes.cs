@@ -143,9 +143,9 @@ public static class DocScenes
         {
             await Example(v, Examples.Spacer(), nodes: 2, select: 1);
             await Steps(v, accept: true,
-                "value.object | | base",
+                "value.group | | base",
                 "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.nodes",
-                "value.object | | lid | after:3",
+                "value.group | | lid | after:3",
                 "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.nodes");
             var lidBody = v.Store.State.Graph.Nodes[3].Block("nodes")!.Nodes[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));

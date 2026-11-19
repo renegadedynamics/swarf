@@ -181,7 +181,7 @@ public static partial class SketchNodes
             Category = geometry ? "Sketch geometry" : dimension ? "Sketch dimensions" : "Sketch constraints",
             Documentation = doc + " Only in a sketch.",
             Parameters = parameters,
-            Output = geometry ? ValueKind.Object : dimension ? ValueKind.Number : ValueKind.Boolean,
+            Output = geometry ? ValueKind.Group : dimension ? ValueKind.Number : ValueKind.Boolean,
             Evaluate = _ => new ErrorValue("swarf.internal", "A sketch's nodes are worked out with their sketch."),
             Export = _ => throw new InvalidOperationException("A sketch's nodes are written with their sketch."),
         };
@@ -348,7 +348,7 @@ public static partial class SketchNodes
     private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
-        PathReference { Root: NodeReference r, Steps: [PropertyStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
+        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
         _ => null,
     };
 
@@ -576,7 +576,7 @@ public static partial class SketchNodes
 
                     arguments.Add((parameter, part is null
                         ? new NodeReference(target)
-                        : new PathReference(new NodeReference(target), SchematiqList.Create<PathStep>(new PropertyStep(part)))));
+                        : new PathReference(new NodeReference(target), SchematiqList.Create<PathStep>(new NameStep(part)))));
                     break;
             }
         }
@@ -822,7 +822,7 @@ public static partial class SketchNodes
             {
                 var stem = argument switch
                 {
-                    PathReference { Steps: [.., PropertyStep last] } => last.Name,
+                    PathReference { Steps: [.., NameStep last] } => last.Name,
                     NodeReference r => nameOf(r.Node) ?? "value",
                     _ => "value",
                 };
@@ -932,7 +932,7 @@ public static partial class SketchNodes
             values = [.. values, ("free", new TextValue(string.Join(", ", free.Select(c => c.StartsWith(id + ".", StringComparison.Ordinal) ? c[(id.Length + 1)..] : c))))];
         }
 
-        return new ObjectValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
+        return new GroupValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"Line (\d+)")]

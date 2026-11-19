@@ -9,7 +9,7 @@ using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>The graph as a program (C8): if/else and switch, loops on a running result, lists and objects, "is error",
+/// <summary>The graph as a program (C8): if/else and switch, loops on a running result, lists and groups, "is error",
 /// functions, and C7's scope for nodes in blocks.</summary>
 public sealed class ProgramTests
 {
@@ -126,7 +126,7 @@ public sealed class ProgramTests
     }
 
     private static PathReference Path(Argument root, params object[] steps) =>
-        new(root, steps.Select(st => st is string name ? (PathStep)new PropertyStep(name) : new IndexStep((int)st)).ToSchematiqList());
+        new(root, steps.Select(st => st is string name ? (PathStep)new NameStep(name) : new IndexStep((int)st)).ToSchematiqList());
 
     [Fact]
     public async Task An_objects_named_nodes_are_its_properties_reached_with_a_dot()
@@ -135,14 +135,14 @@ public sealed class ProgramTests
         var width = Node("value.number", ("value", Mm(30))).Named("width");
         var height = Node("value.number", ("value", Mm(10))).Named("height");
         var area = Calc(Ref(width), "×", Plain(10)).Named("scaled");
-        var bracket = Node("value.object").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
+        var bracket = Node("value.group").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
         var useWidth = Calc(Path(Ref(bracket), "width"), "+", Mm(1));
         var missing = Calc(Path(Ref(bracket), "depth"), "+", Mm(1));
         var results = await Run(Graph.Of(bracket, useWidth, missing));
 
         Assert.Equal("a group: height, scaled, width", results[bracket.Id].Summary);
         Assert.Equal(new NumberValue(31, Dimension.Length), results[useWidth.Id]);
-        Assert.Contains("no property \"depth\"; it has height, scaled, width", Assert.IsType<ErrorValue>(results[missing.Id]).Message);
+        Assert.Contains("nothing named \"depth\"; it has height, scaled, width", Assert.IsType<ErrorValue>(results[missing.Id]).Message);
     }
 
     [Fact]
@@ -163,11 +163,11 @@ public sealed class ProgramTests
     public async Task Objects_and_lists_nest_as_deep_as_you_like()
     {
         // design = { plate: { size: 40 mm }, holes: [ { radius: 2 mm }, { radius: 3 mm } ] }
-        var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(40))).Named("size")));
-        var first = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(2))).Named("radius")));
-        var second = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(3))).Named("radius")));
+        var plate = Node("value.group").Named("plate").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(40))).Named("size")));
+        var first = Node("value.group").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(2))).Named("radius")));
+        var second = Node("value.group").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(3))).Named("radius")));
         var holes = Node("value.list").Named("holes").WithBlocks(Block.Of("items", first, second));
-        var design = Node("value.object").Named("design").WithBlocks(Block.Of("nodes", plate, holes));
+        var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, holes));
         var radius = Calc(Path(Ref(design), "holes", 1, "radius"), "×", Plain(2));
         var size = Calc(Path(Ref(design), "plate", "size"), "+", Mm(0));
         var wrong = Calc(Path(Ref(design), "plate", 0), "+", Mm(0));
@@ -178,11 +178,11 @@ public sealed class ProgramTests
     }
 
     [Fact]
-    public async Task A_failed_property_fails_its_object_saying_which()
+    public async Task A_failed_named_node_fails_its_group_saying_which()
     {
         var bad = Calc(Mm(1), "+", Deg(1)).Named("mixed");
-        var thing = Node("value.object").WithBlocks(Block.Of("nodes", bad));
-        Assert.Contains("The property \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
+        var thing = Node("value.group").WithBlocks(Block.Of("nodes", bad));
+        Assert.Contains("Its node \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
     }
 
     [Fact]

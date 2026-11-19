@@ -1,12 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
-      "id": "yusc5b8rgr",
-      "operation": "value.object",
+      "id": "e72ihnzcq6",
+      "operation": "value.group",
       "arguments": {},
       "blocks": [
         {

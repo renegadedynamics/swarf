@@ -53,9 +53,9 @@ public enum ValueKind
     Faces,
     Error,
     List,
-    Object,
+    Group,
 
-    /// <summary>For parameters only: any value but an error (a list's item, an object's property).</summary>
+    /// <summary>For parameters only: any value but an error (a list's item, a group's named node).</summary>
     Any,
 }
 
@@ -214,15 +214,15 @@ public sealed record ListValue(ISchematiqList<Value> Items) : Value
 }
 
 /// <summary>
-/// An object (C8): an immutable dictionary of named values, so a loop or function can give a structured result with
-/// named properties. A group's also carries its shape, its last node that makes one (Flow.ShapeOf), used wherever a
-/// shape goes. Equal to another with the same names, equal values and the same shape.
+/// A group (C8): an immutable dictionary of named values, its named nodes' results (or a sketch geometry's named
+/// values: <c>bottom.length</c>), so a loop or function can give a structured result. A group's also carries its
+/// shape, its last node that makes one (Flow.ShapeOf), used wherever a shape goes. Equal to another with the same names, equal values and the same shape.
 /// </summary>
-public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties) : Value
+public sealed record GroupValue(ISchematiqDictionary<string, Value> Named) : Value
 {
-    public static ObjectValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
+    public static GroupValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
 
-    public override ValueKind Kind => ValueKind.Object;
+    public override ValueKind Kind => ValueKind.Group;
 
     /// <summary>The group's shape (a solid, a sketch, a list of them), or null if nothing in it makes one.</summary>
     public Value? Shape { get; init; }
@@ -231,17 +231,17 @@ public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties)
     {
         get
         {
-            var names = Properties.Count == 0 ? "" : string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal));
+            var names = Named.Count == 0 ? "" : string.Join(", ", Named.Keys.Order(StringComparer.Ordinal));
             return Shape is { } shape
                 ? names == "" ? $"{shape.Summary} (a group)" : $"{shape.Summary} (a group: {names})"
                 : names == "" ? "an empty group" : $"a group: {names}";
         }
     }
 
-    public bool Equals(ObjectValue? other) =>
-        other is not null && Equals(Shape, other.Shape) && Properties.Count == other.Properties.Count &&
-        Properties.All(p => other.Properties.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
+    public bool Equals(GroupValue? other) =>
+        other is not null && Equals(Shape, other.Shape) && Named.Count == other.Named.Count &&
+        Named.All(p => other.Named.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
 
     public override int GetHashCode() =>
-        Properties.Keys.Order(StringComparer.Ordinal).Aggregate(HashCode.Combine(Properties.Count, Shape), (h, k) => HashCode.Combine(h, k, Properties[k]));
+        Named.Keys.Order(StringComparer.Ordinal).Aggregate(HashCode.Combine(Named.Count, Shape), (h, k) => HashCode.Combine(h, k, Named[k]));
 }

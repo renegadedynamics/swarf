@@ -17,7 +17,7 @@ From release-0.2.0.md:
 ## What it looks like
 
 ```
-1  inputs   Group: 3 properties
+1  inputs   Group: 3 named nodes
 2  wall     Number: 2 mm                                  2 mm
 3  inner    Number: inputs.length - 2 × wall              56 mm
 4  plate    Box: inner × inputs.width × 4 mm              …

@@ -14,9 +14,9 @@ public static class Flow
     public const string Category = "Flow";
     public const string If = "flow.if", Switch = "flow.switch", For = "flow.for", While = "flow.while", Until = "flow.until";
 
-    /// <summary>Structures (C8): an object is a block whose named nodes are its properties; a list, a block whose nodes
+    /// <summary>Structures (C8): a group is a block of nodes, the named ones used by name; a list, a block whose nodes
     /// are its items. Run like flow, as blocks.</summary>
-    public const string StructureCategory = "Structure", Object = "value.object", List = "value.list";
+    public const string StructureCategory = "Structure", Group = "value.group", List = "value.list";
 
     /// <summary>
     /// A group's shape (C8; owner, 18 November 2026): its last node that makes a shape, as an If's result is the last
@@ -27,7 +27,7 @@ public static class Flow
     /// </summary>
     public static Node? ShapeOf(Node group, Func<string, Operation?> operation)
     {
-        var nodes = group.Block(BlocksOf(Object)[0])?.Nodes ?? [];
+        var nodes = group.Block(BlocksOf(Group)[0])?.Nodes ?? [];
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
             if (MakesShape(nodes[i], operation))
@@ -41,13 +41,13 @@ public static class Flow
 
     private static bool MakesShape(Node node, Func<string, Operation?> operation) => node.Operation switch
     {
-        Object => ShapeOf(node, operation) is not null,
+        Group => ShapeOf(node, operation) is not null,
         List => (node.Block(BlocksOf(List)[0])?.Nodes ?? []).Any(n => MakesShape(n, operation)),
         // A call of one of the graph's functions counts (they're made for shapes), so every caller agrees without
         // looking at the graph's functions.
         var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
         _ => operation(node.Operation)?.Output is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
-            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Object),
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group),
     };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any
@@ -57,9 +57,9 @@ public static class Flow
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
     public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == ConstrainedSketch;
 
-    /// <summary>Whether a node's block keeps names of its own (C7, scoped names): an object's properties, a sketch's
+    /// <summary>Whether a node's block keeps names of its own (C7, scoped names): a group's named nodes, a sketch's
     /// dimensions.</summary>
-    public static bool ScopesNames(string operation) => operation is Object or ConstrainedSketch;
+    public static bool ScopesNames(string operation) => operation is Group or ConstrainedSketch;
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";
@@ -75,7 +75,7 @@ public static class Flow
         For => ["body"],
         While => ["condition", "body"],
         Until => ["body", "condition"],
-        Object => ["nodes"],
+        Group => ["nodes"],
         ConstrainedSketch => [Sketching.SketchNodes.Nodes],
         List => ["items"],
         _ => [],
@@ -114,11 +114,10 @@ public static class Flow
                         Limit());
         yield return Op(Until, "Until", "refresh-ccw", "Runs its nodes on the running result, then tests its condition nodes, and stops when it is true, up to a limit of passes.",
                         Limit());
-        // Shown as a Group (owner, 17 November 2026, C8): the id stays value.object, so files from 0.1 open.
-        yield return Structure(Object, "Group", "braces",
+        yield return Structure(Group, "Group", "braces",
             "A block of nodes, the named ones used elsewhere with a dot: bracket.width. Its shape is its last node that makes one, " +
             "so a part built in a group is used by the group's name, or as the node above the next. Groups nest as deep as you like.",
-            ValueKind.Object);
+            ValueKind.Group);
         yield return Structure(List, "List", "list",
             "A block of nodes, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
             ValueKind.List);
