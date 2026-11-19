@@ -1,0 +1,18 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "g4nexmqkgu",
+      "operation": "part.sphere",
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

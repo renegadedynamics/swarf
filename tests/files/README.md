@@ -1,0 +1,34 @@
+# The kept files
+
+`tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples, and in `operations/` a
+graph for every operation as a new node makes it. Beside each is `<name>.results.json`, the result of every top-level
+node when the file was written: its kind and its measures (counts of solids, faces and edges; volume, area and bounds;
+a number's value; an error's code; how many warnings).
+
+`FileCompatibilityTests` (in `tests/Kerf.Swarf.App.Tests`) opens every file here with the current build and checks it
+gives the same model (docs/format-4.md, D16): the same kinds and counts exactly; volumes, areas and bounds to a part in a
+million (bounds to 1e-6 mm at least); errors by their codes, and the same number of warnings. A file in the current
+format must also be written exactly as the build writes it, so a change to the file is noticed.
+
+## Writing them again
+
+While format 4 is being made (until it is released), a pull request that changes the file, an operation, an example or
+a result writes the current format's files again from the build. Never edit them or merge them by hand:
+
+```sh
+SWARF_REWRITE_CORPUS=1 dotnet test tests/Kerf.Swarf.App.Tests -c Release --filter "FullyQualifiedName~FileCompatibilityTests"
+```
+
+This deletes `tests/files/4/`, writes every file and its results from the build, and then checks them. Node ids are made
+from each file's name and the node's place, not at random, so the diff shows only what the build changed. Look over that
+diff before committing it: every changed result should be one the pull request meant.
+
+A pull request that changes what the file holds also raises `GraphFile.Draft`, so a file from another development build
+is refused rather than misread. Two open pull requests that both raise it collide on purpose: the second to merge
+rebases, takes the next number and writes the files again.
+
+## From 1.0
+
+Once format 4 is released, its folder is never written again: every later Swarf must open every file here and get the
+same model. A change to an operation's meaning then raises its version, with a migration that upgrades old nodes as they
+are read, and a new format gets a folder of its own beside this one.
