@@ -57,7 +57,7 @@ public static partial class SketchNodes
         ["radius"] = [("curve", "R")],
         ["diameter"] = [("curve", "R")],
         ["angle"] = [("a", "R"), ("b", "R")],
-        ["sweep"] = [("arc", "R")],
+        ["arc-angle"] = [("arc", "R")],
     };
 
     private static readonly Dictionary<string, (string Display, string Doc)> Kinds = new(StringComparer.Ordinal)
@@ -86,7 +86,7 @@ public static partial class SketchNodes
         ["radius"] = ("Radius", "An arc's or a circle's radius."),
         ["diameter"] = ("Diameter", "A circle's or an arc's diameter."),
         ["angle"] = ("Angle", "The angle between two lines."),
-        ["sweep"] = ("Sweep", "How far round an arc goes."),
+        ["arc-angle"] = ("Arc angle", "How far round an arc goes."),
     };
 
     /// <summary>The kind a node's operation draws or constrains ("line", "coincident", "length"), or null.</summary>
@@ -163,7 +163,7 @@ public static partial class SketchNodes
 
         if (dimension)
         {
-            var angle = kind is "angle" or "sweep";
+            var angle = kind is "angle" or "arc-angle";
             parameters.Add(new Parameter("value", "Value", ValueKind.Number)
             {
                 Dimension = angle ? Dimension.Angle : Dimension.Length,
@@ -893,7 +893,7 @@ public static partial class SketchNodes
             Value value = line.Kind switch
             {
                 "point" or "line" or "circle" or "arc" => Entity(solution.Entity(kerf), free.TryGetValue(kerf, out var loose) ? loose : null, kerf),
-                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "sweep" ? Dimension.Angle : Dimension.Length),
+                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
             var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(x => x.Message).ToList();
@@ -924,7 +924,7 @@ public static partial class SketchNodes
             SketchPoint p => [("at", P(p.Position))],
             SketchLine l => [("start", P(l.Start)), ("end", P(l.End)), ("length", L(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2))))],
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
-            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("sweep", new NumberValue(a.SweepAngle, Dimension.Angle))],
+            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
             _ => [],
         };
         if (free is { Count: > 0 })

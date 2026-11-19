@@ -54,7 +54,7 @@ public static class McpTools
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
         LINE; symmetric A B about L; fix POINT. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
-        C, diameter C, angle L1 L2, sweep ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
+        C, diameter C, angle L1 L2, arc-angle ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
         lines as sketch.bottom.length). Add the node with its drawing given whole (arguments drawing = the lines; a new node

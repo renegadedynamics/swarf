@@ -92,6 +92,22 @@ public sealed class SketchNodeTests
     }
 
     [Fact]
+    public async Task An_arcs_arc_angle_is_a_dimension_and_its_angle_a_named_value()
+    {
+        // Arc angle, not Sweep, which is the feature (D14 of docs/format-4.md): in the drawing, the node and the result.
+        var sketch = SketchNodes.Create("""
+            arc bend (0, 0) (10, 0) (0, 10)
+            fix bend.center
+            fix bend.start
+            radius bend = 10 mm
+            arc-angle bend = 120°
+            """);
+        Assert.Equal("dimension.arc-angle", SketchNodes.NodesOf(sketch)[^1].Operation);
+        var results = await Results(sketch);
+        Assert.Equal(120, Assert.IsType<NumberValue>(Assert.IsType<GroupValue>(results[Named(sketch, "bend").Id]).Named["angle"]).Number, 6);
+    }
+
+    [Fact]
     public async Task What_is_free_is_said_on_the_geometry_itself()
     {
         // Without its fix (a blank line left; Windows checks this file out with \r\n, so no newline is matched).
