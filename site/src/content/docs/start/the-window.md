@@ -19,12 +19,32 @@ Swarf's window has four parts.
 - **The view,** on the right: the selected node's result. Pick faces and edges here to work on them.
 - **The palette,** the search box above the graph: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
   letters, and press **Enter**. It adds nodes (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
-  with each one's shortcut beside it. The highlighted item's description shows underneath.
+  with each one's shortcut beside it. The highlighted item's description shows underneath. With nothing typed, what
+  you used most recently comes first.
 
 ![The palette searching for "fillet", with Fillet highlighted and its description under the list.](../../../assets/generated/screens/palette.png)
 
 A new node goes after the selected node. Every change can be undone: **Ctrl+Z** undoes, **Ctrl+Y** redoes
 (**Cmd+Z** and **Cmd+Shift+Z** on a Mac).
+
+## Finding things in the palette
+
+Type the word you know, from another program or plain English; you don't need Swarf's.
+
+- **Other programs' words** find Swarf's, and the row says why: "pocket", "pad" or "boss" finds **Extrude sketch**,
+  "subtract" or "difference" **Cut**, "combine" **Union**, "bevel" **Chamfer**, "hollow" **Shell**, "array"
+  the patterns, and "round" **Fillet**, marked *matches ‘round’*, so you learn Swarf's word as you go.
+- **Anywhere, in any order:** "rude" finds Extrude, and "sketch extrude" finds Extrude sketch.
+- **Typing errors** are forgiven: "filet", "chamfre", "extude".
+- **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
+- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "thread" says Swarf has no
+  thread operation yet and offers Helix and Sweep, which make one; "import", "spline", "measure", "scale" and
+  "assembly" do the same. If nothing matches, the palette says what to try.
+
+The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
+operation whose other word is exactly what you typed ("round" lists Fillet straight after Round corners and Rounded
+rectangle), then other titles with the word in them, titles with a typing error, the starts of other programs' words,
+and descriptions last.
 
 ## Moving round the view
 
