@@ -143,7 +143,7 @@ public sealed class MoveTests
         // A loop's body: its first node cuts from what the loop starts with.
         var cut = Make("op.cut", null, ("target", Above.Instance), ("tool", Mm(1)));
         var hole = Cylinder("hole");
-        var loop = Node.Create(Flow.For, 1).WithName("drill").WithBlocks(Block.Of("body", cut, hole));
+        var loop = Node.Create(Flow.Repeat, 1).WithName("drill").WithBlocks(Block.Of("body", cut, hole));
         var s = State(Box("plate"), loop);
         var outcome = Moves.Step(s, cut.Id, 1, MoveMode.Carry);
         Assert.False(outcome.Moved);

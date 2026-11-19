@@ -73,7 +73,7 @@ public static class Tree
     /// <summary>The loops a node is in, innermost first (their variables are visible to it).</summary>
     public static IReadOnlyList<Node> Loops(Graph graph, NodeId id) =>
         graph.Find(id) is { } place
-            ? [.. place.Owners.Select(o => o.Owner).Where(o => o.Operation is Flow.For or Flow.While or Flow.Until).Reverse()]
+            ? [.. place.Owners.Select(o => o.Owner).Where(o => o.Operation is Flow.Repeat or Flow.While or Flow.Until).Reverse()]
             : [];
 
     /// <summary>The function whose body a node is in, if any (its inputs are visible to the node).</summary>

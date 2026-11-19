@@ -78,7 +78,7 @@ public sealed class ProgramTests
     {
         // A plate with four holes along X, 15 mm apart: each pass cuts a hole from the last pass's result.
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(20)), ("height", Mm(5)));
-        var loop = Node("flow.for", ("count", Plain(4)));
+        var loop = Node("flow.repeat", ("count", Plain(4)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
         var minus = Calc(Up, "−", Mm(22.5));
         var vector = Node("value.vector", ("x", Up));
@@ -97,7 +97,7 @@ public sealed class ProgramTests
     public async Task A_loop_builds_a_list_by_pushing_onto_its_running_list()
     {
         var empty = Node("value.list"); // a list node with no items: an empty list
-        var loop = Node("flow.for", ("count", Plain(3)));
+        var loop = Node("flow.repeat", ("count", Plain(3)));
         var square = Calc(new LoopVariable(loop.Id), "×", new LoopVariable(loop.Id));
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", square, push));
@@ -113,7 +113,7 @@ public sealed class ProgramTests
     public async Task A_list_of_solids_can_be_cut_all_at_once()
     {
         var empty = Node("value.list"); // a list node with no items: an empty list
-        var loop = Node("flow.for", ("count", Plain(3)));
+        var loop = Node("flow.repeat", ("count", Plain(3)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
         var vector = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
@@ -223,7 +223,7 @@ public sealed class ProgramTests
     public async Task A_failed_pass_stops_the_loop_saying_which()
     {
         var box = Box(30, 20, 10);
-        var loop = Node("flow.for", ("count", Plain(5)));
+        var loop = Node("flow.repeat", ("count", Plain(5)));
         var r = Calc(new LoopVariable(loop.Id), "×", Mm(2));
         var fillet = Node("op.fillet", ("shape", Ref(loop)), ("edges", TopOf("select.edges", Ref(loop))), ("radius", Up));
         loop = loop.WithBlocks(Block.Of("body", r, fillet));
@@ -236,11 +236,11 @@ public sealed class ProgramTests
     {
         var box = Box(30, 20, 10);
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
-        var loop = Node("flow.for", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
+        var loop = Node("flow.repeat", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
         var results = await Run(Graph.Of(box, loop));
         Assert.Equal(6000, VolumeOf(results[loop.Id]), 6);
         Assert.Equal("swarf.no-passes", Assert.IsType<ErrorValue>(results[moved.Id]).Code);
-        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Graph.Of(box, Node("flow.for", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
+        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Graph.Of(box, Node("flow.repeat", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
     }
 
     [Fact]

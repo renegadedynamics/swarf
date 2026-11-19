@@ -232,7 +232,7 @@ public sealed class Evaluator
             }
 
             var seed = Seed(scope, index);
-            var loops = operation.Id is Flow.For or Flow.While or Flow.Until;
+            var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
@@ -368,7 +368,7 @@ public sealed class Evaluator
                     return await Block(Inner(block, seed)).ConfigureAwait(false);
                 }
 
-                case Flow.For:
+                case Flow.Repeat:
                 {
                     var count = ((NumberValue)values[0]).Number;
                     if (count < 0 || count != Math.Floor(count))

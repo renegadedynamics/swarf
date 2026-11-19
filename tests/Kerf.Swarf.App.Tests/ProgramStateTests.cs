@@ -18,7 +18,7 @@ public sealed class ProgramStateTests
     /// <summary>A box, then a repeat whose body has a cylinder and a cut.</summary>
     private static (AppState State, Node Box, Node Loop) Loop()
     {
-        var s = Add(AppState.Empty, "part.box", "flow.for");
+        var s = Add(AppState.Empty, "part.box", "flow.repeat");
         var box = s.Graph.Nodes[0];
         var loop = s.Graph.Nodes[1];
         s = Commands.AddInto(s, Registry, "part.cylinder", loop.Id, "body");

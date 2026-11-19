@@ -44,7 +44,7 @@ else: a smaller fillet when the larger one doesn't fit, say.
 
 ## Repeating
 
-**[Repeat](/swarf/reference/operations/flow/flow-for/)** runs its nodes a number of times. Its variable counts the passes
+**[Repeat](/swarf/reference/operations/flow/flow-repeat/)** runs its nodes a number of times. Its variable counts the passes
 from 0, and nodes inside can use it by name ("pass of `drilled`") to place each copy. Each pass works on the last pass's
 result: on the first pass, the node above the loop; then whatever the last pass made. So a loop that cuts one hole a pass
 gives a plate with all the holes.

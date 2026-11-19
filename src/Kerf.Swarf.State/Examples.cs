@@ -145,7 +145,7 @@ public static class Examples
 
         // Each pass: the hole's x, (pass + 0.5) × pitch − half, so the holes are spread evenly about the plate's
         // centre; then the hole cut from the running result, which starts as the plate.
-        var loop = Node("flow.for", ("count", new NodeReference(holes.Id))).WithName("drilled");
+        var loop = Node("flow.repeat", ("count", new NodeReference(holes.Id))).WithName("drilled");
         var x = Number("x", Expression("math.subtract",
             Expression("math.multiply", Expression("math.add", new LoopVariable(loop.Id), Plain(0.5), "b"), new NodeReference(pitch.Id)),
             new NodeReference(half.Id)));

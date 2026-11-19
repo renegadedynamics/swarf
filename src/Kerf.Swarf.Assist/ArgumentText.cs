@@ -76,7 +76,7 @@ public static partial class ArgumentText
             {
                 case "pass":
                     var loop = Addresses.Find(graph, inside);
-                    return graph[loop].Operation is Flow.For or Flow.While or Flow.Until
+                    return graph[loop].Operation is Flow.Repeat or Flow.While or Flow.Until
                         ? new Given(new LoopVariable(loop))
                         : throw new AssistException($"pass({inside}): node {Addresses.Of(graph, loop)} isn't a loop (repeat, while or until).");
                 case "input":
