@@ -97,7 +97,8 @@ fallback, not project references.
 | `Kerf.Swarf.App` | The window shared by every head: sidebar, inspector, palette, chat panel | State, Viewer, Chat |
 | `Kerf.Swarf.Viewer.Web` | The viewer's browser drawing: the WebGL2 layer in JavaScript and the canvas host (needs `net10.0-browser`; added after spike B, so `Kerf.Swarf.Viewer` stays plain .NET for Bento). Built with the Razor SDK only to ship `webgl.js` as a static web asset | Viewer, Avalonia.Browser |
 | `Kerf.Swarf.Desktop`, `Kerf.Swarf.Browser` | Thin heads (the browser head also references `Kerf.Swarf.Viewer.Web`) | App |
-| Later: `Kerf.Swarf.Sketch`, `Kerf.Swarf.Show` (the VS Code client), a VS Code extension folder | | |
+| `Kerf.Swarf.Show` | `Viewer.Show(part)` for makers' own C# programs (docs/vscode-extension.md): meshes the shapes and sends them, as a scene file (Scene's `SceneFile`), to the Swarf viewer in VS Code. A NuGet package | Scene, Kerf |
+| Later: `Kerf.Swarf.Sketch`, the VS Code viewer's head (`Kerf.Swarf.Show.Web`), a VS Code extension folder | | |
 
 - **Core runs anywhere.** No Avalonia, so it can run on the desktop or, in the browser, in a web worker or on
   .NET's multithreaded WebAssembly. It does use tasks (C12). Where it schedules them is pluggable, so the browser can
