@@ -156,6 +156,7 @@ public sealed class ViewerSession
         set
         {
             _ghosts = value;
+            _fit = null;
             RefreshHover();
             Request();
         }
@@ -343,6 +344,68 @@ public sealed class ViewerSession
             Request();
         }
     }
+
+    /// <summary>Whether the ground grid is drawn on Z = 0 (a host command; off until the host turns it on). It's never
+    /// part of the scene: never picked, never fitted to.</summary>
+    public bool ShowGrid
+    {
+        get => _showGrid;
+        set
+        {
+            _showGrid = value;
+            Request();
+        }
+    }
+
+    /// <summary>Whether the origin and its X, Y and Z axes are drawn (a host command; off until the host turns it on).</summary>
+    public bool ShowOrigin
+    {
+        get => _showOrigin;
+        set
+        {
+            _showOrigin = value;
+            Request();
+        }
+    }
+
+    /// <summary>The printer's bed drawn on Z = 0, with its build height, or none (a host command). While there is one,
+    /// a model too big for it is said so in the view (<see cref="BedFit"/>).</summary>
+    public PrinterBed? Bed
+    {
+        get => _bed;
+        set
+        {
+            _bed = value;
+            _fit = null;
+            Request();
+        }
+    }
+
+    /// <summary>The items that are a print, by id (a host command): a sketch shown, or a face, isn't. Null: every item
+    /// shown solid.</summary>
+    public IReadOnlySet<string>? Printed
+    {
+        get => _printed;
+        set
+        {
+            _printed = value;
+            _fit = null;
+            Request();
+        }
+    }
+
+    private bool _showGrid, _showOrigin;
+    private PrinterBed? _bed;
+    private IReadOnlySet<string>? _printed;
+    private BedFit? _fit; // worked out when the model shown or the bed changes, not every frame
+
+    /// <summary>The model's bounds as modelled: the items printed, not hidden or ghosted (a Boolean's tool isn't the
+    /// model), and where they are, not where an exploded view draws them.</summary>
+    public Bounds ModelBounds => _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id) && (_printed?.Contains(i.Id) ?? true))
+                                       .Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds));
+
+    /// <summary>Whether the model shown would print on the bed, by its size: none if there's no bed.</summary>
+    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= _bed.Check(ModelBounds);
 
     /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
     public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);
@@ -696,6 +759,7 @@ public sealed class ViewerSession
         {
             var first = _scene.Bounds.IsEmpty && !value.Bounds.IsEmpty;
             _scene = value;
+            _fit = null;
             if (first)
             {
                 Camera.Pose = Fitting(Camera.Isometric);
@@ -725,6 +789,7 @@ public sealed class ViewerSession
         set
         {
             _hidden = value;
+            _fit = null;
             RefreshHover();
             Request();
         }
@@ -934,6 +999,7 @@ public sealed class ViewerSession
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
             });
         }
         catch (Exception e)
