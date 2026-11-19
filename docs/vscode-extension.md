@@ -147,3 +147,29 @@ Four pull requests, each after the one before is merged:
   finishes. The SDK warns there, too, of a vulnerable `Microsoft.DotNet.ILCompiler` that file-based programs pull in
   for native AOT: not ours, but the guide page (part 4) should say how to quieten it.
 - CI now runs the Scene, Viewer and Show tests on every platform (Scene's and Viewer's weren't run there before).
+
+*Part 2, the viewer head (19 November 2026):*
+
+- **Two projects, not one:** `Kerf.Swarf.Show.View`, the panel in plain .NET, tested on Avalonia's headless platform;
+  and `Kerf.Swarf.Show.Web`, the browser head that hosts it. Swarf's look came with it: the tokens, icons and `Ui`
+  moved from the app to `Kerf.Swarf.Theme` (only namespaces changed), so the viewer looks like Swarf without the
+  app's model.
+- **The panel:** the bodies listed, each with a box to show or hide it and its name to focus on it (the rest ghosted,
+  the view fitted; its name again shows all); a body that couldn't be meshed listed in red with why. Under the view:
+  Explode (while two or more bodies are shown), a section across X, Y or Z or a section box, Orthographic, Hidden
+  edges and Fit. A new scene replaces the last and keeps the camera, and what was hidden or focused stays so where the
+  same names come again. A scene that can't be read says so over the view, and the last one stays.
+- **Picks** are described from the mesh, as the viewer has no Kerf: the body, the kind and Kerf's index, a face's area
+  and an edge's length ("about", from the triangles and segments), a vertex's coordinates, and the distance between
+  two picked vertices. *Changed from the plan:* a face's kind (plane, cylinder) isn't known from a mesh, so it isn't
+  shown; the scene file could carry it later.
+- **The page** (`main.js`) hands scenes to .NET as bytes in one call, from the extension's `{ type: 'scene', bytes }`
+  messages, a dropped file, or `?scene=<address>` for trying it. It follows VS Code's theme (the classes VS Code puts
+  on the body), or the system's elsewhere, and tells the extension when it's ready and when a scene couldn't be shown.
+- **Size:** 4.1 MB to download (Brotli), 14.4 MB unpacked. *Corrected from the plan,* which said no Kerf in the
+  webview: Scene references Kerf.Modeling, but the publish trims it away entirely, as nothing in the viewer calls it.
+- **Tried in headless Chrome** (`tools/show-screenshots.mjs`): a scene of three bodies and a failed one, focusing,
+  picking (the plate's top, 80 by 50, "about 4000 mm²") and exploding. It found a bug from part 3 of
+  picking-and-seeing: the view cube's outline was drawn at the last item's offset, so an exploded view lost it, in the
+  app too. Fixed, with a test.
+- CI publishes the head in its own job and checks it's single-threaded and has no Core.
