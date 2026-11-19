@@ -35,6 +35,8 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
   zoom as it was; on a curved surface, square to it where you clicked.
+- **Back and forward:** **[** goes back to the view before your last orbit, pan, zoom or fit, and **]** forward again,
+  as a browser does with pages; so does a mouse's back and forward buttons, on the desktop.
 - **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as
   in a drawing. The view keeps what you're looking at the same size as it changes.
 

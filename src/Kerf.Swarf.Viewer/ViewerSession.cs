@@ -78,6 +78,10 @@ public sealed class ViewerSession
     private bool _stackFromPress;
     private double _pressStart = double.NaN;
 
+    // Camera history (Back, Forward): the views as they stood before each change, and those gone back from.
+    private readonly List<CameraPose> _back = [], _forward = [];
+    private double _lastWheel = double.NegativeInfinity;
+
     // The last plain click on the model, for a double-click (FaceOn).
     private (double Time, double X, double Y)? _lastClick;
     private IReadOnlyList<ToolbarItem> _toolbar = [];
@@ -695,6 +699,66 @@ public sealed class ViewerSession
 
     public void MoveTo(CameraPose pose, bool animate = true)
     {
+        Remember();
+        Go(pose, animate);
+    }
+
+    // ----- Camera history
+
+    /// <summary>How many views back are kept.</summary>
+    public const int HistoryLength = 50;
+
+    /// <summary>How long a pause ends a run of wheel steps, each run one step back.</summary>
+    public static readonly TimeSpan WheelRun = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>Whether there's a view to go back to, or forward to again.</summary>
+    public bool CanGoBack => _back.Count > 0;
+
+    public bool CanGoForward => _forward.Count > 0;
+
+    /// <summary>Goes back to the view before the last change (an orbit, a pan, a run of zooming, a fit, a view cube
+    /// click, a double-click), as a browser goes back a page; animated.</summary>
+    public void Back() => Step(_back, _forward);
+
+    /// <summary>Goes forward again to a view gone back from.</summary>
+    public void Forward() => Step(_forward, _back);
+
+    private void Step(List<CameraPose> from, List<CameraPose> to)
+    {
+        if (from.Count == 0)
+        {
+            return;
+        }
+
+        var pose = from[^1];
+        from.RemoveAt(from.Count - 1);
+        to.Add(Target);
+        Go(pose, animate: true);
+    }
+
+    // Where the camera is going: the end of a move under way, or where it is.
+    private CameraPose Target => _move is { } m ? m.To : Camera.Pose;
+
+    // Keeps the view as it stands before a change, unless it's the one kept last; a new change forgets the views gone
+    // back from, as a browser does.
+    private void Remember()
+    {
+        var now = Target;
+        _forward.Clear();
+        if (_back.Count > 0 && _back[^1] == now)
+        {
+            return;
+        }
+
+        _back.Add(now);
+        if (_back.Count > HistoryLength)
+        {
+            _back.RemoveAt(0);
+        }
+    }
+
+    private void Go(CameraPose pose, bool animate)
+    {
         if (animate)
         {
             _move = (Camera.Pose, pose, Now);
@@ -945,6 +1009,10 @@ public sealed class ViewerSession
             {
                 _dragging = _cubeDown is null; // a drag that starts on the cube does nothing
                 _pressStart = double.NaN;      // and a moving press isn't a long one
+                if (_dragging && !_boxing)
+                {
+                    Remember(); // an orbit or a pan is one step back
+                }
             }
 
             if (_dragging && _boxing)
@@ -1146,6 +1214,13 @@ public sealed class ViewerSession
         }
 
         _move = null;
+        // A run of wheel steps, each soon after the last, is one step back.
+        if (Now - _lastWheel > WheelRun.TotalMilliseconds)
+        {
+            Remember();
+        }
+
+        _lastWheel = Now;
         // Towards the point under the cursor, or a point at the pivot's depth along the cursor's line of sight.
         var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         var hit = PickAt(x, y, ElementKinds.Faces).Top;

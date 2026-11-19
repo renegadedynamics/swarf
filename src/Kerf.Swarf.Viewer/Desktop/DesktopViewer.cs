@@ -133,6 +133,22 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerPressed(e);
         var p = e.GetCurrentPoint(this);
+        // A mouse's back and forward buttons step through the camera's history, as they do a browser's.
+        if (p.Properties.PointerUpdateKind is PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton2Pressed)
+        {
+            if (p.Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed)
+            {
+                _session.Back();
+            }
+            else
+            {
+                _session.Forward();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (ButtonOf(p.Properties.PointerUpdateKind) is { } button)
         {
             e.Pointer.Capture(this);
