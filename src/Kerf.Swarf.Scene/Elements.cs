@@ -68,6 +68,9 @@ public readonly record struct Bounds(Vector3 Min, Vector3 Max)
         return tNear <= tFar ? tNear : null;
     }
 
+    /// <summary>These bounds moved by an offset.</summary>
+    public Bounds Moved(Vector3 by) => IsEmpty ? this : new(Min + by, Max + by);
+
     public Bounds Inflated(float by) => IsEmpty ? this : new(Min - new Vector3(by), Max + new Vector3(by));
 }
 
