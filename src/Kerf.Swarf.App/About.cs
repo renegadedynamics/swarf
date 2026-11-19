@@ -52,8 +52,20 @@ public sealed record AboutInfo(string SwarfVersion, string? Commit, string KerfV
     /// <summary>The exact source of this Swarf: the repository at its commit; null where the build didn't record one.</summary>
     public Uri? Source => Commit is null ? null : new Uri($"{Repository}/tree/{Commit}");
 
-    /// <summary>Kerf's source, at the tag of the version Swarf was built with.</summary>
-    public Uri KerfSource => new($"{KerfRepository}/tree/v{KerfVersion}");
+    /// <summary>
+    /// Kerf's source, at the tag of the version Swarf was built with; null where that version isn't a release of
+    /// Kerf's (it has a label after a hyphen, as a Kerf someone changed and packed for themselves does: "0.8.0-local.1"),
+    /// since Kerf's repository has no tag for it and a link there would lead nowhere.
+    /// </summary>
+    public Uri? KerfSource => KerfIsARelease ? new Uri($"{KerfRepository}/tree/v{KerfVersion}") : null;
+
+    private bool KerfIsARelease => !KerfVersion.Contains('-', StringComparison.Ordinal);
+
+    /// <summary>Said where the link to Kerf's source would be, when this build's Kerf isn't one Kerf released.</summary>
+    public string? ChangedKerfText => KerfIsARelease
+        ? null
+        : $"This build uses a Kerf that isn't one of Kerf's releases ({KerfVersion}), so it can't link to that Kerf's " +
+          "source: whoever built it has it.";
 
     /// <summary>The README's steps for rebuilding Swarf with a changed Kerf, as they were at this commit.</summary>
     public Uri Rebuilding => new($"{Repository}/blob/{Commit ?? "main"}/README.md#building-with-a-changed-kerf");

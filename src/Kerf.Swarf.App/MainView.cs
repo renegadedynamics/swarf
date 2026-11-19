@@ -353,7 +353,7 @@ public sealed partial class MainView : UserControl
         var text = new SelectableTextBlock { Text = about.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
         var kernel = new SelectableTextBlock
         {
-            Text = about.NoCommitText is { } none ? $"{about.KernelText} {none}" : about.KernelText,
+            Text = string.Join(' ', new[] { about.KernelText, about.NoCommitText, about.ChangedKerfText }.OfType<string>()),
             TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
         };
         var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
@@ -372,7 +372,11 @@ public sealed partial class MainView : UserControl
             links.Children.Add(Link($"Swarf's source ({about.Version})", source, "AboutSource"));
         }
 
-        links.Children.Add(Link($"Kerf {about.KerfVersion}'s source", about.KerfSource, "AboutKerfSource"));
+        if (about.KerfSource is { } kerfSource)
+        {
+            links.Children.Add(Link($"Kerf {about.KerfVersion}'s source", kerfSource, "AboutKerfSource"));
+        }
+
         links.Children.Add(Link("Rebuilding with a changed Kerf", about.Rebuilding, "AboutRebuilding"));
         foreach (var (name, address) in about.Licences)
         {
