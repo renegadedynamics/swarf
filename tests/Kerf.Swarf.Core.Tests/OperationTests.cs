@@ -57,6 +57,31 @@ public sealed class OperationTests
     }
 
     [Fact]
+    public void A_choice_whose_name_is_another_options_key_is_refused_when_registered()
+    {
+        // Text is read as a key before a name, so the name "in" could never be reached past the key "in".
+        var choice = new Kerf.Swarf.Core.Operations.Parameter("way", "Way", ValueKind.Choice)
+        {
+            Choices = [new("out", "In"), new("in", "Inward")], Default = new ChoiceValue("out"),
+        };
+        var op = new Kerf.Swarf.Core.Operations.Operation
+        {
+            Id = "test.choice", DisplayName = "Test", Category = "Test", NameStem = "test", Parameters = [choice], Output = ValueKind.Number,
+            Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
+        };
+        var e = Assert.Throws<ArgumentException>(() => new Kerf.Swarf.Core.Operations.Registry([op]));
+        Assert.Contains("the name \"In\" is another option's key", e.Message);
+    }
+
+    [Fact]
+    public async Task A_node_at_another_version_says_nothing_converts_it()
+    {
+        var node = Graphs.Node.Create("part.box", 2);
+        var error = Assert.IsType<ErrorValue>(await Last(node));
+        Assert.Equal("Box is at version 2 here, but this Swarf has only version 1, and nothing converts between them.", error.Message);
+    }
+
+    [Fact]
     public async Task An_unknown_choice_is_an_error_saying_what_the_choices_are()
     {
         var v = await Last(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));

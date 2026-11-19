@@ -175,15 +175,15 @@ public sealed class FileTests
         },
         {
             File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [], "open": true } ] }"""),
-            "node 1, a block: unknown field \"open\"."
+            "node 1, block \"nodes\": unknown field \"open\"."
         },
         {
             File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [], "nodes": [], "pure": true } ], """),
-            "function 1: unknown field \"pure\"."
+            "function \"F\": unknown field \"pure\"."
         },
         {
             File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ { "name": "w", "kind": "number", "hint": "x" } ], "nodes": [] } ], """),
-            "function 1, input \"w\": unknown field \"hint\"."
+            "function \"F\", input \"w\": unknown field \"hint\"."
         },
         // An operation, in a node and in an inline call.
         { File("""{ "id": "a", "operation": "part.gear", "arguments": {} }"""), "node 1: unknown operation \"part.gear\"." },
@@ -217,7 +217,7 @@ public sealed class FileTests
         { File(Box, """ "settings": { "units": { "length": "mm" } }, """), "settings: unknown setting \"units\"." },
         {
             File("""{ "id": "a", "operation": "part.box", "version": 2, "arguments": {} }"""),
-            "node 1: Box (part.box) is at version 2 in the file, but this Swarf has only version 1."
+            "node 1: Box (part.box) is at version 2 here, but this Swarf has only version 1."
         },
         {
             File("""{ "id": "a", "parameter": { "range": [0, 1] }, "operation": "value.number", "arguments": {} }"""),
@@ -230,9 +230,167 @@ public sealed class FileTests
         },
         {
             File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "operation": "part.gear", "arguments": {} } ] } ] }"""),
-            "node 1, nodes node 1: unknown operation \"part.gear\"."
+            "node 1, block \"nodes\", node 1: unknown operation \"part.gear\"."
         },
     };
+
+    public static TheoryData<string, string> Faults => new()
+    {
+        // A field given twice: JSON's parser keeps the last, unseen, so each is refused by name (review of #149).
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 5, "number": 50, "unit": "mm" } } }"""),
+            "node 1, argument \"length\": the field \"number\" is given twice."
+        },
+        { File("""{ "id": "a", "operation": "part.box", "operation": "part.sphere", "arguments": {} }"""), "node 1: the field \"operation\" is given twice." },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 5, "unit": "mm" }, "length": { "number": 6, "unit": "mm" } } }"""),
+            "node 1, argument \"length\": given twice."
+        },
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [], "nodes": [] }""", "the file: the field \"nodes\" is given twice." },
+        { $$"""{ "format": "swarf", "version": 4, "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [] }""", "the file: the field \"version\" is given twice." },
+        // Something other than an object where a list holds objects.
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ 5 ] }""", "the file: node 1 in \"nodes\" must be an object." },
+        { File(Box, """ "functions": [ 5 ], """), "the file: function 1 in \"functions\" must be an object." },
+        { File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ 5 ], "nodes": [] } ], """), "function \"F\": input 1 in \"inputs\" must be an object." },
+        { File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ 5 ] }"""), "node 1: block 1 in \"blocks\" must be an object." },
+        // Ids and inputs.
+        { File("""{ "id": "", "operation": "part.box", "arguments": {} }"""), "node 1: its id is empty." },
+        {
+            File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ { "name": "w", "kind": "number" }, { "name": "w", "kind": "text" } ], "nodes": [] } ], """),
+            "function \"F\": two inputs are called \"w\"."
+        },
+        { File(Box, """ "functions": [ { "id": "f", "name": "F", "inputs": [], "nodes": [] } ], """), "function \"F\": its id \"f\" doesn't start with \"fn.\" and a name." },
+        {
+            File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [], "nodes": [] }, { "id": "fn.f", "name": "G", "inputs": [], "nodes": [] } ], """),
+            "function \"G\": the id \"fn.f\" is used by an earlier function too."
+        },
+        {
+            File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ { "name": "w", "kind": "colour" } ], "nodes": [] } ], """),
+            "function \"F\", input \"w\": unknown kind \"colour\"."
+        },
+        {
+            File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ { "name": "w", "kind": "number", "default": { "node": "a" } } ], "nodes": [] } ], """),
+            "function \"F\", input \"w\": a default must be a value written in, not taken from elsewhere."
+        },
+        // Blocks, paths, vectors, calls and what an argument is.
+        {
+            File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [] }, { "name": "nodes", "nodes": [] } ] }"""),
+            "node 1: the block \"nodes\" is there twice."
+        },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "path": { "root": { "node": "b" }, "steps": [ -1 ] } } } }"""),
+            "node 1, argument \"length\": a path's step is a property's name or an index from 0."
+        },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "path": { "steps": [ "width" ] } } } }"""),
+            "node 1, argument \"length\": a path needs a root."
+        },
+        {
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "offset": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
+            "node 1, argument \"offset\": a vector is three numbers in mm."
+        },
+        {
+            File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "version": 2, "arguments": {} } } }"""),
+            "node 1, argument \"edges\": Edges (select.edges) is at version 2 here, but this Swarf has only version 1."
+        },
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": 5 }""", "the file: \"nodes\" must be a list (an array)." },
+        { File("""{ "id": "a", "operation": "part.box", "arguments": { "length": 5 } }"""), "node 1, argument \"length\": expected \"above\" or an object." },
+        // Refused as it's read, where it was once found only as the node ran.
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 1e999, "unit": "mm" } } }"""),
+            "node 1, argument \"length\": the number 1e999 is too large to hold."
+        },
+        { File("""{ "id": "a", "parameter": {}, "operation": "part.box", "arguments": {} }"""), "node 1: only a Number node can be a parameter, not Box." },
+        {
+            File("""{ "id": "a", "operation": "geometry.line", "arguments": {} }"""),
+            $"node 1: {Operations.Registry.Default["geometry.line"].DisplayName} (geometry.line) goes only in a sketch."
+        },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "choice": "z" } } }"""),
+            "node 1, argument \"length\": Length takes a number, not a choice."
+        },
+        // A node is named by its name where it has one, and a nested one by where it is.
+        { File("""{ "id": "a", "name": "plate", "operation": "part.gear", "arguments": {} }"""), "node \"plate\": unknown operation \"part.gear\"." },
+        {
+            File("""{ "id": "a", "name": "lid", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "name": "body", "operation": "part.box", "arguments": { "depth": { "number": 1, "unit": "mm" } } } ] } ] }"""),
+            "node \"lid\", block \"nodes\", node \"body\", argument \"depth\": Box has no parameter \"depth\"."
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public void A_fault_is_refused_saying_what_and_where(string json, string expected)
+    {
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
+        Assert.Equal(expected, e.Message);
+    }
+
+    [Fact]
+    public void A_sketch_only_node_inside_a_sketch_is_read()
+    {
+        var line = """{ "id": "b", "operation": "geometry.line", "arguments": {} }""";
+        var graph = GraphFile.Read(File($$"""{ "id": "a", "operation": "sketch.constrained", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ {{line}} ] } ] }"""));
+        Assert.Equal("geometry.line", graph.Nodes[0].Blocks[0].Nodes[0].Operation);
+    }
+
+    [Fact]
+    public void A_graph_the_reader_would_refuse_is_never_written()
+    {
+        // Saving checks as reading does, so a fault in Swarf can't save a file that then won't open: the save fails,
+        // naming the node and the fault, and nothing is written (review of #149: the inspector's old selector did this).
+        var old = new Call("select.edges", 1, Graphs.Node.Args(("shape", Up), ("group", Choice("z"))));
+        var graph = Graph.Of(Node("part.box"), Node("op.fillet", ("shape", Up), ("edges", old)).Named("rounded"));
+        using var stream = new MemoryStream();
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(graph, stream));
+        Assert.StartsWith("The graph wasn't saved, as Swarf would refuse the file on opening it: ", e.Message);
+        Assert.Contains("node \"rounded\", argument \"edges\", argument \"group\": Edges has no parameter \"group\".", e.Message);
+        Assert.Equal(0, stream.Length);
+    }
+
+    /// <summary>The kept files' folder, found from the tests' own.</summary>
+    private static string KeptFiles()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "tests", "files", GraphFile.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (Directory.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new DirectoryNotFoundException("No tests/files folder above the tests.");
+    }
+
+    [Fact]
+    public void Whatever_a_file_holds_reading_gives_a_graph_or_a_GraphFileException()
+    {
+        // Every kept file cut short and changed, a byte at a time, at many places: the app catches only
+        // GraphFileException where it opens a file, so nothing else may escape (review of #149).
+        var replacements = new[] { "", "5", "[", "]", "{", "}", "\"", ",", "-1", "null", "true", "1e999", "\"x\"" };
+        var tried = 0;
+        foreach (var path in Directory.EnumerateFiles(KeptFiles(), "*.swarf", SearchOption.AllDirectories))
+        {
+            var text = System.IO.File.ReadAllText(path);
+            for (var at = 0; at < text.Length; at += Math.Max(1, text.Length / 60))
+            {
+                foreach (var candidate in replacements.Select(r => text[..at] + r + text[Math.Min(text.Length, at + 1)..]).Prepend(text[..at]))
+                {
+                    tried++;
+                    try
+                    {
+                        GraphFile.Read(candidate);
+                    }
+                    catch (GraphFileException)
+                    {
+                        // refused, saying why: as it should be
+                    }
+                }
+            }
+        }
+
+        Assert.True(tried > 10_000, $"Only {tried} variations were tried.");
+    }
 
     [Theory]
     [MemberData(nameof(Unknowns))]
@@ -266,6 +424,7 @@ public sealed class FileTests
     {
         // Shapes are results, recalculated on loading, never saved (C13).
         var node = Node("op.move", ("shape", new Literal(new PartValue(new Box(1, 1, 1)))));
-        Assert.Throws<InvalidOperationException>(() => GraphFile.Write(Graph.Of(node)));
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Graph.Of(node)));
+        Assert.Contains("node 1, argument \"shape\": a solid is a result, which a file never holds.", e.Message);
     }
 }

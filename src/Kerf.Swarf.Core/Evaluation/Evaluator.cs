@@ -530,7 +530,7 @@ public sealed class Evaluator
             if (version != operation.Version)
             {
                 return (new ErrorValue("swarf.wrong-version",
-                    $"{operation.DisplayName} is at version {operation.Version}, but this node is at version {version}; the file's loader should have migrated it."), false);
+                    $"{operation.DisplayName} is at version {version} here, but this Swarf has only version {operation.Version}, and nothing converts between them."), false);
             }
 
             var (values, failure) = await Arguments(operation, arguments, scope, index).ConfigureAwait(false);

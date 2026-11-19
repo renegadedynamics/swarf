@@ -47,9 +47,24 @@ public static class GraphFile
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>
+    /// Writes the graph, having checked it as reading would (<see cref="GraphCheck"/>): a graph whose file would be
+    /// refused on opening isn't written at all, and the save fails saying which node and why. That should never
+    /// happen; it is here so that a fault in Swarf can never cost a maker their file.
+    /// </summary>
     public static void Write(Graph graph, Stream stream, Registry? registry = null)
     {
         registry ??= Registry.Default;
+        try
+        {
+            GraphCheck.Check(graph, registry);
+        }
+        catch (GraphFileException e)
+        {
+            throw new GraphFileException(
+                $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it.");
+        }
+
         using var w = new Utf8JsonWriter(stream, WriterOptions);
         w.WriteStartObject();
         w.WriteString("format", Format);
@@ -283,7 +298,28 @@ public static class GraphFile
         return Read(buffer.ToArray(), registry);
     }
 
+    /// <summary>
+    /// The graph a file holds, or a <see cref="GraphFileException"/> saying where and why it can't be read. Nothing else
+    /// is thrown, whatever the bytes: the app catches that one exception wherever it opens a file, and anything the
+    /// checks below missed is still a refusal, never a crash.
+    /// </summary>
     public static Graph Read(ReadOnlyMemory<byte> utf8, Registry? registry = null)
+    {
+        try
+        {
+            return ReadChecked(utf8, registry ?? Registry.Default);
+        }
+        catch (GraphFileException)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new GraphFileException($"This file couldn't be read: {e.Message}");
+        }
+    }
+
+    private static Graph ReadChecked(ReadOnlyMemory<byte> utf8, Registry registry)
     {
         JsonDocument document;
         try
@@ -335,322 +371,289 @@ public static class GraphFile
                     "Open it in the build that made it.");
             }
 
-            Only(root, "the file", "format", "version", "draft", "settings", "nodes", "functions");
-            return new Reader(registry ?? Registry.Default).Graph(root);
+            Fields(root, "the file", "format", "version", "draft", "settings", "nodes", "functions");
+            var graph = Graph(root);
+            // What the file says, checked as a graph: by the same checks every save makes (GraphCheck).
+            GraphCheck.Check(graph, registry);
+            return graph;
         }
     }
 
-    /// <summary>One file's reading: the operations it may use, the built-in ones and its own functions.</summary>
-    private sealed class Reader(Registry registry)
+    /// <summary>The file's shape: each field where it should be, of the kind it should be, given once, and none other.
+    /// What the fields mean (operations, parameters, choices) is <see cref="GraphCheck"/>'s.</summary>
+    private static Graph Graph(JsonElement root)
     {
-        private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Operation> _functions = new(StringComparer.Ordinal);
-
-        public Graph Graph(JsonElement root)
+        if (root.TryGetProperty("settings", out var settings))
         {
-            if (root.TryGetProperty("settings", out var settings))
-            {
-                Settings(settings);
-            }
-
-            // The functions' inputs first, so a node anywhere can call any of them and be checked against its inputs.
-            var headers = new List<(JsonElement Element, string Where, string Id, string Name, ISchematiqList<FunctionInput> Inputs)>();
-            if (root.TryGetProperty("functions", out var fs))
-            {
-                var n = 0;
-                foreach (var f in Array(fs, "\"functions\"", "the file"))
-                {
-                    n++;
-                    var where = $"function {n}";
-                    Only(f, where, "id", "name", "inputs", "nodes");
-                    var id = String(f, "id", where);
-                    if (!id.StartsWith(Function.Prefix, StringComparison.Ordinal))
-                    {
-                        throw new GraphFileException($"{where}: its id \"{id}\" doesn't start with \"{Function.Prefix}\".");
-                    }
-
-                    var inputs = Inputs(f, where);
-                    var header = new Function(id, String(f, "name", where), inputs, SchematiqList.Empty<Node>());
-                    if (!_functions.TryAdd(id, Functions.AsOperation(header)))
-                    {
-                        throw new GraphFileException($"{where}: the id \"{id}\" is used by an earlier function too.");
-                    }
-
-                    headers.Add((f, where, id, header.Name, inputs));
-                }
-            }
-
-            var nodes = Nodes(Property(root, "nodes", "the file", JsonValueKind.Array), "node ");
-            var functions = headers.Select(h => new Function(h.Id, h.Name, h.Inputs, Nodes(Property(h.Element, "nodes", h.Where, JsonValueKind.Array), $"{h.Where}, node ")));
-            return new Graph(nodes) { Functions = functions.ToSchematiqList() };
+            Settings(settings);
         }
 
-        /// <summary>
-        /// The document's settings (D16): none yet. Each later setting is read here, by name, and anything else is
-        /// refused, so a file holding a setting this Swarf doesn't have never opens as if it hadn't.
-        /// </summary>
-        private static void Settings(JsonElement settings)
+        var functions = new List<Function>();
+        if (root.TryGetProperty("functions", out _))
         {
-            if (settings.ValueKind != JsonValueKind.Object)
-            {
-                throw new GraphFileException("the file: \"settings\" must be an object.");
-            }
-
-            foreach (var setting in settings.EnumerateObject())
-            {
-                throw new GraphFileException($"settings: unknown setting \"{setting.Name}\".");
-            }
-        }
-
-        private ISchematiqList<FunctionInput> Inputs(JsonElement f, string where)
-        {
-            var inputs = new List<FunctionInput>();
-            foreach (var input in Property(f, "inputs", where, JsonValueKind.Array).EnumerateArray())
-            {
-                var name = String(input, "name", where);
-                var here = $"{where}, input \"{name}\"";
-                Only(input, here, "name", "kind", "unit", "default");
-                var kindText = String(input, "kind", here);
-                if (!Enum.TryParse<ValueKind>(kindText, ignoreCase: true, out var kind) || kindText != kind.ToString().ToLowerInvariant())
-                {
-                    throw new GraphFileException($"{here}: unknown kind \"{kindText}\".");
-                }
-
-                var dimension = input.TryGetProperty("unit", out _) ? ParseUnit(String(input, "unit", here), here) : (Dimension?)null;
-                Value? value = null;
-                if (input.TryGetProperty("default", out var d))
-                {
-                    value = Argument(d, $"{here}, its default", null) is Literal l
-                        ? l.Value
-                        : throw new GraphFileException($"{here}: a default must be a value written in, not taken from elsewhere.");
-                }
-
-                inputs.Add(new FunctionInput(name, kind, dimension, value));
-            }
-
-            return inputs.ToSchematiqList();
-        }
-
-        private ISchematiqList<Node> Nodes(JsonElement array, string where)
-        {
-            var nodes = new List<Node>();
             var n = 0;
-            foreach (var r in array.EnumerateArray())
+            foreach (var f in Objects(root, "functions", "the file", "function"))
             {
                 n++;
-                var here = $"{where}{n}";
-                if (r.ValueKind != JsonValueKind.Object)
+                var name = OptionalString(f, "name", Places.Function(null, n));
+                var where = Places.Function(name, n);
+                Fields(f, where, "id", "name", "inputs", "nodes");
+                var id = String(f, "id", where);
+                functions.Add(new Function(id, String(f, "name", where), Inputs(f, where), Nodes(f, where, $"{where}, ")));
+            }
+        }
+
+        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList() };
+    }
+
+    /// <summary>
+    /// The document's settings (D16): none yet. Each later setting is read here, by name, and anything else is refused,
+    /// so a file holding a setting this Swarf doesn't have never opens as if it hadn't.
+    /// </summary>
+    private static void Settings(JsonElement settings)
+    {
+        if (settings.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException("the file: \"settings\" must be an object.");
+        }
+
+        Fields(settings, "settings");
+    }
+
+    private static ISchematiqList<FunctionInput> Inputs(JsonElement f, string where)
+    {
+        var inputs = new List<FunctionInput>();
+        var n = 0;
+        foreach (var input in Objects(f, "inputs", where, "input"))
+        {
+            n++;
+            var name = OptionalString(input, "name", $"{where}, input {n}") ?? throw new GraphFileException($"{where}, input {n}: \"name\" is missing.");
+            var here = $"{where}, input \"{name}\"";
+            Fields(input, here, "name", "kind", "unit", "default");
+            var kindText = String(input, "kind", here);
+            if (!Enum.TryParse<ValueKind>(kindText, ignoreCase: true, out var kind) || kindText != kind.ToString().ToLowerInvariant())
+            {
+                throw new GraphFileException($"{here}: unknown kind \"{kindText}\".");
+            }
+
+            var dimension = input.TryGetProperty("unit", out _) ? ParseUnit(String(input, "unit", here), here) : (Dimension?)null;
+            Value? value = null;
+            if (input.TryGetProperty("default", out var d))
+            {
+                value = Argument(d, $"{here}, its default") is Literal l
+                    ? l.Value
+                    : throw new GraphFileException($"{here}: a default must be a value written in, not taken from elsewhere.");
+            }
+
+            inputs.Add(new FunctionInput(name, kind, dimension, value));
+        }
+
+        return inputs.ToSchematiqList();
+    }
+
+    /// <summary>The nodes in an object's "nodes", each named by <paramref name="prefix"/> and its own name or place.</summary>
+    private static ISchematiqList<Node> Nodes(JsonElement owner, string where, string prefix)
+    {
+        var nodes = new List<Node>();
+        var n = 0;
+        foreach (var r in Objects(owner, "nodes", where, "node"))
+        {
+            n++;
+            var here = prefix + Places.Node(OptionalString(r, "name", prefix + Places.Node(null, n)), n);
+            Fields(r, here, "id", "name", "parameter", "assistant", "operation", "version", "arguments", "blocks");
+            var id = String(r, "id", here);
+            var name = OptionalString(r, "name", here);
+            var parameter = false;
+            if (r.TryGetProperty("parameter", out var p))
+            {
+                // An object, so a customiser's range or label can be added later; nothing is in it yet.
+                if (p.ValueKind != JsonValueKind.Object)
                 {
-                    throw new GraphFileException($"{here}: a node must be an object.");
+                    throw new GraphFileException($"{here}: \"parameter\" must be an object, {{}}.");
                 }
 
-                Only(r, here, "id", "name", "parameter", "assistant", "operation", "version", "arguments", "blocks");
-                var id = String(r, "id", here);
-                if (!_ids.Add(id))
+                Fields(p, $"{here}, its parameter");
+                parameter = true;
+            }
+
+            var byAssistant = r.TryGetProperty("assistant", out _) && Boolean(r, "assistant", here);
+            var operation = String(r, "operation", here);
+            var version = r.TryGetProperty("version", out _) ? Int(r, "version", here) : 1;
+            var arguments = Arguments(r, here);
+            var blocks = new List<Block>();
+            if (r.TryGetProperty("blocks", out _))
+            {
+                var b = 0;
+                foreach (var block in Objects(r, "blocks", here, "block"))
                 {
-                    throw new GraphFileException($"{here}: the id \"{id}\" is used by an earlier node too.");
+                    b++;
+                    var blockName = OptionalString(block, "name", $"{here}, block {b}") ?? throw new GraphFileException($"{here}, block {b}: \"name\" is missing.");
+                    var blockWhere = Places.Block(here, blockName);
+                    Fields(block, blockWhere, "name", "nodes");
+                    blocks.Add(new Block(blockName, Nodes(block, blockWhere, $"{blockWhere}, ")));
                 }
+            }
 
-                var name = r.TryGetProperty("name", out _) ? String(r, "name", here) : null;
-                var parameter = false;
-                if (r.TryGetProperty("parameter", out var p))
+            nodes.Add(new Node(new NodeId(id), name, operation, version, arguments)
+            {
+                Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant,
+            });
+        }
+
+        return nodes.ToSchematiqList();
+    }
+
+    private static ISchematiqDictionary<string, Argument> Arguments(JsonElement owner, string where)
+    {
+        var arguments = new List<(string, Argument)>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var a in Property(owner, "arguments", where, JsonValueKind.Object).EnumerateObject())
+        {
+            var here = Places.Argument(where, a.Name);
+            if (!names.Add(a.Name))
+            {
+                throw new GraphFileException($"{here}: given twice.");
+            }
+
+            arguments.Add((a.Name, Argument(a.Value, here)));
+        }
+
+        return Node.Args([.. arguments]);
+    }
+
+    /// <summary>One argument, of the kind its one telling field names, with no other fields.</summary>
+    private static Argument Argument(JsonElement e, string where)
+    {
+        if (e.ValueKind == JsonValueKind.String && e.GetString() == "above")
+        {
+            return Above.Instance;
+        }
+
+        if (e.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: expected \"above\" or an object.");
+        }
+
+        if (e.TryGetProperty("path", out var path))
+        {
+            Fields(e, where, "path");
+            if (path.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}: \"path\" must be an object.");
+            }
+
+            Fields(path, $"{where}, its path", "root", "steps");
+            var steps = new List<PathStep>();
+            foreach (var step in Property(path, "steps", $"{where}, its path", JsonValueKind.Array).EnumerateArray())
+            {
+                steps.Add(step.ValueKind switch
                 {
-                    // An object, so a customiser's range or label can be added later; nothing is in it yet.
-                    if (p.ValueKind != JsonValueKind.Object)
-                    {
-                        throw new GraphFileException($"{here}: \"parameter\" must be an object, {{}}.");
-                    }
-
-                    Only(p, $"{here}, its parameter");
-                    parameter = true;
-                }
-
-                var byAssistant = r.TryGetProperty("assistant", out _) && Boolean(r, "assistant", here);
-                var (operation, version) = OperationOf(r, "operation", here);
-                var arguments = Arguments(r, here, operation);
-                var blocks = new List<Block>();
-                if (r.TryGetProperty("blocks", out var bs))
-                {
-                    foreach (var b in Array(bs, "\"blocks\"", here))
-                    {
-                        Only(b, here + ", a block", "name", "nodes");
-                        var blockName = String(b, "name", here);
-                        var known = Flow.BlocksOf(operation.Id).Contains(blockName) ||
-                                    operation.Id == Flow.Switch && blockName.StartsWith(Flow.CasePrefix, StringComparison.Ordinal);
-                        if (!known)
-                        {
-                            throw new GraphFileException($"{here}: {operation.DisplayName} has no block \"{blockName}\".");
-                        }
-
-                        if (blocks.Any(x => x.Name == blockName))
-                        {
-                            throw new GraphFileException($"{here}: the block \"{blockName}\" is there twice.");
-                        }
-
-                        blocks.Add(new Block(blockName, Nodes(Property(b, "nodes", here, JsonValueKind.Array), $"{here}, {blockName} node ")));
-                    }
-                }
-
-                nodes.Add(new Node(new NodeId(id), name, operation.Id, version, arguments)
-                {
-                    Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant,
+                    JsonValueKind.String => new PropertyStep(step.GetString()!),
+                    JsonValueKind.Number when step.TryGetInt32(out var i) && i >= 0 => new IndexStep(i),
+                    _ => throw new GraphFileException($"{where}: a path's step is a property's name or an index from 0."),
                 });
             }
 
-            return nodes.ToSchematiqList();
+            var root = path.TryGetProperty("root", out var r)
+                ? Argument(r, $"{where}, the path's root")
+                : throw new GraphFileException($"{where}: a path needs a root.");
+            return new PathReference(root, steps.ToSchematiqList());
         }
 
-        /// <summary>The operation a node or a call names, which this Swarf must have, at the version it has: there are no
-        /// conversions between versions until format 4 is released (D16).</summary>
-        private (Operation Operation, int Version) OperationOf(JsonElement e, string property, string where)
+        if (e.TryGetProperty("loop", out _))
         {
-            var id = String(e, property, where);
-            var operation = registry.Find(id) ?? _functions.GetValueOrDefault(id) ?? throw new GraphFileException($"{where}: unknown operation \"{id}\".");
+            Fields(e, where, "loop");
+            return new LoopVariable(new NodeId(String(e, "loop", where)));
+        }
+
+        if (e.TryGetProperty("input", out _))
+        {
+            Fields(e, where, "input");
+            return new Input(String(e, "input", where));
+        }
+
+        if (e.TryGetProperty("node", out _))
+        {
+            Fields(e, where, "node");
+            return new NodeReference(new NodeId(String(e, "node", where)));
+        }
+
+        if (e.TryGetProperty("call", out _))
+        {
+            Fields(e, where, "call", "version", "arguments");
             var version = e.TryGetProperty("version", out _) ? Int(e, "version", where) : 1;
-            if (version != operation.Version)
-            {
-                throw new GraphFileException(
-                    $"{where}: {operation.DisplayName} ({id}) is at version {version} in the file, but this Swarf has only version {operation.Version}.");
-            }
-
-            return (operation, version);
+            return new Call(String(e, "call", where), version, Arguments(e, where));
         }
 
-        private ISchematiqDictionary<string, Argument> Arguments(JsonElement owner, string where, Operation operation)
+        if (e.TryGetProperty("number", out var number))
         {
-            var arguments = new List<(string, Argument)>();
-            foreach (var a in Property(owner, "arguments", where, JsonValueKind.Object).EnumerateObject())
-            {
-                var here = $"{where}, argument \"{a.Name}\"";
-                var parameter = operation.Parameter(a.Name) ??
-                                throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{a.Name}\".");
-                arguments.Add((a.Name, Argument(a.Value, here, parameter)));
-            }
-
-            return Node.Args([.. arguments]);
+            Fields(e, where, "number", "unit");
+            return new Literal(new NumberValue(Number(number, where), ParseUnit(String(e, "unit", where), where)));
         }
 
-        /// <summary>One argument, of the kind its one telling field names, with no other fields.</summary>
-        private Argument Argument(JsonElement e, string where, Parameter? parameter)
+        if (e.TryGetProperty("boolean", out _))
         {
-            if (e.ValueKind == JsonValueKind.String && e.GetString() == "above")
-            {
-                return Above.Instance;
-            }
-
-            if (e.ValueKind != JsonValueKind.Object)
-            {
-                throw new GraphFileException($"{where}: expected \"above\" or an object.");
-            }
-
-            if (e.TryGetProperty("path", out var path))
-            {
-                Only(e, where, "path");
-                if (path.ValueKind != JsonValueKind.Object)
-                {
-                    throw new GraphFileException($"{where}: \"path\" must be an object.");
-                }
-
-                Only(path, $"{where}, its path", "root", "steps");
-                var steps = new List<PathStep>();
-                foreach (var step in Property(path, "steps", where, JsonValueKind.Array).EnumerateArray())
-                {
-                    steps.Add(step.ValueKind switch
-                    {
-                        JsonValueKind.String => new PropertyStep(step.GetString()!),
-                        JsonValueKind.Number when step.TryGetInt32(out var i) && i >= 0 => new IndexStep(i),
-                        _ => throw new GraphFileException($"{where}: a path's step is a property's name or an index from 0."),
-                    });
-                }
-
-                var root = path.TryGetProperty("root", out var r)
-                    ? Argument(r, $"{where}, the path's root", null)
-                    : throw new GraphFileException($"{where}: a path needs a root.");
-                return new PathReference(root, steps.ToSchematiqList());
-            }
-
-            if (e.TryGetProperty("loop", out _))
-            {
-                Only(e, where, "loop");
-                return new LoopVariable(new NodeId(String(e, "loop", where)));
-            }
-
-            if (e.TryGetProperty("input", out _))
-            {
-                Only(e, where, "input");
-                return new Input(String(e, "input", where));
-            }
-
-            if (e.TryGetProperty("node", out _))
-            {
-                Only(e, where, "node");
-                return new NodeReference(new NodeId(String(e, "node", where)));
-            }
-
-            if (e.TryGetProperty("call", out _))
-            {
-                Only(e, where, "call", "version", "arguments");
-                var (operation, version) = OperationOf(e, "call", where);
-                return new Call(operation.Id, version, Arguments(e, where, operation));
-            }
-
-            if (e.TryGetProperty("number", out var number))
-            {
-                Only(e, where, "number", "unit");
-                return new Literal(new NumberValue(Number(number, where), ParseUnit(String(e, "unit", where), where)));
-            }
-
-            if (e.TryGetProperty("boolean", out _))
-            {
-                Only(e, where, "boolean");
-                return new Literal(new BooleanValue(Boolean(e, "boolean", where)));
-            }
-
-            if (e.TryGetProperty("text", out _))
-            {
-                Only(e, where, "text");
-                return new Literal(new TextValue(String(e, "text", where)));
-            }
-
-            if (e.TryGetProperty("choice", out _))
-            {
-                Only(e, where, "choice");
-                var key = String(e, "choice", where);
-                if (parameter?.Choices is not null && parameter.Option(key) is null)
-                {
-                    throw new GraphFileException(
-                        $"{where}: \"{key}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", parameter.Choices.Select(o => o.Key))}).");
-                }
-
-                return new Literal(new ChoiceValue(key));
-            }
-
-            if (e.TryGetProperty("vector", out var vector))
-            {
-                Only(e, where, "vector", "unit");
-                var xyz = vector.ValueKind == JsonValueKind.Array ? vector.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
-                if (xyz.Length != 3 || String(e, "unit", where) != "mm")
-                {
-                    throw new GraphFileException($"{where}: a vector is three numbers in mm.");
-                }
-
-                return new Literal(new VectorValue(xyz[0], xyz[1], xyz[2]));
-            }
-
-            var fields = string.Join(", ", e.EnumerateObject().Select(f => $"\"{f.Name}\""));
-            throw new GraphFileException($"{where}: not an argument Swarf knows{(fields.Length > 0 ? $" (it has {fields})" : "")}.");
+            Fields(e, where, "boolean");
+            return new Literal(new BooleanValue(Boolean(e, "boolean", where)));
         }
+
+        if (e.TryGetProperty("text", out _))
+        {
+            Fields(e, where, "text");
+            return new Literal(new TextValue(String(e, "text", where)));
+        }
+
+        if (e.TryGetProperty("choice", out _))
+        {
+            Fields(e, where, "choice");
+            return new Literal(new ChoiceValue(String(e, "choice", where)));
+        }
+
+        if (e.TryGetProperty("vector", out var vector))
+        {
+            Fields(e, where, "vector", "unit");
+            var xyz = vector.ValueKind == JsonValueKind.Array ? vector.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
+            if (xyz.Length != 3 || String(e, "unit", where) != "mm")
+            {
+                throw new GraphFileException($"{where}: a vector is three numbers in mm.");
+            }
+
+            return new Literal(new VectorValue(xyz[0], xyz[1], xyz[2]));
+        }
+
+        var fields = string.Join(", ", e.EnumerateObject().Select(f => $"\"{f.Name}\""));
+        throw new GraphFileException($"{where}: not an argument Swarf knows{(fields.Length > 0 ? $" (it has {fields})" : "")}.");
     }
 
-    /// <summary>Refuses any field but these, naming it and where it is: nothing in a file is skipped quietly (D16).</summary>
-    private static void Only(JsonElement e, string where, params string[] fields)
+    /// <summary>
+    /// Refuses any field but these, and any field given twice, naming it and where it is: nothing in a file is skipped
+    /// quietly (D16), and JSON's parser would keep the last of two, unseen.
+    /// </summary>
+    private static void Fields(JsonElement e, string where, params string[] fields)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in e.EnumerateObject())
         {
             if (!fields.Contains(p.Name, StringComparer.Ordinal))
             {
-                throw new GraphFileException($"{where}: unknown field \"{p.Name}\".");
+                throw new GraphFileException(where == "settings" ? $"settings: unknown setting \"{p.Name}\"." : $"{where}: unknown field \"{p.Name}\".");
             }
+
+            if (!seen.Add(p.Name))
+            {
+                throw new GraphFileException($"{where}: the field \"{p.Name}\" is given twice.");
+            }
+        }
+    }
+
+    /// <summary>The objects in an array field, refusing anything else in it: "functions", "inputs", "nodes", "blocks".</summary>
+    private static IEnumerable<JsonElement> Objects(JsonElement owner, string name, string where, string what)
+    {
+        var n = 0;
+        foreach (var e in Property(owner, name, where, JsonValueKind.Array).EnumerateArray())
+        {
+            n++;
+            yield return e.ValueKind == JsonValueKind.Object ? e : throw new GraphFileException($"{where}: {what} {n} in \"{name}\" must be an object.");
         }
     }
 
@@ -662,13 +665,30 @@ public static class GraphFile
         _ => throw new GraphFileException($"{where}: unknown unit \"{unit}\"."),
     };
 
-    private static JsonElement.ArrayEnumerator Array(JsonElement e, string what, string where) =>
-        e.ValueKind == JsonValueKind.Array ? e.EnumerateArray() : throw new GraphFileException($"{where}: {what} must be an array.");
+    private static JsonElement Property(JsonElement e, string name, string where, JsonValueKind kind)
+    {
+        if (!e.TryGetProperty(name, out var p))
+        {
+            throw new GraphFileException($"{where}: \"{name}\" is missing.");
+        }
 
-    private static JsonElement Property(JsonElement e, string name, string where, JsonValueKind kind) =>
-        e.TryGetProperty(name, out var p) && p.ValueKind == kind ? p : throw new GraphFileException($"{where}: \"{name}\" is missing or not {kind.ToString().ToLowerInvariant()}.");
+        return p.ValueKind == kind ? p : throw new GraphFileException($"{where}: \"{name}\" must be {Describe(kind)}.");
+    }
+
+    private static string Describe(JsonValueKind kind) => kind switch
+    {
+        JsonValueKind.Array => "a list (an array)",
+        JsonValueKind.Object => "an object",
+        JsonValueKind.String => "text",
+        JsonValueKind.Number => "a number",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
 
     private static string String(JsonElement e, string name, string where) => Property(e, name, where, JsonValueKind.String).GetString()!;
+
+    // A name read before the rest of its object is checked, to name the place; the wrong kind is still refused.
+    private static string? OptionalString(JsonElement e, string name, string where) =>
+        e.TryGetProperty(name, out _) ? String(e, name, where) : null;
 
     private static bool Boolean(JsonElement e, string name, string where) =>
         e.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -678,6 +698,9 @@ public static class GraphFile
     private static int Int(JsonElement e, string name, string where) =>
         Property(e, name, where, JsonValueKind.Number).TryGetInt32(out var i) ? i : throw new GraphFileException($"{where}: \"{name}\" must be a whole number.");
 
+    // JSON's numbers can be larger than any a double holds (1e999); such a number is refused, never read as infinity.
     private static double Number(JsonElement e, string where) =>
-        e.ValueKind == JsonValueKind.Number ? e.GetDouble() : throw new GraphFileException($"{where}: expected a number.");
+        e.ValueKind != JsonValueKind.Number ? throw new GraphFileException($"{where}: expected a number.")
+        : e.TryGetDouble(out var x) && double.IsFinite(x) ? x
+        : throw new GraphFileException($"{where}: the number {e.GetRawText()} is too large to hold.");
 }
