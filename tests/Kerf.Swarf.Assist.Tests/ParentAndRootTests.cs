@@ -26,7 +26,7 @@ public sealed class ParentAndRootTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await Box(tools, 40);
-        await tools.Add("value.object", name: "lid", cancellationToken: Token);
+        await tools.Add("value.group", name: "lid", cancellationToken: Token);
         await Box(tools, 20, into: "2.nodes");
         var added = await tools.Add("op.union", Args(("shape", "@body"), ("tool", "@parent.body")), into: "2.nodes", name: "both", cancellationToken: Token);
         Assert.Contains("No errors or warnings", added);
@@ -49,9 +49,9 @@ public sealed class ParentAndRootTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await Box(tools, 40); // 1: the top's body
-        await tools.Add("value.object", name: "base", cancellationToken: Token);
+        await tools.Add("value.group", name: "base", cancellationToken: Token);
         await Box(tools, 30, into: "2.nodes"); // base's body
-        await tools.Add("value.object", into: "2.nodes", name: "lid", cancellationToken: Token);
+        await tools.Add("value.group", into: "2.nodes", name: "lid", cancellationToken: Token);
         await Box(tools, 20, into: "2.nodes.2.nodes"); // lid's body
         await tools.Add("op.union", Args(("shape", "@parent.body"), ("tool", "@root.body")), into: "2.nodes.2.nodes", name: "both", cancellationToken: Token);
 
@@ -74,7 +74,7 @@ public sealed class ParentAndRootTests
             tools.Add("op.move", Args(("shape", "@parent.body"), ("offset", "(0, 0, 10)")), cancellationToken: Token));
         Assert.Contains("isn't in one", outside.Message);
 
-        var named = await Assert.ThrowsAnyAsync<Exception>(() => tools.Add("value.object", name: "root", cancellationToken: Token));
+        var named = await Assert.ThrowsAnyAsync<Exception>(() => tools.Add("value.group", name: "root", cancellationToken: Token));
         Assert.Contains("can't be a name", named.Message);
     }
 }

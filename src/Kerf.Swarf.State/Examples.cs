@@ -90,7 +90,7 @@ public static class Examples
     }
 
     /// <summary>
-    /// A parametric spacer (the guide's tutorial 4): the sizes a maker sets in an object named inputs, a value worked out
+    /// A parametric spacer (the guide's tutorial 4): the sizes a maker sets in a group named inputs, a value worked out
     /// from them, an expression, in one named derived, and every node using them by name (@inputs.length), so changing one changes the part.
     /// </summary>
     public static Graph Spacer()
@@ -99,13 +99,13 @@ public static class Examples
         static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
-        static Argument Of(Node owner, string property) =>
-            new PathReference(new NodeReference(owner.Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new PropertyStep(property)));
+        static Argument Of(Node owner, string name) =>
+            new PathReference(new NodeReference(owner.Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep(name)));
         static Call Edges(string steps) => Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Above.Instance);
 
-        var inputs = Node(Flow.Object).WithName("inputs").WithBlocks(Block.Of("nodes",
+        var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
-        var derived = Node(Flow.Object).WithName("derived").WithBlocks(Block.Of("nodes",
+        var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
             Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2), "b"))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));

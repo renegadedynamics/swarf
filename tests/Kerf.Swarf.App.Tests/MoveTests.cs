@@ -209,7 +209,7 @@ public sealed class MoveTests
     public void A_first_node_taking_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses()
     {
         var fillet = Fillet();
-        var group = Node.Create(Flow.Object, 1).WithName("g").WithBlocks(Block.Of("nodes"));
+        var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes"));
         var outcome = Moves.Step(State(fillet, group), group.Id, -1, MoveMode.Carry);
         Assert.False(outcome.Moved);
         Assert.Contains("stays first", outcome.Refused);
@@ -382,7 +382,7 @@ public sealed class DragUiTests
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        var group = Node.Create(Flow.Object, 1).WithName("parts").WithBlocks(Block.Of("nodes"));
+        var group = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes"));
         var size = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(10, Dimension.Length)))).WithName("size");
         var plate = Node.Create("part.box", 1, ("length", new NodeReference(size.Id)), ("width", new NodeReference(size.Id)), ("height", new NodeReference(size.Id)))
             .WithName("plate");
@@ -410,7 +410,7 @@ public sealed class DragUiTests
             var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
             var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
             window.Show();
-            var group = Node.Create(Flow.Object, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a"), Number("b")));
+            var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a"), Number("b")));
             view.Store.Dispatch(s => s with { Graph = Graph.Of(group, Number("c")), Expanded = open ? new HashSet<NodeId> { group.Id } : new HashSet<NodeId>() });
             await Settle(view);
             var row = Named(view, "Node2");
@@ -463,7 +463,7 @@ public sealed class DragUiTests
             var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
             var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
             window.Show();
-            var group = Node.Create(Flow.Object, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a")));
+            var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a")));
             view.Store.Dispatch(s => s with { Graph = Graph.Of(group, Number("c")) });
             await Settle(view);
 

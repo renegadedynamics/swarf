@@ -8,8 +8,8 @@ using Xunit;
 namespace Kerf.Swarf.Assist.Tests;
 
 /// <summary>
-/// Names scoped to their objects (C7, owner, 16 November 2026): a base and a lid can each have a node called body, and a
-/// name doesn't reach out of its object unless qualified by the object's name.
+/// Names scoped to their groups (C7, owner, 16 November 2026): a base and a lid can each have a node called body, and a
+/// name doesn't reach out of its group unless qualified by the group's name.
 /// </summary>
 public sealed class ScopedNameTests
 {
@@ -17,14 +17,14 @@ public sealed class ScopedNameTests
 
     private static Dictionary<string, string> Args(params (string Name, string Text)[] args) => args.ToDictionary(a => a.Name, a => a.Text);
 
-    // An object for each part, each with a node called body: a 40 mm base and a 20 mm lid on top of it.
+    // A group for each part, each with a node called body: a 40 mm base and a 20 mm lid on top of it.
     private static async Task<(FileWorkspace Workspace, AssistantTools Tools)> BaseAndLid()
     {
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
-        await tools.Add("value.object", name: "base", cancellationToken: Token);
+        await tools.Add("value.group", name: "base", cancellationToken: Token);
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "40 mm"), ("height", "10 mm")), into: "1.nodes", name: "body", cancellationToken: Token);
-        await tools.Add("value.object", name: "lid", cancellationToken: Token);
+        await tools.Add("value.group", name: "lid", cancellationToken: Token);
         await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "10 mm")), into: "2.nodes", name: "body", cancellationToken: Token);
         return (w, tools);
     }
@@ -83,7 +83,7 @@ public sealed class ScopedNameTests
         var registry = Kerf.Swarf.Core.Operations.Registry.Default;
         var s = Commands.AddNode(AppState.Empty, registry, "part.box");
         s = Commands.Rename(s, s.Graph.Nodes[0].Id, "box1");
-        s = Commands.AddNode(s with { Selected = null }, registry, "value.object");
+        s = Commands.AddNode(s with { Selected = null }, registry, "value.group");
         var obj = s.Graph.Nodes[1].Id;
         s = Commands.AddInto(s, registry, "part.box", obj, "nodes");
         var inner = s.Selected!.Value;

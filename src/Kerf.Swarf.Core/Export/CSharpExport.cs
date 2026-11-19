@@ -13,7 +13,7 @@ public sealed class ExportException(string message) : Exception(message);
 /// Exports a graph as readable C# over Kerf.Modeling (C9): one node is one statement (<c>Part topEdges = …;</c>), named
 /// as the node is, the graph one static method returning the last node's result. Control flow maps one to one (C8): an
 /// if is an if, a switch a switch, a loop a for loop over a running variable, a function a static method, parameters
-/// the method's parameters with their values as defaults; objects and lists are immutable dictionaries and lists,
+/// the method's parameters with their values as defaults; groups and lists are immutable dictionaries and lists,
 /// reached by indexers. It compiles and gives the graph's result; the tests check both. One-way: importing C# isn't a
 /// goal.
 /// </summary>
@@ -111,9 +111,9 @@ public static class CSharpExport
 
         """;
 
-    /// <summary>What a value is, as far as the exporter can tell before running: its kind, and for an object its
-    /// properties' and for a list its items', so a path's result can be cast to its C# type.</summary>
-    private sealed record Shape(ValueKind Kind, IReadOnlyDictionary<string, Shape>? Properties = null, Shape? Item = null)
+    /// <summary>What a value is, as far as the exporter can tell before running: its kind, and for a group its
+    /// named nodes' and for a list its items', so a path's result can be cast to its C# type.</summary>
+    private sealed record Shape(ValueKind Kind, IReadOnlyDictionary<string, Shape>? Named = null, Shape? Item = null)
     {
         /// <summary>A group's shape (Flow.ShapeOf): the C# of its last node that makes one, used where a shape goes.</summary>
         public (string Expression, Shape Shape)? Made { get; init; }
@@ -158,7 +158,7 @@ public static class CSharpExport
             var all = nodes.ToList();
             foreach (var node in all.Where(r => r.Name is not null))
             {
-                // Names repeat in different objects (C7, scoped names): a repeat takes its object's name in front,
+                // Names repeat in different groups (C7, scoped names): a repeat takes its group's name in front,
                 // lid.body as lidBody, before a number.
                 var plain = Identifier(node.Name!, "node");
                 var qualified = Identifier($"{Qualifier(node.Id)} {node.Name}", "node");
@@ -171,10 +171,10 @@ public static class CSharpExport
             }
         }
 
-        // The objects a node is in, outermost first, as words: "base" for base.body.
+        // The groups a node is in, outermost first, as words: "base" for base.body.
         private string Qualifier(NodeId id) =>
             _graph.Find(id) is { } place
-                ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "object"))
+                ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "group"))
                 : "";
 
         private string Unique(string stem, bool numberFirst)
@@ -355,7 +355,7 @@ public static class CSharpExport
 
             if (operation.Id == Operations.Flow.ConstrainedSketch)
             {
-                // Its Number nodes in place, as an object's are; then the same calls on Kerf's
+                // Its Number nodes in place, as a group's are; then the same calls on Kerf's
                 // ConstrainedSketch (C20, docs/sketch-nodes.md), each dimension's value from what it refers to.
                 var inside = Sketching.SketchNodes.NodesOf(node);
                 for (var i = 0; i < inside.Count; i++)
@@ -428,24 +428,24 @@ public static class CSharpExport
                 return;
             }
 
-            if (operation.Id is Operations.Flow.Object or Operations.Flow.List)
+            if (operation.Id is Operations.Flow.Group or Operations.Flow.List)
             {
                 // The nodes are written in place (their names are unique in the method, so no braces are needed); the
                 // structure is made from them.
-                var block = node.Block(operation.Id == Operations.Flow.Object ? "nodes" : "items")?.Nodes ?? [];
+                var block = node.Block(operation.Id == Operations.Flow.Group ? "nodes" : "items")?.Nodes ?? [];
                 for (var i = 0; i < block.Count; i++)
                 {
                     Node(block, i, context with { Owners = ownerAsSeed }, s, indent); // an empty object or list is fine
                 }
 
-                if (operation.Id == Operations.Flow.Object)
+                if (operation.Id == Operations.Flow.Group)
                 {
                     var named = block.Where(r => r.Name is not null).ToList();
-                    var properties = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
-                    _shapes[node.Id] = new Shape(ValueKind.Object, properties)
+                    var members = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
+                    _shapes[node.Id] = new Shape(ValueKind.Group, members)
                     {
                         Made = Operations.Flow.ShapeOf(node, _registry.Find) is not { } made ? null
-                            : ShapeOf(made.Id) is { Kind: ValueKind.Object, Made: var nested } ? nested // a group ending in a group has that one's
+                            : ShapeOf(made.Id) is { Kind: ValueKind.Group, Made: var nested } ? nested // a group ending in a group has that one's
                             : (Use(made.Id), ShapeOf(made.Id)),
                     };
                     var make = new StringBuilder("ImmutableDictionary<string, object>.Empty");
@@ -454,7 +454,7 @@ public static class CSharpExport
                         make.Append($".SetItem({StringLiteral(r.Name!)}, {Use(r.Id)})");
                     }
 
-                    s.Append(indent).Append(TypeOf(ValueKind.Object)).Append(' ').Append(id).Append(" = ").Append(make).AppendLine(";");
+                    s.Append(indent).Append(TypeOf(ValueKind.Group)).Append(' ').Append(id).Append(" = ").Append(make).AppendLine(";");
                 }
                 else
                 {
@@ -654,7 +654,7 @@ public static class CSharpExport
             var value = Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
 
             // A group goes where a shape goes as its shape, as in the graph.
-            if (value.Shape.Kind == ValueKind.Object && parameter.Kind is not (ValueKind.Object or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Object))
+            if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
             {
                 return value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
             }
@@ -693,11 +693,11 @@ public static class CSharpExport
                         // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
                         var (key, next) = step switch
                         {
-                            PropertyStep property => (StringLiteral(property.Name), shape.Properties?.GetValueOrDefault(property.Name) ?? Shape.Unknown),
+                            NameStep name => (StringLiteral(name.Name), shape.Named?.GetValueOrDefault(name.Name) ?? Shape.Unknown),
                             IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown),
                             _ => throw new ExportException($"{where}: a path step of an unknown kind."),
                         };
-                        var container = shape.Kind is ValueKind.Object or ValueKind.List ? expression : $"((dynamic){expression})";
+                        var container = shape.Kind is ValueKind.Group or ValueKind.List ? expression : $"((dynamic){expression})";
                         expression = $"(({TypeOf(next.Kind)}){container}[{key}])";
                         shape = next;
                     }
@@ -761,7 +761,7 @@ public static class CSharpExport
         ValueKind.Edges => "ShapeList<Edge>",
         ValueKind.Faces => "ShapeList<Face>",
         ValueKind.List => "ImmutableList<object>",
-        ValueKind.Object => "ImmutableDictionary<string, object>",
+        ValueKind.Group => "ImmutableDictionary<string, object>",
         _ => "dynamic",
     };
 

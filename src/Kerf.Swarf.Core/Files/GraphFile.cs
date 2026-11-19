@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 1;
+    public const int Draft = 2;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -208,7 +208,7 @@ public static class GraphFile
                 w.WriteEndObject();
                 break;
             case PathReference path:
-                // {"path": {"root": …, "steps": ["holes", 4, "radius"]}}: names are properties, numbers indices.
+                // {"path": {"root": …, "steps": ["holes", 4, "radius"]}}: names are named nodes, numbers indices.
                 w.WriteStartObject();
                 w.WriteStartObject("path");
                 w.WritePropertyName("root");
@@ -216,7 +216,7 @@ public static class GraphFile
                 w.WriteStartArray("steps");
                 foreach (var step in path.Steps)
                 {
-                    if (step is PropertyStep p)
+                    if (step is NameStep p)
                     {
                         w.WriteStringValue(p.Name);
                     }
@@ -548,9 +548,9 @@ public static class GraphFile
             {
                 steps.Add(step.ValueKind switch
                 {
-                    JsonValueKind.String => new PropertyStep(step.GetString()!),
+                    JsonValueKind.String => new NameStep(step.GetString()!),
                     JsonValueKind.Number when step.TryGetInt32(out var i) && i >= 0 => new IndexStep(i),
-                    _ => throw new GraphFileException($"{where}: a path's step is a property's name or an index from 0."),
+                    _ => throw new GraphFileException($"{where}: a path's step is a name or an index from 0."),
                 });
             }
 

@@ -84,7 +84,7 @@ public static class Tree
     /// from the outermost owner in); in a function, "Hole, node 2".
     /// </summary>
     /// <summary>
-    /// A node's name as it reads from outside the objects it's in (C7, scoped names): <c>lid.body</c>, so a lid's body and
+    /// A node's name as it reads from outside the groups it's in (C7, scoped names): <c>lid.body</c>, so a lid's body and
     /// a base's, or a body at the top, can't be mistaken for each other. Null for a node with no name.
     /// </summary>
     public static string? QualifiedName(Graph graph, NodeId id)
@@ -94,8 +94,8 @@ public static class Tree
             return null;
         }
 
-        var objects = place.Owners.Where(o => o.Owner.Operation == Flow.Object).Select(o => o.Owner.Name ?? "group");
-        return string.Join('.', objects.Append(name));
+        var groups = place.Owners.Where(o => o.Owner.Operation == Flow.Group).Select(o => o.Owner.Name ?? "group");
+        return string.Join('.', groups.Append(name));
     }
 
     public static string Label(Graph graph, NodeId id)

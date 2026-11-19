@@ -20,7 +20,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// <summary>
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
 /// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name or key (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
-/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into an object or a list
+/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into a group or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
 /// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
 /// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
@@ -125,7 +125,7 @@ public static partial class ArgumentText
             NodeId node;
             try
             {
-                // Not qualified: lid.body is the object lid, then its property body, a path a node outside can follow.
+                // Not qualified: lid.body is the group lid, then its node body, a path a node outside can follow.
                 node = Addresses.Find(graph, string.Join('.', segments.Take(k).Select(s => s.Name)), from, qualified: false);
             }
             catch (AssistException) when (k > 1)
@@ -133,7 +133,7 @@ public static partial class ArgumentText
                 continue;
             }
 
-            var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+            var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new NameStep(n) : new IndexStep(s.Index!.Value)).ToList();
             return new Given(null, node, path.Count > 0 ? path : null);
         }
 
@@ -162,7 +162,7 @@ public static partial class ArgumentText
 
         var node = Scopes.Nearest(graph, origin, name)
                    ?? throw new AssistException($"@{text}: there's no node called {name} that {string.Join('.', words)} can see.");
-        var path = segments.Skip(used + 1).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+        var path = segments.Skip(used + 1).Select(s => s.Name is { } n ? (PathStep)new NameStep(n) : new IndexStep(s.Index!.Value)).ToList();
         return new Given(null, node, path.Count > 0 ? path : null);
     }
 

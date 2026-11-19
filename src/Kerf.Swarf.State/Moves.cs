@@ -212,8 +212,8 @@ public static class Moves
 
         var moving = mode == MoveMode.Carry ? Carried(graph, top, place, slot, there) : [id];
 
-        // A group's properties are its named nodes: name what goes in, if anything uses it.
-        if (slot.Owner is { } g && graph[g].Operation == Flow.Object)
+        // A group's named nodes are what it holds: name what goes in, if anything uses it.
+        if (slot.Owner is { } g && graph[g].Operation == Flow.Group)
         {
             var dependencies = new Dependencies(graph);
             foreach (var m in moving.Where(m => graph[m].Name is null && dependencies.UsedBy(m).Count > 0))

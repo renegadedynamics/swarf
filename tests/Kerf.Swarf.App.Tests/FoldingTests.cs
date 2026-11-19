@@ -11,7 +11,7 @@ public sealed class FoldingTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    /// <summary>The spacer example, opened: two objects (inputs and derived) and four nodes after them. Each call makes
+    /// <summary>The spacer example, opened: two groups (inputs and derived) and four nodes after them. Each call makes
     /// new node ids.</summary>
     private static AppState Spacer() => Commands.Opened(Examples.Spacer(), "spacer.swarf");
 

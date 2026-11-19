@@ -87,7 +87,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         {
             case PartValue or SketchValue or OutlineValue:
                 return new Shown(target.Id, ShapeOf(value)!, [], [], null);
-            case ListValue or ObjectValue when Whole(s, target, value, label) is { } whole:
+            case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
                 return new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], null);
@@ -179,7 +179,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     private static Shown? Whole(AppState s, Node target, Value value, string label)
     {
-        if (target.Operation == Flow.Object)
+        if (target.Operation == Flow.Group)
         {
             if (LastShape(s, target) is not { } last)
             {
@@ -206,7 +206,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// one with no shape in it.</summary>
     public static Shown? WholeOf(AppState s, NodeId id)
     {
-        if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or ObjectValue) || s.ResultOf(id) is not { } value)
+        if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or GroupValue) || s.ResultOf(id) is not { } value)
         {
             return null;
         }
@@ -245,7 +245,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                 failed++;
                 break;
-            case ObjectValue when node.Operation == Flow.Object:
+            case GroupValue when node.Operation == Flow.Group:
                 items.AddRange(LastShape(s, node) ?? []);
                 break;
             case ListValue when node.Operation == Flow.List:
@@ -255,7 +255,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 }
 
                 break;
-            case ListValue or ObjectValue:
+            case ListValue or GroupValue:
                 Unrowed(node.Id.Value, value, items);
                 break;
         }
@@ -278,7 +278,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 }
 
                 break;
-            case ObjectValue { Shape: { } shape }:
+            case GroupValue { Shape: { } shape }:
                 Unrowed(id, shape, items);
                 break;
         }

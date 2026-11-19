@@ -132,7 +132,7 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Object or ValueKind.Boolean when p.Lead && hasAbove:
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Group or ValueKind.Boolean when p.Lead && hasAbove:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when p.Lead && above == p.Kind:
                 return Above.Instance;
@@ -316,7 +316,7 @@ public static class Commands
                 return source;
             }
 
-            if (node.Operation == Flow.Object)
+            if (node.Operation == Flow.Group)
             {
                 // A group's solid is its shape's (Flow.ShapeOf).
                 return Flow.ShapeOf(node, registry.Find) is { } made ? SolidOf(made.Id) : null;

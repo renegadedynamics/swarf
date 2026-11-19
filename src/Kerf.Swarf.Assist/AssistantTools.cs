@@ -450,7 +450,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, offset,
-    /// yes-or-no, text, list, object), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
+    /// yes-or-no, text, list, group), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
     /// <c>into "name:"</c>; it is called like an operation, by its name.
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
@@ -494,8 +494,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "yes-or-no" or "boolean" => (ValueKind.Boolean, null),
             "text" => (ValueKind.Text, null),
             "list" => (ValueKind.List, null),
-            "group" or "object" => (ValueKind.Object, null), // "object" from before groups were called groups
-            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, offset, yes-or-no, text, list, object."),
+            "group" => (ValueKind.Group, null),
+            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, offset, yes-or-no, text, list, group."),
         };
         Value? value = null;
         if (def is not null)

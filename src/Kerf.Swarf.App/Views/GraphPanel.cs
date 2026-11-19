@@ -278,7 +278,7 @@ public sealed partial class GraphPanel : UserControl
         if (block.Nodes.Count == 0)
         {
             // An empty branch or loop passes what it starts from through (C8); an empty object or list is just empty.
-            var hint = Ui.Text(owner.Operation is Flow.Object or Flow.List ? "empty" : "empty: passes the node above through", Tokens.TextSmall, Tokens.Muted);
+            var hint = Ui.Text(owner.Operation is Flow.Group or Flow.List ? "empty" : "empty: passes the node above through", Tokens.TextSmall, Tokens.Muted);
             hint.VerticalAlignment = VerticalAlignment.Center;
             panel.Children.Add(hint);
         }

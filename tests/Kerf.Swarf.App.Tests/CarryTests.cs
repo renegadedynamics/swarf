@@ -31,7 +31,7 @@ public sealed class CarryTests
 
     private static Node Hole() => Make("part.cylinder", "hole", ("radius", Mm(2)), ("height", Mm(50)));
 
-    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Object, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Group, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));
 
@@ -57,7 +57,7 @@ public sealed class CarryTests
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([size.Id, plate.Id], Inside(outcome.State.Graph, group.Id));
         Assert.Equal([size.Id], outcome.Carried);
-        Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep("plate")]), outcome.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), outcome.State.Graph[cut.Id].Arguments["shape"]);
         Assert.Equal(new NodeReference(size.Id), outcome.State.Graph[plate.Id].Arguments["width"]);
         var after = await Results(outcome.State.Graph);
         Assert.Equal(((PartValue)before[cut.Id]).Part.Volume, ((PartValue)after[cut.Id]).Part.Volume);

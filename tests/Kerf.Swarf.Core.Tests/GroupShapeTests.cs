@@ -15,9 +15,9 @@ public sealed class GroupShapeTests
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Run(params Node[] nodes) =>
         await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
 
-    private static Node Group(string name, params Node[] nodes) => Node("value.object").Named(name).WithBlocks(Block.Of("nodes", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node("value.group").Named(name).WithBlocks(Block.Of("nodes", nodes));
 
-    private static PathReference Path(Node root, string property) => new(Ref(root), SchematiqList.Create<PathStep>(new PropertyStep(property)));
+    private static PathReference Path(Node root, string name) => new(Ref(root), SchematiqList.Create<PathStep>(new NameStep(name)));
 
     [Fact]
     public async Task A_group_is_its_last_shape_by_name_and_as_the_node_above()
@@ -30,7 +30,7 @@ public sealed class GroupShapeTests
         var wall = Node("value.number", ("value", Path(lid, "wall")));
         var results = await Run(lid, moved, copy, wall);
 
-        var group = Assert.IsType<ObjectValue>(results[lid.Id]);
+        var group = Assert.IsType<GroupValue>(results[lid.Id]);
         Assert.Equal(4000 - 1000, Assert.IsType<PartValue>(group.Shape).Part.Volume, 6);
         Assert.Equal(3000, Assert.IsType<PartValue>(results[moved.Id]).Part.Volume, 6);
         Assert.Equal(3000, Assert.IsType<PartValue>(results[copy.Id]).Part.Volume, 6);
@@ -45,7 +45,7 @@ public sealed class GroupShapeTests
         var moved = Node("op.move", ("shape", Ref(inputs)), ("offset", Vector(0, 0, 1)));
         var results = await Run(inputs, moved);
 
-        Assert.Null(Assert.IsType<ObjectValue>(results[inputs.Id]).Shape); // no shape, and no warning on the group
+        Assert.Null(Assert.IsType<GroupValue>(results[inputs.Id]).Shape); // no shape, and no warning on the group
         Assert.Contains("nothing in it that makes a shape", Assert.IsType<ErrorValue>(results[moved.Id]).Message);
     }
 
@@ -69,8 +69,8 @@ public sealed class GroupShapeTests
         var joined = Node("op.union-all", ("shape", Ref(outer)), ("tools", Ref(row)));
         var results = await Run(outer, row, joined);
 
-        Assert.IsType<PartValue>(Assert.IsType<ObjectValue>(results[outer.Id]).Shape);
-        Assert.IsType<ListValue>(Assert.IsType<ObjectValue>(results[row.Id]).Shape);
+        Assert.IsType<PartValue>(Assert.IsType<GroupValue>(results[outer.Id]).Shape);
+        Assert.IsType<ListValue>(Assert.IsType<GroupValue>(results[row.Id]).Shape);
         Assert.IsType<PartValue>(results[joined.Id]);
     }
 
@@ -79,10 +79,10 @@ public sealed class GroupShapeTests
     {
         // Format 4 reads strictly (docs/format-4.md, D16): the setting early 0.2 builds saved is no longer dropped
         // quietly, but named, since nothing in a file is skipped.
-        const string json = """
+        var json = $$"""
             {
-              "format": "swarf", "version": 4, "draft": 1,
-              "nodes": [{ "id": "stk5r99fk2", "operation": "value.object",
+              "format": "swarf", "version": 4, "draft": {{Files.GraphFile.Draft}},
+              "nodes": [{ "id": "stk5r99fk2", "operation": "value.group",
                           "arguments": { "shows": { "choice": "all" } }, "blocks": [{ "name": "nodes", "nodes": [] }] }]
             }
             """;

@@ -197,7 +197,7 @@ public sealed partial class Inspector : UserControl
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any
-                or ValueKind.List or ValueKind.Object:
+                or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
             default:
             {
@@ -283,7 +283,7 @@ public sealed partial class Inspector : UserControl
         ValueKind.Vector => "an offset",
         ValueKind.Boolean => "yes or no",
         ValueKind.List => "a list",
-        ValueKind.Object => "a group",
+        ValueKind.Group => "a group",
         ValueKind.Any => "a value",
         _ => "a number",
     };
@@ -410,15 +410,15 @@ public sealed partial class Inspector : UserControl
                 break;
             }
 
-            case ObjectValue o:
-                // A group's shape (Flow.ShapeOf), then its properties (C8), one level: a nested one shows its summary.
+            case GroupValue o:
+                // A group's shape (Flow.ShapeOf), then its named nodes (C8), one level: a nested one shows its summary.
                 _properties.Children.Add(Property("Shape", o.Shape switch
                 {
                     null => "none: nothing in it makes one",
                     PartValue op => NodeText.Output(op),
                     var shape => shape.Summary,
                 }));
-                foreach (var (name, v) in o.Properties.OrderBy(p => p.Key, StringComparer.Ordinal))
+                foreach (var (name, v) in o.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     _properties.Children.Add(Property($".{name}", v.Summary));
                 }

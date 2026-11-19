@@ -241,12 +241,12 @@ public sealed class Evaluator
 
             switch (operation.Id)
             {
-                case Flow.Object:
+                case Flow.Group:
                 {
-                    // An object: its block's named nodes are its properties (C8); a failed one fails the object, saying which.
+                    // A group: its block's named nodes give its values, by name (C8); a failed one fails the group, saying which.
                     var block = Inner(node.Block("nodes"), seed);
                     await Block(block).ConfigureAwait(false);
-                    var properties = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);
+                    var named = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);
                     for (var i = 0; i < block.Nodes.Count; i++)
                     {
                         if (block.Nodes[i].Name is not { } name)
@@ -257,26 +257,26 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
-                            return new ErrorValue(e.Code, $"The property \"{name}\" failed: {e.Message}");
+                            return new ErrorValue(e.Code, $"Its node \"{name}\" failed: {e.Message}");
                         }
 
-                        properties = properties.SetItem(name, value);
+                        named = named.SetItem(name, value);
                     }
 
                     // Its shape, its last node that makes one (Flow.ShapeOf): a failed one fails the group, as a failed
-                    // property does, so nothing using it quietly gets an earlier shape.
+                    // named node does, so nothing using it quietly gets an earlier shape.
                     Value? shape = null;
                     if (Flow.ShapeOf(node, evaluator._registry.Find) is { } made)
                     {
                         shape = await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false);
-                        shape = shape is ObjectValue inner ? inner.Shape : shape; // a group ending in a group has that one's
+                        shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
                             return new ErrorValue(e.Code, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
                         }
                     }
 
-                    return new ObjectValue(properties) { Shape = shape };
+                    return new GroupValue(named) { Shape = shape };
                 }
 
                 case Flow.ConstrainedSketch:
@@ -616,8 +616,8 @@ public sealed class Evaluator
                 }
 
                 // A group goes where a shape goes as its shape (Flow.ShapeOf); one with none says so.
-                if (values[p] is ObjectValue group && operation.Parameters[p].Kind is not (ValueKind.Object or ValueKind.Any) &&
-                    !operation.Parameters[p].AlsoAccepts.Contains(ValueKind.Object))
+                if (values[p] is GroupValue group && operation.Parameters[p].Kind is not (ValueKind.Group or ValueKind.Any) &&
+                    !operation.Parameters[p].AlsoAccepts.Contains(ValueKind.Group))
                 {
                     if (group.Shape is null)
                     {
@@ -722,7 +722,7 @@ public sealed class Evaluator
                 : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph."), "");
         }
 
-        /// <summary>Steps into an object or list (C8): a missing property or an index past the end is an error saying
+        /// <summary>Steps into a group or list (C8): a missing name or an index past the end is an error saying
         /// what there is.</summary>
         private static async Task<Value> Walk(Task<Value> root, string source, PathReference path)
         {
@@ -742,16 +742,16 @@ public sealed class Evaluator
 
                 switch (step, value)
                 {
-                    case (PropertyStep p, ObjectValue o):
-                        if (!o.Properties.TryGetValue(p.Name, out var next))
+                    case (NameStep p, GroupValue o):
+                        if (!o.Named.TryGetValue(p.Name, out var next))
                         {
-                            var has = o.Properties.Count == 0 ? "none" : string.Join(", ", o.Properties.Keys.Order(StringComparer.Ordinal));
-                            return new ErrorValue("swarf.no-property", $"There is no property \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.");
+                            var has = o.Named.Count == 0 ? "none" : string.Join(", ", o.Named.Keys.Order(StringComparer.Ordinal));
+                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.");
                         }
 
                         value = next;
                         break;
-                    case (PropertyStep p, SketchValue k) when k.Parts.TryGetValue(p.Name, out var part):
+                    case (NameStep p, SketchValue k) when k.Parts.TryGetValue(p.Name, out var part):
                         value = part;
                         break;
                     case (IndexStep i, ListValue l):
@@ -763,7 +763,7 @@ public sealed class Evaluator
                         value = l.Items[i.Position];
                         break;
                     default:
-                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Summary}{(at.Length > 0 ? $" ({at})" : "")}: only groups have properties and lists items.");
+                        return new ErrorValue("swarf.bad-path", $"Can't take {step} of {value.Summary}{(at.Length > 0 ? $" ({at})" : "")}: only groups have named nodes and lists items.");
                 }
 
                 at += step;

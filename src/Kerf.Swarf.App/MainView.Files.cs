@@ -250,7 +250,7 @@ public sealed partial class MainView
             {
                 PartValue => true,
                 SketchValue => format == ShapeFormat.Step,
-                ListValue or ObjectValue => State.Shown.WholeOf(s, selected.Id) is not null,
+                ListValue or GroupValue => State.Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             }
                 ? selected.Id
