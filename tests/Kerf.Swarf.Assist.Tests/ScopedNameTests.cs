@@ -34,7 +34,7 @@ public sealed class ScopedNameTests
     {
         var (w, tools) = await BaseAndLid();
         await tools.Add("op.move", Args(("shape", "@lid.body"), ("offset", "(0, 0, 10)")), name: "raised", cancellationToken: Token);
-        var whole = await tools.Add("op.union", Args(("shape", "@base.body"), ("tool", "@raised")), name: "whole", cancellationToken: Token);
+        var whole = await tools.Add("op.join", Args(("target", "@base.body"), ("tool", "@raised")), name: "whole", cancellationToken: Token);
         Assert.Contains("No errors or warnings", whole);
         Assert.Equal(40 * 40 * 10 + 20 * 20 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
     }
@@ -71,7 +71,7 @@ public sealed class ScopedNameTests
     public async Task The_csharp_names_a_repeat_after_its_object_and_gives_the_graphs_result()
     {
         var (w, tools) = await BaseAndLid();
-        await tools.Add("op.union", Args(("shape", "@base.body"), ("tool", "@lid.body")), cancellationToken: Token);
+        await tools.Add("op.join", Args(("target", "@base.body"), ("tool", "@lid.body")), cancellationToken: Token);
         var code = CSharpExport.Export(w.State.Graph);
         Assert.Contains("Part body = new Box(40.0, 40.0, 10.0);", code);
         Assert.Contains("Part lidBody = new Box(20.0, 20.0, 10.0);", code);

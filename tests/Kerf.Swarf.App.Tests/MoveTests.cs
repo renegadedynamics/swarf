@@ -141,7 +141,7 @@ public sealed class MoveTests
     public void A_first_node_that_takes_what_its_block_starts_from_stays_first()
     {
         // A loop's body: its first node cuts from what the loop starts with.
-        var cut = Make("op.cut", null, ("shape", Above.Instance), ("tool", Mm(1)));
+        var cut = Make("op.cut", null, ("target", Above.Instance), ("tool", Mm(1)));
         var hole = Cylinder("hole");
         var loop = Node.Create(Flow.For, 1).WithName("drill").WithBlocks(Block.Of("body", cut, hole));
         var s = State(Box("plate"), loop);
@@ -437,7 +437,7 @@ public sealed class DragUiTests
         var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
         var other = Number("other");
         var plate = Node.Create("part.box", 1, ("length", new NodeReference(half.Id))).WithName("plate");
-        var cut = Node.Create("op.cut", 1, ("shape", new NodeReference(plate.Id)), ("tool", new NodeReference(plate.Id))).WithName("cut");
+        var cut = Node.Create("op.cut", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(plate.Id))).WithName("cut");
         view.Store.Dispatch(s => s with { Graph = Graph.Of(size, half, other, plate, cut) });
         await Settle(view);
         Assert.Null(Named(view, "Node2").Tag);

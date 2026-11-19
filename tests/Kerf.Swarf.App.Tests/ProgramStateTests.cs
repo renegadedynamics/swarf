@@ -43,8 +43,8 @@ public sealed class ProgramStateTests
         Assert.Equal(body[1].Id, s.Selected);
         Assert.Equal(2, s.Graph.Nodes.Count); // nothing was added at the top level
 
-        // The cut's shape is the node above: in the body, the cylinder.
-        Assert.IsType<Above>(body[1].Arguments["shape"]);
+        // The cut's target is the node above: in the body, the cylinder.
+        Assert.IsType<Above>(body[1].Arguments["target"]);
 
         s = Commands.Select(s, body[0].Id);
         s = Commands.AddNode(s, Registry, "op.move");

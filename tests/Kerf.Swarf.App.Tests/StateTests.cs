@@ -71,9 +71,9 @@ public sealed class CommandsTests
         Assert.Equal("select.edges", edges.Operation);
         Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
 
-        var union = Commands.AddNode(s, Registry, "op.union").Graph.Nodes[2];
-        Assert.IsType<Above>(union.Arguments["shape"]);
-        Assert.False(union.Arguments.ContainsKey("tool")); // left for the user, and shown as missing
+        var join = Commands.AddNode(s, Registry, "op.join").Graph.Nodes[2];
+        Assert.IsType<Above>(join.Arguments["target"]);
+        Assert.False(join.Arguments.ContainsKey("tool")); // left for the user, and shown as missing
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public sealed class ShownTests
     {
         var p = new PumpedStore();
         p.Dispatch(s => Commands.AddNode(s, Registry.Default, "part.box"));
-        p.Dispatch(s => Commands.AddNode(s, Registry.Default, "op.union")); // no tool: missing
+        p.Dispatch(s => Commands.AddNode(s, Registry.Default, "op.join")); // no tool: missing
         await p.Settle();
         var shown = Shown.For(p.State)!;
         Assert.NotNull(shown);
@@ -439,7 +439,7 @@ public sealed class NodeTextTests
         string Text(int i) => NodeText.Describe(graph, Registry.Default, graph.Nodes[i]);
         Assert.Equal("Box: 80 × 50 × 8 mm", Text(0));
         Assert.Equal("Fillet: edges › parallel to Z, 6 mm", Text(1));
-        Assert.Equal("Union: fillet1, moved1", Text(4).Replace("node 2", "fillet1").Replace("node 4", "moved1"));
+        Assert.Equal("Join: fillet1, moved1", Text(4).Replace("node 2", "fillet1").Replace("node 4", "moved1"));
         Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
         Assert.Equal("Cut: node 8, node 10", Text(10));
     }

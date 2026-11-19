@@ -206,7 +206,7 @@
       "name": "spacer",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "rcjmv94534"
         },
         "tool": "above"

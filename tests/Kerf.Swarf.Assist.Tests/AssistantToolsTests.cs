@@ -31,7 +31,7 @@ public sealed class AssistantToolsTests
 
         await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "6 mm")), cancellationToken: Token);
         await tools.Add("part.cylinder", Args(("radius", "7"), ("height", "60")), name: "bore", cancellationToken: Token);
-        var cut = await tools.Add("op.cut", Args(("shape", "@2"), ("tool", "@bore")), cancellationToken: Token);
+        var cut = await tools.Add("op.cut", Args(("target", "@2"), ("tool", "@bore")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", cut);
 
         // 80 × 50 × 8, less four vertical corners of radius 6 (each 36 − 9π mm² across), less a bore of radius 7.
@@ -90,7 +90,7 @@ public sealed class AssistantToolsTests
 
         // A node can't use one below it (C7).
         await tools.Add("Sphere", name: "ball", cancellationToken: Token);
-        var below = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.cut", Args(("shape", "@1"), ("tool", "@ball")), after: "1", cancellationToken: Token));
+        var below = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.cut", Args(("target", "@1"), ("tool", "@ball")), after: "1", cancellationToken: Token));
         Assert.Contains("can't refer to @ball", below.Message);
     }
 
@@ -132,7 +132,7 @@ public sealed class AssistantToolsTests
         var made = tools.NewFunction("Peg", ["shape:solid", "radius:length=3"]);
         Assert.Contains("inputs shape (a solid, no default), radius (a number, a length, default 3 mm)", made);
         await tools.Add("Cylinder", Args(("radius", "input(radius)"), ("height", "20")), into: "peg:", cancellationToken: Token);
-        await tools.Add("Union", Args(("shape", "input(shape)"), ("tool", "above")), into: "peg:", cancellationToken: Token);
+        await tools.Add("Join", Args(("target", "input(shape)"), ("tool", "above")), into: "peg:", cancellationToken: Token);
         var called = await tools.Add("Peg", Args(("radius", "4 mm")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", called);
         // The peg is centred as the box is: 5 mm of it stands out above, and 5 mm below.
@@ -140,24 +140,24 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
-    public async Task A_cut_that_misses_and_a_union_of_separate_solids_warn_but_touching_parts_join_quietly()
+    public async Task A_cut_that_misses_and_a_join_of_separate_solids_warn_but_touching_parts_join_quietly()
     {
         // Found by a trial run: a cut of the wrong node passed without a word (wrong must be loud).
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
         await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("offset", "(50, 0, 0)")), cancellationToken: Token);
-        var cut = await tools.Add("Cut", Args(("shape", "@block"), ("tool", "above")), cancellationToken: Token);
-        Assert.Contains("WARNING The tool doesn't touch the shape: nothing was cut", cut);
-        var union = await tools.Add("Union", Args(("shape", "@block"), ("tool", "@3")), cancellationToken: Token);
-        Assert.Contains("2 separate solids", union);
+        var cut = await tools.Add("Cut", Args(("target", "@block"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("WARNING The tool doesn't touch the target: nothing was cut", cut);
+        var join = await tools.Add("Join", Args(("target", "@block"), ("tool", "@3")), cancellationToken: Token);
+        Assert.Contains("2 separate solids", join);
 
         // Two plates meeting on a face, as a bracket's base and upright: one solid, no warning.
         var (_, joined) = Empty();
         await joined.Add("Box", Args(("length", "60"), ("width", "40"), ("height", "5")), name: "base", cancellationToken: Token);
         await joined.Add("Box", Args(("length", "60"), ("width", "5"), ("height", "35")), cancellationToken: Token);
         await joined.Add("op.move", Args(("offset", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
-        var bracket = await joined.Add("Union", Args(("shape", "@base"), ("tool", "@upright")), cancellationToken: Token);
+        var bracket = await joined.Add("Join", Args(("target", "@base"), ("tool", "@upright")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", bracket);
     }
 
@@ -172,7 +172,7 @@ public sealed class AssistantToolsTests
 
         await tools.Add("Box", cancellationToken: Token);
         await tools.Add("Sphere", cancellationToken: Token);
-        var cut = await tools.Add("Cut", Args(("shape", "@2"), ("tool", "above")), cancellationToken: Token);
+        var cut = await tools.Add("Cut", Args(("target", "@2"), ("tool", "above")), cancellationToken: Token);
         Assert.Contains("Note: node 2 was named box1, so 4 can refer to it.", cut);
     }
 

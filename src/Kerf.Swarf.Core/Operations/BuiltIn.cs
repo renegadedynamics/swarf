@@ -22,7 +22,7 @@ public static partial class BuiltIn
 
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Union(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
@@ -231,7 +231,7 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = method switch
+            Solid("target", "Target", above: true) with { Documentation = method switch
             {
                 "Add" => "The solid the tool is joined to.",
                 "Subtract" => "The solid the tool is cut from.",
@@ -239,23 +239,23 @@ public static partial class BuiltIn
             } },
             Solid("tool", "Tool", above: false) with { Documentation = method switch
             {
-                "Add" => "The solid joined to the shape.",
-                "Subtract" => "The solid cut from the shape.",
+                "Add" => "The solid joined to the target.",
+                "Subtract" => "The solid cut from the target.",
                 _ => "The other solid.",
             } },
         ],
         Output = ValueKind.Part,
-        Evaluate = i => Checked(id, i.Part("shape"), i.Part("tool"), Results.From(apply(i.Part("shape"), i.Part("tool"))),
-                                "tool", "shape", "Is the tool the right node, in the right place?"),
-        Export = e => $"{e["shape"]}.{method}({e["tool"]}).Value",
+        Evaluate = i => Checked(id, i.Part("target"), i.Part("tool"), Results.From(apply(i.Part("target"), i.Part("tool"))),
+                                "tool", "target", "Is the tool the right node, in the right place?"),
+        Export = e => $"{e["target"]}.{method}({e["tool"]}).Value",
     };
 
     /// <summary>
     /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
-    /// nothing, an intersection with nothing in common, a union of solids that don't touch. Often the tool is the
+    /// nothing, an intersection with nothing in common, a join of solids that don't touch. Often the tool is the
     /// wrong node, or in the wrong place.
     /// </summary>
-    private static Value Checked(string id, Part shape, Part tool, Value result, string toolName, string shapeName, string hint)
+    private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint)
     {
         if (result is not PartValue { Part: var part })
         {
@@ -269,17 +269,17 @@ public static partial class BuiltIn
         // pages found it, 16 November 2026).
         if (id == "op.cut" && part.Solids().Count == 0 || id == "op.cut" && Same(part.Volume, 0))
         {
-            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {shapeName} leaves nothing. {hint}");
+            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {targetName} leaves nothing. {hint}");
         }
 
         var warning = id switch
         {
-            "op.cut" when Same(part.Volume, shape.Volume) =>
-                $"The {toolName} doesn't touch the {shapeName}: nothing was cut. {hint}",
+            "op.cut" when Same(part.Volume, target.Volume) =>
+                $"The {toolName} doesn't touch the {targetName}: nothing was cut. {hint}",
             "op.intersect" when Same(part.Volume, 0) =>
-                $"The {shapeName} and the {toolName} have nothing in common: the result is empty. {hint}",
-            "op.union" when part.Solids().Count > Math.Max(shape.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
-                $"The {toolName} doesn't touch the {shapeName}: the result is {part.Solids().Count} separate solids. {hint}",
+                $"The {targetName} and the {toolName} have nothing in common: the result is empty. {hint}",
+            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
+                $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids. {hint}",
             _ => null,
         };
         return warning is null ? result : result with { Warnings = [warning] };
@@ -337,7 +337,7 @@ public static partial class BuiltIn
         var target = i.Part("target");
         var (combined, doing, id) = choice switch
         {
-            "join" => (target.Add(part), "joining it to the target", "op.union"),
+            "join" => (target.Add(part), "joining it to the target", "op.join"),
             "cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
             _ => (target.Common(part), "intersecting it with the target", "op.intersect"),
         };
@@ -369,14 +369,14 @@ public static partial class BuiltIn
     private static ErrorValue? NotZero(Inputs i, string name) =>
         i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
 
-    private static Operation Union() => Boolean("op.union", "Union", "squares-unite", "union",
-        "Joins the tool to the shape.", (a, b) => a.Add(b), "Add");
+    private static Operation Join() => Boolean("op.join", "Join", "squares-unite", "join",
+        "Joins the tool to the target.", (a, b) => a.Add(b), "Add");
 
     private static Operation Cut() => Boolean("op.cut", "Cut", "squares-subtract", "cut",
-        "Cuts the tool from the shape.", (a, b) => a.Subtract(b), "Subtract");
+        "Cuts the tool from the target.", (a, b) => a.Subtract(b), "Subtract");
 
     private static Operation Intersect() => Boolean("op.intersect", "Intersect", "squares-intersect", "intersection",
-        "Keeps what the shape and the tool share.", (a, b) => a.Common(b), "Common");
+        "Keeps what the target and the tool share.", (a, b) => a.Common(b), "Common");
 
     // ----- Features
 

@@ -19,13 +19,13 @@ public static class Examples
         var corners = Node("op.fillet", ("shape", up), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Mm(6)));
         var boss = Node("part.cylinder", ("radius", Mm(13)), ("height", Mm(14))).WithName("boss");
         var raised = Node("op.move", ("shape", up), ("offset", new Literal(new VectorValue(0, 0, 7))));
-        var body = Node("op.union", ("shape", new NodeReference(corners.Id)), ("tool", new NodeReference(raised.Id)));
+        var body = Node("op.join", ("target", new NodeReference(corners.Id)), ("tool", new NodeReference(raised.Id)));
         var bore = Node("part.cylinder", ("radius", Mm(7)), ("height", Mm(60))).WithName("bore");
-        var bored = Node("op.cut", ("shape", new NodeReference(body.Id)), ("tool", new NodeReference(bore.Id)));
+        var bored = Node("op.cut", ("target", new NodeReference(body.Id)), ("tool", new NodeReference(bore.Id)));
         var rounded = Node("op.fillet", ("shape", up), ("edges", Edges(".GroupBy(Axis.Z).Last()")), ("radius", Mm(1.5)));
         var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20))).WithName("slot");
         var placed = Node("op.move", ("shape", up), ("offset", new Literal(new VectorValue(0, -18, 0))));
-        var bracket = Node("op.cut", ("shape", new NodeReference(rounded.Id)), ("tool", new NodeReference(placed.Id))).WithName("bracket");
+        var bracket = Node("op.cut", ("target", new NodeReference(rounded.Id)), ("tool", new NodeReference(placed.Id))).WithName("bracket");
         return Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket);
     }
 
@@ -110,7 +110,7 @@ public static class Examples
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
         var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
-        var spacer = Node("op.cut", ("shape", new NodeReference(corners.Id)), ("tool", Above.Instance)).WithName("spacer");
+        var spacer = Node("op.cut", ("target", new NodeReference(corners.Id)), ("tool", Above.Instance)).WithName("spacer");
         return Graph.Of(inputs, derived, plate, corners, bore, spacer);
     }
 
@@ -129,7 +129,7 @@ public static class Examples
         // The function: cut a hole of a radius from a shape, at an offset.
         var cylinder = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
         var moved = Node("op.move", ("shape", up), ("offset", new Input("at")));
-        var cut = Node("op.cut", ("shape", new Input("shape")), ("tool", up));
+        var cut = Node("op.cut", ("target", new Input("shape")), ("tool", up));
         var hole = new Function("fn.hole", "Hole",
         [
             new FunctionInput("shape", ValueKind.Part),

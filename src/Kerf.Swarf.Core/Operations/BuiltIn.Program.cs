@@ -14,8 +14,8 @@ public static partial class BuiltIn
     private static IEnumerable<Operation> Program() =>
     [
         Vector(), IsError(), ListPush(), ListCount(),
-        AllOf("op.union-all", "Union all", "squares-unite", "Joins every solid in a list to the shape.", (a, b) => a.Add(b), "Add"),
-        AllOf("op.cut-all", "Cut all", "squares-subtract", "Cuts every solid in a list from the shape.", (a, b) => a.Subtract(b), "Subtract"),
+        AllOf("op.union-all", "Union all", "squares-unite", "Joins every solid in a list to the target.", (a, b) => a.Add(b), "Add"),
+        AllOf("op.cut-all", "Cut all", "squares-subtract", "Cuts every solid in a list from the target.", (a, b) => a.Subtract(b), "Subtract"),
     ];
 
     // ----- Numbers
@@ -119,19 +119,19 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = display.Split(' ')[0].ToLowerInvariant(), Documentation = documentation,
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with
+            Solid("target", "Target", above: true) with
             {
                 Documentation = method == "Add" ? "The solid the list's solids are joined to." : "The solid the list's solids are cut from.",
             },
             new Parameter("tools", "Tools", ValueKind.List)
             {
-                Documentation = method == "Add" ? "A list of solids, each joined to the shape." : "A list of solids, each cut from the shape.",
+                Documentation = method == "Add" ? "A list of solids, each joined to the target." : "A list of solids, each cut from the target.",
             },
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
         {
-            var part = i.Part("shape");
+            var part = i.Part("target");
             var items = ((ListValue)i["tools"]).Items;
             for (var n = 0; n < items.Count; n++)
             {
@@ -151,6 +151,6 @@ public static partial class BuiltIn
 
             return new PartValue(part);
         },
-        Export = e => $"{e["tools"]}.Cast<Part>().Aggregate({e["shape"]}, (a, b) => a.{method}(b).Value)",
+        Export = e => $"{e["tools"]}.Cast<Part>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)",
     };
 }

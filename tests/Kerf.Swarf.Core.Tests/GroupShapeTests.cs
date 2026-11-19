@@ -24,7 +24,7 @@ public sealed class GroupShapeTests
     {
         // The lid: a smaller box cut from a box, then its wall, a number, which isn't its shape.
         var hole = Box(10, 10, 20).Named("hole");
-        var lid = Group("lid", hole, Box(20, 20, 10), Node("op.cut", ("shape", Up), ("tool", Ref(hole))), Node("value.number", ("value", Mm(2))).Named("wall"));
+        var lid = Group("lid", hole, Box(20, 20, 10), Node("op.cut", ("target", Up), ("tool", Ref(hole))), Node("value.number", ("value", Mm(2))).Named("wall"));
         var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10)));
         var copy = Node("op.move", ("shape", Ref(lid)), ("offset", Vector(50, 0, 0)));
         var wall = Node("value.number", ("value", Path(lid, "wall")));
@@ -52,7 +52,7 @@ public sealed class GroupShapeTests
     [Fact]
     public async Task A_failed_shape_fails_the_group_rather_than_an_earlier_shape_standing_in()
     {
-        var part = Group("part", Box(20, 20, 20), Node("op.cut", ("shape", Up))); // no tool
+        var part = Group("part", Box(20, 20, 20), Node("op.cut", ("target", Up))); // no tool
         var after = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 1)));
         var results = await Run(part, after);
 
@@ -66,7 +66,7 @@ public sealed class GroupShapeTests
         var inner = Group("inner", Box(10, 10, 10));
         var outer = Group("outer", inner, Node("value.number", ("value", Mm(1))).Named("gap"));
         var row = Group("row", Node("value.list").WithBlocks(Block.Of("items", Box(10, 10, 10), Box(5, 5, 5))));
-        var joined = Node("op.union-all", ("shape", Ref(outer)), ("tools", Ref(row)));
+        var joined = Node("op.union-all", ("target", Ref(outer)), ("tools", Ref(row)));
         var results = await Run(outer, row, joined);
 
         Assert.IsType<PartValue>(Assert.IsType<GroupValue>(results[outer.Id]).Shape);
