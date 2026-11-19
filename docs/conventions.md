@@ -250,6 +250,19 @@ a condition.
 The toolbox, the inspector, saving and loading, C# export and help are all generated from the registry; none of them
 lists operations of its own. A function defined in a sheet registers like any other operation.
 
+*Changed* (owner's terms of 19 November 2026 for format 4; the plan, `docs/format-4.md`, D15 and D16, pull request F1):
+
+- **A choice has a key and a name.** Each option of a choice (`ChoiceOption`) has a stable **key**, lower case and
+  hyphenated (`new`, `join`, `to-depth`, `centre`, `m3`), and a **name** a maker reads ("New solid", "To a depth",
+  "Centre", "M3"). The file and the code hold and compare keys; the inspector, the guide and the tools' replies show
+  names; the assistant tools and the command line read either, in any case. So a label can be reworded without
+  changing any file, and Text's "Center" is now shown "Centre". `OnlyWhen` names options by key. The registry refuses
+  a key that isn't lower case and hyphenated, a key or name used twice, and a default or an `OnlyWhen` that isn't one
+  of the keys, so a wrong key fails when Swarf starts, not in a maker's file. (A choice still can't be driven by
+  another node: that half of D15 comes later.)
+- **Every operation is at version 1** again, the selectors' version 2 included, and the code for older versions has
+  gone. A version rises only from 1.0, when an operation's meaning changes, with a migration (C13).
+
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
 
@@ -300,6 +313,26 @@ each older format version is kept, with tests.
   of nodes (`"nodes"`); a version 1 or 2 file, made by Swarf 0.1, is refused with a message saying so. Only the owner
   and one tester had used 0.1, and a clean break was preferred to carrying the old names for good. `Migrations` went
   with them, as only 0.1's files held older operation versions. Operation versions stay (C11), for the next change.
+- *Changed* (owner's terms of 19 November 2026; the plan, `docs/format-4.md`, D16, pull request F1): **format 4, read
+  strictly.** The file is format 4 and, while format 4's changes are being made, also carries `"draft": n`, raised by
+  each pull request that changes the file; a file of any other draft is refused, saying it was made by a development
+  build. Formats 1 to 3 are refused with one plain message, and nothing converts them (old files need not load; no
+  migration is written). An unknown field, operation, parameter, choice key, block or setting is an error naming it
+  and where it is: nothing is skipped quietly, since a file read with a part left out would be a different model shown
+  as the same one. A node writes `version` only when it isn't 1 (C11). A parameter node is `"parameter": {}`, an
+  object, so a customiser's range or label can be added to it. `"settings"` at the top is the document's, written
+  even while empty; it holds nothing yet, and an unknown setting is refused. Choices are stored by key (C11). One set
+  of checks (`GraphCheck`) serves reading and saving alike: a graph whose file would be refused isn't saved, and the
+  save says which node and why, so a fault in Swarf can't cost a maker a file. Left to the node's own error, since
+  ordinary edits can still make them: a reference to a node, loop or input that isn't there (until D2), a number of
+  the wrong dimension (until D8), and a literal of a kind a function's changed input no longer takes.
+- *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
+  node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
+  every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
+  bounds to a part in a million (bounds to 1e-6 mm at least); errors by code, and the same number of warnings (by
+  their codes once warnings have them, D17). Until format 4 is released, `SWARF_REWRITE_CORPUS=1` on that test writes
+  the current format's files again from the build; they are never merged by hand (`tests/files/README.md`). The
+  promise from 1.0, that every later Swarf opens them all, is written here when format 4 is released.
 
 ## Selectors
 

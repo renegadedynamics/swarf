@@ -1,0 +1,26 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "97ds5u9jsv",
+      "operation": "value.vector",
+      "arguments": {
+        "x": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "y": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "z": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -26,8 +26,17 @@ public static class Selectors
 
     /// <summary>A selector as an inline argument, of a solid, with what it selected when made (none: "").</summary>
     public static Call Inline(SelectorOf of, SelectorSteps steps, Argument shape, string fingerprint = "") =>
-        new(OperationOf(of), BuiltIn.SelectorVersion, Node.Args(
+        new(OperationOf(of), 1, Node.Args(
             ("shape", shape), ("steps", new Literal(new TextValue(steps.ToString()))), ("fingerprint", new Literal(new TextValue(fingerprint)))));
+
+    /// <summary>A new inline selector for a node's edges or faces, as the inspector's "A selector" makes it: the node
+    /// above's top ones, with what they select now remembered (C14), in the selectors' current form.</summary>
+    public static Call New(AppState s, NodeId node, ValueKind kind)
+    {
+        var of = Of(kind);
+        var fingerprint = Shown.SolidOf(s, node, Above.Instance) is { } input ? FingerprintOf(input.Part, of, Top) : "";
+        return Inline(of, Top, Above.Instance, fingerprint);
+    }
 
     /// <summary>The fingerprint of what some steps select from a solid (C14), as the selector stores it; empty if the
     /// steps select nothing or can't be applied, so the selector's own error shows instead.</summary>

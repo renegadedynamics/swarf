@@ -16,6 +16,15 @@ how to use it all.
   spreadsheet, which it isn't.
 - **0.2 doesn't open 0.1's files.** The file format changed with the names (version 3). A 0.1 file is refused with a
   message saying so, never opened wrongly. Only Swarf's owner and one tester had used 0.1.
+- **Format 3 files no longer open either.** 0.2's file is format 4, the first of a set of changes that settle the
+  format before 1.0. A file saved by an earlier 0.2 build (format 3), or by 0.1, is refused with a message saying so;
+  nothing converts it. While the changes are being made, a file also records which development build's draft of
+  format 4 it is, and a build refuses another draft rather than misread it.
+- **A file is read strictly.** Anything in a file that Swarf doesn't know (a field, an operation, a parameter, a choice,
+  a block, a setting) is refused, saying what and where, never skipped quietly.
+- **Choices are kept by a key.** A file stores `"choice": "to-depth"` where it stored the words shown, "To a depth",
+  so a label can be reworded without breaking files. The app shows the names as before; assistants and the command line
+  take either the name or the key. Text's alignment now reads **Centre**.
 
 ### Exploring a large graph
 
@@ -90,6 +99,13 @@ how to use it all.
   moving straight out from their middle. Only the view moves: exporting writes them where they are.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
+
+### The web app
+
+- **The basic version opens where the full one can't.** A browser that can't run the web app's threads (one embedded
+  in another app, say) now gets the basic version, which freezes while Kerf works and says so. Before, it showed an
+  error and Swarf's logo, and never started. A browser with WebAssembly turned off, or one where Swarf can't start
+  at all, now says so plainly.
 
 ## 0.1.0 (not yet released)
 

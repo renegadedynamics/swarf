@@ -1,0 +1,22 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
+    "bounds": [
+      0,
+      0,
+      0,
+      40,
+      20,
+      0
+    ],
+    "warnings": 0
+  },
+  "2": {
+    "kind": "error",
+    "code": "swarf.missing-argument",
+    "warnings": 0
+  }
+}

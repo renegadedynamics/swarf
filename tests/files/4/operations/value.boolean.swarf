@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 1,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "4jdk8h6mv5",
+      "operation": "value.boolean",
+      "arguments": {
+        "value": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}

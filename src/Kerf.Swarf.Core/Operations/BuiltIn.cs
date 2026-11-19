@@ -15,7 +15,10 @@ namespace Kerf.Swarf.Core.Operations;
 public static partial class BuiltIn
 {
     // Before All: static fields are set in the order written, and All's operations use these.
-    private static readonly string[] Axes = ["X", "Y", "Z"];
+    private static readonly ChoiceOption[] Axes = [new("x", "X"), new("y", "Y"), new("z", "Z")];
+
+    /// <summary>The three planes through the origin, as Kerf names them.</summary>
+    private static readonly ChoiceOption[] Planes = [new("xy", "XY"), new("xz", "XZ"), new("yz", "YZ")];
 
     public static IReadOnlyList<Operation> All { get; } =
     [
@@ -32,16 +35,20 @@ public static partial class BuiltIn
 
     private static Parameter Solid(string name, string display, bool above) => new(name, display, ValueKind.Part) { TakesAbove = above };
 
-    private static Parameter ChoiceOf(string name, string display, string[] choices, string @default) =>
+    /// <summary>A choice of options, its default given by key (D15 of docs/format-4.md: files and code use keys).</summary>
+    private static Parameter ChoiceOf(string name, string display, ChoiceOption[] choices, string @default) =>
         new(name, display, ValueKind.Choice) { Choices = choices, Default = new ChoiceValue(@default) };
 
-    private static Axis AxisOf(string name) => name switch
+    private static Axis AxisOf(string key) => key switch
     {
-        "X" => Axis.X,
-        "Y" => Axis.Y,
-        "Z" => Axis.Z,
-        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not an axis."),
+        "x" => Axis.X,
+        "y" => Axis.Y,
+        "z" => Axis.Z,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not an axis."),
     };
+
+    /// <summary>An axis's or a plane's key as Kerf's C# names it: "z" is <c>Axis.Z</c>, "xy" <c>Plane.XY</c>.</summary>
+    private static string KerfName(string key) => key.ToUpperInvariant();
 
     // ----- Values
 
@@ -203,7 +210,7 @@ public static partial class BuiltIn
         Parameters =
         [
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to rotate." },
-            ChoiceOf("axis", "Axis", Axes, "Z") with { Documentation = "The axis it turns about, through the origin." },
+            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis it turns about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Documentation = "How far it turns; positive is anticlockwise, seen from the axis's positive end.",
@@ -213,7 +220,7 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Evaluate = i => new PartValue(i.Part("shape").Rotate(AxisOf(i.Choice("axis")), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate(Axis.{e["axis"]}, {e["angle"]})",
+        Export = e => $"{e["shape"]}.Rotate(Axis.{KerfName(e["axis"])}, {e["angle"]})",
     };
 
     // ----- Booleans
@@ -281,10 +288,10 @@ public static partial class BuiltIn
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
     // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same node.
 
-    private const string NewSolid = "New solid";
+    private const string NewSolid = "new";
 
     // A property, not a field: All, above, is set first and uses it.
-    private static string[] Combinations => [NewSolid, "Join", "Cut", "Intersect"];
+    private static ChoiceOption[] Combinations => [new(NewSolid, "New solid"), new("join", "Join"), new("cut", "Cut"), new("intersect", "Intersect")];
 
     private static Parameter[] Combining(string made) =>
     [
@@ -295,15 +302,15 @@ public static partial class BuiltIn
         },
         Solid("target", "Target", above: false) with
         {
-            OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1)]),
+            OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1).Select(o => o.Key)]),
             Documentation = $"The solid the {made} is joined to, cut from or intersected with.",
         },
     ];
 
     /// <summary>Whether the result cuts or intersects, so the feature goes into the material.</summary>
-    private static bool Into(Inputs i) => i.Choice("result") is "Cut" or "Intersect";
+    private static bool Into(Inputs i) => i.Choice("result") is "cut" or "intersect";
 
-    private static bool Into(ExportInputs e) => (e.Literal("result") as ChoiceValue)?.Choice is "Cut" or "Intersect";
+    private static bool Into(ExportInputs e) => (e.Literal("result") as ChoiceValue)?.Choice is "cut" or "intersect";
 
     /// <summary>What a feature made, as the node's result: on its own, or combined with the target, with the Booleans'
     /// loud checks. A failure says which half failed.</summary>
@@ -330,8 +337,8 @@ public static partial class BuiltIn
         var target = i.Part("target");
         var (combined, doing, id) = choice switch
         {
-            "Join" => (target.Add(part), "joining it to the target", "op.union"),
-            "Cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
+            "join" => (target.Add(part), "joining it to the target", "op.union"),
+            "cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
             _ => (target.Common(part), "intersecting it with the target", "op.intersect"),
         };
         if (!combined.TryGetValue(out var result))
@@ -348,9 +355,9 @@ public static partial class BuiltIn
     /// <summary>The feature's C# combined with the target's, as the node combines them.</summary>
     private static string Combined(ExportInputs e, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
     {
-        "Join" => $"{e["target"]}.Add({feature}).Value",
-        "Cut" => $"{e["target"]}.Subtract({feature}).Value",
-        "Intersect" => $"{e["target"]}.Common({feature}).Value",
+        "join" => $"{e["target"]}.Add({feature}).Value",
+        "cut" => $"{e["target"]}.Subtract({feature}).Value",
+        "intersect" => $"{e["target"]}.Common({feature}).Value",
         _ => feature,
     };
 
@@ -426,12 +433,12 @@ public static partial class BuiltIn
             Solid("shape", "Shape", above: true) with { Documentation = "The solid to hollow." },
             new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
-            ChoiceOf("side", "Walls", ["Inside", "Outside"], "Inside") with { Documentation = "Which way the walls go from the shape's faces." },
+            ChoiceOf("side", "Walls", [new("inside", "Inside"), new("outside", "Outside")], "inside") with { Documentation = "Which way the walls go from the shape's faces." },
         ],
         Output = ValueKind.Part,
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "Outside" ? i.Number("thickness") : -i.Number("thickness"),
+        Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
             new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
-        Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "Outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+        Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
     };
 
@@ -461,9 +468,6 @@ public static partial class BuiltIn
 
     // ----- Selectors (C14): Kerf.Modeling's selector language, kept as its own text, so they export as written
 
-    /// <summary>The selectors' version: 2 keeps the steps as Kerf's text; version 1 had four fixed choices
-    /// (<see cref="Files.Migrations"/> upgrades it).</summary>
-    public const int SelectorVersion = 2;
 
     private static Operation Edges() => Selector("select.edges", "Edges", "edges", SelectorOf.Edges, ValueKind.Edges);
 
@@ -471,7 +475,7 @@ public static partial class BuiltIn
 
     private static Operation Selector(string id, string display, string stem, SelectorOf of, ValueKind output) => new()
     {
-        Id = id, Version = SelectorVersion, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
+        Id = id, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
         Documentation = $"Selects {display.ToLowerInvariant()} of a solid or a sketch, step by step: by geometry type, by the axis they are " +
                         "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
         Parameters =
