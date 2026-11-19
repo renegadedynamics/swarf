@@ -173,3 +173,29 @@ Four pull requests, each after the one before is merged:
   picking-and-seeing: the view cube's outline was drawn at the last item's offset, so an exploded view lost it, in the
   app too. Fixed, with a test.
 - CI publishes the head in its own job and checks it's single-threaded and has no Core.
+
+*Part 3, the extension (19 November 2026):*
+
+- **`vscode/`**, TypeScript 6 with no runtime dependencies, for VS Code 1.100 and later (so editors built on an older
+  VS Code, such as Cursor, can run it). Started when VS Code has started (`onStartupFinished`).
+- **The listener** (`src/listener.ts`, plain Node) on 127.0.0.1 only, port 3940 or, if that's taken, a free one, with
+  a warning naming both. It takes a POST to `/<token>/scene`, and to `/scene` unless **Swarf › Viewer: Accept Without
+  Token** is turned off. It refuses, saying why: other methods (so no CORS preflight is ever answered), anything with
+  an `Origin` (a web page), a `Host` that isn't 127.0.0.1 or localhost at its port (DNS rebinding), another content
+  type than `application/x-swarf-scene`, no `X-Swarf-Show`, a `Kerf.Swarf.Show` of another major or minor version,
+  and more than 512 MB.
+- **`SWARF_VIEWER`** is set in VS Code's terminals (the environment variable collection) and in `coreclr` and
+  `dotnet` debug sessions (a debug configuration provider). The token is made once and kept, so terminals from before
+  a restart still have the right address.
+- **The viewer** opens beside the editor on the first scene, without taking the focus, or with **Swarf: Open viewer**
+  (the status bar item too). The head's `index.html` gets a `<base>` at its files and a Content Security Policy:
+  only the extension's files, the import map and script by a nonce, and `wasm-unsafe-eval`. Only the newest scene
+  waits while the page starts. A scene the viewer couldn't show comes back as a warning in VS Code, and in the Swarf
+  output.
+- **Tried:** a .NET file-based program's `Viewer.Show` to the real listener (shown with the token; refused, with the
+  reason, without it); and the viewer under the same Content Security Policy in headless Chrome
+  (`tools/show-screenshots.mjs` now serves it so), with no violations.
+- **Tests:** the listener's rules in plain Node (`npm run test:unit`, 6), and the extension inside VS Code
+  (`npm run test:vscode`: it listens with a token, a scene opens one viewer tab and a second reuses it, the commands
+  are there), which CI runs on Linux under xvfb, never on a desktop. `main` builds as 0.2.0 now, as the extension
+  checks `Kerf.Swarf.Show`'s version against its own.
