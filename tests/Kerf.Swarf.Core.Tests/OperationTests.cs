@@ -32,16 +32,60 @@ public sealed class OperationTests
             foreach (var p in op.Parameters.Where(p => p.Kind == ValueKind.Choice))
             {
                 Assert.True(p.Choices is { Count: > 0 }, $"{op.Id}'s {p.Name} has no choices");
-                Assert.Contains(((ChoiceValue)p.Default!).Choice, p.Choices!);
+                Assert.NotNull(p.Option(((ChoiceValue)p.Default!).Choice));
             }
         }
+    }
+
+    [Theory]
+    [InlineData("New solid", "new", "the key \"New solid\" isn't lower case and hyphenated")]
+    [InlineData("new", "join", "the default \"join\" isn't one of its keys")]
+    public void A_choice_whose_keys_a_file_couldnt_keep_is_refused_when_registered(string key, string @default, string expected)
+    {
+        // Keys are what files hold (D15 of docs/format-4.md), so a wrong one is refused before any file is written.
+        var choice = new Kerf.Swarf.Core.Operations.Parameter("result", "Result", ValueKind.Choice)
+        {
+            Choices = [new(key, "New solid")], Default = new ChoiceValue(@default),
+        };
+        var op = new Kerf.Swarf.Core.Operations.Operation
+        {
+            Id = "test.choice", DisplayName = "Test", Category = "Test", NameStem = "test", Parameters = [choice], Output = ValueKind.Number,
+            Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
+        };
+        var e = Assert.Throws<ArgumentException>(() => new Kerf.Swarf.Core.Operations.Registry([op]));
+        Assert.Contains(expected, e.Message);
+    }
+
+    [Fact]
+    public void A_choice_whose_name_is_another_options_key_is_refused_when_registered()
+    {
+        // Text is read as a key before a name, so the name "in" could never be reached past the key "in".
+        var choice = new Kerf.Swarf.Core.Operations.Parameter("way", "Way", ValueKind.Choice)
+        {
+            Choices = [new("out", "In"), new("in", "Inward")], Default = new ChoiceValue("out"),
+        };
+        var op = new Kerf.Swarf.Core.Operations.Operation
+        {
+            Id = "test.choice", DisplayName = "Test", Category = "Test", NameStem = "test", Parameters = [choice], Output = ValueKind.Number,
+            Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
+        };
+        var e = Assert.Throws<ArgumentException>(() => new Kerf.Swarf.Core.Operations.Registry([op]));
+        Assert.Contains("the name \"In\" is another option's key", e.Message);
+    }
+
+    [Fact]
+    public async Task A_node_at_another_version_says_nothing_converts_it()
+    {
+        var node = Graphs.Node.Create("part.box", 2);
+        var error = Assert.IsType<ErrorValue>(await Last(node));
+        Assert.Equal("Box is at version 2 here, but this Swarf has only version 1, and nothing converts between them.", error.Message);
     }
 
     [Fact]
     public async Task An_unknown_choice_is_an_error_saying_what_the_choices_are()
     {
         var v = await Last(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));
-        Assert.Contains("must be one of X, Y, Z", Assert.IsType<ErrorValue>(v).Message);
+        Assert.Contains("must be X, Y or Z", Assert.IsType<ErrorValue>(v).Message);
     }
 
     [Fact]
@@ -67,7 +111,7 @@ public sealed class OperationTests
         Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
         Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
 
-        var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", Choice("Z")), ("angle", Deg(90)))));
+        var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Deg(90)))));
         var b = rotated.Shape.Bounds();
         Assert.Equal(20, b.Max.X - b.Min.X, 6);
         Assert.Equal(30, b.Max.Y - b.Min.Y, 6);

@@ -34,8 +34,29 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Whether an error may be given, rather than the node not running (C8: "is error" tests one).</summary>
     public bool AcceptsErrors { get; init; }
 
-    /// <summary>For a choice: its options, in the order shown.</summary>
-    public IReadOnlyList<string>? Choices { get; init; }
+    /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
+    /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without
+    /// breaking a file.</summary>
+    public IReadOnlyList<ChoiceOption>? Choices { get; init; }
+
+    /// <summary>For a choice: the option with this key, or null.</summary>
+    public ChoiceOption? Option(string? key) => Choices?.FirstOrDefault(o => o.Key == key);
+
+    /// <summary>For a choice: the option a maker or an assistant means by this text, its key or its name, in any case;
+    /// or null if it's neither.</summary>
+    public ChoiceOption? OptionNamed(string text) =>
+        Choices?.FirstOrDefault(o => string.Equals(o.Key, text, StringComparison.OrdinalIgnoreCase)) ??
+        Choices?.FirstOrDefault(o => string.Equals(o.Name, text, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A value as the maker reads it here: a choice by its option's name, anything else by its summary.</summary>
+    public string Shown(Value value) => value is ChoiceValue c && Option(c.Choice) is { } o ? o.Name : value.Summary;
+
+    /// <summary>The names of the options, for messages: "XY, XZ or YZ".</summary>
+    public string ChoiceNames(IEnumerable<string>? keys = null, string last = "or")
+    {
+        var names = (keys is null ? Choices?.Select(o => o.Name) : keys.Select(k => Option(k)?.Name ?? k))?.ToList() ?? [];
+        return names.Count <= 1 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} {last} {names[^1]}";
+    }
 
     public string Documentation { get; init; } = "";
 
@@ -103,8 +124,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
                 }
 
                 break;
-            case ChoiceValue c when Choices is not null && !Choices.Contains(c.Choice):
-                return $"{DisplayName} must be one of {string.Join(", ", Choices)}; it is \"{c.Choice}\".";
+            case ChoiceValue c when Choices is not null && Option(c.Choice) is null:
+                return $"{DisplayName} must be {ChoiceNames()}; it is \"{c.Choice}\".";
         }
 
         return null;
@@ -133,7 +154,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     };
 }
 
-/// <summary>A parameter used only when another, a choice, has one of these options.</summary>
+/// <summary>One of a choice's options (D15 of docs/format-4.md): a stable key, lower case and hyphenated, which the file
+/// and the code compare, and the name shown. Shown by its name wherever a list shows it.</summary>
+public sealed record ChoiceOption(string Key, string Name)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>A parameter used only when another, a choice, has one of these options, by key.</summary>
 public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options);
 
 /// <summary>
@@ -145,7 +173,8 @@ public sealed class Operation
     /// <summary>The stable id, such as <c>part.box</c>; never reused for something else.</summary>
     public required string Id { get; init; }
 
-    /// <summary>Raised when the meaning of the parameters changes, so older files can be migrated (C11, C13).</summary>
+    /// <summary>Raised when the meaning of the parameters changes, so older files can be migrated (C11, C13). Every
+    /// operation is at 1 from format 4 (docs/format-4.md, D16), and the file writes a version only when it isn't.</summary>
     public int Version { get; init; } = 1;
 
     public required string DisplayName { get; init; }
@@ -188,6 +217,10 @@ public sealed class Operation
             : (Parameter(when.Choice)?.Default as ChoiceValue)?.Choice;
         return choice is not null && when.Options.Contains(choice);
     }
+
+    /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
+    public string Describe(UsedWhen when) =>
+        Parameter(when.Choice) is { } choice ? $"{choice.DisplayName} is {choice.ChoiceNames(when.Options)}" : $"{when.Choice} is {string.Join(" or ", when.Options)}";
 
     public override string ToString() => $"{Id} v{Version}";
 }

@@ -182,7 +182,7 @@ public static class Reference
             text.Append("\n## Parameters\n\n| Parameter | Takes | Default | Description |\n| --- | --- | --- | --- |\n");
             foreach (var p in op.Parameters)
             {
-                text.Append($"| {Md(p.DisplayName)} (`{p.Name}`) | {Md(Takes(p))} | {Md(Default(p))} | {Md(p.Documentation)}{Md(When(p))} |\n");
+                text.Append($"| {Md(p.DisplayName)} (`{p.Name}`) | {Md(Takes(p))} | {Md(Default(p))} | {Md(p.Documentation)}{Md(When(op, p))} |\n");
             }
         }
 
@@ -200,7 +200,8 @@ public static class Reference
         var kind = p.Kind == ValueKind.Number && p.Dimension is { } d ? Parameter.Describe(d) : string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
         if (p.Choices is { Count: > 0 } choices)
         {
-            kind += ": " + string.Join(", ", choices);
+            // The name a maker reads, and the key the file keeps (D15 of docs/format-4.md).
+            kind += ": " + string.Join(", ", choices.Select(o => $"{o.Name} (`{o.Key}`)"));
         }
 
         var range = new List<string>();
@@ -221,7 +222,7 @@ public static class Reference
     /// and faces).</summary>
     private static string Default(Parameter p) => p switch
     {
-        { Default: { } value } => value.Summary,
+        { Default: { } value } => p.Shown(value),
         { TakesAbove: true } => "the node above",
         { DefaultSteps: { } steps } => $"the node above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
         { Kind: ValueKind.Edges } => "the top edges of the node above",
@@ -230,8 +231,8 @@ public static class Reference
         _ => "none: give one",
     };
 
-    private static string When(Parameter p) =>
-        p.OnlyWhen is { } when ? $" Only when {when.Choice} is {string.Join(" or ", when.Options)}." : "";
+    private static string When(Operation op, Parameter p) =>
+        p.OnlyWhen is { } when ? $" Only when {op.Describe(when)}." : "";
 
     /// <summary>The operation's C# with its parameters' names for values, or null where it's written as statements.</summary>
     private static string? Exported(Operation op)

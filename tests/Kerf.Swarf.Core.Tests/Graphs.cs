@@ -14,7 +14,7 @@ internal static class S
     public static Above Up => Above.Instance;
     public static NodeReference Ref(Node node) => new(node.Id);
 
-    // At the operation's current version (selectors are at 2), or 1 for a test's own operations.
+    // At the operation's current version (every one is at 1 in format 4), or 1 for a test's own operations.
     private static int VersionOf(string operation) => Operations.Registry.Default.Find(operation)?.Version ?? 1;
 
     public static Node Node(string operation, params (string, Argument)[] arguments) => Graphs.Node.Create(operation, VersionOf(operation), arguments);

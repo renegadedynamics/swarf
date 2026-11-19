@@ -75,8 +75,8 @@ public sealed class SketchTests
                 // A ring: a 4 × 6 rectangle from x = 8 to 12, placed on the XZ plane, turned about Z.
                 var drawn = Rect(4, 6);
                 var face = Node("sketch.move", ("sketch", Up), ("offset", Vector(10, 0, 0)));
-                var onXz = Node("sketch.place", ("sketch", Up), ("plane", Choice("XZ")), ("offset", Mm(0)));
-                var turned = Node("op.revolve", ("sketch", Up), ("axis", Choice("Z")), ("angle", Deg(360)));
+                var onXz = Node("sketch.place", ("sketch", Up), ("plane", Choice("xz")), ("offset", Mm(0)));
+                var turned = Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("angle", Deg(360)));
                 return (Graph.Of(drawn, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
             }
 

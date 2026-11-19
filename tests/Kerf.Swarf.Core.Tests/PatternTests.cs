@@ -29,18 +29,18 @@ public sealed class PatternTests
     }
 
     private static Node MirrorNode(string result, Node target) =>
-        Node("op.mirror", ("shape", Up), ("plane", Choice("YZ")), ("result", Choice(result)), ("target", Ref(target)));
+        Node("op.mirror", ("shape", Up), ("plane", Choice("yz")), ("result", Choice(result)), ("target", Ref(target)));
 
     [Fact]
     public async Task Mirroring_half_a_part_and_joining_it_makes_the_whole()
     {
         var half = Half();
-        var whole = PartOf(await Last([.. half, MirrorNode("Join", half[1])]));
+        var whole = PartOf(await Last([.. half, MirrorNode("join", half[1])]));
         Assert.Equal(320, whole.Volume, 6);
         Assert.Equal(-10, whole.Shape.Bounds().Min.X, 6);
         Assert.Single(whole.Solids());
 
-        var mirror = PartOf(await Last([.. half, MirrorNode("New solid", half[1])]));
+        var mirror = PartOf(await Last([.. half, MirrorNode("new", half[1])]));
         Assert.Equal(160, mirror.Volume, 6);
         Assert.Equal(0, mirror.Shape.Bounds().Max.X, 6);
     }
@@ -49,7 +49,7 @@ public sealed class PatternTests
     public async Task A_mirror_that_doesnt_touch_what_it_joins_says_so()
     {
         var half = Half(from: 3);
-        var value = await Last([.. half, MirrorNode("Join", half[1])]);
+        var value = await Last([.. half, MirrorNode("join", half[1])]);
         Assert.Contains("The mirror doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings));
     }
 
@@ -58,7 +58,7 @@ public sealed class PatternTests
     {
         var boss = Box(4, 4, 4);
         var bosses = PartOf(await Last(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
-            ("result", Choice("Join")), ("target", Ref(boss)))));
+            ("result", Choice("join")), ("target", Ref(boss)))));
         Assert.Equal(3 * 64, bosses.Volume, 6);
         Assert.Equal(22, bosses.Shape.Bounds().Max.X, 6);
 
@@ -66,7 +66,7 @@ public sealed class PatternTests
         var plate = Box(40, 10, 2);
         var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(10)));
         var holes = PartOf(await Last(plate, hole, Node("op.pattern-line", ("shape", Up), ("step", Vector(8, 0, 0)), ("count", Plain(3)),
-            ("result", Choice("Cut")), ("target", Ref(plate)))));
+            ("result", Choice("cut")), ("target", Ref(plate)))));
         Assert.Equal(40 * 10 * 2 - 3 * Math.PI * 2, holes.Volume, 6);
     }
 
@@ -75,15 +75,15 @@ public sealed class PatternTests
     {
         var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
         var placed = Node("op.move", ("shape", Up), ("offset", Vector(20, 0, 0)));
-        var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("Z")),
-            ("result", Choice("New solid")), ("target", Ref(placed)))));
+        var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("z")),
+            ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(6 * Math.PI * 16, ring.Volume, 6);
         Assert.Equal(6, ring.Solids().Count);
         Assert.Equal(-22, ring.Shape.Bounds().Min.X, 6); // one at 180°
 
         // Four over 90°: at 0°, 30°, 60° and 90°, the last on the Y axis.
         var quarter = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)),
-            ("result", Choice("New solid")), ("target", Ref(placed)))));
+            ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(4 * Math.PI * 16, quarter.Volume, 6);
         Assert.Equal(22, quarter.Shape.Bounds().Max.Y, 6);
         Assert.Equal(-2, quarter.Shape.Bounds().Min.Y, 6);
@@ -93,9 +93,9 @@ public sealed class PatternTests
     public async Task A_count_that_isnt_whole_is_an_error_and_one_is_the_shape_itself()
     {
         var box = Box(4, 4, 4);
-        var half = await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(2.5)), ("result", Choice("New solid"))));
+        var half = await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(2.5)), ("result", Choice("new"))));
         Assert.Equal("swarf.whole-number", Assert.IsType<ErrorValue>(half).Code);
-        var one = PartOf(await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(1)), ("result", Choice("New solid")))));
+        var one = PartOf(await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(1)), ("result", Choice("new")))));
         Assert.Equal(64, one.Volume, 6);
     }
 
@@ -108,10 +108,10 @@ public sealed class PatternTests
         var boss = Box(4, 4, 4);
         var graphs = new[]
         {
-            Graph.Of([.. half, MirrorNode("Join", half[1])]),
-            Graph.Of(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("Join")), ("target", Ref(boss)))),
-            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("New solid")))),
-            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("New solid")))),
+            Graph.Of([.. half, MirrorNode("join", half[1])]),
+            Graph.Of(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(boss)))),
+            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("new")))),
+            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("new")))),
         };
         foreach (var graph in graphs)
         {
@@ -129,7 +129,7 @@ public sealed class PatternTests
         // leaves nothing. That was silent (an empty solid); it's the node's error, saying what to change.
         var cylinder = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
         var pattern = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
-                          ("result", Choice("Cut")), ("target", Ref(cylinder)));
+                          ("result", Choice("cut")), ("target", Ref(cylinder)));
         var results = await new Evaluator().Evaluate(Graph.Of(cylinder, pattern), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[pattern.Id]);
         Assert.Equal("swarf.empty-cut", error.Code);

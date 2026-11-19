@@ -144,8 +144,7 @@ public sealed partial class Inspector
 
         if (selector)
         {
-            sources.Add(new Source("A selector", () => new Call(p.Kind == ValueKind.Edges ? "select.edges" : "select.faces", 1,
-                Core.Graphs.Node.Args(("shape", Above.Instance), ("group", new Literal(new ChoiceValue("Z"))), ("pick", new Literal(new ChoiceValue("last"))))), null));
+            sources.Add(new Source("A selector", () => Selectors.New(_store.State, node.Id, p.Kind), null));
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
