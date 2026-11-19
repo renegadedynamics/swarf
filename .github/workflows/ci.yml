@@ -100,10 +100,9 @@ jobs:
           if [ "${{ matrix.threads }}" = "true" ]; then ls $fw/dotnet.native.worker*.mjs; else ! ls $fw/dotnet.native.worker*.mjs 2>/dev/null; fi
           echo "Brotli-compressed size: $(cat $fw/*.br | wc -c) bytes"
       # Wrong must be loud: a build that fails at start-up or crashes modelling (as AOT once did, at the first fillet)
-      # fails here, not in a tester's browser. Two guide scenes (DocScenes) open the bracket (fillets, Booleans) and the
-      # constrained link (the sketch solver), evaluate and show them, in headless Chrome.
+      # fails here, not in a tester's browser (tools/web/check-start.sh).
       - name: Start it and evaluate the examples
-        run: node tools/web/guide-screens.mjs artifacts/browser/wwwroot artifacts/started bracket-finished constrained-link
+        run: tools/web/check-start.sh artifacts/browser/wwwroot ${{ matrix.threads }}
       - uses: actions/upload-artifact@v7
         with:
           name: browser-${{ matrix.build }}
@@ -135,6 +134,65 @@ jobs:
         run: node tools/web/site.mjs artifacts/site artifacts/basic
       - name: Start it with and without isolation
         run: node tools/web/check-fallback.mjs artifacts/site
+
+  rebuild:
+    name: Rebuilt with a changed Kerf
+    # The proof of README.md's "Building with a changed Kerf", followed as written (C2: the browser ships compiled
+    # ahead of time, Kerf.Kernel's code inside dotnet.native.wasm, so a changed Kerf goes in by rebuilding Swarf): Kerf
+    # checked out at the tag Swarf uses, packed with a version of its own, Swarf pointed at it, the web app's build
+    # published AOT, checked to hold that Kerf, and started. Slow (Kerf's pack, then an AOT publish), so it runs where
+    # the other AOT builds do, not on pull requests.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: swarf
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: swarf/global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: The Kerf Swarf uses
+        run: |
+          kerf=$(sed -n 's/.*Include="Kerf.Modeling" Version="\([^"]*\)".*/\1/p' swarf/Directory.Packages.props)
+          test -n "$kerf"
+          echo "KERF=$kerf" >> "$GITHUB_ENV"
+          echo "LABEL=rebuilt.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "CHANGED=$kerf-rebuilt.${{ github.run_number }}" >> "$GITHUB_ENV"
+      # The README's steps, one by one.
+      - uses: actions/checkout@v7
+        with:
+          repository: renegadedynamics/kerf
+          ref: v${{ env.KERF }}
+          path: kerf
+      - name: Pack Kerf with a version of its own
+        shell: pwsh
+        run: kerf/kernel/tools/pack-nuget.ps1 -Suffix $env:LABEL -SketchingSuffix $env:LABEL -Out "$PWD/local-kerf" -SkipVerify
+      - name: Point Swarf at it
+        working-directory: swarf
+        run: |
+          ls ../local-kerf
+          dotnet nuget add source "$PWD/../local-kerf" --name local-kerf
+          sed -i -E "s/(Include=\"Kerf\.(Modeling|Sketching)\" Version=\")[^\"]*/\1$CHANGED/" Directory.Packages.props
+          grep -n 'Kerf\.' Directory.Packages.props
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Publish the web app's build, compiled ahead of time
+        working-directory: swarf
+        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o ../artifacts/rebuilt -p:WasmEnableThreads=true -p:RunAOTCompilation=true
+      # The build holds the changed Kerf: each of its assemblies carries the new version (About shows it too).
+      - name: Check it holds the changed Kerf
+        run: |
+          fw=artifacts/rebuilt/wwwroot/_framework
+          for a in Kerf.Modeling Kerf.Kernel.Foundation Kerf.Kernel.ModelingAlgorithms Kerf.Sketching; do
+            f=$(ls $fw/$a.*.wasm | head -1)
+            grep -a -q "$CHANGED" "$f" || { echo "::error::$f doesn't carry Kerf $CHANGED"; exit 1; }
+            echo "$a: $CHANGED"
+          done
+      - name: Start it and evaluate the examples
+        run: swarf/tools/web/check-start.sh artifacts/rebuilt/wwwroot true
 
   show-viewer:
     name: VS Code viewer head
