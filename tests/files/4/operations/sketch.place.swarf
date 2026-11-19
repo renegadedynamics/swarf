@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "vs2eyqkt5b",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {

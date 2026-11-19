@@ -62,7 +62,7 @@ public sealed class SketchUiTests
         Choose(window, view, "rectangle");
         await Settle(view);
         var rectangle = view.Store.State.Graph.Nodes[0];
-        Assert.Equal("sketch.constrained", rectangle.Operation); // the starter: a sketch holding a rectangle
+        Assert.Equal("sketch.drawn", rectangle.Operation); // the starter: a sketch holding a rectangle
         Assert.Equal(800, Assert.IsType<SketchValue>(view.Store.State.ResultOf(rectangle.Id)).Sketch.Area, 6);
         Assert.IsAssignableFrom<Sketch>(State.Shown.For(view.Store.State)!.Shape);
 

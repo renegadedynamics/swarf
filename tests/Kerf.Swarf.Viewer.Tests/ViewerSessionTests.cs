@@ -200,7 +200,7 @@ public sealed class ViewerSessionTests
     [Fact]
     public void Marks_are_drawn_thick_in_their_own_colours_and_notes_where_their_points_are()
     {
-        // A host's marks and notes (a constrained sketch's geometry and symbols, C20 part 2).
+        // A host's marks and notes (a sketch's geometry and symbols, C20 part 2).
         _session.Marks = [new Mark(new Vector3(0, 0, 5), new Vector3(10, 0, 5), new Vector3(0.1f, 0.42f, 0.9f)), new Mark(Vector3.Zero, Vector3.UnitY, Vector3.One)];
         _session.Notes = [new Note(new Vector3(5, 0, 5), "H", new Vector3(0.86f, 0.16f, 0.12f))];
         _gl.Calls.Clear();

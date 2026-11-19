@@ -27,7 +27,7 @@ public static partial class BuiltIn
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
         MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
-        ConstrainedSketch(), .. Sketching.SketchNodes.Operations(),
+        DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
     /// <summary>
@@ -35,9 +35,9 @@ public static partial class BuiltIn
     /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its numbers, then the solve:
     /// Sketching.SketchNodes), so its own Evaluate is never called.
     /// </summary>
-    private static Operation ConstrainedSketch() => new()
+    private static Operation DrawnSketch() => new()
     {
-        Id = Flow.ConstrainedSketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
+        Id = Flow.Sketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
         Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
                         "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
                         "constraints are nodes too, drawn in the view. Its points, unless construction, stay in the sketch beside " +

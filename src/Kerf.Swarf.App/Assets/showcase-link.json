@@ -172,7 +172,7 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "name": "hole_circle",
       "arguments": {
         "drawing": "circle hole (0, 0) 3\nfix hole.center\nradius hole = hole_r"
@@ -222,7 +222,7 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "name": "outline",
       "arguments": {
         "drawing": "line top (-25, 8) (25, 8)\narc right (25, 0) (25, -8) (25, 8)\nline bottom (25, -8) (-25, -8)\narc left (-25, 0) (-25, 8) (-25, -8)\ncoincident top.end right.end\ncoincident right.start bottom.start\ncoincident bottom.end left.end\ncoincident left.start top.start\ntangent top right\ntangent bottom right\ntangent bottom left\ntangent top left\nequal left right\nhorizontal top\npoint centre (0, 0) construction\nfix centre\nsymmetric left.center right.center about centre\ndistance left.center right.center = centres\nradius left = end_r"

@@ -102,7 +102,7 @@ public static class NodeText
             return $"{node.Operation} (unknown operation)";
         }
 
-        if (op.Id == Flow.ConstrainedSketch)
+        if (op.Id == Flow.Sketch)
         {
             // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
             // Written as the graph writes it, so a dimension using a number from outside the sketch reads (inputs.width).

@@ -54,7 +54,7 @@ public static class Examples
     }
 
     /// <summary>
-    /// A constrained sketch (C20): a link's outline as a slot, two lines and two tangent arcs, held by constraints, its
+    /// A sketch (C20): a link's outline as a slot, two lines and two tangent arcs, held by constraints, its
     /// length between centres a number in the sketch that refers to a number at the top; extruded.
     /// </summary>
     public static Graph ConstrainedLink()

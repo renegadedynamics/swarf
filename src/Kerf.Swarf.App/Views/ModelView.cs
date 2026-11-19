@@ -661,7 +661,7 @@ public sealed class ModelView : UserControl
     private SketchMode? _sketchMode;
 
     /// <summary>
-    /// A constrained sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
+    /// A sketch shown with what holds it (C20, part 2): its geometry fixed or free (Fusion's black and blue),
     /// construction lighter, conflicts in red; its constraints' symbols; its dimensions' lines and values. Worked out
     /// again only when the graph, its results or the theme change.
     /// </summary>

@@ -72,7 +72,7 @@ public static class Commands
         node = Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
 
         // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
-        return op.Id == Flow.ConstrainedSketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
+        return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
     }
 
     /// <summary>Adds a node of an operation after the selected node, in the same block (or at the end of what is being
@@ -100,8 +100,8 @@ public static class Commands
     /// </summary>
     public static AppState AddStarter(AppState s, Registry registry, string kind, int sides = 6, (NodeId Owner, string Block)? into = null)
     {
-        var added = into is { } b ? AddInto(s, registry, Flow.ConstrainedSketch, b.Owner, b.Block) : AddNode(s, registry, Flow.ConstrainedSketch);
-        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.ConstrainedSketch } node)
+        var added = into is { } b ? AddInto(s, registry, Flow.Sketch, b.Owner, b.Block) : AddNode(s, registry, Flow.Sketch);
+        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
         {
             return s;
         }
@@ -641,7 +641,7 @@ public static class Commands
     /// <summary>A node just added with blocks to fill starts expanded.</summary>
     // A new node with blocks opens, to fill; a sketch doesn't, as it's filled by drawing in the view (docs/sketch-nodes.md).
     private static AppState ExpandNew(AppState s, Node node) =>
-        node.Blocks.Count > 0 && node.Operation != Flow.ConstrainedSketch && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
+        node.Blocks.Count > 0 && node.Operation != Flow.Sketch && !s.Expanded.Contains(node.Id) ? s with { Expanded = new HashSet<NodeId>(s.Expanded) { node.Id } } : s;
 
     // ----- Selectors from picks (C14)
 

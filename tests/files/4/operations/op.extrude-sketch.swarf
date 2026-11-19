@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "dct758mbqm",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {

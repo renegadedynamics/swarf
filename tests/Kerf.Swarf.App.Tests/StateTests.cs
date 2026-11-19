@@ -103,7 +103,7 @@ public sealed class CommandsTests
     // A box, a circle placed on its top face (as picking the face does), and the circle extruded.
     private static AppState OnTheBoxsTop()
     {
-        var s = Add(AppState.Empty, "part.box", "sketch.constrained", "sketch.on-face");
+        var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.on-face");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "face",
             Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
@@ -118,7 +118,7 @@ public sealed class CommandsTests
         Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(extrusion.Arguments["result"]).Value);
         Assert.Equal(new NodeReference(onFace.Graph.Nodes[0].Id), extrusion.Arguments["target"]);
 
-        var free = Add(AppState.Empty, "part.box", "sketch.constrained", "op.extrude-sketch").Graph.Nodes[^1];
+        var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.extrude-sketch").Graph.Nodes[^1];
         Assert.Equal(new ChoiceValue("new"), Assert.IsType<Literal>(free.Arguments["result"]).Value);
         Assert.False(free.Arguments.ContainsKey("target"));
     }
@@ -126,7 +126,7 @@ public sealed class CommandsTests
     [Fact]
     public void A_hole_node_drills_the_solid_whose_face_its_points_are_on_and_a_free_sketch_leaves_it_to_the_maker()
     {
-        var s = Add(AppState.Empty, "part.box", "sketch.constrained", "sketch.on-face");
+        var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.on-face");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "face",
             Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
@@ -134,7 +134,7 @@ public sealed class CommandsTests
         Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
         Assert.Equal(Above.Instance, hole.Arguments["sketch"]);
 
-        var free = Add(AppState.Empty, "part.box", "sketch.constrained", "op.hole").Graph.Nodes[^1];
+        var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.hole").Graph.Nodes[^1];
         Assert.False(free.Arguments.ContainsKey("shape"));
     }
 

@@ -68,7 +68,7 @@ public static class Tree
     /// <summary>The sketch a node is part of (its geometry, a constraint, a number in it), if any; for showing the sketch
     /// with that node marked (docs/sketch-nodes.md).</summary>
     public static NodeId? SketchOf(Graph graph, NodeId id) =>
-        graph.Find(id)?.Owners.LastOrDefault().Owner is { Operation: Flow.ConstrainedSketch } sketch ? sketch.Id : null;
+        graph.Find(id)?.Owners.LastOrDefault().Owner is { Operation: Flow.Sketch } sketch ? sketch.Id : null;
 
     /// <summary>The loops a node is in, innermost first (their variables are visible to it).</summary>
     public static IReadOnlyList<Node> Loops(Graph graph, NodeId id) =>

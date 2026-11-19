@@ -52,7 +52,7 @@ public sealed partial class MainView
         var (owner, block) = _into is { } into ? (state.Graph.Find(into.Owner)?.Node, into.Block)
             : state.Selected is { } current && state.Graph.Find(current) is { Owners.Count: > 0 } here ? (here.Owners[^1].Owner, here.Owners[^1].Block)
             : (null, (string?)null);
-        var sketch = owner?.Operation == Core.Operations.Flow.ConstrainedSketch;
+        var sketch = owner?.Operation == Core.Operations.Flow.Sketch;
         foreach (var op in Store.Registry.All.Where(o => o.Category != Core.Operations.BuiltIn.ExpressionCategory)) // those are only in expressions
         {
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);

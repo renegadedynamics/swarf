@@ -279,7 +279,7 @@ public sealed class Evaluator
                     return new GroupValue(named) { Shape = shape };
                 }
 
-                case Flow.ConstrainedSketch:
+                case Flow.Sketch:
                 {
                     // One block (docs/sketch-nodes.md): its Number nodes run as any block's do; its geometry and
                     // constraints wait for the one solve, which first takes each dimension's value from what it refers to.

@@ -29,7 +29,7 @@ public sealed class SketchRoughEdgesTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    // ----- The app, headless, with a constrained sketch in sketch mode, the view looking straight down at it.
+    // ----- The app, headless, with a sketch in sketch mode, the view looking straight down at it.
 
     private static async Task<MainView> Sketching(string drawing)
     {

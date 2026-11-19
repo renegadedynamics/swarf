@@ -44,7 +44,7 @@ public static class McpTools
         them. A photo shows proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing
         or datasheet, which from a description, and which you estimated.
 
-        Sketches (sketch.constrained): every sketch is one. For a plain shape, add a starter by name, its sizes as
+        Sketches (sketch.drawn): every sketch is one. For a plain shape, add a starter by name, its sizes as
         arguments: Rectangle (width, height), Circle (diameter), Polygon (sides, radius), Slot (centres, radius), Rounded
         rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
@@ -116,22 +116,22 @@ public static class McpTools
              [Description("The new name; leave out to clear it.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Name(node, name)));
-        Add("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
-            ([Description("The constrained sketch node: its name, or its place.")] string node,
+        Add("sketch", "A sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
+            ([Description("The sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Sketch(node)));
-        Add("sketch_add", "Adds lines to a constrained sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
-            ([Description("The constrained sketch node.")] string node,
+        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+            ([Description("The sketch node.")] string node,
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchAdd(node, lines)));
-        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a constrained sketch, by its id (`sketch` lists them).",
-            ([Description("The constrained sketch node.")] string node,
+        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them).",
+            ([Description("The sketch node.")] string node,
              [Description("The entity's, constraint's or dimension's id.")] string id,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchRemove(node, id)));
         Add("sketch_dimension", "Adds a named dimension, one of the sketch's sizes: what it measures, its name, and its value (40 mm, 30°, or a number it can see, @inputs.width). Other dimensions use it by name; nodes after the sketch reach it as sketch.name.",
-            ([Description("The constrained sketch node.")] string node,
+            ([Description("The sketch node.")] string node,
              [Description("What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.")] string dimension,
              [Description("The dimension's name, such as width.")] string name,
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,

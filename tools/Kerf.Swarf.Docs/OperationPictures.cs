@@ -18,7 +18,7 @@ public static class OperationPictures
     private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-        ValueKind.Sketch => "sketch.constrained",
+        ValueKind.Sketch => "sketch.drawn",
         ValueKind.Outline => "outline.helix",
         null => null,
         _ => "unsupported",
@@ -38,7 +38,7 @@ public static class OperationPictures
     // A sketch holding a drawing (docs/sketch-nodes.md): a starter's, or one of its own.
     private static AppState Sketch(AppState s, Registry registry, string drawing)
     {
-        s = Commands.AddNode(s, registry, Core.Operations.Flow.ConstrainedSketch);
+        s = Commands.AddNode(s, registry, Core.Operations.Flow.Sketch);
         var id = Last(s);
         var sketch = Core.Sketching.SketchNodes.WithText(s.Graph[id].WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)), drawing).Sketch!;
         return s with { Graph = s.Graph.Replace(sketch) };
