@@ -191,14 +191,13 @@ public static class DocScenes
         ["view-bed"] = async v =>
         {
             await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
-            v.Model.Surroundings = v.Model.Surroundings with { Bed = true, Printer = Viewer.PrinterBed.Common[0] };
+            Bed(v, "prusa-mk4", Viewer.BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
         },
     };
 
     /// <summary>
-    /// Scenes for looking at the view's surroundings (the grid, the origin, the printer's bed) when they change, from the
-    /// angles in <see cref="Cameras"/>: run as any scene is, but not photographed for the guide. "frame-time" times
-    /// frames with and without them instead.
+    /// Scenes for looking at the view's surroundings (the grid, the origin, the printer's bed) when they change, in both
+    /// themes and from the angles in <see cref="Cameras"/>: run as any scene is, but not photographed for the guide.
     /// </summary>
     private static readonly Dictionary<string, Func<MainView, Task>> Looks = new(StringComparer.Ordinal)
     {
@@ -212,25 +211,26 @@ public static class DocScenes
             await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | thickness=2 mm");
             v.Store.Dispatch(s => Commands.View(s, o => o with { SectionBox = (new(-25, -20, -15), new(5, 20, 15)) }));
         },
+        // Too big for a Prusa MINI+: a warning in the view.
         ["view-bed-misfit"] = async v =>
         {
             await Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm");
-            v.Model.Surroundings = v.Model.Surroundings with { Bed = true, Printer = Viewer.PrinterBed.Common[2] };
+            Bed(v, "prusa-mini");
         },
-        ["view-bed-corner"] = async v =>
+        // Fits a Prusa MK4 only turned a quarter turn: a quiet note.
+        ["view-bed-turned"] = async v =>
         {
-            await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
-            v.Model.Surroundings = v.Model.Surroundings with
-            {
-                Bed = true, Printer = Viewer.PrinterBed.Common[0] with { Origin = Viewer.BedOrigin.Corner },
-            };
-        },
-        ["frame-time"] = async v =>
-        {
-            await Example(v, Examples.HolePlate(), nodes: 6, select: 6);
-            await FrameTimes(v);
+            await Script(v, "part.box | length=200 mm; width=240 mm; height=20 mm");
+            Bed(v, "prusa-mk4");
         },
     };
+
+    /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
+    private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
+    {
+        var printer = Viewer.PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = printer with { Origin = origin ?? printer.Origin } };
+    }
 
     /// <summary>Where scenes look from, once the model is shown: along these directions, from the eye to the model.</summary>
     private static readonly Dictionary<string, System.Numerics.Vector3> Cameras = new(StringComparer.Ordinal)
@@ -238,6 +238,13 @@ public static class DocScenes
         ["view-above"] = new(0, 0, -1),
         ["view-grazing"] = new(-1, 0.6f, -0.12f),
         ["view-below"] = new(-1, 1, 0.7f),
+    };
+
+    /// <summary>Guide scenes drawn without the origin's axes: in each the model covers the origin, and the axes and their
+    /// letters crowd a sketch's own marks, or the text cut into a plate, that the picture is about.</summary>
+    private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
+    {
+        "sketch-mode", "sketch-free", "link-outline", "link-profile", "engraved-plate",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
@@ -258,6 +265,11 @@ public static class DocScenes
         }
 
         MainView.SetTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        if (WithoutOrigin.Contains(name))
+        {
+            view.Model.Surroundings = view.Model.Surroundings with { Origin = false };
+        }
+
         try
         {
             await scene(view);
@@ -290,41 +302,6 @@ public static class DocScenes
         }
 
         Console.WriteLine($"{Ready} {full}");
-    }
-
-    /// <summary>
-    /// Times frames with the grid, the origin and the bed off, then on, a few rounds of each, writing to the console: the
-    /// viewer's drawing calls (Render, on the UI thread) and the time from one frame to the next, which includes the
-    /// GPU's work as far as the browser waits for it.
-    /// </summary>
-    private static async Task FrameTimes(MainView view)
-    {
-        var session = view.Model.Session;
-        var start = view.Model.Surroundings;
-        foreach (var round in Enumerable.Range(1, 3))
-        {
-            foreach (var on in new[] { false, true })
-            {
-                view.Model.Surroundings = start with { Grid = on, Origin = on, Bed = on };
-                const int frames = 60;
-                var render = TimeSpan.Zero;
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                for (var i = 0; i < frames; i++)
-                {
-                    session.Camera.Orbit(session.Scene.Bounds.Centre, 0.01f, 0); // a new view each frame, as orbiting is
-                    var drawing = System.Diagnostics.Stopwatch.StartNew();
-                    session.Render();
-                    render += drawing.Elapsed;
-                    await Task.Delay(1); // let the browser show it
-                }
-
-                Console.WriteLine($"Swarf frame time: round {round}, surroundings {(on ? "on" : "off")}: Render {render.TotalMilliseconds / frames:F2} ms, " +
-                                  $"frame to frame {clock.Elapsed.TotalMilliseconds / frames:F2} ms, " +
-                                  $"{session.Scene.Items.Sum(i => i.Indices.Length / 3)} triangles, {session.Width}×{session.Height} pixels");
-            }
-        }
-
-        view.Model.Surroundings = start;
     }
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>

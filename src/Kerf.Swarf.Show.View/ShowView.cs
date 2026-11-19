@@ -23,7 +23,7 @@ public sealed class ShowView : UserControl
     private readonly StackPanel _list;
     private readonly TextBlock _status, _problem, _empty;
     private readonly ComboBox _section;
-    private readonly ToggleButton _orthographic, _hiddenEdges;
+    private readonly ToggleButton _orthographic, _hiddenEdges, _grid, _origin;
     private readonly Slider _explode;
     private readonly StackPanel _exploding;
     private IReadOnlyList<SceneBody> _bodies = [];
@@ -35,8 +35,9 @@ public sealed class ShowView : UserControl
     public ShowView()
     {
         Session = ViewerControls.NewSession();
-        // The ground grid and the origin, as Swarf's own view draws them at first, so a program's parts show where they
-        // are. No printer's bed: that's a preference of Swarf's, which this viewer has no way to keep.
+        // The ground grid and the origin, on at first as in Swarf's own view, so a program's parts show where they are;
+        // Grid and Origin beside Orthographic turn them off. No printer's bed: that's a preference of Swarf's, which this
+        // viewer has no way to keep.
         Session.ShowGrid = true;
         Session.ShowOrigin = true;
         var viewer = ViewerControls.Create(Session);
@@ -80,6 +81,12 @@ public sealed class ShowView : UserControl
         _orthographic.IsCheckedChanged += (_, _) => Session.Orthographic = _orthographic.IsChecked == true;
         _hiddenEdges = Toggle("ShowHiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _hiddenEdges.IsCheckedChanged += (_, _) => Session.HiddenEdges = _hiddenEdges.IsChecked == true;
+        _grid = Toggle("ShowGrid", "Grid", "The ground grid on Z = 0: 1, 10 and 100 mm squares as you zoom");
+        _grid.IsChecked = true;
+        _grid.IsCheckedChanged += (_, _) => Session.ShowGrid = _grid.IsChecked == true;
+        _origin = Toggle("ShowOrigin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled");
+        _origin.IsChecked = true;
+        _origin.IsCheckedChanged += (_, _) => Session.ShowOrigin = _origin.IsChecked == true;
         _explode = new Slider { Minimum = 0, Maximum = 1, Width = 110, Name = "ShowExplode", VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(_explode, "Draw the bodies apart, moved out from their middle; only the view moves");
         _explode.ValueChanged += (_, _) =>
@@ -95,7 +102,7 @@ public sealed class ShowView : UserControl
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _exploding, _section, _orthographic, _hiddenEdges, fit },
+            Children = { _exploding, _section, _orthographic, _hiddenEdges, _grid, _origin, fit },
         };
         var barContent = new DockPanel();
         DockPanel.SetDock(options, Dock.Right);

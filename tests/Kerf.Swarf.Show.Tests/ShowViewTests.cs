@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Kerf.Geometry;
@@ -132,5 +133,18 @@ public sealed class ShowViewTests
         Assert.NotNull(view.Session.SectionBox);
         section.SelectedIndex = 0;
         Assert.Null(view.Session.SectionBox);
+    }
+
+    [AvaloniaFact]
+    public void The_grid_and_the_origin_are_shown_at_first_and_switched_off_beside_the_views_other_switches()
+    {
+        var (_, view) = Open();
+        Assert.True(view.Session.ShowGrid);
+        Assert.True(view.Session.ShowOrigin);
+        Assert.Null(view.Session.Bed);
+        Find<ToggleButton>(view, "ShowGrid").IsChecked = false;
+        Assert.False(view.Session.ShowGrid);
+        Find<ToggleButton>(view, "ShowOrigin").IsChecked = false;
+        Assert.False(view.Session.ShowOrigin);
     }
 }

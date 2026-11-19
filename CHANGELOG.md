@@ -91,9 +91,9 @@ how to use it all.
 - **The view shows where things are:** a grid on Z = 0, the print bed's plane, in 1, 10 and 100 mm squares as you
   zoom; the origin, with the X, Y and Z axes in red, green and blue, each lettered, showing faintly through a model
   that covers it; and, if you turn it on, your printer's bed and build height, from a list of common printers or a
-  size of your own, with a warning in the view when the model doesn't fit. **Grid**, **Origin** and **Bed** under the
+  size of your own, with a warning in the view when the model is too big for it. **Grid**, **Origin** and **Bed** under the
   view, and the palette, show or hide each; Swarf remembers them, and your printer, between runs. The VS Code viewer
-  shows the grid and the origin too.
+  shows the grid and the origin too, with switches to hide them.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 

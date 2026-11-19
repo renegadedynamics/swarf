@@ -123,6 +123,7 @@ public sealed class ModelView : UserControl
                 if (item is not null)
                 {
                     _item = item;
+                    Session.Printed = new HashSet<string>(); // a sketch's faces: not a print
                     Session.Scene = new SceneModel([item]);
                 }
 
@@ -182,7 +183,7 @@ public sealed class ModelView : UserControl
         _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled");
         _bed = Toggle("Bed", "Bed", "Your printer's bed and build height, with a warning in the view when the model doesn't fit");
         _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed");
-        _placed = Choice("BedPlaced", ["Centred", "Corner at origin"], "The bed centred on the origin, or its front-left corner there, as most printers number it");
+        _placed = Choice("BedPlaced", ["Corner at origin", "Centred"], "The bed's front-left corner at the origin, where most printers count from, or its centre there");
         _bedWidth = SizeBox("BedWidth", "Width (X), mm");
         _bedDepth = SizeBox("BedDepth", "Depth (Y), mm");
         _bedHeight = SizeBox("BedHeight", "Build height (Z), mm");
@@ -205,21 +206,21 @@ public sealed class ModelView : UserControl
         _origin.IsCheckedChanged += (_, _) => ChangeSurroundings(v => v with { Origin = _origin.IsChecked == true });
         _bed.IsCheckedChanged += (_, _) => ChangeSurroundings(v => v with { Bed = _bed.IsChecked == true });
         _printer.SelectionChanged += (_, _) => ChoosePrinter(_printer.SelectedIndex);
-        _placed.SelectionChanged += (_, _) => ChangeSurroundings(v => v with { Printer = v.Printer with { Origin = _placed.SelectedIndex == 1 ? BedOrigin.Corner : BedOrigin.Centre } });
-        var options = new StackPanel
+        _placed.SelectionChanged += (_, _) => ChangeSurroundings(v => v with { Printer = v.Printer with { Origin = _placed.SelectedIndex == 1 ? BedOrigin.Centre : BedOrigin.Corner } });
+        // The options wrap onto a second line, right-aligned, when they don't fit beside the status, which always keeps
+        // some room: with the bed's choices, or the Explode slider, they're wider than a narrow view.
+        var options = new WrapPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed },
+            Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center,
+            ItemsAlignment = WrapPanelItemsAlignment.End,
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
         };
-        // The bed's choices on a row of their own above, while it's shown: beside the others they'd push the status
-        // line out of the bar.
-        _bedOptions.HorizontalAlignment = HorizontalAlignment.Right;
-        _bedOptions.Margin = new Thickness(0, 0, 0, 4);
         var barContent = new DockPanel { Name = "ViewBar" };
         DockPanel.SetDock(options, Dock.Right);
         barContent.Children.Add(options);
         barContent.Children.Add(_status);
-        var bar = new Border { Child = new StackPanel { Children = { _bedOptions, barContent } }, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
+        barContent.SizeChanged += (_, e) => options.MaxWidth = Math.Max(200, e.NewSize.Width - StatusRoom);
+        var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -404,6 +405,9 @@ public sealed class ModelView : UserControl
 
     public ViewerSession Session { get; }
 
+    /// <summary>How much of the bar the status line always keeps, in device-independent pixels.</summary>
+    private const double StatusRoom = 220;
+
     // ----- What's drawn round the model
 
     /// <summary>The grid, the origin and the printer's bed as the view draws them now. Setting them draws them so,
@@ -413,7 +417,7 @@ public sealed class ModelView : UserControl
         get => _surroundings;
         set
         {
-            _surroundings = value;
+            _surroundings = value with { Problem = null }; // what the preferences couldn't give is said until the maker chooses
             if (_preferences is { } preferences)
             {
                 value.Save(preferences);
@@ -451,9 +455,9 @@ public sealed class ModelView : UserControl
         _origin.IsChecked = v.Origin;
         _bed.IsChecked = v.Bed;
         _bedOptions.IsVisible = v.Bed;
-        var custom = v.Printer.Name == PrinterBed.Custom;
-        _printer.SelectedIndex = custom ? PrinterBed.Common.Count : Math.Max(0, PrinterBed.Common.ToList().FindIndex(b => b.Name == v.Printer.Name));
-        _placed.SelectedIndex = v.Printer.Origin == BedOrigin.Corner ? 1 : 0;
+        var custom = v.Printer.Key == PrinterBed.Custom;
+        _printer.SelectedIndex = custom ? PrinterBed.Common.Count : Math.Max(0, PrinterBed.Common.ToList().FindIndex(b => b.Key == v.Printer.Key));
+        _placed.SelectedIndex = v.Printer.Origin == BedOrigin.Corner ? 0 : 1;
         _bedSize.IsVisible = custom;
         foreach (var (box, value) in new[] { (_bedWidth, v.Printer.Width), (_bedDepth, v.Printer.Depth), (_bedHeight, v.Printer.Height) })
         {
@@ -470,8 +474,8 @@ public sealed class ModelView : UserControl
         ShowStatus();
     }
 
-    /// <summary>A common printer's bed by its place in the list, or after them a size of the maker's own (starting
-    /// from the bed shown, to be typed over).</summary>
+    /// <summary>A common printer's bed by its place in the list, placed where that printer counts from; or after them a
+    /// size of the maker's own (starting from the bed shown, to be typed over, placed as it was).</summary>
     private void ChoosePrinter(int index)
     {
         if (index < 0)
@@ -483,8 +487,8 @@ public sealed class ModelView : UserControl
         {
             var printer = index < PrinterBed.Common.Count
                 ? PrinterBed.Common[index]
-                : v.Printer.Name == PrinterBed.Custom ? v.Printer : v.Printer with { Name = PrinterBed.Custom };
-            return v with { Bed = true, Printer = printer with { Origin = v.Printer.Origin } };
+                : v.Printer.Key == PrinterBed.Custom ? v.Printer : PrinterBed.Own(v.Printer.Width, v.Printer.Depth, v.Printer.Height, v.Printer.Origin);
+            return v with { Bed = true, Printer = printer };
         });
     }
 
@@ -509,9 +513,8 @@ public sealed class ModelView : UserControl
 
             ChangeSurroundings(v => v with
             {
-                Printer = box == _bedWidth ? v.Printer with { Name = PrinterBed.Custom, Width = length }
-                    : box == _bedDepth ? v.Printer with { Name = PrinterBed.Custom, Depth = length }
-                    : v.Printer with { Name = PrinterBed.Custom, Height = length },
+                Printer = PrinterBed.Own(box == _bedWidth ? length : v.Printer.Width, box == _bedDepth ? length : v.Printer.Depth,
+                                         box == _bedHeight ? length : v.Printer.Height, v.Printer.Origin),
             });
         }
 
@@ -1009,6 +1012,7 @@ public sealed class ModelView : UserControl
             }
 
             _item = item;
+            Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
             Session.Scene = new SceneModel([item, .. ghosted]);
             Session.Ghosts = Ghosts(shown, tool);
             Explode();
@@ -1066,6 +1070,7 @@ public sealed class ModelView : UserControl
         }
 
         _item = null;
+        Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel(items);
         Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
         Explode();
@@ -1162,8 +1167,14 @@ public sealed class ModelView : UserControl
             parts.Add($"picked: {s.Picked.Count}");
         }
 
+        if (_surroundings.Problem is { } kept)
+        {
+            parts.Insert(0, kept);
+        }
+
         _status.Text = parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
-        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error : Tokens.Muted);
+        _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
+                                                    : _surroundings.Problem is not null ? Tokens.Warning : Tokens.Muted);
     }
 
     /// <summary>Looks at the whole model.</summary>
