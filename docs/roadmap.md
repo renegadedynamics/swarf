@@ -140,8 +140,7 @@ toolbar near the selection (moved here from step 6), offering what can be done t
 filters, box selection (Shift and drag: left to right wholly inside, right to left crossing), a Boolean's tool ghosted
 in its colour, section planes across X, Y or Z with filled, hatched caps and a handle to drag, hidden edges dashed,
 and peeling, isolating and showing all (H, I, A). Hidden edges come from the GPU's depth test, not Kerf's hidden-line
-removal, so they keep up while orbiting; Kerf's can come for drawings. Section boxes came on 19 November 2026 (picking-and-seeing.md). Not yet: focus on a selection
-among several bodies, and exploded views, which wait for models of several bodies (one item a body would break C17's
+removal, so they keep up while orbiting; Kerf's can come for drawings. Section boxes and focus came on 19 November 2026 (picking-and-seeing.md). Not yet: exploded views, which wait for models of several bodies (one item a body would break C17's
 "an index picked is Kerf's index", which selectors depend on).*
 
 - The list of everything under the cursor, selection filters and box selection.

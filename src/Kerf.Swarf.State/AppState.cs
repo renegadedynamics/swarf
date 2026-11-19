@@ -49,6 +49,10 @@ public sealed record ViewOptions
 
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
+
+    /// <summary>Focus (docs/picking-and-seeing.md): the list or group whose shapes are shown round the selected one,
+    /// ghosted, while the selected one is solid and picked on; null for none. Kept while the selection stays inside it.</summary>
+    public NodeId? Focus { get; init; }
 }
 
 /// <summary>
