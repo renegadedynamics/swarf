@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Swarf.State;
 
 /// <summary>
-/// What the view shows (vision.md: the model at any node): the selected node's solid, sketch or outline (C20), or for a
+/// What the view shows (vision.md: the model at any node): the selected node's solid, sketch or curve (C10), or for a
 /// selector node the solid it selects from with its selection marked, or else the nearest of those above, saying why.
 /// A list shows several shapes at once, each where it is (<see cref="Items"/>); a group shows its shape, its last node
 /// that makes one (C8; Flow.ShapeOf), as that node's.
@@ -16,16 +16,16 @@ namespace Kerf.Swarf.State;
 /// </summary>
 public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, string? Note)
 {
-    // An outline's segments as one curve to show, made once per outline so the view sees the same shape each time and
+    // A curve's segments as one Kerf curve to show, made once per value so the view sees the same shape each time and
     // doesn't mesh it again.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OutlineValue, Curve> Outlines = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CurveValue, Curve> Joined = new();
 
-    /// <summary>The shape a value can be shown as: a solid, a sketch, or an outline's segments; else null.</summary>
+    /// <summary>The shape a value can be shown as: a solid, a sketch, or a curve's segments; else null.</summary>
     public static ModelShape? ShapeOf(Value? value) => value switch
     {
         PartValue p => p.Part,
         SketchValue k => k.Sketch,
-        OutlineValue o => Outlines.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
+        CurveValue o => Joined.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
         _ => null,
     };
 
@@ -85,7 +85,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         var value = s.ResultOf(target.Id);
         switch (value)
         {
-            case PartValue or SketchValue or OutlineValue:
+            case PartValue or SketchValue or CurveValue:
                 return new Shown(target.Id, ShapeOf(value)!, [], [], null);
             case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
@@ -127,7 +127,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             NodeReference r => r.Node,
             _ => null,
         };
-        // A solid or a sketch: what selectors select from (C14, C20). An outline has no faces to select.
+        // A solid or a sketch: what selectors select from (C14, C20). A curve has no faces to select.
         return from is { } id && s.Graph.Find(id) is not null && ShapeOf(s.ResultOf(id)) is Part or Sketch ? (id, ShapeOf(s.ResultOf(id))!) : null;
     }
 
@@ -239,7 +239,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         var items = new List<ShownItem>();
         switch (value)
         {
-            case PartValue or SketchValue or OutlineValue:
+            case PartValue or SketchValue or CurveValue:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(value)!));
                 break;
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
@@ -268,7 +268,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     {
         switch (value)
         {
-            case PartValue or SketchValue or OutlineValue:
+            case PartValue or SketchValue or CurveValue:
                 items.Add(new ShownItem(id, null, ShapeOf(value)!));
                 break;
             case ListValue l:

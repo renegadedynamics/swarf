@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and outlines in the graph, the view and the
+/// <summary>Sketching (C20, roadmap step 10) through the app: sketches and curves in the graph, the view and the
 /// inspector.</summary>
 public sealed class SketchUiTests
 {

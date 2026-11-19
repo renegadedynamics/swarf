@@ -137,7 +137,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Part => "a solid",
         ValueKind.Vector => "a vector",
         ValueKind.Sketch => "a sketch",
-        ValueKind.Outline => "an outline",
+        ValueKind.Curve => "a curve",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Error => "an error",
@@ -244,7 +244,7 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
         SketchValue s => s.Sketch,
         var v => throw new InvalidCastException($"{name} is {v.Kind}, not a shape."),
     };
-    public OutlineValue Outline(string name) => (OutlineValue)this[name];
+    public CurveValue CurveOf(string name) => (CurveValue)this[name];
     public VectorValue Vector(string name) => (VectorValue)this[name];
     public EdgesValue Edges(string name) => (EdgesValue)this[name];
     public FacesValue Faces(string name) => (FacesValue)this[name];

@@ -132,7 +132,7 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.Sketch or ValueKind.Outline or ValueKind.List or ValueKind.Group or ValueKind.Boolean when p.Lead && hasAbove:
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Boolean when p.Lead && hasAbove:
                 return Above.Instance;
             case ValueKind.Edges or ValueKind.Faces when p.Lead && above == p.Kind:
                 return Above.Instance;
@@ -683,7 +683,7 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                // Its own kind or one it also takes: a sweep's path is an outline or edges.
+                // Its own kind or one it also takes: a sweep's path is a curve or edges.
                 if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));

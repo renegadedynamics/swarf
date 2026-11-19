@@ -234,10 +234,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 break;
             }
 
-            case OutlineValue o:
+            case CurveValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: an outline of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 

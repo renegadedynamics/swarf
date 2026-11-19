@@ -5,8 +5,8 @@
   "settings": {},
   "nodes": [
     {
-      "id": "qb68wjytn2",
-      "operation": "outline.helix",
+      "id": "9423bsyqvi",
+      "operation": "curve.helix",
       "arguments": {
         "pitch": {
           "number": 5,

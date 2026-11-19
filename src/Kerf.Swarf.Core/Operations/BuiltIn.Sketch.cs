@@ -14,7 +14,7 @@ namespace Kerf.Swarf.Core.Operations;
 public static partial class BuiltIn
 {
 
-    /// <summary>Two points closer than this are the same point: an outline ending there is already closed.</summary>
+    /// <summary>Two points closer than this are the same point: a curve ending there is closed.</summary>
     public const double ClosedTolerance = 1e-6;
 
     private static IEnumerable<Operation> Sketches() =>
@@ -153,17 +153,17 @@ public static partial class BuiltIn
 
     private static Operation Regions() => new()
     {
-        Id = "sketch.regions", DisplayName = "Regions", Category = "Outlines", Icon = "layout-grid", NameStem = "regions",
-        Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: outlines open or closed, crossing or " +
+        Id = "sketch.regions", DisplayName = "Regions", Category = "Curves", Icon = "layout-grid", NameStem = "regions",
+        Documentation = "Makes a face of every region some curves enclose, as Fusion's profiles do: curves open or closed, crossing or " +
                         "dividing one another, sketches' edges, or a list of them. Curves that enclose nothing are left out, with a " +
                         "warning. Choose regions with a face selector (pick them in the view) and extrude just those.",
         Parameters =
         [
             new Parameter("curves", "Curves", ValueKind.List)
             {
-                Documentation = "Outlines, sketches, or a list of them: every region they enclose becomes a face.",
+                Documentation = "Curves, sketches, or a list of them: every region they enclose becomes a face.",
                 Lead = true,
-                AlsoAccepts = [ValueKind.Outline, ValueKind.Sketch],
+                AlsoAccepts = [ValueKind.Curve, ValueKind.Sketch],
             },
         ],
         Output = ValueKind.Sketch,
@@ -185,21 +185,21 @@ public static partial class BuiltIn
             var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message).ToList();
             return new SketchValue(sketch) { Warnings = warnings };
         },
-        // The input is an outline, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
+        // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
         Export = e => $"MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
                       "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
-                      "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }), " +
-                      "_ => throw new ArgumentException(\"Regions takes outlines and sketches.\") }).Value",
+                      "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
+                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
     };
 
-    /// <summary>The curves in an outline (its segments), a sketch (its edges) or a list of them; an error for anything
+    /// <summary>The curves in a curve (its segments), a sketch (its edges) or a list of them; an error for anything
     /// else, naming it.</summary>
     private static ErrorValue? CurvesOf(Value value, List<IShape> into)
     {
         switch (value)
         {
-            case OutlineValue o:
+            case CurveValue o:
                 into.AddRange(o.Segments);
                 return null;
             case SketchValue s:
@@ -216,7 +216,7 @@ public static partial class BuiltIn
 
                 return null;
             default:
-                return new ErrorValue("swarf.not-curves", $"Regions takes outlines and sketches, not {value.Summary}.");
+                return new ErrorValue("swarf.not-curves", $"Regions takes curves and sketches, not {value.Summary}.");
         }
     }
 
