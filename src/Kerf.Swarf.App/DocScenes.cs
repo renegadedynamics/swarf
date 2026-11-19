@@ -186,20 +186,78 @@ public static class DocScenes
             await v.OpenExampleAsync();
             v.ShowPalette("fillet");
         },
+
+        // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
+        ["view-bed"] = async v =>
+        {
+            await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
+            v.Model.Surroundings = v.Model.Surroundings with { Bed = true, Printer = Viewer.PrinterBed.Common[0] };
+        },
+    };
+
+    /// <summary>
+    /// Scenes for looking at the view's surroundings (the grid, the origin, the printer's bed) when they change, from the
+    /// angles in <see cref="Cameras"/>: run as any scene is, but not photographed for the guide. "frame-time" times
+    /// frames with and without them instead.
+    /// </summary>
+    private static readonly Dictionary<string, Func<MainView, Task>> Looks = new(StringComparer.Ordinal)
+    {
+        ["view-small"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-large"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-above"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-grazing"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-below"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-section-box"] = async v =>
+        {
+            await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | thickness=2 mm");
+            v.Store.Dispatch(s => Commands.View(s, o => o with { SectionBox = (new(-25, -20, -15), new(5, 20, 15)) }));
+        },
+        ["view-bed-misfit"] = async v =>
+        {
+            await Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm");
+            v.Model.Surroundings = v.Model.Surroundings with { Bed = true, Printer = Viewer.PrinterBed.Common[2] };
+        },
+        ["view-bed-corner"] = async v =>
+        {
+            await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
+            v.Model.Surroundings = v.Model.Surroundings with
+            {
+                Bed = true, Printer = Viewer.PrinterBed.Common[0] with { Origin = Viewer.BedOrigin.Corner },
+            };
+        },
+        ["frame-time"] = async v =>
+        {
+            await Example(v, Examples.HolePlate(), nodes: 6, select: 6);
+            await FrameTimes(v);
+        },
+    };
+
+    /// <summary>Where scenes look from, once the model is shown: along these directions, from the eye to the model.</summary>
+    private static readonly Dictionary<string, System.Numerics.Vector3> Cameras = new(StringComparer.Ordinal)
+    {
+        ["view-above"] = new(0, 0, -1),
+        ["view-grazing"] = new(-1, 0.6f, -0.12f),
+        ["view-below"] = new(-1, 1, 0.7f),
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
 
-    /// <summary>Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console.</summary>
+    /// <summary>
+    /// Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console. A name ending
+    /// "-dark" runs the scene in the dark theme.
+    /// </summary>
     public static async Task Run(MainView view, string name)
     {
-        if (!Scenes.TryGetValue(name, out var scene))
+        var full = name;
+        var dark = name.EndsWith("-dark", StringComparison.Ordinal);
+        name = dark ? name[..^"-dark".Length] : name;
+        if (!Scenes.TryGetValue(name, out var scene) && !Looks.TryGetValue(name, out scene))
         {
-            Console.WriteLine($"Swarf docs: no scene \"{name}\"; there are {string.Join(", ", Scenes.Keys)}.");
+            Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys))}.");
             return;
         }
 
-        MainView.SetTheme(ThemeVariant.Light);
+        MainView.SetTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
         try
         {
             await scene(view);
@@ -207,18 +265,61 @@ public static class DocScenes
             // The whole model in view, as F does: a change can leave the camera where the old model was.
             if (view.Store.State.Sketching is null)
             {
-                view.Model.FitAll();
+                if (Cameras.TryGetValue(name, out var direction))
+                {
+                    view.Model.Session.LookAlong(direction, animate: false);
+                }
+                else
+                {
+                    view.Model.FitAll();
+                }
+
                 await Settled(view);
             }
         }
         catch (Exception e)
         {
             // Loud: the screenshot tool stops on this rather than waiting, and says why.
-            Console.WriteLine($"Swarf docs: failed {name}: {e.Message}");
+            Console.WriteLine($"Swarf docs: failed {full}: {e.Message}");
             return;
         }
 
-        Console.WriteLine($"{Ready} {name}");
+        Console.WriteLine($"{Ready} {full}");
+    }
+
+    /// <summary>
+    /// Times frames with the grid, the origin and the bed off, then on, a few rounds of each, writing to the console: the
+    /// viewer's drawing calls (Render, on the UI thread) and the time from one frame to the next, which includes the
+    /// GPU's work as far as the browser waits for it.
+    /// </summary>
+    private static async Task FrameTimes(MainView view)
+    {
+        var session = view.Model.Session;
+        var start = view.Model.Surroundings;
+        foreach (var round in Enumerable.Range(1, 3))
+        {
+            foreach (var on in new[] { false, true })
+            {
+                view.Model.Surroundings = start with { Grid = on, Origin = on, Bed = on };
+                const int frames = 60;
+                var render = TimeSpan.Zero;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                for (var i = 0; i < frames; i++)
+                {
+                    session.Camera.Orbit(session.Scene.Bounds.Centre, 0.01f, 0); // a new view each frame, as orbiting is
+                    var drawing = System.Diagnostics.Stopwatch.StartNew();
+                    session.Render();
+                    render += drawing.Elapsed;
+                    await Task.Delay(1); // let the browser show it
+                }
+
+                Console.WriteLine($"Swarf frame time: round {round}, surroundings {(on ? "on" : "off")}: Render {render.TotalMilliseconds / frames:F2} ms, " +
+                                  $"frame to frame {clock.Elapsed.TotalMilliseconds / frames:F2} ms, " +
+                                  $"{session.Scene.Items.Sum(i => i.Indices.Length / 3)} triangles, {session.Width}×{session.Height} pixels");
+            }
+        }
+
+        view.Model.Surroundings = start;
     }
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>

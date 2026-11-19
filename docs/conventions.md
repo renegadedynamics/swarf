@@ -336,6 +336,9 @@ written inline in an argument.
   group whose other shapes are ghosted round the selected one; picking-and-seeing.md), and an exploded view (the list or
   group drawn apart, and how far). A `SceneModel` holds an offset for each item, which the viewer draws and picks it
   at; a pick is still the item's own element.
+- *0.2.0 also added* what the view draws round the model (the ground grid, the origin's axes, the printer's bed). These
+  aren't `ViewOptions`: like the theme, they're the maker's preferences, not the document's or the session's, kept
+  between runs through `IPreferences` and never in a `.swarf` file (`Views.Surroundings`).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -348,7 +351,8 @@ prefers another.
 - *As built in step 6:* the tokens are in `Kerf.Swarf.Theme.Tokens` (in `Kerf.Swarf.App` until 0.2.0, when they moved to a project of their own, with the icons and `Ui`, for the VS Code viewer): twelve colours, each with a light and a
   dark value, as Avalonia theme resources (background, surface, hover, selected, border, text, muted, accent, text on
   the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
-  the same tokens. The theme follows the system's, and the palette can set light or dark. Lucide's icons are
+  the same tokens. *Since added:* warning, joined, and (0.2.0) the X, Y and Z axes' red, green and blue (each lettered in the
+  view, so colour is never all that tells them apart). The theme follows the system's, and the palette can set light or dark. Lucide's icons are
   generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
 - *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
   a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
@@ -374,6 +378,13 @@ prefers another.
   cut away, drawn nowhere and picked never) with stencil-filled, hatched caps and a handle, hidden edges dashed, the
   list of everything under the cursor, and box selection (`BoxPicked`); also `ToolbarClicked` (step 7). The front faces −Y, so
   the front view looks along +Y with Z up, and the top view has +Y up the screen.
+- *0.2.0 added* the view's surroundings, host commands that are drawn but never part of the scene, so never picked,
+  fitted to, exported or sent as meshes: `ShowGrid` (a grid on Z = 0, spaced in decades by zoom, `GroundGrid`),
+  `ShowOrigin` (the X, Y and Z axes from the origin, a fixed size on screen, lettered, faint through the model) and
+  `Bed` (a `PrinterBed`'s outline and build volume, and `BedProblem`, drawn in the view as a warning when the model
+  doesn't fit). Off until the host turns them on; Swarf's view and the VS Code viewer turn the grid and the origin on.
+  They're placed on screen by a projection wide enough to hold them but take their depth from the scene's, so the
+  scene's near and far planes still hug the model.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
