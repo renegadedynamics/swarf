@@ -23,18 +23,7 @@ internal static partial class Program
         if (Query(query, "bench") is { } bench)
         {
             // The AOT spike (docs/spikes/browser-aot.md): the workload, in the running app, its lines on the console.
-            SwarfApp.Browser = _ => _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Kerf.Swarf.Spikes.Aot.AotBench.Run(() => Kerf.Swarf.Spikes.Aot.AotBench.Embedded(typeof(Program).Assembly),
-                        Console.WriteLine, int.Parse(bench, System.Globalization.CultureInfo.InvariantCulture));
-                }
-                catch (Exception e)
-                {
-                    Console.WriteLine("bench-failed " + e);
-                }
-            });
+            SwarfApp.Browser = view => view.Loaded += (_, _) => _ = Bench(int.Parse(bench, System.Globalization.CultureInfo.InvariantCulture));
         }
         else if (Query(query, "scene") is { } scene)
         {
@@ -55,6 +44,20 @@ internal static partial class Program
 
         BrowserSession.UseDownloadsWhereNeeded();
         await AppBuilder.Configure<SwarfApp>().WithInterFont().StartBrowserAppAsync("out");
+    }
+
+    private static async Task Bench(int warmRuns)
+    {
+        try
+        {
+            Console.WriteLine($"bench-start {Now():F0}");
+            await Kerf.Swarf.Spikes.Aot.AotBench.Run(() => Kerf.Swarf.Spikes.Aot.AotBench.Embedded(typeof(Program).Assembly),
+                Console.WriteLine, warmRuns);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("bench-failed " + e);
+        }
     }
 
     private static string? Query(string query, string name) =>

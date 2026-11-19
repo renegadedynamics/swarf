@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
-using System.Text.Json;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Files;
@@ -60,12 +59,11 @@ public static class AotBench
                 }
             }
 
-            write("bench " + JsonSerializer.Serialize(new Dictionary<string, object>
-            {
-                ["case"] = name, ["results"] = results!, ["mesh"] = mesh,
-                ["evaluate"] = times.Select(t => Math.Round(t, 2)).ToArray(),
-                ["meshing"] = meshTimes.Select(t => Math.Round(t, 2)).ToArray(),
-            }));
+            // Written by hand: the serializer's reflection would need trimming warnings answered.
+            static string Q(string s) => "\"" + s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+            static string Times(List<double> t) => "[" + string.Join(",", t.Select(x => x.ToString("F2", CultureInfo.InvariantCulture))) + "]";
+            write("bench {" + $"\"case\":{Q(name)},\"results\":{{" + string.Join(",", results!.Select(r => $"{Q(r.Key)}:{Q(r.Value)}")) +
+                  $"}},\"mesh\":{Q(mesh)},\"evaluate\":{Times(times)},\"meshing\":{Times(meshTimes)}" + "}");
         }
 
         write($"bench-done {total.Elapsed.TotalMilliseconds:F0}");
