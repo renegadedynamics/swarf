@@ -161,7 +161,7 @@ public sealed class ViewerSession
         }
     }
 
-    /// <summary>Lines drawn over the model in the host's colours (a host command), such as a constrained sketch's
+    /// <summary>Lines drawn over the model in the host's colours (a host command), such as a sketch's
     /// geometry, free or fixed.</summary>
     public IReadOnlyList<Mark> Marks
     {

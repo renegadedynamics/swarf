@@ -52,14 +52,14 @@ public static class Flow
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any
     /// numbers they use. Run like a structure: its numbers, then the solve.</summary>
-    public const string ConstrainedSketch = "sketch.constrained";
+    public const string Sketch = "sketch.drawn";
 
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
-    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == ConstrainedSketch;
+    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == Sketch;
 
     /// <summary>Whether a node's block keeps names of its own (C7, scoped names): a group's named nodes, a sketch's
     /// dimensions.</summary>
-    public static bool ScopesNames(string operation) => operation is Group or ConstrainedSketch;
+    public static bool ScopesNames(string operation) => operation is Group or Sketch;
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";
@@ -76,7 +76,7 @@ public static class Flow
         While => ["condition", "body"],
         Until => ["body", "condition"],
         Group => ["nodes"],
-        ConstrainedSketch => [Sketching.SketchNodes.Nodes],
+        Sketch => [Sketching.SketchNodes.Nodes],
         List => ["items"],
         _ => [],
     };

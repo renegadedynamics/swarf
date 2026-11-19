@@ -9,7 +9,7 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
-/// A constrained sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
+/// A sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
 /// or dimension a line, in the sketch's XY, in millimetres and degrees. The node keeps it as text, so it saves, compares
 /// and can be written by an assistant as it is; sketch mode will edit it for the maker.
 /// <code>

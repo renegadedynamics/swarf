@@ -148,7 +148,7 @@ public static class CSharpExport
         /// <summary>Whether a Hole node is written, so the code needs its helpers (Holes.ExportedCode).</summary>
         public bool UsesHoles { get; private set; }
 
-        /// <summary>Whether a constrained sketch is written, so the code needs Kerf.Sketching.</summary>
+        /// <summary>Whether a sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
 
         // ----- Names: every node's identifier, unique across a method, as C# needs for locals in nested blocks.
@@ -353,7 +353,7 @@ public static class CSharpExport
             var inner = indent + "    ";
             var ownerAsSeed = With(context.Owners, node.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
 
-            if (operation.Id == Operations.Flow.ConstrainedSketch)
+            if (operation.Id == Operations.Flow.Sketch)
             {
                 // Its Number nodes in place, as a group's are; then the same calls on Kerf's
                 // ConstrainedSketch (C20, docs/sketch-nodes.md), each dimension's value from what it refers to.

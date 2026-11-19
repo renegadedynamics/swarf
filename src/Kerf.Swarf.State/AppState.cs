@@ -78,7 +78,7 @@ public sealed record AppState
     /// (<see cref="Commands.Reveal"/>).</summary>
     public IReadOnlySet<NodeId> Expanded { get; init; } = new HashSet<NodeId>();
 
-    /// <summary>Sketch mode (C20, docs/constrained-sketches.md part 3): the constrained sketch being drawn in the view,
+    /// <summary>Sketch mode (C20, docs/constrained-sketches.md part 3): the sketch being drawn in the view,
     /// the tool, the clicks so far and the entities selected; null outside it.</summary>
     public SketchMode? Sketching { get; init; }
 

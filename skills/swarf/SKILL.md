@@ -98,9 +98,9 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
   nodes above it, in its block or the blocks around it.
 
-## Constrained sketches
+## Sketches with constraints
 
-Use a `sketch.constrained` node for a profile whose sizes and relations matter, so the user can change it by its
+Use a `sketch.drawn` node for a profile whose sizes and relations matter, so the user can change it by its
 dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres on XY:
 
 ```
@@ -136,7 +136,7 @@ radius left = 8 mm                            # or a value written here
   `outline.width`, and its lines as `outline.bottom.length`.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
-- **The habit:** add the node with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
+- **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
   dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the
   constraints that can't all hold: `swarf sketch-remove F outline ID`. `swarf sketch-add F outline "horizontal top"`
@@ -154,13 +154,13 @@ radius left = 8 mm                            # or a value written here
   and `target=@plate`. A grid is a line pattern of a line pattern.
 - **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
   `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
-  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.constrained` (`point a (-20, 0)`, `fix a`
+  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a`
   …) and `sketch.on-face` it on the face to drill; each hole goes into the face its point lies on. Prefer it to a
   cylinder cut for screw holes: the standard sizes are filled in.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
   `result=Cut` to engrave.
-- **Sketches:** every sketch is a `sketch.constrained`. Start one from a starter by name, its sizes as arguments:
+- **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that

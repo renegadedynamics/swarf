@@ -589,7 +589,7 @@ public static class Moves
         foreach (var node in Tree.AllNodes(graph))
         {
             var place = graph.Find(node.Id)!;
-            var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.ConstrainedSketch;
+            var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.Sketch;
             if (Core.Sketching.SketchNodes.InSketchOnly(node.Operation) && !inSketch)
             {
                 return $"{Called(graph, node.Id)} is part of a sketch, and can't be anywhere else";

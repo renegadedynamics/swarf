@@ -312,14 +312,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (Starter(operation) is { } starter)
         {
             drawing = StarterDrawing(starter, arguments);
-            (operation, arguments) = (Flow.ConstrainedSketch, null);
+            (operation, arguments) = (Flow.Sketch, null);
         }
 
         var op = FindOperation(operation);
         NodeId? added = null;
 
         // A sketch's drawing, given whole in its text form, becomes its geometry and constraint nodes (docs/sketch-nodes.md).
-        if (op.Id == Flow.ConstrainedSketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
+        if (op.Id == Flow.Sketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
         {
             drawing = given.Value.Trim() is ['"', .. var inside, '"'] ? inside : given.Value.Trim();
             arguments = arguments.Where(a => a.Key != given.Key).ToDictionary(a => a.Key, a => a.Value);

@@ -197,7 +197,7 @@ public sealed class FileCompatibilityTests
             if (op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
-                    ValueKind.Sketch => "sketch.constrained",
+                    ValueKind.Sketch => "sketch.drawn",
                     ValueKind.Outline => "outline.helix",
                     _ => null,
                 } is { } first)

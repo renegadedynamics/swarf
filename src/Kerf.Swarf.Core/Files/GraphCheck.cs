@@ -113,7 +113,7 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
-                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.ConstrainedSketch);
+                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch);
                 }
             }
         }

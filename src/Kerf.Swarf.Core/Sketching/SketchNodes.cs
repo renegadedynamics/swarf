@@ -624,7 +624,7 @@ public static partial class SketchNodes
     /// <summary>A new sketch node with its drawing read from text, after these Number nodes.</summary>
     public static Node Create(string text, params Node[] numbers)
     {
-        var empty = Node.Create(Flow.ConstrainedSketch, 1).WithBlocks(Block.Of(Nodes, numbers));
+        var empty = Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(Nodes, numbers));
         var (sketch, problem) = WithText(empty, text);
         return sketch ?? throw new ArgumentException(problem, nameof(text));
     }

@@ -3,7 +3,7 @@ using Kerf.Swarf.Core.Graphs;
 namespace Kerf.Swarf.State;
 
 /// <summary>
-/// Sketch mode (C20, docs/constrained-sketches.md part 3): drawing a constrained sketch in the view. The drawing's text
+/// Sketch mode (C20, docs/constrained-sketches.md part 3): drawing a sketch in the view. The drawing's text
 /// stays the source: every tool, constraint, dimension and deletion is an edit to it, one undo step, so what's drawn
 /// here reads and saves as text, and an assistant can do the same.
 /// </summary>

@@ -167,7 +167,7 @@ public sealed partial class Inspector : UserControl
 
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
         // it, and how each part stands, is in the graph (docs/sketch-nodes.md), so the inspector lists none of it.
-        if ((op.Id == Flow.ConstrainedSketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)
+        if ((op.Id == Flow.Sketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)
         {
             var drawing = S.Sketching?.Node == sketchId;
             var draw = Ui.Button(drawing ? "Finish drawing" : "Draw in the view",
@@ -206,7 +206,7 @@ public sealed partial class Inspector : UserControl
                 void Commit() => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(new TextValue(box.Text ?? ""))));
                 if (p.Default is TextValue { Text: var usual } && usual.Contains('\n', StringComparison.Ordinal))
                 {
-                    // Text of many lines (a constrained sketch's drawing): Enter is a new line; leaving the box, or
+                    // Text of many lines (a sketch's drawing): Enter is a new line; leaving the box, or
                     // Ctrl+Enter, keeps it.
                     (box.AcceptsReturn, box.TextWrapping, box.MinHeight, box.MaxHeight) = (true, TextWrapping.NoWrap, 120, 320);
                     box.FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace");

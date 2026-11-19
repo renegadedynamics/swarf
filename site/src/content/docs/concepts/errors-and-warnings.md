@@ -25,7 +25,7 @@ the whole message; the inspector shows it too. Some you'll meet:
   inside another node's block, which can't be seen from outside.
 - **A selector that selects nothing**: the edges or faces it describes aren't there any more.
 - **A loop that reached its limit**, or a failed pass, which says which pass.
-- **Constraints that can't all hold**, in a constrained sketch, naming them.
+- **Constraints that can't all hold**, in a sketch, naming them.
 
 What to do: read the message, change the node (or the node it names), and the error goes as soon as the node works.
 

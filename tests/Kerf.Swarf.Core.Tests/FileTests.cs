@@ -329,7 +329,7 @@ public sealed class FileTests
     public void A_sketch_only_node_inside_a_sketch_is_read()
     {
         var line = """{ "id": "b", "operation": "geometry.line", "arguments": {} }""";
-        var graph = GraphFile.Read(File($$"""{ "id": "a", "operation": "sketch.constrained", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ {{line}} ] } ] }"""));
+        var graph = GraphFile.Read(File($$"""{ "id": "a", "operation": "sketch.drawn", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ {{line}} ] } ] }"""));
         Assert.Equal("geometry.line", graph.Nodes[0].Blocks[0].Nodes[0].Operation);
     }
 

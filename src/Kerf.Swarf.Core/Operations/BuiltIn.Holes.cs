@@ -31,12 +31,12 @@ public static partial class BuiltIn
         Documentation = "Holes for screws at a sketch's points, cut into the solid: plain, counterbored for a socket head cap screw, or countersunk " +
                         "for a countersunk screw. Sizes for M3 to M8 screws (ISO 273 normal clearance; DIN 974-1 counterbores for ISO 4762 " +
                         "heads; 90° countersinks for ISO 10642 heads), or Custom to give them by hand. Each hole goes into the face its point " +
-                        "is on: draw the points in a constrained sketch and place it on the face to drill.",
+                        "is on: draw the points in a sketch and place it on the face to drill.",
         Parameters =
         [
             SketchInput("sketch", "Points", above: true) with
             {
-                Documentation = "A sketch whose points are where the holes go: a constrained sketch's points, each on a face of the solid.",
+                Documentation = "A sketch whose points are where the holes go: a sketch's points, each on a face of the solid.",
             },
             Solid("shape", "Shape", above: false) with
             {
@@ -110,7 +110,7 @@ public static partial class BuiltIn
         var points = Holes.PointsOf(sketch);
         if (points.Count == 0)
         {
-            return new ErrorValue("swarf.no-points", "The sketch has no points to put holes at. Draw them in a constrained sketch (the Point tool), " +
+            return new ErrorValue("swarf.no-points", "The sketch has no points to put holes at. Draw them in a sketch (the Point tool), " +
                                                      "and place it on the face to drill.");
         }
 

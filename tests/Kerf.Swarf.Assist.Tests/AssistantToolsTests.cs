@@ -213,7 +213,7 @@ public sealed class AssistantToolsTests
         var added = await tools.Add("Slot", Args(("centres", "30 mm"), ("radius", "5 mm")), name: "outline", cancellationToken: Token);
         Assert.Contains("No errors or warnings", added);
         var slot = w.State.Graph.Nodes[0];
-        Assert.Equal("sketch.constrained", slot.Operation);
+        Assert.Equal("sketch.drawn", slot.Operation);
         Assert.Equal(30 * 10 + Math.PI * 25, Assert.IsType<SketchValue>(w.ResultOf(slot.Id)).Sketch.Area, 6);
         Assert.Contains("rounded-rectangle (Rounded rectangle)", tools.Operations("rounded"));
         await Assert.ThrowsAsync<AssistException>(() => tools.Add("Circle", Args(("radius", "5 mm")), cancellationToken: Token)); // a circle's is its diameter
@@ -360,7 +360,7 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
-        await tools.Add("sketch.constrained", Args(("drawing", "\"point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b\"")), name: "points", cancellationToken: Token);
+        await tools.Add("sketch.drawn", Args(("drawing", "\"point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b\"")), name: "points", cancellationToken: Token);
         await tools.Add("sketch.on-face", Args(("face", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
         await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
 

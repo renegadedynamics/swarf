@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "4s64c27ufk",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {

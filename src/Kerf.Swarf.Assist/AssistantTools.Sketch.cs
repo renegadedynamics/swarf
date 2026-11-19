@@ -11,14 +11,14 @@ using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
 namespace Kerf.Swarf.Assist;
 
 /// <summary>
-/// The constrained sketch tools (C20, C21; docs/constrained-sketches.md part 5): what an assistant needs to build a sketch
+/// The sketch tools (C20, C21; docs/constrained-sketches.md part 5): what an assistant needs to build a sketch
 /// and check it, as a maker does in sketch mode. A sketch's state in words (fully constrained, what's free, what
 /// conflicts) is what tells the assistant its sketch is done; every edit is to the drawing's text, one undo step.
 /// </summary>
 public sealed partial class AssistantTools
 {
     /// <summary>
-    /// A constrained sketch in full: its state (fully constrained, what's free, what conflicts), every entity where the
+    /// A sketch in full: its state (fully constrained, what's free, what conflicts), every entity where the
     /// solve put it, every constraint and dimension with its id and how it stands, the numbers in it, and its drawing a
     /// line at a time.
     /// </summary>
@@ -144,13 +144,13 @@ public sealed partial class AssistantTools
         return await SketchReport("Dimensioned", id, cancellationToken).ConfigureAwait(false);
     }
 
-    // The node, if it's a constrained sketch.
+    // The node, if it's a sketch.
     private NodeId SketchNode(string node)
     {
         var id = Addresses.Find(Graph, node);
-        return Graph[id].Operation == Flow.ConstrainedSketch
+        return Graph[id].Operation == Flow.Sketch
             ? id
-            : throw new AssistException($"Node {node} isn't a constrained sketch (it's {Graph[id].Operation}). Add one with `add sketch.constrained`.");
+            : throw new AssistException($"Node {node} isn't a sketch (it's {Graph[id].Operation}). Add one with `add sketch.drawn`.");
     }
 
     // The sketch's nodes as the drawing's text form, and back (docs/sketch-nodes.md): the tools read and write it so.

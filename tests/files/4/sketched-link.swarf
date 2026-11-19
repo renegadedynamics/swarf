@@ -7,7 +7,7 @@
     {
       "id": "a53p5aewkx",
       "name": "outline",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
@@ -402,7 +402,7 @@
     {
       "id": "txc9a2yg9f",
       "name": "circle",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
@@ -516,7 +516,7 @@
     {
       "id": "73k6tu5zgd",
       "name": "boss",
-      "operation": "sketch.constrained",
+      "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
         {
