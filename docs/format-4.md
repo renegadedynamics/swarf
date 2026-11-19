@@ -1,0 +1,886 @@
+# Plan: format 4, the breaking changes in one window
+
+*Written 19 November 2026, after the gap analysis against other CAD programs, at the owner's direction the same day:
+remove anti-patterns early, break the file format and the integrations where that gives a sounder base, and reach 1.0
+with no limiting legacy. The owner's terms: nothing is off limits so long as each changed convention is recorded and
+reported; old files need not load and no migration is wanted; `release/0.1` is ignored; Kerf may be changed by pull
+request where Swarf needs it. Line references are to `main` at `8399e3b`. Findings marked "run" were confirmed by
+running the code on that commit. Revised the same day after an independent review: two inputs where the first draft
+had one "subject", timeline semantics for adding a step, and a re-ordered work table.*
+
+This document settles every breaking change to Swarf's model, its file and its integrations, so that they land
+together and the format then holds steady to 1.0. It decides; it doesn't survey. `conventions.md` isn't changed here:
+each pull request below changes the conventions it implements, in the same change (CLAUDE.md). The interface work
+that follows (drawing in context, handles, the problems list) builds on these decisions and is planned in the roadmap,
+not here.
+
+**What must survive** (and does): the model at any node, selectors you can see, errors as values, the checks for
+operations that did nothing, reordering that can't break the model, control flow and functions, the C# export, no
+modes, and a plain-text file.
+
+## The decisions in one line each
+
+| # | Decision |
+|---|---|
+| D1 | Every input is stored as a reference by id. "The node above" is a default when a node is made and a way of showing a reference, never part of the structure. An operation names two inputs: its **lead** (filled from the node before) and its **base** (the shape its result carries on). |
+| D2 | Adding a step that carries a shape on takes its place for everything below, and says so; deleting a used node is asked first and hands its users on; a plain move never changes what any node uses; Shift splices. |
+| D3 | If, Switch and the loops take an input, **From**: what an empty branch passes through and what a loop starts with. |
+| D4 | A selector is an argument of its own kind; the selection it gives knows the shape it came from. Fillet, Chamfer, Shell and Draft lose their separate Shape. |
+| D5 | Selector steps are Swarf's own set, stored as data. Four are Kerf's; four are new: of these faces, tangent chain, nearest a point, and made by a node. |
+| D6 | A selector always stores what it selected when made, element by element, each with its own margin, so a swap to a look-alike nearby is noticed and the old selection can be drawn. |
+| D7 | No selection is ever chosen for the maker. A new Fillet rounds nothing, and says so, until edges are picked or a rule chosen. |
+| D8 | A number is stored with the unit it was typed in (mm, cm, m, in, ft, degrees); a bare number is never stored. A document has a length unit. A decimal comma is read in the app's single-number fields. |
+| D9 | A vector is three numbers, each an expression. Vector literals leave the file. |
+| D10 | Planes and axes are values. Mirror, Split, Draft, Place, Rotate and Pattern round a circle take one, not a choice of three through the origin. |
+| D11 | A Sketch takes a plane (a standard plane, a plane value or a flat face), may hold references to model edges, has an origin to snap to, and starts empty. |
+| D12 | One operation per idea: one Extrude, one Move, one Join, Cut and Intersect for solids and sketches, one Place. Eight operations go. |
+| D13 | Defaults that don't surprise: primitives stand on the XY plane, round primitives are sized by diameter, a new Cut takes the right operands, an empty intersection is an error. |
+| D14 | One word per idea, in the code, the file, the guide and the tools: Group, Join, Target, Vector, Curve, Arc angle; selector and selection told apart. Graph and Node stay. |
+| D15 | A choice is stored by a stable key, and may be driven by a parameter. |
+| D16 | The file is format 4, read strictly. Operation versions go back to 1. From 1.0, every version opens every earlier file from 4 on, checked against a kept set of files. |
+| D17 | An error is data: a code, what failed, which entities, what to try, the kernel's own words kept as detail, and the node that is the root cause. Warnings likewise. |
+| D18 | The screw sizes a document uses are rows copied into it; a Hole's size is a key into them and can be driven. Export tolerance is a setting of the document from the start. |
+| D19 | The assistant tools, the command line, the MCP server and the C# export follow, each in the pull request that changes what they show. Show is unaffected. Imports have a form waiting. |
+| D20 | Considered and left alone: the words Graph and Node, the last node as the result, functions kept in their file, the tools' selector text. |
+
+## D1. Inputs are references by id
+
+**Today.** An argument can be `Above`, "part of the structure" (`Graph.cs:46`; C7: "If a row is inserted between, a
+row that takes the row above now takes the new one. This is deliberate"). The evaluator resolves it to the node before
+in the block, whatever that node makes (`Evaluator.cs:216`, `:646`), so a Number placed between a Box and its Fillet
+gives the Fillet a number. `Graph.InsertAfter` and `Graph.Remove` (`Graph.cs:252`, `:268`) change what the next node
+takes without a word, and the Delete key asks nothing (`Commands.cs:147`; run). Moves were given a whole mechanism to
+contain the same effect (`Moves.cs`: Carry and Relink, runs "joined by the node above"). In the shipped bracket, six
+inputs are `Above` and six are references by id (`Examples.cs:9-28`): the two already live side by side.
+
+**The change.** `Above` goes from the model, the evaluator, the file and the export. The argument kinds left are: a
+literal; a reference to a node (`NodeReference`), which from inside a block may name the block's owner (D3); a path
+from a reference (`plate.length`, `holes[2]`); a function's input (`Input`); a loop's variable (`LoopVariable`); an
+inline call (an expression, a vector, a plane); and a selector (D4). What remains of "the node above":
+
+- **A default.** A new node's lead is given the node it's added after, as now (D2).
+- **A display.** When a node's lead refers to the node directly before it in its block, the list joins them with the
+  rail it draws today and leaves the input out of the row's text. Otherwise the row names its input. The inspector
+  always names it ("Target: plate"), with an arrow when it's the node before. There is no "The node above" source.
+- **A shorthand** in the assistants' text (`shape=above`), read as the node before at the time of the call and stored
+  by id.
+
+**Two inputs, not one.** The first draft's "subject" was doing two jobs, which differ for a Cut (the tool comes from
+the node above; the chain runs through the target). Each operation names:
+
+- its **lead**: the input a new node fills from the node before (today's `Parameter.TakesAbove`, `Operation.cs:28`,
+  renamed `Lead`). At most one.
+- its **base**: the input whose shape the result *carries on*, that is, the shape the result is a new version of.
+  Continuing a chain, handing on at a delete and splicing all go by the base, never the lead. A node has a base only
+  as it is set: a feature has one only when it joins, cuts or intersects.
+
+| Operation | Lead | Base |
+|---|---|---|
+| Move, Rotate, Mirror, the patterns, Split, Offset, Round corners, Place | `shape` (or `sketch`) | the same input; for a mirror or pattern that combines, its `target` |
+| Fillet, Chamfer, Shell, Draft | the selector (its `of` is the node before) | the selector's `of` |
+| Join, Cut, Intersect | `tool` | `target` |
+| Extrude, Revolve, Loft, Sweep, Thicken | the profile, sketch or sections | `target` when Result isn't a new solid; else none |
+| Hole | `at` (the points) | `target` |
+| If, Switch, the loops | `from` | `from` |
+| Push | `list` | `list` |
+| A call of a function | its first input | its first input |
+| Edges, Faces (selector nodes) | the selector | none: a selection isn't a new version of the shape |
+| Primitives, Sketch, Text, Helix, Number, Vector, planes, axes | none | none |
+
+Names are given on demand. A referenced node directly before its user needs no name. When an edit leaves a reference
+pointing further away and its node has no name, the node is named in the same undo step (`Graph.EnsureNamed`, as
+`Commands.Reference` does today).
+
+**Why.** Silent re-linking stops being a fault to catch at each edit and becomes impossible: nothing changes meaning
+unless an edit changes it and says so. A file's diff shows every change of input, where today an inserted node
+changes its neighbour's meaning invisibly. The C# export already writes every input by name. And the vision's
+promises hold or get stronger:
+
+- *A row works on the row above by default; the chain needs no wiring.* Kept: the default is unchanged. What changes
+  is that the wiring, once made, is recorded.
+- *Reordering that can't break the model.* Stronger: no move can change what a node uses (D2).
+- *The model at any node.* Untouched.
+- *Control flow and functions.* A block's nodes already refer to their owner to mean "what this block works on"
+  (`Evaluator.cs:698`); D3 makes that the only way. A function's body uses its inputs, as now.
+
+**Touches.** `Graph.cs` (the `Above` record), `Evaluator.cs` (`Seed` kept only for D3), `GraphFile.cs:149`,
+`CSharpExport.cs` (the `Above` cases and `Context.Seed`), `SketchNodes.cs:767`, `Commands.cs`, `Tree.Above` (becomes
+"refers to the node before", for display), `Moves.TakesAbove` (`Moves.cs:682`), `References.cs`, `Relations.cs`,
+`ArgumentText.cs`, the graph panel's rails (`GraphPanel.cs:240-256`) and row text, the inspector's sources, every
+example and starter, `tests/files`, the guide's the-graph page and tutorials. **Conventions:** C7 (the bullet "The row
+above is part of the structure" is reversed), C11 (`TakesAbove` becomes the lead; the base is new).
+
+## D2. What add, delete, duplicate, paste and move do
+
+**Add.** A node N added after S, in S's block:
+
+1. **Its lead** is S if S makes what the lead takes (a group counts as its shape). Otherwise it is the nearest node
+   above S in the same block that does. Numbers and selector nodes are stepped over, so a Number in a chain no longer
+   breaks it. If the block has none: in a group or a list, the search carries on outwards, above the owner; in a
+   branch or a loop body, it is the owner (what the block works on, D3); in a function's body, the function's first
+   input if that fits. If there is still none, the lead is left missing and the node says what it needs. The same
+   rule serves a node added as the first of an empty block.
+2. **Join, Cut and Intersect:** the tool is the lead, so it comes from rule 1. The **target** is the nearest solid
+   above the tool that isn't on the tool's own chain: the tool, its base, that node's base, and so on. Only the chain
+   is left out. A solid the tool merely refers to (an extrusion of a sketch drawn on the plate's face; a cylinder
+   placed by `plate.length / 2`) is a fine target. This is the order makers build in (the body, then the tool, then
+   Cut), and the one the tutorial corrects by hand three times today. The inspector offers **Swap**.
+3. **If N has a base B, N takes B's place for everything below it.** Every plain reference to B in the nodes after N
+   in N's block, and in whatever is nested in them, becomes a reference to N: targets, tools, leads, a selector's
+   `of`, a sketch's plane, a flow node's From. This is a timeline's meaning: a step put into the history changes
+   what every later step sees. `AddForSelection` already does it for the one node below, on purpose
+   (`Commands.cs:618`). Three things never change: a path into B (`plate.length` is B's named value, not its shape);
+   the node a made-by step names (it names a maker, D5); and any reference from outside N's block. B may be a node,
+   the block's owner or a function's input.
+4. It isn't asked; it is **said**, with the count and the names ("3 inputs now use fillet1: boss's plane, part's
+   target, mirror1"), and each can be put back from the message. The changed inputs are marked in their rows until
+   the next edit. When N has a result that nothing uses and N isn't the last node of its block, that is said too
+   ("nothing uses fillet1"). One undo step.
+5. If N has no base (a Box, a Cylinder, a Sketch, a Number, a selector node, an Extrude making a new solid), nothing
+   below changes, ever. Inserting a Cylinder under a plate can no longer hand the cylinder to the plate's Fillet.
+
+**Delete.**
+
+- A node nothing uses is deleted at once.
+- A node something uses is **asked first** (the owner's rule of 17 November, with "Don't ask again"), naming its users
+  and what becomes of them. Plain references to it become its base, where it has one and the kind fits: deleting a
+  Fillet leaves the next step working on what the Fillet worked on. Every other use (a path into it, a made-by step
+  naming it, a use its base doesn't fit, or any use of a node with no base) is removed, and that input says what it
+  needs. A reference to a node that isn't there is never left in the graph.
+- The assistants' delete does the same without a question, and its reply lists every input changed or left missing.
+
+**Duplicate** (new; needed by the roadmap's node editing): a copy directly below the original. Nothing takes the
+copy: it's a branch until the maker uses it.
+
+- Every node in it gets a new id. Whatever referred to a node inside the original refers, in the copy, to that
+  node's copy: references and paths, a block's references to its owner, a loop's variable (`LoopVariable`), a
+  sketch's constraints and dimensions, a selector's `of`, and the node a made-by step names. Whatever referred
+  outside still does. Each selector keeps its `expect`.
+- The copy is named `name2`. Inside it, a group's and a sketch's nodes keep their names, which belong to the group or
+  sketch (`Flow.ScopesNames`, `Flow.cs:61`). The named nodes inside an If's branches or a loop's body share the names
+  around them, so they would clash: each takes its next free number (`hole` becomes `hole2`), and the copy's
+  references follow by id.
+- A copied parameter is a parameter, under its new name. The assistant's marks aren't copied.
+
+**Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
+
+**Move.**
+
+- **Plain** (drag, Alt+arrows): the node moves and every reference stays, so no move changes what any node uses. The
+  one constraint is C7's: a node can't sit above what it uses. So what a node uses is carried up with it and what
+  uses it is pushed down, as `MoveMode.Carry` does now, but from real dependencies alone. "Runs joined by the node
+  above" stop being a rule and remain a picture: a run is adjacent nodes each leading from the last.
+- **Splice** (Shift; replaces `MoveMode.Relink`, `Moves.cs:16`): the node is taken out as a delete would (its users
+  take its base) and put in as an add would (its base becomes the node before its new place, by rule 1, and it takes
+  that node's place for everything below, by rule 3). Asked first, naming every input that changes, as re-linking is
+  now. Only a node with a base can be spliced.
+- Into and out of groups, lists, ifs and loops: `References.Rewrite` as now.
+- The assistants' `move` is the plain move and never changes an input. To change one they `set` it.
+
+**Why.** The audit's first quiet failure, and anti-patterns 1, 6 and 12, close by construction. The moves the owner
+shaped on 17 and 18 November keep their gestures and their feel; what's underneath them gets smaller.
+
+**Touches.** `Commands.cs` (`NewNode`, `AddNode`, `AddInto`, `AddForSelection`, `DeleteNode`, new `Duplicate`),
+`Operation.cs` and `BuiltIn*.cs` (the base), `Moves.cs`, `MainView` (the delete question, the messages), the graph
+panel, `AssistantTools` (`Add`, `Delete`, `Move` replies), the guide.
+**Conventions:** C7, C15, and the 17 November rule on asking first, which gains: *adding a step is said, with what
+now uses it; deleting or splicing what others use is asked.*
+
+## D3. Flow nodes say what they work on
+
+**Today.** The first node of a branch or a loop body takes "what the block starts from": the node above the owner,
+found by position (`Evaluator.cs:216-239`). An empty branch "passes the node above through". The export refuses a loop
+with nothing above it (`CSharpExport.cs:593`).
+
+**The change.** `flow.if`, `flow.switch`, `flow.repeat`, `flow.while` and `flow.until` gain a parameter **From**
+(`from`, any value, optional; their lead and their base). It is what an empty branch gives, and what a loop's first
+pass works on. Inside the blocks, a reference to the owner means "what this block works on": From, or in a loop the
+running result. That reference exists today and is what the app writes for a block's first node from now on. An If
+with an empty branch and no From is the error it is now. Groups and lists have no From: their nodes refer to outside
+nodes directly.
+
+**Why.** It's D1 for blocks. A step added above an If takes its base's place in the If's From by D2's rule, and the
+branches follow.
+
+**Touches.** `Flow.cs`, `Evaluator.RunFlow`, `CSharpExport` (loops start from `from`), the programs-in-the-graph page.
+**Conventions:** C8 (the running result's first pass).
+
+## D4. A selector is an argument; its selection knows its shape
+
+**Two words, two things.** A **selector** is what the maker writes and the file stores: the shape to select of, the
+rule (its steps), and what it selected when made. A **selection** is what a selector gives when worked out: the
+edges or faces themselves. The vision's "selectors, never indices" is the first; `EdgesValue` is the second.
+
+**Today.** A selector is an operation (`select.edges`, `select.faces`, at version 2, `BuiltIn.cs:466`) whose steps and
+fingerprint are text parameters; written inline it is a versioned `Call` (`Selectors.cs:28`). The inspector's "A
+selector" source builds a version-1 call the evaluator rejects (`Inspector.cs:376-404`; run). `EdgesValue` and
+`FacesValue` hold the elements but not the shape they came from (`Value.cs:166`), so Fillet, Chamfer, Shell and Draft
+take a Shape and a selector that names its own shape, and the two can disagree; Extrude, Thicken and Place on a face
+take the selector alone.
+
+**The change.**
+
+- A new argument kind, `Selector`: what it selects (edges or faces), the shape it selects **of** (an argument, almost
+  always a reference), its steps (D5) and what it selected when made (D6). It replaces the inline `Call`. There is one
+  constructor, so a selector can't be built in an old form.
+- `EdgesValue` and `FacesValue`, the selections, carry the shape they were selected from.
+- **Fillet, Chamfer, Shell and Draft lose `shape`.** Their lead is their selector; their base is its `of`. One rule
+  everywhere: a selection knows its shape. A fillet needs one input fewer, and its edges and its solid can't part.
+- The nodes Edges and Faces keep their ids and have one parameter, `select`, holding a selector: a named selector, as
+  a Number node is a named number.
+- In the file:
+
+  ```json
+  "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
+             "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
+             "expect": { "count": 4, "types": ["line"], "elements": [ … ] } }
+  ```
+
+- **C# export.** Where the exporter can follow a selector to its shape (an inline selector, a selector node, a named
+  reference: nearly every graph), it writes Kerf's call as now: `Fillet(plate, plate.Edges()…, 6).Value`. Where a
+  selection arrives through a function's input, a list or a branch, it is carried as a tuple,
+  `(Part Of, ShapeList<Edge> Items)`.
+
+**Why.** The redundancy could only ever be wrong, and it stands in the way of D2: with one reference to change, a new
+step can't leave a fillet's edges on one solid and its shape on another.
+
+**Touches.** `Graph.cs` (the argument), `Value.cs`, `BuiltIn.cs` (Fillet, Chamfer, Shell, the selector operations),
+`BuiltIn.Shaping.cs` (Draft), `GraphFile.cs`, `CSharpExport.cs`, `Selectors.cs`, `Commands.cs` (`UseSelection`,
+`SetSteps`, `SolidBehind`), the inspector's selector editor, `ArgumentText` (the text form is unchanged:
+`edges(@plate: .ParallelTo(Axis.Z))`), examples, `tests/files`. **Conventions:** C14, C9.
+
+## D5. Selector steps are Swarf's, stored as data
+
+**Today.** Steps are Kerf's C# text (`.GroupBy(Axis.Z).Last()`) held in a text parameter and read by a regular
+expression (`SelectorSteps.cs:55`). Kerf has four steps; Swarf adds `.Numbered`. A step can't refer to a node.
+
+**The change.** Steps are a list of objects in the file. A step's fields are arguments, written as arguments are
+anywhere, so a step can take a reference and survive a rename.
+
+| Step | In the file | Selects | In the tools' text |
+|---|---|---|---|
+| type | `{"step":"type","is":"line"}` | by geometry type | `.Where(GeomType.Line)` |
+| parallel | `{"step":"parallel","to":{"axis":"Z"}}` | parallel to an axis (D10) | `.ParallelTo(Axis.Z)` |
+| group | `{"step":"group","along":{"axis":"Z"},"take":-1}` or `"by":"length"` | one group along an axis or by a measure; `take` counts from 0, or from the end when negative | `.GroupBy(Axis.Z).Last()` |
+| numbered | `{"step":"numbered","numbers":[3,7]}` | by number, alone, always warning (C14's last resort) | `.Numbered(3, 7)` |
+| **of** | `{"step":"of","faces":{…a selector…},"loop":"outer"}` | the edges round those faces: all, the outer boundary, or the holes | `.OuterEdgesOf(faces(…))` |
+| **chain** | `{"step":"chain"}` | each edge carried on along the edges that meet it smoothly | `.Chain()` |
+| **near** | `{"step":"near","point":{…a vector…},"count":1}` | the nearest to a point | `.Near(10, 0, 5)` |
+| **made by** | `{"step":"made-by","node":{"node":"…"}}` | what that node's operation made or changed | `.MadeBy(@cut1)` |
+
+"Top edges, but not the hole's rim" is now `of` the top face with the outer loop.
+
+The first four are applied by Kerf and exported as Kerf's text, as now. The others are applied by Swarf over Kerf's
+topology, and exported as small helpers written into the exported class when used, as `HoleLocations` is. If Kerf's
+`Selector` gains them, the export becomes Kerf's text and nothing in the file changes. Suggestions from picks stay
+Kerf's `Selector.For`, with the new rules tried first.
+
+**Made by, for now, only of the selector's own shape.** Kerf's history answers one question: what did this shape's
+own last operation make (`Select.New`, `ModelHistory.Generated` and `Modified`)? Following cut1's edges through a
+later fillet is the topological naming problem, and nothing in Kerf traces across operations. So:
+
+- The step always names its node, and for now the node must be the selector's own `of`: `edges(@cut1: .MadeBy(@cut1))`
+  is "the rim this cut made". Any other node is an error: "Swarf can't yet follow cut1's edges through the later
+  steps." There is no form without a node: if there were, changing `of` (as D2 does when a step is added) would
+  quietly change what it means. With the node named, that change makes the error above, which is loud.
+- Kerf answers today for Booleans, fillets, chamfers, drafts and lofts. Extrude, revolve, thicken, shell, mirror and
+  the primitives record nothing, and asking throws. One pull request to Kerf fixes that (record the history the
+  kernel already returns; fail, not throw, where there is none). Until it lands, made-by over those is an error
+  saying so. Swarf doesn't work it out by comparing shapes: that would be a second, weaker answer the export couldn't
+  reproduce.
+- Tracing later needs no file change: the step may already name any node. It would need Kerf to carry each element's
+  record through every operation along the chain (compose `Generated` and `Modified` from the maker to the shape
+  selected of), and every operation between to record one.
+
+**Why.** The file no longer holds another library's method names, a step can name a node, and the rules a maker
+actually means have words.
+
+**Touches.** `Selection/SelectorSteps.cs`, `SelectorSearch.cs`, `Selectors.Describe`, the wizard, `ArgumentText`,
+the picking-and-selectors page. **Conventions:** C14.
+
+## D6. What a selector selected when made
+
+**Today.** The fingerprint is `n=4;t=Line;c=…;s=…`, one box round the whole selection (`Fingerprint.cs`). It warns
+when the count or type changes or the box moves by more than its own size (`:81`). A selector made from the palette is
+stored with an empty fingerprint and can never warn (`Selectors.cs:28`; run). On a box narrowed from 20 to 14 mm,
+sixteen pairs of numbered picks accept a different edge in silence (run).
+
+**The change.** `expect` holds the count, the types, and up to 64 elements. Each element has:
+
+- its type;
+- its centre and size **relative to the shape's bounding box**, so a box made taller doesn't warn;
+- its **margin**: half the relative distance, when recorded, to the nearest element it *wasn't* (same type, size
+  within a half), and at most a tenth of the box. An element with a look-alike 15 mm away on a 200 mm plate has a
+  margin of 7.5 mm, not 20;
+- its centre in millimetres, so the app can mark where the old selection was, beside the new one.
+
+It warns when the count or types differ, or when the elements, matched nearest first, include one that moved by more
+than its margin or changed size by more than a half. Tests fix the behaviour: the sixteen pairs above must warn; a
+pick that swaps to an identical hole 15 mm away on a 200 mm plate must warn (it is nearer to another old element's
+place than to its own); a box made taller, wider or moved must not.
+
+**A selector is never stored without `expect`.** The command or tool that sets a selector works it out from the
+current result. Where it can't (the shape failed, or no rule is chosen yet, D7), it stores `"expect": "unset"`, which
+is itself a warning on the node until **Remember this selection** or the first good result fills it. The file reader
+refuses a selector with no `expect`.
+
+**Which evaluation, where a node runs more than once.** The check is part of the selector's own evaluation, so it is
+pure and runs wherever the selector does. What matters is where `expect` is recorded from and where its warning is
+shown:
+
+- **In a loop's body:** the last pass. It is the result the app keeps and shows (`Evaluator.cs:150`), and so the one
+  the maker picks on. Earlier passes' warnings aren't shown, as today, since only the last pass's value is kept.
+- **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one,
+  otherwise its first call in reading order (`Tree.PreviewCall`'s own choice). `expect` is always worked out from the
+  reference case, whichever call is being previewed. The warning is shown only when the preview is the reference
+  case. Calls don't show it: a body's results aren't reported from a call today, and a function called with other
+  inputs can't warn falsely. A function with no defaults and no call can't be worked out at all, so its `unset` shows
+  nowhere until a call exists, and is then filled from it.
+- A selector that selects nothing is an error in every pass and every call, as now.
+
+**Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),
+marks for the old selection in `Shown`. **Conventions:** C14.
+
+## D7. No selection is chosen for the maker
+
+**Today.** A new Fillet takes "the top edges of the node above" (`Commands.cs:131-145`, `Selectors.cs:25`). After a
+through hole that is four lines and the hole's circle, and the bracket example's second fillet rounds the boss's rim
+and the bore's mouth together (run). Shell opens "the top" and Draft tilts "the faces halfway up"
+(`Parameter.DefaultSteps`, `Operation.cs:48`).
+
+**The change.** A node made without picks gets a selector with its `of` (the node before, by D2's rule 1) and **no
+rule**: `"steps": "unset", "expect": "unset"`. That is a different thing from a rule that selects nothing, which stays
+an error. So the new node has its base at once and takes its place in the chain (D2's rule 3) like any other step.
+
+- **What it gives until a rule is chosen:** for Fillet, Chamfer, Shell and Draft, whose base is the selector's `of`,
+  the shape unchanged, with a warning on the node: "No edges chosen yet: nothing is rounded. Pick them, or choose a
+  rule." Nothing below it breaks or changes shape, and the solid is there in the view to pick on. This is the rule
+  C22 already has for a cut that removes nothing: right, and loud. Anywhere else a selector with no rule is the
+  missing input it is today ("Needs faces").
+- The view goes straight to picking for that parameter, and the operation's rules are offered with what each would
+  select ("Outer top edges · 4", "All edges · 12").
+- `Parameter.DefaultSteps` becomes `Parameter.Suggestions`; `Selectors.Top` as a default goes. A node made from picks
+  takes the picks' rule, as now. An assistant that gives no selector gets the same node and the same warning from
+  `check`. The examples are rewritten to say what they mean.
+
+**Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
+you can see, never a guess.
+
+**Conventions:** C14.
+
+## D8. Numbers keep their units
+
+**Today.** Lengths are millimetres, angles degrees. `2,5`, `1 in` and `2 cm` are rejected; `25mm` and `3 * 2` are
+accepted (`Expressions.cs:127`, `ArgumentText.cs:271`; run). In an expression a bare number beside a length takes
+"its unit" when the expression is worked out: each sum and comparison carries a `bare` flag (`Expressions.cs:267`,
+`:282`).
+
+**The change.**
+
+- **A number is stored with the unit it was typed in:** `{"number": 1, "unit": "in"}`. Its value is millimetres or
+  degrees, as now. Units: `mm`, `cm`, `m`, `in`, `ft`; `deg` (typed `°` or `deg`). A plain number (a count, a ratio)
+  has no unit. Shown as stored, in expressions too: `2 in + 3 mm`.
+- **A document has a length unit,** `"settings": {"units": {"length": "mm"}}`, `mm` or `in`. It does two things only:
+  it is the unit a bare number is **given when it is typed** into a length, and the unit results and dimension labels
+  are shown in. It is read at the moment of typing and never again, so changing it changes no number already there.
+  That is what "changing the unit never changes geometry" means.
+- **A bare number is never stored, in expressions either.** The `bare` flag goes. When an expression is read, a bare
+  number beside a length in a sum, a comparison, `min` or `max` is given the document's unit there and then, and is
+  shown with it: typed `width + 0.5` in an inch document, it is stored and shown as `width + 0.5 in`. Whether the
+  other side is a length is told from the graph as it stands: a literal's unit, a Number node's own value, a
+  dimension's kind, a function input's declared unit, followed through names and paths. Where it can't be told (a
+  call's result, an item no node stands behind), the bare number is refused: "0.5 of what? Write 0.5 mm, or 0.5 for
+  a plain number." Beside a multiplication or a division a bare number is plain, as now.
+- The tools' text follows the same rule (a bare length is in the document's unit), and every reply shows numbers
+  with their units. The instructions tell an assistant to write the unit always.
+- **A decimal comma** is read in the app's fields that hold one number, alone or with a unit (`2,5`, `2,5 mm`), and
+  nowhere else: not inside an expression, where a comma separates and `min(2,5)` is two numbers, and never in the
+  tools' text. A field that could be read both ways is refused, saying why. Numbers are always shown with a point.
+
+**Touches.** `Graph.cs` (`Literal` gains the unit), `GraphFile.cs`, `Expressions.cs`, `BuiltIn.Expressions.cs` (the
+`bare` parameter), `ArgumentText.cs`, the inspector's number editor, `NodeText`, the C# export (always millimetres,
+the typed value in a comment where it differs). **Conventions:** C10.
+
+## D9. A vector is three expressions
+
+**Today.** `VectorValue` is three doubles (`Value.cs:97`), written to the file as a literal (`GraphFile.cs:223`). An
+inline `value.vector` call with expressions already evaluates and round-trips; the limit is the inspector, whose three
+boxes take plain numbers, ignore `2,5` without a message, and show a valid inline vector as a red "Unknown selector"
+(`Inspector.cs:626`; run). A function input's default is read only if it is a literal (`GraphFile.cs:312`).
+
+**The change.** A vector argument is always an inline `value.vector` (three number arguments, each any expression) or
+a reference to something that gives a vector. The vector literal leaves the file. The inspector's three boxes are
+expression boxes. **A function input's default is any argument that refers to nothing** (a literal, an expression, an
+inline vector or plane), so a Vector input can still have one. A sketch's drawn positions and label offsets, which are
+where the maker drew and never expressions, become two-number literals: `{"point": [40, 0]}`.
+
+**Conventions:** C10, C8 (defaults).
+
+## D10. Planes and axes are values
+
+**Today.** C10 lists planes and axes among the values; they were never built. A plane is a choice of XY, XZ or YZ with
+an offset, on Place on a plane, Mirror, Split and Draft (`BuiltIn.Sketch.cs:318`, `BuiltIn.Patterns.cs:19`,
+`BuiltIn.Shaping.cs`). An axis is a choice of X, Y or Z through the origin, on Rotate and Pattern round a circle
+(`BuiltIn.cs:201`). So nothing can be mirrored about a face, turned about a hole's axis, or drawn on a plane of the
+maker's own. This is the limiting decision the gap report missed, and placement, patterns and sketching in context
+all wait on it.
+
+**The change.**
+
+- Two value kinds, `Plane` and `Axis`, with literals `{"plane": "XY"}` and `{"axis": "Z"}`. A point is a vector from
+  the origin; there is no separate kind.
+- Operations that make them, written inline or as named nodes (a work plane is a named `plane.…` node):
+  `plane.offset` (a plane, a distance along its normal), `plane.of-face` (one flat face; its origin: the model's, or
+  the face's centre), `axis.of-edge` (one straight edge), `axis.of-face` (a cylinder's or cone's axis), `axis.through`
+  (an axis moved to pass through a point). More can be added without breaking anything.
+- **Where a plane goes, one flat face may be given; where an axis goes, one straight edge or one round face.** The
+  evaluator converts, as it converts a group to its shape (`Evaluator.cs:618`). Anything else is an error saying what
+  was given.
+- Each `plane` + `offset` pair becomes one `plane` parameter, each axis choice one `axis` parameter. Kerf's normals
+  stand (XZ's is −Y).
+- **A face's frame**, used wherever a face stands for a plane. The normal is the face's, out of the solid. The origin
+  is the model's origin dropped onto the plane. Then:
+  - a face nearer flat than upright (its normal within 45° of the model's Z, either way: |n · Z| ≥ cos 45°): X is the
+    model's X dropped onto the plane, and Y is normal × X;
+  - any other face: Y is the model's Z dropped onto the plane, and X is Y × normal.
+
+  This gives XY, XZ and YZ on a box's top, front and right faces, keeps every side face upright, and doesn't move when
+  the face is resized: only when its plane moves. There is no knife-edge at a level or an upright face, the two
+  common cases: a top face tilted by a hair keeps its frame. The frame can only jump where a face crosses 45°.
+- **A frame that turns warns.** A selector that stands for a plane records the frame's X in its `expect`. If, after
+  the old frame is carried onto the new normal by the smallest turn, X has turned by more than 30°, the node warns as
+  any changed selection does.
+- **Swarf's frame is the one Kerf is given, always.** Swarf builds a Kerf `Plane` from the origin, X and normal above
+  and passes that: to place a sketch, to project references (D11), to mirror or split. It never calls
+  `new Plane(face)` or `ConstrainedSketch.OnFace(face)`, which choose frames of their own. One function in Core,
+  exported as a helper.
+
+**Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
+circle, `GraphFile.cs`, `CSharpExport.cs`, a plane and an axis editor in the inspector, `ArgumentText` (`XY`,
+`XY + 5 mm`, `Z`, `faces(…)`). **Conventions:** C10, C20 (planes).
+
+## D11. What a Sketch takes
+
+**Today.** The Sketch node has no parameters (`BuiltIn.Sketch.cs:47`). It is drawn in world XY and moved afterwards
+by Place on a plane or Place on a face, whose origin is the face's centre and whose turn the maker can't set
+(`BuiltIn.Sketch.cs:338`). A new sketch arrives as a 40 × 20 rectangle to delete (`Commands.cs:74`). The solve goes
+from nodes to the text form to Kerf (`Evaluator.cs:313`, `SketchNodes.cs:790`).
+
+**The change.**
+
+- **`plane`** (a Plane, default XY): a standard plane, a plane value, or one flat face by a selector, with D10's
+  frame. The sketch's result is placed on it. Its named values (`base.width`, `base.bottom.length`) stay in the
+  sketch's own coordinates. Following a sketch back to its solid, for an Extrude's target or a Hole's, goes through
+  this face, as it goes through Place on a face today. A Sketch has no lead and no base: it's a source.
+- **References.** A new node in a sketch, `geometry.reference` (Reference): `of` is a selector of exactly one model
+  edge, projected onto the plane as fixed reference geometry by Kerf.Sketching (0.9.0 projects a solid's edges and
+  points onto a plane Swarf gives it; what it can't project is refused, saying so). Its result is a line's or an
+  arc's, so constraints and dimensions use it as they use any geometry (`ref1.end`). It has `expect` like any
+  selector, so a model change that moves it elsewhere warns. Ellipses and splines, which Kerf.Sketching 0.9.0 also
+  has, are further `geometry.…` operations and can be added without breaking a file.
+- **`origin`**: a fixed point every sketch has, with no node, reserved as a name inside sketches. The starters hold
+  themselves to it, in place of a construction point fixed at (0, 0).
+- **An empty sketch is a value**: no nodes, "an empty sketch", no error and no warning. What needs faces says it has
+  none, as now. A new Sketch starts empty and goes into sketch mode; with a flat face picked, that face is its plane.
+- Its id becomes `sketch.drawn` (D14).
+- **The solve is built from the nodes,** not through the text. The text form stays what the tools read and write.
+  This isn't a format change; it comes first so that references and the origin are added once.
+
+Drawing with the model in view, snapping, and editing dimensions in place are the roadmap's next phase; they need
+nothing more of the format than this.
+
+**Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
+`Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
+`Commands.SolidBehind`, the export, the sketches page and tutorials 2 and 3. **Conventions:** C20.
+
+## D12. One operation per idea
+
+**Today.** An operation has one fixed output kind (`Operation.cs:165`), so what works on solids and on sketches exists
+twice, and some ideas exist twice for other reasons.
+
+**The change.** `Operation.OutputFollows` names an input whose kind the result has. With it:
+
+| Stays | Takes | Goes |
+|---|---|---|
+| **Extrude** `op.extrude` | `profile`: a sketch, or a selector of faces | `op.extrude-sketch` |
+| **Move** `op.move`, **Rotate** `op.rotate` | a solid or a sketch | `sketch.move` |
+| **Join** `op.join`, **Cut** `op.cut`, **Intersect** `op.intersect` | two solids or two sketches; the tool may be a list | `sketch.union`, `sketch.cut`, `sketch.intersect`, `op.union-all`, `op.cut-all` (`op.union` is renamed) |
+| **Offset** `op.offset` | a sketch (solids can be added later) | (`sketch.offset` is renamed) |
+| **Place** `sketch.place` | a sketch and a plane (D10) | `sketch.on-face` |
+| **Text** `sketch.text` | gains `plane` | |
+
+**Why.** Anti-pattern 8, and the palette: "cut" finds one thing. `Flow.ShapeOf`, the defaults in D2 and the export's
+typing read `OutputFollows`.
+
+**Conventions:** C11, C22.
+
+## D13. Defaults that don't surprise
+
+Every operation in `BuiltIn*.cs` was read for a default or a parameter that a maker wouldn't expect.
+
+| Operation | Today | Format 4 |
+|---|---|---|
+| Box, Cylinder, Cone, Wedge, Sphere, Torus | Centred on the origin, so half of every part is below the bed (`BuiltIn.cs:84`) | A choice, **Origin**: `base` (the default: standing on the XY plane, centred over the origin) or `centre`. Kerf's alignment does both |
+| Cylinder, Sphere, Cone, Torus, Helix | Sized by radius (`BuiltIn.cs:103`) | By **diameter**, as calipers measure and screws are named. A torus has a ring diameter and a tube diameter. Fillets and rounded corners stay radii |
+| Join, Cut, Intersect | A new one takes the node above as Shape and has no Tool (`BuiltIn.cs:221`; run) | D2: the tool is the node above, the target the solid before it; Swap |
+| Intersect | Solids that don't touch give an empty solid passed on with a warning (`BuiltIn.cs:272`; run) | An error, as a cut that leaves nothing already is. The same for sketches and for a feature's Intersect |
+| Extrude | "Both ways" goes the distance each way, so the solid is twice the number typed (`BuiltIn.Sketch.cs:375`) | **Extent**: `distance` or `symmetric`, where the distance is the whole length. The choice is named so that `through-all` and `to-face`, which Kerf already has, are further values |
+| Rotate, Pattern round a circle | About X, Y or Z through the origin | D10: any axis |
+| Mirror, Split, Draft | A plane through the origin, and an offset | D10: any plane |
+| Place on a face | Origin at the face's centre, turned as Kerf chooses | D10's frame; the centre by `plane.of-face` |
+| Fillet, Chamfer, Shell, Draft | Edges or faces chosen for the maker | D7: none, and said |
+| Sketch | Arrives holding a rectangle | D11: empty |
+| Hole | Its points are a parameter called `sketch`; its solid is `shape`; sizes come from a table in code | `at` and `target`; D18 |
+| Text | Its alignment choices are stored as "Center" | D15: keys; shown as "Centre" |
+
+**What diameter doesn't touch.** A sketch's Circle and Arc nodes keep `center` and `radius`: those are where the
+solver put them, in Kerf's terms, not sizes a maker types. The size a maker types is a dimension, and both Radius and
+Diameter exist; sketch mode offers Diameter first on a circle and Radius on an arc, and the Circle starter is sized
+by `diameter` already. Pattern round a circle has no radius: the copies turn about the axis from where the solid is.
+Sweep has none either.
+
+Read and left as they are: a Cut or Intersect feature going into the material (C22); a pattern's count including the
+original; a loop's variable counting from 0; a through hole's depth; Thicken's directions; Sweep's profile placing.
+
+Kerf 0.9.0 already has what the roadmap's feature depth needs: extrude to a face, through all and tapered; chamfers
+of two distances or a distance and an angle; scaling; STEP and STL import; DXF export. Each arrives as a new
+parameter with a default, a new choice or a new operation, so none needs the format to change again. Threads are not
+in Kerf: Swarf builds them from Helix and Sweep.
+
+**Conventions:** C20 (shapes "drawn centred on the origin"), C22.
+
+## D14. One word per idea
+
+In the code, the file, the guide, the assistant tools and conventions.md alike. An operation's id says what its name
+says.
+
+| Was | Is | Where it changes |
+|---|---|---|
+| Object, `value.object`, `ValueKind.Object`, "properties" | **Group**, `value.group`, `ValueKind.Group`, "its named nodes" | The id was kept so 0.1's files would open; they don't |
+| Constrained sketch, `sketch.constrained` | **Sketch**, `sketch.drawn` | The same |
+| Union, Sketch union, Union all, and a feature's "Join" | **Join**, `op.join` | One word for adding a shape to another |
+| Shape (a Boolean's first input) and Target (a feature's) | **Target** | The shape something is joined to, cut from or intersected with. **Shape** stays for what Move, Rotate, Mirror and the patterns work on |
+| Extrude sketch; Move sketch; Sketch cut; Sketch intersection | **Extrude**; **Move**; **Cut**; **Intersect** | D12 |
+| Offset (the `value.vector` node, and Move's parameter) | **Vector** (the node); **By** (`by`, Move's parameter) | "Offset" meant three things |
+| Offset (a plane's) | part of the plane (`plane.offset`'s Distance) | D10 |
+| Offset sketch | **Offset**, `op.offset` | The one meaning left: growing or shrinking a boundary |
+| Sweep (an arc's dimension, `dimension.sweep`; an arc's `sweep`) | **Arc angle**, `dimension.arc-angle`; `angle` | Sweep is the feature |
+| Outline (the kind, the category, `outline.helix`) | **Curve**, `ValueKind.Curve`, `curve.helix` | Only Helix still makes one. C10 and Kerf already call it a curve. Not "path": a path is `bracket.holes[2]` (`PathReference`), and a sketch of open curves is described as "3 open curves", no longer "a path" |
+| Place on a plane, Place on a face | **Place** | D12 |
+| Repeat's id `flow.for` | `flow.repeat` | Id matches name |
+| "The node above" (an input); `TakesAbove` | the node's name; `Lead` | D1 |
+| Selector (used for both) | **Selector**: the rule with its shape, as stored. **Selection**: the edges or faces it gives | D4 |
+| Fingerprint (shown to the maker) | "what it selected when made" | `expect` in the file |
+
+**Kept on purpose:** Graph and Node (D20), Regions, Tool, Result, Group. Kerf's spelling `center` stays in the names
+a path reaches (`circle1.center`), since they are the export's; what a maker reads is British.
+
+**Conventions:** all of them, as a sweep: conventions.md's older text keeps its old words under its dated notes, and
+gains a glossary at the top giving this table.
+
+## D15. A choice is stored by a key, and can be driven
+
+**Today.** A choice is stored as the words shown (`{"choice": "New solid"}`; `Value.cs:90`), and compared in code as
+those words, so rewording a label would break every file that holds it. And a choice must be a literal
+(`Evaluator.cs:592`: "must be chosen, not taken from another node"), so no parameter can ever choose between M3 and
+M4, or between a plain and a countersunk hole: a customiser would be stuck with numbers.
+
+**The change.**
+
+- A choice has a key (lower case, hyphenated: `new`, `join`, `cut`, `intersect`, `to-depth`, `centre`) and a display
+  name. The file and the code use the key. The tools read either and write the name.
+- **A choice argument may refer to a node.** A new value node, **Choice** (`value.choice`), holds one of its own
+  options: `{"choice": "M3", "of": ["M3", "M4"]}`. It can be a parameter, as a Yes or no and a Text can now be:
+  any top-level value node. The value that arrives is checked against the parameter's choices when the node runs,
+  and one that isn't among them is that node's error.
+- Parameters used only for some options (`OnlyWhen`) are decided once the choice's value is known, not from the
+  literal. The export writes a driven choice as a `switch` over its value.
+
+**Conventions:** C11, C8 (parameters).
+
+## D16. Versions, and the file
+
+**Today.** Format 3 (`GraphFile.cs:25`). Every node and inline call carries a version. The selectors are at version 2
+with no version-1 files left to read. The kept files are in `tests/files/0.2`.
+
+**The change.**
+
+- **Format 4.** While this window is open the file also carries `"draft": n`, raised by every pull request that
+  changes the format; a reader refuses any draft but its own, saying the file was made by a development build. Two
+  open pull requests will both raise the same constant and collide. That is intended: the second to merge rebases,
+  takes the next number and regenerates the kept files. The last pull request removes `draft`.
+- **Every operation's version is 1**, and code for older versions goes. `version` is written only when it isn't 1.
+- **Read strictly.** An unknown field, operation, parameter, choice key or step is an error naming it and where. A
+  newer format is refused, as now. Nothing is skipped quietly.
+- A parameter node is `"parameter": {}`, an object, so ranges, steps and labels for a customiser can be added to it.
+- New at the top: `"settings"` (D8's units, D18's export) and `"tables"` (D18). Not the versions of Swarf and Kerf
+  that wrote the file: that would make every save after an upgrade a change to every file under version control.
+- **The promise, from 1.0:** every later Swarf opens every file from the format 1.0 ships on and gives the same
+  model. Kept by a set of files, `tests/files/<format>/` (so `tests/files/0.2` becomes `tests/files/4`), each with its
+  results; a test opens every one with the current build. When an operation's meaning changes, its version rises and
+  a migration upgrades old nodes as they are read (`Migrations` returns for the purpose).
+- **"The same model", across Kerf versions:** the same kinds and the same counts of solids, faces and edges, exactly;
+  volumes, areas and bounding boxes to one part in a million (and bounds to 1e-6 mm); errors and warnings by their
+  codes, not their words.
+- **Until 1.0** the owner's terms stand. If the format must break again after this window, it becomes format 5, the
+  kept set is written again under `tests/files/5` and the old folder is deleted, with the break recorded in
+  conventions.md and reported. From 1.0, folders are only ever added.
+- A way to write the kept files and their results again from the current build (`SWARF_REWRITE_CORPUS=1` on the
+  test), so the pull requests below regenerate them and never merge them by hand.
+
+An example, a filleted plate with a boss drawn on its top face and a hole whose size a parameter chooses:
+
+```json
+{
+  "format": "swarf", "version": 4,
+  "settings": { "units": { "length": "mm" }, "export": { "tolerance": { "number": 0.02, "unit": "mm" },
+                                                         "angle": { "number": 15, "unit": "deg" } } },
+  "tables": { "screws": { "M3": { "clearance": 3.4, "counterbore": 6.5, "counterboreDepth": 3.4,
+                                  "countersink": 6.72, "source": "ISO 273 medium; DIN 974-1; ISO 10642" },
+                          "M4": { "clearance": 4.5, "counterbore": 8, "counterboreDepth": 4.4,
+                                  "countersink": 8.96, "source": "ISO 273 medium; DIN 974-1; ISO 10642" } } },
+  "nodes": [
+    { "id": "h2k8d4w9mz", "name": "screw", "parameter": {}, "operation": "value.choice",
+      "arguments": { "value": { "choice": "M3", "of": ["M3", "M4"] } } },
+    { "id": "mcqe73p2a6", "name": "plate", "operation": "part.box",
+      "arguments": { "length": { "number": 80, "unit": "mm" }, "width": { "number": 2, "unit": "in" },
+                     "height": { "number": 8, "unit": "mm" } } },
+    { "id": "j6dfdd3zv5", "name": "rounded", "operation": "op.fillet",
+      "arguments": { "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
+                                "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
+                                "expect": { "count": 4, "types": ["line"], "elements": [] } },
+                     "radius": { "number": 6, "unit": "mm" } } },
+    { "id": "q8w2n5k7xr", "name": "boss", "operation": "sketch.drawn",
+      "arguments": { "plane": { "select": "faces", "of": { "node": "j6dfdd3zv5" },
+                                "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": -1 } ],
+                                "expect": { "count": 1, "types": ["plane"], "elements": [], "frame": [1, 0, 0] } } },
+      "blocks": [ { "name": "nodes", "nodes": [] } ] },
+    { "id": "t4y9c3h6ps", "name": "part", "operation": "op.extrude",
+      "arguments": { "profile": { "node": "q8w2n5k7xr" }, "distance": { "number": 4, "unit": "mm" },
+                     "result": { "choice": "join" }, "target": { "node": "j6dfdd3zv5" } } },
+    { "id": "b7n3x5c2ft", "operation": "op.chamfer",
+      "arguments": { "edges": { "select": "edges", "of": { "node": "t4y9c3h6ps" },
+                                "steps": "unset", "expect": "unset" },
+                     "length": { "number": 1, "unit": "mm" } } }
+  ]
+}
+```
+
+(`elements` is shown empty for room. The last node is a Chamfer just added: it chamfers nothing, and says so.)
+
+**Conventions:** C11, C13.
+
+## D17. Errors and warnings are data
+
+**Today.** `ErrorValue(Code, Message)` (`Value.cs:187`); warnings are strings (`Value.cs:34`). Kerf's text reaches the
+maker as it is through `ErrorValue.From` (`Value.cs:195`), the selector steps (`SelectorSteps.cs:162`), the
+evaluator's catch-all (`Evaluator.cs:915`), Draft, Loft, export and the solver's warnings (run). A failed node's
+dependants each say "Not run" with no link to the failure. Kerf's diagnostics already carry a code and the shapes
+involved (`Diagnostic.Shapes`: a fillet too large names all twelve edges); `ErrorValue.From` keeps the code and
+message and drops the shapes.
+
+**The change.** An error, and each warning (a `Notice`), has:
+
+- `Code`, stable (`swarf.selects-nothing`, Kerf's own for Kerf's);
+- `Message`: what failed, in plain words, naming the operation and the input;
+- `Try`: what to do about it, where Swarf knows;
+- `Where`: the edges, faces or points involved, Kerf's own carried through wherever Kerf names them, so the view can
+  draw them and the tools can describe them ("edge 7, a 12 mm line at (0, 5, 10)");
+- `Detail`: the kernel's own words, shown under the message, never in its place;
+- `Cause`: on a "not run", the node whose failure is the root, so a list of problems shows one failure with what
+  waits on it, root first.
+
+One table in Core (`Explain`) turns a Kerf code, for a given operation, into Swarf's message and what to try. A code
+it doesn't know reads "Kerf couldn't build this fillet", with Kerf's words as the detail. The two-argument constructor
+stays, so the operations' own errors need no rewrite. A standing set of hard cases is kept as tests: a fillet of half
+a face's width, three fillets at a corner, a shell of a filleted body, a pattern of a hundred.
+
+The problems list, the failing edge drawn on the model, and `check` in the app are interface work on top of this.
+
+**Touches.** `Value.cs`, `Evaluator.cs` (`Arguments`, `Safely`), `Results.From`, new `Explain.cs`, `NodeText`,
+`AssistantTools.Check` and `Describe`, the results files, the errors-and-warnings page. **Conventions:** C10.
+
+## D18. Tables and settings are in the document
+
+**Screw sizes. Today:** `Holes.Screws`, five rows in code (`Holes.cs:23`), chosen by a Size that must be a literal.
+
+**The change.**
+
+- A Hole keeps **`size`**: a key (`M3`) into the document's own screw table, or `custom`. Being a choice, it can be
+  driven by a parameter (D15), so a customiser can offer M3 or M4. With `custom` the Hole holds its own numbers
+  (diameter, head diameter, counterbore depth, countersink angle), as now.
+- **The rows a document uses are copied into it** (`"tables": {"screws": {…}}`, each row with its source). Choosing a
+  size in a Hole, or wiring a Choice node's options to one, copies in the rows it names from the app's table if they
+  aren't there. The evaluator reads only the document's table; a size with no row there is the Hole's error, with
+  "Add M5 from Swarf's table" beside it. So a file means the same on every machine, and editing the app's table
+  changes no model already made.
+- **Editing a row in the document** is an ordinary edit, undoable, and changes every Hole that uses it: one place to
+  open up every M3 hole by a tenth for a printer that prints tight. A printer's fit profile, later, grows from this.
+- The app's table is a data file shipped with Swarf, each row citing its standard, M2 to M12 and the common imperial
+  sizes, plus the maker's own rows, which add to it or replace its rows. The maker's rows are kept through the
+  preferences interface (`IPreferences`: a file on the desktop, local storage in the browser), not a path.
+- The C# export writes a fixed size's numbers as constants, and a driven one as a small table.
+
+**Export tolerance. Today:** Kerf's default deflection, unseen and unchangeable (`ShapeExport.cs:28`).
+
+**The change.** Swarf's own settings: a tolerance (how far a facet may stand off the true surface) of 0.02 mm and an
+angle of 15°. They are in the document's `settings` from the moment it is made, written out, so a later Swarf with
+other defaults exports the same mesh. Changing them, in the export dialogue or anywhere, is an ordinary edit to the
+document, undoable, and never a side effect of exporting.
+
+**Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
+`ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.
+
+## D19. Integrations
+
+- **Assistant tools, the command line, MCP** (one set of tools, `AssistantTools`): `above` is shorthand (D1); `add`
+  says what now uses the new node (D2); `delete` and `move` say every input they changed, and `move` never changes
+  one; selectors keep their text and gain the new steps (D5); numbers take the new units (D8); planes and axes are
+  written `XY`, `XY + 5 mm`, `Z`, or a selector (D10); choices by name or key, or `@screw` (D15); errors arrive with
+  their code, what to try and where (D17). `operations` lists the merged set. The skill and the instructions shared by
+  MCP and the chat panel are rewritten in the pull request that changes each. No tool is renamed.
+- **C# export:** no `Above`; loops start from `from`; selections as D4; the frame, the new selector steps and holes as
+  helpers written only when used; millimetres always. The rule stands: it compiles and gives the graph's result,
+  checked by the tests over every kept file.
+- **`Kerf.Swarf.Show` and the VS Code viewer:** unaffected. The scene file is at version 1 and has no legacy.
+- **Kerf:** 0.9.0 breaks nothing in 0.8.0's API and is taken first (F0). The sketch's references need its projected
+  geometry. One pull request to Kerf is wanted, and gates only the made-by step (F14): history recorded by extrude,
+  revolve, thicken, shell, mirror and the primitives (D5). Request 11 is fixed in 0.9.0; request 12 isn't, so Swarf's
+  own check for a sketch with no faces stays. C5 gains the owner's permission of 19 November 2026 in the pull request
+  that first uses it.
+- **Imports,** which the roadmap brings soon (STEP, STL, SVG, a reference image), have a form waiting, so they can
+  be added without a break. An import is a node whose `file` argument is a new argument kind: either
+  `{"file": {"path": "parts/motor.step", "hash": "sha256:…", "size": 48213}}`, the path relative to the document
+  where it can be, or the content itself, `{"file": {"name": "logo.svg", "hash": "sha256:…", "data": "…"}}`, which is
+  the only form the browser can keep and the one that lets a document travel alone. A missing file is the node's
+  error. A file whose content no longer matches its hash is read, with a warning on the node saying it has changed
+  since it was brought in, until the maker takes the new file (an ordinary edit that records the new hash). An older
+  Swarf refuses a file holding one, as it refuses anything it doesn't know.
+
+## D20. Considered, and left alone
+
+- **Graph and Node.** The gap report finds "Graph" an odd word for a list. The owner chose both words on 17 November
+  and the rename was done at real cost. They stay one word each, everywhere. What a maker reads isn't in the file, so
+  the vocabulary pass before 1.0 can test them on newcomers without a format change.
+- **The graph's result is its last top-level node** (`ShapeExport.cs:59`). An explicit list of outputs can be added
+  later without breaking a file.
+- **Functions live in their file.** A shared library needs imports, which can be added.
+- **The tools' selector text** keeps Kerf's spelling, which is also the export's.
+- **Assemblies** (0.3.0) add operations and values; nothing here needs to change for them.
+
+## Worked cases
+
+Each is walked through the rules above. Names are as the graph would show them.
+
+1. **A Number between a Box and its Fillet.** `plate`, `fillet1` (of plate). Add a Number after plate. It has no
+   base (D2.5): nothing changes. `fillet1` is no longer directly after plate, so its row names its input, "plate".
+   Today the Fillet would be handed a number.
+2. **A hole put into a chain.** `plate`, `fillet1` (of plate). Select plate, add a Cylinder: no base, nothing
+   changes. Select the cylinder, add Cut. Its tool is the cylinder (D2.1). Its target is the nearest solid above the
+   tool not on the tool's chain: the chain is just the cylinder, so it's plate (D2.2). Cut's base is its target, so
+   it takes plate's place below (D2.3): `fillet1` is now of `cut1`. Said: "1 input now uses cut1: fillet1."
+3. **Deleting that Cut.** `fillet1` uses it, so it is asked: "fillet1 will round plate instead." Its plain users take
+   its base, the target, not its lead, the tool. Afterwards: "nothing uses cylinder1." `fillet1`'s `expect` will
+   probably warn, since the hole's rim has gone: loud.
+4. **A Fillet added early, under a sketch on a face.** `plate`; `boss`, a Sketch whose plane is plate's top face;
+   `part`, an Extrude of boss joined to target plate. Select plate, add Fillet. It is of plate, and that is its base.
+   Below it, every plain reference to plate changes: the `of` in boss's plane, and part's target. Said: "2 inputs now
+   use fillet1: boss's plane, part's target." The boss is drawn on the filleted plate and joined to it. (Under the
+   first draft's "first node below that continues plate", part would have gone on joining the unfilleted plate.)
+5. **A Fillet on the tool.** `plate`, `cylinder1`, `cut1` (target plate, tool cylinder1). Select the cylinder, add
+   Fillet: of cylinder1, base cylinder1. `cut1`'s tool becomes `fillet1`; its target, plate, isn't touched.
+6. **Two branches off one plate, on purpose.** `plate`; `fillet1` (of plate); far below, `mirror1` (shape plate), the
+   maker having gone back to the plain plate. Select plate, add Chamfer. Both change: "2 inputs now use chamfer1:
+   fillet1, mirror1." That is what a timeline means, and it is said by name; to keep `mirror1` on the plain plate
+   the maker puts that one back from the message. A rule that changed only the first would have been right here and
+   wrong in case 4, where nothing says which use is "the chain".
+7. **A target the tool refers to.** `plate`; `boss`, a Sketch on plate's face; `post`, an Extrude of boss making a
+   new solid; add Join after post. The tool is post. Post's chain is post alone (a new solid has no base), so plate
+   isn't left out, and it is the target. Likewise a cylinder whose height is `plate.height * 2`: it refers to plate
+   but isn't made from it. A moved cylinder is different: `cylinder1`, `moved1` (shape cylinder1), then Cut: the
+   chain is moved1 and cylinder1, both left out, and the target is the plate above them.
+8. **A new Fillet before its edges are picked.** Add Fillet after `cut1` from the palette. Its selector is of cut1
+   with no rule (D7), so its base is cut1 and it takes cut1's place below at once. Until edges are picked it gives
+   cut1's solid unchanged, with its warning; the nodes below work on that and show what they showed. Pick two edges:
+   the selector gets its rule and its `expect`, and the fillet appears, here and in everything below.
+9. **The first node of a block.** In an empty group, add Fillet: the search for a lead walks outwards, to the nearest
+   solid above the group. In a loop's body, the lead is the loop itself, meaning its running result, and later nodes
+   in the body that worked on the running result now work on the fillet. In a function's body, it is the function's
+   first input, if that is a solid.
+10. **Splicing.** `cylinder1`, `plate`, `cut1` (target plate, tool cylinder1), `fillet1` (of cut1). Shift-drag fillet1
+    above cut1. Out: nothing uses fillet1, so
+    nothing to hand on. In: its base becomes plate, the node before its new place, and it takes plate's place below:
+    `cut1`'s target becomes fillet1. Asked first: "fillet1 will round plate; cut1 will cut from fillet1."
+11. **A made-by selector when a step is added.** `cut1`; `fillet1`, whose edges are `edges(@cut1: .MadeBy(@cut1))`.
+    Add a Chamfer after cut1. `fillet1`'s `of` becomes chamfer1; the step still names cut1 (D2.3). Now the node named
+    isn't the selector's own shape, so it is an error: "Swarf can't yet follow cut1's edges through the later steps."
+    The maker picks again, or moves the chamfer below. Never a quiet change of which edges.
+12. **Duplicating a loop.** A Repeat named `holes` whose body has `hole` (a Cut of the running result) using the
+    loop's variable. The copy is `holes2`; its body's references to its owner and to the variable point to the copy;
+    `hole`, which shares the names around the loop, becomes `hole2`. The copy's From is what the original's is.
+13. **An inch document.** The document's unit is `in`. Typing `2` into a Box's length stores `2 in`. Typing
+    `width + 0.5` where width is a length stores `width + 0.5 in`. Switching the document to `mm` changes the labels
+    on results and what the next bare number means; both stored numbers stay in inches.
+
+## Faults found on the way, outside the format
+
+For the groundwork, not this window: Fix's empty optional "at" says "Needs an offset." and calls a point an offset;
+the palette's Symmetric offers constraint nodes as points; the desktop saves no theme, no recent files and no
+autosave. The inspector's "A selector" and "Unknown selector" faults go with D4 and D9.
+
+## The work
+
+Eighteen pull requests in Swarf and one in Kerf, each on a branch from `main`, each mergeable on its own, none
+stacked. Each updates the examples, the kept files (by regenerating), the guide's pages, the tools and conventions.md
+for what it changes, and raises `draft`. "Beside" names pull requests that may be open at the same time and says who
+rebases; anything not named there waits.
+
+| # | Pull request | Decisions | Lane | Owns (chiefly) | After | Beside | Size |
+|---|---|---|---|---|---|---|---|
+| F0 | **Take Kerf 0.9.0** | | Core | `Directory.Packages.props`, kerf-requests.md | | P0 | S |
+| P0 | **Split the four large files** into partials along their existing regions, with no change in behaviour: `GraphPanel` (`.Push`, `.Naming`, `.Header`), `MainView` (`.Commands`, `.Files`, `.Messages`), `Inspector` (a static `Editors`, `.Sources`, `.Selectors`, `Fluent` its own file), `SketchMode` (its records, and `SketchCommands` by its regions) | | Shell | those four files | | F0 | S |
+| F1 | **File groundwork**: format 4 and `draft`; strict reading; versions to 1; choices by key; `parameter` as an object; `settings`; the kept-files test, its tolerances and its rewrite switch; `tests/files/4` | D15 (keys), D16 | Core | `GraphFile.cs`, `Operation.cs`, choice definitions and comparisons across `BuiltIn*.cs`, `tests/files` | F0, P0 | alone | M |
+| F2 | **Names**: every rename in D14 that isn't a merge (ids, kinds, display names, parameter names, `TakesAbove` to `Lead`), mechanically; conventions.md's glossary | D14 | all | everything, briefly | F1 | alone | M |
+| F3a | **Inputs by id**: `Above` out of the model, the evaluator, the file and the export; From on flow nodes. Rails, runs and moves keep working by reading "refers to the node before" where they read `Above` (`Moves.TakesAbove`, `GraphPanel.cs:240-256`); Shift-move keeps today's effect on those references until F4. Add fills the lead from the node before and changes nothing else, but for `AddForSelection`'s one node; delete leaves its users' inputs missing, loudly | D1, D3 | Core | `Graph.cs`, `Evaluator.cs` (`Resolve`, `Seed`, `RunFlow`), `Flow.cs`, `GraphFile.cs` (arguments), `CSharpExport.cs`, `SketchNodes.cs:767`, `Tree.cs`, `Moves.cs` (`TakesAbove`, `HasAbove`), `References.cs`, `Relations.cs`, `Selectors.cs`, `ArgumentText.cs` (`above`), `Inspector.Sources`, examples | F2 | F6, F8 (they rebase) | L |
+| F6 | **Numbers and vectors**: units stored, the document's unit, no bare numbers, the decimal comma, vectors as three expressions, points for sketch positions, any argument as a function input's default | D8, D9 | Core | `Expressions.cs`, `BuiltIn.Expressions.cs`, `ArgumentText.cs` (numbers), `Editors` (number, vector), `GraphFile.cs` (literals, defaults), `Graph.cs` (`Literal`) | F2 | F3a, F8 | M |
+| F8 | **Errors as data**: the structure, causes, `Explain`, Kerf's shapes carried through, the hard cases | D17 | Core | `Value.cs` (errors), `Explain.cs`, `Evaluator.cs` (`Arguments`, `Safely`), `AssistantTools.Check` and `Describe`, `NodeText` | F2 | F3a, F6 | M |
+| F3b | **Add, delete, duplicate**: the base; D2's add rules, with the timeline; the Boolean defaults and Swap; delete asked, handing on; duplicate; what is said | D2 (add, delete, duplicate), D13 (Booleans) | Core | `Operation.cs` and `BuiltIn*.cs` (the base), `Commands.cs`, `MainView.Messages`, `AssistantTools` (`Add`, `Delete`) | F3a | S1; F6 and F8 if still open | L |
+| S1 | **The sketch's solve from its nodes**, not through the text; no format change | D11 (prep) | Sketching | `Sketching/*.cs` | F3a (which edits `SketchNodes.cs:767`) | F3b | M |
+| F4 | **Moves on dependencies**: plain move, splice in place of the kept Relink, rails as a picture; paste | D2 (move, paste) | Shell | `Moves.cs`, `Relations.cs`, `GraphPanel.Push`, `MainView.Messages` | F3b | F9 | M |
+| F9 | **Planes and axes**: the kinds, the operations, the conversions, the frame; Rotate, Mirror, Split, Draft, Pattern round a circle and Place converted; Place merged | D10, D12 (Place) | Core | `Value.cs` (kinds), `BuiltIn.Planes.cs`, `BuiltIn.Patterns.cs`, `BuiltIn.Shaping.cs`, Rotate, Place, a plane and an axis editor | F6, F3b | F4 | L |
+| F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9); `expect` required, `unset`, and a selector with no rule | D4, D5 (form), D6 (never absent), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
+| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins, the frame's X, loops and functions; the old selection's marks; suggestions in place of defaults | D5 (three steps), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
+| F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
+| F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
+| F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
+| F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
+| K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |
+| F14 | **The made-by step**, of the selector's own shape | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M |
+
+The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then
+F5; then F7 with F10; then F11 with F12; then F13. F14 follows Kerf. At most three are open at once, and the Core lane
+(F1, F2, F3a, F3b, F9, F5, F10) is the critical path. Nothing but F14 waits on Kerf. Lanes not named in a row are free
+for work outside this document (the desktop's safety nets, the palette, the view's grid and origin), which after P0
+touches none of the files owned above except `MainView.Messages`.
+
+## Conventions this changes, for the owner
+
+| Convention | Change |
+|---|---|
+| C5 | Kerf may be changed by pull request where Swarf needs it (owner, 19 November 2026); requests stay the usual route |
+| C7 | "The row above is part of the structure" is reversed: inputs are references by id; the node above is a default and a display (D1) |
+| C8 | Flow nodes take From; a group's id and kind are Group; Repeat's id; a function input's default is any argument; any top-level value node can be a parameter (D3, D9, D14, D15) |
+| C9 | Selections in the export; helpers for the frame and the new steps; a driven choice as a switch (D4, D5, D10, D15) |
+| C10 | Planes and axes built; numbers stored with their typed unit, never bare; vectors are three expressions; errors and warnings are data; the kind Curve (D8, D9, D10, D14, D17) |
+| C11 | Lead replaces "takes the row above", and the base is new; `OutputFollows`; choices by key, and driven; versions back to 1 (D1, D12, D15, D16) |
+| C13 | Format 4, read strictly; settings and tables in the document; the promise from 1.0 and the kept files (D16, D18) |
+| C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element with margins and never absent; no selection chosen for the maker (D4 to D7) |
+| C15, and the rule on asking first | Adding a step is said, with what now uses it, not asked; deleting or splicing what others use is asked (D2) |
+| C20 | A Sketch takes a plane, holds references, has an origin, starts empty; its id; the solve from nodes; shapes no longer "drawn centred on the origin, then moved"; one frame for a face, Swarf's (D10, D11, D13) |
+| C21 | The tools' shorthand `above`; `move` never changes an input; structured errors; units (D19) |
+| C22 | Target for Booleans too; Join; one Extrude; a Hole's size a key into the document's table (D12, D14, D18) |
+
+Six of these reverse something the owner chose, and are worth a look before F3a starts: the node above as structure
+(C7, deliberate when written); re-linking moves becoming splices (18 November); primitives no longer centred as
+Kerf's are; "both ways" no longer build123d's; a new sketch no longer starting as a rectangle (18 November); and
+`value.object` and `sketch.constrained` renamed.
