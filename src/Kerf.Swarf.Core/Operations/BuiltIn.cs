@@ -486,7 +486,7 @@ public static partial class BuiltIn
                 Default = new TextValue(""),
                 Documentation = "Kerf's selector steps, as C# writes them.",
             },
-            new Parameter("fingerprint", "Fingerprint", ValueKind.Text)
+            new Parameter("fingerprint", "Selected when made", ValueKind.Text)
             {
                 Default = new TextValue(""),
                 Documentation = "What it selected when it was made; a large difference later is a warning (C14).",
