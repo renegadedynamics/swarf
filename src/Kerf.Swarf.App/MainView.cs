@@ -43,7 +43,7 @@ public sealed class MainView : UserControl
         Store = store;
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
         Model = new ModelView(store);
-        _palette = new Palette(PaletteItems);
+        _palette = new Palette(PaletteItems, () => Preferences);
         _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
@@ -432,7 +432,7 @@ public sealed class MainView : UserControl
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
             if (fits)
             {
-                items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
+                items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation, Id: op.Id));
             }
         }
 

@@ -1,0 +1,301 @@
+using System.Diagnostics;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// The palette finds things by the words people bring (PaletteSearch's remarks give the ranking rule): words from other
+/// CAD programs and plain English, with typing errors and in any order; and it says plainly what Swarf hasn't got.
+/// </summary>
+public sealed class PaletteSearchTests
+{
+    /// <summary>Everything the palette offers outside a sketch, as the main view lists it.</summary>
+    private static IReadOnlyList<PaletteItem> Catalogue() =>
+        new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()).PaletteCommands();
+
+    /// <summary>Every operation, those offered only in a sketch too, and every command.</summary>
+    private static List<PaletteItem> Everything() =>
+    [
+        .. Registry.Default.All.Where(o => o.Category != BuiltIn.ExpressionCategory)
+            .Select(o => new PaletteItem(o.DisplayName, o.Category, o.Icon, () => { }, Description: o.Documentation, Id: o.Id)),
+        .. Catalogue().Where(i => i.Id is null),
+    ];
+
+    private static PaletteResult Find(string query) => PaletteSearch.Find(Catalogue(), query);
+
+    /// <summary>The first result for each word a newcomer brings, and the hint when Swarf's word for it differs. The
+    /// words "Why" listed in the pull request, the synonyms asked for, typing errors and words out of order.</summary>
+    [AvaloniaTheory]
+    // Words from other programs that found nothing before.
+    [InlineData("pocket", "Extrude sketch", "pocket")]
+    [InlineData("boss", "Extrude sketch", "boss")]
+    [InlineData("pad", "Extrude sketch", "pad")]
+    [InlineData("emboss", "Text", "emboss")]
+    [InlineData("engrave", "Text", "engrave")]
+    [InlineData("array", "Pattern in a line", "array")]
+    [InlineData("subtract", "Cut", "subtract")]
+    [InlineData("difference", "Cut", "difference")]
+    [InlineData("combine", "Union", "combine")]
+    [InlineData("merge", "Union", "merge")]
+    [InlineData("add", "Union", "add")]
+    [InlineData("bevel", "Chamfer", "bevel")]
+    [InlineData("hollow", "Shell", "hollow")]
+    [InlineData("thicken", "Thicken", null)]
+    [InlineData("revolve", "Revolve", null)]
+    [InlineData("lathe", "Revolve", "lathe")]
+    [InlineData("spin", "Revolve", "spin")]
+    [InlineData("loft", "Loft", null)]
+    [InlineData("blend", "Loft", "blend")]
+    [InlineData("sweep", "Sweep", null)]
+    [InlineData("pipe", "Sweep", "pipe")]
+    [InlineData("mirror", "Mirror", null)]
+    [InlineData("flip", "Mirror", "flip")]
+    [InlineData("reflect", "Mirror", "reflect")]
+    [InlineData("pattern", "Pattern in a line", null)]
+    [InlineData("repeat", "Repeat", null)] // the loop's own title comes before the patterns' synonym
+    [InlineData("copy", "Pattern in a line", "copy")]
+    [InlineData("move", "Move", null)]
+    [InlineData("translate", "Move", "translate")]
+    [InlineData("rotate", "Rotate", null)]
+    [InlineData("turn", "Rotate", "turn")]
+    [InlineData("hole", "Hole", null)]
+    [InlineData("drill", "Hole", "drill")]
+    [InlineData("bore", "Hole", "bore")]
+    [InlineData("counterbore", "Hole", "counterbore")]
+    [InlineData("countersink", "Hole", "countersink")]
+    [InlineData("text", "Text", null)]
+    [InlineData("label", "Text", "label")]
+    [InlineData("letters", "Text", "letters")]
+    [InlineData("sketch", "Sketch", null)]
+    [InlineData("draw", "Draw the selected sketch in the view", null)] // a title starting with the word comes first
+    [InlineData("2d", "Sketch", "2d")]
+    [InlineData("dimension", "Sketch", "dimension")]
+    [InlineData("constrain", "Example: a constrained sketch, a link", null)] // a title word before a synonym
+    [InlineData("cube", "Box", "cube")]
+    [InlineData("ball", "Sphere", "ball")]
+    [InlineData("slice", "Split", "slice")]
+    [InlineData("taper", "Draft", "taper")]
+    [InlineData("spiral", "Helix", "spiral")]
+    [InlineData("help", "Open the guide", null)]
+    [InlineData("zoom", "Fit the model in the view", "zoom to fit")]
+    // Typing errors.
+    [InlineData("filet", "Fillet", null)]
+    [InlineData("chamfre", "Chamfer", null)]
+    [InlineData("extude", "Extrude", null)]
+    [InlineData("revovle", "Revolve", null)]
+    [InlineData("substract", "Cut", "subtract")]
+    // Anywhere in a word, and words in any order.
+    [InlineData("rude", "Extrude", null)]
+    [InlineData("sketch extrude", "Extrude sketch", null)]
+    [InlineData("corners round", "Round corners", null)]
+    [InlineData("circle pattern", "Pattern round a circle", null)]
+    [InlineData("press pull", "Extrude", "press pull")]
+    // Descriptions, last.
+    [InlineData("funnel", "Loft", "funnel")]
+    [InlineData("mould", "Draft", "mould")]
+    [InlineData("wall thickness", "Shell", "wall thickness")]
+    [InlineData("screw", "Hole", "screw hole")]
+    public void A_word_people_bring_finds_Swarfs_word_first(string query, string first, string? because)
+    {
+        var result = Find(query);
+        Assert.Null(result.Absent);
+        var top = result.Found[0];
+        Assert.Equal(first, top.Item.Title);
+        Assert.Equal(because, top.Because);
+    }
+
+    [AvaloniaFact]
+    public void Round_finds_Fillet_and_says_why()
+    {
+        // Titles with "round" in them come first (the rule), Fillet next, saying it matched "round".
+        var found = Find("round").Found;
+        Assert.Equal(["Round corners", "Rounded rectangle", "Pattern round a circle", "Section box round the picks", "Fillet"],
+            found.Take(5).Select(f => f.Item.Title));
+        Assert.Equal("matches ‘round’", found[4].Hint);
+    }
+
+    [AvaloniaFact]
+    public void The_tiers_come_in_order_and_ties_keep_the_catalogues_order()
+    {
+        // Exact title, then a title starting with it, then the word elsewhere in a title, then a synonym.
+        Assert.Equal(
+            [("Cut", PaletteTier.ExactTitle), ("Cut all", PaletteTier.TitleStart), ("Sketch cut", PaletteTier.Title), ("Extrude sketch", PaletteTier.Synonym)],
+            Find("cut").Found.Take(4).Select(f => (f.Item.Title, f.Tier)));
+
+        // Equal matches keep the catalogue's order: a line before a circle, Union before Union all.
+        Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Union", "Sketch union", "Union all"], Find("merge").Found.Select(f => f.Item.Title));
+
+        // A synonym before a description: Rotate ("turn") before Draft (whose description "turns").
+        var turn = Find("turn").Found;
+        Assert.Equal(PaletteTier.Synonym, turn[0].Tier);
+        Assert.Contains(turn, f => f.Item.Title == "Draft" && f.Tier == PaletteTier.Description);
+        Assert.True(turn.Select(f => f.Tier).SequenceEqual(turn.Select(f => f.Tier).Order()));
+
+        // A typing error in the title, before a synonym.
+        var extude = Find("extude").Found;
+        Assert.Equal([PaletteTier.TitleTypo, PaletteTier.TitleTypo], extude.Take(2).Select(f => f.Tier));
+    }
+
+    [AvaloniaFact]
+    public void The_same_search_always_lists_the_same()
+    {
+        var catalogue = Catalogue();
+        foreach (var query in new[] { "round", "cut", "array", "s", "e", "pattern" })
+        {
+            var once = PaletteSearch.Find(catalogue, query).Found.Select(f => f.Item.Key).ToList();
+            var again = PaletteSearch.Find([.. catalogue], query).Found.Select(f => f.Item.Key).ToList();
+            Assert.Equal(once, again);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Short_words_have_no_typing_errors_and_short_synonyms_none_either()
+    {
+        // "text" is one from "next", "hollow" one from "follow": neither is offered.
+        Assert.DoesNotContain(Find("text").Found, f => f.Item.Title == "Next view");
+        Assert.DoesNotContain(Find("hollow").Found, f => f.Item.Title == "Sweep");
+        Assert.Equal(1, PaletteSearch.Distance("chamfre", "chamfer", 2));
+        Assert.Equal(2, PaletteSearch.Distance("spline", "split", 2));
+    }
+
+    // ----- What Swarf hasn't got
+
+    [AvaloniaTheory]
+    [InlineData("thread", new[] { "Helix", "Sweep", "Hole" })]
+    [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
+    [InlineData("import", new[] { "Open…", "Open the guide" })]
+    [InlineData("step import", new[] { "Open…", "Open the guide" })]
+    [InlineData("measure", new string[0])]
+    [InlineData("trim", new[] { "Regions" })]
+    [InlineData("spline", new[] { "Loft" })]
+    [InlineData("ellipse", new[] { "Slot" })]
+    [InlineData("assembly", new[] { "List", "Group" })]
+    [InlineData("joint", new[] { "List", "Group" })]
+    [InlineData("scale", new[] { "Number" })]
+    [InlineData("resize", new[] { "Number" })]
+    [InlineData("hull", new[] { "Loft", "Offset sketch" })]
+    [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
+    public void A_word_for_something_Swarf_hasnt_got_says_so_and_offers_only_the_ways_round_it(string query, string[] ways)
+    {
+        var result = Find(query);
+        Assert.NotNull(result.Absent);
+        Assert.Contains("yet", result.Absent.Message, StringComparison.Ordinal);
+        Assert.Equal(ways, result.Found.Select(f => f.Item.Title));
+    }
+
+    [AvaloniaFact]
+    public void Thread_says_Swarf_has_none_and_that_a_helix_and_a_sweep_make_one()
+    {
+        var thread = Find("thread");
+        Assert.StartsWith("Swarf has no thread operation yet.", thread.Absent!.Message, StringComparison.Ordinal);
+        Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
+        // True today: the helix is a path to sweep a thread's profile along.
+        Assert.Contains("thread", Registry.Default["outline.helix"].Documentation, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public void Typing_towards_a_real_word_isnt_taken_for_an_absent_one()
+    {
+        Assert.Null(Find("spli").Absent); // Split, not "spline"
+        Assert.Equal("Split", Find("spli").Found[0].Item.Title);
+        Assert.Null(Find("join").Absent); // Union's synonym, not "joint"
+        Assert.Equal("Union", Find("join").Found[0].Item.Title);
+    }
+
+    /// <summary>The list can't go stale quietly: once Swarf has something (a title or a synonym matches the word as
+    /// typed), the word must come off the absent list.</summary>
+    [AvaloniaFact]
+    public void No_absent_word_matches_a_real_operation_or_command()
+    {
+        var everything = Everything();
+        var stale = PaletteAbsent.Table.SelectMany(a => a.Words)
+            .SelectMany(w => everything.Where(i => PaletteSearch.MatchesExactly(i, w)).Select(i => $"\"{w}\" matches {i.Key}"))
+            .ToList();
+        Assert.True(stale.Count == 0, "These are no longer absent; take them off PaletteAbsent or reword them: " + string.Join("; ", stale));
+    }
+
+    // ----- The tables name what exists
+
+    [AvaloniaFact]
+    public void Every_synonym_and_every_way_round_names_something_the_palette_offers()
+    {
+        var keys = Everything().Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        // A renamed operation or command leaves its key here naming nothing: say which, so it's renamed here too.
+        var missing = PaletteSynonyms.Table.Keys.Concat(PaletteAbsent.Table.SelectMany(a => a.Ways)).Where(k => !keys.Contains(k)).ToList();
+        Assert.True(missing.Count == 0, "No operation or command is called: " + string.Join(", ", missing));
+    }
+
+    [AvaloniaFact]
+    public void Synonyms_are_lower_case_and_not_the_titles_own_words()
+    {
+        foreach (var (key, synonyms) in PaletteSynonyms.Table)
+        {
+            Assert.All(synonyms, s => Assert.Equal(s.ToLowerInvariant(), s));
+            Assert.Equal(synonyms.Length, synonyms.Distinct().Count());
+            var title = Everything().First(i => i.Key == key).Title;
+            Assert.DoesNotContain(synonyms, s => string.Equals(s, title, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    // ----- Speed
+
+    [AvaloniaFact]
+    public void Searching_the_whole_catalogue_is_quick()
+    {
+        var everything = Everything();
+        string[] queries = ["pocket", "round", "filet", "sketch extrude", "wall thickness", "thread", "x", "chamfre", "export as step", "zzzz"];
+        PaletteSearch.Find(everything, "warm up");
+        var watch = Stopwatch.StartNew();
+        const int rounds = 50;
+        for (var i = 0; i < rounds; i++)
+        {
+            foreach (var q in queries)
+            {
+                PaletteSearch.Find(everything, q);
+            }
+        }
+
+        var each = watch.Elapsed.TotalMilliseconds / (rounds * queries.Length);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{everything.Count} items: {each:F3} ms a search");
+        // A key press must feel instant; a search of the whole catalogue takes well under a millisecond on a laptop.
+        Assert.True(each < 5, $"A search of {everything.Count} items took {each:F2} ms.");
+    }
+
+    // ----- Recently used
+
+    [Fact]
+    public void Recently_used_keeps_the_newest_first_once_each_and_five_at_most()
+    {
+        string? list = null;
+        foreach (var key in new[] { "op.fillet", "part.box", "op.fillet", "Save", "op.cut", "op.shell", "op.hole", "op.loft" })
+        {
+            list = Palette.Remember(list, key);
+        }
+
+        Assert.Equal(["op.loft", "op.hole", "op.shell", "op.cut", "Save"], Palette.Recent(list));
+    }
+
+    [AvaloniaFact]
+    public void Recently_used_lead_an_empty_search_and_what_isnt_offered_is_passed_over()
+    {
+        var catalogue = Catalogue();
+        var listed = Palette.RecentFirst(catalogue, "op.fillet\ngeometry.line\npart.box");
+        Assert.Equal(["Fillet", "Box"], listed.Take(2).Select(i => i.Title));
+        Assert.Equal(catalogue.Count, listed.Count);
+        Assert.Equal(catalogue.Where(i => i.Key is not ("op.fillet" or "part.box")), listed.Skip(2));
+    }
+
+    [Fact]
+    public void A_follow_up_choice_is_matched_by_its_title_alone()
+    {
+        PaletteItem[] sides = [new("6 sides, a hexagon", "Polygon", "", () => { }), new("8 sides, an octagon", "Polygon", "", () => { })];
+        Assert.Equal(["8 sides, an octagon"], PaletteSearch.Find(sides, "8", catalogue: false).Found.Select(f => f.Item.Title));
+        Assert.Null(PaletteSearch.Find(sides, "thread", catalogue: false).Absent);
+    }
+}
