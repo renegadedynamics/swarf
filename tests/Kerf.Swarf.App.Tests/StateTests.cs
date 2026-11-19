@@ -90,7 +90,7 @@ public sealed class CommandsTests
     {
         // Its top faces, inline: the box is the node above, so the target is too.
         var inline = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
-        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(inline.Arguments["result"]).Value);
+        Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(inline.Arguments["result"]).Value);
         Assert.IsType<Above>(inline.Arguments["target"]);
 
         // Through a faces node: the box, two nodes up, named so the reference shows its name (C7).
@@ -115,11 +115,11 @@ public sealed class CommandsTests
     {
         var onFace = OnTheBoxsTop();
         var extrusion = onFace.Graph.Nodes[^1];
-        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(extrusion.Arguments["result"]).Value);
+        Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(extrusion.Arguments["result"]).Value);
         Assert.Equal(new NodeReference(onFace.Graph.Nodes[0].Id), extrusion.Arguments["target"]);
 
         var free = Add(AppState.Empty, "part.box", "sketch.constrained", "op.extrude-sketch").Graph.Nodes[^1];
-        Assert.Equal(new ChoiceValue("New solid"), Assert.IsType<Literal>(free.Arguments["result"]).Value);
+        Assert.Equal(new ChoiceValue("new"), Assert.IsType<Literal>(free.Arguments["result"]).Value);
         Assert.False(free.Arguments.ContainsKey("target"));
     }
 
@@ -144,9 +144,9 @@ public sealed class CommandsTests
         var s = OnTheBoxsTop();
         var id = s.Graph.Nodes[^1].Id;
         s = Commands.SetArgument(s, id, "target", null);
-        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("New solid")));
+        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("new")));
         var undos = s.History.Undo.Count;
-        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("Cut")), Registry);
+        s = Commands.SetArgument(s, id, "result", new Literal(new ChoiceValue("cut")), Registry);
         Assert.Equal(new NodeReference(s.Graph.Nodes[0].Id), s.Graph[id].Arguments["target"]);
         Assert.Equal(undos + 1, s.History.Undo.Count);
     }
@@ -194,7 +194,7 @@ public sealed class CommandsTests
         await store.Settle();
         var thicken = store.State.Graph.Nodes[1];
         Assert.Equal("op.thicken", thicken.Operation);
-        Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(thicken.Arguments["result"]).Value);
+        Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(thicken.Arguments["result"]).Value);
         Assert.Equal(10 * 10 * 12, ((PartValue)store.State.ResultOf(thicken.Id)!).Part.Volume, 6);
     }
 
@@ -238,7 +238,7 @@ public sealed class CommandsTests
         foreach (var op in new[] { "op.mirror", "op.pattern-line", "op.pattern-circle" })
         {
             var node = Add(AppState.Empty, "part.box", op).Graph.Nodes[1];
-            Assert.Equal(new ChoiceValue("Join"), Assert.IsType<Literal>(node.Arguments["result"]).Value);
+            Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(node.Arguments["result"]).Value);
             Assert.IsType<Above>(node.Arguments["target"]);
         }
     }

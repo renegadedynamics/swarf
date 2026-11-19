@@ -26,7 +26,7 @@ public static class Selectors
 
     /// <summary>A selector as an inline argument, of a solid, with what it selected when made (none: "").</summary>
     public static Call Inline(SelectorOf of, SelectorSteps steps, Argument shape, string fingerprint = "") =>
-        new(OperationOf(of), BuiltIn.SelectorVersion, Node.Args(
+        new(OperationOf(of), 1, Node.Args(
             ("shape", shape), ("steps", new Literal(new TextValue(steps.ToString()))), ("fingerprint", new Literal(new TextValue(fingerprint)))));
 
     /// <summary>The fingerprint of what some steps select from a solid (C14), as the selector stores it; empty if the

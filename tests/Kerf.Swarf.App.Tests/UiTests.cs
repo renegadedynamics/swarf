@@ -123,6 +123,25 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task A_choice_shows_its_names_and_stores_its_key()
+    {
+        // The inspector reads names; the graph, and so the file, keeps keys (D15 of docs/format-4.md).
+        var (_, view) = Open();
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.split"));
+        await Settle(view);
+
+        var keep = Find<ComboBox>(view, "Edit.keep");
+        Assert.Equal(["Top", "Bottom", "Both"], keep.Items.Select(i => i!.ToString()));
+        Assert.Equal("Top", keep.SelectedItem!.ToString());
+
+        keep.SelectedIndex = 2;
+        await Settle(view);
+        Assert.Equal(new ChoiceValue("both"), ((Core.Graphs.Literal)view.Store.State.Graph.Nodes[^1].Arguments["keep"]).Value);
+        Assert.Contains("\"choice\": \"both\"", GraphFile.Write(view.Store.State.Graph));
+    }
+
+    [AvaloniaFact]
     public void The_welcome_shows_on_the_first_run_and_not_once_closed()
     {
         var preferences = new MemoryPreferences();

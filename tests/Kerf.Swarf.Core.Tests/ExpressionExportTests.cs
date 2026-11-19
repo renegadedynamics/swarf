@@ -24,7 +24,7 @@ public sealed class ExpressionExportTests
             ("length", Ref(inner)),
             ("width", C("math.multiply", ("a", C("math.floor", ("a", C("math.divide", ("a", Ref(inner)), ("b", Mm(7)))))), ("b", Mm(1)))),
             ("height", C("math.add", ("a", Ref(wall)), ("b", Plain(2)), ("bare", Steps("b")))));
-        var angled = Node("op.rotate", ("shape", Up), ("axis", Choice("Z")), ("angle", C("math.atan2", ("a", Plain(1)), ("b", Plain(1)))));
+        var angled = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", C("math.atan2", ("a", Plain(1)), ("b", Plain(1)))));
         var graph = Graph.Of(wall, inner, box, angled);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         var part = Assert.IsType<PartValue>(results[angled.Id]).Part;

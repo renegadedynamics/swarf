@@ -41,7 +41,7 @@ public sealed class ExportTests
                     Node("op.extrude", ("faces", Up), ("distance", Mm(4))));
 
             case "placing":
-                return Graph.Of(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("Y")), ("angle", Deg(30))),
+                return Graph.Of(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("y")), ("angle", Deg(30))),
                                 Node("op.move", ("shape", Up), ("offset", Vector(1.25, -3, 7))));
 
             case "everything named":
