@@ -262,6 +262,11 @@ scene's middle, the same size as it changes; zooming changes the scale and slide
 under the cursor stays put; lines of sight are parallel and start before the scene, which is all drawn, wherever the
 eye is.
 
+Double-click to face a surface: the viewer session tells a double-click from two clicks itself (400 ms, within a few
+pixels, no modifier keys), so every head has it. The first click picks as usual; the second turns the view along the
+surface's normal where it was clicked (interpolated from the mesh's normals, so a curved face is faced square at that
+point, and on the side it was seen from), with that point in the middle, the zoom kept and the point the pivot.
+
 ## Later, not yet planned
 
 - ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the

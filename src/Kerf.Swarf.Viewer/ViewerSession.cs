@@ -77,6 +77,9 @@ public sealed class ViewerSession
     private int? _stackHover;
     private bool _stackFromPress;
     private double _pressStart = double.NaN;
+
+    // The last plain click on the model, for a double-click (FaceOn).
+    private (double Time, double X, double Y)? _lastClick;
     private IReadOnlyList<ToolbarItem> _toolbar = [];
     private Vector3? _toolbarAnchor;
     private int? _toolbarHover;
@@ -1068,14 +1071,45 @@ public sealed class ViewerSession
                     PlaneClicked?.Invoke(point, modifiers);
                 }
             }
+            else if (modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+                     Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
+            {
+                // A double-click: the first click picked; the second turns to face the surface rather than pick again.
+                _lastClick = null;
+                FaceOn(x, y);
+            }
             else
             {
+                _lastClick = modifiers == Modifiers.None ? (Now, x, y) : null;
                 Picked?.Invoke(PickAt(x, y, Filter), modifiers);
             }
         }
 
         UpdateHover(x, y);
         Request();
+    }
+
+    /// <summary>How soon a second click makes a double-click.</summary>
+    public static readonly TimeSpan DoubleClick = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>
+    /// Turns to look straight at the surface under a pixel (a double-click on it): along its normal there, on the side
+    /// it was seen from, with that point in the middle of the view and the zoom kept; the point becomes the pivot.
+    /// False, and nothing moves, where there's no face.
+    /// </summary>
+    public bool FaceOn(double x, double y)
+    {
+        if (PickAt(x, y, ElementKinds.Faces).Top is not { Element.Kind: ElementKind.Face } hit ||
+            _scene.Find(hit.Element.Item)?.NormalAt(hit.Element.Index, Camera.RayThrough(x, y, Width, Height, _scene.Bounds)) is not { } normal)
+        {
+            return false;
+        }
+
+        var (yaw, pitch) = Camera.Looking(-normal);
+        var depth = MathF.Max(Vector3.Dot(hit.Point - Camera.Eye, Camera.Forward), 1e-3f);
+        (_pivot, _pivotSet) = (hit.Point, true);
+        MoveTo(new CameraPose(hit.Point - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half));
+        return true;
     }
 
     /// <summary>The pointer left the viewer.</summary>

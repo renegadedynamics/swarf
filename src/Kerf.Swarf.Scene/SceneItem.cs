@@ -174,6 +174,67 @@ public sealed class SceneItem
         return new SceneItem(id, vertices, indices, faceTriangles, edgePoints, edgeSegments, vertexPoints);
     }
 
+    /// <summary>
+    /// The surface's normal where a ray first meets a face, from the mesh's normals at its triangle's corners (so a
+    /// curved face gives the normal at that point, not its triangle's), turned towards where the ray comes from; null if
+    /// the ray misses the face.
+    /// </summary>
+    public Vector3? NormalAt(int face, Ray ray)
+    {
+        if (face < 0 || face >= FaceCount)
+        {
+            return null;
+        }
+
+        (float T, int Triangle, float U, float V)? nearest = null;
+        for (var t = FaceTriangles[face]; t < FaceTriangles[face + 1]; t++)
+        {
+            var (a, b, c) = Tree.Corners(t);
+            // Möller and Trumbore's ray and triangle test.
+            var (ab, ac) = (b - a, c - a);
+            var p = Vector3.Cross(ray.Direction, ac);
+            var det = Vector3.Dot(ab, p);
+            if (MathF.Abs(det) < 1e-12f)
+            {
+                continue;
+            }
+
+            var s = ray.Origin - a;
+            var u = Vector3.Dot(s, p) / det;
+            var q = Vector3.Cross(s, ab);
+            var v = Vector3.Dot(ray.Direction, q) / det;
+            var along = Vector3.Dot(ac, q) / det;
+            const float slack = 1e-4f;
+            if (u < -slack || v < -slack || u + v > 1 + slack || along < 0 || nearest is { } n && n.T <= along)
+            {
+                continue;
+            }
+
+            nearest = (along, t, u, v);
+        }
+
+        if (nearest is not { } hit)
+        {
+            return null;
+        }
+
+        Vector3 Normal(int corner)
+        {
+            var at = (int)Indices[hit.Triangle * 3 + corner] * VertexStride + 3;
+            return new Vector3(Vertices[at], Vertices[at + 1], Vertices[at + 2]);
+        }
+
+        var normal = Normal(0) * (1 - hit.U - hit.V) + Normal(1) * hit.U + Normal(2) * hit.V;
+        if (normal.LengthSquared() < 1e-12f)
+        {
+            var (a, b, c) = Tree.Corners(hit.Triangle);
+            normal = Vector3.Cross(b - a, c - a);
+        }
+
+        normal = Vector3.Normalize(normal);
+        return Vector3.Dot(normal, ray.Direction) > 0 ? -normal : normal;
+    }
+
     /// <summary>The face a triangle belongs to.</summary>
     public int FaceOf(int triangle) => _triangleFace[triangle];
 

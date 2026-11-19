@@ -33,6 +33,8 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 - **Zoom:** the wheel, towards the pointer.
 - **Fit:** **F** fits the whole model in the view.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
+- **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
+  zoom as it was; on a curved surface, square to it where you clicked.
 - **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as
   in a drawing. The view keeps what you're looking at the same size as it changes.
 
