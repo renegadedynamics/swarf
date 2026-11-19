@@ -142,6 +142,32 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public async Task A_selector_chosen_in_the_inspector_works_and_its_file_opens()
+    {
+        // "A selector" once built the selectors' old, version-1 form: an error on the node, saved, and then refused on
+        // opening (review of #149). It must be today's form, with its steps and what it selects now remembered.
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
+        var fillet = view.Store.State.Graph.Nodes[^1].Id;
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", Core.Graphs.Above.Instance));
+        await Settle(view);
+
+        var source = Find<ComboBox>(view, "Source.edges");
+        source.SelectedItem = source.Items.First(i => i!.ToString() == "A selector");
+        await Settle(view);
+
+        var edges = Assert.IsType<Core.Graphs.Call>(view.Store.State.Graph[fillet].Arguments["edges"]);
+        Assert.Equal(1, edges.Version);
+        Assert.Equal(["fingerprint", "shape", "steps"], edges.Arguments.Keys.Order(StringComparer.Ordinal));
+        Assert.NotEqual(new Core.Graphs.Literal(new TextValue("")), edges.Arguments["fingerprint"]);
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet));
+        var json = GraphFile.Write(view.Store.State.Graph);
+        Assert.Equal(json, GraphFile.Write(GraphFile.Read(json)));
+    }
+
+    [AvaloniaFact]
     public void The_welcome_shows_on_the_first_run_and_not_once_closed()
     {
         var preferences = new MemoryPreferences();
