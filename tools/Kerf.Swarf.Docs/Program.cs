@@ -171,7 +171,7 @@ public static class Reference
         text.Append(Md(op.Documentation)).Append("\n\n");
         if (picture is not null)
         {
-            var after = op.Parameters.Any(p => p.TakesAbove) ? ", after a 30 × 20 × 10 mm box, a rectangle or a line" : "";
+            var after = op.Parameters.Any(p => p.Lead) ? ", after a 30 × 20 × 10 mm box, a rectangle or a line" : "";
             text.Append($"![{Md(op.DisplayName)}, as a new node makes it with its defaults{after}.]({picture})\n\n");
         }
 
@@ -223,7 +223,7 @@ public static class Reference
     private static string Default(Parameter p) => p switch
     {
         { Default: { } value } => p.Shown(value),
-        { TakesAbove: true } => "the node above",
+        { Lead: true } => "the node above",
         { DefaultSteps: { } steps } => $"the node above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
         { Kind: ValueKind.Edges } => "the top edges of the node above",
         { Kind: ValueKind.Faces } => "the top faces of the node above",

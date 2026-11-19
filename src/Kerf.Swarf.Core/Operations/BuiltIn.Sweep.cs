@@ -55,7 +55,7 @@ public static partial class BuiltIn
         [
             new Parameter("path", "Path", ValueKind.Outline)
             {
-                TakesAbove = true,
+                Lead = true,
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the sketch follows.",
             },

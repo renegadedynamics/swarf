@@ -33,7 +33,7 @@ public static partial class BuiltIn
             Dimension = Dimension.Length, Default = new NumberValue(@default, Dimension.Length), Minimum = 0, MinimumExclusive = true,
         };
 
-    private static Parameter Solid(string name, string display, bool above) => new(name, display, ValueKind.Part) { TakesAbove = above };
+    private static Parameter Solid(string name, string display, bool above) => new(name, display, ValueKind.Part) { Lead = above };
 
     /// <summary>A choice of options, its default given by key (D15 of docs/format-4.md: files and code use keys).</summary>
     private static Parameter ChoiceOf(string name, string display, ChoiceOption[] choices, string @default) =>
@@ -452,7 +452,7 @@ public static partial class BuiltIn
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
                 Documentation = "The faces to extrude: pick them in the view, or write a selector.",
-                TakesAbove = true,
+                Lead = true,
             },
             SignedLength("distance", "Distance", 5) with
             {
