@@ -38,7 +38,7 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 
 8. With the fillet node selected, add a **Cylinder** from the palette: **Radius** `13`, **Height** `14`, named `boss`.
    A cylinder is centred on the origin, so half of it is below the plate.
-9. Add a **Move** after it: set **Offset** to `0`, `0`, `7`. It moves the node above, the boss, up so it sits on the
+9. Add a **Move** after it: set **By** to `0`, `0`, `7`. It moves the node above, the boss, up so it sits on the
    plate.
 10. Add a **Join**. Its **Target** is the solid the tool is joined to: choose the fillet node (node 2) from the list. Its
     **Tool** is the node above, the moved boss.
@@ -64,7 +64,7 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 ## The slot
 
 14. Add a **Box**, `40` × `6` × `20`, named `slot`.
-15. Add a **Move**, **Offset** `0`, `-18`, `0`, to put it near the plate's front edge.
+15. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
 16. Add a **Cut**: **Target** the rounded fillet (node 8), **Tool** the moved slot. Name it `bracket`.
 
 ![The finished bracket: rounded plate, boss with its bore, and the slot.](../../../assets/generated/screens/bracket-finished.png)

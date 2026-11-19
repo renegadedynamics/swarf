@@ -22,7 +22,7 @@ public static class Flow
     /// A group's shape (C8; owner, 18 November 2026): its last node that makes a shape, as an If's result is the last
     /// node of its branch. Decided from the nodes, not their results, so the evaluator, the view and the C# export
     /// agree, and a failed shape is the group's failure rather than an earlier shape shown quietly in its place. A node
-    /// makes a shape unless it gives a number, a yes or no, text, a choice, an offset, or a selection; a group or a list
+    /// makes a shape unless it gives a number, a yes or no, text, a choice, a vector, or a selection; a group or a list
     /// does if a node in it does; a function's call does. Null when none does (a group of inputs).
     /// </summary>
     public static Node? ShapeOf(Node group, Func<string, Operation?> operation)

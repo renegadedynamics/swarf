@@ -240,7 +240,7 @@ public static partial class ArgumentText
         var numbers = parts.Select(s => double.TryParse(s.Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : (double?)null).ToList();
         if (numbers.Count is < 2 or > 3 || numbers.Any(n => n is null))
         {
-            throw new AssistException($"{p.DisplayName} takes a point or offset in millimetres, such as (10, 0, 5), or (10, 0) in the sketch's plane; not \"{text}\".");
+            throw new AssistException($"{p.DisplayName} takes a point or vector in millimetres, such as (10, 0, 5), or (10, 0) in the sketch's plane; not \"{text}\".");
         }
 
         return new VectorValue(numbers[0]!.Value, numbers[1]!.Value, numbers.Count == 3 ? numbers[2]!.Value : 0);

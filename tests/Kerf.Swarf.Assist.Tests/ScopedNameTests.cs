@@ -33,7 +33,7 @@ public sealed class ScopedNameTests
     public async Task Two_objects_can_each_have_a_node_called_body_and_a_node_outside_reaches_each_through_its_object()
     {
         var (w, tools) = await BaseAndLid();
-        await tools.Add("op.move", Args(("shape", "@lid.body"), ("offset", "(0, 0, 10)")), name: "raised", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@lid.body"), ("by", "(0, 0, 10)")), name: "raised", cancellationToken: Token);
         var whole = await tools.Add("op.join", Args(("target", "@base.body"), ("tool", "@raised")), name: "whole", cancellationToken: Token);
         Assert.Contains("No errors or warnings", whole);
         Assert.Equal(40 * 40 * 10 + 20 * 20 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);

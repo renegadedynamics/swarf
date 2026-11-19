@@ -25,8 +25,8 @@ public sealed class GroupShapeTests
         // The lid: a smaller box cut from a box, then its wall, a number, which isn't its shape.
         var hole = Box(10, 10, 20).Named("hole");
         var lid = Group("lid", hole, Box(20, 20, 10), Node("op.cut", ("target", Up), ("tool", Ref(hole))), Node("value.number", ("value", Mm(2))).Named("wall"));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10)));
-        var copy = Node("op.move", ("shape", Ref(lid)), ("offset", Vector(50, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 10)));
+        var copy = Node("op.move", ("shape", Ref(lid)), ("by", Vector(50, 0, 0)));
         var wall = Node("value.number", ("value", Path(lid, "wall")));
         var results = await Run(lid, moved, copy, wall);
 
@@ -42,7 +42,7 @@ public sealed class GroupShapeTests
     public async Task A_group_with_nothing_that_makes_a_shape_says_so_where_one_goes()
     {
         var inputs = Group("inputs", Node("value.number", ("value", Mm(40))).Named("width"));
-        var moved = Node("op.move", ("shape", Ref(inputs)), ("offset", Vector(0, 0, 1)));
+        var moved = Node("op.move", ("shape", Ref(inputs)), ("by", Vector(0, 0, 1)));
         var results = await Run(inputs, moved);
 
         Assert.Null(Assert.IsType<GroupValue>(results[inputs.Id]).Shape); // no shape, and no warning on the group
@@ -53,7 +53,7 @@ public sealed class GroupShapeTests
     public async Task A_failed_shape_fails_the_group_rather_than_an_earlier_shape_standing_in()
     {
         var part = Group("part", Box(20, 20, 20), Node("op.cut", ("target", Up))); // no tool
-        var after = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 1)));
+        var after = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 1)));
         var results = await Run(part, after);
 
         Assert.Contains("Its shape", Assert.IsType<ErrorValue>(results[part.Id]).Message);

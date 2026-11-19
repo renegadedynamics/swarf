@@ -57,11 +57,11 @@ public sealed class ProgramExportTests
                 var loop = Node("flow.for", ("count", Plain(4)));
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
                 var minus = Calc(Up, "−", Mm(22.5));
-                var offset = Node("value.vector", ("x", Up));
+                var vector = Node("value.vector", ("x", Up));
                 var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
-                var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
+                var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up));
-                return Graph.Of(plate, loop.WithBlocks(Block.Of("body", x, minus, offset, hole, placed, cut)));
+                return Graph.Of(plate, loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut)));
             }
 
             case "a list cut all at once":
@@ -69,13 +69,13 @@ public sealed class ProgramExportTests
                 var empty = Node("value.list");
                 var loop = Node("flow.for", ("count", Plain(3)));
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
-                var offset = Node("value.vector", ("x", Up));
+                var vector = Node("value.vector", ("x", Up));
                 var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
-                var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
+                var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
                 var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
-                return Graph.Of(empty, loop.WithBlocks(Block.Of("body", x, offset, hole, placed, push)), plate, cut);
+                return Graph.Of(empty, loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push)), plate, cut);
             }
 
             case "while" or "until":
@@ -115,7 +115,7 @@ public sealed class ProgramExportTests
                 var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
                 var failed = Node("value.is-error", ("value", Up));
                 var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
-                var keep = Node("op.move", ("shape", Ref(fillet)), ("offset", Vector(0, 0, 0)));
+                var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
                 return Graph.Of(box, fillet, failed, Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep)));
             }
 
@@ -137,7 +137,7 @@ public sealed class ProgramExportTests
                 var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lidBody = Box(20, 20, 10).Named("body");
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
-                    Node("op.move", ("shape", Ref(lidBody)), ("offset", Vector(0, 0, 10))).Named("raised")));
+                    Node("op.move", ("shape", Ref(lidBody)), ("by", Vector(0, 0, 10))).Named("raised")));
                 return Graph.Of(base1, lid, Node("op.join", ("target", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }
 
@@ -147,7 +147,7 @@ public sealed class ProgramExportTests
                 // lid, as the node above, each its finished part; the lid's last node, a number, isn't its shape.
                 var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
-                    Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
+                    Node("op.move", ("shape", Up), ("by", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
                 return Graph.Of(base1, lid, Node("op.join", ("target", Up), ("tool", Ref(base1))));
             }
 

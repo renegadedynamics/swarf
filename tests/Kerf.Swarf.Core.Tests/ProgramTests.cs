@@ -31,7 +31,7 @@ public sealed class ProgramTests
     {
         var box = Box(30, 20, 10);
         var half = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 5)));
         var cut = Node("op.cut", ("target", Ref(box)), ("tool", Up));
         var test = Node("flow.if", ("condition", Bool(condition))).WithBlocks(Block.Of("then"), Block.Of("else", half, moved, cut));
         var results = await Run(Graph.Of(box, test));
@@ -81,11 +81,11 @@ public sealed class ProgramTests
         var loop = Node("flow.for", ("count", Plain(4)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
         var minus = Calc(Up, "−", Mm(22.5));
-        var offset = Node("value.vector", ("x", Up));
+        var vector = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
+        var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up)); // the loop itself: its running result
-        loop = loop.WithBlocks(Block.Of("body", x, minus, offset, hole, placed, cut));
+        loop = loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut));
         var results = await Run(Graph.Of(plate, loop));
 
         var expected = 80 * 20 * 5 - 4 * Math.PI * 4 * 5;
@@ -115,11 +115,11 @@ public sealed class ProgramTests
         var empty = Node("value.list"); // a list node with no items: an empty list
         var loop = Node("flow.for", ("count", Plain(3)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
-        var offset = Node("value.vector", ("x", Up));
+        var vector = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
+        var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
-        loop = loop.WithBlocks(Block.Of("body", x, offset, hole, placed, push));
+        loop = loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push));
         var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
         var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
         Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Graph.Of(empty, loop, plate, cut))), 3);
@@ -152,8 +152,8 @@ public sealed class ProgramTests
             Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(10))),
             Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10))),
             Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(10)))));
-        var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("offset", Vector(0, 0, 0)));
-        var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("offset", Vector(0, 0, 0)));
+        var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("by", Vector(0, 0, 0)));
+        var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("by", Vector(0, 0, 0)));
         var results = await Run(Graph.Of(holes, third, past));
         Assert.Equal(Math.PI * 9 * 10, VolumeOf(results[third.Id]), 6);
         Assert.Contains("no item 3: the list has 3", Assert.IsType<ErrorValue>(results[past.Id]).Message);
@@ -192,7 +192,7 @@ public sealed class ProgramTests
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))); // too big: fails
         var failed = Node("value.is-error", ("value", Up));
         var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
-        var keep = Node("op.move", ("shape", Ref(fillet)), ("offset", Vector(0, 0, 0)));
+        var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
         var choose = Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep));
         var results = await Run(Graph.Of(box, fillet, failed, choose));
         Assert.Equal(new BooleanValue(true), results[failed.Id]);
@@ -235,7 +235,7 @@ public sealed class ProgramTests
     public async Task No_passes_pass_the_node_above_through()
     {
         var box = Box(30, 20, 10);
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
         var loop = Node("flow.for", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
         var results = await Run(Graph.Of(box, loop));
         Assert.Equal(6000, VolumeOf(results[loop.Id]), 6);
@@ -264,7 +264,7 @@ public sealed class ProgramTests
     public async Task A_functions_body_sees_only_its_inputs()
     {
         var box = Box(30, 20, 10);
-        var peek = Node("op.move", ("shape", Ref(box)), ("offset", Vector(0, 0, 0)));
+        var peek = Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0)));
         var function = new Function("fn.peek", "Peek", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(peek));
         var call = Graphs.Node.Create("fn.peek", 1);
         var error = Assert.IsType<ErrorValue>(await Last(Graph.Of(box, call) with { Functions = SchematiqList.Create(function) }));
@@ -276,9 +276,9 @@ public sealed class ProgramTests
     public async Task Scope_follows_CSharp_nodes_in_a_block_see_out_but_not_in()
     {
         var box = Box(30, 20, 10).Named("block");
-        var inner = Node("op.move", ("shape", Ref(box)), ("offset", Vector(1, 0, 0))).Named("inner");
+        var inner = Node("op.move", ("shape", Ref(box)), ("by", Vector(1, 0, 0))).Named("inner");
         var test = Node("flow.if", ("condition", Bool(true))).WithBlocks(Block.Of("then", inner), Block.Of("else"));
-        var after = Node("op.move", ("shape", Ref(inner)), ("offset", Vector(0, 0, 0)));
+        var after = Node("op.move", ("shape", Ref(inner)), ("by", Vector(0, 0, 0)));
         var results = await Run(Graph.Of(box, test, after));
         Assert.IsType<PartValue>(results[inner.Id]); // inside sees the node above its block
         Assert.Equal("swarf.not-visible", Assert.IsType<ErrorValue>(results[after.Id]).Code); // outside can't see in

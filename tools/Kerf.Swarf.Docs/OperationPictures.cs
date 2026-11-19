@@ -66,7 +66,7 @@ public static class OperationPictures
         ["op.revolve"] = r =>
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
-            s = Add(s, r, "sketch.move", ("offset", new Literal(new VectorValue(15, 0, 0))));
+            s = Add(s, r, "sketch.move", ("by", new Literal(new VectorValue(15, 0, 0))));
             s = Add(s, r, "sketch.place", ("plane", new Literal(new ChoiceValue("xz"))));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
@@ -103,7 +103,7 @@ public static class OperationPictures
         var rectangle = Last(s);
         s = Sketch(s, r, Core.Sketching.Starters.Circle(18));
         var circle = Last(s);
-        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("offset", new Literal(new VectorValue(15, 10, 0))));
+        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("by", new Literal(new VectorValue(15, 10, 0))));
         var moved = Last(s);
         return Add(s, r, op, ("sketch", new NodeReference(rectangle)), ("tool", new NodeReference(moved)));
     }

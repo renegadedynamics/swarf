@@ -44,7 +44,7 @@ it, so check each node works on what you meant.
 |---|---|
 | `40 mm`, `40` | a length (a bare number takes the parameter's unit, where it has one) |
 | `90°` | an angle |
-| `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
+| `(10, 0, 5)`, `(10, 0)` | a vector or a point, in mm (z = 0 if left out) |
 | `yes`, `no` | yes or no |
 | `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `above` | the node above |
@@ -148,7 +148,7 @@ radius left = 8 mm                            # or a value written here
   `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.join`, `op.cut`,
   `op.intersect` (target and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
-- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
+- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
@@ -188,7 +188,7 @@ radius left = 8 mm                            # or a value written here
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
-- **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its nodes with
+- **Functions:** `swarf function FILE Hole shape:solid at:vector "radius:length=3"`; add its nodes with
   `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
   its nodes that use an input with no default say "no default to preview with": that's expected, and goes once a call
   gives them values (Swarf previews a function with its first call's inputs).

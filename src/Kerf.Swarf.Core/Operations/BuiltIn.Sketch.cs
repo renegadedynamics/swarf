@@ -267,15 +267,15 @@ public static partial class BuiltIn
     private static Operation MoveSketch() => new()
     {
         Id = "sketch.move", DisplayName = "Move sketch", Category = "Sketches", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a sketch by an offset: to put a shape, which is drawn centred on the origin, where it belongs.",
+        Documentation = "Moves a sketch by a vector: to put a shape, which is drawn centred on the origin, where it belongs.",
         Parameters =
         [
             SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to move." },
-            new Parameter("offset", "Offset", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Sketch,
-        Evaluate = i => new SketchValue(new Location(i.Vector("offset").ToVector()) * i.Sketch("sketch")),
-        Export = e => $"new Location({e["offset"]}) * {e["sketch"]}",
+        Evaluate = i => new SketchValue(new Location(i.Vector("by").ToVector()) * i.Sketch("sketch")),
+        Export = e => $"new Location({e["by"]}) * {e["sketch"]}",
     };
 
     private static Operation OffsetSketch() => new()
