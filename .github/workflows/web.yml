@@ -57,7 +57,7 @@ jobs:
         run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/${{ matrix.build }} -p:WasmEnableThreads=${{ matrix.threads }} -p:RunAOTCompilation=true
       # What's deployed must start and model (CI's check, ci.yml): two guide scenes, in headless Chrome.
       - name: Start it and evaluate the examples
-        run: node tools/web/guide-screens.mjs artifacts/${{ matrix.build }}/wwwroot artifacts/started bracket-finished constrained-link
+        run: tools/web/check-start.sh artifacts/${{ matrix.build }}/wwwroot ${{ matrix.threads }}
       - uses: actions/upload-artifact@v7
         with:
           name: web-${{ matrix.build }}
