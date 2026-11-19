@@ -86,6 +86,8 @@ how to use it all.
   outside it, each cut face filled and hatched; or put the box round what you've picked, from the palette.
 - **Focus on one shape among several:** with a list shown, point at a shape and press **Q**. It stays solid, to pick
   on, and the others are drawn see-through in grey round it; **Q**, **Esc** or **Show all** shows them all again.
+- **Exploded views:** while several shapes are shown, the **Explode** slider under the view draws them apart, each
+  moving straight out from their middle. Only the view moves: exporting writes them where they are.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 

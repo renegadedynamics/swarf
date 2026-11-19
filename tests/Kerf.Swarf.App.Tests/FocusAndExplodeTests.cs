@@ -12,9 +12,10 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Focus (docs/picking-and-seeing.md, part 2): one shape of a list or group solid and picked on, the others
-/// ghosted round it, until Q, Esc or Show all shows them all again.</summary>
-public sealed class FocusTests
+/// <summary>Focus and exploded views (docs/picking-and-seeing.md, parts 2 and 3): one shape of a list or group solid and
+/// picked on, the others ghosted round it, until Q, Esc or Show all shows them all again; and the shapes shown drawn
+/// apart, only in the view.</summary>
+public sealed class FocusAndExplodeTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
@@ -167,6 +168,53 @@ public sealed class FocusTests
         Assert.Equal(list.Id, view.Store.State.Selected);
         Assert.Empty(session.Ghosts);
         Assert.False(Find<Button>(view, "ShowAll").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task The_explode_slider_draws_a_lists_shapes_apart_picked_where_drawn_and_kept_while_inside_it()
+    {
+        var (_, view) = Open();
+        var (small, big) = (Box("small", 10), Box("big", 20)); // both at the origin
+        var list = List("parts", small, big);
+        var after = Box("after", 5);
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(list, after), "parts.swarf") with { Selected = list.Id });
+        await Settle(view);
+        var session = view.Model.Session;
+        var slider = Find<Slider>(view, "Explode");
+        Assert.True(slider.IsEffectivelyVisible);
+        Assert.False(session.Scene.Moved);
+
+        slider.Value = 1;
+        await Settle(view);
+        Assert.Equal((list.Id, 1f), view.Store.State.View.Exploded);
+        Assert.True(session.Scene.Moved);
+        var moved = session.Scene.OffsetOf(small.Id.Value);
+        Assert.True(moved.Length() > 10);
+        Assert.Contains("Exploded", Find<TextBlock>(view, "ViewStatus").Text);
+
+        // Hovering finds the small box where it's drawn, as its own face.
+        session.Resize(800, 600, 1);
+        session.FitAll(animate: false);
+        var at = session.Camera.Project(moved, 800, 600)!.Value; // the small box's middle, moved
+        session.PointerMove(at.X, at.Y);
+        Assert.Equal(small.Id.Value, session.Hover.Top?.Element.Item);
+
+        // Focused on one, still exploded: the other ghosted where it's drawn.
+        view.Store.Dispatch(s => Commands.Focus(Commands.Select(s, small.Id), list.Id));
+        await Settle(view);
+        Assert.Equal(1f, view.Store.State.View.Exploded?.Amount);
+        Assert.Equal(moved, session.Scene.OffsetOf(small.Id.Value));
+        Assert.True(slider.IsEffectivelyVisible);
+
+        // Exporting writes the model as it is, not exploded.
+        var shown = Shown.For(view.Store.State)!;
+        Assert.Same(Shown.ShapeOf(view.Store.State.ResultOf(small.Id)), shown.Shape); // the node's own shape, unmoved
+
+        view.Store.Dispatch(s => Commands.Select(s, after.Id)); // outside the list: back together
+        await Settle(view);
+        Assert.Null(view.Store.State.View.Exploded);
+        Assert.False(session.Scene.Moved);
+        Assert.False(slider.IsEffectivelyVisible); // one shape shown: nothing to explode
     }
 
     [AvaloniaFact]

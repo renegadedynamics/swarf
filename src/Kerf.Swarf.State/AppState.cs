@@ -53,6 +53,11 @@ public sealed record ViewOptions
     /// <summary>Focus (docs/picking-and-seeing.md): the list or group whose shapes are shown round the selected one,
     /// ghosted, while the selected one is solid and picked on; null for none. Kept while the selection stays inside it.</summary>
     public NodeId? Focus { get; init; }
+
+    /// <summary>An exploded view (docs/picking-and-seeing.md): the list or group whose shapes are drawn apart, and how
+    /// far, from together (0) to apart (1); null for none. Only the view moves: the model, and what's exported, don't.
+    /// Kept while the selection stays on or inside it.</summary>
+    public (NodeId Of, float Amount)? Exploded { get; init; }
 }
 
 /// <summary>
