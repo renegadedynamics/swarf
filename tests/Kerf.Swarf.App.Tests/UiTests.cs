@@ -10,7 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.State;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Values;

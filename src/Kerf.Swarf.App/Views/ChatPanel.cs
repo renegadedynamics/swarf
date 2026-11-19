@@ -11,7 +11,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Chat;
 using Kerf.Swarf.State;

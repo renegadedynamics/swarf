@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Threading;
 using Kerf.Swarf.App;
-using Kerf.Swarf.App.Theme;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Assist;
 using Velopack;
