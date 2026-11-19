@@ -188,6 +188,7 @@ multithreaded build, the palette's search box sometimes starts with the "k" of C
 - **Safari:** cross-origin isolation is supported, but WebAssembly threads there are the least tried; the
   single-threaded build is the fallback.
 - **Speed:** the browser is far slower than the desktop until AOT runs (Kerf request 1 from spike A). Testers should
-  hear it from us first.
+  hear it from us first. *Since the AOT spike* ([write-up](spikes/browser-aot.md)) the deployed builds are compiled
+  ahead of time: about 3.5 times slower than the desktop rather than 20, for a 21 MB first download rather than 11.
 - **The Free plan's quota:** the site stops when it's used up. The budget alert and Azure's usage figures give
   warning; moving to Standard is a setting, not a migration.

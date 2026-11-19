@@ -3,13 +3,15 @@
     The browser head (C6). Needs the wasm-tools workload (C4). Two builds, each in its own clean folder (C4):
       single-threaded (the default), for VS Code's webviews, which aren't cross-origin isolated;
       multithreaded, for the web app, with -p:WasmEnableThreads=true, served with COOP and COEP headers.
-    Interpreted only: no AOT until the owner decides (C2).
+    Interpreted by default, which builds in about a minute; what ships is compiled ahead of time with
+    -p:RunAOTCompilation=true (C2, docs/spikes/browser-aot.md): four to five times quicker at Kerf's work, twice the
+    download, about ten minutes more to build. CI builds it so on main and for every deploy.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-browser</TargetFramework>
     <OutputType>Exe</OutputType>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
-    <RunAOTCompilation>false</RunAOTCompilation>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == ''">false</RunAOTCompilation>
     <!-- The JavaScript interop generator ([JSImport], BrowserPreferences) writes unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
