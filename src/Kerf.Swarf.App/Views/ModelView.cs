@@ -209,13 +209,17 @@ public sealed class ModelView : UserControl
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, VerticalAlignment = VerticalAlignment.Center,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed },
         };
+        // The bed's choices on a row of their own above, while it's shown: beside the others they'd push the status
+        // line out of the bar.
+        _bedOptions.HorizontalAlignment = HorizontalAlignment.Right;
+        _bedOptions.Margin = new Thickness(0, 0, 0, 4);
         var barContent = new DockPanel { Name = "ViewBar" };
         DockPanel.SetDock(options, Dock.Right);
         barContent.Children.Add(options);
         barContent.Children.Add(_status);
-        var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
+        var bar = new Border { Child = new StackPanel { Children = { _bedOptions, barContent } }, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };

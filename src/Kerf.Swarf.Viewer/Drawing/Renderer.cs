@@ -1299,20 +1299,58 @@ public sealed class Renderer
         }
     }
 
-    /// <summary>A warning in the view, top left (the view cube is top right): one line, in the warning colour, on a pill.</summary>
+    /// <summary>A warning in the view, top left (the view cube is top right), in the warning colour on a panel: as many
+    /// lines as it needs to fit beside the cube, broken after its colon and between its clauses.</summary>
     private void DrawWarning(FrameState s, string warning)
     {
         var c = s.Colours;
         var margin = (float)(12 * s.Scale);
-        // Wide enough for the text at the app's small size (about 6.2 pixels a character in Inter), but inside the view
-        // and clear of the view cube; the label artist shrinks the text if it's still too long.
+        // About 6.2 pixels a character at the app's small size in Inter; the room is the view's width, clear of the cube.
+        const double perCharacter = 6.2, padding = 24;
         var room = s.Width - 2 * margin - (float)(140 * s.Scale);
-        var width = MathF.Round(MathF.Max(40, MathF.Min((float)((warning.Length * 6.2 + 24) * s.Scale), room)));
-        var height = MathF.Round((float)(22 * s.Scale));
-        var rect = new PixelRect(MathF.Round(margin), MathF.Round(margin), width, height);
-        var labels = LabelTexture([warning], (int)width, (int)height, NoteLayout.TextSize * s.Scale);
-        OverlayPanel(s, rect, c.Warning, c.CubeFace, (float)(Toolbar.Radius * s.Scale));
-        OverlayRect(s, rect, c.CubeFace, (float)(Toolbar.Radius * s.Scale), labels, 0, 1, text: c.Warning);
+        var lines = WarningLines(warning, (int)Math.Max(20, (room / s.Scale - padding) / perCharacter));
+        var width = MathF.Round(MathF.Max(40, MathF.Min((float)((lines.Max(l => l.Length) * perCharacter + padding) * s.Scale), room)));
+        var line = MathF.Round((float)(18 * s.Scale));
+        var pad = MathF.Round((float)(3 * s.Scale));
+        var panel = new PixelRect(MathF.Round(margin), MathF.Round(margin), width, lines.Count * line + 2 * pad);
+        var labels = LabelTexture(lines, (int)width, (int)line, NoteLayout.TextSize * s.Scale);
+        OverlayPanel(s, panel, c.Warning, c.CubeFace, (float)(Toolbar.Radius * s.Scale));
+        for (var i = 0; i < lines.Count; i++)
+        {
+            OverlayRect(s, new PixelRect(panel.X, panel.Y + pad + i * line, width, line), c.CubeFace, 0, labels, i, lines.Count, text: c.Warning);
+        }
+    }
+
+    /// <summary>A warning in lines of at most about <paramref name="most"/> characters: its first line to its colon, then
+    /// its clauses (between commas) packed onto as few lines as fit.</summary>
+    internal static List<string> WarningLines(string warning, int most)
+    {
+        var colon = warning.IndexOf(": ", StringComparison.Ordinal);
+        var lines = new List<string>();
+        var rest = warning;
+        if (colon > 0 && warning.Length > most)
+        {
+            lines.Add(warning[..(colon + 1)]);
+            rest = warning[(colon + 2)..];
+        }
+
+        var current = "";
+        foreach (var clause in rest.Split(", "))
+        {
+            var joined = current.Length == 0 ? clause : current + ", " + clause;
+            if (joined.Length > most && current.Length > 0)
+            {
+                lines.Add(current + ",");
+                current = clause;
+            }
+            else
+            {
+                current = joined;
+            }
+        }
+
+        lines.Add(current);
+        return lines;
     }
 
     /// <summary>A panel: a one-pixel edge, then the panel inside it.</summary>

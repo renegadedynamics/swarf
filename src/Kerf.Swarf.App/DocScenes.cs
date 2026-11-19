@@ -269,6 +269,11 @@ public static class DocScenes
                 {
                     view.Model.Session.LookAlong(direction, animate: false);
                 }
+                else if (view.Model.Surroundings.Bed)
+                {
+                    // The bed in view too, as the scene is about it.
+                    view.Model.Session.Fit(view.Model.Session.ModelBounds.Union(view.Model.Surroundings.Printer.Volume), animate: false);
+                }
                 else
                 {
                     view.Model.FitAll();
