@@ -1122,7 +1122,7 @@ offering one, a call whose input reaches a Hole's size), never by opening a file
 replaced but by an edit to it. A size with no row is the Hole's error, `swarf.no-row`, naming it, with the button that
 adds it under it. The reader refuses an unknown table, an unknown or missing column, a figure of the wrong kind or no
 more than nothing, a key that breaks the one rule for keys (`TableKind.KeyRule`: no comma, no " of ", no spaces round
-it, below), and a choice's `of` anywhere but a Choice node's value. Draft DRAFTNUMBER.
+it, below), and a choice's `of` anywhere but a Choice node's value. Draft 12 (#184, F11, takes 11 and merges first).
 
 *Changed* (owner, with the review of F12, 20 November 2026; `docs/format-4.md`, D15 and D18): **what a document's rows
 are.** A row's **source is true of it**: an edit to a figure makes it say "edited; was …" and from what, in the same
