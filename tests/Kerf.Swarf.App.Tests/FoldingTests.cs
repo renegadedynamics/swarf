@@ -11,7 +11,7 @@ public sealed class FoldingTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    /// <summary>The spacer example, opened: two objects (inputs and derived) and four nodes after them. Each call makes
+    /// <summary>The spacer example, opened: two groups (inputs and derived) and four nodes after them. Each call makes
     /// new node ids.</summary>
     private static AppState Spacer() => Commands.Opened(Examples.Spacer(), "spacer.swarf");
 
@@ -31,7 +31,7 @@ public sealed class FoldingTests
     [Fact]
     public void A_node_added_with_blocks_starts_expanded_to_be_filled()
     {
-        var s = Commands.AddNode(Spacer(), Registry, Flow.For);
+        var s = Commands.AddNode(Spacer(), Registry, Flow.Repeat);
         Assert.Contains(s.Selected!.Value, s.Expanded);
 
         var plain = Commands.AddNode(s, Registry, "part.box");

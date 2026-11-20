@@ -30,7 +30,7 @@ You can also click **Draw in the view** in the inspector and change the sketch t
 ## The hole
 
 3. Add a **Circle** from the palette, and set its `diameter` to `10`. It's centred on the origin. Name it `circle`.
-4. Add a **Move sketch**, **Offset** `25`, `0`, `0`, named `hole`: the centre of the slot's right end.
+4. Add a **Move sketch**, **By** `25`, `0`, `0`, named `hole`: the centre of the slot's right end.
 5. Add a **Sketch cut**: its **Sketch** is the outline (node 1) and its **Tool** the node above, the moved circle.
    Name it `profile`. The result is the outline with a hole, **1,236 mm²**.
 

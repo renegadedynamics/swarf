@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
@@ -26,7 +26,7 @@
       "id": "2mcct5ctmn",
       "operation": "op.cut",
       "arguments": {
-        "shape": "above"
+        "target": "above"
       }
     }
   ]

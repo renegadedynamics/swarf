@@ -11,7 +11,7 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// Holes for screws (release 0.1.0, B11): plain, counterbored and countersunk holes at a constrained sketch's points,
+/// Holes for screws (release 0.1.0, B11): plain, counterbored and countersunk holes at a sketch's points,
 /// their volumes checked against figures worked by hand from the standard sizes; every way they can be wrong refused
 /// with a reason; and exported as Kerf's calls that give the graph's result.
 /// </summary>
@@ -92,7 +92,7 @@ public sealed class HoleTests
     public async Task Points_where_the_solid_starts_drill_into_it_from_there()
     {
         // The plate from z = 0 to 5, and the points drawn on XY, on its bottom face: the blind holes go up into it.
-        var plate = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 2.5)));
+        var plate = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 2.5)));
         var part = PartOf(await Last(Box(40, 20, 5), plate, Sketch(TwoPoints),
             Node("op.hole", ("sketch", Up), ("shape", Ref(plate)), ("size", Choice("m8")), ("ends", Choice("to-depth")), ("depth", Mm(3)))));
         Assert.Equal(Plate - 2 * Cylinder(9, 3), part.Volume, 6);

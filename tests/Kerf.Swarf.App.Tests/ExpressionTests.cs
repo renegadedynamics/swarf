@@ -17,7 +17,7 @@ public sealed class ExpressionTests
     // inputs (length 60, width 30), wall 2 mm, count 4, then the node the expression is for.
     private static (Graph Graph, NodeId At) Graph()
     {
-        var inputs = Node.Create(Flow.Object, 1).WithName("inputs").WithBlocks(Block.Of("nodes", Number("length", 60), Number("width", 30)));
+        var inputs = Node.Create(Flow.Group, 1).WithName("inputs").WithBlocks(Block.Of("nodes", Number("length", 60), Number("width", 30)));
         var at = Node.Create("value.number", 1).WithName("result");
         return (Core.Graphs.Graph.Of(inputs, Number("wall", 2), Number("count", 4, Dimension.None), Number("plate width", 50), at), at.Id);
     }

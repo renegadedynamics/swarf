@@ -18,7 +18,7 @@ public sealed class ProgramStateTests
     /// <summary>A box, then a repeat whose body has a cylinder and a cut.</summary>
     private static (AppState State, Node Box, Node Loop) Loop()
     {
-        var s = Add(AppState.Empty, "part.box", "flow.for");
+        var s = Add(AppState.Empty, "part.box", "flow.repeat");
         var box = s.Graph.Nodes[0];
         var loop = s.Graph.Nodes[1];
         s = Commands.AddInto(s, Registry, "part.cylinder", loop.Id, "body");
@@ -29,7 +29,7 @@ public sealed class ProgramStateTests
     [Fact]
     public void A_flow_node_comes_with_its_blocks()
     {
-        var s = Add(AppState.Empty, "part.box", "flow.while", "value.object");
+        var s = Add(AppState.Empty, "part.box", "flow.while", "value.group");
         Assert.Equal(["condition", "body"], s.Graph.Nodes[1].Blocks.Select(b => b.Name));
         Assert.Equal(["nodes"], s.Graph.Nodes[2].Blocks.Select(b => b.Name));
     }
@@ -43,8 +43,8 @@ public sealed class ProgramStateTests
         Assert.Equal(body[1].Id, s.Selected);
         Assert.Equal(2, s.Graph.Nodes.Count); // nothing was added at the top level
 
-        // The cut's shape is the node above: in the body, the cylinder.
-        Assert.IsType<Above>(body[1].Arguments["shape"]);
+        // The cut's target is the node above: in the body, the cylinder.
+        Assert.IsType<Above>(body[1].Arguments["target"]);
 
         s = Commands.Select(s, body[0].Id);
         s = Commands.AddNode(s, Registry, "op.move");
@@ -227,7 +227,7 @@ public sealed class ProgramStateTests
     [Fact]
     public void A_reference_into_an_object_names_it_and_reads_as_a_path()
     {
-        var s = Add(AppState.Empty, "value.object");
+        var s = Add(AppState.Empty, "value.group");
         var obj = s.Graph.Nodes[0].Id;
         s = Commands.AddInto(s, Registry, "value.number", obj, "nodes");
         var length = s.Selected!.Value;
@@ -235,11 +235,11 @@ public sealed class ProgramStateTests
         s = Commands.Select(s, obj);
         s = Commands.AddNode(s, Registry, "part.box");
         var box = s.Selected!.Value;
-        s = Commands.Reference(s, Registry, box, "length", obj, [new PropertyStep("length")]);
+        s = Commands.Reference(s, Registry, box, "length", obj, [new NameStep("length")]);
         Assert.Equal("group1", s.Graph[obj].Name);
         Assert.Equal("Box: group1.length × 10 mm × 10 mm", NodeText.Describe(s.Graph, Registry, s.Graph[box]));
 
-        // A node can't point at one it can't see: a node inside the object, from below it.
+        // A node can't point at one it can't see: a node inside the group, from below it.
         Assert.Same(s, Commands.Reference(s, Registry, box, "width", length));
     }
 
@@ -276,9 +276,9 @@ public sealed class ProgramStateTests
     [Fact]
     public void A_name_inside_an_object_is_qualified_by_the_object_for_the_picker()
     {
-        // C7: names don't leak out of objects, so the inspector's picker shows a lid's body as lid.body beside the body
+        // C7: names don't leak out of groups, so the inspector's picker shows a lid's body as lid.body beside the body
         // at the top, and the two can't be mistaken.
-        var s = Add(AppState.Empty, "part.box", Flow.Object);
+        var s = Add(AppState.Empty, "part.box", Flow.Group);
         var body = s.Graph.Nodes[0];
         var lid = s.Graph.Nodes[1];
         s = Commands.Rename(s, body.Id, "body");

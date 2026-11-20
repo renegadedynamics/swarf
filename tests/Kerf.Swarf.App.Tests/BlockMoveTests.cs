@@ -24,9 +24,9 @@ public sealed class BlockMoveTests
 
     private static Node Cylinder(string? name) => Make("part.cylinder", name, ("radius", Mm(4)), ("height", Mm(50)));
 
-    private static Node Cut(Argument shape, Argument tool) => Make("op.cut", "result", ("shape", shape), ("tool", tool));
+    private static Node Cut(Argument target, Argument tool) => Make("op.cut", "result", ("target", target), ("tool", tool));
 
-    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Object, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Group, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));
 
@@ -47,12 +47,12 @@ public sealed class BlockMoveTests
 
         var inside = Moves.In(s, plate.Id, MoveMode.Carry);
         Assert.True(inside.Moved, inside.Refused);
-        Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep("plate")]), inside.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), inside.State.Graph[cut.Id].Arguments["target"]);
         Assert.Equal(volume, await Volume(inside.State.Graph, cut.Id));
 
         var outside = Moves.Out(inside.State, plate.Id, MoveMode.Carry);
         Assert.True(outside.Moved, outside.Refused);
-        Assert.Equal(new NodeReference(plate.Id), outside.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), outside.State.Graph[cut.Id].Arguments["target"]);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class BlockMoveTests
         var outcome = Moves.In(State(group, plate, cut), plate.Id, MoveMode.Carry);
         var name = outcome.State.Graph[plate.Id].Name;
         Assert.NotNull(name);
-        Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep(name)]), outcome.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep(name)]), outcome.State.Graph[cut.Id].Arguments["target"]);
     }
 
     [Fact]
@@ -74,11 +74,11 @@ public sealed class BlockMoveTests
         var body = Box("body");
         var group = Group("base", body);
         var hole = Cylinder("hole");
-        var cut = Cut(new PathReference(new NodeReference(group.Id), [new PropertyStep("body")]), new NodeReference(hole.Id));
+        var cut = Cut(new PathReference(new NodeReference(group.Id), [new NameStep("body")]), new NodeReference(hole.Id));
         var s = State(group, hole, cut);
         var outcome = Moves.In(Moves.In(s, hole.Id, MoveMode.Carry).State, cut.Id, MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
-        Assert.Equal(new NodeReference(body.Id), outcome.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(body.Id), outcome.State.Graph[cut.Id].Arguments["target"]);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class BlockMoveTests
         Assert.Contains("Hold Shift", kept.Refused);
 
         var relinked = Moves.In(s, b.Id, MoveMode.Relink);
-        Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(1)]), relinked.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(1)]), relinked.State.Graph[cut.Id].Arguments["target"]);
         Assert.Contains(list.Id, relinked.Relinked);
     }
 
@@ -108,7 +108,7 @@ public sealed class BlockMoveTests
         Assert.False(Moves.Step(s, b.Id, -1, MoveMode.Carry).Moved); // the list's order is its value
 
         var moved = Moves.Step(s, b.Id, -1, MoveMode.Relink);
-        Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(0)]), moved.State.Graph[cut.Id].Arguments["shape"]); // still b
+        Assert.Equal(new PathReference(new NodeReference(list.Id), [new IndexStep(0)]), moved.State.Graph[cut.Id].Arguments["target"]); // still b
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class BlockMoveTests
 
         var relinked = Moves.In(s, plate.Id, MoveMode.Relink);
         Assert.True(relinked.Moved, relinked.Refused);
-        Assert.Equal(new NodeReference(branch.Id), relinked.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(branch.Id), relinked.State.Graph[cut.Id].Arguments["target"]);
         Assert.Contains(cut.Id, relinked.Relinked);
     }
 

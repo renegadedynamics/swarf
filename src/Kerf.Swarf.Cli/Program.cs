@@ -36,7 +36,7 @@ public static class Program
           swarf case FILE NODE KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
-        Constrained sketches (a sketch.constrained node; its drawing one entity, constraint or dimension a line)
+        Sketches (a sketch.drawn node; its drawing one entity, constraint or dimension a line)
           swarf sketch FILE NODE                its state, entities where solved, constraints and dimensions, drawing
           swarf sketch-add FILE NODE "LINE"...  lines added to its drawing, such as "horizontal top"
           swarf sketch-remove FILE NODE ID      an entity (with what refers to it), constraint or dimension

@@ -9,13 +9,13 @@ A **sketch** is a flat shape: one or more faces, with no thickness. Most parts s
 then [extrude](/swarf/reference/operations/features/op-extrude-sketch/) it into a solid,
 [revolve](/swarf/reference/operations/features/op-revolve/) it round an axis, or
 [sweep](/swarf/reference/operations/features/op-sweep/) it along a path. Every sketch is a
-[Sketch](/swarf/reference/operations/sketches/sketch-constrained/) node: start from one of the palette's shapes, or
+[Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node: start from one of the palette's shapes, or
 draw it freely in the view, held in place by constraints.
 
 ## Starter sketches
 
 The palette has five **starter sketches**: **Rectangle**, **Circle**, **Polygon** (it asks how many sides), **Slot**
-and **Rounded rectangle**. Each is a [Sketch](/swarf/reference/operations/sketches/sketch-constrained/) node holding
+and **Rounded rectangle**. Each is a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node holding
 the shape, already finished: held in place, centred on the origin in the XY plane, and sized by **named dimensions**
 (a rectangle's `width` and `height`, a circle's `diameter`, a slot's `centres` and `radius`). Expand it in the graph
 and change a dimension's value, or make it use a number above it, and the shape follows.
@@ -29,11 +29,11 @@ sketch.
 
 ## Paths and regions
 
-Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A sketch of nothing else is a **path**
-(its output says *path, 3 curves*), which a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
+Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A sketch of nothing else
+(its output says *sketch, 3 open curves*) is a path a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
 curves beside faces are kept too, but warned about, as they're most often a gap in an outline.
 
-[Regions](/swarf/reference/operations/outlines/sketch-regions/) makes a face of every region some sketches' curves
+[Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
 
 ## Placing on planes and faces
@@ -44,9 +44,9 @@ puts it on a flat face of a solid, its origin at the face's centre. Extrude a sk
 the result to that solid, or cuts it in if you choose Cut (see
 [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
 
-## Constrained sketches
+## Sketches with constraints
 
-A [Sketch](/swarf/reference/operations/sketches/sketch-constrained/) is a drawing of lines, circles and arcs. You draw
+A [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) is a drawing of lines, circles and arcs. You draw
 it roughly, then say how it must be: this line horizontal, these two equal, this arc tangent to that line, this length
 40 mm. Kerf's solver moves the drawing to fit.
 

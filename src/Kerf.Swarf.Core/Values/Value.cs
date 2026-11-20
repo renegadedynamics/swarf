@@ -47,15 +47,15 @@ public enum ValueKind
     /// <summary>Flat faces on a plane (C20: construction first), extruded or revolved into a solid.</summary>
     Sketch,
 
-    /// <summary>An outline being drawn: lines and arcs end to end, closed into a sketch.</summary>
-    Outline,
+    /// <summary>Curves end to end, not a sketch: what Helix makes, a path to sweep along (C10).</summary>
+    Curve,
     Edges,
     Faces,
     Error,
     List,
-    Object,
+    Group,
 
-    /// <summary>For parameters only: any value but an error (a list's item, an object's property).</summary>
+    /// <summary>For parameters only: any value but an error (a list's item, a group's named node).</summary>
     Any,
 }
 
@@ -127,10 +127,10 @@ public sealed record SketchValue(Sketch Sketch) : Value
             var faces = Sketch.Faces().Count;
             var points = Operations.Holes.PointsOf(Sketch).Count;
             var open = Operations.Paths.LooseOf(Sketch).Count;
-            static string Curves(int n) => n == 1 ? "1 curve" : $"{n} curves";
+            static string Open(int n) => n == 1 ? "1 open curve" : $"{n} open curves";
             var made = faces == 0 && open > 0
-                ? $"path, {Curves(open)}" // open curves alone: a path to sweep along (docs/sketch-nodes.md)
-                : $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" + (open > 0 ? $", {Curves(open)} open" : "");
+                ? $"sketch, {Open(open)}" // open curves alone: a path to sweep along (docs/sketch-nodes.md)
+                : $"sketch, {(faces == 1 ? "1 face" : $"{faces} faces")}, {NumberValue.Format(Sketch.Area)} mm²" + (open > 0 ? $", {Open(open)}" : "");
             return made + (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points");
         }
     }
@@ -144,23 +144,22 @@ public sealed record SketchValue(Sketch Sketch) : Value
 }
 
 /// <summary>
-/// An outline being drawn (C20): its segments, each one Kerf curve (a line or an arc), end to end in the order drawn,
-/// so the next segment starts where the last ends and a tangent arc follows its direction. Closing it makes a sketch.
+/// A curve (C10): its segments, each one Kerf curve, end to end in order, as Helix makes one: a path a Sweep follows.
 /// Equality by identity.
 /// </summary>
-public sealed record OutlineValue(System.Collections.Immutable.ImmutableList<Curve> Segments) : Value
+public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve> Segments) : Value
 {
-    public override ValueKind Kind => ValueKind.Outline;
+    public override ValueKind Kind => ValueKind.Curve;
 
-    public override string Summary => Segments.Count == 1 ? "outline, 1 segment" : $"outline, {Segments.Count} segments";
+    public override string Summary => Segments.Count == 1 ? "curve, 1 segment" : $"curve, {Segments.Count} segments";
 
     /// <summary>Where the next segment starts.</summary>
     public Point3D End => Segments[^1].PositionAt(1);
 
-    /// <summary>The direction the outline ends in, for a tangent arc.</summary>
+    /// <summary>The direction the curve ends in.</summary>
     public Vector3D Tangent => Segments[^1].TangentAt(1);
 
-    public bool Equals(OutlineValue? other) => other is not null && ReferenceEquals(Segments, other.Segments);
+    public bool Equals(CurveValue? other) => other is not null && ReferenceEquals(Segments, other.Segments);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Segments);
 }
 
@@ -214,15 +213,15 @@ public sealed record ListValue(ISchematiqList<Value> Items) : Value
 }
 
 /// <summary>
-/// An object (C8): an immutable dictionary of named values, so a loop or function can give a structured result with
-/// named properties. A group's also carries its shape, its last node that makes one (Flow.ShapeOf), used wherever a
-/// shape goes. Equal to another with the same names, equal values and the same shape.
+/// A group (C8): an immutable dictionary of named values, its named nodes' results (or a sketch geometry's named
+/// values: <c>bottom.length</c>), so a loop or function can give a structured result. A group's also carries its
+/// shape, its last node that makes one (Flow.ShapeOf), used wherever a shape goes. Equal to another with the same names, equal values and the same shape.
 /// </summary>
-public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties) : Value
+public sealed record GroupValue(ISchematiqDictionary<string, Value> Named) : Value
 {
-    public static ObjectValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
+    public static GroupValue Empty { get; } = new(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal));
 
-    public override ValueKind Kind => ValueKind.Object;
+    public override ValueKind Kind => ValueKind.Group;
 
     /// <summary>The group's shape (a solid, a sketch, a list of them), or null if nothing in it makes one.</summary>
     public Value? Shape { get; init; }
@@ -231,17 +230,17 @@ public sealed record ObjectValue(ISchematiqDictionary<string, Value> Properties)
     {
         get
         {
-            var names = Properties.Count == 0 ? "" : string.Join(", ", Properties.Keys.Order(StringComparer.Ordinal));
+            var names = Named.Count == 0 ? "" : string.Join(", ", Named.Keys.Order(StringComparer.Ordinal));
             return Shape is { } shape
                 ? names == "" ? $"{shape.Summary} (a group)" : $"{shape.Summary} (a group: {names})"
                 : names == "" ? "an empty group" : $"a group: {names}";
         }
     }
 
-    public bool Equals(ObjectValue? other) =>
-        other is not null && Equals(Shape, other.Shape) && Properties.Count == other.Properties.Count &&
-        Properties.All(p => other.Properties.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
+    public bool Equals(GroupValue? other) =>
+        other is not null && Equals(Shape, other.Shape) && Named.Count == other.Named.Count &&
+        Named.All(p => other.Named.TryGetValue(p.Key, out var v) && Equals(p.Value, v));
 
     public override int GetHashCode() =>
-        Properties.Keys.Order(StringComparer.Ordinal).Aggregate(HashCode.Combine(Properties.Count, Shape), (h, k) => HashCode.Combine(h, k, Properties[k]));
+        Named.Keys.Order(StringComparer.Ordinal).Aggregate(HashCode.Combine(Named.Count, Shape), (h, k) => HashCode.Combine(h, k, Named[k]));
 }

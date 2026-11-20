@@ -20,7 +20,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// <summary>
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>40</c> (in the parameter's
 /// unit), <c>90°</c>, <c>(10, 0, 5)</c>, <c>yes</c>, a choice by name or key (<c>Z</c>), <c>"text"</c>; <c>above</c> for the
-/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into an object or a list
+/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into a group or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
 /// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
 /// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
@@ -76,7 +76,7 @@ public static partial class ArgumentText
             {
                 case "pass":
                     var loop = Addresses.Find(graph, inside);
-                    return graph[loop].Operation is Flow.For or Flow.While or Flow.Until
+                    return graph[loop].Operation is Flow.Repeat or Flow.While or Flow.Until
                         ? new Given(new LoopVariable(loop))
                         : throw new AssistException($"pass({inside}): node {Addresses.Of(graph, loop)} isn't a loop (repeat, while or until).");
                 case "input":
@@ -125,7 +125,7 @@ public static partial class ArgumentText
             NodeId node;
             try
             {
-                // Not qualified: lid.body is the object lid, then its property body, a path a node outside can follow.
+                // Not qualified: lid.body is the group lid, then its node body, a path a node outside can follow.
                 node = Addresses.Find(graph, string.Join('.', segments.Take(k).Select(s => s.Name)), from, qualified: false);
             }
             catch (AssistException) when (k > 1)
@@ -133,7 +133,7 @@ public static partial class ArgumentText
                 continue;
             }
 
-            var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+            var path = segments.Skip(k).Select(s => s.Name is { } n ? (PathStep)new NameStep(n) : new IndexStep(s.Index!.Value)).ToList();
             return new Given(null, node, path.Count > 0 ? path : null);
         }
 
@@ -162,7 +162,7 @@ public static partial class ArgumentText
 
         var node = Scopes.Nearest(graph, origin, name)
                    ?? throw new AssistException($"@{text}: there's no node called {name} that {string.Join('.', words)} can see.");
-        var path = segments.Skip(used + 1).Select(s => s.Name is { } n ? (PathStep)new PropertyStep(n) : new IndexStep(s.Index!.Value)).ToList();
+        var path = segments.Skip(used + 1).Select(s => s.Name is { } n ? (PathStep)new NameStep(n) : new IndexStep(s.Index!.Value)).ToList();
         return new Given(null, node, path.Count > 0 ? path : null);
     }
 
@@ -240,7 +240,7 @@ public static partial class ArgumentText
         var numbers = parts.Select(s => double.TryParse(s.Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : (double?)null).ToList();
         if (numbers.Count is < 2 or > 3 || numbers.Any(n => n is null))
         {
-            throw new AssistException($"{p.DisplayName} takes a point or offset in millimetres, such as (10, 0, 5), or (10, 0) in the sketch's plane; not \"{text}\".");
+            throw new AssistException($"{p.DisplayName} takes a point or vector in millimetres, such as (10, 0, 5), or (10, 0) in the sketch's plane; not \"{text}\".");
         }
 
         return new VectorValue(numbers[0]!.Value, numbers[1]!.Value, numbers.Count == 3 ? numbers[2]!.Value : 0);

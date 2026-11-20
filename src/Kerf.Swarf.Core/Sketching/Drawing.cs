@@ -9,7 +9,7 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
-/// A constrained sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
+/// A sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
 /// or dimension a line, in the sketch's XY, in millimetres and degrees. The node keeps it as text, so it saves, compares
 /// and can be written by an assistant as it is; sketch mode will edit it for the maker.
 /// <code>
@@ -30,7 +30,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
 /// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
-/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>sweep ARC</c>. A
+/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>. A
 /// dimension may say where its value's label goes, placed by hand in sketch mode: <c>label (dx, dy)</c> before any
 /// value, how far the label is from the middle of what it measures (a circle's centre), in millimetres; without it the
 /// label goes beside what it measures.
@@ -72,7 +72,7 @@ public sealed partial class Drawing
 
     public static readonly IReadOnlySet<string> Dimensions = new HashSet<string>
     {
-        "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "sweep",
+        "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "arc-angle",
     };
 
     /// <summary>A new node's drawing: a 40 × 20 rectangle, fully constrained, its corner at the origin.</summary>
@@ -445,7 +445,7 @@ public sealed partial class Drawing
         return double.TryParse(t[..^cut].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? new NumberValue(x, dimension) : null;
     }
 
-    private static bool TakesAngle(string kind) => kind is "angle" or "sweep";
+    private static bool TakesAngle(string kind) => kind is "angle" or "arc-angle";
 
     private static int Arity(string kind) => kind switch
     {
@@ -453,7 +453,7 @@ public sealed partial class Drawing
         "line" or "circle" => 3,
         "arc" => 4,
         "distance" or "hdistance" or "vdistance" or "angle" => 2,
-        "length" or "radius" or "diameter" or "sweep" => 1,
+        "length" or "radius" or "diameter" or "arc-angle" => 1,
         _ => -1, // a constraint, checked as it's added
     };
 
@@ -543,7 +543,7 @@ public sealed partial class Drawing
         "arc" => "arc end (40, 10) (40, 0) (40, 20)",
         "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = 10 mm",
         "angle" => "angle bottom side = 30°",
-        "sweep" => "sweep end = 180°",
+        "arc-angle" => "arc-angle end = 180°",
         _ => $"{kind} bottom = 40 mm",
     };
 

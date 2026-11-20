@@ -44,7 +44,7 @@ top, and everything below follows.
 
 For a design of several parts, ask for each part in a group of its own (`base`, `lid`), put together at the end.
 
-Ask for constrained sketches where a profile's sizes matter, so you can change it by its dimensions later.
+Ask for sketches with dimensions and constraints where a profile's sizes matter, so you can change it by its dimensions later.
 
 ## Work in steps
 

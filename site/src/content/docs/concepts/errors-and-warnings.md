@@ -25,7 +25,7 @@ the whole message; the inspector shows it too. Some you'll meet:
   inside another node's block, which can't be seen from outside.
 - **A selector that selects nothing**: the edges or faces it describes aren't there any more.
 - **A loop that reached its limit**, or a failed pass, which says which pass.
-- **Constraints that can't all hold**, in a constrained sketch, naming them.
+- **Constraints that can't all hold**, in a sketch, naming them.
 
 What to do: read the message, change the node (or the node it names), and the error goes as soon as the node works.
 
@@ -49,7 +49,7 @@ inspector. A warning means Swarf did what you asked, but the result may not be w
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).
 - **A sketch not fully constrained**, saying what's free; a **redundant constraint**. See
   [sketches](/swarf/concepts/sketches/).
-- **Curves that enclose nothing**, left out of a [Regions](/swarf/reference/operations/outlines/sketch-regions/) node.
+- **Curves that enclose nothing**, left out of a [Regions](/swarf/reference/operations/curves/sketch-regions/) node.
 
 A warning stays on the node it belongs to: the nodes after it don't repeat it, so it's easy to find where it started.
 

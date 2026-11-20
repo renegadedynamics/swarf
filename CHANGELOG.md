@@ -25,6 +25,12 @@ how to use it all.
 - **Choices are kept by a key.** A file stores `"choice": "to-depth"` where it stored the words shown, "To a depth",
   so a label can be reworded without breaking files. The app shows the names as before; assistants and the command line
   take either the name or the key. Text's alignment now reads **Centre**.
+- **One word for each idea,** in the app, the file, the guide, the command line and the assistants' tools: Union is
+  **Join** (`op.join`), and a Join's, Cut's or Intersect's first solid is its **Target**, as a feature's is; the
+  Offset node is **Vector**, and Move's offset is **By**; an arc's Sweep dimension is its **Arc angle**
+  (`arc-angle`, and `angle` on the arc), since Sweep is the feature; Outline is **Curve** (`curve.helix`); and the ids
+  follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
+  selected when made. Files from an earlier development build aren't opened.
 
 ### Keeping your work
 
@@ -72,7 +78,7 @@ how to use it all.
   Rectangle, Circle, Polygon, Slot and Rounded rectangle nodes, and the outline's Line, Line to, Arc to, Radius arc to,
   Tangent arc to and Close: draw those in a sketch.
 - **A path is a sketch.** Lines and arcs that enclose nothing stay in a sketch as open curves, and a sketch of nothing
-  else is a path that Sweep follows.
+  else ("sketch, 3 open curves") is what Sweep follows.
 - **Dimensions take any number,** typed or one the sketch can see (`inputs.width`). **Name a dimension** and it's one
   of the sketch's sizes, used by name by other dimensions and from after the sketch as `base.width`, as its lines are
   (`base.bottom.length`).
@@ -97,7 +103,7 @@ how to use it all.
 - **A group is its shape:** a part built in a group is used by the group's name, or as the node above the next node,
   as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
-  works as it did. The command line and the assistant tools still call the operation `value.object`.
+  works as it did. The command line and the assistant tools call the operation `value.group`.
 - **Orthographic views:** **5**, or **Orthographic** under the view, shows parallel lines parallel, as a drawing does,
   keeping what you're looking at the same size as it changes; zooming then changes the scale.
 - **Double-click a surface to face it:** the view turns to look straight at it, centred where you clicked.
@@ -111,8 +117,27 @@ how to use it all.
   on, and the others are drawn see-through in grey round it; **Q**, **Esc** or **Show all** shows them all again.
 - **Exploded views:** while several shapes are shown, the **Explode** slider under the view draws them apart, each
   moving straight out from their middle. Only the view moves: exporting writes them where they are.
+- **The view shows where things are:** a grid on Z = 0, the print bed's plane, in 1, 10 and 100 mm squares as you
+  zoom; the origin, with the X, Y and Z axes in red, green and blue, each lettered, showing faintly through a model
+  that covers it; and, if you turn it on, your printer's bed and build height, from a list of common printers or a
+  size of your own, with a warning in the view when the model is too big for it. **Grid**, **Origin** and **Bed** under the
+  view, and the palette, show or hide each; Swarf remembers them, and your printer, between runs. The VS Code viewer
+  shows the grid and the origin too, with switches to hide them.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
+
+### Finding things in the palette
+
+- **The palette knows the words you bring.** Type the word from Fusion, FreeCAD, Onshape, Tinkercad, OpenSCAD or
+  plain English, and Swarf's own comes up, saying why: "pocket" or "pad" finds Extrude sketch, "subtract" Cut,
+  "bevel" Chamfer, "hollow" Shell, "array" the patterns, "round" Fillet ("matches ‘round’"). Words match anywhere in a
+  title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
+  are searched last ("funnel" finds Loft). An exact title still comes first.
+- **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
+  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  rather than a near-match that isn't the answer. A search that finds nothing says what to try.
+- **What you used recently comes first** when the box is empty, remembered between launches.
+- **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
 
 ### The web app
 

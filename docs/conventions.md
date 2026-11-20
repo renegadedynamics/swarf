@@ -22,6 +22,28 @@ with the old words and is kept as it was: read "sheet" as graph and "row" as nod
 that changes what nodes use, or would surprise, shows a confirmation saying what will happen, with "Don't ask again",
 which is remembered in the preferences and can be turned back on.*
 
+*19 November 2026, format 4 (owner's terms; [format-4.md](format-4.md), D14, pull request F2): **one word per idea,**
+in the code, the file, the guide, the assistant tools and here. The text below keeps the words it was written with,
+under its dates; read them through this glossary. New text uses the new words.*
+
+| Was | Is | Where |
+|---|---|---|
+| Sheet, row | Graph, node | 17 November, above |
+| Object, `value.object`, `ValueKind.Object`, its "properties" | **Group**, `value.group`, `ValueKind.Group`, its named nodes (`GroupValue.Named`, a path's `NameStep`) | C7, C8 |
+| Constrained sketch, `sketch.constrained` | **Sketch**, `sketch.drawn` | C20 |
+| Union (the Boolean), `op.union` | **Join**, `op.join` | C22 |
+| Shape, a Boolean's first input | **Target**, `target`, as a feature's is; Shape stays for what Move, Rotate, Mirror and the patterns work on | C22 |
+| Offset, the `value.vector` node; Move's (and Move sketch's) `offset` | **Vector**; **By**, `by` | C8, C10 |
+| Sweep, an arc's dimension (`dimension.sweep`, `sweep ARC`) and an arc's `sweep` | **Arc angle**, `dimension.arc-angle`, `arc-angle ARC`; the arc's `angle`. Sweep is the feature | C20 |
+| Outline, the kind and the category; `outline.helix` | **Curve**, `ValueKind.Curve`, the Curves category; `curve.helix`. A sketch of open curves reads "sketch, 3 open curves", not "path" | C10, C20 |
+| Repeat's id `flow.for` | `flow.repeat` | C8 |
+| "Takes the row above"; `Parameter.TakesAbove` | the operation's **lead**, `Parameter.Lead` | C7, C11 |
+| Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
+
+*Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
+cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch, Place on a plane and on a face: D12, F9 and F10),
+"the node above" as an input (D1, F3a), a plane's offset (D10, F9) and selector and selection (D4, F5).*
+
 ## The project
 
 **C1. Open source, independent of Bento.** *Settled.* Swarf is open source. It may depend on Kerf and on
@@ -204,6 +226,9 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
     **Shows** setting (its last shape or all its shapes), which a file saved with it loses on opening; several shapes
     together are a list. Picking on a list or a group shown whole comes later, if needed; until then the view says to select an
     item.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): **a group's id is `value.group`**, its kind `ValueKind.Group` and its value a `GroupValue` of its
+  named nodes' results; 0.1's files no longer open, so nothing holds the old id. **Repeat's id is `flow.repeat`**,
+  after its name. The Offset node is **Vector** (`value.vector`), and a function's input of that kind is a `vector`.
 
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
@@ -223,6 +248,10 @@ are checked (a length plus a length is a length, a length times a plain number i
 plain); a bare number beside a length or an angle in + or − takes its unit. Conditions are expressions too (comparisons,
 `and`, `or`, `not`), so there are no arithmetic, comparison or logic nodes: a Number node holds a sum, a Yes or no node
 a condition.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the kind made of curves end to end, which only Helix makes, is **Curve** (`ValueKind.Curve`, a
+`CurveValue`), not Outline, as this convention and Kerf already called it; not "path", which is `bracket.holes[2]`.
+A sketch of open curves reads "sketch, 3 open curves". A vector's kind reads "a vector", not "an offset".
 
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
@@ -251,6 +280,8 @@ lists operations of its own. A function defined in a sheet registers like any ot
   another node: that half of D15 comes later.)
 - **Every operation is at version 1** again, the selectors' version 2 included, and the code for older versions has
   gone. A version rises only from 1.0, when an operation's meaning changes, with a migration (C13).
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the input a new node fills from the node before is the operation's **lead**
+  (`Parameter.Lead`, at most one), where it was `TakesAbove`. Only the name has changed; D1 (F3a) changes what it does.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -335,6 +366,9 @@ written inline in an argument.
 - **The fingerprint:** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). A selector also stores
   what it selected when it was made: count, type, and the geometry's rough position and size. After an upstream change,
   a large difference is a warning on the row (loud, not wrong); the user accepts it or fixes the selector.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): where a maker reads it,
+  the fingerprint is **what it selected when made** (the parameter shows as Selected when made). The file and the code
+  keep `fingerprint` until it becomes `expect` (D6, F5).
 - **Indices as a last resort:** *Settled* (owner, 15 November 2026). Selectors are strongly preferred, but where no
   selector selects exactly what was picked, the row may store edge or face numbers, with a warning on the row that
   they can mean other geometry after an upstream change.
@@ -369,6 +403,9 @@ written inline in an argument.
   group whose other shapes are ghosted round the selected one; picking-and-seeing.md), and an exploded view (the list or
   group drawn apart, and how far). A `SceneModel` holds an offset for each item, which the viewer draws and picks it
   at; a pick is still the item's own element.
+- *0.2.0 also added* what the view draws round the model (the ground grid, the origin's axes, the printer's bed). These
+  aren't `ViewOptions`: like the theme, they're the maker's preferences, not the document's or the session's, kept
+  between runs through `IPreferences` and never in a `.swarf` file (`Views.Surroundings`).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -381,7 +418,8 @@ prefers another.
 - *As built in step 6:* the tokens are in `Kerf.Swarf.Theme.Tokens` (in `Kerf.Swarf.App` until 0.2.0, when they moved to a project of their own, with the icons and `Ui`, for the VS Code viewer): twelve colours, each with a light and a
   dark value, as Avalonia theme resources (background, surface, hover, selected, border, text, muted, accent, text on
   the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
-  the same tokens. The theme follows the system's, and the palette can set light or dark. Lucide's icons are
+  the same tokens. *Since added:* warning, joined, and (0.2.0) the X, Y and Z axes' red, green and blue (each lettered in the
+  view, so colour is never all that tells them apart). The theme follows the system's, and the palette can set light or dark. Lucide's icons are
   generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
 - *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
   a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
@@ -448,6 +486,16 @@ for the owner to settle). What a maker would be upset to lose is kept, in both h
   cut away, drawn nowhere and picked never) with stencil-filled, hatched caps and a handle, hidden edges dashed, the
   list of everything under the cursor, and box selection (`BoxPicked`); also `ToolbarClicked` (step 7). The front faces −Y, so
   the front view looks along +Y with Z up, and the top view has +Y up the screen.
+- *0.2.0 added* the view's surroundings, host commands that are drawn but never part of the scene, so never picked,
+  fitted to, exported or sent as meshes: `ShowGrid` (a grid on Z = 0, spaced in decades by zoom, `GroundGrid`),
+  `ShowOrigin` (the X, Y and Z axes from the origin, a fixed size on screen, lettered, faint through the model) and
+  `Bed` (a `PrinterBed`'s outline and build volume, from printers.tsv by a lasting key or a size of the maker's own,
+  and `BedFit`, by size alone, footprint as it is or turned a quarter turn and height, of the items the host says are
+  `Printed`, drawn in the view as a warning when the model is too big, or a quiet note when it fits only turned). Off
+  until the host turns them on; Swarf's view and the VS Code viewer turn the grid and the origin on, each with a
+  switch.
+  They're placed on screen by a projection wide enough to hold them but take their depth from the scene's, so the
+  scene's near and far planes still hug the model.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
@@ -623,6 +671,11 @@ drawing was the node's `drawing` argument; they're kept as they were, and sketch
   bracket is left alone, as it may be an entity's id; a label on what isn't a dimension, or one that isn't an offset,
   is an error naming the line. The C# export leaves labels out: they're the view's, not Kerf's.
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the Sketch's id is **`sketch.drawn`**, as it has been called Sketch since 0.2 (the id was kept
+so 0.1's files would open). An arc's dimension is **Arc angle** (`dimension.arc-angle`, written `arc-angle ARC` in a
+drawing) and an arc's named value its **`angle`**, since Sweep is the feature. Helix is `curve.helix`, in the
+**Curves** category with Regions.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
@@ -650,6 +703,11 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
   standards; Custom takes them by hand. Sizes that would make another hole than the one asked for (a head no wider
   than the hole, a counterbore as deep as a blind hole, a countersink cone poking out below one) are refused. The
   export writes Kerf's hole calls at `HoleLocations(shape, sketch)`, a helper written into the exported class.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the Boolean Union is **Join** (`op.join`), one word for adding a shape to another, as Result
+already says; and the first solid of Join, Cut, Intersect, Union all and Cut all is its **Target** (`target`), the solid
+something is joined to, cut from or intersected with, as a feature's is. Shape stays for what Move, Rotate, Mirror
+and the patterns work on. (Union all, Cut all and the sketch Booleans merge into Join, Cut and Intersect with D12.)
 
 ## Assistants
 
@@ -723,4 +781,8 @@ Claude comes to them through an app the maker already has:
   constrained.
 - **The assistant is a user, not a back door:** only the commands a maker has, wrong is loud to it too, nothing is sent
   anywhere by Swarf itself, and files are touched only where asked.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the tools, the command
+  line's help, the MCP instructions and the skill use the new words and ids (the glossary at the top): `op.join` with
+  `target`, `value.group`, `sketch.drawn`, `flow.repeat`, `curve.helix`, Move's `by`, a drawing's `arc-angle`, and a
+  function input's kinds `vector` and `group` (no longer `offset` or `object`). No tool is renamed.
 

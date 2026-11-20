@@ -1,13 +1,13 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
       "id": "htc47iknbc",
       "name": "inputs",
-      "operation": "value.object",
+      "operation": "value.group",
       "arguments": {},
       "blocks": [
         {
@@ -75,7 +75,7 @@
     {
       "id": "qzxs9msq3f",
       "name": "derived",
-      "operation": "value.object",
+      "operation": "value.group",
       "arguments": {},
       "blocks": [
         {
@@ -206,7 +206,7 @@
       "name": "spacer",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "rcjmv94534"
         },
         "tool": "above"

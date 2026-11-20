@@ -52,13 +52,13 @@ public sealed partial class MainView
         var (owner, block) = _into is { } into ? (state.Graph.Find(into.Owner)?.Node, into.Block)
             : state.Selected is { } current && state.Graph.Find(current) is { Owners.Count: > 0 } here ? (here.Owners[^1].Owner, here.Owners[^1].Block)
             : (null, (string?)null);
-        var sketch = owner?.Operation == Core.Operations.Flow.ConstrainedSketch;
+        var sketch = owner?.Operation == Core.Operations.Flow.Sketch;
         foreach (var op in Store.Registry.All.Where(o => o.Category != Core.Operations.BuiltIn.ExpressionCategory)) // those are only in expressions
         {
             var fits = sketch ? Core.Sketching.SketchNodes.Allowed(op.Id) : !Core.Sketching.SketchNodes.InSketchOnly(op.Id);
             if (fits)
             {
-                items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation));
+                items.Add(new PaletteItem(op.DisplayName, op.Category, op.Icon, () => Add(op.Id), Description: op.Documentation, Id: op.Id));
             }
         }
 
@@ -169,6 +169,7 @@ public sealed partial class MainView
                 }
             }, Description: "A section box round the picked faces and edges, a little larger, to look into one part of the model."),
             new("No section", "View", Icons.X, () => Model.Section(null)),
+            .. Model.SurroundingsCommands(),
             new("Previous view", "View", Icons.Search, Model.Session.Back, "[",
                 Description: "Back to the view before the last orbit, pan, zoom or fit; the mouse's back button does the same."),
             new("Next view", "View", Icons.Search, Model.Session.Forward, "]",

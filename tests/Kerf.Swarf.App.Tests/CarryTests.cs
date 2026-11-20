@@ -27,11 +27,11 @@ public sealed class CarryTests
 
     private static Node Fillet() => Make("op.fillet", null, ("shape", Above.Instance), ("radius", Mm(1)));
 
-    private static Node Cut(Argument shape, Argument? tool = null) => Make("op.cut", "result", ("shape", shape), ("tool", tool ?? Mm(1)));
+    private static Node Cut(Argument target, Argument? tool = null) => Make("op.cut", "result", ("target", target), ("tool", tool ?? Mm(1)));
 
     private static Node Hole() => Make("part.cylinder", "hole", ("radius", Mm(2)), ("height", Mm(50)));
 
-    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Object, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
+    private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Group, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static Node List(string name, params Node[] nodes) => Node.Create(Flow.List, 1).WithName(name).WithBlocks(Block.Of("items", nodes));
 
@@ -57,7 +57,7 @@ public sealed class CarryTests
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([size.Id, plate.Id], Inside(outcome.State.Graph, group.Id));
         Assert.Equal([size.Id], outcome.Carried);
-        Assert.Equal(new PathReference(new NodeReference(group.Id), [new PropertyStep("plate")]), outcome.State.Graph[cut.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), outcome.State.Graph[cut.Id].Arguments["target"]);
         Assert.Equal(new NodeReference(size.Id), outcome.State.Graph[plate.Id].Arguments["width"]);
         var after = await Results(outcome.State.Graph);
         Assert.Equal(((PartValue)before[cut.Id]).Part.Volume, ((PartValue)after[cut.Id]).Part.Volume);
@@ -174,7 +174,7 @@ public sealed class RelationTests
         var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
         var box = Node.Create("part.box", 1, ("length", new NodeReference(half.Id)), ("width", Mm(5)), ("height", Mm(5))).WithName("box");
         var fillet = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
-        var cut = Node.Create("op.cut", 1, ("shape", new NodeReference(fillet.Id)), ("tool", Mm(1)));
+        var cut = Node.Create("op.cut", 1, ("target", new NodeReference(fillet.Id)), ("tool", Mm(1)));
         var after = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
         var r = Relations.Of(Graph.Of(size, half, box, fillet, cut, after), box.Id);
         Assert.Equal(Relation.UsesDirect, r[half.Id]);

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
@@ -66,7 +66,7 @@
       "operation": "op.move",
       "arguments": {
         "shape": "above",
-        "offset": {
+        "by": {
           "vector": [
             0,
             0,
@@ -78,9 +78,9 @@
     },
     {
       "id": "7xm5bzf7sj",
-      "operation": "op.union",
+      "operation": "op.join",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "7ctygm8ig2"
         },
         "tool": {
@@ -107,7 +107,7 @@
       "id": "n8xcziaisj",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "7xm5bzf7sj"
         },
         "tool": {
@@ -162,7 +162,7 @@
       "operation": "op.move",
       "arguments": {
         "shape": "above",
-        "offset": {
+        "by": {
           "vector": [
             0,
             -18,
@@ -177,7 +177,7 @@
       "name": "bracket",
       "operation": "op.cut",
       "arguments": {
-        "shape": {
+        "target": {
           "node": "ba3yfqwi9x"
         },
         "tool": {

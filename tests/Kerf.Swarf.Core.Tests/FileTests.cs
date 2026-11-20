@@ -24,7 +24,7 @@ public sealed class FileTests
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1.5, -2, 0.25)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(1.5, -2, 0.25)));
         return Graph.Of(width, turn, box, fillet, rotated, moved);
     }
 
@@ -134,7 +134,7 @@ public sealed class FileTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(2)]
+    [InlineData(1)]
     [InlineData(17)]
     public void Another_draft_is_refused_as_a_development_builds(int draft)
     {
@@ -174,7 +174,7 @@ public sealed class FileTests
             "node 1, argument \"length\": unknown field \"tolerance\"."
         },
         {
-            File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [], "open": true } ] }"""),
+            File("""{ "id": "a", "operation": "value.group", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [], "open": true } ] }"""),
             "node 1, block \"nodes\": unknown field \"open\"."
         },
         {
@@ -229,7 +229,7 @@ public sealed class FileTests
             "node 1, argument \"length\": not an argument Swarf knows (it has \"expression\")."
         },
         {
-            File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "operation": "part.gear", "arguments": {} } ] } ] }"""),
+            File("""{ "id": "a", "operation": "value.group", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "operation": "part.gear", "arguments": {} } ] } ] }"""),
             "node 1, block \"nodes\", node 1: unknown operation \"part.gear\"."
         },
     };
@@ -252,7 +252,7 @@ public sealed class FileTests
         { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ 5 ] }""", "the file: node 1 in \"nodes\" must be an object." },
         { File(Box, """ "functions": [ 5 ], """), "the file: function 1 in \"functions\" must be an object." },
         { File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ 5 ], "nodes": [] } ], """), "function \"F\": input 1 in \"inputs\" must be an object." },
-        { File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ 5 ] }"""), "node 1: block 1 in \"blocks\" must be an object." },
+        { File("""{ "id": "a", "operation": "value.group", "arguments": {}, "blocks": [ 5 ] }"""), "node 1: block 1 in \"blocks\" must be an object." },
         // Ids and inputs.
         { File("""{ "id": "", "operation": "part.box", "arguments": {} }"""), "node 1: its id is empty." },
         {
@@ -274,20 +274,20 @@ public sealed class FileTests
         },
         // Blocks, paths, vectors, calls and what an argument is.
         {
-            File("""{ "id": "a", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [] }, { "name": "nodes", "nodes": [] } ] }"""),
+            File("""{ "id": "a", "operation": "value.group", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [] }, { "name": "nodes", "nodes": [] } ] }"""),
             "node 1: the block \"nodes\" is there twice."
         },
         {
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "path": { "root": { "node": "b" }, "steps": [ -1 ] } } } }"""),
-            "node 1, argument \"length\": a path's step is a property's name or an index from 0."
+            "node 1, argument \"length\": a path's step is a name or an index from 0."
         },
         {
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "path": { "steps": [ "width" ] } } } }"""),
             "node 1, argument \"length\": a path needs a root."
         },
         {
-            File("""{ "id": "a", "operation": "op.move", "arguments": { "offset": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
-            "node 1, argument \"offset\": a vector is three numbers in mm."
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
+            "node 1, argument \"by\": a vector is three numbers in mm."
         },
         {
             File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "version": 2, "arguments": {} } } }"""),
@@ -312,7 +312,7 @@ public sealed class FileTests
         // A node is named by its name where it has one, and a nested one by where it is.
         { File("""{ "id": "a", "name": "plate", "operation": "part.gear", "arguments": {} }"""), "node \"plate\": unknown operation \"part.gear\"." },
         {
-            File("""{ "id": "a", "name": "lid", "operation": "value.object", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "name": "body", "operation": "part.box", "arguments": { "depth": { "number": 1, "unit": "mm" } } } ] } ] }"""),
+            File("""{ "id": "a", "name": "lid", "operation": "value.group", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ { "id": "b", "name": "body", "operation": "part.box", "arguments": { "depth": { "number": 1, "unit": "mm" } } } ] } ] }"""),
             "node \"lid\", block \"nodes\", node \"body\", argument \"depth\": Box has no parameter \"depth\"."
         },
     };
@@ -329,7 +329,7 @@ public sealed class FileTests
     public void A_sketch_only_node_inside_a_sketch_is_read()
     {
         var line = """{ "id": "b", "operation": "geometry.line", "arguments": {} }""";
-        var graph = GraphFile.Read(File($$"""{ "id": "a", "operation": "sketch.constrained", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ {{line}} ] } ] }"""));
+        var graph = GraphFile.Read(File($$"""{ "id": "a", "operation": "sketch.drawn", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [ {{line}} ] } ] }"""));
         Assert.Equal("geometry.line", graph.Nodes[0].Blocks[0].Nodes[0].Operation);
     }
 

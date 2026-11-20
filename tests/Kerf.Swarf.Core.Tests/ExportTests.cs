@@ -29,8 +29,8 @@ public sealed class ExportTests
             {
                 var tool = Node("part.cylinder", ("radius", Mm(4)), ("height", Mm(40)));
                 var ball = Node("part.sphere", ("radius", Mm(9)));
-                return Graph.Of(tool, ball, Box(30, 20, 10), Node("op.cut", ("shape", Up), ("tool", Ref(tool))),
-                                Node("op.union", ("shape", Up), ("tool", Ref(ball))), Node("op.intersect", ("shape", Up), ("tool", Ref(ball))));
+                return Graph.Of(tool, ball, Box(30, 20, 10), Node("op.cut", ("target", Up), ("tool", Ref(tool))),
+                                Node("op.join", ("target", Up), ("tool", Ref(ball))), Node("op.intersect", ("target", Up), ("tool", Ref(ball))));
             }
 
             case "features and selectors":
@@ -42,7 +42,7 @@ public sealed class ExportTests
 
             case "placing":
                 return Graph.Of(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("y")), ("angle", Deg(30))),
-                                Node("op.move", ("shape", Up), ("offset", Vector(1.25, -3, 7))));
+                                Node("op.move", ("shape", Up), ("by", Vector(1.25, -3, 7))));
 
             case "everything named":
             {

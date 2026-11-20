@@ -10,7 +10,7 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// The constrained sketch node (C20, docs/constrained-sketches.md part 1): a drawing solved by Kerf.Sketching with its
+/// The sketch node (C20, docs/constrained-sketches.md part 1): a drawing solved by Kerf.Sketching with its
 /// dimension nodes, giving the faces its curves enclose; the classic sketches checked against geometry worked by hand,
 /// and every way it can be wrong said loudly.
 /// </summary>
@@ -18,7 +18,7 @@ public sealed class ConstrainedSketchTests
 {
     private static Literal Text(string t) => new(new TextValue(t));
 
-    /// <summary>A constrained sketch node with its drawing and dimension nodes (name, value).</summary>
+    /// <summary>A sketch node with its drawing and dimension nodes (name, value).</summary>
     private static Node Sketch(string drawing, params (string Name, Argument Value)[] dimensions) =>
         Core.Sketching.SketchNodes.Create(drawing, [.. dimensions.Select(d => Node("value.number", ("value", d.Value)).Named(d.Name))]);
 
@@ -206,7 +206,7 @@ public sealed class ConstrainedSketchTests
     public async Task A_drawing_that_cant_be_built_says_where_and_why(string drawing, string expected)
     {
         // Refused as it's read into nodes, or else when the nodes are worked out, the node at fault named.
-        var empty = Node("sketch.constrained").WithBlocks(Block.Of("nodes"));
+        var empty = Node("sketch.drawn").WithBlocks(Block.Of("nodes"));
         var (sketch, problem) = Core.Sketching.SketchNodes.WithText(empty, drawing);
         var message = problem ?? Assert.IsType<ErrorValue>(await Last(sketch!)).Message;
         Assert.Contains(expected, message);
