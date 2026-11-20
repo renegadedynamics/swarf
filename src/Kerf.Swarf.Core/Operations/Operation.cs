@@ -35,6 +35,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Whether an error may be given, rather than the node not running (C8: "is error" tests one).</summary>
     public bool AcceptsErrors { get; init; }
 
+    /// <summary>Whether it may be left out with no default to stand in: the operation then does without it (a flow
+    /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
+    public bool Optional { get; init; }
+
     /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
     /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without
     /// breaking a file.</summary>

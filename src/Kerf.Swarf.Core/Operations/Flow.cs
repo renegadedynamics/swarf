@@ -14,6 +14,18 @@ public static class Flow
     public const string Category = "Flow";
     public const string If = "flow.if", Switch = "flow.switch", Repeat = "flow.repeat", While = "flow.while", Until = "flow.until";
 
+    /// <summary>
+    /// The parameter an if, a switch and the loops have (D3 of docs/format-4.md): what the node works on. It is what an
+    /// empty branch gives and what a loop's first pass starts with; inside the node's blocks, a reference to the node
+    /// itself means it (in a loop, the running result, which starts as it). Groups and lists have none: their nodes
+    /// refer to the nodes outside directly.
+    /// </summary>
+    public const string From = "from";
+
+    /// <summary>Whether a node's blocks work on something it is given: an if, a switch or a loop, which take
+    /// <see cref="From"/>.</summary>
+    public static bool TakesFrom(string operation) => operation is If or Switch or Repeat or While or Until;
+
     /// <summary>Structures (C8): a group is a block of nodes, the named ones used by name; a list, a block whose nodes
     /// are its items. Run like flow, as blocks.</summary>
     public const string StructureCategory = "Structure", Group = "value.group", List = "value.list";
@@ -93,18 +105,18 @@ public static class Flow
 
     public static IEnumerable<Operation> All()
     {
-        yield return Op(If, "If", "split", "Runs its \"then\" nodes if the condition is true, else its \"else\" nodes; its result is the last node of the branch taken (an empty branch passes the node above through).",
+        yield return Op(If, "If", "split", "Runs its \"then\" nodes if the condition is true, else its \"else\" nodes; its result is the last node of the branch taken (an empty branch gives what the if is given, its From).",
                         new Parameter("condition", "Condition", ValueKind.Boolean)
                         {
                             Default = new BooleanValue(true), Condition = true,
                             Documentation = "True runs the \"then\" nodes, false the \"else\" nodes: yes, no, or an expression such as width > 30 and holes < 5.",
                         });
-        yield return Op(Switch, "Switch", "list-tree", "Runs the nodes of the case matching the value, or of \"default\"; its result is the last node of the case run.",
+        yield return Op(Switch, "Switch", "list-tree", "Runs the nodes of the case matching the value, or of \"default\"; its result is the last node of the case run (an empty case gives what the switch is given, its From).",
                         new Parameter("value", "Value", ValueKind.Any)
                         {
                             Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
                         });
-        yield return Op(Repeat, "Repeat", "repeat", "Runs its nodes a number of times, each pass working on the last pass's result (C8). Its variable counts the passes from 0.",
+        yield return Op(Repeat, "Repeat", "repeat", "Runs its nodes a number of times, the first pass working on what the loop is given, its From, and each later pass on the last pass's result (C8). Its variable counts the passes from 0.",
                         new Parameter("count", "Count", ValueKind.Number)
                         {
                             Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0,
@@ -139,10 +151,21 @@ public static class Flow
             Documentation = "The most passes it makes. Reaching it is an error, so a loop that would never end says so.",
         };
 
+    // What the node works on (D3). Any value, an error too: a branch that doesn't use it runs all the same and one that
+    // does says it didn't run, which is how "is error" lets an if try something else. It is the node's lead, so a new
+    // one is given the node before it. It comes after the node's own parameter, which the evaluator reads first.
+    private static Parameter FromParameter(string id) => new(From, "From", ValueKind.Any)
+    {
+        Lead = true, Optional = true, AcceptsErrors = true,
+        Documentation = id is If or Switch
+            ? "What it works on: an empty branch gives this, and inside its branches a reference to this node means it."
+            : "What the first pass works on; each later pass works on the result of the pass before. Inside the loop, a reference to this node means that running result.",
+    };
+
     private static Operation Op(string id, string name, string icon, string documentation, Parameter parameter) => new()
     {
         Id = id, DisplayName = name, Category = Category, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
-        Parameters = [parameter],
+        Parameters = [parameter, FromParameter(id)],
         Output = ValueKind.Any,
         Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
         Export = _ => throw new InvalidOperationException($"{name} is exported as a C# statement, not an expression."),
