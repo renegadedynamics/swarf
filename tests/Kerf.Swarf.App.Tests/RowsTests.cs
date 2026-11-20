@@ -26,11 +26,49 @@ public sealed class RowsTests
 
         s = Commands.SetArgument(s, s.Selected!.Value, "size", new Literal(new ChoiceValue("1/4-20")));
         Assert.Equal(Swarfs("1/4-20"), s.Graph.Row(TableKind.Screws, "1/4-20"));
-        // M3, the document's already, stays: it may be the maker's, and a file means what it holds.
-        Assert.NotNull(s.Graph.Row(TableKind.Screws, "M3"));
+        // M3, Swarf's own unedited and named by nothing now, goes with the same edit (D18): nothing is lost, as the
+        // same row would be copied in again.
+        Assert.Null(s.Graph.Row(TableKind.Screws, "M3"));
 
+        // Undo takes back the edit, and with it brings M3 back.
         s = Commands.Undo(s);
         Assert.Null(s.Graph.Row(TableKind.Screws, "1/4-20"));
+        Assert.Equal(Swarfs("M3"), s.Graph.Row(TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public void An_edited_row_stays_when_nothing_names_it_until_the_maker_removes_it()
+    {
+        var s = Commands.AddNode(Commands.AddNode(AppState.Empty, Registry, "part.box"), Registry, "op.hole");
+        var hole = s.Selected!.Value;
+        s = Commands.SetRow(s, TableKind.Screws, Swarfs("M3").With("clearance", new Literal(new NumberValue(3.6, Dimension.Length))));
+        s = Commands.SetArgument(s, hole, "size", new Literal(new ChoiceValue("M4")));
+        Assert.Equal(3.6, s.Graph.Row(TableKind.Screws, "M3")!.Number("clearance")); // the maker's work stays
+
+        // A row something names can't be removed: its holes would fail. One nothing names can, as an edit.
+        Assert.Same(s, Commands.RemoveRow(s, TableKind.Screws, "M4"));
+        s = Commands.RemoveRow(s, TableKind.Screws, "M3");
+        Assert.Null(s.Graph.Row(TableKind.Screws, "M3"));
+        Assert.NotNull(Commands.Undo(s).Graph.Row(TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public void Deleting_the_last_hole_of_a_size_drops_its_unedited_row_and_undo_brings_it_back()
+    {
+        var s = Commands.AddNode(Commands.AddNode(AppState.Empty, Registry, "part.box"), Registry, "op.hole");
+        s = Commands.DeleteNode(s, s.Selected!.Value, Registry);
+        Assert.Empty(s.Graph.Tables);
+        Assert.Equal(Swarfs("M3"), Commands.Undo(s).Graph.Row(TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public void A_new_Holes_first_size_suits_the_documents_unit()
+    {
+        var inches = Commands.SetLengthUnit(AppState.Empty, Core.Values.NumberUnit.Inch);
+        var s = Commands.AddNode(Commands.AddNode(inches, Registry, "part.box"), Registry, "op.hole");
+        Assert.Equal("#8-32", ((ChoiceValue)((Literal)s.Graph[s.Selected!.Value].Arguments["size"]).Value).Choice);
+        Assert.Equal(Swarfs("#8-32"), s.Graph.Row(TableKind.Screws, "#8-32"));
+        Assert.Null(s.Graph.Row(TableKind.Screws, "M3")); // an inch document holds no M3 it never asked for
     }
 
     [Fact]

@@ -60,6 +60,11 @@ public static class Commands
         return Equals(s.Graph.Row(kind, row.Key), row) ? s : Edit(s, s.Graph.WithRow(kind, row), s.Selected);
     }
 
+    /// <summary>Takes a row out of the document's table (D18): one nothing names, which the maker removes from the
+    /// document's table; a row a node names is left, since its holes would fail. An edit, undoable.</summary>
+    public static AppState RemoveRow(AppState s, TableKind kind, string key) =>
+        s.Graph.Row(kind, key) is null || Rows.Named(s.Graph, Registry.Default).Contains((kind, key)) ? s : Edit(s, s.Graph.WithoutRow(kind, key), s.Selected);
+
     /// <summary>Copies the app's row of this key into the document's table, where the document hasn't one (a file that
     /// names a size it has no row for: D18's "Add M5 from Swarf's table"). Nothing if the app hasn't it either.</summary>
     public static AppState AddRow(AppState s, TableKind kind, string key) =>
@@ -83,6 +88,8 @@ public static class Commands
         // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
         // document from the app's table, in the same step (D18), so the document holds every figure it reads.
         graph = Rows.CopiedIn(s.Graph, graph, s.Library, Registry.Default);
+        // And an unedited row it leaves named by nothing goes, in the same step: undo brings it back (D18).
+        graph = Rows.Dropped(s.Graph, graph, Registry.Default);
 
         // The exported method takes the graph's parameters as its arguments, in the graph's order (CSharpExport): an edit
         // that puts them in another order changes what the export means, so it is said (the review of F4: moving holes
@@ -152,7 +159,12 @@ public static class Commands
         var arguments = new List<(string Name, Argument Argument)>();
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(op, p, lead) is { } argument)
+            if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
+            {
+                // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).
+                arguments.Add((p.Name, new Literal(new ChoiceValue(Rows.FirstSize(graph.Settings)))));
+            }
+            else if (DefaultArgument(op, p, lead) is { } argument)
             {
                 arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }

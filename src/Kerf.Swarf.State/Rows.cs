@@ -260,6 +260,38 @@ public static class Rows
     }
 
     /// <summary>
+    /// <paramref name="after"/> without the unedited rows that <paramref name="before"/> named and it names no longer (D18,
+    /// as decided in the review of F12): the M3 every new Hole copied in, its size changed since, or the hole deleted.
+    /// Unedited means the row is Swarf's own, figure for figure and source: one the edit would copy in again the same,
+    /// so nothing is lost, and undo brings it back with the edit. An edited row, or one of the maker's own, is the
+    /// maker's work, and stays until the maker removes it (<see cref="Commands.RemoveRow"/>).
+    /// </summary>
+    public static Graph Dropped(Graph before, Graph after, Registry registry)
+    {
+        if (after.Tables.Count == 0)
+        {
+            return after;
+        }
+
+        var was = Named(before, registry);
+        var now = Named(after, registry);
+        foreach (var (kind, key) in was.Where(n => !now.Contains(n)))
+        {
+            if (after.Row(kind, key) is { } row && Equals(TableLibrary.Swarf.Row(kind, key), row))
+            {
+                after = after.WithoutRow(kind, key);
+            }
+        }
+
+        return after;
+    }
+
+    /// <summary>The size a new Hole is first given, to suit the document's unit (D18): M3 in a metric document; in one in
+    /// inches or feet, #8-32, the inch screw a maker reaches for most.</summary>
+    public static string FirstSize(Settings settings) =>
+        settings.Length == NumberUnit.Inch || settings.Length == NumberUnit.Foot ? "#8-32" : BuiltIn.FirstScrew;
+
+    /// <summary>
     /// <paramref name="after"/> with the rows it names that <paramref name="before"/> didn't copied in from the app's
     /// table, where the document hasn't a row of that key already and the app has one. A row the document has is never
     /// replaced: it may be the maker's own, changed on purpose.

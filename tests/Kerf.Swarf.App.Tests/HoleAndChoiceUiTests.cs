@@ -255,4 +255,19 @@ public sealed class HoleAndChoiceUiTests
         Assert.Equal(3.6, view.Store.State.Graph.Row(TableKind.Screws, "M3")!.Number("clearance")); // this document keeps it
         Assert.Null(MakersRows.Read(preferences).Library.Makers.FirstOrDefault()?.Row("M3"));
     }
+
+    [AvaloniaFact]
+    public async Task The_documents_table_removes_a_row_nothing_names()
+    {
+        var (window, view, hole, _) = await Drilled();
+        Type(window, Find<TextBox>(view, "Row.clearance"), "3.6 mm"); // edited: the maker's work, kept when unused
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.SetArgument(s, hole, "size", new Literal(new ChoiceValue("M5")), view.Store.Registry));
+        view.Store.Dispatch(s => s with { Selected = null });
+        await Settle(view);
+        Assert.Throws<Xunit.Sdk.XunitException>(() => Find<Button>(view, "RemoveRow.M5")); // M5 is used
+        Find<Button>(view, "RemoveRow.M3").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.Null(view.Store.State.Graph.Row(TableKind.Screws, "M3"));
+    }
 }

@@ -300,6 +300,7 @@ public sealed partial class Inspector
 
         if (S.Graph.Tables.Count > 0)
         {
+            var named = Rows.Named(S.Graph, _store.Registry);
             foreach (var table in S.Graph.Tables)
             {
                 var rows = Ui.Text($"Its {table.Kind.Name}: {string.Join(", ", table.Rows.Select(r => r.Key))}. Select a Hole of a size to change its figures.",
@@ -307,6 +308,25 @@ public sealed partial class Inspector
                 rows.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
                 rows.Name = $"Table.{table.Kind.Key}";
                 panel.Children.Add(rows);
+
+                // A row nothing names can be taken out: an edited one stays until the maker does (D18), as an unedited
+                // one goes by itself once nothing names it.
+                var unused = new WrapPanel();
+                foreach (var row in table.Rows.Where(r => !named.Contains((table.Kind, r.Key))))
+                {
+                    var kind = table.Kind;
+                    var key = row.Key;
+                    var remove = Ui.Button($"Remove {key}", () => _store.Dispatch(s => Commands.RemoveRow(s, kind, key)));
+                    remove.Name = $"RemoveRow.{key}";
+                    remove.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs);
+                    ToolTip.SetTip(remove, $"Nothing in this document uses {key}: take it out of the document's {kind.Name}.");
+                    unused.Children.Add(remove);
+                }
+
+                if (unused.Children.Count > 0)
+                {
+                    panel.Children.Add(unused);
+                }
             }
         }
 

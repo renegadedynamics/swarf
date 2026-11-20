@@ -249,13 +249,14 @@ public sealed class PasteTests
         Assert.Contains("The pasted M3 takes this document's M3, whose figures differ: its clearance hole is 3.4 mm here and 3.6 mm in the copy. " +
                         "A size means one thing in a document.", Telling.Text(b.Graph, Registry, b.Told!));
 
-        // Kept: the pasted hole is given A's figures as typed sizes; the document's M3 is unchanged.
+        // Kept: the pasted hole is given A's figures as typed sizes.
         var kept = Rows.KeepCopied(b, Registry, differs);
         var pasted = kept.Graph[differs.Holes.Single()];
         Assert.Equal("custom", ((ChoiceValue)((Literal)pasted.Arguments["size"]).Value).Choice);
         Assert.Equal(3.6, ((NumberValue)((Literal)pasted.Arguments["diameter"]).Value).Number);
         Assert.Equal(6.5, ((NumberValue)((Literal)pasted.Arguments["head"]).Value).Number);
-        Assert.Equal(Swarfs("M3"), kept.Graph.Row(TableKind.Screws, "M3"));
+        // This document's M3 is Swarf's own, unedited, and nothing here names it now: it goes with the same edit (D18).
+        Assert.Null(kept.Graph.Row(TableKind.Screws, "M3"));
         Assert.Empty(kept.Told?.Rows ?? []);
         Assert.Equal(b.Graph, Commands.Undo(kept).Graph);
     }
