@@ -34,6 +34,12 @@ internal static class Tutorials
             ["tutorials/patterns-and-programs"] = Patterns,
         };
 
+    /// <summary>The tutorial pages no test follows, each with the reason. Any other page must be followed.</summary>
+    public static IReadOnlyDictionary<string, string> LeftOut { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["tutorials/designing-with-claude"] = "it is a conversation with an assistant, Claude, whose replies differ from one run to the next and which a test can't hold",
+    };
+
     // ----- Doing what a maker does
 
     /// <summary>A node added after the selected one, as the palette adds it, each value typed into its box, and named.</summary>
@@ -367,12 +373,64 @@ internal static class Tutorials
     {
         var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
 
-        // The finished spacer, as the palette's example has it: its cut's target the fillet, "8,680 mm³".
-        var spacer = Names.OnDemand(Examples.Spacer(), Registry);
-        var s = Commands.Select(AppState.Empty with { Graph = spacer }, spacer.Nodes[^1].Id);
+        // Steps 1 to 3: a group, inputs, with five numbers added inside it by its +.
+        var s = Add(AppState.Empty, Flow.Group, "inputs");
+        var inputs = s.Selected!.Value;
+        at["1"] = s;
+        AppState Inside(AppState st, NodeId group, string name, string value)
+        {
+            st = Commands.AddInto(st, Registry, "value.number", group, "nodes");
+            var id = st.Selected!.Value;
+            return Commands.Rename(Type(st, id, "value", value), id, name);
+        }
+
+        s = Inside(s, inputs, "length", "60");
+        at["2"] = s;
+        s = Inside(Inside(Inside(Inside(s, inputs, "width", "30"), inputs, "thickness", "5"), inputs, "corner", "4"), inputs, "hole", "8");
+        at["3"] = s;
+
+        // Steps 4 and 5: a second group after inputs, derived, with hole_radius worked out: "It's 4 mm".
+        s = Add(Commands.Select(s, inputs), Flow.Group, "derived");
+        var derived = s.Selected!.Value;
+        Assert.Equal(2, Place(s.Graph, new NodeReference(derived)));
+        at["4"] = s;
+        s = Inside(s, derived, "hole_radius", "inputs.hole / 2");
+        at["5"] = s;
+        var radius = Assert.IsType<NumberValue>((await Evaluate(s.Graph))[s.Selected!.Value]);
+        Assert.Equal(Dimension.Length, radius.Dimension);
+        page.States($"It's {Mm(radius.Number)}, shown under the box: a length divided by a plain number is a length.");
+
+        // Step 6: a Box after derived, each size chosen from inputs, named plate.
+        s = Add(Commands.Select(s, derived), "part.box", "plate", ("length", "inputs.length"), ("width", "inputs.width"), ("height", "inputs.thickness"));
+        var plate = s.Selected!.Value;
+        at["6"] = s;
+
+        // Step 7: one upright edge picked, Select similar, Fillet, its radius inputs.corner.
+        var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[plate]).Part;
+        var upright = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
+        var similar = SelectorSearch.Similar(part, SelectorOf.Edges, [upright]);
+        var described = SelectorSearch.Suggest(part, SelectorOf.Edges, similar, count: 1)[0];
+        s = Commands.AddForSelection(Commands.Pick(s, Edges(plate, similar)), Registry, "op.fillet", SelectorOf.Edges, described, "", plate);
+        s = Type(s, s.Selected!.Value, "radius", "inputs.corner");
+        at["7"] = s;
+
+        // Steps 8 and 9: the bore, and a Cut: its tool the bore, its target the fillet.
+        s = Add(s, "part.cylinder", "bore", ("radius", "derived.hole_radius"), ("height", "20"));
+        at["8"] = s;
+        s = Add(s, "op.cut", "spacer");
         at["9"] = s;
-        page.Node(Place(s.Graph, spacer.Nodes[^1].Arguments["target"]));
+        var cut = s.Graph.Nodes[^1];
+        Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
+        Assert.Equal("op.fillet", s.Graph.Nodes[Place(s.Graph, cut.Arguments["target"]) - 1].Operation);
+        page.States("Its Tool is the bore, the node before it, and its Target the fillet");
+        page.Node(Place(s.Graph, cut.Arguments["target"]));
         page.Figure(await Volume(s.Graph), "mm³");
+
+        // The example, with the names Swarf gives on demand to a maker who builds it (fillet1, which the cut refers to).
+        var example = Names.OnDemand(Examples.Spacer(), Registry);
+        Assert.Equal(Tree.AllNodes(example).Select(n => (n.Operation, n.Name)), Tree.AllNodes(s.Graph).Select(n => (n.Operation, n.Name)));
+        Assert.Equal(await Volume(example), await Volume(s.Graph), 6);
+        page.States("the finished graph is the palette's Example: a parametric spacer");
 
         // Step 10: length inside inputs selected, and set to 100.
         s = Select(s, "length");

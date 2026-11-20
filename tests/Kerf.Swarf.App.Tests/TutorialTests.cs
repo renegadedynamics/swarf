@@ -21,4 +21,25 @@ public sealed class TutorialTests
         await Tutorials.Followed[path](page);
         page.Done();
     }
+
+    /// <summary>Every tutorial page is followed, or left out by name with the reason, so a new one can't go unchecked.</summary>
+    [Fact]
+    public void Every_tutorial_is_followed_or_left_out_by_name_with_the_reason()
+    {
+        var pages = Directory.GetFiles(Path.Combine(GuidePage.Root, "site", "src", "content", "docs", "tutorials"), "*.md")
+            .Select(f => "tutorials/" + Path.GetFileNameWithoutExtension(f)).Order(StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(pages);
+        foreach (var page in pages)
+        {
+            Assert.True(Tutorials.Followed.ContainsKey(page) ^ Tutorials.LeftOut.ContainsKey(page),
+                $"The tutorial {page} must be either followed (Tutorials.Followed) or left out with the reason (Tutorials.LeftOut).");
+        }
+
+        foreach (var named in Tutorials.Followed.Keys.Concat(Tutorials.LeftOut.Keys))
+        {
+            Assert.True(pages.Contains(named), $"{named} is named in Tutorials, but the guide has no such page.");
+        }
+
+        Assert.All(Tutorials.LeftOut.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+    }
 }
