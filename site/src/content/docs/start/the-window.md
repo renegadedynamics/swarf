@@ -98,7 +98,9 @@ under the view. There's no tool to choose: pick, and read.
 - **Two things:** how far apart they are, and what kind of distance that is. Two corners: the straight distance, and
   how far along X, Y and Z. Parallel faces or parallel edges: the distance square to them. Two holes (or pins) side by
   side: **centre to centre**, between their axes, which is what you type into a sketch for a bolt pattern, and the
-  nearest distance between their walls. A hole and a side or an edge it runs beside: from the hole's axis. A corner and
+  nearest distance between their walls. Two holes on one axis: their diameters, and that they share the axis; between
+  two of their rims, how far apart the rims are along it (a bore's depth). A hole and a side or an edge it runs beside:
+  from the hole's axis. A corner and
   a face: square to the face. Anything else: the nearest distance. Two faces or two straight edges that aren't
   parallel: the angle between them, as you see it and the other way round (60° or 120°).
 - **Several things:** the edges' total length, the faces' total area, and the size of the box round them.
@@ -108,16 +110,31 @@ under the view. There's no tool to choose: pick, and read.
 between the two points measured with its value on it; an angle, as an arc. Like the grid, these marks are never
 picked, never fitted to and never exported.
 
-**Pin a measurement** with **M** to keep it in the view while you pick other things: up to five, each numbered in the
-view and in the sidebar, each with a **×** to remove it, and **Shift+M** clears them all. A pinned measurement is
-measured again whenever the model changes, and says what it was before. If what it measured has gone (the hole was
-taken away, or the node failed or was deleted), it says so and shows no number: pick again and pin the new one. Pins
-are part of the view, not your model, and aren't saved in the file.
+On a large part a measurement can take a moment to work out. Until it's done the sidebar says it's being measured,
+with no number, and nothing is drawn; pick something else meanwhile and only the newest picks are measured.
+
+**Pin a measurement** with **M**, or **Pin** in the sidebar, to keep it while you pick other things: up to five, each
+numbered in the view and in the sidebar, each with a **×** to remove it, and **Shift+M** clears them all. With nothing
+picked, pinning keeps the selected node's size. A pinned measurement is measured again whenever the model changes,
+and when its number changes it says what it was before (a change of unit alone changes nothing). If what it measured
+has gone (the hole was taken away, or the node failed or was deleted), it says so and shows no number: pick again and
+pin the new one. While its node is worked out again it shows no number either.
+
+When an edit makes the faces afresh (most do), Swarf can't always find the very same face again. Where the part kept
+its count of faces, edges and corners, and the face has the same kind of shape and the same neighbours, a pin
+**follows it by its number**. That's a guess an edit can get wrong, so the pin is shown as a warning until you pin it
+again or remove it: in the sidebar in the warning colour with its icon, saying to check it's still the one you meant,
+and in the view drawn dashed in the warning colour, its label marked **(check)**. Where even that is in doubt, the pin
+says to pick again rather than guess.
+
+Pins are part of the view, not your model: they aren't saved in the file, and they go when you open another file or
+an example or start a new one. Undo and redo keep them, measured again each time.
 
 Measurements come from the model's exact shape, not the triangles the view draws: a hole of 6 mm measures 6 mm, not
-a little less. Numbers in millimetres are given to four places, in inches to six (so 1/64 in reads 0.015625 in);
-angles are in degrees. In an exploded view the numbers are the model's, as modelled: exploding moves each shape whole,
-so nothing within one changes.
+a little less. Numbers in millimetres are given to four places, in inches to six, so any fraction of an inch down to
+1/64 in reads back exactly (1/64 in is 0.015625 in); a finer one is rounded like any other number (1/128 in shows as
+0.007812 in). Angles are in degrees. In an exploded view the numbers are the model's, as modelled: exploding moves
+each shape whole, so nothing within one changes.
 
 ## Under the view
 
