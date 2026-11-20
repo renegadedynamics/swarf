@@ -36,9 +36,36 @@ nuget.org; the packages carry IL only, so the desktop app and the command line s
 for a platform; fillets and chamfers build at their limits and refusals state the real limit; a fillet round a
 re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fails.*
 
+## Taking Kerf 0.9.0
+
+*20 November 2026: `Kerf.Modeling` and `Kerf.Sketching` 0.9.0 from nuget.org, taken with no change to Swarf's code:
+every test passes and every kept file gives the result it gave on 0.8.0. What it brings, from Kerf's changelogs and
+the audit of 19 November (roadmap, "Closing the gap", phase 0):*
+
+- *Request 11 is answered: thickening a curved face inwards past its centre fails (`modeling.thicken-failed`), saying
+  the most that fits.*
+- *Request 12 is answered (Kerf pull request 89, from Swarf's side): extruding, revolving, sweeping or thickening
+  something with no faces fails with `modeling.no-faces`, and a loft's section with none likewise. Swarf's own check
+  for a sketch with no faces stays, as it says more (that the sketch has only points, where holes go).*
+- *Edges or faces taken from another copy of a shape fail with `modeling.foreign-selection` in chamfer, draft and an
+  offset's openings (the last was quiet: a closed box came back); fillet's failure takes the same code.*
+- *Operations record what they made (Kerf pull request 88): `Select.New` answers for extrude, revolve, mirror, a solid's
+  offset with no openings and the primitives, as it did for Booleans, fillets, chamfers, drafts and lofts; asked of a
+  shape with no record it selects nothing and warns (`modeling.no-history`), where it threw. Shell, thicken, sweep and
+  a tapered extrude still record nothing. This is what format 4's made-by step (D5, F14) is built on.*
+- *A chamfer's time limit is kept when the thread pool is busy (Kerf pull request 91): it could run for seconds past
+  it and come back as a success.*
+- *Kerf.Sketching gains ellipses, elliptical arcs, splines by their control points, and a solid's points and edges
+  projected into a sketch as fixed reference geometry: what format 4's sketch references (D11, F11) are built on.*
+- *An offset that makes no shape fails as `modeling.offset-failed` (it was `engine.null-object`), and a loop that
+  touches itself as `modeling.loop-touches-itself`.*
+
 ## Open
 
 ### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026): the example below now fails with `modeling.thicken-failed`, saying
+the most that fits.
 
 - **What:** `Thicken` of a cylinder's round face inwards by more than its radius returns a valid solid with no error
   or warning. On a cylinder of radius 5, 10 tall: inwards 1 gives 282.743 (π × (25 − 16) × 10, right), 4 gives
@@ -58,6 +85,10 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
 - *Raised 16 November 2026.*
 
 ### 12. Extruding a sketch with no faces gives an empty solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026; Kerf pull request 89): it fails with `modeling.no-faces`, as do
+revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with loose points beside them fails with
+`modeling.mixed-dimensions` where it threw.
 
 - **What:** `Extrude` of a sketch that has no faces (only vertices, say) succeeds with an empty `Part`: volume 0, no
   error and no diagnostic. It should fail, as `MakeRegions` does for no region, saying there's nothing to extrude.
