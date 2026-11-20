@@ -319,7 +319,13 @@ internal static class Tutorials
         // Step 4: the bottom line's length deleted, read as the graph shows it; one degree of freedom left.
         var bottom = SketchNodes.NodesOf(s.Graph[sketch]).Single(n => n.Operation == "dimension.length" && NodeText.Describe(s.Graph, Registry, n).StartsWith("Length: bottom ", StringComparison.Ordinal));
         page.States($"Select the one that reads {NodeText.Describe(s.Graph, Registry, bottom)}, and press Delete.");
-        s = Commands.DeleteNode(s, bottom.Id, Registry);
+        // Selected in the graph, still in sketch mode, with the toolbar's offers worked out as the view works them out
+        // (this threw once: a dimension isn't an entity); then Delete, which in sketch mode deletes the sketch's selection.
+        s = Commands.Select(s, bottom.Id);
+        Assert.Equal(sketch, s.Sketching?.Node);
+        Assert.Contains("delete", SketchCommands.Offers(s).Select(o => o.Id));
+        s = SketchCommands.Apply(s, Registry, "delete");
+        Assert.Null(s.Graph.Find(bottom.Id));
         at["4"] = s;
         page.Freedom((await Warnings(s.Graph, sketch)).Single(w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal)).Message);
 

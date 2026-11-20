@@ -1098,7 +1098,9 @@ sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix a
   horizontal or vertical is made so; Alt refuses both. The preview (hover colour) shows the shape to come, the point
   it would join, and H or V. Selecting hits the solved entities (construction and points too); Shift adds; the
   toolbar beside the selection offers what fits (horizontal, parallel, tangent, equal, on, midpoint, and so on; a
-  dimension at what it measures, as a new dimension row d1, d2; construction; fix; delete). Esc steps back (the clicks,
+  dimension at what it measures, as a new dimension row d1, d2; construction; fix; delete). A constraint or dimension
+  selected in the graph is shown selected, as its symbol or its dimension line, and the toolbar beside what it holds
+  offers only delete (pull request #175; selecting one threw before). Esc steps back (the clicks,
   the tool, the selection, then sketch mode); Delete deletes what's selected, never the row. The inspector lists
   every constraint with a × to remove it. Selecting another row leaves sketch mode.
 - **Dragging** (part 4), with the select tool: a press on a point (within 8 pixels) grabs it, else on an entity grabs

@@ -101,4 +101,38 @@ public sealed class SketchModeUiTests
         // Without it the slot can turn: said.
         Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// A constraint selected in the graph in sketch mode is shown selected, as its symbol, and the toolbar beside it offers
+    /// to delete it. Selecting one threw ("The sketch has no entity 'horizontal1'"): the toolbar asked Kerf for the
+    /// constraint as if it were a line or a point.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_constraint_selected_in_the_graph_in_sketch_mode_is_shown_selected_and_offers_only_Delete()
+    {
+        var (window, view) = Open();
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        await Settle(view);
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Settle(view);
+        var horizontal = Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph[sketch]).First(n => n.Operation == "constraint.horizontal");
+
+        view.Store.Dispatch(s => Commands.Select(s, horizontal.Id));
+        await Settle(view);
+        var state = view.Store.State;
+        Assert.Equal(sketch, state.Sketching?.Node);
+        var id = Assert.Single(state.Sketching!.Selected);
+        Assert.Equal([("delete", "Delete")], SketchCommands.Offers(state));
+        Assert.Equal(SketchMark.Selected, SketchView.Of(state, sketch)!.Constraints.Single(c => c.Id == id).Kind);
+        Assert.NotNull(view.Model.Session.ToolbarLayout());
+
+        // Delete, from the toolbar or the key, takes the constraint away and leaves the sketch.
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Graph.Find(sketch));
+        Assert.Null(view.Store.State.Graph.Find(horizontal.Id));
+        window.Close();
+    }
 }
