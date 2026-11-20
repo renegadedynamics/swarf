@@ -27,10 +27,11 @@ The node's result says **solid, 32,000 mm³**: 80 × 50 × 8.
    describe it and what you can do with it.
 5. Click **Select similar**: all four upright edges are picked, and the first description, **edges › parallel to Z**,
    is chosen. That's a rule rather than a list, so it still finds the right edges if the plate changes size.
-6. Click **Fillet**. A fillet node is added after the plate, rounding those edges by 1 mm.
-7. Set its **Radius** to `6`.
 
 ![Four upright edges picked on the plate, with the suggestions and the Fillet and Chamfer buttons.](../../../assets/generated/screens/bracket-corners-picked.png)
+
+6. Click **Fillet**. A fillet node is added after the plate, rounding those edges by 1 mm.
+7. Set its **Radius** to `6`.
 
 The result is **31,753 mm³**: a little less, as the corners are gone.
 

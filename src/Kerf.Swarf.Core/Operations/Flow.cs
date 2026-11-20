@@ -116,7 +116,8 @@ public static class Flow
                         {
                             Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
                         });
-        yield return Op(Repeat, "Repeat", "repeat", "Runs its nodes a number of times, the first pass working on what the loop is given, its From, and each later pass on the last pass's result (C8). Its variable counts the passes from 0.",
+        // A loop's passes chain, each on the last's result (C8).
+        yield return Op(Repeat, "Repeat", "repeat", "Runs its nodes a number of times, the first pass working on what the loop is given, its From, and each later pass on the last pass's result. Its variable counts the passes from 0.",
                         new Parameter("count", "Count", ValueKind.Number)
                         {
                             Dimension = Dimension.None, Default = new NumberValue(3, Dimension.None), Minimum = 0,

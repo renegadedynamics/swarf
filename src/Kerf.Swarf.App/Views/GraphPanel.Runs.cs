@@ -42,7 +42,8 @@ public sealed partial class GraphPanel
         if (anchored)
         {
             var cap = new Border { Width = 8, Height = 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x - 3, -6, 0, 0) };
-            ToolTip.SetTip(cap, "Works on what its block starts from");
+            // From is the glossary's word for what a block starts from (F3a).
+            ToolTip.SetTip(cap, "Works on From: what the node holding this block works on");
             cap.Name = "Anchor" + view.Name?["Node".Length..];
             panel.Children.Insert(0, cap);
             parts.Add(cap);

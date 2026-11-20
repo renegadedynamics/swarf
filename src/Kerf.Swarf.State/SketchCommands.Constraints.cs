@@ -23,6 +23,13 @@ public static partial class SketchCommands
         }
 
         var kinds = m.Selected.Select(id => KindOf(view, id)).ToList();
+        if (kinds.Any(k => k is "constraint" or "other"))
+        {
+            // A constraint or a dimension, selected in the graph (each is a node; the view shows its symbol selected):
+            // what holds the drawing can be deleted, as Delete does, but nothing fits it as it fits a line or a point.
+            return kinds.All(k => k == "constraint") ? [("delete", "Delete")] : [];
+        }
+
         var offers = new List<(string, string)>();
         void Offer(string id, string label) => offers.Add((id, label));
         switch (kinds)
@@ -82,14 +89,23 @@ public static partial class SketchCommands
         return offers;
     }
 
-    // An entity's point (bottom.end) is a point; Kerf knows it only by its entity.
-    private static string KindOf(SketchView view, string id) => id.Contains('.', StringComparison.Ordinal) ? "point" : view.Solution.Entity(id) switch
-    {
-        SketchLine => "line",
-        SketchCircle => "circle",
-        SketchArc => "arc",
-        _ => "point",
-    };
+    // An entity's point (bottom.end) is a point; Kerf knows it only by its entity. What's selected can also be a constraint
+    // or a dimension, selected in the graph, which isn't an entity at all (asking Kerf for one as an entity throws), or
+    // another of the sketch's nodes, such as a Number.
+    private static string KindOf(SketchView view, string id) =>
+        id.Contains('.', StringComparison.Ordinal) ? "point" : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
+        {
+            SketchLine => "line",
+            SketchCircle => "circle",
+            SketchArc => "arc",
+            null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) ? "constraint" : "other",
+            _ => "point",
+        };
+
+    /// <summary>The entities and points whose places put the toolbar beside what's selected: each entity or point itself,
+    /// and for a constraint or a dimension, what it holds.</summary>
+    public static IEnumerable<string> Beside(SketchView view, IEnumerable<string> selected) =>
+        selected.SelectMany(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? c.References : [id]);
 
     /// <summary>Does what an offer says to the selected entities, one undo step; the selection is kept to go on with.</summary>
     public static AppState Apply(AppState s, Registry registry, string offer)

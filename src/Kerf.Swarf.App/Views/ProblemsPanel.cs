@@ -443,6 +443,8 @@ public sealed class ProblemsPanel : UserControl
             row.Token(Border.BackgroundProperty, Tokens.Selected);
         }
 
+        // A problem's row is about its node: the node's keys are its, so a Mac's delete key deletes it (Ui.KeysOf).
+        row.AboutTheNode();
         row.GotFocus += (_, _) => row.Token(Border.BorderBrushProperty, Tokens.Accent);
         row.LostFocus += (_, _) => row.BorderBrush = Brushes.Transparent;
         row.KeyDown += (_, e) =>

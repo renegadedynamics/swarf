@@ -33,6 +33,15 @@ how to use it all.
 
 - **Name nodes in the graph,** in their row: double-click the name, or press F2 or Enter, and type. A name already taken
   is refused there, saying why. The inspector no longer has a name box, leaving room for the settings that matter.
+- **On a Mac, the delete key deletes the node.** It used to take fn+delete, as the Mac's delete key reaches the app as
+  Backspace. In the graph, the view and the problems list it now deletes the selected node, asking first as before if
+  others use it. On Windows and Linux Backspace still doesn't delete a node, as in their own apps; Delete does.
+- **The node's keys are the node's only where you're working on the node.** Delete, Backspace, cut, copy, paste and
+  duplicate act on the selected node in the graph, the view and the problems list, or just after clicking a button. If
+  you've clicked into anything that holds a value of its own (a box you type in, text you can select, a checkbox, a
+  choice, a slider), wherever it is, they are its keys and the node is left alone. Ticking a checkbox in the inspector
+  and pressing delete used to delete the node, and so did Delete after choosing in one of the view's drop-downs.
+  Enter and Space now press a button you've just clicked, rather than naming the node or opening the palette.
 - **A group's block is called "nodes",** not "properties", which suited them better when groups were objects.
 
 - **Sheets are now graphs, and rows are nodes:** on screen, in the guide, on the command line, for the assistants and
@@ -341,7 +350,7 @@ how to use it all.
   title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
   are searched last ("funnel" finds Loft). An exact title still comes first.
 - **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
-  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  plainly that Swarf has none, with the ways round it where there are some (a Helix and a Sweep make a thread),
   rather than a near-match that isn't the answer. A search that finds nothing says what to try.
 - **What you used recently comes first** when the box is empty, remembered between launches.
 - **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
