@@ -16,7 +16,9 @@ mirror a block that sits on the +X side of the origin to make a block twice as l
    Result to **Join**, and sets the Target to the same solid, so the half and its mirror image become one solid.
 3. Choose the Plane: **YZ** (the default) mirrors across X, **XZ** across Y, **XY** across Z. Each goes through the
    origin.
-4. If the half's flat side isn't on the plane, set Offset to move the plane along its normal to meet it.
+4. If the half's flat side isn't on the plane, set the plane's distance along its normal to meet it, or, simpler, pick
+   that flat side in the view and choose **Use for Mirror's Plane**: the half is mirrored about its own face, wherever
+   it is (see [planes and axes](/swarf/concepts/planes-and-axes/)).
 
 ![A 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror node selected.](../../../assets/generated/screens/mirrored-half.png)
 
@@ -34,7 +36,7 @@ Target.
 
 - **"The mirror doesn't touch the target: the result is 2 separate solids":** the half doesn't reach the plane, so the
   two halves don't meet. With the Move above set to (8, 0, 0), the half runs from X 3 to 13 and leaves a 6 mm gap.
-  Move the half to the plane, or set the Mirror's Offset to the half's flat side.
+  Move the half to the plane, or give the Mirror the half's flat side as its Plane.
 - **The whole is shorter than you meant, with no warning:** the half crosses the plane, so the two overlap and fuse
   into one solid. Check the half's size and position against the plane, and the Size in the inspector.
 

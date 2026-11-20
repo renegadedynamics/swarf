@@ -52,8 +52,9 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
 
 *Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
-cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch, Place on a plane and on a face: D12, F9 and F10),
-a plane's offset (D10, F9) and selector and selection (D4, F5).*
+cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch: D12, F10) and selector and selection (D4, F5).
+Place on a plane and Place on a face are one **Place**, and a plane's offset is the **Distance** of `plane.offset`
+(D10, D12, F9).*
 
 ## The project
 
@@ -310,8 +311,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     each selector's remembered selection. A named node's copy takes the next free number (`holes2`, `fillet2`);
     inside it, a group's and a sketch's nodes keep their names, and the named nodes of an if's branches or a loop's
     body each take their next free number. A parameter's copy is a parameter; the assistant's marks aren't copied.
-  - *Until later pull requests:* a Sketch has no plane until F11, so "boss's plane" is today a Place on a face's
-    face; Fillet, Chamfer, Shell and Draft still take a Shape, their lead and base, with their selector kept on the
+  - *Until later pull requests:* a Sketch has no plane until F11, so "boss's plane" is today a Place's plane (a face); Fillet, Chamfer, Shell and Draft still take a Shape, their lead and base, with their selector kept on the
     same solid, until a selection carries its shape (F5); a new Fillet still selects the top edges (D7, F5); and no
     selector step names a node until the made-by step (F14), so nothing of a selector but its solid can change here.
     Move, Shift-move and paste are unchanged (F4).
@@ -495,6 +495,21 @@ units, and a vector is three expressions.**
 - A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
   where the expression reader finds its commas.
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10, pull request F9, 20 November 2026): **planes
+and axes are values,** as this convention always listed them. Two kinds, `Plane` and `Axis` (`PlaneValue`,
+`AxisValue`), each Kerf's own object. Written in, only a standard one, by its key: `{"plane": "XY"}` (XY, XZ, YZ),
+`{"axis": "Z"}` (X, Y, Z); any other is a result, of `plane.offset` (a plane and a Distance along its normal),
+`plane.of-face` (one flat face; its origin the model's, or the face's centre), `axis.of-edge` (one straight edge),
+`axis.of-face` (a cylinder's or a cone's face) or `axis.through` (an axis moved through a point), written inline or as a
+named node, a work plane. A point stays a vector from the origin. **Where a plane goes, one flat face may be given; where
+an axis goes, one straight edge or one round face** (`Planes.Convert`): the evaluator converts it, as it converts a group
+to its shape, and the selection's warnings go with it; anything else is an error naming what was given and what is
+wanted (`swarf.not-a-plane`, `swarf.not-an-axis`, with what to try). Kerf's normals stand: XY's is +Z, XZ's −Y, YZ's +X.
+A face stands for a plane by **one frame**, Swarf's (C20), and the C# export writes standard ones as `Plane.XY` and
+`Axis.Z`, the rest through helpers written into the class only where used (`FaceFrame`, `FaceCentre`, `EdgeAxis`,
+`FaceAxis`, `AxisThrough`; `Planes.ExportedCode`, C9). A plane reads `XY + 5 mm` where it is a standard one moved along
+its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm`.
+
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
 
@@ -540,7 +555,7 @@ lists operations of its own. A function defined in a sheet registers like any ot
 
   | Operation | Lead | Base |
   |---|---|---|
-  | Move, Rotate, Split, Move sketch, Offset sketch, Round corners, Place on a plane, Place on a face | `shape` or `sketch` | the same |
+  | Move, Rotate, Split, Move sketch, Offset sketch, Round corners, Place | `shape` or `sketch` | the same |
   | Mirror, the patterns | `shape` | `shape`; `target` when it combines |
   | Fillet, Chamfer, Shell, Draft | `shape` | `shape` (the selector's solid, with F5) |
   | Join, Cut, Intersect | `tool` (it was `target`) | `target` |
@@ -552,7 +567,7 @@ lists operations of its own. A function defined in a sheet registers like any ot
   | Push | `list` | `list` |
   | A call of a function | its first input | its first input, if a shape |
   | Edges, Faces, Is error, Count, Regions | their one input | none |
-  | Primitives, Sketch, Text, Helix, Number, Yes or no, Vector, Group, List | none | none |
+  | Primitives, Sketch, Text, Helix, Number, Yes or no, Vector, Group, List; the planes and axes (F9) | none | none |
 
   A parameter may say what its operation does to it (`Parameter.Verb`: "round", "cut from"), for the question a
   delete asks (C7).
@@ -637,6 +652,12 @@ each older format version is kept, with tests.
   read** (the reader steps over it, for every way a file is opened), **and Swarf never writes one.** The kept files
   were written again: 71 at draft 5, six with a Boolean's new defaults, no recorded result changed, and one new
   (`problems/input-missing`).
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10, pull request F9, 20 November 2026): **draft
+  6. A plane and an axis are written as values** (`{"plane": "XY"}`, `{"axis": "Z"}`, or a call), where a plane was a
+  choice and an offset and an axis a choice; `sketch.on-face` is gone into `sketch.place`. A choice given where a plane
+  or an axis goes is refused, as anything of the wrong kind is. The kept files were written again: 76 results, 70
+  unchanged; one changed, the sketched link's placed boss, as intended (C20); `sketch.on-face`'s went, and the five new
+  operations' came.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -983,6 +1004,22 @@ so 0.1's files would open). An arc's dimension is **Arc angle** (`dimension.arc-
 drawing) and an arc's named value its **`angle`**, since Sweep is the feature. Helix is `curve.helix`, in the
 **Curves** category with Regions.
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10 and D12, pull request F9, 20 November 2026):
+**one Place, and one frame for a face.** Place on a plane and Place on a face are one **Place** (`sketch.place`): a
+sketch and a plane (C10), which may be a standard plane moved along its normal, a plane node, or a flat face. This
+replaces the bullet "Planes" above: an offset is a plane's Distance (`XY + 5 mm`), and a face is no longer placed at its
+centre, turned as Kerf chooses. **A face's frame** (`Planes.FrameOf`, one function in Core) is the plane Swarf gives Kerf
+wherever a face stands for one, never Kerf's `new Plane(face)`: its normal is the face's, out of the solid; its origin
+the model's origin dropped onto the plane; on a face nearer flat than upright (|n · Z| ≥ cos 45°) X is the model's X
+dropped onto the plane and Y = n × X, and on any other Y is the model's Z dropped onto the plane and X = Y × n. A box's
+top, front and right faces are XY, XZ and YZ moved along their normals; every side face stands upright; resizing or
+filleting a face doesn't move its frame, only moving its plane does; there is no knife-edge at a level or upright face,
+and the frame changes rule only where a face crosses 45°. **A frame that turns warns:** a selection of one flat face
+remembers its frame's X and normal with what it selected when made (`fx`, `fn` in the fingerprint, until F5 gives
+`expect` its own form); if, after the old frame is carried onto the new normal by the smallest turn, X has turned by more
+than 30°, the selector warns as any changed selection does. So **sketches placed on faces land differently** from
+before: over the model's origin, not the face's centre, which Plane of a face's `centre` origin gives where wanted.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
@@ -1020,6 +1057,12 @@ and the patterns work on. (Union all, Cut all and the sketch Booleans merge into
 Join, Cut or Intersect takes the right operands:** the node before as its tool, and the nearest solid above the tool
 that isn't on the tool's chain as its target (C7), with Swap in the inspector. It took the node before as its target
 and had no tool. (The empty intersection as an error, also D13's, is F10's.)
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10, pull request F9, 20 November 2026): a new node's
+target is followed back to its solid through a **Place**'s plane where that is a face, and through `plane.offset` and
+`plane.of-face` (`PlaneArguments.Through`), where it went through Place on a face's face. A hole's points placed on a
+face are placed by the face's frame (C20), so a sketch of points drawn about the origin lands over the model's origin.
+Revolve's axis is an axis (C10): X, Y or Z through the origin as before, or an edge, a round face or an axis node.
 
 ## Assistants
 

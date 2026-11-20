@@ -2,7 +2,7 @@
 title: Files
 description: The .swarf file keeps your graph; exports give C# code, STL and 3MF for printing, and STEP for other CAD programs.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 Your design lives in a **`.swarf` file**. Exports turn it into other things: code, meshes for printing, or exact
