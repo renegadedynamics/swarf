@@ -247,14 +247,9 @@ public sealed partial class ModelView : UserControl
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (tool, label, key) in new[]
-                 {
-                     (SketchTool.Select, "Select", "S"), (SketchTool.Line, "Line", "L"), (SketchTool.Rectangle, "Rectangle", "R"),
-                     (SketchTool.Circle, "Circle", "C"), (SketchTool.Arc, "Arc", "A"), (SketchTool.TangentArc, "Tangent arc", "T"),
-                     (SketchTool.Point, "Point", "P"), (SketchTool.Polygon, "Polygon", "G"), (SketchTool.Slot, "Slot", "O"),
-                     (SketchTool.RoundedRectangle, "Rounded rectangle", "U"),
-                 })
+        // The tools wrap onto a second line in a narrow view rather than push Finish out of sight.
+        var tools = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (tool, label, _, _, key) in SketchTools)
         {
             var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");
             button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
@@ -306,6 +301,9 @@ public sealed partial class ModelView : UserControl
         DockPanel.SetDock(entry, Dock.Left);
         saidRow.Children.Add(entry);
         saidRow.Children.Add(_free);
+        var toolOptions = ToolOptions();
+        DockPanel.SetDock(toolOptions, Dock.Left);
+        saidRow.Children.Add(toolOptions);
         saidRow.Children.Add(_sketchSaidIcon);
         saidRow.Children.Add(_sketchHint);
         var sketchContent = new StackPanel { Children = { toolRow, saidRow } };
@@ -1233,10 +1231,13 @@ public sealed partial class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
+        ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
         _sketchHint.Text = mode.Said?.Text ?? mode.Hint;
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
+        // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;

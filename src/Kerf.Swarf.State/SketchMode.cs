@@ -28,6 +28,18 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// free, and let go of when the selection changes.</summary>
     public bool ShowingFree { get; init; }
 
+    /// <summary>How many sides the Polygon tool draws (3 to 64), typed or stepped before its centre is placed; kept from one
+    /// polygon to the next.</summary>
+    public int Sides { get; init; } = 6;
+
+    /// <summary>Whether the Polygon tool draws round its circle (its sides touch it: the size is across the flats), rather
+    /// than in it (its corners on it: the size is across the corners).</summary>
+    public bool Circumscribed { get; init; }
+
+    /// <summary>What an editing tool works on, chosen before its clicks: the entities Mirror copies (what was selected when
+    /// it was chosen), or the two lines of the corner Fillet rounds.</summary>
+    public IReadOnlyList<string> Chosen { get; init; } = [];
+
     /// <summary>What to do next, in words, for the view's hint.</summary>
     public string Hint => (Tool, Clicks.Count) switch
     {
@@ -44,13 +56,25 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.Arc, _) => "Click where it ends, counter-clockwise from the start.",
         (SketchTool.TangentArc, 0) => "Click the end of a line or an arc to carry on from.",
         (SketchTool.TangentArc, _) => "Click where the arc ends: it leaves tangent to what it starts from. Click the same point again to finish.",
-        (SketchTool.Polygon, 0) => "Click the centre.",
-        (SketchTool.Polygon, _) => "Click a corner: six equal sides. (Add a Polygon from the palette for another number of sides.)",
+        (SketchTool.Polygon, 0) => $"Click the centre of a polygon of {Sides} sides; type a number, or press + or −, for another.",
+        (SketchTool.Polygon, _) when Circumscribed => $"Click the middle of a side: {Sides} equal sides round a construction circle.",
+        (SketchTool.Polygon, _) => $"Click a corner: {Sides} equal sides, the corners on a construction circle.",
         (SketchTool.Slot, 0) => "Click the centre of one end.",
         (SketchTool.Slot, 1) => "Click the centre of the other end.",
         (SketchTool.Slot, _) => "Click how wide: the distance from the second centre is the ends' radius.",
         (SketchTool.RoundedRectangle, 0) => "Click one corner.",
         (SketchTool.RoundedRectangle, _) => "Click the opposite corner; the corners are rounded a fifth of the short side.",
+        (SketchTool.ThreePointArc, 0) => "Click where the arc starts.",
+        (SketchTool.ThreePointArc, 1) => "Click where it ends.",
+        (SketchTool.ThreePointArc, _) => "Click a point it passes through, or type its radius.",
+        (SketchTool.CentreRectangle, 0) => "Click the centre.",
+        (SketchTool.CentreRectangle, _) => "Click a corner, or type its width.",
+        (SketchTool.Fillet, _) when Chosen.Count == 2 => "Click to set the radius (how far from the corner shows it), or type it.",
+        (SketchTool.Fillet, _) when Clicks.Count == 1 => "Click the other line.",
+        (SketchTool.Fillet, _) => "Click a corner where two lines meet, or one of two lines.",
+        (SketchTool.Mirror, _) => $"Click the line to mirror {(Chosen.Count == 1 ? "it" : $"the {Chosen.Count} selected")} about, or choose an axis.",
+        (SketchTool.Trim, _) => "Click the piece of a line, arc or circle to take away, up to where it crosses others.",
+        (SketchTool.Extend, _) => "Click near the end of a line or an arc to carry it on to what it meets.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
@@ -74,6 +98,29 @@ public sealed record SketchSaid(string Text, bool Problem)
     /// <summary>Constraints taken away by what was done, for the app to say until the maker dismisses it, with a way to put
     /// each back (<see cref="SketchCommands.PutBack"/>): what's said in the bar goes at the next click.</summary>
     public IReadOnlyList<SketchTaken> Taken { get; init; } = [];
+
+    /// <summary>What an editing tool (trim, fillet) had to take away because it no longer means anything, or moved onto
+    /// what it added, for the app to say until the maker dismisses it, with a way to undo the edit; null if nothing was.</summary>
+    public SketchLost? Lost { get; init; }
+
+    /// <summary>The detail behind what's said, where there is any: Kerf's own words for why something was refused, after
+    /// Swarf's. Shown where the app shows detail (the bar's tip), never in place of the words.</summary>
+    public string? Detail { get; init; }
+}
+
+/// <summary>Constraints and dimensions an editing tool took away because what they held has gone (the end of a piece
+/// trimmed off, a length that's no longer the line's): the tool ("Trim"), each by what it held ("Length: line1 = 40 mm",
+/// never Kerf's id), and the sketch's graph just after, so undoing it can be offered only while it's still the last
+/// change.</summary>
+public sealed record SketchLost(string Tool, IReadOnlyList<string> Held, Core.Graphs.Graph After)
+{
+    /// <summary>What the tool says of it in its own words, instead of what was taken away (a fillet's account of what it
+    /// moved onto what it added); null for the usual words.</summary>
+    public string? Account { get; init; }
+
+    /// <summary>What the banner says of it.</summary>
+    public string Text => Account ?? $"{Tool} took away {(Held.Count == 1 ? "what" : $"{Held.Count} things that")} no longer meant anything: " +
+                          $"{string.Join("; ", Held)}. Undo puts {(Held.Count == 1 ? "it" : "them")} back with what {Tool.ToLowerInvariant()} changed.";
 }
 
 /// <summary>A constraint taken away because one added holds what it held: its sketch, what it held in words ("On: p on

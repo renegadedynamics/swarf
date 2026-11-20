@@ -222,6 +222,32 @@ public sealed partial class MainView
         }
     }
 
+    /// <summary>
+    /// What an editing tool (Trim, say) took away because it no longer meant anything (C20): said in the banner, in the
+    /// warning colour, waiting until it's dismissed, each by what it held, so nothing goes unseen when the bar's words go
+    /// at the next click; with a button that undoes the edit while it's still the last change made, and says why not
+    /// once it isn't.
+    /// </summary>
+    private void ShowLost(AppState before, AppState after)
+    {
+        if (after.Sketching?.Said?.Lost is not { } lost || ReferenceEquals(lost, before.Sketching?.Said?.Lost))
+        {
+            return;
+        }
+
+        ShowMessage(lost.Text, error: false, warning: true, waits: true, action: ($"Undo the {lost.Tool.ToLowerInvariant()}", "SketchUndoEdit", () =>
+        {
+            if (ReferenceEquals(Store.State.Graph, lost.After))
+            {
+                Store.Dispatch(Commands.Undo);
+            }
+            else
+            {
+                ShowMessage($"The {lost.Tool.ToLowerInvariant()} isn't the last change any more, so it wasn't undone here: undo (Ctrl+Z) back to it.", error: false, warning: true);
+            }
+        }));
+    }
+
     /// <summary>A question or an offer. One Swarf asks by itself (<paramref name="unprompted"/>: at start, or because
     /// something changed outside it) waits its turn; one the maker's action has just asked for is shown at once (see
     /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with.</summary>

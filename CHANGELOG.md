@@ -433,6 +433,32 @@ how to use it all.
   colour is never all that tells them apart.
 - **A sketch whose dimension is a sum** (`width / 2`) is drawn in sketch mode. It showed nothing there before.
 
+### The sketch tools every rival has
+
+- **A three-point arc** (Shift+A): start, end, then a point it passes through; or type its radius once its ends are
+  placed (one too large for its ends is said beside the pointer).
+- **A rectangle from its centre** (Shift+R), held symmetric about a construction point there, so sizing it keeps it
+  centred.
+- **A polygon of any number of sides,** 3 to 64, typed before its centre is placed, stepped with + and −, or set in the
+  bar; in its construction circle or round it (sized across the flats, as a nut is), and held regular by equal sides
+  and that circle, constraints you can see and delete. It drew six sides only before.
+- **Fillet** (E): a corner of two lines rounded by an arc tangent to both, its radius typed or dragged and held by a
+  dimension. What held the corner is kept, never left pointing at a corner that's gone: a dimension to the corner is on
+  a construction point where the lines met (`bottom_right_corner`), and a line's length on a construction line that is
+  the line as it was (`bottom_as_was`), each said in a message that stays until you dismiss it. Every corner of a shape
+  can be rounded by clicking each in turn; a corner already rounded says to change its radius instead.
+- **Mirror** (I): what's selected copied about a line or an axis, each copy held symmetric to its original, so moving
+  one moves the other.
+- **Trim** (X) and **Extend** (D): a piece of a line, arc or circle taken away up to where it crosses its neighbours, or
+  a line or an arc carried on to what it meets, joined there, the preview saying where it will stop. What can't mean
+  anything after a trim (a constraint on an end that's gone, a line's whole length) is taken away and named by what it
+  held, in a message that stays until you dismiss it, with a button to undo the trim; what would make an extension move
+  something else (a midpoint) is refused, saying what. A side split by a trim keeps the tangent arc at its far end.
+- **Every tool is in the palette** (Sketch: Fillet, and "power trim", "center rectangle", "3 point arc" find them too),
+  and the bar's tools wrap in a narrow view. An editing tool that would leave the sketch failing, holding something
+  twice or with a new warning refuses in the bar, saying why in plain words and what to do, and changes nothing.
+  Undoing while a tool is part-way through starts the tool again, saying so, where the next click could fail before.
+
 ### Keeping your work
 
 - **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never

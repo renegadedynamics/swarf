@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
 using Avalonia.Input;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -209,7 +211,7 @@ public sealed partial class ModelView
         (string Kind, string Key, string Text, bool Whole, string Name)? wanted = m switch
         {
             { Editing: { } e } => ("edit", e.Dimension, e.Text, e.Whole, $"The value of {SketchCommands.EditLabel(_store.State, m) ?? "the dimension"}"),
-            { Size: { } z, Clicks.Count: > 0 } sizing => ("size", z.Kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), z.Text, false,
+            { Size: { } z } sizing when SketchCommands.SizeField(sizing) is not null => ("size", z.Kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), z.Text, false,
                                                          SketchCommands.SizeLabel(sizing) ?? "Size"),
             _ => null,
         };
@@ -305,7 +307,7 @@ public sealed partial class ModelView
             (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
             (not null, Key.Escape) => SketchCommands.EditCancel,
             (null, Key.Enter) when _pointer is { } p => st => SketchCommands.SizeApply(st, new Kerf.Geometry.Point2D(p.X, p.Y), Session.WorldPerPixel(p) * 8, !AltHeld),
-            (null, Key.Enter) => st => SketchCommands.SizeApply(st, m.Clicks[^1].At, 0, !AltHeld),
+            (null, Key.Enter) => st => SketchCommands.SizeApply(st, m.Clicks.Count > 0 ? m.Clicks[^1].At : new Kerf.Geometry.Point2D(0, 0), 0, !AltHeld),
             (null, Key.Escape) => SketchCommands.Escape,
             (null, Key.Tab) => SketchCommands.SizeTab,
             (null, Key.Back) when string.IsNullOrEmpty(_entry!.Text) => SketchCommands.SizeBack,
@@ -328,15 +330,110 @@ public sealed partial class ModelView
     /// </summary>
     public bool SketchKey(KeyEventArgs e)
     {
-        if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || Printable(e.KeySymbol) is not { } typed ||
-            !SketchCommands.StartsSize(m, typed))
+        if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
             return false;
         }
 
-        _entryStarted = typed;
-        _store.Dispatch(st => SketchCommands.SizeType(st, typed));
-        return true;
+        if (Printable(e.KeySymbol) is { } typed && SketchCommands.StartsSize(m, typed))
+        {
+            _entryStarted = typed;
+            _store.Dispatch(st => SketchCommands.SizeType(st, typed));
+            return true;
+        }
+
+        // A tool's letter (C15): only here, where no size is being typed, so a letter in "25 mm" is never a tool.
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (SketchTools.FirstOrDefault(t => t.Key == e.Key && t.Shift == shift) is { Label: not null } chosen)
+        {
+            _store.Dispatch(st => SketchCommands.Tool(st, chosen.Tool));
+            return true;
+        }
+
+        // A polygon's sides, one more or one fewer, before its centre is placed.
+        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 } && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        {
+            _store.Dispatch(st => SketchCommands.StepSides(st, e.Key is Key.OemPlus or Key.Add ? 1 : -1));
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Sketch mode's tools, in the order the bar has them: what each is called, its key (with Shift or not), and
+    /// the key as the tip and the guide write it. A letter is the tool's first, else one in its name; a second way to draw
+    /// a shape is its letter with Shift (C15). The palette names each too, with the words other programs use.</summary>
+    public static readonly IReadOnlyList<(SketchTool Tool, string Label, Key Key, bool Shift, string Keys)> SketchTools =
+    [
+        (SketchTool.Select, "Select", Key.S, false, "S"),
+        (SketchTool.Line, "Line", Key.L, false, "L"),
+        (SketchTool.Rectangle, "Rectangle", Key.R, false, "R"),
+        (SketchTool.CentreRectangle, "Centre rectangle", Key.R, true, "Shift+R"),
+        (SketchTool.Circle, "Circle", Key.C, false, "C"),
+        (SketchTool.Arc, "Arc", Key.A, false, "A"),
+        (SketchTool.ThreePointArc, "Three-point arc", Key.A, true, "Shift+A"),
+        (SketchTool.TangentArc, "Tangent arc", Key.T, false, "T"),
+        (SketchTool.Point, "Point", Key.P, false, "P"),
+        (SketchTool.Polygon, "Polygon", Key.G, false, "G"),
+        (SketchTool.Slot, "Slot", Key.O, false, "O"),
+        (SketchTool.RoundedRectangle, "Rounded rectangle", Key.U, false, "U"),
+        (SketchTool.Fillet, "Fillet", Key.E, false, "E"),
+        (SketchTool.Mirror, "Mirror", Key.I, false, "I"),
+        (SketchTool.Trim, "Trim", Key.X, false, "X"),
+        (SketchTool.Extend, "Extend", Key.D, false, "D"),
+    ];
+
+    // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to
+    // mirror about.
+
+    private NumericUpDown? _sides;
+    private ToggleButton? _round;
+    private StackPanel? _polygonOptions, _mirrorOptions;
+
+    private Control ToolOptions()
+    {
+        _sides = new NumericUpDown
+        {
+            Name = "SketchSides", Minimum = SketchCommands.FewestSides, Maximum = SketchCommands.MostSides, Increment = 1, FormatString = "0", Value = 6,
+            FontSize = Tokens.TextSmall, MinWidth = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_sides, "Sides");
+        ToolTip.SetTip(_sides, "How many sides the polygon has: type a number, or press + or −, before clicking its centre");
+        _sides.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue is { } n && _store.State.Sketching is { } m && (int)n != m.Sides)
+            {
+                _store.Dispatch(st => SketchCommands.Sides(st, (int)n));
+            }
+        };
+        _round = Toggle("SketchCircumscribed", "Round the circle", "Sides touching the construction circle, sized across the flats (as a nut is); off, corners on it, sized across the corners");
+        _round.Click += (_, _) => _store.Dispatch(st => SketchCommands.Circumscribe(st, _round.IsChecked == true));
+        var sidesLabel = Ui.Text("Sides", Tokens.TextSmall, Tokens.Muted);
+        sidesLabel.VerticalAlignment = VerticalAlignment.Center;
+        _polygonOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { sidesLabel, _sides, _round } };
+        var xAxis = Ui.Button("About the X axis", () => _store.Dispatch(st => SketchCommands.MirrorAboutAxis(st, horizontal: true)));
+        xAxis.Name = "SketchMirrorX";
+        var yAxis = Ui.Button("About the Y axis", () => _store.Dispatch(st => SketchCommands.MirrorAboutAxis(st, horizontal: false)));
+        yAxis.Name = "SketchMirrorY";
+        _mirrorOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { xAxis, yAxis } };
+        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _polygonOptions, _mirrorOptions } };
+    }
+
+    private void ShowToolOptions(SketchMode mode)
+    {
+        if (_polygonOptions is null || _mirrorOptions is null || _sides is null || _round is null)
+        {
+            return;
+        }
+
+        _polygonOptions.IsVisible = mode.Tool == SketchTool.Polygon;
+        _mirrorOptions.IsVisible = mode.Tool == SketchTool.Mirror;
+        if (_sides.Value != mode.Sides)
+        {
+            _sides.Value = mode.Sides;
+        }
+
+        _round.IsChecked = mode.Circumscribed;
     }
 
     // The text a key types, if it types any: not a control character.
@@ -351,8 +448,8 @@ public sealed partial class ModelView
         var s = _store.State;
         var caret = _entry is { } box && _entryFor is not null ? box.CaretIndex : (int?)null;
         var selection = _entry is { } b && _entryFor is not null && b.SelectionStart != b.SelectionEnd ? (b.SelectionStart, b.SelectionEnd) : ((int, int)?)null;
-        if (s.Sketching is { Size: { } size, Clicks.Count: > 0 } sizing &&
-            (_pointer ?? new System.Numerics.Vector3((float)sizing.Clicks[^1].At.X, (float)sizing.Clicks[^1].At.Y, 0)) is var pointer)
+        if (s.Sketching is { Size: { } size } sizing && SketchCommands.SizeField(sizing) is not null &&
+            (_pointer ?? (sizing.Clicks.Count > 0 ? new System.Numerics.Vector3((float)sizing.Clicks[^1].At.X, (float)sizing.Clicks[^1].At.Y, 0) : System.Numerics.Vector3.Zero)) is var pointer)
         {
             // A size typed while drawing: beside the pointer (or the last click, with the pointer out of the view), clear
             // of the shape it draws.

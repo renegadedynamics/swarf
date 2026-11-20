@@ -364,6 +364,7 @@ is done, what is under way and what is still to do. The phases below say what ea
 | F7, the new selector rules, what a selector selected element by element (checked against the shape as it is now), no selection chosen for the maker | #182: built, reviewed; the review's fixes made, in review |
 | F10, one operation per idea, primitives on the bed and by diameter, the empty intersection an error | being built, beside F7 |
 | Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | #179: built and reviewed twice; the second review's fixes made, in review |
+| The sketch tools every rival has: a three-point arc, a centre rectangle, a polygon of any number of sides, fillet, mirror, trim, extend | built, in review; pattern and offset within a sketch, ellipses and splines not begun (pattern and offset want a node of their own to stay live; ellipses and splines new kinds of entity, so the file) |
 
 **Still to do in format 4**, after F7 and F10, in order ([format-4.md](format-4.md) has each): F11 what a Sketch
 takes (a plane or a face, references to model edges, an origin, starting empty); F12 holes, tables and choices a

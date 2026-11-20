@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// The shapes a sketch starts from (docs/sketch-nodes.md, part 3), in the drawing's text form: a rectangle, a circle, a
-/// polygon, a slot and a rounded rectangle. <see cref="Lines(string, IReadOnlyList{Point2D}, Func{string, string}, string, int)"/>
+/// polygon, a slot and a rounded rectangle. <see cref="Lines(string, IReadOnlyList{Point2D}, Func{string, string}, string, int, bool)"/>
 /// draws one where sketch mode's clicks put it, held in shape (joined, square, tangent) but not placed or sized;
 /// the starters (<see cref="Rectangle"/> and the rest) are whole drawings, fully constrained, centred on the origin,
 /// their sizes named dimensions, which replace 0.1's construction nodes.
@@ -22,9 +22,11 @@ public static class Starters
     /// <summary>
     /// A shape's lines, from the points sketch mode's clicks gave: a rectangle's two corners, a polygon's centre and a
     /// corner, a slot's two centres, a rounded rectangle's two corners, held in shape. <paramref name="id"/> gives each
-    /// new entity a name from a stem; <paramref name="construction"/> is " construction" or "".
+    /// new entity a name from a stem; <paramref name="construction"/> is " construction" or "". A polygon has
+    /// <paramref name="sides"/> sides, and is <paramref name="circumscribed"/> (its second point the middle of a side) or
+    /// not (a corner).
     /// </summary>
-    public static List<string> Lines(string kind, IReadOnlyList<Point2D> at, Func<string, string> id, string construction, int sides = 6)
+    public static List<string> Lines(string kind, IReadOnlyList<Point2D> at, Func<string, string> id, string construction, int sides = 6, bool circumscribed = false)
     {
         var lines = new List<string>();
         switch (kind)
@@ -50,12 +52,24 @@ public static class Starters
 
             case "Polygon":
             {
-                // Corners on a construction circle, every side equal, the first side level with the start of the turn.
+                // Corners on a construction circle, every side equal: regular, with nothing hidden, each constraint one the
+                // maker can see and delete. Round a circle (circumscribed), the second point is the middle of the first
+                // side, and a second construction circle, concentric and tangent to that side, is the one its sides touch,
+                // whose diameter is across the flats. (Sides tangent to one circle and equal aren't enough alone: with an
+                // even number of sides they'd let it lean into a rhombus.)
                 var (c, corner) = (at[0], at[1]);
-                var r = Math.Max(Distance(c, corner), 1e-3);
-                var start = Math.Atan2(corner.Y - c.Y, corner.X - c.X);
+                var reach = Math.Max(Distance(c, corner), 1e-3);
+                var half = Math.PI / sides;
+                var r = circumscribed ? reach / Math.Cos(half) : reach;
+                var start = Math.Atan2(corner.Y - c.Y, corner.X - c.X) - (circumscribed ? half : 0);
                 var rim = id("circle");
                 lines.Add($"circle {rim} {P(c)} {N(r)} construction");
+                var inner = circumscribed ? id("circle") : null;
+                if (inner is not null)
+                {
+                    lines.Add($"circle {inner} {P(c)} {N(reach)} construction");
+                }
+
                 var s = Enumerable.Range(0, sides).Select(_ => id("line")).ToArray();
                 Point2D Corner(int k) => new(c.X + r * Math.Cos(start + 2 * Math.PI * k / sides), c.Y + r * Math.Sin(start + 2 * Math.PI * k / sides));
                 for (var k = 0; k < sides; k++)
@@ -72,6 +86,12 @@ public static class Starters
                 for (var k = 1; k < sides; k++)
                 {
                     lines.Add($"equal {s[0]} {s[k]}");
+                }
+
+                if (inner is not null)
+                {
+                    lines.Add($"concentric {inner} {rim}");
+                    lines.Add($"tangent {s[0]} {inner}");
                 }
 
                 break;

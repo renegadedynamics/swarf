@@ -71,6 +71,8 @@ public static class Commands
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
             Told = told ?? s.Told,
+            // What sketch mode holds by Kerf's ids is checked against the sketch as the edit left it.
+            Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
         };
     }
 
@@ -1277,6 +1279,7 @@ public static class Commands
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
             Told = null,
+            Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
         };
     }
 
@@ -1311,6 +1314,7 @@ public static class Commands
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
             Told = previous.Told,
+            Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
         };
     }
 
@@ -1331,6 +1335,7 @@ public static class Commands
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
             Told = next.Told,
+            Sketching = SketchCommands.Kept(s.Graph, next.Graph, s.Sketching),
         };
     }
 

@@ -219,7 +219,6 @@ public sealed record SketchView(
         // its entity isn't selected. A selection left over from an edit that took the entity away is skipped.
         // A selected entity has the same squares at its points (its grips), so it's told from the rest by them as well as by
         // its colour and weight.
-        var ids = solution.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var grips = solution.Entities.Where(e => selected.Contains(e.Id)).SelectMany(e => e switch
         {
             SketchLine => new[] { $"{e.Id}.start", $"{e.Id}.end" },
@@ -227,7 +226,16 @@ public sealed record SketchView(
             SketchCircle => [$"{e.Id}.center"],
             _ => [e.Id], // a point entity: itself
         });
-        foreach (var reference in selected.Where(r => r.Contains('.', StringComparison.Ordinal) && ids.Contains(r.Split('.')[0])).Concat(grips).Distinct(StringComparer.Ordinal))
+        // Only a point the solution has (its entity there, and of a kind with that point: an arc that was a circle has no
+        // start), as asking Kerf for any other throws.
+        var known = solution.Entities.SelectMany(e => e switch
+        {
+            SketchLine => new[] { $"{e.Id}.start", $"{e.Id}.end" },
+            SketchArc => [$"{e.Id}.start", $"{e.Id}.end", $"{e.Id}.center"],
+            SketchCircle => [$"{e.Id}.center"],
+            _ => [],
+        }).ToHashSet(StringComparer.Ordinal);
+        foreach (var reference in selected.Where(known.Contains).Concat(grips).Distinct(StringComparer.Ordinal))
         {
             var q = V(solution.Position(reference));
             var r = gap / 4;
