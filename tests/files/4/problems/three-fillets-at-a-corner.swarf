@@ -76,18 +76,10 @@
             "types": [
               "line"
             ],
-            "box": {
-              "centre": [
-                0,
-                15,
-                20
-              ],
-              "size": [
-                40,
-                0,
-                0
-              ]
-            }
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+            ]
           }
         },
         "radius": {
@@ -140,18 +132,10 @@
             "types": [
               "line"
             ],
-            "box": {
-              "centre": [
-                20,
-                -4,
-                20
-              ],
-              "size": [
-                0,
-                22,
-                0
-              ]
-            }
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 1.4, 10.4]},
+            "elements": [
+              {"type": "line", "at": [20, -4, 20], "size": [0, 22, 0], "measure": 22, "facing": [[0, 0, 1], [1, 0, 0]]}
+            ]
           }
         },
         "radius": {
@@ -204,18 +188,10 @@
             "types": [
               "line"
             ],
-            "box": {
-              "centre": [
-                20,
-                9,
-                6
-              ],
-              "size": [
-                0,
-                0,
-                12
-              ]
-            }
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [4, 1.7143, 10.2857]},
+            "elements": [
+              {"type": "line", "at": [20, 9, 6], "size": [0, 0, 12], "measure": 12, "facing": [[1, 0, 0], [1, 0, 0]]}
+            ]
           }
         },
         "radius": {

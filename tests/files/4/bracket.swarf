@@ -59,18 +59,13 @@
             "types": [
               "line"
             ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                4
-              ],
-              "size": [
-                80,
-                50,
-                8
-              ]
-            }
+            "shape": {"centre": [0, 0, 4], "size": [80, 50, 8], "mean": [0, 0, 4]},
+            "elements": [
+              {"type": "line", "at": [-40, -25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-40, 25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [40, -25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [40, 25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[0, 1, 0], [1, 0, 0]]}
+            ]
           }
         },
         "radius": {
@@ -147,32 +142,58 @@
           },
           "steps": [
             {
-              "step": "group",
-              "along": {
-                "axis": "Z"
+              "step": "of",
+              "faces": {
+                "select": "faces",
+                "of": {
+                  "node": "8pke6fv29y"
+                },
+                "steps": [
+                  {
+                    "step": "group",
+                    "along": {
+                      "axis": "Z"
+                    },
+                    "take": {
+                      "number": -1
+                    }
+                  }
+                ],
+                "expect": {
+                  "count": 1,
+                  "types": [
+                    "plane"
+                  ],
+                  "shape": {"centre": [0, 0, 9], "size": [80, 50, 18], "mean": [2, 0, 5.4]},
+                  "elements": [
+                    {"type": "plane", "at": [7, 0, 18], "size": [26, 26, 0], "measure": 376.9911, "facing": [[0, 0, 1]]}
+                  ],
+                  "frame": {
+                    "x": [
+                      1,
+                      0,
+                      0
+                    ],
+                    "normal": [
+                      0,
+                      0,
+                      1
+                    ]
+                  }
+                }
               },
-              "take": {
-                "number": -1
-              }
+              "loop": "outer"
             }
           ],
           "expect": {
-            "count": 2,
+            "count": 1,
             "types": [
               "circle"
             ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                18
-              ],
-              "size": [
-                26,
-                26,
-                0
-              ]
-            }
+            "shape": {"centre": [0, 0, 9], "size": [80, 50, 18], "mean": [2, 0, 5.4]},
+            "elements": [
+              {"type": "circle", "at": [-13, 0, 18], "size": [26, 26, 0], "measure": 81.6814, "facing": [[-1, 0, 0], [0, 0, 1]]}
+            ]
           }
         },
         "radius": {

@@ -48,35 +48,8 @@
           "of": {
             "node": "m4syddrq64"
           },
-          "steps": [
-            {
-              "step": "group",
-              "along": {
-                "axis": "Z"
-              },
-              "take": {
-                "number": 1
-              }
-            }
-          ],
-          "expect": {
-            "count": 4,
-            "types": [
-              "plane"
-            ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                5
-              ],
-              "size": [
-                10,
-                10,
-                10
-              ]
-            }
-          }
+          "steps": "unset",
+          "expect": "unset"
         },
         "angle": {
           "number": 3,

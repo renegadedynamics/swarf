@@ -336,7 +336,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_copy_is_directly_below_keeps_its_references_outwards_and_nothing_uses_it()
     {
         var plate = Box("plate");
-        var remembered = new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]);
+        var remembered = Sel.Remembered(10, 10, 10, ".GroupBy(Axis.Z).Last()");
         var rounded = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(plate), remembered)), ("radius", Mm(1)))
             .WithName("rounded") with { ByAssistant = true };
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");

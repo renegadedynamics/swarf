@@ -48,25 +48,8 @@
           "of": {
             "node": "c7f732x4jp"
           },
-          "steps": [],
-          "expect": {
-            "count": 6,
-            "types": [
-              "plane"
-            ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                5
-              ],
-              "size": [
-                10,
-                10,
-                10
-              ]
-            }
-          }
+          "steps": "unset",
+          "expect": "unset"
         }
       }
     }

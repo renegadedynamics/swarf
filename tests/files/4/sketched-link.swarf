@@ -530,18 +530,10 @@
             "types": [
               "plane"
             ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                8
-              ],
-              "size": [
-                70,
-                20,
-                0
-              ]
-            },
+            "shape": {"centre": [0, 0, 4], "size": [70, 20, 8], "mean": [6, 0, 4]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 8], "size": [70, 20, 0], "measure": 1235.6194, "facing": [[0, 0, 1]]}
+            ],
             "frame": {
               "x": [
                 1,

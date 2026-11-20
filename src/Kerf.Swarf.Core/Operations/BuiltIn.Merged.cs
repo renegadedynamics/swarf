@@ -383,7 +383,7 @@ public static partial class BuiltIn
         [
             new Parameter("profile", "Profile", ValueKind.Sketch)
             {
-                AlsoAccepts = [ValueKind.Faces],
+                AlsoAccepts = [ValueKind.Faces], NothingChosen = "nothing is extruded",
                 Documentation = "What to extrude: a sketch, placed where the solid should start (on a plane or a face), or faces of a solid, picked in the view.",
             },
             SignedLength("distance", "Distance", 10) with

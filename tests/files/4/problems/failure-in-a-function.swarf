@@ -98,18 +98,21 @@
                 "types": [
                   "line"
                 ],
-                "box": {
-                  "centre": [
-                    0,
-                    0,
-                    10
-                  ],
-                  "size": [
-                    40,
-                    30,
-                    20
-                  ]
-                }
+                "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+                "elements": [
+                  {"type": "line", "at": [-20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                  {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]},
+                  {"type": "line", "at": [-20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                  {"type": "line", "at": [-20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, -1]]},
+                  {"type": "line", "at": [20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, -1, 0], [1, 0, 0]]},
+                  {"type": "line", "at": [20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, 1], [1, 0, 0]]},
+                  {"type": "line", "at": [20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, 1, 0], [1, 0, 0]]},
+                  {"type": "line", "at": [20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, -1], [1, 0, 0]]},
+                  {"type": "line", "at": [0, -15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, -1]]},
+                  {"type": "line", "at": [0, -15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
+                  {"type": "line", "at": [0, 15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, -1], [0, 1, 0]]},
+                  {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+                ]
               }
             },
             "radius": {

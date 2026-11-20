@@ -467,9 +467,39 @@ internal static class GraphCheck
 
             for (var n = 0; n < steps.Steps.Count; n++)
             {
+                if (steps.Steps[n].EdgesOnly && selector.Selects != Selection.Selects.Edges)
+                {
+                    throw new GraphFileException($"{where}, step {n + 1}: a \"{(steps.Steps[n] is Selection.ChainStep ? "chain" : "of")}\" step selects edges, and this selector selects faces.");
+                }
+
                 foreach (var (name, argument) in steps.Steps[n].Arguments)
                 {
                     var here = $"{where}, step {n + 1}, its \"{name}\"";
+                    switch (name)
+                    {
+                        case "faces":
+                            // The faces whose edges an "of" step takes: a selector of faces, checked as any selector is.
+                            if (argument is not Selector { Selects: Selection.Selects.Faces })
+                            {
+                                throw new GraphFileException($"{here}: an \"of\" step takes a selector of faces ({{\"select\": \"faces\", …}}).");
+                            }
+
+                            Argument(argument, Selection.SelectorStep.FacesParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                        case "point":
+                            // A point is a vector (D9): three lengths written in, or what gives one.
+                            Argument(argument, Selection.SelectorStep.PointParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                        case "count":
+                            if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is not > 0)
+                            {
+                                throw new GraphFileException($"{here}: how many it keeps is a whole number, 1 or more.");
+                            }
+
+                            Argument(argument, Selection.SelectorStep.CountParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                    }
+
                     if (name == "take")
                     {
                         // Which group: an argument (D5), so it is checked as any is: what it refers to must be there and
@@ -483,12 +513,15 @@ internal static class GraphCheck
                         continue;
                     }
 
-                    // An axis is an argument in the file, so a step may come to take an axis node without the format
-                    // changing; for now only a standard axis, written in, which is all that the app and the tools write.
-                    if (Selection.SelectorStep.AxisKey(argument) is null)
+                    // An axis (D5, D10): a standard one written in, or one from a node (an axis node, a path to one, an axis
+                    // moved through a point, a function's input), checked as any argument is. Not a selector of an edge:
+                    // inside a selector that would be a selection within a selection, which nothing makes.
+                    if (argument is Literal && Selection.SelectorStep.AxisKey(argument) is null || argument is Selector)
                     {
-                        throw new GraphFileException($"{here}: a step's axis is X, Y or Z, written in ({{\"axis\": \"Z\"}}); Swarf can't yet take it from a node.");
+                        throw new GraphFileException($"{here}: a step's axis is X, Y or Z written in ({{\"axis\": \"Z\"}}), or an axis from a node ({{\"node\": …}}).");
                     }
+
+                    Argument(argument, Selection.SelectorStep.AxisParameter, here, builtIn: true, inSketch: false, inputs);
                 }
             }
 
@@ -509,12 +542,79 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its types are geometry types ({Selection.SelectorKeys.Types}), each once, in order.");
             }
 
-            var numbersHeld = new[] { expect.Centre, expect.Size, expect.FrameX ?? [0, 0, 0], expect.FrameNormal ?? [0, 0, 0] };
-            if (numbersHeld.Any(v => v.Length != 3 || v.Any(x => !double.IsFinite(x))) || (expect.FrameX is null) != (expect.FrameNormal is null))
+            if (new[] { expect.FrameX ?? [0, 0, 0], expect.FrameNormal ?? [0, 0, 0] }.Any(v => !Three(v)) || (expect.FrameX is null) != (expect.FrameNormal is null))
             {
-                throw new GraphFileException($"{remembered}: its box and its frame are each three finite numbers, and a frame has both an x and a normal.");
+                throw new GraphFileException($"{remembered}: its frame is an x and a normal, each three finite numbers.");
+            }
+
+            // The shape's box, always (D6), so a place can be compared as a fraction of it; and the mean of its vertices.
+            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
+            {
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
+                                             "and the mean of the shape's vertices (mean, three finite numbers).");
+            }
+
+            // In a loop's body, the pass it was remembered at: a pass of a loop, counted from 0.
+            if (expect.Pass is < 0)
+            {
+                throw new GraphFileException($"{remembered}: the pass it was remembered at is a whole number from 0 (the first pass).");
+            }
+
+            // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
+            // that, the box round them all and no element. One or the other, never both: nothing written that isn't read.
+            var most = Selection.Expectation.MostElements;
+            if (expect.Count > most)
+            {
+                if (expect.Elements is not null || expect.Box is not { } box || !Box(box))
+                {
+                    throw new GraphFileException($"{remembered}: it selected {expect.Count}, more than the {most} remembered one by one, so it holds the box round them all " +
+                                                 "(centre and size, three finite numbers each, a size from 0), and no elements.");
+                }
+
+                return;
+            }
+
+            if (expect.Box is not null || expect.Elements is not { } elements || elements.Count != expect.Count)
+            {
+                throw new GraphFileException($"{remembered}: it holds each element it selected, {expect.Count} here, not {expect.Elements?.Count ?? 0}, and no box " +
+                                             $"(a box is only for more than {most}).");
+            }
+
+            for (var i = 0; i < elements.Count; i++)
+            {
+                var element = elements[i];
+                var here = $"{remembered}, element {i + 1}";
+                if (!expect.Types.Contains(element.Type, StringComparer.Ordinal))
+                {
+                    throw new GraphFileException($"{here}: its type, \"{element.Type}\", is not one of the types it selected ({string.Join(", ", expect.Types)}).");
+                }
+
+                if (!Box(new Selection.Extent(element.At, element.Size)))
+                {
+                    throw new GraphFileException($"{here}: it is at three finite numbers, in millimetres, and its size is three from 0.");
+                }
+
+                if (!double.IsFinite(element.Measure) || element.Measure < 0)
+                {
+                    throw new GraphFileException($"{here}: its measure, its length or area, is a finite number from 0.");
+                }
+
+                // Which ways it faces: each a direction of length 1; a face's one normal, an edge's one for each face it
+                // lies between (none for a sketch's edge).
+                if (element.Facing.Any(n => !Three(n) || Math.Abs(Math.Sqrt(n.Sum(x => x * x)) - 1) > 1e-3))
+                {
+                    throw new GraphFileException($"{here}: its facing is a list of directions, each a direction of length 1 (three finite numbers).");
+                }
+
+                if (selector.Selects == Selection.Selects.Faces && element.Facing.Count != 1)
+                {
+                    throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
+                }
             }
         }
+
+        static bool Three(double[] v) => v.Length == 3 && v.All(double.IsFinite);
+        static bool Box(Selection.Extent e) => Three(e.Centre) && Three(e.Size) && e.Size.All(x => x >= 0);
     }
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>

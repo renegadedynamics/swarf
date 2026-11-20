@@ -38,8 +38,8 @@ public sealed class SelectorTests
     {
         var box = Box(30, 20, 10);
         var steps = ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(ShapeKey.Length)[1]";
-        var every = Selecting("select.edges", Ref(box), steps, new Expectation(2, ["line"], [15, 0, 0], [0, 20, 10])).Named("every");
-        var numbered = Selecting("select.faces", Ref(box), ".Numbered(3, 7)", new Expectation(2, ["plane"], [0, 0, 0], [30, 20, 10])).Named("numbered");
+        var every = Selecting("select.edges", Ref(box), steps, Expected(Plate, "select.edges", steps)).Named("every");
+        var numbered = Selecting("select.faces", Ref(box), ".Numbered(3, 7)", Expected(Plate, "select.faces", ".Numbered(3, 7)")).Named("numbered");
         var top = Expected(Plate, "select.faces", Top)!;
         var framed = Selecting("select.faces", Ref(box), Top, top).Named("framed");
         var unset = Node("op.fillet", ("edges", Select("select.edges", Ref(box), null))).Named("unset");
@@ -74,7 +74,7 @@ public sealed class SelectorTests
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 
-    private const string Expect = """{ "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 5 ], "size": [ 30, 20, 0 ] } }""";
+    private const string Expect = """{ "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] }""";
 
     public static TheoryData<string, string> Refused => new()
     {
@@ -87,7 +87,7 @@ public sealed class SelectorTests
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "" }"""), "a selector's \"expect\" is an object (what it selected when made), or \"unset\"." },
         // Nothing unknown is skipped: a field of an earlier draft, a step this Swarf hasn't, a type or a measure.
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset", "fingerprint": "" }"""), "node 2, argument \"edges\": unknown field \"fingerprint\"." },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "chain" } ], "expect": "unset" }"""), "node 2, argument \"edges\", step 1: unknown step \"chain\"." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "twist" } ], "expect": "unset" }"""), "node 2, argument \"edges\", step 1: unknown step \"twist\"." },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "type", "is": "square" } ], "expect": "unset" }"""), "step 1: \"square\" isn't a geometry type (" },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "by": "weight", "take": { "number": 0 } } ], "expect": "unset" }"""), "step 1: \"weight\" isn't a measure (" },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "type", "is": "line", "not": true } ], "expect": "unset" }"""), "step 1: unknown field \"not\"." },
@@ -103,10 +103,11 @@ public sealed class SelectorTests
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "numbered", "numbers": [] } ], "expect": "unset" }"""), "a \"numbered\" step needs at least one number." },
         // No rule, so nothing was selected to remember.
         { Fillet($$"""{ "select": "edges", "of": { "node": "a" }, "steps": "unset", "expect": {{Expect}} }"""), "its \"expect\" must be \"unset\" too." },
-        // A step's axis is an argument in the file, and for now one of the standard axes, written in.
+        // A step's axis is an argument in the file: a standard axis written in, or an axis from a node (F7), never a
+        // selection within the selector, nor an axis written in that isn't standard.
         {
-            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "parallel", "to": { "node": "a" } } ], "expect": "unset" }"""),
-            "node 2, argument \"edges\", step 1, its \"to\": a step's axis is X, Y or Z, written in ({\"axis\": \"Z\"}); Swarf can't yet take it from a node."
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "parallel", "to": { "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset" } } ], "expect": "unset" }"""),
+            "node 2, argument \"edges\", step 1, its \"to\": a step's axis is X, Y or Z written in ({\"axis\": \"Z\"}), or an axis from a node ({\"node\": …})."
         },
         // Which group a step takes is an argument, written as one (D5), and checked as one: a plain whole number
         // written in, or something this node can see that gives one.
@@ -148,10 +149,10 @@ public sealed class SelectorTests
         },
         // A selector selects of a reference, never of a value written in; and what it remembers is whole.
         { Fillet("""{ "select": "edges", "of": { "number": 1 }, "steps": [], "expect": "unset" }"""), "the selector's shape: a selector selects of another node's result, by reference" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its count must be 1 or more" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "Line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its types are geometry types (" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "\"centre\" is three numbers, [x, y, z]." },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] }, "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [] } }"""), "its count must be 1 or more" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "Line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "its types are geometry types (" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0 ], "size": [ 30, 20, 10 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "\"centre\" is three numbers, [x, y, z]." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ], "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
         // The one form: an inline call of a selector node's operation, as earlier drafts wrote one, is refused.
         {
             Fillet("""{ "call": "select.edges", "arguments": { "select": { "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset" } } }"""),
@@ -191,12 +192,12 @@ public sealed class SelectorTests
     [Fact]
     public void A_graph_holding_a_selector_in_a_form_the_reader_refuses_is_never_written()
     {
-        // Saving checks as reading does. A selector built in code with a step's axis taken from a node, which no edit
-        // makes, isn't saved as a file that then won't open.
+        // Saving checks as reading does. A selector built in code with a step's axis a selection within the selector,
+        // which no edit makes, isn't saved as a file that then won't open.
         var box = Box(30, 20, 10);
-        var odd = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(box))]), null);
+        var odd = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Select("select.edges", Ref(box), ""))]), null);
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Linked(box, Node("op.fillet", ("edges", odd)))));
-        Assert.Contains("a step's axis is X, Y or Z, written in", e.Message);
+        Assert.Contains("a step's axis is X, Y or Z written in", e.Message);
     }
 
     // ----- What a selector gives
@@ -459,7 +460,7 @@ public sealed class SelectorTests
     [InlineData(".Where(GeomType.3)", "\"3\" isn't a geometry type Kerf knows")]
     [InlineData(".GroupBy(ShapeKey.Weight).Last()", "\"Weight\" isn't a measure Kerf knows")]
     [InlineData(".ParallelTo(Axis.W)", "Can't read the selector from \".ParallelTo(Axis.W)\"")]
-    [InlineData(".Where(GeomType.Line).Chain()", "Can't read the selector from \".Chain()\"")]
+    [InlineData(".Where(GeomType.Line).Twist()", "Can't read the selector from \".Twist()\"")]
     [InlineData(".GroupBy(Axis.Z)", "Can't read the selector from \".GroupBy(Axis.Z)\"")]
     [InlineData(".GroupBy(Axis.Z)[^0]", "[^0] is past the last group")]
     [InlineData("GroupBy(Axis.Z).Last()", "Can't read the selector from \"GroupBy(Axis.Z).Last()\"")]

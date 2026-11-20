@@ -48,25 +48,8 @@
           "of": {
             "node": "qwxs8isvhx"
           },
-          "steps": [],
-          "expect": {
-            "count": 12,
-            "types": [
-              "line"
-            ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                5
-              ],
-              "size": [
-                10,
-                10,
-                10
-              ]
-            }
-          }
+          "steps": "unset",
+          "expect": "unset"
         }
       }
     }

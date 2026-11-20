@@ -187,15 +187,18 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            // Edges or faces: a selection the lead gives, or a selector of the solid it gives: its top ones (or the
-            // parameter's own start, a draft's sides); for a selector node, all of them, to narrow. It remembers nothing
-            // yet: the graph it is added to pays it what it selects (Selectors).
-            case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
-                var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
-                return Selectors.Make(Selectors.Selecting(p.Kind), steps, lead.Reference);
-            // A lead that takes faces besides (an Extrude's profile, D12), given a solid: its faces, as above.
+            // Edges or faces: a selection the lead gives, or a selector of the solid it gives with no rule (D7 of
+            // docs/format-4.md): nothing is chosen for the maker. A Fillet, a Chamfer, a Shell or a Draft gives its solid
+            // unchanged and says so until edges or faces are picked or a rule chosen; the inspector offers rules, each
+            // with what it would select (Selectors.Suggestions).
+            // A lead that also takes what the lead gives (a Thicken after a sketch) takes it as it is: no selection is
+            // involved, so nothing is chosen for the maker.
+            case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && (lead.Gives == p.Kind || p.AlsoAccepts.Contains(lead.Gives))):
+                return Selectors.Make(Selectors.Selecting(p.Kind), null, lead.Reference);
+            // A lead that takes faces besides (an Extrude's profile, D12), given a solid: a selector of its faces with no
+            // rule either (D7); the top faces are offered first among the rules (Selectors.Suggestions).
             case var _ when p.Lead && lead is not null && Chains.SelectsFaces(p, lead.Gives):
-                return Selectors.Make(Core.Selection.Selects.Faces, p.DefaultSteps ?? Selectors.Top, lead.Reference);
+                return Selectors.Make(Core.Selection.Selects.Faces, null, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -659,21 +662,26 @@ public static class Commands
                 var original = FindIn(clip.Node, back[id]);
                 var was = original.Arguments.GetValueOrDefault(name) ?? argument;
                 // A selector keeps its steps and what it selected (D4), as at a delete: whatever it referred to that
-                // can't be seen here (its shape, a number a step takes) becomes the missing input that says why.
-                Argument? now = argument is Selector selector
-                    ? selector.Following(inner =>
+                // can't be seen here (its shape, a number a step takes) becomes the missing input that says why; and a
+                // selector inside its steps (an "of" step's faces, D5) is kept so too, its own shape left missing.
+                Selector Keep(Selector selector, Argument? copiedFrom) => selector.Following(inner =>
+                {
+                    if (Seen(inner))
                     {
-                        if (Seen(inner))
-                        {
-                            return inner;
-                        }
+                        return inner;
+                    }
 
-                        // What it was, as the graph it was copied from wrote it: the copy's contents are in the
-                        // original's order.
-                        var at = selector.Arguments.Select((content, i) => ReferenceEquals(content, inner) ? i : -1).Max();
-                        var before = was is Selector source && at >= 0 && source.Arguments.ElementAtOrDefault(at) is { } content ? content : inner;
-                        return new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
-                    })
+                    // What it was, as the graph it was copied from wrote it: the copy's contents are in the original's
+                    // order.
+                    var at = selector.Arguments.Select((content, i) => ReferenceEquals(content, inner) ? i : -1).Max();
+                    var before = copiedFrom is Selector source && at >= 0 && source.Arguments.ElementAtOrDefault(at) is { } content ? content : inner;
+                    return inner is Selector nested
+                        ? Keep(nested, before)
+                        : new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
+                });
+
+                Argument? now = argument is Selector selector
+                    ? Keep(selector, was)
                     : Deleting.Keeps(node, parameter)
                         ? new Missing(NodeText.Argument(clip.From, registry, original.Id, was, parameter), What(was), Missing.NotWherePasted)
                         : null;
@@ -1213,6 +1221,11 @@ public static class Commands
             _ => "",
         };
 
+        Selector Kept(Selector selector) => selector.Following(inner =>
+            inner is Selector nested ? Kept(nested)
+            : Uses(inner) ? new Missing(NodeText.Argument(graph, Registry.Default, null, inner), $"the input {Removed(inner)}")
+            : inner);
+
         ISchematiqDictionary<string, Argument> Without(Node node, Operation? operation, ISchematiqDictionary<string, Argument> arguments, bool top)
         {
             var result = arguments;
@@ -1227,9 +1240,10 @@ public static class Commands
                 if (a is Selector selector)
                 {
                     // What it took from the input (its shape, a number a step takes) is never left out (D4, D5): it
-                    // says what it was, and that the input went. Anything else it refers to stays.
-                    now = selector.Following(inner =>
-                        Uses(inner) ? new Missing(NodeText.Argument(graph, Registry.Default, null, inner), $"the input {Removed(inner)}") : inner);
+                    // says what it was, and that the input went. Anything else it refers to stays. A selector inside its
+                    // steps (an "of" step's faces) is kept so too, at any depth: never replaced whole by a missing input,
+                    // which no file can hold where a selector goes.
+                    now = Kept(selector);
                 }
                 else if (a is Call call && Literals.IsVector(call))
                 {
@@ -1515,7 +1529,8 @@ public static class Commands
             return s;
         }
 
-        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
+        // A suggestion's faces (an "of" step) are of the picks' solid, which is this node's.
+        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         Node node;
         if (BuiltIn.IsSelectorNode(operation))
         {
@@ -1555,7 +1570,7 @@ public static class Commands
         }
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
+        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }
@@ -1586,7 +1601,11 @@ public static class Commands
     /// Nothing changes where that isn't known or isn't a selection (<see cref="CanRemember"/> says which, and why).
     /// </summary>
     public static AppState Remember(AppState s, NodeId node, string? parameter) =>
-        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remember(s, at) : s;
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at
+            // With any selector written inside its steps (an "of" step's faces, D5): their warnings are said on it, and
+            // the one button that answers them remembers them all, in one step.
+            ? Remember(s, [.. SelectorPlace.In(place.Node).Select(found => new SelectorPlace(node, found.Path)).Where(p => p.IsIn(at))]).State
+            : s;
 
     /// <summary>The same, for the selector written at a place: any selector a node holds, however deep in its
     /// arguments.</summary>
@@ -1605,15 +1624,21 @@ public static class Commands
         foreach (var at in places)
         {
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
-            var selection = selector is null ? null : s.SelectionAt(at);
+            var (selection, from, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            if (selector is not null && why is not null)
+            {
+                done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
+                continue;
+            }
+
             if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } && !Equals(now, selector.Expect))
             {
                 graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
-                done.Add(new Remembering(at, selector, selection, now));
+                done.Add(new Remembering(at, selector, selection, now) { From = from });
             }
             else
             {
-                done.Add(new Remembering(at, selector, selection, null));
+                done.Add(new Remembering(at, selector, selection, null) { From = from });
             }
         }
 
@@ -1623,7 +1648,54 @@ public static class Commands
     /// <summary>What remembering a place anew did: the selector there before, what it selected (null where that isn't
     /// worked out, or there was no selector), and what it remembers now, or null where nothing was remembered (it
     /// remembered that already, has no rule, or selects nothing that can be).</summary>
-    public sealed record Remembering(SelectorPlace Place, Selector? Was, Value? Selection, Expectation? Now);
+    public sealed record Remembering(SelectorPlace Place, Selector? Was, Value? Selection, Expectation? Now)
+    {
+        /// <summary>Why nothing was remembered there, where that isn't plain from the rest.</summary>
+        public string? Why { get; init; }
+
+        /// <summary>Where a function's body was previewed with another call: the case what it remembers is from,
+        /// as it is said ("with Ease's defaults"); null anywhere else.</summary>
+        public string? From { get; init; }
+    }
+
+    // What remembering a place stores (D6, as changed with the review of F7): what it selects, as the graph's own
+    // evaluation said. A selector in a function's body is remembered from the function's reference case whichever call
+    // is previewed: while another is, what the reference case selected there (SelectionValue.ReferenceCase), with the
+    // case named, so that what is said of it is what was done; where the reference case gave no selection, why not.
+    private static (Value? Selection, string? From, string? Why) Remembered(AppState s, SelectorPlace at)
+    {
+        var shown = s.SelectionAt(at);
+        // A body previewed while its reference case can't be worked out (D6): said, whether the preview selected or failed.
+        if (shown is SelectionValue { Unreached: { } unreached })
+        {
+            return (null, null, $"{unreached}, so nothing can be remembered from it.");
+        }
+
+        if (shown?.Warnings.FirstOrDefault(w => w.Code == Selectors.Unchecked) is { } notChecked)
+        {
+            return (null, null, notChecked.Message);
+        }
+
+        if (Tree.FunctionOf(s.Graph, at.Node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
+        {
+            return (shown, null, null);
+        }
+
+        var from = Selectors.ReferenceCase(s.Graph, function);
+        from = char.ToLowerInvariant(from[0]) + from[1..];
+        return shown switch
+        {
+            null => (null, from, null),
+            SelectionValue { ReferenceCase: { } reference } => (reference, from, null),
+            _ => (null, from, $"This selector remembers what it selects {from}, which isn't known while this call is shown: preview {function.Name} that way to see it."),
+        };
+    }
+
+    /// <summary>Where a function's body is previewed with another call than its reference case (D6): the case
+    /// <i>Remember this selection</i> remembers from, as said beside it ("with Ease's defaults"); null anywhere
+    /// else.</summary>
+    public static string? RememberedFrom(AppState s, NodeId node, string? parameter) =>
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remembered(s, at).From : null;
 
     /// <summary>
     /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can
@@ -1641,7 +1713,13 @@ public static class Commands
             return "Nothing is chosen yet, so there is nothing to remember.";
         }
 
-        return Selectors.Selection(s, node, parameter) switch
+        if (Selectors.PlaceOf(place.Node, parameter) is not { } at)
+        {
+            return "There is no selector here.";
+        }
+
+        var (selection, _, why) = Remembered(s, at);
+        return why ?? selection switch
         {
             null => "Wait for the model to be worked out.",
             SelectionValue { NoRule: false, Now: not null } => null,
@@ -1663,7 +1741,7 @@ public static class Commands
             return s;
         }
 
-        var updated = Selectors.Make(selector.Selects, selector.Steps, new NodeReference(shape));
+        var updated = Selectors.OfAnother(selector, new NodeReference(shape));
         return Edit(s, Names.OnDemand(s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!), registry));
     }
 

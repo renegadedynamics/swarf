@@ -75,7 +75,7 @@ public sealed class SelectorEditorUiTests
         var post = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => Commands.Rename(s, post, "post"));
         await Settle(view);
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, registry, "op.fillet"))); // the top edges chosen (D7 chooses none)
         var fillet = view.Store.State.Selected!.Value;
         await Settle(view);
         return (plate, post, fillet);
@@ -102,7 +102,7 @@ public sealed class SelectorEditorUiTests
         await Settle(view);
         var edges = Edges(view, fillet);
         Assert.Equal(new NodeReference(plate), edges.Of);
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, 10], [10, 10, 0]), edges.Expect);
+        Assert.Equal(Sel.Remembered(10, 10, 10, ".GroupBy(Axis.Z).Last()"), edges.Expect);
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.edges").Text);
         Assert.Empty(Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet)).Warnings);
         Assert.Equal("Fillet: top edges of plate, 1 mm", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[fillet]));
@@ -197,7 +197,7 @@ public sealed class SelectorEditorUiTests
         var (_, view) = Open();
         var (plate, _, fillet) = await PlatePostFillet(view);
         // The plate's top edges, remembered as eight of them.
-        var stale = new Expectation(8, ["line"], [0, 0, 5], [10, 10, 0]);
+        var stale = Sel.Remembered(10, 10, 10, ".Numbered(0, 1, 2, 3, 4, 5, 6, 7)");
         view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", State.Selectors.Make(Selects.Edges, State.Selectors.Top, new NodeReference(plate), stale), view.Store.Registry));
         await Settle(view);
 
@@ -233,7 +233,8 @@ public sealed class SelectorEditorUiTests
         Assert.False(alone.Store.State.Graph.Nodes[0].Arguments.ContainsKey("select"));
         Assert.Equal("Needs a solid or a sketch to select edges of.", Find<TextBlock>(alone, "Count.steps").Text);
 
-        // With a box above, "A selector" is offered, and makes one of the box's top edges, remembering them.
+        // With a box above, "A selector" is offered, and makes one of the box with no rule (D7); the first rule offered,
+        // chosen, is remembered.
         var (_, other) = Open();
         other.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         other.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
@@ -244,6 +245,9 @@ public sealed class SelectorEditorUiTests
         source.SelectedItem = source.Items.Cast<object>().Single(i => i.ToString() == "A selector");
         await Settle(other);
         Assert.Equal(new NodeReference(other.Store.State.Graph.Nodes[0].Id), Sel.Of(other.Store.State.Graph[second]));
+        Assert.Null(Sel.In(other.Store.State.Graph[second]).Steps);
+        Click(Find<Button>(other, "Suggestion.edges.1"));
+        await Settle(other);
         Assert.NotNull(Sel.In(other.Store.State.Graph[second]).Expect);
     }
 
@@ -255,7 +259,7 @@ public sealed class SelectorEditorUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
         await Settle(view);
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "select.edges"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, registry, "select.edges"), "")); // all of them chosen (D7 chooses none)
         var node = view.Store.State.Selected!.Value;
         await Settle(view);
 
@@ -344,7 +348,7 @@ public sealed class SelectorEditorUiTests
         var own = Find<ComboBox>(looped, "Source.edges.shape");
         Assert.Equal("↑ stepped: its running result (node 2)", own.SelectedItem!.ToString());
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(looped, "Count.edges").Text);
-        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Size); // the last pass's: the top after one bevel
+        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Around.Size); // the last pass's: the top after one bevel
     }
 
     [AvaloniaFact]
@@ -401,8 +405,15 @@ public sealed class SelectorEditorUiTests
         Assert.False(Has<TextBlock>(view, "Remembered.edges"));
         Assert.False(Has<Button>(view, "Remember.edges"));
 
-        // A real change warns, with one button to accept it: beside the selector, not a second under the result.
+        // A box made far taller is no change either (D6): the same top edges, where they were relative to the box.
         view.Store.Dispatch(s => Commands.SetArgument(s, plate, "height", Mm(200)));
+        await Settle(view);
+        Assert.Empty(view.Store.State.ResultOf(fillet)!.Warnings);
+
+        // A real change warns, with one button to accept it: beside the selector, not a second under the result. Here,
+        // a selector given that remembers the bottom edges where its rule selects the top ones.
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges",
+            State.Selectors.Make(Selects.Edges, State.Selectors.Top, new NodeReference(plate), Sel.Remembered(10, 10, 200, ".GroupBy(Axis.Z).First()")), view.Store.Registry));
         await Settle(view);
         Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(view.Store.State.ResultOf(fillet)!.Warnings).Code);
         var buttons = view.GetVisualDescendants().OfType<Button>().Where(b => b.Name is { } name && name.StartsWith("Remember", StringComparison.Ordinal)).ToList();

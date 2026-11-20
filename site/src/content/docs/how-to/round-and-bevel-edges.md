@@ -18,8 +18,10 @@ its top.
 4. Choose **Fillet**. The new node is inserted straight after the box, and the nodes that used the box now use the
    rounded one: Swarf says which, and each can be put back from the message.
 5. Set Radius, say 3 mm.
-6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with the top edges of the
-   node before it, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
+6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with no edges chosen:
+   Swarf never chooses them for you, and until you do it bevels nothing and says so. The inspector offers rules, each
+   with how many edges it would select: choose **Top edges** to bevel the top all round. Set Length to 1 mm: how far
+   the bevel cuts back along each face.
 
 A Fillet or a Chamfer has no Shape to set: it works on the solid its edges are selected of. Its **Edges** input says
 both, in the inspector: **Of**, the solid; how many edges it selects; and the selector's steps. To change which edges

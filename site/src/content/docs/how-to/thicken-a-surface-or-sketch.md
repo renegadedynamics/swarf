@@ -11,7 +11,9 @@ solid's faces, curved ones included.
 ## A sketch made a plate
 
 1. Add a sketch, such as a **Rectangle** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), its `width` 40 mm and `height` 30 mm.
-2. Add a **Thicken**. A new Thicken node selects the top faces of the node before it, which for a flat sketch is all of it.
+2. Add a **Thicken**. It takes the sketch before it, whole: there is nothing to choose. (Added after a solid, it
+   chooses none of the solid's faces for you, and offers its top faces first: [picking and
+   selectors](/swarf/concepts/picking-and-selectors/).)
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).
    - **In**: down from it.

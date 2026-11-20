@@ -17,9 +17,11 @@ public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionar
 
 /// <summary>
 /// What a selector gave where it is written (C14; D6 of docs/format-4.md): its selection, with whatever it warns of,
-/// or the error it is. For a selector in a loop's body it is the last pass's, as a node's result is. This is the one
-/// account of what a selector selects: what it is owed is paid from it, "Remember this selection" stores it, and the
-/// app shows it, so none of them works a selector out a second time and gets another answer (a loop's first pass, say).
+/// or the error it is. For a selector in a loop's body it is told for each pass in turn, so the last told is the last
+/// pass's, as a node's result is, and its selection says which pass it is of (<see cref="Selection.Expectation.Pass"/>).
+/// This is the one account of what a selector selects: what it is owed is paid from it, "Remember this selection"
+/// stores it, and the app shows it, so none of them works a selector out a second time and gets another answer (a
+/// loop's first pass, say).
 /// </summary>
 public sealed record SelectorResult(SelectorPlace Place, Value Value);
 
@@ -173,6 +175,10 @@ public sealed class Evaluator
         /// graph's (not ones inside a function being called): each pass of a loop in turn, so the last told is the
         /// last pass's.</summary>
         public Action<SelectorResult>? OnSelection { get; init; }
+
+        // What a selector in a loop's body said at the pass it was remembered at (D6), for the passes after it to say: by
+        // the block the loop is in (one run of the loop), the loop, and where the selector is written.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Around, NodeId Loop, SelectorPlace Place), IReadOnlyList<Notice>> _saidAtPass = new();
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
@@ -612,6 +618,23 @@ public sealed class Evaluator
                 }, false);
             }
 
+            // No rule chosen yet for what an operation that carries another shape on works with (an Extrude or a Thicken of
+            // faces, joined to its target): the shape it carries on, unchanged, and said, as for a Fillet (D7).
+            if (operation.Base(arguments) is { } carried && Chain.IsShape(carried.Kind) && values[operation.Parameters.ToList().IndexOf(carried)] is PartValue kept)
+            {
+                for (var p = 0; p < values.Length; p++)
+                {
+                    if (values[p] is SelectionValue { NoRule: true } unchosen && Carried(operation, arguments, p))
+                    {
+                        var what = unchosen is EdgesValue ? "edges" : "faces";
+                        return (kept with
+                        {
+                            Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {operation.Parameters[p].NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
+                        }, false);
+                    }
+                }
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
@@ -731,7 +754,8 @@ public sealed class Evaluator
                 // A selector with no rule yet (D7): where the operation carries the selection's shape on, the node gives
                 // that shape unchanged (Operation, above); anywhere else nothing was chosen for an input that needs
                 // something, which is the missing input it would be with no selector at all.
-                if (values[p] is SelectionValue { NoRule: true } unchosen && operation.Base(arguments)?.Name != operation.Parameters[p].Name)
+                if (values[p] is SelectionValue { NoRule: true } unchosen && operation.Base(arguments)?.Name != operation.Parameters[p].Name &&
+                    !Carried(operation, arguments, p))
                 {
                     var what = unchosen is EdgesValue ? "edges" : "faces";
                     return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {operation.Parameters[p].DisplayName}: no {what} are chosen yet.")
@@ -992,25 +1016,30 @@ public sealed class Evaluator
                 return BuiltIn.Unchosen(model, selector.Selects);
             }
 
-            // What a step takes from elsewhere (which group, from a number node or a loop's pass: D5) is an input like
-            // any other, given its value here, in the selector's own place, so each pass of a loop selects with its own.
-            // The rule is then applied with everything written in, and cached by that.
+            // What a step takes from elsewhere (which group, from a number node or a loop's pass; an axis from a node; an
+            // "of" step's faces, a selector of their own; a point: D5) is an input like any other, given its value here,
+            // in the selector's own place, so each pass of a loop selects with its own. A selector inside a step is
+            // known by its own place, within this one's (SelectorPlace: "edges/steps/0/faces"), so it is owed, paid and
+            // remembered as any selector is. The rule is then applied with everything written in, and cached by that.
+            var inner = new List<Notice>();
             if (!steps.IsWrittenIn)
             {
-                var taken = new Dictionary<Argument, (Task<Value> Value, string Source)>(ReferenceEqualityComparer.Instance);
-                foreach (var step in steps.Steps)
+                var taken = new Dictionary<Argument, (Task<Value> Value, string Source, Parameter Parameter)>(ReferenceEqualityComparer.Instance);
+                for (var i = 0; i < steps.Steps.Count; i++)
                 {
-                    foreach (var (name, argument) in step.Arguments)
+                    foreach (var (name, argument) in steps.Steps[i].Arguments)
                     {
-                        if (argument is not Literal)
+                        if (argument is not Literal && !taken.ContainsKey(argument))
                         {
-                            taken.TryAdd(argument, Resolve(argument, name == "take" ? SelectorStep.TakeParameter : SelectorStep.AxisParameter, scope, index, path));
+                            var parameter = SelectorStep.ParameterFor(name);
+                            var (value, from) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(path, $"steps/{i}/{name}"));
+                            taken[argument] = (value, from, parameter);
                         }
                     }
                 }
 
                 var values = new Dictionary<Argument, Value>(ReferenceEqualityComparer.Instance);
-                foreach (var (argument, (value, from)) in taken)
+                foreach (var (argument, (value, from, parameter)) in taken)
                 {
                     var given = await value.ConfigureAwait(false);
                     if (given is ErrorValue notGiven)
@@ -1018,7 +1047,39 @@ public sealed class Evaluator
                         return from == "" ? notGiven : ErrorValue.NotRun(from, notGiven);
                     }
 
-                    values[argument] = given;
+                    // An edge or a round face given for an axis stands for its axis (D10), as anywhere an axis goes.
+                    if (Planes.Convert(given, parameter) is var converted && !ReferenceEquals(converted, given))
+                    {
+                        if (converted is ErrorValue notConverted)
+                        {
+                            return notConverted;
+                        }
+
+                        given = converted;
+                    }
+
+                    if (given is SelectionValue { NoRule: true })
+                    {
+                        return new ErrorValue("swarf.missing-argument", $"The {what} round some faces need those faces chosen: no faces are chosen yet.")
+                        {
+                            Try = "Choose a rule for the faces.",
+                        };
+                    }
+
+                    // Which group is the step's own to check, saying what it was given; anything else is checked here.
+                    if (!ReferenceEquals(parameter, SelectorStep.TakeParameter) && parameter.Check(given) is { } problem)
+                    {
+                        return new ErrorValue("swarf.wrong-argument", problem);
+                    }
+
+                    // What a selector inside warns (a changed selection, picks by number) is said on this one, and so on
+                    // the node it is written in, or nobody would see it (C14).
+                    if (given is SelectionValue && given.Warnings.Count > 0)
+                    {
+                        inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                    }
+
+                    values[argument] = given with { Warnings = [] };
                 }
 
                 steps = steps.With(argument => values.TryGetValue(argument, out var given) ? new Literal(given) : argument);
@@ -1026,7 +1087,70 @@ public sealed class Evaluator
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
-            return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            var remembered = Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path));
+            return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
+        }
+
+        /// <summary>
+        /// A selection checked against what its selector remembers (D6). In a loop's body the selection says which pass it
+        /// is of, and the selector is checked at the pass it was remembered at: a pass before that is checked in its own
+        /// right (it is the last the loop reaches, if the loop now runs fewer), that pass is checked, and every pass
+        /// after it says what that pass said, so the last pass, the one shown, does. One more pass is the commonest edit
+        /// a loop has, and compared with the old last pass, the new last pass's selection would warn by construction.
+        /// What is said names the pass. Anywhere else, the selection is checked as it is.
+        /// </summary>
+        private Value Checked(Value selection, Selector selector, Scope scope, SelectorPlace place)
+        {
+            var loop = InLoop(scope);
+            if (loop is { } passing && selection is SelectionValue { Now: { } now } chosen)
+            {
+                selection = chosen with { Now = now with { Pass = passing.Pass } };
+            }
+
+            if (loop is not { } at || selector.Expect is not { Pass: { } remembered } expect)
+            {
+                return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            }
+
+            var key = (at.Around, at.Loop, place);
+            if (at.Pass > remembered && _saidAtPass.TryGetValue(key, out var said))
+            {
+                // Its marks are of that pass's shape, not the one shown: the words alone are carried.
+                return said.Count == 0 || selection is ErrorValue ? selection : selection with { Warnings = [.. selection.Warnings, .. said.Select(w => w with { Where = [] })] };
+            }
+
+            var which = at.Pass == remembered ? $"In pass {remembered + 1}, where it was remembered, "
+                : at.Pass < remembered ? $"In pass {at.Pass + 1}, the last the loop runs (it was remembered in pass {remembered + 1}), "
+                : $"In pass {at.Pass + 1} (pass {remembered + 1}, where it was remembered, wasn't worked out), ";
+            var value = BuiltIn.Remembered(selection, expect, selector.Selects);
+            if (value is not ErrorValue && value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            {
+                value = value with
+                {
+                    Warnings = [.. value.Warnings.Select(w => w.Code == BuiltIn.SelectionChanged ? w with { Message = which + char.ToLowerInvariant(w.Message[0]) + w.Message[1..] } : w)],
+                };
+            }
+
+            if (at.Pass == remembered)
+            {
+                _saidAtPass[key] = [.. value.Warnings.Where(w => w.Code == BuiltIn.SelectionChanged)];
+            }
+
+            return value;
+        }
+
+        // The innermost loop round a block, and which pass of it this is; null outside any loop.
+        private static (Scope Around, NodeId Loop, int Pass)? InLoop(Scope scope)
+        {
+            for (var s = scope; s is not null; s = s.Parent)
+            {
+                if (s.Loop is { } loop)
+                {
+                    return (s.Parent!, loop, s.Pass);
+                }
+            }
+
+            return null;
         }
 
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.
@@ -1263,4 +1387,10 @@ public sealed class Evaluator
             return hash.ToHashCode();
         }
     }
+
+    /// <summary>Whether an input with no rule chosen is one whose operation then gives the shape it carries on unchanged
+    /// (D7): a lead that says what the node doesn't do while nothing is chosen, the operation carrying another shape on
+    /// (an Extrude or a Thicken joined to its target).</summary>
+    private static bool Carried(Operation operation, IReadOnlyDictionary<string, Argument> arguments, int p) =>
+        operation.Parameters[p] is { Lead: true, NothingChosen: not null } && operation.Base(arguments) is { } carried && Chain.IsShape(carried.Kind);
 }
