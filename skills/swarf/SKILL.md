@@ -44,12 +44,12 @@ it, so check each node works on what you meant.
 |---|---|
 | `40 mm`, `40` | a length (a bare number takes the parameter's unit, where it has one) |
 | `90°` | an angle |
-| `(10, 0, 5)`, `(10, 0)` | an offset or a point, in mm (z = 0 if left out) |
+| `(10, 0, 5)`, `(10, 0)` | a vector or a point, in mm (z = 0 if left out) |
 | `yes`, `no` | yes or no |
 | `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `above` | the node above |
 | `@plate`, `@3` | another node, by name or place |
-| `@design.plate.length`, `@radii[1]` | a property of a group, an item of a list (from 0) |
+| `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
 | `pass(@drilled)` | a loop's pass, counting from 0 |
 | `input(radius)` | a function's input, inside its body |
 | `edges(.GroupBy(Axis.Z).Last())` | a selector of the node above's edges |
@@ -80,8 +80,8 @@ description, and which you estimated.
 
 The graph's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:
 
-- **More than two numbers the user sets** go in a group named `inputs` (a `value.object` node, which Swarf shows as
-  a Group): `swarf add F value.object --name inputs`,
+- **More than two numbers the user sets** go in a group named `inputs` (a `value.group` node, which Swarf shows as
+  a Group): `swarf add F value.group --name inputs`,
   then each one `swarf add F value.number value="40 mm" --into 1.nodes --name width` (if `inputs` is node 1). Use
   them as `@inputs.width`.
 - **Values worked out from them** go in a second group after it, `derived` (`@derived.inner_length`), each a Number node
@@ -91,16 +91,16 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   nodes block, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
-  count). So `@lid` is the finished lid (`op.union shape=@base tool=@lid`), and a node right after a group works on its
+  count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node right after a group works on its
   shape as the node above. A group with no shape (`inputs`) can't be used as one, and says so.
 - **Names belong to their group:** each part can have its own `body`, reached from outside as `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
   (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
   nodes above it, in its block or the blocks around it.
 
-## Constrained sketches
+## Sketches with constraints
 
-Use a `sketch.constrained` node for a profile whose sizes and relations matter, so the user can change it by its
+Use a `sketch.drawn` node for a profile whose sizes and relations matter, so the user can change it by its
 dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres on XY:
 
 ```
@@ -129,14 +129,14 @@ radius left = 8 mm                            # or a value written here
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`.
-- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `sweep`, each
+- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`, each
   `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
   no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
   `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`; nodes after the sketch reach it as
   `outline.width`, and its lines as `outline.bottom.length`.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
-- **The habit:** add the node with its drawing whole (`swarf add F sketch.constrained drawing="…" --name outline`; a new
+- **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
   dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the
   constraints that can't all hold: `swarf sketch-remove F outline ID`. `swarf sketch-add F outline "horizontal top"`
@@ -145,31 +145,31 @@ radius left = 8 mm                            # or a value written here
 ## Building blocks
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
-  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.union`, `op.cut`,
-  `op.intersect` (shape and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
+  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.join`, `op.cut`,
+  `op.intersect` (target and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
-- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as an offset, count),
+- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
 - **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
   `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
-  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.constrained` (`point a (-20, 0)`, `fix a`
+  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a`
   …) and `sketch.on-face` it on the face to drill; each hole goes into the face its point lies on. Prefer it to a
   cylinder cut for screw holes: the standard sizes are filled in.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
   `result=Cut` to engrave.
-- **Sketches:** every sketch is a `sketch.constrained`. Start one from a starter by name, its sizes as arguments:
+- **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
-  enclose nothing are a path sketch, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
+  enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
   `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
   or `sketch.on-face` only when it belongs on another plane or on a face.
 - **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
-  solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.union` or `op.cut`:
+  solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the
   material (against the face's or sketch plane's normal), so the distance is a depth; a negative distance goes the
   other way. When the faces or sketch lead back to a solid (faces of it, or a sketch placed on one of its faces), Swarf
@@ -182,13 +182,13 @@ radius left = 8 mm                            # or a value written here
   `pass` in a loop. A bare number beside a length in `+` or `-` is mm.
   **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
   or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
-- **Program:** `flow.if`, `flow.switch`, `flow.for` (repeat a count of times, each pass on the last pass's result),
-  `flow.while`, `flow.until`, `value.object` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
+- **Program:** `flow.if`, `flow.switch`, `flow.repeat` (repeat a count of times, each pass on the last pass's result),
+  `flow.while`, `flow.until`, `value.group` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
 - **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
-  name is its running result: name the loop (`--name drilled`), then each pass can `Cut shape=@drilled tool=above`;
+  name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
-- **Functions:** `swarf function FILE Hole shape:solid at:offset "radius:length=3"`; add its nodes with
+- **Functions:** `swarf function FILE Hole shape:solid at:vector "radius:length=3"`; add its nodes with
   `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
   its nodes that use an input with no default say "no default to preview with": that's expected, and goes once a call
   gives them values (Swarf previews a function with its first call's inputs).
@@ -200,7 +200,7 @@ swarf new plate.swarf
 swarf add plate.swarf Box length="80 mm" width=50 height=8 --name plate
 swarf add plate.swarf op.fillet 'edges=edges(.ParallelTo(Axis.Z))' radius=6
 swarf add plate.swarf Cylinder radius=7 height=60 --name bore
-swarf add plate.swarf Cut shape=@2 tool=@bore
+swarf add plate.swarf Cut target=@2 tool=@bore
 swarf render plate.swarf --out plate.png
 swarf check plate.swarf
 ```

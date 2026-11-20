@@ -54,7 +54,7 @@ public static class SketchText
             return null;
         }
 
-        var steps = words.Skip(used + 1).Select(w => (PathStep)new PropertyStep(w)).ToList();
+        var steps = words.Skip(used + 1).Select(w => (PathStep)new NameStep(w)).ToList();
         return steps.Count == 0 ? new NodeReference(target) : new PathReference(new NodeReference(target), steps.ToSchematiqList());
     };
 
@@ -95,8 +95,8 @@ public static class SketchText
                 {
                     value = (step, value) switch
                     {
-                        (PropertyStep property, ObjectValue o) => o.Properties.GetValueOrDefault(property.Name),
-                        (PropertyStep property, SketchValue k) => k.Parts.GetValueOrDefault(property.Name),
+                        (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,
                     };

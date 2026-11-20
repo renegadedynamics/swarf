@@ -43,4 +43,24 @@ public sealed class ViewerThemeTests
         Assert.InRange(Contrast(c.Pivot, c.Background), 3, 21);     // the orbit's pivot
         Assert.InRange(Contrast(c.Button, c.CubeFace), 1.05, 21);   // a button stands out from its panel
     }
+
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void The_axes_are_red_green_and_blue_each_lettered_readably_and_told_apart_by_more_than_hue(string theme)
+    {
+        var c = Tokens.ViewerColours(theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        Assert.True(c.AxisX.X > c.AxisX.Y && c.AxisX.X > c.AxisX.Z, "X is red");
+        Assert.True(c.AxisY.Y > c.AxisY.X && c.AxisY.Y > c.AxisY.Z, "Y is green");
+        Assert.True(c.AxisZ.Z > c.AxisZ.X && c.AxisZ.Z > c.AxisZ.Y, "Z is blue");
+        foreach (var axis in new[] { c.AxisX, c.AxisY, c.AxisZ })
+        {
+            Assert.InRange(Contrast(c.Background, axis), 4.5, 21); // its letter, in the background colour, on its pill
+        }
+
+        // Red and green differ in lightness too, for those who can't tell them apart by hue (and the letters say anyway).
+        Assert.InRange(Contrast(c.AxisX, c.AxisY), 1.25, 21);
+        Assert.InRange(Contrast(c.Warning, c.CubeFace), 3, 21);    // the bed's warning, on its pill
+        Assert.InRange(Contrast(c.Grid, c.Background), 3, 21);     // the grid's colour, before it's made translucent
+    }
 }

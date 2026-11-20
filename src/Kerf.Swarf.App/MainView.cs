@@ -40,7 +40,7 @@ public sealed partial class MainView : UserControl
         Store = store;
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
         Model = new ModelView(store);
-        _palette = new Palette(PaletteItems);
+        _palette = new Palette(PaletteItems, () => Preferences);
         _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
@@ -307,6 +307,7 @@ public sealed partial class MainView : UserControl
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();
         RestorePanels();
+        Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {
             ShowWelcome();

@@ -30,7 +30,7 @@ public sealed class SketchTests
             {
                 var plate = Rect(50, 20);
                 var hole = Disc(4);
-                var moved = Node("sketch.move", ("sketch", Up), ("offset", Vector(15, 0, 0)));
+                var moved = Node("sketch.move", ("sketch", Up), ("by", Vector(15, 0, 0)));
                 var cut = Node("sketch.cut", ("sketch", Ref(plate)), ("tool", Up));
                 var solid = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(8)));
                 return (Graph.Of(plate, hole, moved, cut, solid), (50 * 20 - Math.PI * 16) * 8);
@@ -63,8 +63,8 @@ public sealed class SketchTests
                 var rounded = Node("sketch.round-corners", ("sketch", Up), ("radius", Mm(3)));
                 var grownSolid = Node("op.extrude-sketch", ("sketch", Ref(grown)), ("distance", Mm(1)));
                 var roundedSolid = Node("op.extrude-sketch", ("sketch", Ref(rounded)), ("distance", Mm(1)));
-                var both = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
-                var union = Node("op.union", ("shape", Ref(grownSolid)), ("tool", Up));
+                var both = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 5)));
+                var union = Node("op.join", ("target", Ref(grownSolid)), ("tool", Up));
                 var grownArea = 400 + 4 * 20 * 2 + Math.PI * 4;
                 var roundedArea = 256 - 4 * (9 - Math.PI * 9 / 4);
                 return (Graph.Of(square, grown, shrunk, rounded, grownSolid, roundedSolid, both, union), grownArea + roundedArea);
@@ -74,7 +74,7 @@ public sealed class SketchTests
             {
                 // A ring: a 4 × 6 rectangle from x = 8 to 12, placed on the XZ plane, turned about Z.
                 var drawn = Rect(4, 6);
-                var face = Node("sketch.move", ("sketch", Up), ("offset", Vector(10, 0, 0)));
+                var face = Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 0)));
                 var onXz = Node("sketch.place", ("sketch", Up), ("plane", Choice("xz")), ("offset", Mm(0)));
                 var turned = Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("angle", Deg(360)));
                 return (Graph.Of(drawn, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
@@ -88,7 +88,7 @@ public sealed class SketchTests
                 var circle = Disc(5);
                 var placed = Node("sketch.on-face", ("sketch", Up), ("face", Ref(top)));
                 var boss = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
-                var joined = Node("op.union", ("shape", Ref(box)), ("tool", Up));
+                var joined = Node("op.join", ("target", Ref(box)), ("tool", Up));
                 return (Graph.Of(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);
             }
 
@@ -107,8 +107,8 @@ public sealed class SketchTests
                 var common = Node("sketch.intersect", ("sketch", Ref(a)), ("tool", Ref(b)));
                 var solid = Node("op.extrude-sketch", ("sketch", Ref(joined)), ("distance", Mm(1)));
                 var other = Node("op.extrude-sketch", ("sketch", Ref(common)), ("distance", Mm(1)));
-                var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 3)));
-                var both = Node("op.union", ("shape", Ref(solid)), ("tool", Up));
+                var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 3)));
+                var both = Node("op.join", ("target", Ref(solid)), ("tool", Up));
                 return (Graph.Of(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
             }
 
@@ -117,7 +117,7 @@ public sealed class SketchTests
                 // Two separate rectangles make a sketch of two faces (as Regions will); a face selector chooses the left.
                 var left = Rect(10, 10);
                 var right = Rect(20, 10);
-                var moved = Node("sketch.move", ("sketch", Up), ("offset", Vector(30, 0, 0)));
+                var moved = Node("sketch.move", ("sketch", Up), ("by", Vector(30, 0, 0)));
                 var both = Node("sketch.union", ("sketch", Ref(left)), ("tool", Up));
                 var chosen = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
                 var solid = Node("op.extrude", ("faces", Up), ("distance", Mm(5)));
@@ -129,8 +129,8 @@ public sealed class SketchTests
                 // The link a trial built from a rectangle and two circles: 50 mm between centres, 16 mm wide, two 6 mm holes, 4 mm thick.
                 var slot = Sketch(Sketching.Starters.Slot(50, 8));
                 var hole = Disc(3);
-                var right = Node("sketch.move", ("sketch", Up), ("offset", Vector(25, 0, 0)));
-                var left = Node("sketch.move", ("sketch", Ref(hole)), ("offset", Vector(-25, 0, 0)));
+                var right = Node("sketch.move", ("sketch", Up), ("by", Vector(25, 0, 0)));
+                var left = Node("sketch.move", ("sketch", Ref(hole)), ("by", Vector(-25, 0, 0)));
                 var once = Node("sketch.cut", ("sketch", Ref(slot)), ("tool", Ref(right)));
                 var twice = Node("sketch.cut", ("sketch", Up), ("tool", Ref(left)));
                 var link = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
@@ -194,7 +194,7 @@ public sealed class SketchTests
         // Two crossing circles: the lens where they overlap, and two crescents.
         var circles = Graph.Of(Node("value.list").WithBlocks(Block.Of("items",
                 Disc(10),
-                Disc(10), Node("sketch.move", ("sketch", Up), ("offset", Vector(12, 0, 0))))),
+                Disc(10), Node("sketch.move", ("sketch", Up), ("by", Vector(12, 0, 0))))),
             Node("sketch.regions", ("curves", Up)));
         var three = Assert.IsType<SketchValue>((await new Evaluator().Evaluate(circles, token))[circles.Nodes[1].Id]);
         // The unmoved second circle is an item too, lying on the first: Kerf takes it as the same curve.

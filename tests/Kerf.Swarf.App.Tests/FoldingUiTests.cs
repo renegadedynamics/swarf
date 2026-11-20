@@ -56,7 +56,7 @@ public sealed class FoldingUiTests
         await view.OpenExampleAsync(Examples.Spacer(), "Spacer example");
         await Settle(view);
 
-        // inputs and derived are objects: collapsed, their properties hidden.
+        // inputs and derived are groups: collapsed, what they hold hidden.
         Assert.True(Has(view, "Node1"));
         Assert.False(Has(view, "Node1.nodes.1"));
         Assert.False(Has(view, "Fold3")); // the plate has no blocks: no arrow
@@ -91,7 +91,7 @@ public sealed class FoldingUiTests
         await Settle(view);
         Assert.Equal(view.Store.State.Graph.Nodes[0].Block("nodes")!.Nodes[0].Id, view.Store.State.Selected);
 
-        // Left from a node inside goes up to its object; Left again collapses it.
+        // Left from a node inside goes up to its group; Left again collapses it.
         window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
         window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
         await Settle(view);
@@ -104,9 +104,9 @@ public sealed class FoldingUiTests
     public async Task A_collapsed_node_marks_a_failure_inside_it()
     {
         var (window, view) = Open();
-        // An object holding a cut with no tool, which fails.
+        // A group holding a cut with no tool, which fails.
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, Flow.Object));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, Flow.Group));
         var owner = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => Commands.AddInto(s, view.Store.Registry, "op.cut", owner, "nodes"));
         await Settle(view);

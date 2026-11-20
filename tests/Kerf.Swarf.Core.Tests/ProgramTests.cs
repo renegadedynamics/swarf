@@ -9,7 +9,7 @@ using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
-/// <summary>The graph as a program (C8): if/else and switch, loops on a running result, lists and objects, "is error",
+/// <summary>The graph as a program (C8): if/else and switch, loops on a running result, lists and groups, "is error",
 /// functions, and C7's scope for nodes in blocks.</summary>
 public sealed class ProgramTests
 {
@@ -31,8 +31,8 @@ public sealed class ProgramTests
     {
         var box = Box(30, 20, 10);
         var half = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(0, 0, 5)));
-        var cut = Node("op.cut", ("shape", Ref(box)), ("tool", Up));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 5)));
+        var cut = Node("op.cut", ("target", Ref(box)), ("tool", Up));
         var test = Node("flow.if", ("condition", Bool(condition))).WithBlocks(Block.Of("then"), Block.Of("else", half, moved, cut));
         var results = await Run(Graph.Of(box, test));
         Assert.Equal(volume, VolumeOf(results[test.Id]), 6);
@@ -78,14 +78,14 @@ public sealed class ProgramTests
     {
         // A plate with four holes along X, 15 mm apart: each pass cuts a hole from the last pass's result.
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(20)), ("height", Mm(5)));
-        var loop = Node("flow.for", ("count", Plain(4)));
+        var loop = Node("flow.repeat", ("count", Plain(4)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
         var minus = Calc(Up, "−", Mm(22.5));
-        var offset = Node("value.vector", ("x", Up));
+        var vector = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
-        var cut = Node("op.cut", ("shape", Ref(loop)), ("tool", Up)); // the loop itself: its running result
-        loop = loop.WithBlocks(Block.Of("body", x, minus, offset, hole, placed, cut));
+        var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
+        var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up)); // the loop itself: its running result
+        loop = loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut));
         var results = await Run(Graph.Of(plate, loop));
 
         var expected = 80 * 20 * 5 - 4 * Math.PI * 4 * 5;
@@ -97,7 +97,7 @@ public sealed class ProgramTests
     public async Task A_loop_builds_a_list_by_pushing_onto_its_running_list()
     {
         var empty = Node("value.list"); // a list node with no items: an empty list
-        var loop = Node("flow.for", ("count", Plain(3)));
+        var loop = Node("flow.repeat", ("count", Plain(3)));
         var square = Calc(new LoopVariable(loop.Id), "×", new LoopVariable(loop.Id));
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", square, push));
@@ -113,20 +113,20 @@ public sealed class ProgramTests
     public async Task A_list_of_solids_can_be_cut_all_at_once()
     {
         var empty = Node("value.list"); // a list node with no items: an empty list
-        var loop = Node("flow.for", ("count", Plain(3)));
+        var loop = Node("flow.repeat", ("count", Plain(3)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
-        var offset = Node("value.vector", ("x", Up));
+        var vector = Node("value.vector", ("x", Up));
         var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
-        var placed = Node("op.move", ("shape", Up), ("offset", Ref(offset)));
+        var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
-        loop = loop.WithBlocks(Block.Of("body", x, offset, hole, placed, push));
+        loop = loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push));
         var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
-        var cut = Node("op.cut-all", ("shape", Up), ("tools", Ref(loop)));
+        var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
         Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Graph.Of(empty, loop, plate, cut))), 3);
     }
 
     private static PathReference Path(Argument root, params object[] steps) =>
-        new(root, steps.Select(st => st is string name ? (PathStep)new PropertyStep(name) : new IndexStep((int)st)).ToSchematiqList());
+        new(root, steps.Select(st => st is string name ? (PathStep)new NameStep(name) : new IndexStep((int)st)).ToSchematiqList());
 
     [Fact]
     public async Task An_objects_named_nodes_are_its_properties_reached_with_a_dot()
@@ -135,14 +135,14 @@ public sealed class ProgramTests
         var width = Node("value.number", ("value", Mm(30))).Named("width");
         var height = Node("value.number", ("value", Mm(10))).Named("height");
         var area = Calc(Ref(width), "×", Plain(10)).Named("scaled");
-        var bracket = Node("value.object").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
+        var bracket = Node("value.group").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
         var useWidth = Calc(Path(Ref(bracket), "width"), "+", Mm(1));
         var missing = Calc(Path(Ref(bracket), "depth"), "+", Mm(1));
         var results = await Run(Graph.Of(bracket, useWidth, missing));
 
         Assert.Equal("a group: height, scaled, width", results[bracket.Id].Summary);
         Assert.Equal(new NumberValue(31, Dimension.Length), results[useWidth.Id]);
-        Assert.Contains("no property \"depth\"; it has height, scaled, width", Assert.IsType<ErrorValue>(results[missing.Id]).Message);
+        Assert.Contains("nothing named \"depth\"; it has height, scaled, width", Assert.IsType<ErrorValue>(results[missing.Id]).Message);
     }
 
     [Fact]
@@ -152,8 +152,8 @@ public sealed class ProgramTests
             Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(10))),
             Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10))),
             Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(10)))));
-        var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("offset", Vector(0, 0, 0)));
-        var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("offset", Vector(0, 0, 0)));
+        var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("by", Vector(0, 0, 0)));
+        var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("by", Vector(0, 0, 0)));
         var results = await Run(Graph.Of(holes, third, past));
         Assert.Equal(Math.PI * 9 * 10, VolumeOf(results[third.Id]), 6);
         Assert.Contains("no item 3: the list has 3", Assert.IsType<ErrorValue>(results[past.Id]).Message);
@@ -163,11 +163,11 @@ public sealed class ProgramTests
     public async Task Objects_and_lists_nest_as_deep_as_you_like()
     {
         // design = { plate: { size: 40 mm }, holes: [ { radius: 2 mm }, { radius: 3 mm } ] }
-        var plate = Node("value.object").Named("plate").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(40))).Named("size")));
-        var first = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(2))).Named("radius")));
-        var second = Node("value.object").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(3))).Named("radius")));
+        var plate = Node("value.group").Named("plate").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(40))).Named("size")));
+        var first = Node("value.group").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(2))).Named("radius")));
+        var second = Node("value.group").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(3))).Named("radius")));
         var holes = Node("value.list").Named("holes").WithBlocks(Block.Of("items", first, second));
-        var design = Node("value.object").Named("design").WithBlocks(Block.Of("nodes", plate, holes));
+        var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, holes));
         var radius = Calc(Path(Ref(design), "holes", 1, "radius"), "×", Plain(2));
         var size = Calc(Path(Ref(design), "plate", "size"), "+", Mm(0));
         var wrong = Calc(Path(Ref(design), "plate", 0), "+", Mm(0));
@@ -178,11 +178,11 @@ public sealed class ProgramTests
     }
 
     [Fact]
-    public async Task A_failed_property_fails_its_object_saying_which()
+    public async Task A_failed_named_node_fails_its_group_saying_which()
     {
         var bad = Calc(Mm(1), "+", Deg(1)).Named("mixed");
-        var thing = Node("value.object").WithBlocks(Block.Of("nodes", bad));
-        Assert.Contains("The property \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
+        var thing = Node("value.group").WithBlocks(Block.Of("nodes", bad));
+        Assert.Contains("Its node \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class ProgramTests
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))); // too big: fails
         var failed = Node("value.is-error", ("value", Up));
         var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
-        var keep = Node("op.move", ("shape", Ref(fillet)), ("offset", Vector(0, 0, 0)));
+        var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
         var choose = Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep));
         var results = await Run(Graph.Of(box, fillet, failed, choose));
         Assert.Equal(new BooleanValue(true), results[failed.Id]);
@@ -223,7 +223,7 @@ public sealed class ProgramTests
     public async Task A_failed_pass_stops_the_loop_saying_which()
     {
         var box = Box(30, 20, 10);
-        var loop = Node("flow.for", ("count", Plain(5)));
+        var loop = Node("flow.repeat", ("count", Plain(5)));
         var r = Calc(new LoopVariable(loop.Id), "×", Mm(2));
         var fillet = Node("op.fillet", ("shape", Ref(loop)), ("edges", TopOf("select.edges", Ref(loop))), ("radius", Up));
         loop = loop.WithBlocks(Block.Of("body", r, fillet));
@@ -235,19 +235,19 @@ public sealed class ProgramTests
     public async Task No_passes_pass_the_node_above_through()
     {
         var box = Box(30, 20, 10);
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
-        var loop = Node("flow.for", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
+        var loop = Node("flow.repeat", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
         var results = await Run(Graph.Of(box, loop));
         Assert.Equal(6000, VolumeOf(results[loop.Id]), 6);
         Assert.Equal("swarf.no-passes", Assert.IsType<ErrorValue>(results[moved.Id]).Code);
-        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Graph.Of(box, Node("flow.for", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
+        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Graph.Of(box, Node("flow.repeat", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
     }
 
     [Fact]
     public async Task A_function_runs_its_body_with_its_inputs()
     {
         var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
-        var cut = Node("op.cut", ("shape", new Input("shape")), ("tool", Up));
+        var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
         var function = new Function("fn.hole", "Hole",
             SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length))),
             SchematiqList.Create(hole, cut));
@@ -264,7 +264,7 @@ public sealed class ProgramTests
     public async Task A_functions_body_sees_only_its_inputs()
     {
         var box = Box(30, 20, 10);
-        var peek = Node("op.move", ("shape", Ref(box)), ("offset", Vector(0, 0, 0)));
+        var peek = Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0)));
         var function = new Function("fn.peek", "Peek", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(peek));
         var call = Graphs.Node.Create("fn.peek", 1);
         var error = Assert.IsType<ErrorValue>(await Last(Graph.Of(box, call) with { Functions = SchematiqList.Create(function) }));
@@ -276,9 +276,9 @@ public sealed class ProgramTests
     public async Task Scope_follows_CSharp_nodes_in_a_block_see_out_but_not_in()
     {
         var box = Box(30, 20, 10).Named("block");
-        var inner = Node("op.move", ("shape", Ref(box)), ("offset", Vector(1, 0, 0))).Named("inner");
+        var inner = Node("op.move", ("shape", Ref(box)), ("by", Vector(1, 0, 0))).Named("inner");
         var test = Node("flow.if", ("condition", Bool(true))).WithBlocks(Block.Of("then", inner), Block.Of("else"));
-        var after = Node("op.move", ("shape", Ref(inner)), ("offset", Vector(0, 0, 0)));
+        var after = Node("op.move", ("shape", Ref(inner)), ("by", Vector(0, 0, 0)));
         var results = await Run(Graph.Of(box, test, after));
         Assert.IsType<PartValue>(results[inner.Id]); // inside sees the node above its block
         Assert.Equal("swarf.not-visible", Assert.IsType<ErrorValue>(results[after.Id]).Code); // outside can't see in

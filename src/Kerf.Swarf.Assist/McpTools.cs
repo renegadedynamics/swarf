@@ -44,7 +44,7 @@ public static class McpTools
         them. A photo shows proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing
         or datasheet, which from a description, and which you estimated.
 
-        Sketches (sketch.constrained): every sketch is one. For a plain shape, add a starter by name, its sizes as
+        Sketches (sketch.drawn): every sketch is one. For a plain shape, add a starter by name, its sizes as
         arguments: Rectangle (width, height), Circle (diameter), Polygon (sides, radius), Slot (centres, radius), Rounded
         rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
@@ -54,7 +54,7 @@ public static class McpTools
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
         LINE; symmetric A B about L; fix POINT. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
-        C, diameter C, angle L1 L2, sweep ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
+        C, diameter C, angle L1 L2, arc-angle ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
         lines as sketch.bottom.length). Add the node with its drawing given whole (arguments drawing = the lines; a new node
@@ -64,12 +64,12 @@ public static class McpTools
         place it first (sketch.place, sketch.on-face).
 
         Keep the graph tidy, so the maker can follow what uses what:
-        - More than two numbers the maker sets go in a group named inputs: add value.object, which the maker sees as a
+        - More than two numbers the maker sets go in a group named inputs: add value.group, a
           Group (name inputs), then a value.number node for each into its nodes block (into 1.nodes, if it is
           node 1), named for what it is. Use them as @inputs.width. Values worked out from them go in a second group after
           it, named derived (@derived.inner_length). One or two of either can stay as plain nodes at the top.
         - A design of several independent parts: build each in a group named for the part (base, lid), its nodes in
-          the group's properties, and put them together at the end, outside the groups, so the last node is the whole
+          the group's nodes block, and put them together at the end, outside the groups, so the last node is the whole
           design. Before the parts, the inputs and derived groups.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
@@ -116,22 +116,22 @@ public static class McpTools
              [Description("The new name; leave out to clear it.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Name(node, name)));
-        Add("sketch", "A constrained sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
-            ([Description("The constrained sketch node: its name, or its place.")] string node,
+        Add("sketch", "A sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
+            ([Description("The sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Sketch(node)));
-        Add("sketch_add", "Adds lines to a constrained sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
-            ([Description("The constrained sketch node.")] string node,
+        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+            ([Description("The sketch node.")] string node,
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchAdd(node, lines)));
-        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a constrained sketch, by its id (`sketch` lists them).",
-            ([Description("The constrained sketch node.")] string node,
+        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them).",
+            ([Description("The sketch node.")] string node,
              [Description("The entity's, constraint's or dimension's id.")] string id,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchRemove(node, id)));
         Add("sketch_dimension", "Adds a named dimension, one of the sketch's sizes: what it measures, its name, and its value (40 mm, 30°, or a number it can see, @inputs.width). Other dimensions use it by name; nodes after the sketch reach it as sketch.name.",
-            ([Description("The constrained sketch node.")] string node,
+            ([Description("The sketch node.")] string node,
              [Description("What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.")] string dimension,
              [Description("The dimension's name, such as width.")] string name,
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
@@ -156,7 +156,7 @@ public static class McpTools
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.AddCase(node, key)));
-        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, offset, yes-or-no, text, list, group). Add its nodes with into \"name:\".",
+        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group). Add its nodes with into \"name:\".",
             ([Description("The function's name.")] string name,
              [Description("Its inputs, as [\"shape:solid\", \"radius:length=3\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

@@ -23,9 +23,9 @@ public sealed class Registry
 
     public void Register(Operation operation)
     {
-        if (operation.Parameters.Count(p => p.TakesAbove) > 1)
+        if (operation.Parameters.Count(p => p.Lead) > 1)
         {
-            throw new ArgumentException($"{operation.Id}: at most one parameter may take the node above.", nameof(operation));
+            throw new ArgumentException($"{operation.Id}: at most one parameter may be the lead.", nameof(operation));
         }
 
         if (operation.Parameters.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != operation.Parameters.Count)

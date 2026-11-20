@@ -1,12 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 1,
+  "draft": 2,
   "settings": {},
   "nodes": [
     {
-      "id": "gbf5dv84a5",
-      "operation": "flow.for",
+      "id": "47f35r3usm",
+      "operation": "flow.repeat",
       "arguments": {
         "count": {
           "number": 3,

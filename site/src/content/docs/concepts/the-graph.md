@@ -103,7 +103,7 @@ refused whichever keys you use.
 
 Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, rather than
 the node above. In the inspector, each argument has a list of where its value can come from: a value typed in, the node
-above, or any named node above it that gives the right kind of thing. In the bracket, a union joins `plate`'s rounded
+above, or any named node above it that gives the right kind of thing. In the bracket, a Join joins `plate`'s rounded
 version to the raised boss, two nodes that aren't next to each other.
 
 The graph shows references by name, so renaming a node is safe: everything that uses it follows. If you refer to a node

@@ -1,11 +1,11 @@
 {
   "1": {
-    "kind": "object",
+    "kind": "group",
     "count": 5,
     "warnings": 0
   },
   "2": {
-    "kind": "object",
+    "kind": "group",
     "count": 1,
     "warnings": 0
   },

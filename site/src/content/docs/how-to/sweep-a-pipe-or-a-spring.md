@@ -6,7 +6,7 @@ sidebar:
 ---
 
 A sweep moves a sketch (the profile) along a path and makes a solid of everywhere it goes. The path is a sketch of
-lines and arcs that enclose nothing (a **path** sketch), a helix, or edges picked on a solid.
+open curves (lines and arcs that enclose nothing), a helix, or edges picked on a solid.
 
 ## A bent pipe
 
@@ -15,7 +15,7 @@ lines and arcs that enclose nothing (a **path** sketch), a helix, or edges picke
    and turns it to face along the path.
 2. Add a **Sketch**, click **Draw in the view**, and delete the rectangle it starts with. Draw a **Line** from (0, 0)
    to (40, 0), carry on with a **Tangent arc** to (60, 20), then a line to (60, 60), and **Finish**. Don't close it:
-   lines and arcs that enclose nothing are a path, and the sketch's output says **path, 3 curves**.
+   lines and arcs that enclose nothing stay open curves, and the sketch's output says **sketch, 3 open curves**.
 3. Add a **Sweep**. Its Path is the sketch above. Set its Sketch to the circle (it shows as missing until you do).
 
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
@@ -47,5 +47,5 @@ stretched, rounded, or mitred square (**Right**).
 - **An error that the profile is edge-on:** with Profile set to **Where it is**, the sketch lies in a plane along the
   path, so it sweeps no area. Use **At the start**, or place the sketch across the path.
 
-The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/outlines/outline-helix/)
+The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.

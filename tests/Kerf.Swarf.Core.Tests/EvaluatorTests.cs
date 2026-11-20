@@ -19,7 +19,7 @@ public sealed class EvaluatorTests
     {
         var box = Box(30, 20, 10).Named("block");
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(1, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
         var results = await new Evaluator().Evaluate(Graph.Of(box, fillet, moved), TestContext.Current.CancellationToken);
 
         var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
@@ -74,7 +74,7 @@ public sealed class EvaluatorTests
     {
         // Inserting a node between makes the node that takes the node above take the new one (C7).
         var box = Box(10, 10, 10);
-        var moved = Node("op.move", ("shape", Up), ("offset", Vector(5, 0, 0)));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0)));
         var sphere = Node("part.sphere", ("radius", Mm(3)));
         var evaluator = new Evaluator();
 
@@ -330,7 +330,7 @@ public sealed class EvaluatorTests
     [Fact]
     public async Task Each_node_is_reported_as_it_arrives()
     {
-        var nodes = new[] { Box(10, 10, 10), Node("op.move", ("shape", Up), ("offset", Vector(1, 2, 3))) };
+        var nodes = new[] { Box(10, 10, 10), Node("op.move", ("shape", Up), ("by", Vector(1, 2, 3))) };
         var seen = new List<NodeResult>();
         await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
         Assert.Equal(nodes.Select(r => r.Id).ToHashSet(), seen.Select(r => r.Node).ToHashSet());

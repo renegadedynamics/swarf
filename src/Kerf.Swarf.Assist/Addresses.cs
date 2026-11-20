@@ -7,13 +7,13 @@ namespace Kerf.Swarf.Assist;
 /// <summary>
 /// How the tools name a node: by its name if it has one (C7), or by where it is: <c>3</c> is the graph's third node,
 /// <c>6.body.2</c> the second node of node 6's block "body" (spaces in a block's name written as hyphens:
-/// <c>4.case-round.1</c>), and <c>hole:2</c> the second node of the function <c>fn.hole</c>'s body. A name inside an object
-/// is qualified by the object's (<c>lid.body</c>): names don't reach out of their objects (C7, scoped names).
+/// <c>4.case-round.1</c>), and <c>hole:2</c> the second node of the function <c>fn.hole</c>'s body. A name inside a group
+/// is qualified by the group's (<c>lid.body</c>): names don't reach out of their groups (C7, scoped names).
 /// </summary>
 public static class Addresses
 {
     // A node by name: the nearest one the node it's written from can see; else one whose name lives in the graph, not in
-    // an object; else, qualified, a name inside objects (base.body, design.lid.body).
+    // a group; else, qualified, a name inside groups (base.body, design.lid.body).
     private static NodeId? Named(Graph graph, string text, NodeId? from, bool qualified)
     {
         static bool Is(Node r, string name) => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase);
@@ -48,9 +48,9 @@ public static class Addresses
         return node?.Id;
     }
 
-    // A name inside objects, qualified by theirs: base.body.
+    // A name inside groups, qualified by theirs: base.body.
     private static string Qualified(Graph graph, NodeId id) =>
-        string.Join('.', (graph.Find(id)?.Owners ?? []).Where(o => o.Owner.Operation == Kerf.Swarf.Core.Operations.Flow.Object)
+        string.Join('.', (graph.Find(id)?.Owners ?? []).Where(o => o.Owner.Operation == Kerf.Swarf.Core.Operations.Flow.Group)
                                                        .Select(o => o.Owner.Name ?? Of(graph, o.Owner.Id)).Append(graph[id].Name));
 
     /// <summary>A node's address: where it is, whatever its name.</summary>
@@ -83,9 +83,9 @@ public static class Addresses
 
     /// <summary>
     /// A node by its name or its address; an error saying what there is if neither finds one. A plain name is one outside
-    /// objects, or (given the node it's written from) the nearest that node can see; <c>lid.body</c> reaches into the
-    /// object lid, unless <paramref name="qualified"/> is false, as for a reference, which reaches into an object
-    /// through a path from the object's own node.
+    /// groups, or (given the node it's written from) the nearest that node can see; <c>lid.body</c> reaches into the
+    /// group lid, unless <paramref name="qualified"/> is false, as for a reference, which reaches into a group
+    /// through a path from the group's own node.
     /// </summary>
     public static NodeId Find(Graph graph, string text, NodeId? from = null, bool qualified = true)
     {
@@ -100,7 +100,7 @@ public static class Addresses
             return named;
         }
 
-        // A name only inside objects: say how to reach it, rather than that it isn't a place.
+        // A name only inside groups: say how to reach it, rather than that it isn't a place.
         var inside = graph.EveryNode().Where(r => string.Equals(r.Name, text, StringComparison.OrdinalIgnoreCase) && graph.NameScope(r.Id) is not null)
                           .Select(r => Qualified(graph, r.Id)).ToList();
         if (inside.Count > 0)

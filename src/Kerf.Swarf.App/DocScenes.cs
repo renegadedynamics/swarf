@@ -91,7 +91,7 @@ public static class DocScenes
             "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),
         ["swept-pipe"] = v => Script(v,
             "Circle | diameter=6 mm | rod",
-            "sketch.constrained | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
+            "sketch.drawn | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
             "op.sweep | sketch=@rod"),
         ["loft-square-to-round"] = v => Script(v,
             "part:Rectangle | width=20 mm; height=20 mm | square",
@@ -111,21 +111,21 @@ public static class DocScenes
             "op.split | plane=XY; offset=2 mm; keep=Both"),
         ["mirrored-half"] = v => Script(v,
             "part.box | length=10 mm; width=20 mm; height=8 mm",
-            "op.move | offset=(5, 0, 0)",
+            "op.move | by=(5, 0, 0)",
             "op.mirror | plane=YZ"),
         ["plate-row-of-holes"] = v => Script(v,
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
             "part.cylinder | radius=2 mm; height=10 mm",
-            "op.move | offset=(-30, 0, 0)",
+            "op.move | by=(-30, 0, 0)",
             "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
             "part.cylinder | radius=30 mm; height=4 mm | disc",
             "part.cylinder | radius=2.5 mm; height=10 mm",
-            "op.move | offset=(20, 0, 0)",
+            "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
-            "sketch.constrained | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
+            "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
             "sketch.on-face | face=faces(@plate: .GroupBy(Axis.Z).Last())",
             "op.hole | shape=@plate; kind=Counterbored; size=M5"),
         ["filleted-box"] = v => Script(v,
@@ -143,9 +143,9 @@ public static class DocScenes
         {
             await Example(v, Examples.Spacer(), nodes: 2, select: 1);
             await Steps(v, accept: true,
-                "value.object | | base",
+                "value.group | | base",
                 "part.box | length=60 mm; width=40 mm; height=20 mm | body | 3.nodes",
-                "value.object | | lid | after:3",
+                "value.group | | lid | after:3",
                 "part.box | length=60 mm; width=40 mm; height=3 mm | body | 4.nodes");
             var lidBody = v.Store.State.Graph.Nodes[3].Block("nodes")!.Nodes[0];
             v.Store.Dispatch(st => Commands.Select(st, lidBody.Id));
@@ -164,7 +164,7 @@ public static class DocScenes
             "part.box | length=30 mm; width=20 mm; height=10 mm",
             "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=50 mm",
             "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm",
-            "op.move | offset=(0, 0, 5)"),
+            "op.move | by=(0, 0, 5)"),
         ["assistant-marks"] = async v =>
         {
             // Left as the assistant made them: marked until the maker looks them over.
@@ -186,20 +186,90 @@ public static class DocScenes
             await v.OpenExampleAsync();
             v.ShowPalette("fillet");
         },
+
+        // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
+        ["view-bed"] = async v =>
+        {
+            await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
+            Bed(v, "prusa-mk4", Viewer.BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
+        },
+    };
+
+    /// <summary>
+    /// Scenes for looking at the view's surroundings (the grid, the origin, the printer's bed) when they change, in both
+    /// themes and from the angles in <see cref="Cameras"/>: run as any scene is, but not photographed for the guide.
+    /// </summary>
+    private static readonly Dictionary<string, Func<MainView, Task>> Looks = new(StringComparer.Ordinal)
+    {
+        ["view-small"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-large"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-above"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-grazing"] = v => Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm"),
+        ["view-below"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
+        ["view-section-box"] = async v =>
+        {
+            await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | thickness=2 mm");
+            v.Store.Dispatch(s => Commands.View(s, o => o with { SectionBox = (new(-25, -20, -15), new(5, 20, 15)) }));
+        },
+        // Too big for a Prusa MINI+: a warning in the view.
+        ["view-bed-misfit"] = async v =>
+        {
+            await Script(v, "part.box | length=300 mm; width=200 mm; height=40 mm");
+            Bed(v, "prusa-mini");
+        },
+        // Fits a Prusa MK4 only turned a quarter turn: a quiet note.
+        ["view-bed-turned"] = async v =>
+        {
+            await Script(v, "part.box | length=200 mm; width=240 mm; height=20 mm");
+            Bed(v, "prusa-mk4");
+        },
+    };
+
+    /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
+    private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
+    {
+        var printer = Viewer.PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = printer with { Origin = origin ?? printer.Origin } };
+    }
+
+    /// <summary>Where scenes look from, once the model is shown: along these directions, from the eye to the model.</summary>
+    private static readonly Dictionary<string, System.Numerics.Vector3> Cameras = new(StringComparer.Ordinal)
+    {
+        ["view-above"] = new(0, 0, -1),
+        ["view-grazing"] = new(-1, 0.6f, -0.12f),
+        ["view-below"] = new(-1, 1, 0.7f),
+    };
+
+    /// <summary>Guide scenes drawn without the origin's axes: in each the model covers the origin, and the axes and their
+    /// letters crowd a sketch's own marks, or the text cut into a plate, that the picture is about.</summary>
+    private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
+    {
+        "sketch-mode", "sketch-free", "link-outline", "link-profile", "engraved-plate",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
 
-    /// <summary>Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console.</summary>
+    /// <summary>
+    /// Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console. A name ending
+    /// "-dark" runs the scene in the dark theme.
+    /// </summary>
     public static async Task Run(MainView view, string name)
     {
-        if (!Scenes.TryGetValue(name, out var scene))
+        var full = name;
+        var dark = name.EndsWith("-dark", StringComparison.Ordinal);
+        name = dark ? name[..^"-dark".Length] : name;
+        if (!Scenes.TryGetValue(name, out var scene) && !Looks.TryGetValue(name, out scene))
         {
-            Console.WriteLine($"Swarf docs: no scene \"{name}\"; there are {string.Join(", ", Scenes.Keys)}.");
+            Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys))}.");
             return;
         }
 
-        MainView.ApplyTheme(ThemeVariant.Light);
+        MainView.ApplyTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        if (WithoutOrigin.Contains(name))
+        {
+            view.Model.Surroundings = view.Model.Surroundings with { Origin = false };
+        }
+
         try
         {
             await scene(view);
@@ -207,18 +277,31 @@ public static class DocScenes
             // The whole model in view, as F does: a change can leave the camera where the old model was.
             if (view.Store.State.Sketching is null)
             {
-                view.Model.FitAll();
+                if (Cameras.TryGetValue(name, out var direction))
+                {
+                    view.Model.Session.LookAlong(direction, animate: false);
+                }
+                else if (view.Model.Surroundings.Bed)
+                {
+                    // The bed in view too, as the scene is about it.
+                    view.Model.Session.Fit(view.Model.Session.ModelBounds.Union(view.Model.Surroundings.Printer.Volume), animate: false);
+                }
+                else
+                {
+                    view.Model.FitAll();
+                }
+
                 await Settled(view);
             }
         }
         catch (Exception e)
         {
             // Loud: the screenshot tool stops on this rather than waiting, and says why.
-            Console.WriteLine($"Swarf docs: failed {name}: {e.Message}");
+            Console.WriteLine($"Swarf docs: failed {full}: {e.Message}");
             return;
         }
 
-        Console.WriteLine($"{Ready} {name}");
+        Console.WriteLine($"{Ready} {full}");
     }
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>

@@ -5,25 +5,25 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The operations the graph as a program needs (roadmap step 9, C8): offsets, lists and objects (built functionally, as
+/// The operations the graph as a program needs (roadmap step 9, C8): vectors, lists and groups (built functionally, as
 /// loops build them), testing for an error, and Booleans of a whole list. Arithmetic, comparisons and logic are
-/// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and objects as System.Collections.Immutable's.
+/// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and groups as System.Collections.Immutable's.
 /// </summary>
 public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Program() =>
     [
         Vector(), IsError(), ListPush(), ListCount(),
-        AllOf("op.union-all", "Union all", "squares-unite", "Joins every solid in a list to the shape.", (a, b) => a.Add(b), "Add"),
-        AllOf("op.cut-all", "Cut all", "squares-subtract", "Cuts every solid in a list from the shape.", (a, b) => a.Subtract(b), "Subtract"),
+        AllOf("op.union-all", "Union all", "squares-unite", "Joins every solid in a list to the target.", (a, b) => a.Add(b), "Add"),
+        AllOf("op.cut-all", "Cut all", "squares-subtract", "Cuts every solid in a list from the target.", (a, b) => a.Subtract(b), "Subtract"),
     ];
 
     // ----- Numbers
 
     private static Operation Vector() => new()
     {
-        Id = "value.vector", DisplayName = "Offset", Category = "Values", Icon = "move-3d", NameStem = "offset",
-        Documentation = "An offset made of three lengths, which can come from other nodes: a loop's copies placed by its variable, say.",
+        Id = "value.vector", DisplayName = "Vector", Category = "Values", Icon = "move-3d", NameStem = "vector",
+        Documentation = "A vector made of three lengths, which can come from other nodes: a loop's copies placed by its variable, say.",
         Parameters =
         [
             Length0("x", "X") with { Documentation = "The distance along X." },
@@ -73,7 +73,7 @@ public static partial class BuiltIn
             new Parameter("value", "Value", ValueKind.Any)
             {
                 Documentation = "The node to test: true if it failed.",
-                TakesAbove = true,
+                Lead = true,
                 AcceptsErrors = true,
             },
         ],
@@ -93,7 +93,7 @@ public static partial class BuiltIn
             new Parameter("list", "List", ValueKind.List)
             {
                 Documentation = "The list to add to: the node above, unless another is chosen.",
-                TakesAbove = true,
+                Lead = true,
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },
         ],
@@ -106,7 +106,7 @@ public static partial class BuiltIn
     {
         Id = "list.count", DisplayName = "Count", Category = "Lists", Icon = "hash", NameStem = "count",
         Documentation = "How many items a list has.",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", TakesAbove = true }],
+        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", Lead = true }],
         Output = ValueKind.Number,
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),
         Export = e => $"(double){e["list"]}.Count",
@@ -119,19 +119,19 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = display.Split(' ')[0].ToLowerInvariant(), Documentation = documentation,
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with
+            Solid("target", "Target", above: true) with
             {
                 Documentation = method == "Add" ? "The solid the list's solids are joined to." : "The solid the list's solids are cut from.",
             },
             new Parameter("tools", "Tools", ValueKind.List)
             {
-                Documentation = method == "Add" ? "A list of solids, each joined to the shape." : "A list of solids, each cut from the shape.",
+                Documentation = method == "Add" ? "A list of solids, each joined to the target." : "A list of solids, each cut from the target.",
             },
         ],
         Output = ValueKind.Part,
         Evaluate = i =>
         {
-            var part = i.Part("shape");
+            var part = i.Part("target");
             var items = ((ListValue)i["tools"]).Items;
             for (var n = 0; n < items.Count; n++)
             {
@@ -151,6 +151,6 @@ public static partial class BuiltIn
 
             return new PartValue(part);
         },
-        Export = e => $"{e["tools"]}.Cast<Part>().Aggregate({e["shape"]}, (a, b) => a.{method}(b).Value)",
+        Export = e => $"{e["tools"]}.Cast<Part>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)",
     };
 }

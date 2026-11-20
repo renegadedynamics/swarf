@@ -23,6 +23,9 @@ public interface IGl
     /// <summary>A texture from RGBA bytes, top row first, smoothly filtered and mipmapped.</summary>
     int Texture(ReadOnlySpan<byte> rgba, int width, int height);
 
+    /// <summary>Deletes a texture.</summary>
+    void DeleteTexture(int texture);
+
     /// <summary>Binds a texture to unit 0, where every sampler in the viewer's shaders reads.</summary>
     void BindTexture(int texture);
 

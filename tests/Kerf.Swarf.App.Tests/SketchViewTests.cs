@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>A constrained sketch as the view shows it (C20, part 2): geometry fixed, free or in conflict, constraint
+/// <summary>A sketch as the view shows it (C20, part 2): geometry fixed, free or in conflict, constraint
 /// symbols, dimension lines and values, and its state in words for the inspector.</summary>
 public sealed class SketchViewTests
 {

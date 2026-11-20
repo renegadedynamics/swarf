@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>The constrained sketch node in the app (C20, docs/constrained-sketches.md part 1): from the palette, as an
+/// <summary>The sketch node in the app (C20, docs/constrained-sketches.md part 1): from the palette, as an
 /// example, read in the graph, with dimension names its own.</summary>
 public sealed class ConstrainedSketchUiTests
 {
@@ -96,9 +96,9 @@ public sealed class ConstrainedSketchUiTests
     public void Two_sketches_can_each_have_a_dimension_called_radius()
     {
         var registry = Registry.Default;
-        var s = Commands.AddNode(AppState.Empty, registry, Flow.ConstrainedSketch);
+        var s = Commands.AddNode(AppState.Empty, registry, Flow.Sketch);
         var first = s.Graph.Nodes[0].Id;
-        s = Commands.AddNode(s, registry, Flow.ConstrainedSketch);
+        s = Commands.AddNode(s, registry, Flow.Sketch);
         var second = s.Graph.Nodes[1].Id;
         s = Commands.AddInto(s, registry, "value.number", first, "dimensions");
         s = Commands.Rename(s, s.Selected!.Value, "radius");
