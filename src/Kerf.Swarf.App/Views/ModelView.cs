@@ -438,9 +438,10 @@ public sealed class ModelView : UserControl
     private void ShowMeasures()
     {
         var colour = Tokens.ViewerColour(Tokens.Text, ActualThemeVariant);
-        MeasureMark? Placed(Core.Graphs.NodeId node, ModelShape shape, MeasureMark mark) =>
+        var warning = Tokens.ViewerColour(Tokens.Warning, ActualThemeVariant);
+        MeasureMark? Placed(Core.Graphs.NodeId node, ModelShape shape, MeasureMark mark, System.Numerics.Vector3? tint = null) =>
             _item is { } item && item.Id == node.Value && ReferenceEquals(_itemShape, shape) && Session.Scene.Find(item.Id) is not null
-                ? mark.Moved(Session.Scene.OffsetOf(item.Id)) with { Colour = colour }
+                ? mark.Moved(Session.Scene.OffsetOf(item.Id)) with { Colour = tint ?? colour }
                 : null;
 
         var marks = new List<MeasureMark>();
@@ -454,7 +455,12 @@ public sealed class ModelView : UserControl
 
         foreach (var pin in pins.OrderBy(p => p.Number))
         {
-            if (pin.Measured.Mark is { } mark && Placed(pin.Node, pin.Shape, mark with { Label = $"{pin.Number}: {mark.Label}" }) is { } kept)
+            // One followed by its number is a guess, so a warning: in the warning colour, every line dashed and its label
+            // saying "check", never drawn as if certain (the sidebar says what that means).
+            var shown = pin.Measured.Mark is not { } mark ? null
+                : pin.Followed ? mark with { Label = $"{pin.Number}: {mark.Label} {FollowedMark}", Lines = [.. mark.Lines.Select(l => l with { Dashed = true })] }
+                : mark with { Label = $"{pin.Number}: {mark.Label}" };
+            if (shown is not null && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
             {
                 marks.Add(kept);
             }
@@ -467,6 +473,9 @@ public sealed class ModelView : UserControl
             Session.Measures = marks;
         }
     }
+
+    /// <summary>What a pin followed by its number says on its label in the view, after its value.</summary>
+    public const string FollowedMark = "(check)";
 
     /// <summary>Keeps the current measurement on screen (M); what's wrong, if it can't be.</summary>
     public string? PinMeasurement() => Measures.Pin();
@@ -1447,7 +1456,8 @@ public sealed class ModelView : UserControl
 
         if (Measures.Pinned.Count is var pinned and > 0)
         {
-            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned ({Ui.Keys("Shift+M")} clears)");
+            var followed = Measures.Pinned.Count(p => p.Followed);
+            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")} ({Ui.Keys("Shift+M")} clears)");
         }
 
         if (_surroundings.Problem is { } kept)
@@ -1458,7 +1468,7 @@ public sealed class ModelView : UserControl
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
         _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
-                                                    : _surroundings.Problem is not null ? Tokens.Warning : Tokens.Muted);
+                                                    : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
     }
 
     /// <summary>Looks at the whole model.</summary>

@@ -340,9 +340,24 @@ public static class DocScenes
                 [(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))],
                 [(ElementKind.Face, Facing(0, 1, 0))],
             ]),
+            // The three kept, then the plate made thicker: its faces made afresh, the pins followed by their numbers, so
+            // shown as warnings.
+            ["measure-followed"] = (PlateSteps, 4,
+            [
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))],
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Facing(-1, 0, 0))],
+                [(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))],
+                [],
+            ]),
             // Nothing picked: the bracket's overall size.
             ["measure-overall"] = ([], 0, []),
         };
+
+    /// <summary>Measuring scenes that end with an edit, made after their picks: the plate's height, 10 mm to 14 mm.</summary>
+    private static readonly Dictionary<string, (string Node, string Parameter, double Value)> EditedAfter = new(StringComparer.Ordinal)
+    {
+        ["measure-followed"] = ("plate", "height", 14),
+    };
 
     /// <summary>A measuring scene: its recipe built, its node selected, and each set of picks made, all but the last kept
     /// on screen.</summary>
@@ -372,6 +387,13 @@ public static class DocScenes
             {
                 throw new InvalidOperationException($"The scene couldn't keep its measurement: {problem}");
             }
+        }
+
+        if (EditedAfter.TryGetValue(name, out var edit))
+        {
+            var edited = view.Store.State.Graph.Nodes.Single(n => n.Name == edit.Node);
+            view.Store.Dispatch(s => Commands.SetArgument(s, edited.Id, edit.Parameter, new Literal(new NumberValue(edit.Value, Dimension.Length))));
+            await Settled(view);
         }
     }
 
@@ -548,7 +570,7 @@ public static class DocScenes
     {
         for (var i = 0; i < 3; i++)
         {
-            await Task.WhenAll(view.Store.Idle, view.Model.Shown);
+            await Task.WhenAll(view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
             await Task.Delay(200);
         }
     }

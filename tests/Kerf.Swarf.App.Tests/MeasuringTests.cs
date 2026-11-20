@@ -98,10 +98,30 @@ public sealed class MeasuringTests
         Assert.Equal("6 mm", Of(m, "Radius"));
         Assert.Contains("cylinder", m.Title, StringComparison.Ordinal);
 
-        // The mesh's widest chord is shorter: measuring it would be wrong, and by more than the figures show.
+        // The view's mesh has its corners on the surface but its flat triangles cut inside it: halfway along a triangle's
+        // side between two corners on the rim it is nearer the axis than 6. Measured across those flats, as anything
+        // working from the mesh would, the cylinder is narrower than 12, by far more than the figures' places; the
+        // measurement above is exact because it isn't taken from the mesh.
         var mesh = SceneItem.FromMesh("pin", pin.Triangulate());
-        var widest = mesh.Points.Max(p => MathF.Sqrt(p.X * p.X + p.Y * p.Y)) * 2;
-        Assert.True(widest <= 12.0001f);
+        float Radius(uint v) => MathF.Sqrt(mesh.Vertices[v * SceneItem.VertexStride] * mesh.Vertices[v * SceneItem.VertexStride] +
+                                           mesh.Vertices[v * SceneItem.VertexStride + 1] * mesh.Vertices[v * SceneItem.VertexStride + 1]);
+        System.Numerics.Vector3 At(uint v) => new(mesh.Vertices[v * SceneItem.VertexStride], mesh.Vertices[v * SceneItem.VertexStride + 1], mesh.Vertices[v * SceneItem.VertexStride + 2]);
+        var onRim = new List<float>();
+        for (var t = 0; t < mesh.Indices.Length; t += 3)
+        {
+            foreach (var (a, b) in new[] { (mesh.Indices[t], mesh.Indices[t + 1]), (mesh.Indices[t + 1], mesh.Indices[t + 2]), (mesh.Indices[t + 2], mesh.Indices[t]) })
+            {
+                if (MathF.Abs(Radius(a) - 6) < 1e-3f && MathF.Abs(Radius(b) - 6) < 1e-3f && System.Numerics.Vector3.Distance(At(a), At(b)) > 1e-3f)
+                {
+                    var middle = (At(a) + At(b)) / 2;
+                    onRim.Add(MathF.Sqrt(middle.X * middle.X + middle.Y * middle.Y));
+                }
+            }
+        }
+
+        Assert.NotEmpty(onRim);
+        Assert.Equal(12, 2 * Enumerable.Range(0, mesh.Vertices.Length / SceneItem.VertexStride).Max(v => Radius((uint)v)), 3); // its corners: on the surface
+        Assert.True(2 * onRim.Min() < 11.99f, $"Across the mesh's flats it is {2 * onRim.Min()}, not less than 12 as expected.");
 
         var rim = Edge(pin, e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5));
         var circle = Measuring.Picks(pin, [rim], Mm, "pin");
@@ -260,6 +280,82 @@ public sealed class MeasuringTests
         var m = Measuring.Picks(both, [sphere, side], Mm, "both");
         Assert.Equal(Measuring.Nearest, m.Readings[0].Label);
         Assert.Equal("13 mm", m.Readings[0].Figures[0].Text); // the box's near side at x = 18, the ball's at x = 5
+    }
+
+    [Fact]
+    public void Inches_to_six_places_read_back_exactly_down_to_a_sixty_fourth()
+    {
+        // 1/64 in is 0.015625 in: six places hold it whole. 1/128 in (0.0078125 in) needs seven, so it's rounded like any
+        // length, to the even last place.
+        Part sixtyFourth = new Box(25.4 / 64, 10, 10);
+        Assert.Equal("0.015625 in", Of(Measuring.Picks(sixtyFourth, [Edge(sixtyFourth, Along(25.4 / 64, 0, 0, -5, -5))], Inch, "x"), "Length"));
+        Part hundredTwentyEighth = new Box(25.4 / 128, 10, 10);
+        Assert.Equal("0.007812 in", Of(Measuring.Picks(hundredTwentyEighth, [Edge(hundredTwentyEighth, Along(25.4 / 128, 0, 0, -5, -5))], Inch, "x"), "Length"));
+    }
+
+    /// <summary>A block with a bore along X, 6 across, opened out to 10 across for its last 10: two holes on one axis
+    /// lying on their side, where neither has a top.</summary>
+    private static Part Counterbored()
+    {
+        Part bore = new Cylinder(3, 80).Rotate(Kerf.Modeling.Axis.Y, 90);
+        Part wider = new Cylinder(5, 20).Rotate(Kerf.Modeling.Axis.Y, 90).Translate(new Vector3D(30, 0, 0));
+        return new Box(60, 30, 30) - bore - wider;
+    }
+
+    [Fact]
+    public void Two_holes_on_one_axis_say_so_with_no_distance_along_it_from_a_face_whose_place_on_it_is_arbitrary()
+    {
+        var part = Counterbored();
+        var narrow = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
+        var wide = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 5));
+        var m = Measuring.Picks(part, [narrow, wide], Mm, "block");
+        Assert.Equal(Measuring.SharedAxis, m.Readings[0].Label);
+        Assert.Empty(m.Readings[0].Figures); // no figure whose meaning the maker can't know
+        Assert.Equal(["6 mm", "10 mm"], m.Readings.Single(r => r.Label == "Diameters").Figures.Select(f => f.Text));
+        Assert.Equal("2 mm", Of(m, Measuring.Nearest)); // 5 − 3, at the step between them
+        Assert.DoesNotContain(m.Readings, r => r.Label is Measuring.CentreToCentre or "Along the axis");
+    }
+
+    [Fact]
+    public void Two_circles_on_one_axis_the_distance_between_their_planes()
+    {
+        // The narrow bore's two rims: where it enters (x = −30) and where it opens out (x = 20). A circle lies in one plane,
+        // so this is well defined whichever way the axis points.
+        var part = Counterbored();
+        var entry = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, -30));
+        var step = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, 20));
+        var m = Measuring.Picks(part, [entry, step], Mm, "block");
+        Assert.Equal(Measuring.BetweenCircles, m.Readings[0].Label);
+        Assert.Equal("50 mm", m.Readings[0].Figures[0].Text);
+        var line = Assert.Single(Assert.IsType<Viewer.MeasureMark>(m.Mark).Lines);
+        Assert.Equal(50, System.Numerics.Vector3.Distance(line.From, line.To), 4);
+    }
+
+    // ----- Pins found again in a changed shape
+
+    private static Views.Pin PinOn(ModelShape shape, params (int Index, Shape Element)[] picks) =>
+        new(1, new Core.Graphs.NodeId("x"), [.. picks.Select(p => new ElementRef("x", ElementKind.Face, p.Index))], [.. picks.Select(p => p.Element)], shape,
+            Measurement.Cannot("t", "t"), Views.PinState.Current);
+
+    [Fact]
+    public void A_box_made_taller_is_followed_by_number_and_said_to_be()
+    {
+        Part before = new Box(40, 30, 20);
+        Part after = new Box(40, 30, 24);
+        var found = Views.ViewMeasures.Refind(PinOn(before, (0, before.Faces()[0]), (1, before.Faces()[1])), after);
+        Assert.NotNull(found);
+        Assert.Equal([0, 1], found.Value.Picks.Select(p => p.Index));
+        Assert.True(found.Value.Followed);
+    }
+
+    [Fact]
+    public void Two_picks_that_would_land_on_one_face_are_not_found()
+    {
+        // The first pick's face is the very same face in the new shape, but under the second's number; the second was
+        // made afresh. Following it by its number would put both on one face, and its number is in doubt anyway.
+        Part now = new Box(40, 30, 20);
+        Part was = new Box(40, 30, 20);
+        Assert.Null(Views.ViewMeasures.Refind(PinOn(was, (0, now.Faces()[1]), (1, was.Faces()[1])), now));
     }
 
     // ----- Several, and the whole

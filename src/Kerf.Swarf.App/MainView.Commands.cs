@@ -211,9 +211,10 @@ public sealed partial class MainView
             // Measuring (the roadmap's "Measure and context"): what's picked is measured as it's picked; these keep it.
             new("Pin the measurement", "Measure", Icons.MoveRight, PinMeasurement, "M",
                 Description: "Keeps what the picks measure (a distance, an angle, a length) drawn in the view while you pick other things, " +
-                             $"up to {ViewMeasures.MostPinned}. Each is measured again when the model changes, and says so if what it measured is gone. Not saved in the file."),
+                             $"or with nothing picked the selected shape's size, up to {ViewMeasures.MostPinned}. Each is measured again when the model changes, " +
+                             "and says so if what it measured is gone or could only be followed by its number. Not saved in the file."),
             new("Clear the pinned measurements", "Measure", Icons.X, Model.Measures.Clear, "Shift+M"),
-            .. Model.Measures.Pinned.Select(p => new PaletteItem($"Unpin measurement {p.Number} ({(p.Measured.Problem is null ? p.Measured.Headline : "gone")})", "Measure",
+            .. Model.Measures.Pinned.Select(p => new PaletteItem($"Unpin measurement {p.Number} ({(p.Measured.Problem is null ? p.Measured.Headline : p.State == PinState.Working ? "being measured" : "gone")})", "Measure",
                                                                  Icons.X, () => Model.Measures.Unpin(p.Number))),
             new("List everything under the cursor", "Select", Icons.Search, Model.Session.OpenStack, "L or Alt+wheel"),
             new("Select similar", "Select", Icons.Search, () =>

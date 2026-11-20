@@ -13,6 +13,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -46,7 +47,43 @@ public sealed class MeasureUiTests
                 throw new TimeoutException("The app didn't settle.");
             }
         }
-        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted || !view.Model.Measures.Idle.IsCompleted);
+    }
+
+    /// <summary>
+    /// Measuring work held until the test says, so the order things finish in is the test's, not the machine's: each piece
+    /// is run (worked out) and completed (its result handed back) when the test chooses, with no waiting on the clock.
+    /// </summary>
+    private sealed class Held
+    {
+        private readonly List<(Action Work, TaskCompletionSource Done, CancellationToken Token)> _held = [];
+
+        public int Count => _held.Count;
+
+        public Task Schedule(Action work, CancellationToken token)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _held.Add((work, done, token));
+            return done.Task;
+        }
+
+        /// <summary>Works a piece out, as Kerf would off the UI thread, without handing its result back yet. It runs
+        /// whatever happens meanwhile, as work already under way does.</summary>
+        public void Run(int i) => _held[i].Work();
+
+        /// <summary>Hands a piece's result back.</summary>
+        public void Complete(int i)
+        {
+            _held[i].Done.SetResult();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        /// <summary>Works a piece out and hands it back at once.</summary>
+        public void Release(int i)
+        {
+            Run(i);
+            Complete(i);
+        }
     }
 
     private static T Find<T>(Visual root, string name) where T : Control =>
@@ -192,7 +229,7 @@ public sealed class MeasureUiTests
         Assert.Equal("14 mm apart, parallel", pins[2].Measured.Headline);
         Assert.Equal("10 mm apart, parallel", pins[2].Was);
         Assert.Contains("was 10 mm apart, parallel", Text(Find<Control>(view, "Measure.pinned.3")), StringComparison.Ordinal);
-        Assert.Contains("3: 14 mm", view.Model.Session.Measures.Select(m => m.Label));
+        Assert.Contains($"3: 14 mm {ModelView.FollowedMark}", view.Model.Session.Measures.Select(m => m.Label)); // followed by its number: a warning
     }
 
     [AvaloniaFact]
@@ -200,15 +237,16 @@ public sealed class MeasureUiTests
     {
         var view = await Scene("measure-pinned");
         var drilled = Node(view, "drilled");
-        // One hole: the right one is gone, so the holes' measurement can't be made; it isn't found by its number either, as
-        // the plate has fewer faces now. The left hole and the side it was measured from are the very same faces (Kerf
-        // keeps a face an operation leaves alone), so that one stands, as does the thickness.
+        // One hole: the right one is gone, so the holes' measurement can't be made. The pattern made the drilled plate
+        // afresh, so no face of it is the very same face as before, and as it has fewer faces now none can be followed by
+        // its number either: every pin says to pick again, rather than measuring whichever faces now have those numbers.
+        // (The side the left hole was measured from is the very same face, but its hole isn't.)
         view.Store.Dispatch(s => Commands.SetArgument(s, drilled.Id, "count", new Literal(new NumberValue(1, Dimension.None))));
         await Settle(view);
         var pins = view.Model.Measures.Pinned;
-        Assert.Equal(PinState.Gone, pins[0].State);
-        Assert.Equal((PinState.Current, "17.5 mm from the axis"), (pins[1].State, pins[1].Measured.Headline));
-        Assert.Equal("10 mm apart, parallel", pins[2].Measured.Headline);
+        Assert.All(pins, p => Assert.Equal(PinState.Gone, p.State));
+        Assert.All(pins, p => Assert.False(p.Followed));
+        Assert.Equal(["25 mm centre to centre", "17.5 mm from the axis", "10 mm apart, parallel"], pins.Select(p => p.Was)); // what each read
         foreach (var gone in pins.Where(p => p.State == PinState.Gone))
         {
             Assert.Empty(gone.Measured.Readings);
@@ -275,22 +313,283 @@ public sealed class MeasureUiTests
     [AvaloniaFact]
     public async Task While_the_model_is_worked_out_no_number_is_shown()
     {
-        var (_, view) = Open();
-        await DocScenes.Measure(view, "measure-overall");
-        await Settle(view);
-        // A change: until it's worked out, the size says so rather than showing the old one.
-        var first = view.Store.State.Graph.Nodes[0];
-        view.Store.Dispatch(s => Commands.SetArgument(s, first.Id, "length", new Literal(new NumberValue(70, Dimension.Length))));
-        Dispatcher.UIThread.RunJobs();
-        if (view.Store.State.Evaluating)
+        // The evaluator's work held behind a gate the test opens, so the model stays being worked out for as long as the
+        // test looks at it.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gate.SetResult();
+        Core.Evaluation.Scheduler held = async (work, token) =>
         {
-            var m = view.Model.Measures.Current;
-            Assert.True(m is null || m.Problem is not null || ReferenceEquals(view.Store.State.ResultsOf, view.Store.State.Graph),
-                        "A size was shown for a graph not yet worked out.");
+            await gate.Task.WaitAsync(token).ConfigureAwait(false);
+            return await Task.Run(work, token).ConfigureAwait(false);
+        };
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: new Core.Evaluation.Evaluator(scheduler: held)), new FakeFiles());
+        new Window { Width = 1440, Height = 900, Content = view }.Show();
+        await DocScenes.Measure(view, "measure-pinned");
+        await Settle(view);
+        var drilled = Node(view, "drilled");
+        Assert.All(view.Model.Measures.Pinned, p => Assert.Equal(PinState.Current, p.State));
+
+        gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.Store.Dispatch(s => Commands.SetArgument(s, Node(view, "plate").Id, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        await view.Model.Measures.Idle;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(view.Store.State.Evaluating);
+        Assert.Null(view.Store.State.ResultOf(drilled.Id)); // held: being worked out, and stays so while the gate is shut
+        Assert.All(view.Model.Measures.Pinned, p =>
+        {
+            Assert.Equal(PinState.Working, p.State);
+            Assert.Empty(p.Measured.Readings);
+            Assert.Contains("being worked out", p.Measured.Problem, StringComparison.Ordinal);
+        });
+        Assert.Empty(view.Model.Session.Measures); // nothing drawn
+        foreach (var pin in view.Model.Measures.Pinned)
+        {
+            Assert.Contains("being worked out", Text(Find<Control>(view, $"Measure.pinned.{pin.Number}")), StringComparison.Ordinal);
         }
 
+        // With nothing picked, no size is given for the node being worked out: the shape shown in its place, if any, is
+        // named, and the note says why it's shown.
+        if (view.Model.Measures.Current is { Readings.Count: > 0 } current)
+        {
+            Assert.DoesNotContain("drilled", current.Title, StringComparison.Ordinal);
+            Assert.Contains("being worked out", current.Note, StringComparison.Ordinal);
+        }
+
+        gate.SetResult();
         await Settle(view);
-        Assert.Null(view.Model.Measures.Current!.Problem);
+        Assert.All(view.Model.Measures.Pinned, p => Assert.Equal(PinState.Current, p.State));
+        Assert.Equal("14 mm apart, parallel", view.Model.Measures.Pinned[2].Measured.Headline);
+    }
+
+    [AvaloniaFact]
+    public async Task A_result_that_comes_back_after_the_picks_or_the_node_have_moved_on_is_dropped_and_quick_picking_doesnt_queue()
+    {
+        var view = await Scene("measure-holes");
+        var holes = view.Store.State.Picked;
+        var node = holes.First().Item;
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+        HashSet<ElementRef> Face(int i) => [new(node, ElementKind.Face, i)];
+
+        // A face picked: measured off the UI thread, and until then said to be, with no number and nothing drawn.
+        view.Store.Dispatch(s => Commands.Pick(s, Face(0)));
+        Assert.Equal(1, held.Count);
+        var pending = view.Model.Measures.Current!;
+        Assert.True(pending.Pending);
+        Assert.Empty(pending.Readings);
+        Assert.Empty(view.Model.Session.Measures);
+        Assert.Contains("Being measured", Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal);
+        Assert.Contains("Being measured", Text(Find<TextBlock>(view, "Measure.problem")), StringComparison.Ordinal);
+        Assert.StartsWith("It's still being measured", view.Model.PinMeasurement(), StringComparison.Ordinal);
+
+        // Worked out, but before it's handed back the picks move on, twice: nothing more is started while it runs.
+        held.Run(0);
+        view.Store.Dispatch(s => Commands.Pick(s, Face(1)));
+        view.Store.Dispatch(s => Commands.Pick(s, holes));
+        Assert.Equal(1, held.Count);
+
+        // Its result, for picks no longer picked, is dropped, never shown; the newest picks are measured next, and the ones
+        // in between never.
+        held.Complete(0);
+        Assert.True(view.Model.Measures.Current!.Pending);
+        Assert.Empty(view.Model.Session.Measures);
+        Assert.Equal(2, held.Count);
+        held.Release(1);
+        Assert.Equal("25 mm centre to centre", view.Model.Measures.Current!.Headline);
+        Assert.Single(view.Model.Session.Measures);
+
+        // The selected node moving on: the same, by the node.
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef>()));
+        Assert.Equal(3, held.Count);
+        held.Run(2);
+        var plate = Node(view, "plate");
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        held.Complete(2);
+        Assert.True(view.Model.Measures.Current!.Pending);
+        Assert.Equal(4, held.Count);
+        held.Release(3);
+        Assert.StartsWith("Size of plate", view.Model.Measures.Current!.Title, StringComparison.Ordinal);
+        Assert.Equal(4, held.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task A_pin_s_result_that_comes_back_after_the_unit_has_changed_is_dropped()
+    {
+        var view = await Scene("measure-holes");
+        Assert.Null(view.Model.PinMeasurement());
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+
+        // Inches: the pin is measured again (the document's settings and the results both change).
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
+        Assert.Equal(1, held.Count);
+        held.Run(0); // worked out against the graph before its results came
+
+        await view.Store.Idle;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, held.Count); // the newer state waits for the one running, rather than piling up beside it
+        held.Complete(0);
+        var pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.Equal(PinState.Working, pin.State);
+        Assert.Contains("Being measured again", pin.Measured.Problem, StringComparison.Ordinal); // the old result dropped
+        Assert.Empty(view.Model.Session.Measures);
+
+        while (!view.Model.Measures.Idle.IsCompleted)
+        {
+            held.Release(held.Count - 1);
+        }
+
+        pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.Equal("0.984252 in centre to centre", pin.Measured.Headline);
+        Assert.Null(pin.Was);
+    }
+
+    [AvaloniaFact]
+    public async Task Changing_the_unit_alone_never_says_a_pin_changed()
+    {
+        var view = await Scene("measure-pinned");
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
+        await Settle(view);
+        var pins = view.Model.Measures.Pinned;
+        Assert.All(pins, p => Assert.Equal(PinState.Current, p.State));
+        Assert.Equal(["0.984252 in centre to centre", "0.688976 in from the axis", "0.393701 in apart, parallel"], pins.Select(p => p.Measured.Headline));
+        Assert.All(pins, p => Assert.Null(p.Was));
+        foreach (var pin in pins)
+        {
+            Assert.DoesNotContain("was ", Text(Find<Control>(view, $"Measure.pinned.{pin.Number}")), StringComparison.Ordinal);
+        }
+
+        // And back.
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Millimetre));
+        await Settle(view);
+        Assert.Equal(["25 mm centre to centre", "17.5 mm from the axis", "10 mm apart, parallel"], view.Model.Measures.Pinned.Select(p => p.Measured.Headline));
+        Assert.All(view.Model.Measures.Pinned, p => Assert.Null(p.Was));
+    }
+
+    [AvaloniaFact]
+    public async Task With_nothing_picked_M_and_the_panel_pin_the_node_s_size_which_follows_the_node()
+    {
+        var (window, view) = Open();
+        await DocScenes.Measure(view, "measure-holes");
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef>()));
+        await Settle(view);
+        Assert.Equal("60 × 30 × 10 mm", view.Model.Measures.Current!.Headline);
+
+        // The panel offers it, as M does.
+        Click(Find<Button>(view, "Measure.pin"));
+        await Settle(view);
+        var pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.True(pin.IsOverall);
+        Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
+        view.Model.Measures.Clear();
+        window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, "m");
+        await Settle(view);
+        pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
+
+        // The plate made thicker: the pin is on the node, so it's measured again on its new shape, saying what it was.
+        var plate = Node(view, "plate");
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate.Id, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        await Settle(view);
+        pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.Equal(PinState.Current, pin.State);
+        Assert.Equal("60 × 30 × 14 mm", pin.Measured.Headline);
+        Assert.Equal("60 × 30 × 10 mm", pin.Was);
+        Assert.False(pin.Followed); // there's nothing to follow: it's the node's size
+        Assert.Contains("H 14 mm", Text(Find<Control>(view, "Measure.pinned.1")), StringComparison.Ordinal);
+        Assert.Contains("was 60 × 30 × 10 mm", Text(Find<Control>(view, "Measure.pinned.1")), StringComparison.Ordinal);
+
+        // Failed, then deleted: said, with no number.
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate.Id, "height", new Literal(new NumberValue(-1, Dimension.Length))));
+        await Settle(view);
+        pin = Assert.Single(view.Model.Measures.Pinned);
+        Assert.Equal(PinState.Gone, pin.State);
+        Assert.Empty(pin.Measured.Readings);
+        Assert.Contains("failed", pin.Measured.Problem, StringComparison.Ordinal);
+        var drilled = Node(view, "drilled");
+        view.Store.Dispatch(s => Commands.DeleteNode(s, drilled.Id));
+        await Settle(view);
+        Assert.Contains("was deleted", Assert.Single(view.Model.Measures.Pinned).Measured.Problem, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task A_pin_followed_by_its_number_is_a_warning_in_the_sidebar_and_the_view_until_it_is_pinned_again()
+    {
+        var view = await Scene("measure-pinned");
+        var warning = Tokens.ViewerColour(Tokens.Warning, view.ActualThemeVariant);
+        Assert.All(view.Model.Measures.Pinned, p => Assert.False(p.Followed));
+        Assert.DoesNotContain(view.Model.Session.Measures, m => m.Colour == warning);
+
+        // The plate made thicker: its faces are made afresh, so the thickness is followed by its faces' numbers.
+        view.Store.Dispatch(s => Commands.SetArgument(s, Node(view, "plate").Id, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        await Settle(view);
+        var thickness = view.Model.Measures.Pinned[2];
+        Assert.True(thickness.Followed);
+        Assert.Contains("check it is still the one you meant", Text(Find<Control>(view, "Measure.pin.3.followed")), StringComparison.Ordinal);
+        Assert.NotEmpty(Find<Control>(view, "Measure.pin.3.check").GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()); // its icon, not colour alone
+        var mark = view.Model.Session.Measures.Single(m => m.Label.StartsWith("3:", StringComparison.Ordinal));
+        Assert.Equal($"3: 14 mm {ModelView.FollowedMark}", mark.Label);
+        Assert.Equal(warning, mark.Colour);
+        Assert.All(mark.Lines, l => Assert.True(l.Dashed));
+        Assert.Contains("to check", Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal);
+
+        // It stays a warning through another change...
+        view.Store.Dispatch(s => Commands.SetArgument(s, Node(view, "plate").Id, "height", new Literal(new NumberValue(12, Dimension.Length))));
+        await Settle(view);
+        Assert.True(view.Model.Measures.Pinned[2].Followed);
+
+        // ...until it's picked and pinned again: certain, and drawn as such.
+        view.Store.Dispatch(s => Commands.Pick(s, view.Model.Measures.Pinned[2].Picks.ToHashSet()));
+        await Settle(view);
+        Assert.Null(view.Model.PinMeasurement());
+        await Settle(view);
+        var again = view.Model.Measures.Pinned.Single(p => p.Number == 3);
+        Assert.False(again.Followed);
+        Assert.Equal("3: 12 mm", view.Model.Session.Measures.Single(m => m.Label.StartsWith("3:", StringComparison.Ordinal)).Label);
+        Assert.Equal(3, view.Model.Measures.Pinned.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task A_pin_survives_undo_and_redo_and_reads_rightly_after_each()
+    {
+        var view = await Scene("measure-pinned");
+        view.Store.Dispatch(s => Commands.SetArgument(s, Node(view, "plate").Id, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        await Settle(view);
+        Assert.Equal(("14 mm apart, parallel", "10 mm apart, parallel"), (view.Model.Measures.Pinned[2].Measured.Headline, view.Model.Measures.Pinned[2].Was));
+
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+        var pins = view.Model.Measures.Pinned;
+        Assert.Equal(3, pins.Count);
+        Assert.All(pins, p => Assert.Equal(PinState.Current, p.State));
+        Assert.Equal(("10 mm apart, parallel", "14 mm apart, parallel"), (pins[2].Measured.Headline, pins[2].Was));
+        Assert.Equal("25 mm centre to centre", pins[0].Measured.Headline);
+
+        view.Store.Dispatch(Commands.Redo);
+        await Settle(view);
+        pins = view.Model.Measures.Pinned;
+        Assert.Equal(3, pins.Count);
+        Assert.Equal(("14 mm apart, parallel", "10 mm apart, parallel"), (pins[2].Measured.Headline, pins[2].Was));
+        Assert.Contains("3: 14 mm", view.Model.Session.Measures.Select(m => m.Label.Replace($" {ModelView.FollowedMark}", "", StringComparison.Ordinal)));
+    }
+
+    [AvaloniaFact]
+    public async Task Pins_are_let_go_when_another_document_is_opened_or_a_new_one_started()
+    {
+        var view = await Scene("measure-pinned");
+        Assert.Equal(3, view.Model.Measures.Pinned.Count);
+        // As opening a file, an example or recovered work does.
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "Bracket"));
+        await Settle(view);
+        Assert.Empty(view.Model.Measures.Pinned);
+        Assert.DoesNotContain(view.Model.Session.Measures, m => m.Label.Contains(':', StringComparison.Ordinal));
+
+        // The same scene built again, then a new document.
+        view = await Scene("measure-pinned");
+        view.Store.Dispatch(_ => Commands.New());
+        await Settle(view);
+        Assert.Empty(view.Model.Measures.Pinned);
     }
 
     [AvaloniaFact]

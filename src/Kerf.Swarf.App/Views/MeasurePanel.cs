@@ -52,7 +52,8 @@ public sealed class MeasurePanel : UserControl
             _panel.Children.Add(title);
             if (m.Problem is { } problem)
             {
-                _panel.Children.Add(Wrapped(problem, Tokens.Warning, "Measure.problem"));
+                // Being measured is no fault: said quietly. Anything else that stops a number is a warning.
+                _panel.Children.Add(Wrapped(problem, m.Pending ? Tokens.Muted : Tokens.Warning, "Measure.problem"));
             }
 
             for (var i = 0; i < m.Readings.Count; i++)
@@ -65,7 +66,8 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(Wrapped(note, Tokens.Muted, "Measure.note"));
             }
 
-            if (m.Problem is null && _measures.CurrentOf is { Picks.Count: > 0 })
+            // Offered whenever M would pin it: what's picked, or with nothing picked the node's overall size.
+            if (m.Problem is null && _measures.CurrentOf is { } of)
             {
                 var keep = SmallButton($"Pin ({Ui.Keys("M")})", "Measure.pin", () =>
                 {
@@ -75,7 +77,9 @@ public sealed class MeasurePanel : UserControl
                         _copied.IsVisible = true;
                     }
                 });
-                ToolTip.SetTip(keep, "Keep this measurement in the view while you pick other things; it's measured again when the model changes");
+                ToolTip.SetTip(keep, of.Picks.Count == 0
+                    ? "Keep this size in the sidebar while you pick things; it's measured again when the model changes"
+                    : "Keep this measurement in the view while you pick other things; it's measured again when the model changes");
                 _panel.Children.Add(new WrapPanel { Children = { keep, _copied }, ItemSpacing = Tokens.SpaceS });
             }
             else
@@ -179,9 +183,20 @@ public sealed class MeasurePanel : UserControl
             body.Children.Add(Wrapped(m.Problem ?? m.Headline, pin.State == PinState.Working ? Tokens.Muted : Tokens.Warning, $"Measure.pin.{pin.Number}.problem"));
         }
 
-        var about = m.Title + (pin.Was is { } was ? $"; was {was} before the model changed" : "") +
-                    (pin.Followed && pin.State == PinState.Current ? "; found again by its number in the changed shape" : "");
+        var about = m.Title + (pin.Was is { } was ? $"; was {was} before the model changed" : "");
         body.Children.Add(Wrapped(about, Tokens.Muted, $"Measure.pin.{pin.Number}.about"));
+        if (pin.Followed)
+        {
+            // A guess, so a warning: its colour, its icon and its words, until it's pinned again or removed.
+            var text = Wrapped($"Followed by its number into the changed shape: check it is still the one you meant. In the view it's dashed and marked {ModelView.FollowedMark}; " +
+                               "pick it and pin it again to make it certain.", Tokens.Warning, $"Measure.pin.{pin.Number}.followed");
+            var icon = Icons.Create(Icons.CircleAlert, 12, Tokens.Warning);
+            icon.VerticalAlignment = VerticalAlignment.Top;
+            icon.Margin = new Thickness(0, 2, Tokens.SpaceXs, 0);
+            DockPanel.SetDock(icon, Dock.Left);
+            body.Children.Add(new DockPanel { Children = { icon, text }, Name = $"Measure.pin.{pin.Number}.check" });
+        }
+
         return new DockPanel { Children = { remove, number, body }, Name = $"Measure.pinned.{pin.Number}" };
     }
 
