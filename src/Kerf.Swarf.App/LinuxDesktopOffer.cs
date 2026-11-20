@@ -9,9 +9,10 @@ namespace Kerf.Swarf.App;
 /// AppImage; the answer is kept in the preferences (C23), and the palette adds or removes it whenever the maker likes.
 /// Once added it's kept right: an AppImage that has moved is followed, and said. Shared by the desktop head and its tests.
 /// </summary>
-/// <param name="refresh">Tells the desktop the files changed (update-mime-database and the like); returns what couldn't
+/// <param name="refresh">Tells the desktop the files changed (update-mime-database and the like), off the UI thread, as
+/// it runs other programs; returns what couldn't
 /// be done, for the maker to be told, or null.</param>
-public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Func<string?> refresh)
+public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Func<Task<string?>> refresh)
 {
     /// <summary>The preference: "added", "declined", or unset (not asked yet). "removed" when the maker took it out from
     /// the palette, or it went from outside Swarf.</summary>
@@ -22,8 +23,8 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
     /// <summary>The palette's two commands.</summary>
     public IEnumerable<PaletteItem> Commands() =>
     [
-        new(AddTitle, "Linux", Icons.LayoutGrid, () => Add(), Description: "Puts Swarf in your desktop's applications menu, with its icon, and makes .swarf files open in it."),
-        new(RemoveTitle, "Linux", Icons.LayoutGrid, () => Remove(), Description: "Takes Swarf's menu entry, icons and .swarf file type out of your home folder again."),
+        new(AddTitle, "Linux", Icons.LayoutGrid, () => _ = AddAsync(), Description: "Puts Swarf in your desktop's applications menu, with its icon, and makes .swarf files open in it."),
+        new(RemoveTitle, "Linux", Icons.LayoutGrid, () => _ = RemoveAsync(), Description: "Takes Swarf's menu entry, icons and .swarf file type out of your home folder again."),
     ];
 
     private string Where => Path.Combine(entry.DataHome, "applications");
@@ -56,7 +57,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
             "Add to the menu", "No, thanks");
         if (yes)
         {
-            Add();
+            await AddAsync();
         }
         else
         {
@@ -83,12 +84,12 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
             case LinuxDesktopEntry.Standing.Incomplete:
                 // The entry is this copy's: only files of its own are missing, so they're put back, and said as that.
                 var missing = entry.Missing().Select(Path.GetFileName);
-                Rewrite($"Swarf's menu entry was missing {string.Join(", ", missing)}, so Swarf has put {(entry.Missing().Count == 1 ? "it" : "them")} back.",
+                await RewriteAsync($"Swarf's menu entry was missing {string.Join(", ", missing)}, so Swarf has put {(entry.Missing().Count == 1 ? "it" : "them")} back.",
                     "Swarf's menu entry is missing files, and they couldn't be put back");
                 return;
             case LinuxDesktopEntry.Standing.Moved:
                 // The AppImage it started is gone: nothing else owns the entry, so this copy takes it, and says so.
-                Rewrite(points is null
+                await RewriteAsync(points is null
                         ? $"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage} (the entry named no AppImage)."
                         : $"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}: the AppImage they started, {points}, is no longer there.",
                     $"Swarf's menu entry starts {points ?? "no AppImage"}, which is no longer there, and couldn't be moved to this one ({entry.AppImage})");
@@ -104,7 +105,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
                 if (await view.AskAsync($"Swarf's menu entry starts the copy at {points}. Start this one instead, at {entry.AppImage}?", "Start this one", "Keep that one"))
                 {
                     view.Preferences?.Set(KeptPreference, "");
-                    Rewrite($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}, instead of the copy at {points}.",
+                    await RewriteAsync($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}, instead of the copy at {points}.",
                         $"Swarf's menu entry still starts {points}: it couldn't be moved to this one ({entry.AppImage})");
                 }
                 else
@@ -118,7 +119,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
     }
 
     /// <summary>Writes the files again, then says <paramref name="done"/>, or <paramref name="failed"/> and why.</summary>
-    private void Rewrite(string done, string failed)
+    private async Task RewriteAsync(string done, string failed)
     {
         if (Write() is { } problem)
         {
@@ -126,12 +127,12 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
             return;
         }
 
-        var warning = refresh();
+        var warning = await refresh();
         view.ShowMessage($"{done}{(warning is null ? "" : " But " + warning)}", error: false, warning: warning is not null);
     }
 
     /// <summary>Adds the menu entry, the icons and the file type, and says so (or why it couldn't).</summary>
-    public void Add()
+    public async Task AddAsync()
     {
         if (Write() is { } failed)
         {
@@ -141,20 +142,20 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
 
         view.Preferences?.Set(Preference, "added");
         view.Preferences?.Set(KeptPreference, "");
-        var warning = refresh();
+        var warning = await refresh();
         view.ShowMessage(warning is null
             ? $"Swarf is in your applications menu, and .swarf files open with it, starting {entry.AppImage}. If you move the AppImage, start it once from its new place and Swarf follows."
             : $"Swarf's menu entry is written ({Where}), but {warning}", error: false, warning: warning is not null);
     }
 
     /// <summary>Removes them, and says so.</summary>
-    public void Remove()
+    public async Task RemoveAsync()
     {
         try
         {
             var removed = entry.Remove();
             view.Preferences?.Set(Preference, "removed");
-            var warning = refresh();
+            var warning = await refresh();
             view.ShowMessage(removed.Count == 0
                 ? "Swarf wasn't in the applications menu, so there was nothing to remove."
                 : $"Swarf's menu entry, icons and .swarf file type are removed ({removed.Count} files, from {entry.DataHome}).{(warning is null ? "" : " But " + warning)}",

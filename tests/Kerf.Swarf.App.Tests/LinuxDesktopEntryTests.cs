@@ -212,7 +212,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         var (view, preferences, window) = Open();
         var entry = new LinuxDesktopEntry(DataHome, AppImage("Swarf.AppImage"));
         var refreshed = 0;
-        var offer = new LinuxDesktopOffer(view, entry, () => { refreshed++; return null; });
+        var offer = new LinuxDesktopOffer(view, entry, () => { refreshed++; return Task.FromResult<string?>(null); });
 
         var asking = offer.StartAsync();
         Assert.StartsWith("Add Swarf to your applications menu, and open .swarf files with it?", Banner(view), StringComparison.Ordinal);
@@ -227,7 +227,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
 
         // The next run asks nothing and changes nothing.
         var (again, _, other) = Open();
-        await new LinuxDesktopOffer(again, entry, () => null).StartAsync();
+        await new LinuxDesktopOffer(again, entry, () => Task.FromResult<string?>(null)).StartAsync();
         Assert.DoesNotContain(again.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible);
         window.Close();
         other.Close();
@@ -238,7 +238,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
     {
         var (view, preferences, window) = Open();
         var entry = new LinuxDesktopEntry(DataHome, AppImage("Swarf.AppImage"));
-        var offer = new LinuxDesktopOffer(view, entry, () => null);
+        var offer = new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>(null));
 
         var asking = offer.StartAsync();
         Click(Find<Button>(view, "BannerNo"));
@@ -271,7 +271,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
 
         var after = AppImage("Apps with spaces/Swarf.AppImage");
         var entry = new LinuxDesktopEntry(DataHome, after);
-        await new LinuxDesktopOffer(view, entry, () => "update-mime-database failed, so your desktop may not know .swarf files yet.").StartAsync();
+        await new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>("update-mime-database failed, so your desktop may not know .swarf files yet.")).StartAsync();
 
         Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out _));
         Assert.Equal($"Swarf's menu entry and .swarf files now start this Swarf, at {after}: the AppImage they started, {before}, is no longer there. But update-mime-database failed, so your desktop may not know .swarf files yet.", Banner(view));
@@ -285,7 +285,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         preferences.Set(LinuxDesktopOffer.Preference, "added");
         var entry = new LinuxDesktopEntry(DataHome, AppImage("Swarf.AppImage"));
 
-        await new LinuxDesktopOffer(view, entry, () => null).StartAsync();
+        await new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>(null)).StartAsync();
 
         Assert.Equal(LinuxDesktopEntry.Standing.Absent, entry.Check(out _));
         Assert.Equal("removed", preferences.Get(LinuxDesktopOffer.Preference));
@@ -300,7 +300,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         var other = AppImage("other/Swarf.AppImage");
         new LinuxDesktopEntry(DataHome, other).Write(Icon, DocumentIcon);
         var entry = new LinuxDesktopEntry(DataHome, AppImage("this/Swarf.AppImage"));
-        var offer = new LinuxDesktopOffer(view, entry, () => null);
+        var offer = new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>(null));
 
         // Found there already (the other copy added it): kept, but this copy asks before taking it.
         var asking = offer.StartAsync();
@@ -317,7 +317,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         // The next start asks nothing while the entry still starts that copy.
         var (again, _, second) = Open();
         again.UsePreferences(preferences);
-        await new LinuxDesktopOffer(again, entry, () => null).StartAsync();
+        await new LinuxDesktopOffer(again, entry, () => Task.FromResult<string?>(null)).StartAsync();
         Assert.DoesNotContain(again.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible);
         Assert.Equal(LinuxDesktopEntry.Standing.OtherCopy, entry.Check(out _));
         window.Close();
@@ -333,7 +333,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         preferences.Set(LinuxDesktopOffer.Preference, "added");
         var entry = new LinuxDesktopEntry(DataHome, AppImage("this/Swarf.AppImage"));
 
-        var asking = new LinuxDesktopOffer(view, entry, () => null).StartAsync();
+        var asking = new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>(null)).StartAsync();
         Click(Find<Button>(view, "BannerYes"));
         await asking;
 
@@ -351,7 +351,7 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         entry.Write(Icon, DocumentIcon);
         File.Delete(entry.IconFile);
 
-        await new LinuxDesktopOffer(view, entry, () => null).StartAsync();
+        await new LinuxDesktopOffer(view, entry, () => Task.FromResult<string?>(null)).StartAsync();
 
         Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out _));
         Assert.Equal("Swarf's menu entry was missing uk.co.renegadedynamics.swarf.png, so Swarf has put it back.", Banner(view));

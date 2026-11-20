@@ -20,22 +20,32 @@ internal static class LinuxDesktop
         LinuxDesktopEntry.DataHomeFrom(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), appImage);
 
     /// <summary>Rebuilds the caches the desktop reads the files through: shared-mime-info's, which a double-click on a
-    /// .swarf needs, and the desktop entries' (optional: most desktops read the entries themselves). What couldn't be
-    /// done, in words, or null.</summary>
-    public static string? Refresh(LinuxDesktopEntry entry)
+    /// .swarf needs, and the desktop entries' (optional: most desktops read the entries themselves). Run off the UI
+    /// thread, as they're other programs and may be slow; each is ended if it takes longer than 30 seconds. What couldn't
+    /// be done, in words, or null.</summary>
+    public static Task<string?> RefreshAsync(LinuxDesktopEntry entry) => Task.Run(() =>
     {
         var mime = Run("update-mime-database", Path.Combine(entry.DataHome, "mime"));
-        Run("update-desktop-database", Path.Combine(entry.DataHome, "applications"));
-        return mime switch
+        var desktop = Run("update-desktop-database", Path.Combine(entry.DataHome, "applications"));
+        var said = new List<string>();
+        if (mime.Failed is { } mimeFailed)
         {
-            null => "update-mime-database isn't on this system (it comes with shared-mime-info), so your desktop may not know .swarf files until something else updates its list of file types.",
-            false => "update-mime-database failed, so your desktop may not know .swarf files yet.",
-            true => null,
-        };
-    }
+            said.Add(mime.Missing
+                ? "update-mime-database isn't on this system (it comes with shared-mime-info), so your desktop may not know .swarf files until something else updates its list of file types."
+                : $"update-mime-database {mimeFailed}, so your desktop may not know .swarf files yet.");
+        }
 
-    /// <summary>True if the tool ran and succeeded, false if it failed, null if it isn't there.</summary>
-    private static bool? Run(string tool, string folder)
+        // Its absence is ordinary (most desktops read the entries themselves); its failure is said.
+        if (desktop.Failed is { } desktopFailed && !desktop.Missing)
+        {
+            said.Add($"update-desktop-database {desktopFailed}, so the menu may not show the change until you log in again.");
+        }
+
+        return said.Count == 0 ? null : string.Join(" ", said);
+    });
+
+    /// <summary>Runs a tool on a folder: null if it succeeded, else how it failed, and whether it isn't there at all.</summary>
+    private static (string? Failed, bool Missing) Run(string tool, string folder)
     {
         try
         {
@@ -44,12 +54,32 @@ internal static class LinuxDesktop
             using var process = Process.Start(start)!;
             // Read before waiting, so a tool with a lot to say can't fill its pipe and stall.
             _ = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            return process.WaitForExit(30_000) && process.ExitCode == 0;
+            var errors = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(30_000))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // It ended as it was being ended.
+                }
+
+                return ("took longer than 30 seconds and was stopped", false);
+            }
+
+            if (process.ExitCode == 0)
+            {
+                return (null, false);
+            }
+
+            var said = errors.Wait(1_000) ? errors.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() : null;
+            return ($"failed (exit code {process.ExitCode}{(string.IsNullOrEmpty(said) ? "" : ": " + said)})", false);
         }
         catch (Win32Exception)
         {
-            return null;
+            return ("isn't on this system", true);
         }
     }
 }

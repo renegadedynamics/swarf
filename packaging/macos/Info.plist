@@ -29,7 +29,6 @@
        build (osx-x64: minos 12.0; SkiaSharp's and HarfBuzz's universal libraries 10.13), so one Info.plist serves both.
        No architecture keys: each bundle holds one architecture (pack.sh checks), so there's nothing for
        LSArchitecturePriority to choose between. -->
-
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSApplicationCategoryType</key>

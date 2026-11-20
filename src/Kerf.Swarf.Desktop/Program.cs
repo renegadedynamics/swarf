@@ -121,7 +121,7 @@ internal static class Program
         if (appImage is not null)
         {
             var entry = LinuxDesktop.Entry(appImage);
-            var offer = new LinuxDesktopOffer(view, entry, () => LinuxDesktop.Refresh(entry));
+            var offer = new LinuxDesktopOffer(view, entry, () => LinuxDesktop.RefreshAsync(entry));
             view.HeadCommands.AddRange(offer.Commands());
             void Start(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
             {
