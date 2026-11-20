@@ -9,16 +9,22 @@ how to use it all.
 
 - **Linux (x64), as an AppImage:** `Swarf.AppImage`, the whole app in one file, updating itself as the installers do.
   The first time it starts, it offers to add itself to your applications menu, with its icon, and to open `.swarf`
-  files; the palette adds or removes that whenever you like. If its folder can't be written to, it says it can't update
-  itself there, and what to do, rather than try.
+  files; the palette adds or removes that whenever you like, and a second copy asks before taking the menu entry from
+  the first. Where its folder isn't yours, updating asks for an administrator's password, and Swarf says so first; an
+  update that fails is said at the next start, with the reason.
 - **Intel Macs:** `Swarf-osx-x64-Setup.pkg`, a package of its own beside Apple silicon's, signed and notarised the same
   way, updating from a feed of its own. The Intel app run on Apple silicon (through Rosetta) says it's the wrong
   package. The `swarf` command line comes for Intel Macs too, as `swarf-osx-x64.tar.gz`.
 - **Both are new,** and tried so far only by the release's automatic checks, not yet on a real Linux desktop or Intel
-  Mac: the AppImage is started there and made to open and draw a graph; the Intel Mac's package is built and its
-  command line run, but its window can't be opened on the build machines. Reports are welcome.
-- **A 3D view with no OpenGL says so,** rather than stay blank, and on Linux a machine without a graphics driver draws
-  through Mesa's software renderer instead of leaving the view empty.
+  Mac: the AppImage is started there and made to open and draw a graph; both Mac apps are started (the Intel one under
+  Rosetta) and must show their window and work out a graph, but the build machines have no OpenGL to check the view
+  with. Reports are welcome.
+- **A 3D view with no OpenGL says so,** rather than stay blank: that it hasn't drawn yet, once the window has been shown
+  a while, and that it can't, with Avalonia's words, when Avalonia reports it; either goes if the view starts drawing.
+  On Linux a machine without a graphics driver, or a VMware guest, draws through the OpenGL it has (Mesa's software
+  renderer, or VMware's) where Avalonia would refuse it; `SWARF_AVALONIA_GLX_BLACKLIST=1` restores Avalonia's choice
+  if that crashes or glitches.
+- **On Windows, an update no longer takes `.swarf` files back** from a program you've since chosen to open them with.
 - **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
   AppImage moves each time it starts.
 

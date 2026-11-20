@@ -10,8 +10,8 @@ namespace Kerf.Swarf.Desktop;
 internal static partial class Rosetta
 {
     public const string Warning = "This is Swarf for Intel Macs, running on Apple silicon through Rosetta, so slower than it need be, " +
-        "and its updates stay Intel ones. Install Swarf-osx-Setup.pkg, the package for Apple silicon, from https://github.com/renegadedynamics/swarf/releases: " +
-        "it replaces this one, keeping your preferences and files.";
+        "and its updates stay Intel ones. Install Swarf-osx-Setup.pkg, the package for Apple silicon, from https://github.com/renegadedynamics/swarf/releases. " +
+        "Your preferences and files are kept outside the app, so they stay whichever you install.";
 
     /// <summary>True if this process is an Intel one translated by Rosetta (macOS's sysctl.proc_translated is 1).</summary>
     public static bool Translated()

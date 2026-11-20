@@ -43,12 +43,14 @@ Each release on the [releases page](https://github.com/renegadedynamics/swarf/re
 
 An installed Swarf offers to update itself when a newer release comes out, each package from its own feed. The other
 files on a release (`releases.*.json`, `RELEASES*`, `assets.*.json` and the `.nupkg` files) are what those updates
-read. An AppImage updates by replacing its own file, so it says so, rather than try, if its folder can't be written.
+read. An AppImage updates by replacing its own file: where its folder isn't yours, it says beforehand that updating
+will ask for an administrator's password, it refuses only where nobody could replace it, and an update that fails is
+said at the next start.
 
 The Linux and Intel Mac packages are new: so far they have been tried only by the release's automatic checks, not yet
 on a real Linux desktop or Intel Mac. The checks start the AppImage and make it open and draw a graph (as they do the
-Windows program); for the Intel Mac they build and inspect the package and run its command line under Rosetta, but
-GitHub's Macs have no OpenGL to open its window with.
+Windows program). Both Mac apps are started too, the Intel one under Rosetta, and must show their window and work out
+a graph, but that check can't see the 3D view, as GitHub's Macs have no OpenGL.
 
 ## Building
 

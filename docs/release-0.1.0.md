@@ -80,8 +80,9 @@ with each feed's `.nupkg`, `RELEASES*` and `assets.*.json`, and the `swarf` comm
   channel the package was packed with from the install's manifest (`sq.version`) when none is given (1.2.161's
   `UpdateManager.DefaultChannel` and its locators; checked by packing both and reading their manifests). So
   `Updates.cs` is unchanged.
-- **The Intel build is cross-published on the Apple-silicon runner,** and its programs (the command line, and the app's
-  start-up check) are run under Rosetta 2, which `pack.sh` and the workflow require rather than skip. Not GitHub's
+- **The Intel build is cross-published on the Apple-silicon runner,** and two of its programs are run there under
+  Rosetta 2, which `pack.sh` and the workflow require rather than skip: its command line (`swarf ops box`, in the
+  publish and in the package), and the packed app itself, in the weaker Mac start-up check below. Not GitHub's
   Intel runners: GitHub has said Intel macOS ends with the macOS 15 image in autumn 2027, and `macos-26-intel` has no
   date of its own; Rosetta has an end too (Apple: through macOS 27), but only the checks lean on it, and they fail,
   saying so, when it goes. Signing and notarisation are the same steps and secrets for both.
@@ -90,23 +91,37 @@ with each feed's `.nupkg`, `RELEASES*` and `assets.*.json`, and the `swarf` comm
   an Intel Mac, saying so; the Intel app on Apple silicon runs under Rosetta and says it's the wrong package
   (`Rosetta.cs`). The guide says how to choose (start/install).
 - **Linux is an AppImage,** which registers nothing, so Swarf offers its applications-menu entry, icon and `.swarf` MIME
-  type at the first run as an AppImage, writes them under `$XDG_DATA_HOME` (or `~/.local/share`) pointing at
-  `$APPIMAGE`, follows a moved AppImage, and adds or removes them from the palette (`LinuxDesktopEntry`,
-  `LinuxDesktopOffer`; the answer is a preference, C23). Velopack updates an AppImage by moving the new file over the
-  old one, so Swarf checks the folder can be written before offering an update, and says why not if it can't
-  (`AppImageUpdates`). In an AppImage, **Use Swarf in Claude Code** points at the released command line, as the one
-  inside is mounted at a new path each run.
-- **A start-up check** in the release workflow (`StartupCheck`, set by `SWARF_STARTUP_CHECK`): the packed app is
-  started with `tests/files/4/bracket.swarf`, and must show its window, get an OpenGL context, open and work out the
-  graph and draw it, then quits, 0 or 1, writing what it saw. It runs for Windows (the program the installer packs, on
-  ANGLE over Microsoft's software Direct3D) and Linux, not macOS: GitHub's macOS runners give Avalonia no OpenGL, so
-  the view can't get a context there for any build (tried on both kinds of Mac). On Linux it runs the AppImage itself
-  under Xvfb with
-  Mesa's software OpenGL, extracting and running (no FUSE on runners). Its first run found that Avalonia refuses
-  llvmpipe, leaving the view blank and silent; the desktop head now allows it, and says when a view has no OpenGL
-  (`BlankViewWatch`, C4).
+  type at the first run as an AppImage, writes them under `$XDG_DATA_HOME` (or `~/.local/share`) pointing at the
+  AppImage, and adds or removes them from the palette (`LinuxDesktopEntry`, `LinuxDesktopOffer`; the answer is a
+  preference, C23). An entry whose AppImage has gone (it moved) follows this one, saying so; one whose AppImage is
+  still there is another copy's, and Swarf asks before taking it. Swarf is an AppImage only when its own program is in
+  `$APPDIR/usr/bin` with Velopack's updater beside it and `$APPIMAGE` is an AppImage file (`RunningAppImage`), never on
+  `$APPIMAGE` alone, which programs started from another AppImage inherit; the start-up check proves it recognises the
+  real layout. Velopack updates an AppImage by moving the new file over the old one, and if that fails asks for an
+  administrator's password through `pkexec` (1.2.161's `apply_linux_impl.rs`). So Swarf offers the update, saying
+  beforehand when it can see the move needs an administrator (a folder not the maker's, or another user's file in a
+  sticky folder such as `/tmp`), and refuses only where nobody can replace the file: a read-only disk, or no `pkexec`
+  (`AppImageUpdates`). Velopack's updater shows no dialogue when applying fails; it logs why and starts the old Swarf
+  again, so Swarf notes the version it hands over and, finding the old one at the next start, says Velopack's logged
+  reason (`UpdateAttempt`). In an AppImage, **Use Swarf in Claude Code** points at the released command line, as the
+  one inside is mounted at a new path each run.
+- **A start-up check** in the release workflow (`StartupCheck`, set by `SWARF_STARTUP_CHECK`), in two strengths.
+  - **The full check, for Windows and Linux:** the packed app is started with `tests/files/4/bracket.swarf`, and must
+    show its window, get an OpenGL context, open and work out the graph and draw it, then quits, 0 or 1, writing what
+    it saw. Windows runs the program the installer packs, on ANGLE over Microsoft's software Direct3D; Linux runs the
+    AppImage itself under Xvfb with Mesa's software OpenGL, extracting and running (no FUSE on runners), and its report
+    must name that AppImage as the one Swarf runs from. Its first run found that Avalonia refuses llvmpipe, leaving the
+    view blank and silent; the desktop head now allows it (and SVGA3D, C4), and says when a view hasn't drawn
+    (`BlankViewWatch`, C4).
+  - **A weaker check, for both Macs** (`SWARF_STARTUP_CHECK_WITHOUT_VIEW` as well): GitHub's macOS runners give
+    Avalonia no OpenGL, so the view can't get a context there for any build (tried on both kinds of Mac). The packed
+    app (the portable zip's) is started, the Intel one under Rosetta, and passes if it shows its window and works out
+    the graph, asking nothing of the view; its report begins "STARTED; the view was not checked: this runner has no
+    OpenGL", which the step requires. It proves the app starts as that Mac's program (the Intel one's Rosetta check
+    calls into libc at every start), not that it draws.
 - **New, and tried only by the workflow** until the owner has tried them on a real Intel Mac and a real Linux desktop;
-  the guide and the README say so. The Intel Mac's window has never been opened anywhere yet.
+  the guide and the README say so. The Intel Mac's window has been opened only on GitHub's runner, under Rosetta and
+  without OpenGL, so its view has never drawn anywhere yet.
 
 ## The work: four tracks
 
