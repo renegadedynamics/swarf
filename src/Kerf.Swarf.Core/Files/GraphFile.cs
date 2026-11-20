@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 2;
+    public const int Draft = 3;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -70,8 +70,11 @@ public static class GraphFile
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
         w.WriteNumber("draft", Draft);
-        // Written even while empty, so every file has the place later settings go (D16, D18).
+        // Written out in full, so a file says what its lengths are shown in (D8, D16).
         w.WriteStartObject("settings");
+        w.WriteStartObject("units");
+        w.WriteString("length", graph.Settings.Length.Key);
+        w.WriteEndObject();
         w.WriteEndObject();
         WriteNodes(w, "nodes", graph.Nodes, registry);
         if (graph.Functions.Count > 0)
@@ -96,7 +99,7 @@ public static class GraphFile
                     if (input.Default is { } value)
                     {
                         w.WritePropertyName("default");
-                        WriteLiteral(w, value);
+                        WriteArgument(w, value, registry);
                     }
 
                     w.WriteEndObject();
@@ -238,21 +241,27 @@ public static class GraphFile
                 w.WriteEndObject();
                 break;
             case Literal l:
-                WriteLiteral(w, l.Value);
+                WriteLiteral(w, l);
                 break;
             default:
                 throw new InvalidOperationException($"An argument of an unknown kind: {argument.GetType().Name}.");
         }
     }
 
-    private static void WriteLiteral(Utf8JsonWriter w, Value value)
+    private static void WriteLiteral(Utf8JsonWriter w, Literal literal)
     {
         w.WriteStartObject();
-        switch (value)
+        switch (literal.Value)
         {
-            case NumberValue n:
-                w.WriteNumber("number", n.Number);
-                w.WriteString("unit", Unit(n.Dimension));
+            case NumberValue:
+                // As typed, in the unit it was typed in (D8): {"number": 1, "unit": "in"}. A plain number has no unit.
+                var (number, unit) = literal.Written;
+                w.WriteNumber("number", number);
+                if (unit is not null)
+                {
+                    w.WriteString("unit", unit.Key);
+                }
+
                 break;
             case BooleanValue b:
                 w.WriteBoolean("boolean", b.Boolean);
@@ -265,21 +274,22 @@ public static class GraphFile
                 w.WriteString("choice", c.Choice);
                 break;
             case VectorValue v:
-                w.WriteStartArray("vector");
+                // Only a sketch's point, where the maker drew, in millimetres on the sketch's plane (D9): GraphCheck has
+                // refused any other vector written in, which is a value.vector call.
+                w.WriteStartArray("point");
                 w.WriteNumberValue(v.X);
                 w.WriteNumberValue(v.Y);
-                w.WriteNumberValue(v.Z);
                 w.WriteEndArray();
-                w.WriteString("unit", "mm");
                 break;
             default:
                 // Shapes, selections and errors are results, which are recalculated, never saved (C13).
-                throw new InvalidOperationException($"A {value.Kind} can't be written as a literal; only results hold them.");
+                throw new InvalidOperationException($"A {literal.Value.Kind} can't be written as a literal; only results hold them.");
         }
 
         w.WriteEndObject();
     }
 
+    // A function input's dimension, by its unit's key.
     private static string Unit(Dimension d) => d switch
     {
         Dimension.Length => "mm",
@@ -383,10 +393,7 @@ public static class GraphFile
     /// What the fields mean (operations, parameters, choices) is <see cref="GraphCheck"/>'s.</summary>
     private static Graph Graph(JsonElement root)
     {
-        if (root.TryGetProperty("settings", out var settings))
-        {
-            Settings(settings);
-        }
+        var read = root.TryGetProperty("settings", out var settings) ? Settings(settings) : Values.Settings.Default;
 
         var functions = new List<Function>();
         if (root.TryGetProperty("functions", out _))
@@ -403,21 +410,38 @@ public static class GraphFile
             }
         }
 
-        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList() };
+        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList(), Settings = read };
     }
 
     /// <summary>
     /// The document's settings (D16): none yet. Each later setting is read here, by name, and anything else is refused,
     /// so a file holding a setting this Swarf doesn't have never opens as if it hadn't.
     /// </summary>
-    private static void Settings(JsonElement settings)
+    private static Settings Settings(JsonElement settings)
     {
         if (settings.ValueKind != JsonValueKind.Object)
         {
             throw new GraphFileException("the file: \"settings\" must be an object.");
         }
 
-        Fields(settings, "settings");
+        Fields(settings, "settings", "units");
+        var read = Values.Settings.Default;
+        if (settings.TryGetProperty("units", out var units))
+        {
+            // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
+            if (units.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException("settings: \"units\" must be an object.");
+            }
+
+            Fields(units, "settings, units", "length");
+            var key = String(units, "length", "settings, units");
+            var length = Values.NumberUnit.DocumentLengths.FirstOrDefault(u => u.Key == key) ?? throw new GraphFileException(
+                $"settings, units: a document's length unit is {string.Join(" or ", Values.NumberUnit.DocumentLengths.Select(u => u.Key))}, not \"{key}\".");
+            read = new Settings(length);
+        }
+
+        return read;
     }
 
     private static ISchematiqList<FunctionInput> Inputs(JsonElement f, string where)
@@ -436,13 +460,15 @@ public static class GraphFile
                 throw new GraphFileException($"{here}: unknown kind \"{kindText}\".");
             }
 
-            var dimension = input.TryGetProperty("unit", out _) ? ParseUnit(String(input, "unit", here), here) : (Dimension?)null;
-            Value? value = null;
+            var dimension = input.TryGetProperty("unit", out _) ? ParseDimension(String(input, "unit", here), here) : (Dimension?)null;
+            Argument? value = null;
             if (input.TryGetProperty("default", out var d))
             {
-                value = Argument(d, $"{here}, its default") is Literal l
-                    ? l.Value
-                    : throw new GraphFileException($"{here}: a default must be a value written in, not taken from elsewhere.");
+                // Any argument that refers to nothing outside itself (D9): a number, an expression of numbers, a vector.
+                value = Argument(d, $"{here}, its default") is var given && Literals.RefersToNothing(given)
+                    ? given
+                    : throw new GraphFileException(
+                        $"{here}: a default must be written in (a number, an expression of numbers, a vector), not taken from a node, an input or a loop.");
             }
 
             inputs.Add(new FunctionInput(name, kind, dimension, value));
@@ -587,8 +613,10 @@ public static class GraphFile
 
         if (e.TryGetProperty("number", out var number))
         {
+            // As typed, with its unit (D8); a number with no unit is a plain one: a count, a factor.
             Fields(e, where, "number", "unit");
-            return new Literal(new NumberValue(Number(number, where), ParseUnit(String(e, "unit", where), where)));
+            var unit = e.TryGetProperty("unit", out _) ? ParseUnit(String(e, "unit", where), where) : null;
+            return Literal.Number(Number(number, where), unit);
         }
 
         if (e.TryGetProperty("boolean", out _))
@@ -609,16 +637,20 @@ public static class GraphFile
             return new Literal(new ChoiceValue(String(e, "choice", where)));
         }
 
-        if (e.TryGetProperty("vector", out var vector))
+        if (e.TryGetProperty("point", out var point))
         {
-            Fields(e, where, "vector", "unit");
-            var xyz = vector.ValueKind == JsonValueKind.Array ? vector.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
-            if (xyz.Length != 3 || String(e, "unit", where) != "mm")
-            {
-                throw new GraphFileException($"{where}: a vector is three numbers in mm.");
-            }
+            // A sketch's point, where the maker drew: two numbers in millimetres on the sketch's plane (D9).
+            Fields(e, where, "point");
+            var xy = point.ValueKind == JsonValueKind.Array ? point.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
+            return xy.Length == 2
+                ? new Literal(new VectorValue(xy[0], xy[1], 0))
+                : throw new GraphFileException($"{where}: a point is two numbers, [x, y], in millimetres on the sketch's plane.");
+        }
 
-            return new Literal(new VectorValue(xyz[0], xyz[1], xyz[2]));
+        if (e.TryGetProperty("vector", out _))
+        {
+            // Format 4 has no vector written in as one value (D9): each of its three numbers is an argument of its own.
+            throw new GraphFileException($"{where}: a vector is written as three numbers, an inline \"value.vector\" call, not as \"vector\".");
         }
 
         var fields = string.Join(", ", e.EnumerateObject().Select(f => $"\"{f.Name}\""));
@@ -657,12 +689,17 @@ public static class GraphFile
         }
     }
 
-    private static Dimension ParseUnit(string unit, string where) => unit switch
+    private static NumberUnit ParseUnit(string unit, string where) =>
+        Values.NumberUnit.Find(unit) ?? throw new GraphFileException(
+            $"{where}: unknown unit \"{unit}\" (a number's unit is {string.Join(", ", Values.NumberUnit.All.Select(u => u.Key))}, or none for a plain number).");
+
+    // A function input's dimension: what its numbers measure.
+    private static Dimension ParseDimension(string unit, string where) => unit switch
     {
         "mm" => Dimension.Length,
         "deg" => Dimension.Angle,
         "" => Dimension.None,
-        _ => throw new GraphFileException($"{where}: unknown unit \"{unit}\"."),
+        _ => throw new GraphFileException($"{where}: unknown unit \"{unit}\" (an input's numbers are in mm, deg, or \"\" for plain numbers)."),
     };
 
     private static JsonElement Property(JsonElement e, string name, string where, JsonValueKind kind)
