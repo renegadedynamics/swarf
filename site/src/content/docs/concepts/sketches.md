@@ -73,11 +73,12 @@ origin, or a line or a curve, a click snaps to it and the new point is held ther
 origin, or on the line. A line you draw is made horizontal or vertical when it's nearly so, or perpendicular, parallel
 or tangent to the line or arc it starts from, or to a line nearby. Before you click, the view shows what will be added,
 a mark and a word beside the pointer such as **M Midpoint** or **⊥ Perpendicular**, and the click adds just that, so
-it holds afterwards. Nothing is offered that would clash with what's there, or that already holds. Hold **Alt**
-(**Option** on a Mac) to draw exactly where you click. Drag a point onto another and let go, and they're joined the same
-way, a line's end or a rectangle's corner too. If what a click or a drop adds makes another constraint unneeded (a
-**Horizontal** on a line whose ends are now both held level), that one is taken away, and the bar above the view says
-so.
+it holds afterwards. Only what can be added cleanly is offered: nothing that would clash with what's there, that
+already holds, or that would leave a warning (a join whose height a **Horizontal** already holds, say), and nothing you
+have is ever taken away for it. Hold **Alt** (**Option** on a Mac) to draw exactly where you click. Drag a point onto
+another and let go, and they're joined the same way, a line's end or a rectangle's corner too. Where a join wouldn't
+add cleanly, the view says so before you let go (**Moved, not joined**, with why), and the point is only moved: select
+both and choose **Coincident** (or **On**) yourself to join them anyway.
 
 ![A line drawn from the end of a slanted line, the view saying Perpendicular beside it before the click.](../../../assets/generated/screens/sketch-inference.png)
 

@@ -286,7 +286,7 @@ public static partial class SketchCommands
             "on-within" => $"on {ordered[0]} {ordered[1]} within",
             _ => $"{offer} {string.Join(' ', ordered)}",
         };
-        var judged = Judge(s, m.Node, [], [], line);
+        var judged = Judge(s, m.Node, [], line, chosen: true);
         if (judged.Refused is { } refused)
         {
             return s with { Sketching = m with { Said = new SketchSaid($"{relation.Name} wasn't added: {refused}", Problem: true) } };
@@ -369,37 +369,53 @@ public static partial class SketchCommands
     /// What adding a constraint to a sketch does, worked out by solving the sketch with it first: refused, in words, if it
     /// would make a solved sketch fail (the constraints that can't all hold, as Kerf names them) or if it is wholly redundant
     /// (it takes away no freedom: it already holds, as what's there holds it); else the lines to add and the constraints to
-    /// take away, with what to say of it. A constraint that takes away a freedom is added even where part of it already
-    /// holds (Kerf's "partly redundant": Collinear on lines joined end to end, whose join already puts one end on the line;
-    /// Fix on a point already on a fixed line). Kerf would warn of that for as long as the sketch has it, which would be a
-    /// standing warning for doing the natural thing, so the part that isn't redundant is added instead where it can be said
-    /// (Parallel, for Collinear on joined lines), else a constraint the new one makes wholly redundant is taken away (an On
-    /// that a Fix now holds), and only failing both is it added as it is, the warning said. Kerf tells the two kinds of
-    /// redundancy apart only in its message's words ("is partly redundant (1 of its 2 equations)"), so they're told apart
-    /// here by what Kerf counts, the degrees of freedom: a wholly redundant constraint leaves them as they were.
-    /// <paramref name="removing"/> and <paramref name="with"/> are taken away and added first (a shape's own lines, the
-    /// inferences before this one). A sketch whose solve can't be tried (it refers to what isn't worked out yet) is let
-    /// be: its node says what's wrong once it's worked out.
+    /// take away, with what to say of it.
+    /// <para>One the maker <paramref name="chosen"/> (from the toolbar or the palette) that takes away a freedom is added
+    /// even where part of it already holds (Kerf's "partly redundant": Collinear on lines joined end to end, whose join
+    /// already puts one end on the line; Fix on a point already on a fixed line). Kerf would warn of that for as long as the
+    /// sketch has it, a standing warning for doing the natural thing, so the part that isn't redundant is added instead
+    /// where it can be said (Parallel, for Collinear on lines that share a point), else a constraint the new one makes
+    /// wholly redundant is taken away (an On that a Fix now holds; never a join or a dimension), named by what it held and
+    /// kept to be put back; and only failing both is it added as it is, Kerf's warning standing and said.</para>
+    /// <para>What Swarf infers (a click's joins and directions, a point dropped on another) is only ever added as it is,
+    /// and only where it leaves no warning behind: never substituted, never taking anything away, so a click or a drop adds
+    /// exactly what its preview showed. One that isn't clean is refused, saying why (<see cref="Unclean"/>).</para>
+    /// <para>Kerf tells the two kinds of redundancy apart only in its message's words ("is partly redundant (1 of its 2
+    /// equations)"), so they're told apart here by what Kerf counts, the degrees of freedom: a wholly redundant constraint
+    /// leaves them as they were. <paramref name="with"/> is added first (a shape's own lines, the inferences before this
+    /// one). A sketch whose solve can't be tried (it refers to what isn't worked out yet) is let be: its node says what's
+    /// wrong once it's worked out.</para>
     /// </summary>
-    private static Judged Judge(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> with, string line)
+    private static Judged Judge(AppState s, NodeId node, IReadOnlyList<string> with, string line, bool chosen)
     {
         var fine = new Judged(null, [line], [], null, []);
-        if (Trial(s, node, removing, with) is not { } before)
+        if (Trial(s, node, [], with) is not { } before)
         {
             return fine;
         }
 
-        if (Trial(s, node, removing, [.. with, line]) is not { } after)
+        if (Trial(s, node, [], [.. with, line]) is not { } after)
         {
-            return ReferenceEquals(Change(s, node, removing, [.. with, line]), s) ? fine with { Refused = "it couldn't be written into the sketch." } : fine;
+            return ReferenceEquals(Change(s, node, [], [.. with, line]), s) ? fine with { Refused = "it couldn't be written into the sketch." } : fine;
         }
 
-        switch (Compare(before, after))
+        var (refusal, partly) = Compare(before, after);
+        if (refusal is not null)
         {
-            case ({ } refused, _):
-                return fine with { Refused = refused };
-            case (_, false):
-                return fine;
+            return fine with { Refused = refusal };
+        }
+
+        if (!chosen)
+        {
+            // Inferred: as it is, and only with no warning left that wasn't there before.
+            return partly ? fine with { Refused = PartlyHolds }
+                : Warnings(after).Any(w => w.Value > Warnings(before).GetValueOrDefault(w.Key)) ? fine with { Refused = LeavesWarning }
+                : fine;
+        }
+
+        if (!partly)
+        {
+            return fine;
         }
 
         var (issues, issue) = NewRedundancies(before, after);
@@ -408,7 +424,7 @@ public static partial class SketchCommands
         // what's wanted of a constraint added in its place, or of the sketch with one taken away.
         bool Clean(SketchView? v) => v is not null && !v.State.StartsWith(NotSolved, StringComparison.Ordinal) &&
                                      Redundant(v) <= Redundant(before) && v.Solution.DegreesOfFreedom == after.Solution.DegreesOfFreedom;
-        if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, removing, [.. with, weaker])))
+        if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, [], [.. with, weaker])))
         {
             return new Judged(null, [weaker], [], why, []);
         }
@@ -419,7 +435,7 @@ public static partial class SketchCommands
             // Never a join (taking it away would part what's drawn joined) or a dimension (the maker's size): those stay,
             // and the warning with them.
             if (had.TryGetValue(id, out var c) && !c.IsDimension && c.Kind != SketchConstraintKind.Coincident &&
-                LineOf(s, node, id) is { } written && Clean(Trial(s, node, [.. removing, id], [.. with, line])))
+                LineOf(s, node, id) is { } written && Clean(Trial(s, node, [id], [.. with, line])))
             {
                 // Named by what it held, never by its id (Held), and kept to be put back (SketchSaid.Taken).
                 var added = Called(line);
@@ -434,6 +450,26 @@ public static partial class SketchCommands
                    $"is never taken away), so Kerf's warning that it's partly redundant stands. Kerf: {issue.Message}",
         };
     }
+
+    // Why an inferred constraint isn't added, besides a clash and its holding already (Compare): part of it holds already
+    // (Kerf would warn it's partly redundant), or it would leave another warning.
+    private const string PartlyHolds = "part of it already holds";
+    private const string LeavesWarning = "it would leave a warning";
+
+    /// <summary>
+    /// Why an inferred constraint wasn't added (<see cref="Judge"/>'s refusal), in a few words for the preview, with what the
+    /// maker can do instead: choose it themselves (<paramref name="name"/>, "Coincident"), which adds it as chosen. Null where
+    /// nothing is lost by its not being added: it already holds.
+    /// </summary>
+    private static string? Unclean(string refused, string name) =>
+        refused.StartsWith(AlreadyHolds, StringComparison.Ordinal) ? null
+        : refused.StartsWith(CantSolve, StringComparison.Ordinal) ? "Moved, not joined: it would clash with what holds it"
+        : refused == PartlyHolds ? $"Moved, not joined: part of it holds already. Choose {name} to add it"
+        : $"Moved, not joined: it would leave a warning. Choose {name} to add it";
+
+    // How many of each kind of warning a solve has.
+    private static Dictionary<string, int> Warnings(SketchView v) =>
+        v.Solution.Issues.GroupBy(i => i.Code.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
     /// <summary>
     /// A sketch before and after a change, compared (<see cref="Judge"/>, and a dimension's value typed over): why the change
@@ -598,7 +634,7 @@ public static partial class SketchCommands
         if (relation.Id == "distance" && b is not null && KindOf(view, a) == "line" && KindOf(view, b) == "line")
         {
             var parallel = $"parallel {a} {b}";
-            switch (Judge(s, node, [], [], parallel).Refused)
+            switch (Judge(s, node, [], parallel, chosen: true).Refused)
             {
                 case null:
                     with = [parallel];
@@ -616,7 +652,7 @@ public static partial class SketchCommands
         var what = string.Join(' ', r);
         var driving = $"{relation.Id} {what} = {measured}";
         // A dimension is one equation, so it's redundant wholly or not at all.
-        if (Judge(s, node, [], with, driving) is { Refused: null } judged)
+        if (Judge(s, node, with, driving, chosen: true) is { Refused: null } judged)
         {
             var added = Add(s, node, [.. with, driving]);
             var words = alongside is null ? judged.Said is { } w ? $"{relation.Name} added{w}" : null : $"{relation.Name} added {alongside}{judged.Said ?? "."}";

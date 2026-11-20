@@ -124,7 +124,7 @@ public sealed class SketchInferenceTests
     }
 
     /// <summary>A point dragged and let go on another is joined to it, as a click there would be, in the same undo step as
-    /// the move; with Alt held, or where the join would over-constrain the sketch, it's only moved.</summary>
+    /// the move; with Alt held, or where the join wouldn't add cleanly, it's only moved.</summary>
     [Fact]
     public async Task A_point_dragged_onto_another_and_let_go_is_joined_to_it()
     {
@@ -144,24 +144,50 @@ public sealed class SketchInferenceTests
         Assert.Equal(10, b.Start.X, 6);
     }
 
-    /// <summary>A line's free end, held level by Horizontal, dragged onto a fixed point at the same height: the join's
-    /// height already holds, so it's partly redundant, but it stops the end sliding, so it's joined (it was dropped
-    /// before, saying nothing). The Horizontal it makes wholly redundant is taken away in the same step, and said.</summary>
+    /// <summary>
+    /// A line's free end, held level by Horizontal, dragged onto a fixed point at the same height: the join's height already
+    /// holds, so it's partly redundant. What Swarf infers never takes anything away or adds a warning, so it isn't joined,
+    /// only moved; and the preview says so before the drop, with what to do instead (it used to take the Horizontal away,
+    /// unshown, as it joined).
+    /// </summary>
     [Fact]
-    public async Task A_join_that_is_partly_redundant_is_still_made_when_a_point_is_dropped()
+    public async Task A_drop_whose_join_is_partly_redundant_is_only_moved_and_the_preview_says_so()
     {
         var store = await Drawing(SketchTool.Select, "point r (20, 0)\nfix r\nline a (0, 0) (10, 0)\nfix a.start at (0, 0)\nhorizontal a");
         var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(10.1, 0), tolerance: 1));
         Assert.Equal(["a.end"], grab.Points);
         grab = SketchCommands.DragTo(grab, new Point2D(19.8, 0.3));
-        Assert.Equal([("● Point", new Point2D(20, 0))], SketchCommands.DropWords(store.State, grab, new Point2D(19.8, 0.3), 1, snapping: true));
+        Assert.Equal([("Moved, not joined: part of it holds already. Choose Coincident to add it", new Point2D(20, 0))],
+                     SketchCommands.DropWords(store.State, grab, new Point2D(19.8, 0.3), 1, snapping: true));
 
         store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(19.8, 0.3), 1, snapping: true));
         await store.Settle();
         var text = Text(store.State);
-        Assert.Contains("coincident r a.end", text);
-        Assert.DoesNotContain("horizontal a", text);
-        Assert.StartsWith("Coincident added; Horizontal: a was taken away", store.State.Sketching!.Said!.Text);
+        Assert.DoesNotContain("coincident", text);
+        Assert.Contains("horizontal a", text);
+        var a = Assert.IsType<Kerf.Sketching.SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("a"));
+        Assert.InRange(a.End.X, 19, 20); // moved, as near the pointer as Horizontal lets it
+        Assert.Null(store.State.Sketching!.Said);
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>
+    /// An arc drawn round a fixed centre from one fixed point to another as far from it: joining its end too only partly
+    /// takes a freedom away (its radius is held already by its start), so the click doesn't join it, and the preview never
+    /// offered it. A click adds exactly what the preview showed, and leaves no warning behind.
+    /// </summary>
+    [Fact]
+    public async Task A_click_whose_join_is_partly_redundant_offers_and_adds_nothing_for_it()
+    {
+        var store = await Drawing(SketchTool.Arc, "point c (0, 0)\nfix c\npoint p (10, 0)\nfix p\npoint q (0, 10)\nfix q");
+        await Click(store, 0.1, 0.1);
+        await Click(store, 10.1, 0.1);
+        Assert.DoesNotContain("● Point", Words(store, 0.1, 10.1));
+        await Click(store, 0.1, 10.1);
+        var text = Text(store.State);
+        Assert.Contains("coincident c arc1.center", text);
+        Assert.Contains("coincident p arc1.start", text);
+        Assert.DoesNotContain("arc1.end", text);
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 
@@ -206,6 +232,10 @@ public sealed class SketchInferenceTests
         var store = await Drawing(SketchTool.Select, "line a (0, 0) (10, 0)\nfix a\nline b (20, 5) (30, 5)\nfix b.end\nhorizontal b");
         var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(20.1, 5), tolerance: 1));
         grab = SketchCommands.DragTo(grab, new Point2D(10.3, 0.2)); // b stays level, so its start stays at y = 5
-        Assert.Empty(SketchCommands.DropWords(store.State, grab, new Point2D(10, 0.2), 6, snapping: true));
+        Assert.Equal([("Moved, not joined: it would clash with what holds it", new Point2D(10, 0))],
+                     SketchCommands.DropWords(store.State, grab, new Point2D(10, 0.2), 6, snapping: true));
+        store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(10, 0.2), 6, snapping: true));
+        await store.Settle();
+        Assert.DoesNotContain("coincident", Text(store.State));
     }
 }

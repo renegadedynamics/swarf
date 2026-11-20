@@ -72,62 +72,48 @@ public static partial class SketchCommands
     }
 
     /// <summary>
-    /// A shape's lines with only the inferred ones that hold without over-constraining the sketch, tried one by one in
-    /// the order they were inferred: a join, then the direction, each judged as a constraint chosen from the toolbar is
-    /// (<see cref="Judge"/>). One that would clash with what's there, or that already holds wholly, is left out, so
-    /// inference never adds what Kerf would refuse; one that takes away a freedom, though part of it already holds, is
-    /// added, with a constraint it makes wholly redundant taken away (said in the bar). What's left out isn't offered in
-    /// the preview either, which asks the same.
+    /// A shape's lines with only the inferred ones that can be added leaving no warning behind, tried one by one in the order
+    /// they were inferred: a join, then the direction, each judged as inferred (<see cref="Judge"/>). One that would clash
+    /// with what's there, that already holds, or that only partly holds already (Kerf would warn it's partly redundant), or
+    /// that would leave any other warning, is left out; nothing is ever substituted for it or taken away for it, so the
+    /// click adds exactly what the preview showed, which asks the same.
     /// </summary>
-    private static Admission Admitted(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlySet<string> inferred)
+    private static IReadOnlyList<string> Admitted(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlySet<string> inferred)
     {
         if (inferred.Count == 0)
         {
-            return new Admission(lines, [], null);
+            return lines;
         }
 
         // Asked once for each graph and shape: where things are changes as the pointer moves, but whether a constraint
-        // holds without over-constraining doesn't, so the preview doesn't solve the sketch again for every pixel.
+        // adds cleanly doesn't, so the preview doesn't solve the sketch again for every pixel.
         var key = string.Join('\n', lines.Select(Shapeless));
         var asked = Admissions.GetOrCreateValue(s.Graph);
         lock (asked)
         {
             if (asked.TryGetValue(key, out var known))
             {
-                return new Admission([.. lines.Where(l => !inferred.Contains(l) || known.Lines.Contains(Shapeless(l)))], known.Removed, known.Said);
+                return [.. lines.Where(l => !inferred.Contains(l) || known.Lines.Contains(Shapeless(l)))];
             }
         }
 
         var kept = lines.Where(l => !inferred.Contains(l)).ToList();
-        var removed = new List<string>();
-        var said = new List<string>();
         foreach (var line in lines.Where(inferred.Contains))
         {
-            var judged = Judge(s, node, removed, kept, line);
-            if (judged.Refused is null && judged.Lines is [var only] && only == line)
+            if (Judge(s, node, kept, line, chosen: false).Refused is null)
             {
                 kept.Add(line);
-                removed.AddRange(judged.Removed);
-                if (judged.Said is { } words)
-                {
-                    said.Add($"{Called(line)} added{words}");
-                }
             }
         }
 
         var admitted = kept.Where(inferred.Contains).Select(Shapeless).ToHashSet(StringComparer.Ordinal);
-        var told = said.Count == 0 ? null : string.Join(' ', said);
         lock (asked)
         {
-            asked[key] = (admitted, removed, told);
+            asked[key] = (admitted, null);
         }
 
-        return new Admission([.. lines.Where(l => !inferred.Contains(l) || admitted.Contains(l))], removed, told);
+        return [.. lines.Where(l => !inferred.Contains(l) || admitted.Contains(l))];
     }
-
-    /// <summary>A shape's lines as inference admits them, the constraints taken away because what it adds makes them
-    /// wholly redundant (by Kerf's id), and what to say of that in the bar.</summary>
-    private sealed record Admission(IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said);
 
     // An inferred line's constraint, by name: "Coincident", "On".
     private static string Called(string line) => Relations.FirstOrDefault(r => r.Id == line.Split(' ')[0])?.Name ?? line.Split(' ')[0];
@@ -136,7 +122,9 @@ public static partial class SketchCommands
     private static string Shapeless(string line) =>
         line.Split(' ') is [var kind, var id, ..] && Core.Sketching.Drawing.Entities.Contains(kind) ? $"{kind} {id}" : line;
 
-    private static readonly ConditionalWeakTable<Graph, Dictionary<string, (HashSet<string> Lines, IReadOnlyList<string> Removed, string? Said)>> Admissions = new();
+    // What's been asked, for each graph: a shape's inferred lines that add cleanly; or a drop's join, if it does, and what
+    // the preview says if it doesn't.
+    private static readonly ConditionalWeakTable<Graph, Dictionary<string, (HashSet<string> Lines, string? Note)>> Admissions = new();
 
     /// <summary>
     /// What a click there would infer, as the preview shows it before the click: each a few words with its symbol
@@ -176,7 +164,7 @@ public static partial class SketchCommands
         }
 
         var (lines, inferred, _) = Shape(s, m, clicks, snapping, tolerance);
-        var admitted = Admitted(s, m.Node, lines, inferred).Lines.Where(inferred.Contains).ToList();
+        var admitted = Admitted(s, m.Node, lines, inferred).Where(inferred.Contains).ToList();
         foreach (var line in admitted)
         {
             var words = line.Split(' ');
@@ -214,7 +202,10 @@ public static partial class SketchCommands
 
     /// <summary>Every word the preview says of what a click will infer, for checking they can all be drawn.</summary>
     public static IReadOnlyList<string> InferenceWords { get; } =
-        ["M Midpoint", "On", "+ Origin", "● Centre", "● End", "● Point", "H Horizontal", "V Vertical", "⊥ Perpendicular", "∥ Parallel", "T Tangent"];
+    [
+        "M Midpoint", "On", "+ Origin", "● Centre", "● End", "● Point", "H Horizontal", "V Vertical", "⊥ Perpendicular", "∥ Parallel", "T Tangent",
+        .. new[] { "Coincident", "On", "Midpoint", "Fix" }.SelectMany(name => new[] { CantSolve, PartlyHolds, LeavesWarning }.Select(why => Unclean(why, name)!)).Distinct(),
+    ];
 
     /// <summary>What a click is inferred to be on, in a few words with its symbol, or null if it's on nothing.</summary>
     private static string? Word(SketchClick c) => c switch

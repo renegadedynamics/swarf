@@ -355,11 +355,9 @@ public static partial class SketchCommands
         }
 
         var (shaped, inferred, next) = Shape(s, m, clicks, snapping, tolerance);
-        // What was inferred is added only where it holds without over-constraining the sketch, as the preview showed.
-        var admission = Admitted(s, m.Node, shaped, inferred);
-        var edited = AddHeld(s, m.Node, admission.Removed, admission.Lines, m.Held);
-        var said = admission.Said is { } words ? new SketchSaid(words, Problem: false) : null;
-        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [], Said = said ?? (edited.Sketching ?? m).Said } };
+        // What was inferred is added only where it adds cleanly, as the preview showed.
+        var edited = AddHeld(s, m.Node, Admitted(s, m.Node, shaped, inferred), m.Held);
+        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [] } };
     }
 
     // The drawing's lines for a finished shape, those of them inferred (joins, and a line's direction), and the clicks to

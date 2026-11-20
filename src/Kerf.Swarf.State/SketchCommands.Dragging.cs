@@ -55,8 +55,8 @@ public static partial class SketchCommands
     /// <summary>
     /// Lets go: the drawing written with where the drag left everything, one undo step; nothing if it didn't move. A
     /// single point let go where a click would snap (another point, a middle, a line or a curve, the origin: inference,
-    /// C20) is held there too, in the same step, unless <paramref name="snapping"/> is false (Alt held) or that would
-    /// over-constrain the sketch.
+    /// C20) is held there too, in the same step, unless <paramref name="snapping"/> is false (Alt held) or the join wouldn't
+    /// add cleanly: then it's only moved, as the preview said before the drop (<see cref="DropWords"/>).
     /// </summary>
     public static AppState Drop(AppState s, SketchGrab grab, Point2D? at = null, double tolerance = 0, bool snapping = false)
     {
@@ -66,19 +66,25 @@ public static partial class SketchCommands
         }
 
         var join = at is { } point ? DropJoin(s, grab, point, tolerance, snapping) : null;
-        var dropped = Edit(s, grab.Node, (sketch, ids) =>
+        return Edit(s, grab.Node, (sketch, ids) =>
         {
             var moved = SketchNodes.WithPositions(sketch, grab.Solution, ids);
-            return join is not { } j ? moved
-                : SketchNodes.Add(Without(moved, ids, j.Removed), [j.Line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
+            return join is not { Line: { } line } ? moved
+                : SketchNodes.Add(moved, [line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
         });
-        return join is { Said: { } said } && dropped.Sketching is { } m ? dropped with { Sketching = m with { Said = new SketchSaid(said, Problem: false) } } : dropped;
     }
 
-    /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it: none if
-    /// it wouldn't (more than one point grabbed, nothing there, Alt held, or it would over-constrain the sketch).</summary>
+    /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it; or,
+    /// where it snaps to something but the join wouldn't add cleanly, that it would only be moved, why, and what to do
+    /// instead (choose the constraint, which adds it as chosen). None if it would snap to nothing (more than one point
+    /// grabbed, nothing there, Alt held), or the join already holds.</summary>
     public static IReadOnlyList<(string Words, Point2D At)> DropWords(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping) =>
-        DropJoin(s, grab, at, tolerance, snapping) is { } join && Word(join.Click) is { } word ? [(word, join.Click.At)] : [];
+        DropJoin(s, grab, at, tolerance, snapping) switch
+        {
+            { Line: not null } join when Word(join.Click) is { } word => [(word, join.Click.At)],
+            { Note: { } note } join => [(note, join.Click.At)],
+            _ => [],
+        };
 
     /// <summary>
     /// The points joined to a point by the sketch's joins (coincident), one after another, besides the point itself: the
@@ -105,9 +111,9 @@ public static partial class SketchCommands
         return joined;
     }
 
-    // The line of the drawing that holds a dragged point where it's let go, the click it's inferred from, the constraints
-    // it makes wholly redundant (taken away with it), and what to say of that; or none.
-    private static (string Line, SketchClick Click, IReadOnlyList<string> Removed, string? Said)? DropJoin(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping)
+    // Where a dragged point let go would snap: the line of the drawing that holds it there, if it adds cleanly (judged as
+    // inferred: never substituted, never taking anything away); else none, and what the preview says of that.
+    private static (string? Line, SketchClick Click, string? Note)? DropJoin(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping)
     {
         if (grab.Points is not [var point] || !snapping)
         {
@@ -134,28 +140,27 @@ public static partial class SketchCommands
         }
 
         // Asked of the sketch as it will be once let go, once for each graph, point and join (where it is doesn't change
-        // whether it holds without over-constraining, so a drag doesn't solve twice more each step).
+        // whether it adds cleanly, so a drag doesn't solve twice more each step).
         var key = $"drop {point}\n{line}";
         var asked = Admissions.GetOrCreateValue(s.Graph);
         lock (asked)
         {
             if (asked.TryGetValue(key, out var known))
             {
-                return known.Lines.Count > 0 ? (line, click, known.Removed, known.Said) : null;
+                return (known.Lines.Count > 0 ? line : null, click, known.Note);
             }
         }
 
         var moved = SketchNodes.WithPositions(place.Node, grab.Solution, SketchText.Ids(s.Graph, place.Node));
         var trial = s with { Graph = s.Graph.Replace(moved) };
-        var judged = Judge(trial with { Results = s.Results, ResultsOf = trial.Graph }, grab.Node, [], [], line);
-        var held = judged.Refused is null && judged.Lines is [var only] && only == line;
-        var said = judged.Said is { } words ? $"{Called(line)} added{words}" : null;
+        var refused = Judge(trial with { Results = s.Results, ResultsOf = trial.Graph }, grab.Node, [], line, chosen: false).Refused;
+        var note = refused is null ? null : Unclean(refused, Called(line));
         lock (asked)
         {
-            asked[key] = (held ? [line] : [], judged.Removed, said);
+            asked[key] = (refused is null ? [line] : [], note);
         }
 
-        return held ? (line, click, judged.Removed, said) : null;
+        return (refused is null ? line : null, click, note);
     }
 
     /// <summary>
