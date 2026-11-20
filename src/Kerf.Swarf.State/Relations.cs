@@ -42,13 +42,13 @@ public static class Relations
         // The run joined by "the node above", either side.
         var nodes = place.Nodes;
         var run = new HashSet<NodeId> { id };
-        for (var j = place.Index; j > 0 && Moves.TakesAbove(nodes[j]); j--)
+        for (var j = place.Index; j > 0 && Moves.Joined(graph, nodes, j); j--)
         {
             result[nodes[j - 1].Id] = j == place.Index ? Relation.AboveDirect : Relation.AboveIndirect;
             run.Add(nodes[j - 1].Id);
         }
 
-        for (var j = place.Index + 1; j < nodes.Count && Moves.TakesAbove(nodes[j]); j++)
+        for (var j = place.Index + 1; j < nodes.Count && Moves.Joined(graph, nodes, j); j++)
         {
             result[nodes[j].Id] = j == place.Index + 1 ? Relation.AboveDirect : Relation.AboveIndirect;
             run.Add(nodes[j].Id);

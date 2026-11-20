@@ -9,8 +9,8 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>Carrying across blocks (owner, 17 November 2026): moving up, a node collects what it uses as it passes it;
-/// moving down, it pushes along what uses it; and nodes joined to it by "the node above" come too. Into a group, they
-/// all go in. Nothing any node uses changes.</summary>
+/// moving down, it pushes along what uses it; and the nodes joined to it, each working on the one before
+/// (docs/format-4.md, D1), come too. Into a group, they all go in. Nothing any node uses changes.</summary>
 public sealed class CarryTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
@@ -25,7 +25,10 @@ public sealed class CarryTests
 
     private static Node Box(string? name, Argument size) => Make("part.box", name, ("length", size), ("width", size), ("height", size));
 
-    private static Node Fillet() => Make("op.fillet", null, ("shape", Above.Instance), ("radius", Mm(1)));
+    private static Node Fillet(Node of) => Make("op.fillet", null, ("shape", new NodeReference(of.Id)), ("radius", Mm(1)));
+
+    // A node that uses nothing and that nothing uses, to stand between a node and one that uses it from further away.
+    private static Node Between() => Make("value.number", "between", ("value", Mm(1)));
 
     private static Node Cut(Argument target, Argument? tool = null) => Make("op.cut", "result", ("target", target), ("tool", tool ?? Mm(1)));
 
@@ -50,7 +53,7 @@ public sealed class CarryTests
         var size = Number("size", 10);
         var plate = Box("plate", new NodeReference(size.Id));
         var cut = Cut(new NodeReference(plate.Id), new NodeReference(hole.Id));
-        var s = State(hole, group, size, plate, cut);
+        var s = State(hole, group, size, plate, Between(), cut);
         var before = await Results(s.Graph);
 
         var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
@@ -75,11 +78,11 @@ public sealed class CarryTests
     }
 
     [Fact]
-    public void Nodes_taking_it_as_the_node_above_go_in_with_it()
+    public void Nodes_working_on_it_as_the_node_before_go_in_with_it()
     {
         var group = Group("parts");
         var plate = Box("plate", Mm(10));
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var outcome = Moves.Into(State(group, plate, fillet), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id, fillet.Id], Inside(outcome.State.Graph, group.Id));
@@ -89,22 +92,23 @@ public sealed class CarryTests
     public void Dragged_down_into_a_group_it_pushes_what_uses_it_in_after_it()
     {
         var plate = Box("plate", Mm(10));
+        var between = Between();
         var cut = Cut(new NodeReference(plate.Id));
         var group = Group("parts");
-        var s = State(plate, cut, group);
+        var s = State(plate, between, cut, group);
         Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Relink).Moved);
 
         var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id, cut.Id], Inside(outcome.State.Graph, group.Id));
-        Assert.Equal([group.Id], outcome.State.Graph.Nodes.Select(n => n.Id));
+        Assert.Equal([between.Id, group.Id], outcome.State.Graph.Nodes.Select(n => n.Id));
     }
 
     [Fact]
-    public void Dragged_down_it_brings_the_node_above_it_takes()
+    public void Dragged_down_it_brings_the_node_before_that_it_works_on()
     {
         var plate = Box("plate", Mm(10));
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var group = Group("parts");
         var outcome = Moves.Into(State(plate, fillet, group), fillet.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
@@ -168,19 +172,23 @@ public sealed class RelationTests
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
     [Fact]
-    public void The_node_above_wins_then_direct_names_then_indirect_ones()
+    public void Working_on_the_node_before_wins_then_direct_names_then_indirect_ones()
     {
         var size = Node.Create("value.number", 1, ("value", Mm(10))).WithName("size");
         var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
         var box = Node.Create("part.box", 1, ("length", new NodeReference(half.Id)), ("width", Mm(5)), ("height", Mm(5))).WithName("box");
-        var fillet = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
+        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(box.Id)), ("radius", Mm(1))).WithName("rounded");
+        var again = Node.Create("op.fillet", 1, ("shape", new NodeReference(fillet.Id)), ("radius", Mm(1)));
+        var between = Node.Create("value.number", 1, ("value", Mm(1))).WithName("between");
         var cut = Node.Create("op.cut", 1, ("target", new NodeReference(fillet.Id)), ("tool", Mm(1)));
-        var after = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", Mm(1)));
-        var r = Relations.Of(Graph.Of(size, half, box, fillet, cut, after), box.Id);
+        var after = Node.Create("op.fillet", 1, ("shape", new NodeReference(cut.Id)), ("radius", Mm(1)));
+        var r = Relations.Of(Graph.Of(size, half, box, fillet, again, between, cut, after), box.Id);
         Assert.Equal(Relation.UsesDirect, r[half.Id]);
         Assert.Equal(Relation.UsesIndirect, r[size.Id]);
-        Assert.Equal(Relation.AboveDirect, r[fillet.Id]);
-        Assert.Equal(Relation.UsedByDirect, r[cut.Id]); // uses the fillet, in the box's run
-        Assert.Equal(Relation.UsedByIndirect, r[after.Id]); // takes the cut as the node above
+        Assert.Equal(Relation.AboveDirect, r[fillet.Id]);  // works on the box, straight after it
+        Assert.Equal(Relation.AboveIndirect, r[again.Id]); // further along the run
+        Assert.False(r.ContainsKey(between.Id));
+        Assert.Equal(Relation.UsedByDirect, r[cut.Id]); // uses the fillet, in the box's run, from further away
+        Assert.Equal(Relation.UsedByIndirect, r[after.Id]); // works on the cut
     }
 }

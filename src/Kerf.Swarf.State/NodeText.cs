@@ -92,9 +92,10 @@ public static class NodeText
     /// <param name="graph">The graph the node is in.</param>
     /// <param name="registry">The operations.</param>
     /// <param name="node">The node.</param>
-    /// <param name="showAbove">Say "the node above" where an argument is the node above, rather than leaving it out as the
-    /// graph does: for the assistant tools (C21), where an unseen default once hid a cut with the wrong tool.</param>
-    public static string Describe(Graph graph, Registry registry, Node node, bool showAbove = false)
+    /// <param name="nameBefore">Name the node before where an input works on it, rather than leaving it out as the
+    /// graph does, where the rail shows it: for the assistant tools (C21), where an unseen input once hid a cut with the
+    /// wrong tool.</param>
+    public static string Describe(Graph graph, Registry registry, Node node, bool nameBefore = false)
     {
         var op = Commands.OperationOf(graph, registry, node.Operation);
         if (op is null)
@@ -128,10 +129,13 @@ public static class NodeText
         if (op.Category == "Selectors")
         {
             // A selector node reads as its steps, as an inline selector does, not as a list of choices.
-            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments));
+            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments), nameBefore);
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
+        // The node before, which the rail joins this row to where an input works on it (Tree.Joins): that input is left
+        // out of the text, as a chain needs no wiring (vision.md). Every other input is named.
+        var before = Tree.Before(graph, node.Id);
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
         foreach (var p in op.Parameters)
@@ -170,13 +174,18 @@ public static class NodeText
                 continue;
             }
 
-            if (a is Above && showAbove)
+            if (a is Above && nameBefore)
             {
                 parts.Add(p.Kind is ValueKind.Part or ValueKind.Sketch ? $"{p.DisplayName.ToLowerInvariant()}: the node above" : "the node above");
             }
-            else if (Argument(graph, registry, node.Id, a, p) is { Length: > 0 } text)
+            else if (!nameBefore && a is NodeReference r && r.Node == before && Tree.Joins(p))
             {
-                parts.Add(text);
+                continue; // joined by the rail
+            }
+            else if (Argument(graph, registry, node.Id, a, p, nameBefore) is { Length: > 0 } text)
+            {
+                // What an if or a loop works on reads as that, not as one more value: "If: wide, from plate".
+                parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}" : text);
             }
         }
 
@@ -259,7 +268,7 @@ public static class NodeText
     /// <summary>One argument as the graph shows it, written from the node it's for (a name hidden there reads
     /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>); empty for the node above. A choice reads as its
     /// option's name where the parameter is given, else as its key.</summary>
-    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument, Parameter? parameter = null) => argument switch
+    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument, Parameter? parameter = null, bool nameBefore = false) => argument switch
     {
         Above => "",
         NodeReference r => graph.Find(r.Node) is { } place
@@ -271,16 +280,22 @@ public static class NodeText
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) => Expressions.Write(graph, from, c),
-        Call c => Selector(graph, registry, from, c),
+        Call c => Selector(graph, registry, from, c, nameBefore),
         _ => "?",
     };
 
     /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
     /// from unless that is the node above.</summary>
-    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call)
+    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call, bool nameBefore = false)
     {
         var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
         var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
-        return call.Arguments.TryGetValue("shape", out var shape) && Argument(graph, registry, from, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
+        if (!call.Arguments.TryGetValue("shape", out var shape) ||
+            !nameBefore && shape is NodeReference r && from is { } at && Tree.Before(graph, at) == r.Node)
+        {
+            return text; // of the node before, which the rail shows
+        }
+
+        return Argument(graph, registry, from, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
     }
 }

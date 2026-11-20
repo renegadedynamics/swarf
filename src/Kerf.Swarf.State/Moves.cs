@@ -82,15 +82,15 @@ public static class Moves
             return new MoveOutcome(s, null, []);
         }
 
-        var before = new Dependencies(s.Graph);
         var name = Capital(Called(s.Graph, id));
-        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
         switch (mode)
         {
             case MoveMode.Relink:
+                var raised = Raise(s.Graph);
+                var moved = Lower(References.Rewrite(raised, raised.Move(id, to - place.Index)).Graph);
                 return Invalid(moved) is { } invalid
                     ? new MoveOutcome(s, $"{name} can't go there: {invalid}.", [])
-                    : new MoveOutcome(Commands.Edit(s, moved, id), null, Changed(s.Graph, moved, before));
+                    : new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), id), null, Changed(s.Graph, moved));
 
             default:
             {
@@ -115,7 +115,7 @@ public static class Moves
                     return new MoveOutcome(s, stopped ?? $"{name} can't be carried there.", []);
                 }
 
-                var result = Commands.Edit(s, at.Graph, id);
+                var result = Commands.Edit(s, Names.OnDemand(at.Graph, Registry.Default), id);
                 return new MoveOutcome(result, null, []) { Note = stopped is null ? null : $"Carried as far as it could go: {stopped}" };
             }
         }
@@ -182,7 +182,8 @@ public static class Moves
     /// <summary>Moves a node, and carrying, what goes with it, to a slot; references written again, then checked.</summary>
     private static MoveOutcome Place(AppState s, NodeId id, Slot slot, MoveMode mode, string where)
     {
-        var graph = s.Graph;
+        // Moved alone, the inputs that follow the order are held apart until the move is done (Raise).
+        var graph = mode == MoveMode.Relink ? Raise(s.Graph) : s.Graph;
         var name = Capital(Called(graph, id));
         if (graph.Find(id) is not { } place)
         {
@@ -375,13 +376,13 @@ public static class Moves
             var nodes = blockOf[n];
             var i = nodes.Select((x, k) => (x, k)).First(e => e.x.Id == n).k;
             var from = i;
-            while (from > 0 && TakesAbove(nodes[from]) && allowed(nodes[from - 1].Id))
+            while (from > 0 && Joined(graph, nodes, from) && allowed(nodes[from - 1].Id))
             {
                 from--;
             }
 
             var to = i;
-            while (to + 1 < nodes.Count && TakesAbove(nodes[to + 1]) && allowed(nodes[to + 1].Id))
+            while (to + 1 < nodes.Count && Joined(graph, nodes, to + 1) && allowed(nodes[to + 1].Id))
             {
                 to++;
             }
@@ -439,12 +440,13 @@ public static class Moves
                                       (relink ? "." : $". Hold Shift to move it on its own, and {Called(before, user)} will use the output of what holds it instead."), []);
         }
 
+        graph = relink ? Lower(graph) : graph;
         if (Invalid(graph) is { } bad)
         {
             return new MoveOutcome(s, $"{name} can't move {where}: {bad}.", []);
         }
 
-        var changed = References.Changed(before, graph);
+        var changed = References.Changed(s.Graph, graph);
         if (changed.Count > 0 && !relink)
         {
             var who = string.Join(", ", changed.Take(3).Select(c => Called(before, c)));
@@ -452,7 +454,7 @@ public static class Moves
                                       "Hold Shift to move it on its own, re-linking.", []);
         }
 
-        return new MoveOutcome(Commands.Edit(s, graph, id), null, changed);
+        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(graph, Registry.Default), id), null, changed);
     }
 
     // ----- Carry: units of nodes joined by "the node above" move together, with what they use or what uses them.
@@ -460,7 +462,7 @@ public static class Moves
     private static MoveOutcome Carry(AppState s, NodePlace place, int by, Dependencies before)
     {
         var nodes = place.Nodes;
-        var units = Units(nodes);
+        var units = Units(s.Graph, nodes);
         var unitOf = new int[nodes.Count];
         for (var u = 0; u < units.Count; u++)
         {
@@ -493,11 +495,11 @@ public static class Moves
             // Up: past the nearest unit above that it doesn't need; what it needs between comes too.
             var needed = Closure(mine, u => uses[u]);
             var past = Enumerable.Range(0, mine).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
-            if (past == 0 && Pinned(nodes))
+            if (past == 0 && Pinned(s.Graph, nodes))
             {
-                // Not what it uses: the first node would take a different input with anything above it.
-                return new MoveOutcome(s, $"{name} can't go above {Called(s.Graph, nodes[0].Id)}: that takes what its block starts from as " +
-                                          "the node above, so it stays first.", []);
+                // Not what it uses: the first node works on what its block starts from, and is kept next to it.
+                return new MoveOutcome(s, $"{name} can't go above {Called(s.Graph, nodes[0].Id)}: that works on what its block starts from, " +
+                                          "so it stays first.", []);
             }
 
             if (past < 0)
@@ -512,9 +514,9 @@ public static class Moves
         {
             // Down: past the nearest unit below that doesn't need it; what needs it between comes too. A first unit
             // that takes what the block starts from stays first.
-            if (mine == 0 && Pinned(nodes))
+            if (mine == 0 && Pinned(s.Graph, nodes))
             {
-                return new MoveOutcome(s, $"{name} takes what its block starts from, so it stays first.", []);
+                return new MoveOutcome(s, $"{name} works on what its block starts from, so it stays first.", []);
             }
 
             var needing = Closure(mine, u => Enumerable.Range(0, units.Count).Where(v => uses[v].Contains(u)));
@@ -535,16 +537,16 @@ public static class Moves
             return new MoveOutcome(s, $"{name} couldn't be carried without changing what a node uses, so it wasn't moved.", []);
         }
 
-        return new MoveOutcome(Commands.Edit(s, moved, place.Node.Id), null, []);
+        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), place.Node.Id), null, []);
     }
 
-    /// <summary>Runs of nodes joined by "the node above": a node that takes it is glued to the one before.</summary>
-    private static List<List<int>> Units(IReadOnlyList<Node> nodes)
+    /// <summary>Runs of nodes each working on the one before: such a node is glued to the one before it.</summary>
+    private static List<List<int>> Units(Graph graph, IReadOnlyList<Node> nodes)
     {
         var units = new List<List<int>>();
         for (var i = 0; i < nodes.Count; i++)
         {
-            if (i > 0 && TakesAbove(nodes[i]))
+            if (i > 0 && Joined(graph, nodes, i))
             {
                 units[^1].Add(i);
             }
@@ -557,21 +559,98 @@ public static class Moves
         return units;
     }
 
-    /// <summary>Whether the block's first node takes what the block starts from, which holds it first.</summary>
-    private static bool Pinned(IReadOnlyList<Node> nodes) => nodes.Count > 0 && TakesAbove(nodes[0]);
+    /// <summary>Whether the block's first node works on what the block starts from, which holds it first.</summary>
+    private static bool Pinned(Graph graph, IReadOnlyList<Node> nodes) => nodes.Count > 0 && Joined(graph, nodes, 0);
 
     // ----- Re-link: one place, named references permitting; reports the nodes whose input changes.
 
     private static MoveOutcome Relink(AppState s, NodePlace place, int to, Dependencies before)
     {
         var id = place.Node.Id;
-        var moved = References.Rewrite(s.Graph, s.Graph.Move(id, to - place.Index)).Graph;
+        var raised = Raise(s.Graph);
+        var moved = Lower(References.Rewrite(raised, raised.Move(id, to - place.Index)).Graph);
         if (Invalid(moved) is { } bad)
         {
             return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} can't move there: {bad}.", []);
         }
 
-        return new MoveOutcome(Commands.Edit(s, moved, id), null, Changed(s.Graph, moved, before));
+        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), id), null, Changed(s.Graph, moved, before));
+    }
+
+    /// <summary>
+    /// What an input that works on the node before becomes while a node is moved alone: "the node before, whichever it
+    /// is when the move is done". Inputs are references by id (D1 of docs/format-4.md), so no move changes one by
+    /// itself; but moving a node alone (Shift) has always meant that the rows joined by the rail work on whichever row
+    /// is before them afterwards, asked about first, and it keeps that meaning until the splice of F4 replaces it.
+    /// This is never in a graph a move returns: <see cref="Raise"/> puts it in and <see cref="Lower"/> takes it out.
+    /// </summary>
+    private sealed record WhicheverIsBefore : Argument
+    {
+        public static WhicheverIsBefore Instance { get; } = new();
+    }
+
+    /// <summary>The graph with each joining input that refers to the node before (<see cref="Tree.Joined"/>) held as
+    /// <see cref="WhicheverIsBefore"/>, to be moved.</summary>
+    private static Graph Raise(Graph graph)
+    {
+        var raised = graph;
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            if (Tree.Before(graph, node.Id) is not { } before)
+            {
+                continue;
+            }
+
+            var held = Tree.WithLeads(graph, Registry.Default, node, (r, _) => r.Node == before ? WhicheverIsBefore.Instance : r);
+            if (!ReferenceEquals(held, node))
+            {
+                raised = raised.Replace(held);
+            }
+        }
+
+        return raised;
+    }
+
+    /// <summary>The moved graph with each input held by <see cref="Raise"/> a reference to the node now before it; or,
+    /// where nothing is before it now, taken away, so that the node says what it needs.</summary>
+    private static Graph Lower(Graph graph)
+    {
+        var lowered = graph;
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            var before = Tree.Before(graph, node.Id);
+            var arguments = Lowered(node.Arguments, before);
+            if (!ReferenceEquals(arguments, node.Arguments))
+            {
+                lowered = lowered.Replace(node with { Arguments = arguments });
+            }
+        }
+
+        return lowered;
+    }
+
+    private static Schematiq.Collections.ISchematiqDictionary<string, Argument> Lowered(Schematiq.Collections.ISchematiqDictionary<string, Argument> arguments, NodeId? before)
+    {
+        var result = arguments;
+        foreach (var (name, argument) in arguments)
+        {
+            switch (argument)
+            {
+                case WhicheverIsBefore:
+                    result = before is { } b ? result.SetItem(name, new NodeReference(b)) : result.Remove(name);
+                    break;
+                case Call call:
+                    var inner = Lowered(call.Arguments, before);
+                    if (!ReferenceEquals(inner, call.Arguments))
+                    {
+                        result = result.SetItem(name, call with { Arguments = inner });
+                    }
+
+                    break;
+            }
+        }
+
+        return result;
     }
 
     // ----- The graph's checks
@@ -664,12 +743,12 @@ public static class Moves
 
         var nodes = place.Nodes;
         var (from, to) = (place.Index, place.Index);
-        while (from > 0 && TakesAbove(nodes[from]))
+        while (from > 0 && Joined(graph, nodes, from))
         {
             from--;
         }
 
-        while (to + 1 < nodes.Count && TakesAbove(nodes[to + 1]))
+        while (to + 1 < nodes.Count && Joined(graph, nodes, to + 1))
         {
             to++;
         }
@@ -677,18 +756,13 @@ public static class Moves
         return [.. nodes.Skip(from).Take(to - from + 1).Select(n => n.Id)];
     }
 
-    /// <summary>Whether a node takes "the node above": an argument of its own, or, through a block's first node, what
-    /// the block starts from, which is the node above its owner (C8).</summary>
-    public static bool TakesAbove(Node node) =>
-        HasAbove(node.Arguments.Values) || node.Blocks.Any(b => b.Nodes.Count > 0 && TakesAbove(b.Nodes[0]));
-
-    private static bool HasAbove(IEnumerable<Argument> arguments) => arguments.Any(a => a switch
-    {
-        Above => true,
-        PathReference p => HasAbove([p.Root]),
-        Call c => HasAbove(c.Arguments.Values),
-        _ => false,
-    });
+    /// <summary>
+    /// Whether the node at a place in a block works on the node before it (<see cref="Tree.Joined"/>): the one before
+    /// it in the block, or, for the block's first node, what the block starts from (<see cref="Tree.Before"/>). Such
+    /// nodes make a run: the list joins them by its rail, and a run moves together.
+    /// </summary>
+    public static bool Joined(Graph graph, IReadOnlyList<Node> nodes, int index, Registry? registry = null) =>
+        Tree.Joined(graph, registry ?? Registry.Default, nodes[index], index > 0 ? nodes[index - 1].Id : Tree.Before(graph, nodes[index].Id));
 
     private static HashSet<NodeId> Subtree(Node node)
     {

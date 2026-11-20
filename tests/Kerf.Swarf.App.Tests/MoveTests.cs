@@ -8,7 +8,9 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>Reordering nodes within a block (release-0.2.0.md): no move leaves the graph invalid, and the mode says what
-/// may change: nothing (Keep), nothing while carrying what must come (Carry), or "the node above" on purpose (Relink).</summary>
+/// may change: nothing while carrying what must come (Carry), or, moved alone, what the nodes that work on the node
+/// before them work on (Relink). Inputs are references by id (docs/format-4.md, D1): a node "works on the node before"
+/// when its lead, or another solid it takes, refers to that node.</summary>
 public sealed class MoveTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
@@ -23,9 +25,9 @@ public sealed class MoveTests
 
     private static Node Cylinder(string? name = null) => Make("part.cylinder", name, ("radius", Mm(4)), ("height", Mm(10)));
 
-    private static Node Fillet() => Make("op.fillet", null, ("shape", Above.Instance), ("radius", Mm(1)));
+    private static Node Fillet(Node of) => Make("op.fillet", null, ("shape", new NodeReference(of.Id)), ("radius", Mm(1)));
 
-    private static Node Move() => Make("op.move", null, ("shape", Above.Instance));
+    private static Node Move(Node of) => Make("op.move", null, ("shape", new NodeReference(of.Id)));
 
     private static Node Number(string name) => Make("value.number", name, ("value", Mm(10)));
 
@@ -57,24 +59,39 @@ public sealed class MoveTests
     }
 
     [Fact]
-    public void On_its_own_it_comes_between_a_node_and_the_one_taking_it_as_the_node_above_saying_so()
+    public void On_its_own_it_comes_between_a_node_and_the_one_working_on_it_saying_so()
     {
-        // The fillet takes the plate as the node above: with the boss between them, it takes the boss.
+        // The fillet works on the plate, the node before it: with the boss put between them, alone, it works on the
+        // boss, as Shift has always meant, and the move says so. Its inputs are references, to the boss now.
         var plate = Box("plate");
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var boss = Cylinder("boss");
         var outcome = Moves.Step(State(plate, fillet, boss), boss.Id, -1, MoveMode.Relink);
         Assert.True(outcome.Moved);
         Assert.Equal([fillet.Id], outcome.Relinked);
+        Assert.Equal(new NodeReference(boss.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
     }
 
     [Fact]
-    public void Carry_moves_a_chain_joined_by_the_node_above_as_one_and_keeps_the_graph()
+    public void On_its_own_a_node_left_first_with_nothing_before_it_has_its_input_taken_away_and_says_what_it_needs()
+    {
+        // The fillet, moved alone above the plate it worked on, has no node before it: the input is missing, never left
+        // pointing at a node now below it, and never pointed at something else.
+        var plate = Box("plate");
+        var fillet = Fillet(plate);
+        var outcome = Moves.Step(State(plate, fillet), fillet.Id, -1, MoveMode.Relink);
+        Assert.True(outcome.Moved);
+        Assert.Equal([fillet.Id], outcome.Relinked);
+        Assert.False(outcome.State.Graph[fillet.Id].Arguments.ContainsKey("shape"));
+    }
+
+    [Fact]
+    public void Carry_moves_a_chain_of_nodes_each_working_on_the_one_before_as_one_and_keeps_the_graph()
     {
         var plate = Box("plate");
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var boss = Cylinder("boss");
-        var raised = Move();
+        var raised = Move(boss);
         var s = State(plate, fillet, boss, raised);
         var outcome = Moves.Step(s, boss.Id, -1, MoveMode.Carry);
         Assert.True(outcome.Moved);
@@ -84,6 +101,8 @@ public sealed class MoveTests
         // And back down, carried the same way.
         var back = Moves.Step(outcome.State, boss.Id, 1, MoveMode.Carry);
         Assert.Equal(["plate", "op.fillet", "boss", "op.move"], Order(back.State));
+        // Every input as it was, and nothing named: each node still comes straight after what it works on.
+        Assert.All(back.State.Graph.Nodes, n => Assert.True(n.Name == s.Graph[n.Id].Name && n.Arguments.SequenceEqual(s.Graph[n.Id].Arguments)));
     }
 
     [Fact]
@@ -118,13 +137,15 @@ public sealed class MoveTests
     public void Relink_moves_the_node_alone_and_says_whose_input_changes()
     {
         var plate = Box("plate");
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var boss = Cylinder("boss");
-        var raised = Move();
+        var raised = Move(boss);
         var outcome = Moves.Step(State(plate, fillet, boss, raised), boss.Id, -1, MoveMode.Relink);
         Assert.True(outcome.Moved);
         Assert.Equal(["plate", "boss", "op.fillet", "op.move"], Order(outcome.State));
-        Assert.Equal(new HashSet<NodeId> { fillet.Id, raised.Id }, outcome.Relinked.ToHashSet()); // each now takes another
+        Assert.Equal(new HashSet<NodeId> { fillet.Id, raised.Id }, outcome.Relinked.ToHashSet()); // each now works on another
+        Assert.Equal(new NodeReference(boss.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(fillet.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
     }
 
     [Fact]
@@ -138,13 +159,15 @@ public sealed class MoveTests
     }
 
     [Fact]
-    public void A_first_node_that_takes_what_its_block_starts_from_stays_first()
+    public void A_first_node_that_works_on_what_its_block_starts_from_stays_first()
     {
-        // A loop's body: its first node cuts from what the loop starts with.
-        var cut = Make("op.cut", null, ("target", Above.Instance), ("tool", Mm(1)));
+        // A loop's body: its first node cuts from the running result, by a reference to the loop.
+        var plate = Box("plate");
+        var loop = Node.Create(Flow.Repeat, 1, ("from", new NodeReference(plate.Id))).WithName("drill");
+        var cut = Make("op.cut", null, ("target", new NodeReference(loop.Id)), ("tool", Mm(1)));
         var hole = Cylinder("hole");
-        var loop = Node.Create(Flow.Repeat, 1).WithName("drill").WithBlocks(Block.Of("body", cut, hole));
-        var s = State(Box("plate"), loop);
+        loop = loop.WithBlocks(Block.Of("body", cut, hole));
+        var s = State(plate, loop);
         var outcome = Moves.Step(s, cut.Id, 1, MoveMode.Carry);
         Assert.False(outcome.Moved);
         Assert.Contains("stays first", outcome.Refused);
@@ -189,12 +212,14 @@ public sealed class MoveTests
     public void A_re_linked_drop_says_whose_input_changes()
     {
         var plate = Box("plate");
-        var fillet = Fillet();
+        var fillet = Fillet(plate);
         var boss = Cylinder("boss");
-        var raised = Move();
+        var raised = Move(boss);
         var outcome = Moves.To(State(plate, fillet, boss, raised), boss.Id, 0, MoveMode.Relink);
         Assert.Equal(["boss", "plate", "op.fillet", "op.move"], Order(outcome.State));
-        Assert.Equal([raised.Id], outcome.Relinked); // the move now takes the fillet
+        Assert.Equal([raised.Id], outcome.Relinked); // the move now works on the fillet
+        Assert.Equal(new NodeReference(fillet.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
     }
 
     [Fact]
@@ -206,14 +231,36 @@ public sealed class MoveTests
     }
 
     [Fact]
-    public void A_first_node_taking_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses()
+    public void A_first_node_working_on_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses()
     {
-        var fillet = Fillet();
+        // In an if's branch: the fillet works on what the if is given, and a group after it can't be carried above it.
+        var plate = Box("plate");
+        var test = Node.Create(Flow.If, 1, ("from", new NodeReference(plate.Id))).WithName("test");
+        var fillet = Fillet(test);
         var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes"));
-        var outcome = Moves.Step(State(fillet, group), group.Id, -1, MoveMode.Carry);
+        var outcome = Moves.Step(State(plate, test.WithBlocks(Block.Of("then", fillet, group), Block.Of("else"))), group.Id, -1, MoveMode.Carry);
         Assert.False(outcome.Moved);
         Assert.Contains("stays first", outcome.Refused);
         Assert.DoesNotContain("what it uses", outcome.Refused);
+    }
+
+    [Fact]
+    public void A_named_reference_to_the_node_before_joins_as_any_does_and_one_further_away_never_follows_the_order()
+    {
+        // Two cuts of the same plate. The first comes straight after the plate, so it is joined to it; the second
+        // refers to it from further away. Moving the hole between the plate and the first cut, alone, re-links that cut
+        // and never the second: only what works on the node before follows the order.
+        var plate = Box("plate");
+        var first = Make("op.cut", "first", ("target", new NodeReference(plate.Id)), ("tool", Mm(1)));
+        var second = Make("op.cut", "second", ("target", new NodeReference(plate.Id)), ("tool", Mm(1)));
+        var hole = Cylinder("hole");
+        var s = State(plate, first, second, hole);
+        Assert.Equal([plate.Id, first.Id], Moves.Run(s.Graph, plate.Id));
+        var outcome = Moves.To(s, hole.Id, 1, MoveMode.Relink);
+        Assert.Equal(["plate", "hole", "first", "second"], Order(outcome.State));
+        Assert.Equal([first.Id], outcome.Relinked);
+        Assert.Equal(new NodeReference(hole.Id), outcome.State.Graph[first.Id].Arguments["target"]);
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[second.Id].Arguments["target"]);
     }
 }
 
@@ -251,7 +298,7 @@ public sealed class MoveUiTests
         window.Show();
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet")); // takes the box as the node above
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet")); // works on the box, the node before it
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
         await Settle(view);
         var cylinder = view.Store.State.Selected!.Value;
@@ -437,8 +484,9 @@ public sealed class DragUiTests
         var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
         var other = Number("other");
         var plate = Node.Create("part.box", 1, ("length", new NodeReference(half.Id))).WithName("plate");
+        var between = Number("between");
         var cut = Node.Create("op.cut", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(plate.Id))).WithName("cut");
-        view.Store.Dispatch(s => s with { Graph = Graph.Of(size, half, other, plate, cut) });
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(size, half, other, plate, between, cut) });
         await Settle(view);
         Assert.Null(Named(view, "Node2").Tag);
 
@@ -448,7 +496,8 @@ public sealed class DragUiTests
         Assert.Equal(Tokens.Faint(Tokens.Uses), Named(view, "Node1").Tag); // through half
         Assert.Equal(Tokens.Tint(Tokens.Uses), Named(view, "Node2").Tag);
         Assert.Null(Named(view, "Node3").Tag);
-        Assert.Equal(Tokens.Tint(Tokens.UsedBy), Named(view, "Node5").Tag);
+        Assert.Null(Named(view, "Node5").Tag);
+        Assert.Equal(Tokens.Tint(Tokens.UsedBy), Named(view, "Node6").Tag); // by name, from further down: not joined to it
         view.Graph.CancelDrag();
         Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
         await Settle(view);
@@ -533,18 +582,29 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Runs_show_a_rail_an_anchor_where_they_hang_from_the_start_and_fold_when_long_while_dragging()
     {
-        Node Fillet() => Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        Node Fillet(Node of) => Node.Create("op.fillet", 1, ("shape", new NodeReference(of.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        var first = Fillet(); // takes what the graph starts from: anchored
+
+        // A loop whose body's first node works on its running result: anchored to the block's start. Then a box and
+        // five fillets, each of the one before: a run, joined by the rail.
+        var loop = Node.Create(Flow.Repeat, 1).WithName("loop");
+        loop = loop.WithBlocks(Block.Of("body", Fillet(loop)));
         var box = Node.Create("part.box", 1).WithName("box");
-        view.Store.Dispatch(s => s with { Graph = Graph.Of(first, box, Fillet(), Fillet(), Fillet(), Fillet(), Fillet()) });
+        var run = new List<Node> { box };
+        for (var k = 0; k < 5; k++)
+        {
+            run.Add(Fillet(run[^1]));
+        }
+
+        view.Store.Dispatch(s => s with { Graph = Graph.Of([loop, .. run]), Expanded = new HashSet<NodeId> { loop.Id } });
         await Settle(view);
-        Assert.True(Has(view, "Anchor1"));
+        Assert.True(Has(view, "Anchor1.body.1"));
+        Assert.False(Has(view, "Anchor1")); // the loop itself has nothing before it
         Assert.True(Has(view, "Rail3"));
         Assert.False(Has(view, "More"));
-        Assert.Contains("joined as the node above", LegendText(view));
+        Assert.Contains("joined: works on the node before", LegendText(view));
 
         // Dragging the box: its run of six (the box and five fillets) folds to its first and last, around "4 more", and
         // the legend says what the tints mean while dragging.
@@ -605,7 +665,7 @@ public sealed class DragUiTests
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var plate = Node.Create("part.box", 1).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("shape", Above.Instance), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
         var boss = Node.Create("part.cylinder", 1).WithName("boss");
         view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, fillet, boss) });
         await Settle(view);
@@ -624,7 +684,7 @@ public sealed class DragUiTests
         await Settle(view);
         Assert.Contains("will take a different input", LegendText(view));
 
-        // Pushed up one place, alone: between the plate and its fillet, which now takes the boss (amber).
+        // Pushed up one place, alone: between the plate and its fillet, which would now work on the boss (amber).
         for (var k = 1; k <= 20; k++)
         {
             var at = from - new Avalonia.Point(0, 6) + (up - from + new Avalonia.Point(0, 6)) * (k / 20.0);

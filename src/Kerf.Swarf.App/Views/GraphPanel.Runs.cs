@@ -9,12 +9,14 @@ namespace Kerf.Swarf.App.Views;
 
 public sealed partial class GraphPanel
 {
-    // ----- Runs joined by "the node above" (owner, 18 November 2026)
+    // ----- Runs: rows each working on the one before (owner, 18 November 2026; a picture of the references since D1)
 
     /// <summary>
-    /// Shows a row's place in a run joined by "the node above": a rail in the gutter to the row above and below, and a
-    /// cap where the run hangs from its block's start (a first node taking what the block starts from, which keeps it
-    /// first). While dragging, the run's rows also join into one outlined card.
+    /// Shows a row's place in a run, rows each working on the one before (<see cref="Moves.Joined"/>): a rail in the
+    /// gutter to the row above and below, and a cap where the run hangs from its block's start (a first node working on
+    /// what the block starts from, which keeps it first). While dragging, the run's rows also join into one outlined
+    /// card. The rail is drawn from the references and stores nothing: put a node between two rows and the rail between
+    /// them goes, while the lower row's input stays what it was, now named in its text.
     /// </summary>
     private void Join(Border view, Node node, int depth, bool up, bool down, bool anchored)
     {
@@ -40,7 +42,7 @@ public sealed partial class GraphPanel
         if (anchored)
         {
             var cap = new Border { Width = 8, Height = 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x - 3, -6, 0, 0) };
-            ToolTip.SetTip(cap, "Takes what its block starts from as the node above, so it stays first");
+            ToolTip.SetTip(cap, "Works on what its block starts from, so it stays first");
             cap.Name = "Anchor" + view.Name?["Node".Length..];
             panel.Children.Insert(0, cap);
             parts.Add(cap);
@@ -90,7 +92,7 @@ public sealed partial class GraphPanel
         for (var i = 0; i < nodes.Count;)
         {
             var j = i;
-            while (j + 1 < nodes.Count && Moves.TakesAbove(nodes[j + 1]))
+            while (j + 1 < nodes.Count && Moves.Joined(_store.State.Graph, nodes, j + 1, _store.Registry))
             {
                 j++;
             }
@@ -112,7 +114,7 @@ public sealed partial class GraphPanel
         var x = depth * Indent + 8;
         var rail = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(x, -4, 0, -4) };
         rail.Token(Border.BackgroundProperty, _dragRun.Contains(first) ? Tokens.Joined : Tokens.Border);
-        var text = Ui.Text($"⋯ {count} more, joined as the node above", Tokens.TextSmall, Tokens.Muted);
+        var text = Ui.Text($"⋯ {count} more, each working on the one before", Tokens.TextSmall, Tokens.Muted);
         text.Margin = new Thickness(depth * Indent + NumberWidth, 0, 0, 0);
         var row = new Border
         {

@@ -58,8 +58,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             text.Append(new string(' ', depth * 2)).AppendLine(Line(node));
             foreach (var block in node.Blocks)
             {
-                text.Append(new string(' ', (depth + 1) * 2)).AppendLine(CultureInfo.InvariantCulture,
-                    $"{block.Name}:{(block.Nodes.Count == 0 ? " (empty: passes the node above through)" : "")}");
+                // An empty branch gives what its if or switch is given (D3 of docs/format-4.md); with nothing given, an error.
+                var empty = block.Nodes.Count > 0 ? ""
+                    : node.Operation is not (Flow.If or Flow.Switch) ? " (empty)"
+                    : node.Arguments.ContainsKey(Flow.From) ? " (empty: gives its From)" : " (empty, and it has no From to give)";
+                text.Append(new string(' ', (depth + 1) * 2)).AppendLine(CultureInfo.InvariantCulture, $"{block.Name}:{empty}");
                 Nodes(text, block.Nodes, depth + 2);
             }
         }
@@ -69,7 +72,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private string Line(Node node)
     {
         var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "");
-        return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, showAbove: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
+        return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, nameBefore: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }
 
     // A result as the graph's output column says it for a node of an operation (a sketch's line by its length, a
@@ -157,7 +160,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         else if (p.Lead)
         {
-            parts.Add("the node above unless given");
+            parts.Add("a new node is given the node before it, unless you give another");
         }
         else
         {
@@ -199,8 +202,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
-                ? (NodeText.Argument(Graph, Registry, id, a, p) is { Length: > 0 } t ? t : "the node above")
-                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Lead ? "not given" : "MISSING";
+                ? (NodeText.Argument(Graph, Registry, id, a, p, nameBefore: true) is { Length: > 0 } t ? t : "the node above")
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Optional ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
         }
 
@@ -389,19 +392,21 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return await Report("Named", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes a node, with its blocks. Nodes that referred to it say so, loudly.</summary>
+    /// <summary>Deletes a node, with its blocks. No other node comes to use something else: an input that used it is
+    /// left missing, or keeps a reference that fails, and its node says so, loudly (Commands.DeleteNode).</summary>
     public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
         var said = Line(Graph[id]);
-        Edit(s => Commands.DeleteNode(s, id));
+        Edit(s => Commands.DeleteNode(s, id, Registry));
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         return $"Deleted {said}\n{Summary()}";
     }
 
     /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's
-    /// owner). Up and down re-link, as an assistant's move is meant: nodes taking "the node above" take the new one,
-    /// and the reply names them; a move that would put a named reference below what it names is refused.</summary>
+    /// owner). Up and down re-link, as an assistant's move has been meant: nodes that work on the node before them work
+    /// on whichever is before them afterwards, and the reply names them; a move that would put any other reference
+    /// below what it names is refused. (With F4 of docs/format-4.md an assistant's move changes no input.)</summary>
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);

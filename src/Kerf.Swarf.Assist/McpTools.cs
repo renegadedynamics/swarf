@@ -26,7 +26,13 @@ public static class McpTools
         few nodes; `picture` to look at the result, and `describe` to check sizes; `check` at the end. An ERROR or
         WARNING is never noise: fix its cause.
 
-        Nodes run top to bottom, and most operations take the node above as their shape. Nodes are named by name or place:
+        Nodes run top to bottom. Every input that is another node's result is a reference to that node, kept by the
+        node itself, not its place: adding a node between two others changes what neither uses, and deleting a node
+        leaves what used it missing an input, never handed another. A new node is given the node before it as its lead
+        (its shape, its sketch, a loop's From) unless you give that input; `above` in an argument is shorthand for the
+        node before, read once, when you give it. An if, a switch and a loop work on their From: an empty branch gives
+        it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
+        it, or in a loop the running result. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, a choice by its name
         or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
         a number's expression (inputs.length - 2 * wall, floor(inner / 15), wall + 2: names bare or with @; + - * /,
@@ -137,11 +143,11 @@ public static class McpTools
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchDimension(node, dimension, name, value)));
-        Add("delete", "Deletes a node, with its blocks.",
+        Add("delete", "Deletes a node, with its blocks. No other node comes to use something else in its place: an input that used it is left missing (or, where it has a default, kept and failing), which the reply counts as errors and check lists.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Delete(node)));
-        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). Up and down re-link: nodes that take the node above take whichever is above them now, and the reply names them; a move that would put a named reference below what it names is refused.",
+        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). Up and down re-link: a node that works on the node before it (its shape, sketch or From refers to that node) works on whichever node is before it afterwards, and the reply names each node this changes; a move that would put any other reference below what it names is refused.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

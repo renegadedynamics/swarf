@@ -169,7 +169,7 @@ public sealed partial class GraphPanel
 
         if (_dragRun.Contains(id))
         {
-            // The run held lifts as one card: what's joined as the node above goes where it goes.
+            // The run held lifts as one card: what's joined to it, each working on the one before, goes where it goes.
             border.Token(Border.BackgroundProperty, Tokens.Selected);
             border.ZIndex = 10;
             _carried.Add(border);

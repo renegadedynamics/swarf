@@ -4,28 +4,33 @@ using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
 
-/// <summary>Example graphs, to open from the palette and to test and take screenshots with.</summary>
+/// <summary>Example graphs, to open from the palette and to test and take screenshots with. Every input is a reference
+/// by id (D1 of docs/format-4.md): where a node works on the one before it, the list joins the two by its rail.</summary>
 public static class Examples
 {
+    private static NodeReference Ref(Node node) => new(node.Id);
+
+    // The edges of a node's solid that some steps select.
+    private static Call Edges(Node of, string steps) =>
+        Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+
     /// <summary>A bracket: a plate with rounded corners, a boss with a bore, a slot, and the boss's top edges rounded.</summary>
     public static Graph Bracket()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
-        static Call Edges(string steps) => Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Above.Instance);
-        var up = Above.Instance;
 
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(8))).WithName("plate");
-        var corners = Node("op.fillet", ("shape", up), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Mm(6)));
+        var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Mm(6)));
         var boss = Node("part.cylinder", ("radius", Mm(13)), ("height", Mm(14))).WithName("boss");
-        var raised = Node("op.move", ("shape", up), ("by", new Literal(new VectorValue(0, 0, 7))));
-        var body = Node("op.join", ("target", new NodeReference(corners.Id)), ("tool", new NodeReference(raised.Id)));
+        var raised = Node("op.move", ("shape", Ref(boss)), ("by", new Literal(new VectorValue(0, 0, 7))));
+        var body = Node("op.join", ("target", Ref(corners)), ("tool", Ref(raised)));
         var bore = Node("part.cylinder", ("radius", Mm(7)), ("height", Mm(60))).WithName("bore");
-        var bored = Node("op.cut", ("target", new NodeReference(body.Id)), ("tool", new NodeReference(bore.Id)));
-        var rounded = Node("op.fillet", ("shape", up), ("edges", Edges(".GroupBy(Axis.Z).Last()")), ("radius", Mm(1.5)));
+        var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
+        var rounded = Node("op.fillet", ("shape", Ref(bored)), ("edges", Edges(bored, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1.5)));
         var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20))).WithName("slot");
-        var placed = Node("op.move", ("shape", up), ("by", new Literal(new VectorValue(0, -18, 0))));
-        var bracket = Node("op.cut", ("target", new NodeReference(rounded.Id)), ("tool", new NodeReference(placed.Id))).WithName("bracket");
+        var placed = Node("op.move", ("shape", Ref(slot)), ("by", new Literal(new VectorValue(0, -18, 0))));
+        var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");
         return Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket);
     }
 
@@ -37,19 +42,18 @@ public static class Examples
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
-        var up = Above.Instance;
 
         var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(50, 10)).WithName("outline");
         var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("circle");
-        var hole = Node("sketch.move", ("sketch", up), ("by", new Literal(new VectorValue(25, 0, 0)))).WithName("hole"); // the right end's centre
-        var cut = Node("sketch.cut", ("sketch", new NodeReference(outline.Id)), ("tool", up)).WithName("profile");
-        var link = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(8))).WithName("link");
-        var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", up), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
+        var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", new Literal(new VectorValue(25, 0, 0)))).WithName("hole"); // the right end's centre
+        var cut = Node("sketch.cut", ("sketch", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
+        var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
+        var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", Ref(link)), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
-        var onTop = Node("sketch.on-face", ("sketch", up), ("face", new NodeReference(top.Id)));
+        var onTop = Node("sketch.on-face", ("sketch", Ref(boss)), ("face", Ref(top)));
         // The boss, joined to the link in the same node.
-        var raised = Node("op.extrude-sketch", ("sketch", up), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
-                         ("target", new NodeReference(link.Id))).WithName("part");
+        var raised = Node("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
+                         ("target", Ref(link))).WithName("part");
         return Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised);
     }
 
@@ -85,7 +89,7 @@ public static class Examples
         var outline = Core.Sketching.SketchNodes.Create(drawing,
             Node("value.number", ("value", new NodeReference(length.Id))).WithName("centres"),
             Node("value.number", ("value", Mm(8))).WithName("radius")).WithName("outline");
-        var link = Node("op.extrude-sketch", ("sketch", Above.Instance), ("distance", Mm(4))).WithName("link");
+        var link = Node("op.extrude-sketch", ("sketch", Ref(outline)), ("distance", Mm(4))).WithName("link");
         return Graph.Of(length, outline, link);
     }
 
@@ -101,16 +105,15 @@ public static class Examples
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
         static Argument Of(Node owner, string name) =>
             new PathReference(new NodeReference(owner.Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep(name)));
-        static Call Edges(string steps) => Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Above.Instance);
 
         var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
         var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
             Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2), "b"))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
-        var corners = Node("op.fillet", ("shape", Above.Instance), ("edges", Edges(".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
+        var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
         var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
-        var spacer = Node("op.cut", ("target", new NodeReference(corners.Id)), ("tool", Above.Instance)).WithName("spacer");
+        var spacer = Node("op.cut", ("target", Ref(corners)), ("tool", Ref(bore))).WithName("spacer");
         return Graph.Of(inputs, derived, plate, corners, bore, spacer);
     }
 
@@ -124,12 +127,11 @@ public static class Examples
         static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
-        var up = Above.Instance;
 
         // The function: cut a hole of a radius from a shape, moved by a vector.
         var cylinder = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
-        var moved = Node("op.move", ("shape", up), ("by", new Input("at")));
-        var cut = Node("op.cut", ("target", new Input("shape")), ("tool", up));
+        var moved = Node("op.move", ("shape", Ref(cylinder)), ("by", new Input("at")));
+        var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Ref(moved)));
         var hole = new Function("fn.hole", "Hole",
         [
             new FunctionInput("shape", ValueKind.Part),
@@ -144,13 +146,13 @@ public static class Examples
         var plate = Node("part.box", ("length", new NodeReference(length.Id)), ("width", Mm(24)), ("height", Mm(6))).WithName("plate");
 
         // Each pass: the hole's x, (pass + 0.5) × pitch − half, so the holes are spread evenly about the plate's
-        // centre; then the hole cut from the running result, which starts as the plate.
-        var loop = Node("flow.repeat", ("count", new NodeReference(holes.Id))).WithName("drilled");
+        // centre; then the hole cut from the running result, which starts as the plate: the loop's From.
+        var loop = Node("flow.repeat", ("count", Ref(holes)), ("from", Ref(plate))).WithName("drilled");
         var x = Number("x", Expression("math.subtract",
             Expression("math.multiply", Expression("math.add", new LoopVariable(loop.Id), Plain(0.5), "b"), new NodeReference(pitch.Id)),
             new NodeReference(half.Id)));
-        var vector = Node("value.vector", ("x", up));
-        var call = Node("fn.hole", ("shape", new NodeReference(loop.Id)), ("at", up));
+        var vector = Node("value.vector", ("x", Ref(x)));
+        var call = Node("fn.hole", ("shape", Ref(loop)), ("at", Ref(vector)));
         loop = loop.WithBlocks(Block.Of("body", x, vector, call));
         return Graph.Of(length, holes, pitch, half, plate, loop) with { Functions = [hole] };
     }

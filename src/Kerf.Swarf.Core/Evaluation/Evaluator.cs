@@ -716,9 +716,10 @@ public sealed class Evaluator
                 // result, or the node above an if (C8); in C# that is the loop's running variable.
                 if (s.Parent is { } parent && parent.Nodes[s.ParentIndex].Id == id)
                 {
+                    var owner = Describe(parent.Nodes[s.ParentIndex], s.ParentIndex);
                     return s.Seed is { } seed
-                        ? (seed, Describe(parent.Nodes[s.ParentIndex], s.ParentIndex) + "'s running result")
-                        : (Fail("swarf.no-node-above", $"{parameter.DisplayName} refers to the block's owner, which has nothing above it."), "");
+                        ? (seed, s.Loop is null ? $"what {owner} works on" : $"{owner}'s running result")
+                        : (Fail("swarf.no-from", $"{parameter.DisplayName} refers to what {owner} works on, and it has no From: give it one, or refer to another node."), "");
                 }
 
                 for (var i = 0; i < s.Nodes.Count; i++)
