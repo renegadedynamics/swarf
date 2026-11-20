@@ -369,7 +369,8 @@ public sealed class Evaluator
                     }
 
                     await Task.WhenAll(block.Tasks).ConfigureAwait(false);
-                    return solved.Result;
+                    // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
+                    return solved.Result is SketchValue drawn && values[0] is PlaneValue plane ? BuiltIn.OnPlane(drawn, plane) : solved.Result;
                 }
 
                 case Flow.List:

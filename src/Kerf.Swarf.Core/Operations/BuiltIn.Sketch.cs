@@ -31,17 +31,31 @@ public static partial class BuiltIn
 
     /// <summary>
     /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles and arcs held by constraints and dimensions, each a
-    /// node in its blocks, solved together by Kerf.Sketching. The evaluator runs it (its numbers, then the solve:
-    /// Sketching.SketchNodes), so its own Evaluate is never called.
+    /// node in its blocks, solved together by Kerf.Sketching, on its plane (D11 of docs/format-4.md): a standard plane, a
+    /// plane node, or one flat face, by the face's frame (D10). The evaluator runs it (its numbers, then the solve:
+    /// Sketching.SketchNodes, then the result put on the plane), so its own Evaluate is never called. It is a source: no
+    /// lead and no base (D2 rule 5), though its plane, a reference like any other, is followed when a step takes the
+    /// face's solid's place (D2 rule 3).
     /// </summary>
     private static Operation DrawnSketch() => new()
     {
         Id = Flow.Sketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
-        Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf. Its " +
+        Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf, drawn on a " +
+                        "plane: XY, XZ or YZ, moved along its normal if need be, a plane node, or a flat face picked in the view. Its " +
                         "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
-                        "constraints are nodes too, drawn in the view. Its points, unless construction, stay in the sketch beside " +
-                        "its faces, where a Hole node puts holes.",
-        Parameters = [],
+                        "constraints are nodes too, drawn in the view. Every sketch has an origin, the point (0, 0) on its plane, which " +
+                        "its constraints can hold things to by the name origin. A new sketch is empty. Its points, unless construction, " +
+                        "stay in the sketch beside its faces, where a Hole node puts holes.",
+        Parameters =
+        [
+            PlaneInput("plane", "Plane", "XY") with
+            {
+                Documentation = "The plane it is drawn on: XY, XZ or YZ, moved along its normal if need be (XY + 10 mm), a plane node, or one " +
+                                "flat face. On a face, its origin is the model's origin dropped onto the face, X along the model's X on a face " +
+                                "nearer flat than upright, else Y up the model's Z (Plane of a face puts the origin at the face's centre). " +
+                                Normals,
+            },
+        ],
         Output = ValueKind.Sketch,
         Chain = Chain.None,
         Evaluate = _ => new ErrorValue("swarf.internal", "A sketch is run by the evaluator, with its numbers."),
@@ -85,6 +99,12 @@ public static partial class BuiltIn
             {
                 Documentation = "Where the origin is up and down the text.",
             },
+            // D12's last row, built with F11: Text makes a sketch, so it takes a plane as a Sketch does.
+            PlaneInput("plane", "Plane", "XY") with
+            {
+                Documentation = "The plane the text is on: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face, by " +
+                                "the face's frame, as a Sketch's.",
+            },
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.None,
@@ -97,16 +117,40 @@ public static partial class BuiltIn
                 return ErrorValue.From(result);
             }
 
-            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong).
-            return new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) };
+            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong). The plane's own warnings
+            // (a face whose selection changed) go with it.
+            return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
-        Export = e => $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
-                      $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
-                      $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)})).Value",
+        Export = e => OnPlane(e, $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+                                 $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
+                                 $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)})).Value"),
     };
 
+    /// <summary>
+    /// A sketch drawn in its own XY put on its plane (D11): a Sketch's and a Text's result. On XY itself it is left as it
+    /// is, not moved by nothing, so a sketch on XY is the very sketch it was before sketches took a plane. The plane's
+    /// warnings (a face's selection that changed, its frame turned) are the sketch's too: what it stands on may not be
+    /// what it was made on, and that is said where the sketch is.
+    /// </summary>
+    public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane)
+    {
+        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch }) with { Frame = plane.Plane };
+        return plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
+    }
+
+    /// <summary>Whether a plane is XY itself: its origin the model's, its X and normal the model's X and Z.</summary>
+    public static bool IsXY(Plane plane) =>
+        plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDir is { X: 1, Y: 0, Z: 0 } && plane.ZDir is { X: 0, Y: 0, Z: 1 };
+
+    /// <summary>A sketch's C# put on its plane, as <see cref="OnPlane(SketchValue, PlaneValue)"/> puts it: as it is on XY
+    /// written in, else moved by the plane's location.</summary>
+    public static string OnPlane(string sketch, string plane, Value? literal) =>
+        literal is PlaneValue { Key: "XY" } ? sketch : $"(new Location({plane}) * {sketch})";
+
+    private static string OnPlane(ExportInputs e, string sketch) => OnPlane(sketch, e["plane"], e.Literal("plane"));
+
     // Kerf spells it Center; the maker reads Centre, and the key is the maker's word.
-    /// <summary>The key of a centred choice: a primitive's Origin, a text's alignment.</summary>
+    /// <summary>The key of a centred choice: a primitive's Align, a text's alignment, a face's centre.</summary>
     public const string Centre = "centre";
 
     private static Kerf.Fonts.FontStyle StyleOf(string key) => key switch

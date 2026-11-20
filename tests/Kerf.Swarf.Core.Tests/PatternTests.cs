@@ -64,7 +64,7 @@ public sealed class PatternTests
 
         // Three 2 mm holes at x = 0, 8 and 16, through a 40 × 10 × 2 plate from x = -20 to 20 (at 20, a hole would be half off it).
         var plate = Box(40, 10, 2);
-        var hole = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(10)), ("origin", Choice("centre")));
+        var hole = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(10)), ("align", Choice("centre")));
         var holes = PartOf(await Last(plate, hole, Node("op.pattern-line", ("shape", Up), ("step", Vector(8, 0, 0)), ("count", Plain(3)),
             ("result", Choice("cut")), ("target", Ref(plate)))));
         Assert.Equal(40 * 10 * 2 - 3 * Math.PI * 2, holes.Volume, 6);
@@ -73,7 +73,7 @@ public sealed class PatternTests
     [Fact]
     public async Task Round_a_circle_all_the_way_or_over_an_angle()
     {
-        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(4)), ("origin", Choice("centre")));
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(4)), ("align", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
         var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", AxisOf("Z")),
             ("result", Choice("new")), ("target", Ref(placed)))));
@@ -103,7 +103,7 @@ public sealed class PatternTests
     public async Task Each_exports_as_Kerfs_calls_and_gives_the_graphs_result()
     {
         var half = Half();
-        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(4)), ("origin", Choice("centre")));
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(4)), ("align", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
         var boss = Box(4, 4, 4);
         var graphs = new[]
@@ -127,7 +127,7 @@ public sealed class PatternTests
     {
         // A new pattern starts joined to the solid it copies; set to Cut, its target is still that solid, and the cut
         // leaves nothing. That was silent (an empty solid); it's the node's error, saying what to change.
-        var cylinder = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("origin", Choice("centre")));
+        var cylinder = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("align", Choice("centre")));
         var pattern = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
                           ("result", Choice("cut")), ("target", Ref(cylinder)));
         var results = await new Evaluator().Evaluate(Linked(cylinder, pattern), TestContext.Current.CancellationToken);

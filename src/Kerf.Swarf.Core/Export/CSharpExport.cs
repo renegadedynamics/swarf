@@ -560,16 +560,32 @@ public static class CSharpExport
                     expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException($"{where}: there's no value called {name}.");
                 UsesSketching = true;
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
+                // Drawn in its own XY, then put on its plane (D11), as the evaluator does: as it is on XY written in.
+                var plane = node.Arguments.ContainsKey("plane") ? Arg("plane") : "Plane.XY";
+                var literal = node.Arguments.GetValueOrDefault("plane") switch
+                {
+                    Literal { Value: var v } => v,
+                    null => operation.Parameter("plane")?.Default,
+                    _ => null, // a face, a node, a plane moved: put where it is worked out to be
+                };
+                string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
+                if (drawing.Lines.Count == 0)
+                {
+                    // Nothing drawn yet: an empty sketch, as the evaluator gives.
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed("new Sketch(Enumerable.Empty<Shape>())")).AppendLine(";");
+                    return;
+                }
+
                 if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
                 {
-                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharp(Dimension, indent)).AppendLine(";");
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent))).AppendLine(";");
                     return;
                 }
 
                 // Its points need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(drawing.CSharpWithPoints(solved)).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved))).AppendLine(";");
                 return;
             }
 

@@ -224,6 +224,25 @@ public static partial class SketchNodes
     // An unnamed entity, which the text needs a name for: what a new one would be called, made unique by its id.
     internal static string Unnamed(Node node) => $"{KindOf(node.Operation)}_{node.Id.Value}";
 
+    /// <summary>
+    /// The name of a sketch's origin (D11 of docs/format-4.md): the point (0, 0) on its plane, which every sketch has and
+    /// no node is. A constraint holds something to it by naming it (<c>coincident circle.center origin</c>); in the file,
+    /// as a reference to the sketch itself from inside it (its own frame's point), so everything that follows references
+    /// (a copy, a rename, a delete) follows it with no case of its own.
+    /// </summary>
+    public const string Origin = "origin";
+
+    /// <summary>Whether a reference in the text form is to the sketch's origin.</summary>
+    public static bool IsOrigin(string reference) => reference == Origin;
+
+    /// <summary>What each of a sketch's geometry nodes is called in the text form, and the sketch itself: its origin.</summary>
+    public static Dictionary<NodeId, string> Names(Node sketch)
+    {
+        var names = NodesOf(sketch).Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
+        names[sketch.Id] = Origin;
+        return names;
+    }
+
     // What a constraint says, to tell whether a constraint read from the text says what one already did: its line, with a
     // value that refers to a node written as exactly what it refers to (by id, through any path or expression), so a
     // value from outside the sketch is compared as surely as one inside it.
@@ -495,7 +514,7 @@ public static partial class SketchNodes
 
         var nodes = NodesOf(sketch);
         var kept = nodes.Where(n => !InSketchOnly(n)).ToList();
-        var oldNames = nodes.Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
+        var oldNames = Names(sketch);
         var oldLines = new Dictionary<string, Queue<Node>>(StringComparer.Ordinal);
         foreach (var c in nodes.Where(IsConstraint))
         {
@@ -510,9 +529,9 @@ public static partial class SketchNodes
             return (null, Refused(bareLength));
         }
 
-        var read = new Reading([.. kept], new Dictionary<string, NodeId>(StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
+        var read = new Reading([.. kept], new Dictionary<string, NodeId>(StringComparer.Ordinal) { [Origin] = sketch.Id }, resolve, bare ?? NumberUnit.Millimetre);
         var made = new List<Node>();
-        var names = new Dictionary<NodeId, string>();
+        var names = new Dictionary<NodeId, string> { [sketch.Id] = Origin };
         foreach (var line in drawing.Lines)
         {
             var (node, problem) = Convert(line, read);
@@ -563,7 +582,7 @@ public static partial class SketchNodes
         }
 
         var nodes = NodesOf(sketch);
-        var read = new Reading([.. nodes], nodes.Where(IsGeometry).ToDictionary(n => n.Name ?? Unnamed(n), n => n.Id, StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
+        var read = new Reading([.. nodes], Names(sketch).ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
         var added = new List<Node>();
         foreach (var line in drawing.Lines)
         {
@@ -608,6 +627,12 @@ public static partial class SketchNodes
         {
             name = words[0];
             words.RemoveAt(0);
+            if (name == Origin)
+            {
+                return (null, Where($"{Origin} is the sketch's own origin, the point (0, 0) on its plane: give the {kind} another name, and hold it " +
+                                    $"to the origin with coincident, as in: coincident c.center {Origin}."));
+            }
+
             if (read.Geometry.ContainsKey(name))
             {
                 return (null, Where($"there's already a point, line, circle or arc called {name}."));
@@ -686,6 +711,11 @@ public static partial class SketchNodes
                     }
 
                     var (entity, part) = reference.Split('.') is [var e, var pt] ? (e, pt) : (reference, null);
+                    if (entity == Origin && part is not null)
+                    {
+                        return (null, Where($"{Origin} is a point, the sketch's own origin: it has no {part}. Write {Origin} alone."));
+                    }
+
                     if (!read.Geometry.TryGetValue(entity, out var target))
                     {
                         return (null, Where($"there's no point, line, circle or arc called {entity} above it."));
@@ -942,6 +972,11 @@ public static partial class SketchNodes
         if (input is null)
         {
             return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
+        }
+
+        if (input.Items.Count == 0)
+        {
+            return new Solved(ConstrainedSketches.Empty, parts); // nothing drawn yet (D11): a value, saying nothing
         }
 
         var outcome = ConstrainedSketches.Solve(input, dimensions);

@@ -85,7 +85,7 @@ public sealed class ShapingTests
     public async Task A_solids_faces_thickened_make_a_skin_or_join_it()
     {
         // A cylinder's round face 1 mm outwards: a tube of radii 5 and 6, 10 tall.
-        var cylinder = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre")));
+        var cylinder = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("align", Choice("centre")));
         var skin = PartOf(await Last(cylinder, ThickenNode(FacesOf(cylinder, ".Where(GeomType.Cylinder)"), 1)));
         Assert.Equal(Math.PI * (36 - 25) * 10, skin.Volume, 6);
 
