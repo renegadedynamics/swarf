@@ -483,6 +483,19 @@ public sealed class AssistantToolsTests
 
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Set("screw", Args(("value", "M4")), Token));
         Assert.Contains("\"M4\" isn't one of its options (M3, M5)", refused.Message);
+
+        // One rule for keys (D15, D18): typed in any case, a key offered already is written as it is spelled; stored and
+        // compared exactly. m5 is M5, and m3 of m3, m4 is M3 of M3, M4, so no row for "m3" is asked for.
+        await tools.Set("screw", Args(("value", "m5")), Token);
+        Assert.Equal("M5", ((ChoiceValue)((Literal)w.State.Graph.Nodes.First(n => n.Name == "screw").Arguments["value"]).Value).Choice);
+        await tools.Set("screw", Args(("value", "m3 of m3, m4")), Token);
+        var held = (ChoiceValue)((Literal)w.State.Graph.Nodes.First(n => n.Name == "screw").Arguments["value"]).Value;
+        Assert.Equal("M3", held.Choice);
+        Assert.Equal(["M3", "M4"], held.Of!);
+        Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id));
+
+        // A row's key and an option alike: no comma, no " of ".
+        Assert.Contains("it has a comma in it", Assert.Throws<AssistException>(() => tools.Table("M3,5", new Dictionary<string, string> { ["clearance"] = "3.9 mm" })).Message);
     }
 
     [Fact]

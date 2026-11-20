@@ -144,15 +144,10 @@ public static partial class BuiltIn
             return "a Choice node needs at least one option (\"of\")";
         }
 
-        if (of.FirstOrDefault(k => string.IsNullOrWhiteSpace(k) || k.Trim() != k || k.Any(char.IsControl)) is { } bad)
+        // The one rule for keys, a row's and an option's alike (TableKind.KeyRule).
+        if (of.FirstOrDefault(k => Graphs.TableKind.KeyRule(k) is not null) is { } bad)
         {
-            return $"the option \"{bad}\" is empty or has spaces round it";
-        }
-
-        // Written "M3 of M3, M4" in the tools' text: a comma or " of " in an option couldn't be read back.
-        if (of.FirstOrDefault(k => k.Contains(',', StringComparison.Ordinal) || k.Contains(" of ", StringComparison.Ordinal)) is { } split)
-        {
-            return $"the option \"{split}\" has a comma or \" of \" in it";
+            return $"the option \"{bad}\" can't be one: {Graphs.TableKind.KeyRule(bad)}";
         }
 
         if (of.GroupBy(k => k, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)

@@ -235,7 +235,9 @@ public sealed partial class Inspector
                 return;
             }
 
-            IReadOnlyList<string> of = [.. text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
+            // Each spelled as a key already offered where it is one in another case: m3 is M3 (D15, D18).
+            IReadOnlyList<string> of = [.. text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                                              .Select(k => Rows.Spelled(S.Graph, S.Library, _store.Registry, k))];
             var next = new ChoiceValue(of.Contains(held.Choice) ? held.Choice : of.FirstOrDefault() ?? "") { Of = of };
             if (BuiltIn.ChoiceProblem(next) is { } wrong)
             {

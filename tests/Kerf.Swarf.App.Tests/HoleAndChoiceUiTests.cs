@@ -119,9 +119,9 @@ public sealed class HoleAndChoiceUiTests
         await Settle(view);
         Assert.Contains("the option \"M3\" is there twice", Find<TextBlock>(view, "Problem.options").Text);
 
-        Type(window, Find<TextBox>(view, "Edit.options"), "M4, M5");
+        Type(window, Find<TextBox>(view, "Edit.options"), "m4, M5");
         await Settle(view);
-        // The option it held is gone, so it holds the first left.
+        // The option it held is gone, so it holds the first left; m4, typed in another case, is written as M4 is spelled.
         var held = (ChoiceValue)((Literal)view.Store.State.Graph[screw].Arguments["value"]).Value;
         Assert.Equal("M4", held.Choice);
         Assert.Equal(["M4", "M5"], held.Of!);

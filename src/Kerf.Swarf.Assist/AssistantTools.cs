@@ -909,7 +909,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ?? throw new AssistException(NoParameter(op, parameter));
             // A selector written again with the shape and steps it has is the selector it was, and keeps what it
             // remembers (Commands.SetArgument): to accept a changed selection an assistant says so, with `remember`.
-            var given = ArgumentText.Parse(s.Graph, p, text, id);
+            var given = ArgumentText.Parse(s.Graph, p, text, id, s.Library);
 
             if (given.Target is { } target)
             {

@@ -79,7 +79,7 @@ public sealed class ChoiceAndTableFileTests
         { File("""{ "id": "a", "operation": "op.hole", "arguments": { "kind": { "call": "math.add", "arguments": {} } } }"""),
           "node 1, argument \"kind\": Kind is a choice: one of its options, written in, or a Choice node by name." },
         { File("""{ "id": "a", "operation": "op.hole", "arguments": { "size": { "choice": " M3" } } }"""),
-          "node 1, argument \"size\": \" M3\" can't be a row of the screw table: the row \" M3\" has spaces round its key." },
+          "node 1, argument \"size\": \" M3\" can't be a row of the screw table: the row \" M3\" can't be a key: it has spaces round it." },
         // Tables (D18).
         { File("", """ "tables": { "bolts": {} }, """), "the file's tables: unknown table \"bolts\" (Swarf's tables are screws)." },
         { File("", """ "tables": { "screws": { "M3": { "source": "mine" } } }, """), "the file's tables, \"screws\", row \"M3\": \"clearance\" is missing." },
@@ -148,5 +148,16 @@ public sealed class ChoiceAndTableFileTests
         var fine = ShapeExport.Write(part, new NodeId("a"), "it", ShapeFormat.Stl, ExportSettings.Default, TestContext.Current.CancellationToken);
         Assert.True(fine.Data.Length > coarse.Data.Length);
         Assert.Equal(fine.Data, ShapeExport.Write(part, new NodeId("a"), "it", ShapeFormat.Stl, ExportSettings.Default, TestContext.Current.CancellationToken).Data);
+    }
+
+    [Theory]
+    [InlineData("M3,5", "it has a comma in it")]
+    [InlineData("M3 of 4", "it has \" of \" in it")]
+    [InlineData(" M3", "it has spaces round it")]
+    public void A_rows_key_and_a_Choice_nodes_option_follow_one_rule(string key, string problem)
+    {
+        // So every row can be offered by a Choice node, and every option written in the tools' text, "M3 of M3, M4".
+        Assert.Equal($"the row \"{key}\" can't be a key: {problem}", TableKind.KeyProblem(key));
+        Assert.Equal($"the option \"{key}\" can't be one: {problem}", Operations.BuiltIn.ChoiceProblem(new ChoiceValue("M3") { Of = ["M3", key] }));
     }
 }

@@ -206,6 +206,20 @@ public static class Rows
         return left is { Any: true } ? edited : edited with { Told = null };
     }
 
+    /// <summary>
+    /// A key as typed, spelled as one already offered where it is one regardless of case (D15, D18: keys are stored and
+    /// compared exactly, and only typing matches without regard to case): <paramref name="offered"/>, where given; else
+    /// the document's rows, the app's (the maker's and Swarf's), and every option of the operations' choices. So
+    /// <c>m3 of m3, m4</c> writes M3 of M3, M4. A key offered nowhere is kept as typed.
+    /// </summary>
+    public static string Spelled(Graph graph, TableLibrary library, Registry registry, string typed, IEnumerable<string>? offered = null)
+    {
+        var keys = offered ?? graph.Tables.SelectMany(t => t.Rows.Select(r => r.Key))
+            .Concat(TableKind.All.SelectMany(k => library.Rows(k).Select(r => r.Key)))
+            .Concat(registry.All.SelectMany(o => o.Parameters).SelectMany(p => p.Choices ?? []).Select(o => o.Key));
+        return keys.FirstOrDefault(k => k == typed) ?? keys.FirstOrDefault(k => string.Equals(k, typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
+    }
+
     /// <summary>What an edited row's source starts with (D18): "edited; was ISO 273 medium clearance; …".</summary>
     public const string Edited = "edited; was ";
 

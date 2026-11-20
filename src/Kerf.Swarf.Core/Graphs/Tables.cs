@@ -37,13 +37,26 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
     /// <summary>The column with this key, or null.</summary>
     public TableColumn? Column(string key) => Columns.FirstOrDefault(c => c.Key == key);
 
-    /// <summary>Why a row's key can't be one, or null: it is what a maker chooses by (<c>M3</c>), so it must be there to
-    /// read, and <c>custom</c> is the Hole's own word for numbers typed by hand.</summary>
+    /// <summary>
+    /// Why a key can't be one, or null: one rule for a table's row keys and a Choice node's options alike (D15, D18 of
+    /// docs/format-4.md, as the review of F12 decided), so every row can be offered by a Choice node, and every option
+    /// written in the tools' text form ("M3 of M3, M4"), which a comma or " of " would break. Something to read, with no
+    /// spaces round it, no control character, and at most 40 characters. Keys are stored and compared exactly; only the
+    /// tools and the inspector's typing match what is typed to the keys offered without regard to case.
+    /// </summary>
+    public static string? KeyRule(string key) =>
+        string.IsNullOrWhiteSpace(key) ? "it is empty"
+        : key.Trim() != key ? "it has spaces round it"
+        : key.Any(char.IsControl) ? "it has a control character in it"
+        : key.Contains(',', StringComparison.Ordinal) ? "it has a comma in it"
+        : key.Contains(" of ", StringComparison.Ordinal) ? "it has \" of \" in it"
+        : key.Length > 40 ? "it is longer than 40 characters"
+        : null;
+
+    /// <summary>Why a row's key can't be one, or null: <see cref="KeyRule"/>, and <c>custom</c> is the Hole's own word for
+    /// numbers typed by hand.</summary>
     public static string? KeyProblem(string key) =>
-        string.IsNullOrWhiteSpace(key) ? "a row's key is empty"
-        : key.Trim() != key ? $"the row \"{key}\" has spaces round its key"
-        : key.Any(char.IsControl) ? $"the row \"{key}\" has a control character in its key"
-        : key.Length > 40 ? $"the row \"{key}\" has a key longer than 40 characters"
+        KeyRule(key) is { } problem ? $"the row \"{key}\" can't be a key: {problem}"
         : string.Equals(key, Custom, StringComparison.OrdinalIgnoreCase) ? $"\"{key}\" is the word for sizes typed by hand, and can't name a row"
         : null;
 
