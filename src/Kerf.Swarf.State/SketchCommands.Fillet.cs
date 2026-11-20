@@ -88,6 +88,11 @@ public static partial class SketchCommands
             return Fillet(s, m, view, corner, corner.RadiusAt(Distance(at, corner.At)), null);
         }
 
+        if (RoundedAt(view, at, tolerance) is var (arc, ra, rb))
+        {
+            return Refuse(s, m, AlreadyRounded(arc, ra, rb));
+        }
+
         if (PointAt(view, at, tolerance) is { } point)
         {
             var where = view.Solution.Position(point);
@@ -149,9 +154,47 @@ public static partial class SketchCommands
         return ids.Count == 1 ? $"only {what} ends here: {ids[0]}" : $"{what} end here: {And(ids)}";
     }
 
+    // The arc already rounding the corner of two lines, if one does: an arc whose ends are the lines' ends nearer their
+    // corner.
+    private static string? Rounding(SketchView view, FilletCorner k)
+    {
+        var (la, lb) = ((SketchLine)view.Solution.Entities.First(e => e.Id == k.A), (SketchLine)view.Solution.Entities.First(e => e.Id == k.B));
+        var (p, q) = (End(la, k.AEnd), End(lb, k.BEnd));
+        bool Same(Point2D u, Point2D v) => Distance(u, v) <= ConstrainedSketch.Tolerance * 10;
+        return view.Solution.Entities.OfType<SketchArc>().FirstOrDefault(r => Same(r.Start, p) && Same(r.End, q) || Same(r.Start, q) && Same(r.End, p))?.Id;
+    }
+
+    // A corner already rounded by a fillet, where a click is: on the arc itself, or where its two lines would meet. The arc
+    // and the two lines, or null.
+    private static (string Arc, string A, string B)? RoundedAt(SketchView view, Point2D at, double tolerance)
+    {
+        bool Same(Point2D u, Point2D v) => Distance(u, v) <= ConstrainedSketch.Tolerance * 10;
+        var lines = view.Solution.Entities.OfType<SketchLine>().Where(l => !view.Drawing.IsConstruction(l.Id)).ToList();
+        var under = EntityAt(view, at, tolerance);
+        foreach (var arc in view.Solution.Entities.OfType<SketchArc>())
+        {
+            var (a, b) = (lines.FirstOrDefault(l => Same(l.Start, arc.Start) || Same(l.End, arc.Start)), lines.FirstOrDefault(l => Same(l.Start, arc.End) || Same(l.End, arc.End)));
+            if (a is null || b is null || a.Id == b.Id || CornerOf(view, a.Id, b.Id).Corner is not { } k || Rounding(view, k) != arc.Id)
+            {
+                continue;
+            }
+
+            if (under == arc.Id || Distance(at, k.At) <= tolerance)
+            {
+                return (arc.Id, a.Id, b.Id);
+            }
+        }
+
+        return null;
+    }
+
+    private static string AlreadyRounded(string arc, string a, string b) =>
+        $"The corner of {a} and {b} is already rounded, by {arc}. To make it rounder or sharper, change {arc}'s radius: double-click its size in the view and type the new one.";
+
     private static AppState ChooseCorner(AppState s, SketchMode m, SketchView view, string a, string b) => CornerOf(view, a, b) switch
     {
         ({ } corner, _) when corner.Angle >= Math.PI * (1 - 1e-6) => Refuse(s, m with { Clicks = [] }, $"{a} and {b} carry on in a straight line: there's no corner to round."),
+        ({ } corner, _) when Rounding(view, corner) is { } arc => Refuse(s, m with { Clicks = [] }, AlreadyRounded(arc, a, b)),
         (not null, _) => s with { Sketching = m with { Chosen = [a, b], Clicks = [], Said = null } },
         (_, var why) => Refuse(s, m with { Clicks = [] }, why!),
     };
@@ -203,7 +246,7 @@ public static partial class SketchCommands
         var (aNode, bNode) = (ids[k.A], ids[k.B]);
         var nodes = SketchNodes.NodesOf(sketch);
         var drawing = DrawingOf(s, m.Node);
-        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var taken = new HashSet<string>(ids.Keys, StringComparer.Ordinal);
         string Id(string stem)
         {
             var id = drawing.NewId(stem);
@@ -216,10 +259,44 @@ public static partial class SketchCommands
             return id;
         }
 
+        // What Swarf adds to keep what held the corner and the lines is named for what it is, so it explains itself where
+        // the sketch's nodes are listed: bottom_as_was, the construction line that is bottom as it was; bottom_right_corner,
+        // the construction point where bottom and right met. Counted on (bottom_as_was2) only if the name is taken.
+        string NameFor(string name)
+        {
+            for (var n = 1; ; n++)
+            {
+                var id = n == 1 ? name : $"{name}{n}";
+                if (taken.Add(id))
+                {
+                    return id;
+                }
+            }
+        }
+
         bool AtCorner(Argument x) => IsPoint(x, aNode, k.AEnd) || IsPoint(x, bNode, k.BEnd);
         var onCorner = nodes.Where(n => SketchNodes.IsConstraint(n) && n.Arguments.Values.Any(AtCorner)).ToList();
-        var joins = onCorner.Where(n => Kind(n) == "coincident" && n.Arguments.Values.Count(AtCorner) == 2).Select(n => n.Id).ToHashSet();
-        var moved = onCorner.Where(n => !joins.Contains(n.Id)).ToList();
+
+        // What joined the two lines at the corner: a Coincident of their ends, or an On of one's end on the other. The arc
+        // joins them now (its ends on theirs, tangent to both), so each goes, and an On is said, as it was the maker's.
+        bool Joins(Node n) => Kind(n) == "coincident" && n.Arguments.Values.Count(AtCorner) == 2 ||
+                              Kind(n) == "on" && n.Arguments.TryGetValue("point", out var p) && n.Arguments.TryGetValue("curve", out var c) &&
+                              (IsPoint(p, aNode, k.AEnd) && IsEntity(c, bNode) || IsPoint(p, bNode, k.BEnd) && IsEntity(c, aNode));
+        var joins = onCorner.Where(Joins).ToList();
+
+        // The rest of what held the corner goes to where the corner was (below). Two that say the same there (each line's end
+        // joined to one point, p: Coincident a.end p and Coincident b.start p) would hold it twice, so the first is kept.
+        static string Key(Argument a) => a switch
+        {
+            NodeReference r => r.Node.ToString(),
+            PathReference { Root: NodeReference r } p => r.Node + "." + string.Join(".", p.Steps.Select(step => step is NameStep name ? name.Name : step.ToString())),
+            Literal l => l.Value.ToString() ?? "",
+            _ => a.ToString() ?? "",
+        };
+        string Meaning(Node n) => n.Operation + "(" + string.Join(", ", n.Arguments.Select(a => $"{a.Key}={(AtCorner(a.Value) ? "corner" : Key(a.Value))}")) + ")";
+        var moving = onCorner.Where(n => !joins.Contains(n)).ToList();
+        var moved = moving.GroupBy(Meaning).Select(g => g.First()).ToList();
+        var same = moving.Except(moved).ToList();
 
         // What meant the whole of a line: its length, its equality to another line, a point at its middle or within its ends,
         // a fix of it. Kept on the line as it was, drawn as construction.
@@ -248,8 +325,8 @@ public static partial class SketchCommands
         };
 
         // The line as it was, as construction, when anything meant all of it; its corner end where the lines meet.
-        var la = (SketchLine)view.Solution.Entity(k.A);
-        var lb = (SketchLine)view.Solution.Entity(k.B);
+        var la = (SketchLine)view.Solution.Entities.First(e => e.Id == k.A);
+        var lb = (SketchLine)view.Solution.Entities.First(e => e.Id == k.B);
         string? WholeLine(SketchLine l, string end, bool needed)
         {
             if (!needed)
@@ -257,7 +334,7 @@ public static partial class SketchCommands
                 return null;
             }
 
-            var id = Id("line");
+            var id = NameFor($"{l.Id}_as_was");
             var (from, to) = end == "end" ? (l.Start, k.At) : (k.At, l.End);
             entities.Add($"line {id} {P(from)} {P(to)} construction");
             constraints.Add($"coincident {id}.{Other(end)} {l.Id}.{Other(end)}");
@@ -283,7 +360,7 @@ public static partial class SketchCommands
         }
         else if (moved.Count > 0)
         {
-            corner = Id("corner");
+            corner = NameFor($"{k.A}_{k.B}_corner");
             entities.Add($"point {corner} {P(k.At)} construction");
             constraints.AddRange([$"on {corner} {k.A}", $"on {corner} {k.B}"]);
         }
@@ -295,7 +372,7 @@ public static partial class SketchCommands
             Entities = entities,
             Constraints = constraints,
             Values = values,
-            Removing = joins,
+            Removing = joins.Concat(same).Select(n => n.Id).ToHashSet(),
             Change = (n, named) =>
             {
                 if (n.Id == aNode)
@@ -328,26 +405,43 @@ public static partial class SketchCommands
             },
         };
 
+        // Said in the bar, briefly; and, when anything held moved onto what the fillet added, in the banner too, which waits
+        // until it's dismissed, each by what it held: the bar's words go at the next click, and what moved onto a line the
+        // maker never drew mustn't go unseen.
         var kerf = KerfIds(s, sketch);
-        var said = $"Fillet added: {arc}, of radius {(typed is null ? settings.ShowLength(radius) : m.Size?.Text.Trim())}, tangent to {k.A} and {k.B}, " +
-                   "which were shortened to meet it; the radius is held by a dimension.";
+        string Words(IEnumerable<Node> list) => string.Join("; ", list.Select(n => Described(s, m.Node, view, kerf, n)));
+        var size = typed is null ? settings.ShowLength(radius) : m.Size?.Text.Trim();
+        var said = $"Fillet added: {arc}, of radius {size}, tangent to {k.A} and {k.B}, which were shortened to meet it; the radius is held by a dimension.";
+        var joinedBy = joins.Where(n => Kind(n) == "on").ToList();
+        if (joinedBy.Count > 0)
+        {
+            said += $" {Words(joinedBy)} joined them at the corner, and {arc} joins them now, so it went.";
+        }
+
+        var account = new List<string>();
         if (moved.Count > 0)
         {
-            var holder = (fullA ?? fullB) is null ? $"the construction point {corner}" : corner;
-            said += $" What held the corner now holds {holder}, where the lines' extensions meet: " +
-                    string.Join("; ", moved.Select(n => Described(s, m.Node, view, kerf, n))) + ".";
+            var holder = (fullA ?? fullB) is null ? $"{corner}, a construction point where {k.A} and {k.B} met" : $"{corner}, the corner end of {(fullA ?? fullB)!.Split('.')[0]}";
+            account.Add($"what held the corner now holds {holder}: {Words(moved.Concat(same))}");
         }
 
         foreach (var (full, line, whole) in new[] { (fullA, k.A, wholeA), (fullB, k.B, wholeB) })
         {
             if (full is not null)
             {
-                said += $" {line} as it was is kept as the construction line {full}, as " +
-                        string.Join("; ", nodes.Where(n => whole.Contains(n.Id)).Select(n => Described(s, m.Node, view, kerf, n))) + " held the whole of it, and still does.";
+                account.Add($"what held the whole of {line} now holds {full}, a construction line that is {line} as it was: {Words(nodes.Where(n => whole.Contains(n.Id)))}");
             }
         }
 
-        return Commit(s, m, "Fillet", rewrite, said, [], m with { Chosen = [], Clicks = [] });
+        string? banner = null;
+        if (account.Count > 0)
+        {
+            said += " What held the corner, or the whole of a line, now holds what the fillet added: see the message above the graph.";
+            banner = $"Fillet rounded the corner of {k.A} and {k.B} with {arc}, and kept everything that held them: " + string.Join("; and ", account) +
+                     $". Each still holds what it did. Undo puts the corner back as it was.";
+        }
+
+        return Commit(s, m, "Fillet", rewrite, said, [], m with { Chosen = [], Clicks = [] }, banner);
     }
 
     private static Literal Vector(Point2D p) => new(new Core.Values.VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0));

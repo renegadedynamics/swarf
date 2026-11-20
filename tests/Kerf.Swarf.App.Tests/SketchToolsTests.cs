@@ -215,12 +215,14 @@ public sealed class SketchToolsTests
         Assert.Contains("radius arc1 = 5", text);
         Assert.DoesNotContain("coincident bottom.end right.start", text);
         // bottom's length meant all of it: kept on bottom as it was, construction, which still measures 40.
-        Assert.Contains("line line1 (0, 0) (40, 0) construction", text);
-        Assert.Contains("length line1 = 40", text);
+        Assert.Contains("line bottom_as_was (0, 0) (40, 0) construction", text);
+        Assert.Contains("length bottom_as_was = 40", text);
         Assert.Equal(0, Free(store.State));
         Clean(store.State);
         Assert.Equal(800 - (25 - Math.PI * 25 / 4), ((SketchValue)store.State.ResultOf(store.State.Graph.Nodes[0].Id)!).Sketch.Area, 4);
-        Assert.Contains("kept as the construction line line1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        // What moved onto what the fillet added waits in the banner, by what it held, until it's dismissed.
+        Assert.Contains("what held the whole of bottom now holds bottom_as_was, a construction line that is bottom as it was: Length: bottom = 40 mm",
+                        store.State.Sketching!.Said!.Lost!.Text, StringComparison.Ordinal);
 
         await Undo(store);
         Assert.Equal(before, Text(store.State));
@@ -251,13 +253,13 @@ public sealed class SketchToolsTests
         var text = Text(store.State);
         Assert.True(text.Contains("radius arc1 = 4", StringComparison.Ordinal), store.State.Sketching!.Said?.Text + "\n" + text);
         // The dimension to the corner, which has gone, is on a construction point where the lines' extensions meet.
-        Assert.Contains("point corner1 (40, 0) construction", text);
-        Assert.Contains("hdistance corner1 p = 20", text);
-        Assert.Contains("on corner1 a", text);
-        Assert.Contains("on corner1 b", text);
+        Assert.Contains("point a_b_corner (40, 0) construction", text);
+        Assert.Contains("hdistance a_b_corner p = 20", text);
+        Assert.Contains("on a_b_corner a", text);
+        Assert.Contains("on a_b_corner b", text);
         Assert.Equal(1, Free(store.State));
         Clean(store.State);
-        Assert.Contains("construction point corner1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("a_b_corner, a construction point where a and b met: Horizontal distance: a.end and p = 20 mm", store.State.Sketching!.Said!.Lost!.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -270,7 +272,7 @@ public sealed class SketchToolsTests
         await Click(store, 40, 0);
         await Type(store, "5", 38, 2);
         var text = Text(store.State);
-        Assert.Contains("hdistance p line1.end = 60", text);
+        Assert.Contains("hdistance p bottom_as_was.end = 60", text);
         Assert.Equal(0, Free(store.State));
         Clean(store.State);
     }
@@ -354,6 +356,114 @@ public sealed class SketchToolsTests
         Assert.True(said.Problem);
         Assert.Contains("three lines end here: a, b and c", said.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("a line, a line", said.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_corner_already_rounded_says_to_change_its_fillets_radius_instead()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 40, 0);
+        await Type(store, "5", 38, 2);
+        var text = Text(store.State);
+        foreach (var (x, y) in new[] { (40.0, 0.0), (38.536, 1.464) }) // where the corner was, and on the arc (its middle, 5 from (35, 5))
+        {
+            await Click(store, x, y);
+            Assert.True(store.State.Sketching!.Said!.Problem);
+            Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+            Assert.Contains("change arc1's radius", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        }
+
+        await Click(store, 20, 0); // its two lines, one then the other
+        await Click(store, 40, 12);
+        Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Empty(store.State.Sketching!.Chosen);
+        Assert.Equal(text, Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_corner_joined_by_on_is_filleted_the_on_going_as_the_arc_joins_them_now()
+    {
+        // b's start held on a's line; a's end free along it. Rounded, the lines are joined through the arc, which holds a's
+        // end too: one freedom fewer than before, as the guide says of lines that weren't joined end to end.
+        var store = await Sketching("line a (0, 0) (40, 0)\nline b (40, 0) (40, 20)\non b.start a\nfix a.start\nhorizontal a\nfix b.end");
+        Assert.Equal(2, Free(store.State));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 40, 0);
+        await Type(store, "5", 38, 2);
+        var said = store.State.Sketching!.Said!;
+        Assert.False(said.Problem, said.Text);
+        Assert.Contains("On: b.start on a joined them at the corner, and arc1 joins them now", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("on b.start a", Text(store.State));
+        Assert.Equal(1, Free(store.State));
+        Clean(store.State);
+    }
+
+    [Fact]
+    public async Task A_corner_joined_through_a_point_is_filleted_the_point_kept_where_the_corner_was()
+    {
+        var store = await Sketching("""
+            line a (0, 0) (40, 0)
+            line b (40, 0) (40, 20)
+            point p (40, 0)
+            coincident a.end p
+            coincident b.start p
+            fix a.start
+            horizontal a
+            fix b.end
+            vertical b
+            """);
+        Assert.Equal(0, Free(store.State));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 40, 0);
+        await Type(store, "5", 38, 2);
+        var said = store.State.Sketching!.Said!;
+        Assert.False(said.Problem, said.Text);
+        var text = Text(store.State);
+        Assert.Contains("point a_b_corner (40, 0) construction", text);
+        Assert.Single(text.Split('\n'), l => l.StartsWith("coincident a_b_corner p", StringComparison.Ordinal) || l.StartsWith("coincident p a_b_corner", StringComparison.Ordinal));
+        Assert.Equal(0, Free(store.State));
+        Clean(store.State);
+    }
+
+    [Fact]
+    public async Task What_a_fillet_moves_onto_a_line_it_added_waits_in_the_banner_by_what_it_held()
+    {
+        var store = await Sketching(Core.Sketching.Starters.Polygon(6));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 10, -17.3205); // where side1 meets side2
+        await Type(store, "3", 10, -17);
+        var lost = store.State.Sketching!.Said!.Lost!;
+        Assert.Contains("now holds side1_as_was, a construction line that is side1 as it was: Equal: side1 and side2", lost.Text, StringComparison.Ordinal);
+        Assert.Contains("Undo puts the corner back", lost.Text, StringComparison.Ordinal);
+        Assert.Contains("line side1_as_was", Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_refusal_names_what_holds_twice_by_what_it_holds_with_kerfs_words_as_the_detail()
+    {
+        var before = await Sketching("line h (0, 0) (10, 0)\nhorizontal h");
+        var after = await Sketching("line h (0, 0) (10, 0)\nhorizontal h\nhorizontal h");
+        var said = SketchCommands.EditRefused("Trim", View(before.State), View(after.State))!;
+        Assert.True(said.Problem);
+        Assert.StartsWith("Trim wasn't done: with it, ", said.Text, StringComparison.Ordinal);
+        Assert.Contains("Horizontal: h", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("horizontal1", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("horizontal2", said.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Kerf: ", said.Detail, StringComparison.Ordinal);
+        Assert.Null(SketchCommands.EditRefused("Trim", View(before.State), View(before.State)));
+    }
+
+    [Fact]
+    public async Task An_edit_whose_sketch_cant_be_built_is_refused_never_kept_unjudged()
+    {
+        // No input reaches it today (the editing tools only write what can be built), so it's asked directly: an edit
+        // whose sketch Swarf couldn't build (no view after it) is refused, with the sketch left as it was.
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle);
+        var said = SketchCommands.EditRefused("Fillet", View(store.State), null)!;
+        Assert.True(said.Problem);
+        Assert.StartsWith("Fillet wasn't done:", said.Text, StringComparison.Ordinal);
+        Assert.Contains("left as it was", said.Text, StringComparison.Ordinal);
     }
 
     // ----- Mirror
