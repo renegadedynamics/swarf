@@ -77,9 +77,9 @@ public sealed class SketchTakesTests
         Near((5, 5, 10), b.Max);
         Near((0, 0, 10), value.Frame!.Origin);
 
-        // Its named values stay in its own coordinates: the bottom line runs from (-5, -5), not from 10 mm up.
+        // Its named points, read from outside it, are where they are in the model: the bottom line starts 10 mm up.
         var bottom = Assert.IsType<GroupValue>(value.Parts["bottom"]);
-        Assert.Equal(0, Assert.IsType<VectorValue>(bottom.Named["start"]).Z);
+        Assert.Equal(new VectorValue(-5, -5, 10), bottom.Named["start"]);
 
         // The front face, upright (its normal −Y): Y up the model's Z and X along the model's X, its origin the model's
         // dropped onto it, so the square stands centred on (0, −10, 0), half of it below the bed.
@@ -249,6 +249,38 @@ public sealed class SketchTakesTests
         Assert.Equal(10, on.Max.Z, 9);
         var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds();
         Assert.Equal(flat.Max.X - flat.Min.X, on.Max.X - on.Min.X, 9);
+    }
+
+    private static PathReference PathOf(Node node, params string[] steps) =>
+        new(Ref(node), Schematiq.Collections.SchematiqList.Create<PathStep>([.. steps.Select(step => new NameStep(step))]));
+
+    [Theory]
+    [InlineData("front", 6, -10, 9)] // the box's front face, upright: the sketch's X along the model's X, its Y up the model's Z
+    [InlineData("moved", 6, 9, 5)] // XY moved 5 mm up
+    [InlineData("XY", 6, 9, 0)] // on XY nothing changes
+    public async Task A_sketchs_point_read_from_outside_it_is_where_it_is_in_the_model(string plane, double x, double y, double z)
+    {
+        var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(30)));
+        Argument on = plane switch
+        {
+            "front" => Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()"),
+            "moved" => PlaneOf("XY", 5),
+            _ => PlaneOf("XY"),
+        };
+        var sketch = Sketch("circle c (6, 9) 2\nfix c.center\nradius c = 2 mm").WithArgument("plane", on);
+        var pin = Node("part.sphere", ("diameter", Mm(2)), ("align", Choice("centre")));
+        var moved = Node("op.move", ("shape", Ref(pin)), ("by", PathOf(sketch, "c", "center")));
+        var radius = Node("value.number", ("value", PathOf(sketch, "c", "radius")));
+        var graph = Linked(box, sketch, pin, moved, radius);
+        var results = await Results(graph);
+        var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds();
+        Near((x, y, z), new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2));
+        // Sizes are what they are, on any plane.
+        Assert.Equal(2, Assert.IsType<NumberValue>(results[radius.Id]).Number, 9);
+
+        // Inside the sketch, its own coordinates: the circle's node gives (6, 9).
+        var circle = Assert.IsType<GroupValue>(results[SketchNodes.NodesOf(sketch)[0].Id]);
+        Assert.Equal(new VectorValue(6, 9, 0), circle.Named["center"]);
     }
 
     [Fact]

@@ -136,8 +136,34 @@ public static partial class BuiltIn
     /// </summary>
     public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane, bool warnings = true)
     {
-        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch }) with { Frame = plane.Plane };
+        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
+            with { Frame = plane.Plane };
         return !warnings || plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
+    }
+
+    /// <summary>
+    /// A sketch's named values as they are read from outside it (D11; decision a of F11's review): each point (a line's
+    /// start, a circle's center, a point's at) where it really is in the model, the plane applied, so <c>sk.c.center</c>
+    /// of a sketch on a side face is that point on the face and not one at z = 0 that only looks like a model point. Sizes
+    /// (lengths, radii, angles) are the same on any plane. Inside the sketch, its geometry's own results stay in its own
+    /// coordinates, which its constraints and dimensions are in.
+    /// </summary>
+    private static IReadOnlyDictionary<string, Value> InModel(IReadOnlyDictionary<string, Value> parts, Plane plane)
+    {
+        Value Placed(Value value) => value switch
+        {
+            // Every vector among a sketch's named values is a point of its own XY (SketchNodes' entities), never a direction.
+            VectorValue v => v with
+            {
+                X = plane.Origin.X + v.X * plane.XDir.X + v.Y * plane.YDir.X,
+                Y = plane.Origin.Y + v.X * plane.XDir.Y + v.Y * plane.YDir.Y,
+                Z = plane.Origin.Z + v.X * plane.XDir.Z + v.Y * plane.YDir.Z,
+            },
+            GroupValue g => g with { Named = g.Named.Aggregate(g.Named, (named, kv) => named.SetItem(kv.Key, Placed(kv.Value))) },
+            _ => value,
+        };
+
+        return parts.Count == 0 ? parts : parts.ToDictionary(kv => kv.Key, kv => Placed(kv.Value), StringComparer.Ordinal);
     }
 
     /// <summary>Whether a plane is XY itself: its origin the model's, its X and normal the model's X and Z.</summary>

@@ -134,6 +134,17 @@ public sealed class ExportTests
                               Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(box))));
             }
 
+            case "a sketch's point used outside it":
+            {
+                // D11, decision a of F11's review: a sketch's point read from outside it is where it is in the model. A pin
+                // moved by the centre of a circle drawn on the box's front face lands on that face, and cuts a hole there.
+                var box = Box(40, 20, 30).Named("box");
+                var marks = Sketch("circle c (6, 9) 2\nfix c.center\nradius c = 2 mm").WithArgument("plane", Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()")).Named("marks");
+                var pin = Node("part.sphere", ("diameter", Mm(8)), ("align", Choice("centre")));
+                var placed = Node("op.move", ("shape", Up), ("by", new PathReference(Ref(marks), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep("c"), new NameStep("center")))));
+                return Linked(box, marks, pin, placed, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
+            }
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));
         }
@@ -158,6 +169,15 @@ public sealed class ExportTests
             default:
                 throw new Xunit.Sdk.XunitException($"{name}: the graph's result is {expected}, which this test doesn't compare.\n{code}");
         }
+    }
+
+    [Fact]
+    public void A_sketchs_named_value_used_outside_it_is_refused_saying_so()
+    {
+        // The graph gives it, put on the sketch's plane (D11); the C# has no way to yet, and says so rather than writing code
+        // that fails where it runs.
+        var refused = Assert.Throws<ExportException>(() => CSharpExport.Export(Build("a sketch's point used outside it")));
+        Assert.Contains("one of a sketch's named values (.c.center)", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

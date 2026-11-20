@@ -926,6 +926,14 @@ public static class CSharpExport
                 case PathReference p:
                 {
                     var (expression, shape) = Value(p.Root, false, context, nodes, index, where);
+                    // A sketch's named values (a dimension, a line's end) are the graph's from its solve, put on its plane
+                    // (D11); Kerf's sketch has no such members, so code reaching into one would fail where it runs.
+                    // Refused here, saying so, rather than written to fail.
+                    if (shape.Kind == ValueKind.Sketch && p.Steps.Count > 0)
+                    {
+                        throw new ExportException($"{where}: it takes one of a sketch's named values ({string.Concat(p.Steps.Select(st => st.ToString()))}), which the C# export doesn't write yet.");
+                    }
+
                     foreach (var step in p.Steps)
                     {
                         // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
