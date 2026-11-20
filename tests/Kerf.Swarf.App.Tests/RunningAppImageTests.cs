@@ -54,7 +54,8 @@ public sealed class RunningAppImageTests : IDisposable
         var appImage = File("Applications/Swarf.AppImage", AppImageHead);
         var (appDir, program) = Mounted("SwarfAb12", "Swarf");
 
-        Assert.Equal(appImage, RunningAppImage.Find(Environment(appImage, appDir), program));
+        // As a full path (on Windows, where the tests also run, with its separators).
+        Assert.Equal(Path.GetFullPath(appImage), RunningAppImage.Find(Environment(appImage, appDir), program));
     }
 
     [Fact]
