@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace Kerf.Swarf.Theme;
 
@@ -26,17 +27,23 @@ public enum FocusKeys
 public static class Ui
 {
     /// <summary>
-    /// The app's last line of defence for what a control does (the app's <c>FaultNet</c>): given what one of Swarf's
-    /// own actions threw, it says it and returns true to carry on, or returns false to let it go (out of memory). Null,
-    /// as in the tests, lets everything go, so a throw still fails the test that caused it.
+    /// The app's last line of defence for what a control does (the app's <c>FaultNet</c>). Null, as in the tests, lets
+    /// everything go, so a throw still fails the test that caused it.
     /// </summary>
-    public static Func<Exception, bool>? Catch { get; set; }
+    public static Net? Catch { get; set; }
+
+    /// <summary>What the last line does with what one of Swarf's own actions threw.</summary>
+    /// <param name="Catches">Whether to catch it, or let it go (out of memory). Asked in an exception filter, while the
+    /// stack is still to unwind, so it must do nothing but answer: no saying, no writing.</param>
+    /// <param name="Say">Says it: called once the stack has unwound, so every <c>finally</c> of the code that threw (a
+    /// view's guard put back) has run first.</param>
+    public sealed record Net(Func<Exception, bool> Catches, Action<Exception> Say);
 
     /// <summary>Runs what a control does under <see cref="Catch"/>: Avalonia ends the app on an exception from an input
     /// handler, and gives no public way to wrap a window's input, so the app's own ways in from input come through here.</summary>
     public static void Run(Action action)
     {
-        if (Catch is not { } caught)
+        if (Catch is not { } net)
         {
             action();
             return;
@@ -46,10 +53,35 @@ public static class Ui
         {
             action();
         }
-        catch (Exception e) when (caught(e))
+        catch (Exception e) when (net.Catches(e))
         {
-            // Said by the net: the action is dropped, and the app carries on.
+            // Said by the net, here and not in the filter: the action is dropped, and the app carries on.
+            try
+            {
+                net.Say(e);
+            }
+            catch (Exception failed) when (failed is not OutOfMemoryException)
+            {
+                // The net itself failed while saying it: both are thrown on, loud, never the first lost.
+                throw new AggregateException("Swarf ran into a fault, and another while saying it.", e, failed);
+            }
         }
+    }
+
+    /// <summary>
+    /// Watches Swarf's own work that nothing awaits (a save, an open, a move begun from a key or a button): a fault in it
+    /// is thrown on the UI thread, where it is said as any fault in posted work is (the app's net, C23), at once and as
+    /// Swarf's. Left alone, it would be met only when the task was collected, minutes later or never. In the tests, which
+    /// have no net, it fails the test, as any throw there does. Cancellation is not a fault.
+    /// </summary>
+    public static void Observe(Task task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        _ = task.ContinueWith(static done =>
+        {
+            var e = done.Exception!.InnerExceptions.Count == 1 ? done.Exception.InnerExceptions[0] : done.Exception;
+            Dispatcher.UIThread.Post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e));
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public static TextBlock Text(string text, double size = Tokens.TextBody, string colour = Tokens.Text, FontWeight weight = FontWeight.Normal) =>

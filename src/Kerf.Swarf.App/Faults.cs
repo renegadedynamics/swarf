@@ -170,8 +170,10 @@ public static class FaultWords
 /// stops the main loop with it, and the app ends), and gives no public way to wrap a window's input. So the app's own
 /// ways in from input are guarded (<see cref="Ui.Run"/>): every button made by <see cref="Ui"/>, every text box's commit,
 /// the window's keys and the palette's commands. What the commands they run change is the store's to guard.</item>
-/// <item>A task whose exception nobody looked at (<c>_ = SaveAsync()</c>): .NET drops it in silence when the task is
-/// collected, so it's said then (<see cref="TaskScheduler.UnobservedTaskException"/>).</item>
+/// <item>Swarf's own tasks that nothing awaits (<c>Ui.Observe(SaveAsync())</c>): a fault in one is thrown on the UI
+/// thread, and said as posted work's is. Any other task whose exception nobody looked at is met only when the collector
+/// finalises it (<see cref="TaskScheduler.UnobservedTaskException"/>), long after, and may be a library's: it is
+/// written to the log, not shown.</item>
 /// <item>Anything else, which ends the process (out of memory; a thread of Swarf's own): the recovery copy is made
 /// current if that can be done safely there (on the UI thread), the fault is written, and the next run says so.</item>
 /// </list>
@@ -182,15 +184,31 @@ public sealed class FaultNet(MainView view)
     /// sound to carry on with, which is let go.</summary>
     public bool Caught(Exception exception)
     {
-        if (SwarfFault.Fatal(exception))
+        if (!Catches(exception))
         {
             return false;
         }
 
+        Say(exception);
+        return true;
+    }
+
+    /// <summary>Whether the net catches an exception: all but those that leave nothing sound to carry on with. Only an
+    /// answer, with nothing done, as it's asked in an exception filter (<see cref="Ui.Run"/>).</summary>
+    public static bool Catches(Exception exception) => !SwarfFault.Fatal(exception);
+
+    /// <summary>Says a fault the net caught, keeping the maker's work first.</summary>
+    public void Say(Exception exception)
+    {
         // The store's state is the last good one (it only changes through its own boundary), so the copy is sound.
         view.FlushRecovery();
+        if (exception is SwarfFaultException)
+        {
+            // Thrown to an assistant's call after the store had said it (C21): said once, not again in other words.
+            return;
+        }
+
         view.SayFault(new SwarfFault(exception, FaultDuring.Elsewhere, DateTimeOffset.UtcNow), kept: view.Store.State.Dirty && view.RecoveryCurrent);
-        return true;
     }
 
     /// <summary>Puts the net in place for the process; disposed, it's taken away (for the tests that try it).</summary>
@@ -199,14 +217,19 @@ public sealed class FaultNet(MainView view)
         void Posted(object? sender, DispatcherUnhandledExceptionEventArgs e) => e.Handled = Caught(e.Exception);
         void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
         {
+            // Met only when the collector finalises the task, minutes later or never, and it may be any library's (the
+            // assistants' pipe, the HTTP client): not known to be Swarf's, nor what it interrupted. So it is written to
+            // the log, and not shown, which would be a false alarm at an unrelated moment. Swarf's own tasks are
+            // observed where they start (Ui.Observe), and their faults said there.
             e.SetObserved();
             var exception = e.Exception.InnerExceptions.Count == 1 ? e.Exception.InnerExceptions[0] : e.Exception;
-            Dispatcher.UIThread.Post(() => Caught(exception));
+            Dispatcher.UIThread.Post(() => view.LogFault(new SwarfFault(exception, FaultDuring.Elsewhere, DateTimeOffset.UtcNow),
+                                                         "a task's exception that nothing looked at, met when it was collected; not shown"));
         }
 
         void Ending(object? sender, UnhandledExceptionEventArgs e) => End(e.ExceptionObject as Exception);
         Dispatcher.UIThread.UnhandledException += Posted;
-        Ui.Catch = Caught;
+        Ui.Catch = new Ui.Net(Catches, Say);
         TaskScheduler.UnobservedTaskException += Unobserved;
         AppDomain.CurrentDomain.UnhandledException += Ending;
         return new Undo(() =>

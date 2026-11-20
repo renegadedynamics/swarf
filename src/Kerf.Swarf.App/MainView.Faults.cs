@@ -41,22 +41,17 @@ public sealed partial class MainView
     internal void SayFault(SwarfFault fault, bool kept = false)
     {
         var entry = FaultWords.Entry(fault);
-        var logged = _faultsWritten < FaultsLogged && FaultLog.Write(entry);
-        if (_faultsWritten++ == FaultsLogged)
-        {
-            FaultLog.Write($"{FaultsLogged} faults were written this run: the rest aren't.\n\n");
-        }
-
+        var logged = Logged(entry);
         // Past the limit the log still has the earlier ones, so it's still where the maker is pointed.
         var words = FaultWords.Said(fault.During, logged || _faultsWritten > FaultsLogged ? FaultLog.Where : null, kept);
         var text = Ui.Text(words, colour: Tokens.Error);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
         var detail = new SelectableTextBlock { Text = entry.TrimEnd(), TextWrapping = TextWrapping.Wrap, FontSize = Tokens.TextSmall, Name = "FaultDetail" };
-        var copy = Ui.Button("Copy the details", () => _ = CopyTextAsync(entry));
+        var copy = Ui.Button("Copy the details", () => Ui.Observe(CopyTextAsync(entry)));
         copy.Name = "FaultCopy";
         copy.HorizontalAlignment = HorizontalAlignment.Left;
-        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(AboutInfo.Issues));
+        var report = Ui.Button("Report a problem", () => Ui.Observe(OpenAddressAsync(AboutInfo.Issues)));
         report.Name = "FaultReport";
         report.HorizontalAlignment = HorizontalAlignment.Left;
         var details = new Expander
@@ -74,6 +69,21 @@ public sealed partial class MainView
             },
         };
         said = Say(new BannerMessage(words, content, Waits: true));
+    }
+
+    /// <summary>Writes a fault to the log without saying it: one not known to be Swarf's, nor what it interrupted (a task's
+    /// exception that nothing looked at). Under the same limit as those said.</summary>
+    internal void LogFault(SwarfFault fault, string note) => Logged(FaultWords.Entry(fault, note));
+
+    private bool Logged(string entry)
+    {
+        var logged = _faultsWritten < FaultsLogged && FaultLog.Write(entry);
+        if (_faultsWritten++ == FaultsLogged)
+        {
+            FaultLog.Write($"{FaultsLogged} faults were written this run: the rest aren't.\n\n");
+        }
+
+        return logged;
     }
 
     private async Task CopyTextAsync(string text)

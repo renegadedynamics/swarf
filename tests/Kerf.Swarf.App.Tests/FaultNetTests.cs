@@ -297,7 +297,7 @@ public sealed class FaultNetTests : IDisposable
             clicks++;
             throw new InvalidOperationException(Seam);
         });
-        Ui.Catch = net.Caught;
+        Ui.Catch = new Ui.Net(FaultNet.Catches, net.Say);
         try
         {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -356,6 +356,242 @@ public sealed class FaultNetTests : IDisposable
         var (third, again, _) = Open();
         Assert.False(again.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Banner").IsVisible); // said once
         third.Close();
+    }
+
+    // ----- What the fix round made sure of
+
+    [Fact]
+    public void A_store_that_catches_faults_with_nothing_listening_throws_them_never_swallows_them()
+    {
+        // Not strict, as the app's and the command line's are, and nobody listening: forgetting to listen is loud.
+        var store = new PumpedStore(strict: false);
+        store.Dispatch(_ => Commands.New());
+        var before = store.State;
+        var thrown = Assert.Throws<InvalidOperationException>(() => store.Dispatch(Throw));
+        Assert.Contains("nothing was listening for it", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(Seam, thrown.InnerException?.Message);
+        Assert.Same(before, store.State); // and still nothing changed
+    }
+
+    [Fact]
+    public async Task A_change_made_from_a_handler_of_results_arriving_is_worded_as_the_change_it_is()
+    {
+        var store = new PumpedStore(strict: false);
+        var faults = new List<SwarfFault>();
+        store.Store.Faulted += faults.Add;
+        store.Dispatch(_ => Commands.New());
+        // A handler of the results that makes an edit of its own, and that edit throws: a change that didn't happen, not
+        // something that went wrong working out what to show.
+        var once = false;
+        store.Store.Changed += (before, after) =>
+        {
+            if (ReferenceEquals(before.Graph, after.Graph) && after.Graph.Nodes.Count == 1 && !once)
+            {
+                once = true;
+                store.Dispatch(Throw);
+            }
+        };
+
+        store.Dispatch(WithABox);
+        await store.Settle();
+
+        Assert.Equal(FaultDuring.Command, Assert.Single(faults).During);
+    }
+
+    [Fact]
+    public async Task A_fault_in_the_stores_work_while_an_assistants_call_settles_is_the_calls_reply()
+    {
+        var store = new PumpedStore(strict: false);
+        var faults = new List<SwarfFault>();
+        store.Store.Faulted += faults.Add; // the maker's banner
+        store.Dispatch(_ => Commands.New());
+        await store.Settle();
+        // Results arriving for the call's edit meet a fault.
+        store.Store.Changed += (before, after) =>
+        {
+            if (ReferenceEquals(before.Graph, after.Graph) && after.Graph.Nodes.Count == 1)
+            {
+                throw new InvalidOperationException(Seam);
+            }
+        };
+        var workspace = new StoreWorkspace(store.Store, action => action());
+        workspace.Apply(WithABox);
+
+        var settling = workspace.Settle(TestContext.Current.CancellationToken);
+        await store.Settle();
+
+        // Before, Idle finished and the call replied with results still being worked out, only the maker told.
+        var thrown = await Assert.ThrowsAsync<SwarfFaultException>(() => settling);
+        Assert.Equal(FaultDuring.Results, thrown.Fault.During);
+        Assert.Contains("while working out the graph's results", thrown.Message, StringComparison.Ordinal);
+        Assert.Same(thrown.Fault, faults[0]); // and said to the maker, once
+    }
+
+    [Fact]
+    public async Task A_node_the_maker_deleted_during_an_assistants_call_is_the_plain_answer_that_it_is_gone()
+    {
+        var store = new PumpedStore(strict: false);
+        var faults = new List<SwarfFault>();
+        store.Store.Faulted += faults.Add;
+        store.Dispatch(_ => Commands.New());
+        store.Dispatch(s => Commands.AddNode(s, Registry, "sketch.drawn"));
+        await store.Settle();
+        var sketch = store.State.Graph.Nodes[0].Id;
+        // The maker deletes the sketch after the call found it and before its command runs on the UI thread, where the
+        // command looks it up by its id.
+        var workspace = new StoreWorkspace(store.Store, action =>
+        {
+            store.Dispatch(s => Commands.DeleteNode(s, sketch, Registry));
+            action();
+        });
+
+        var refused = await Assert.ThrowsAsync<AssistException>(() => new AssistantTools(workspace).SketchRemove("1", "l1", TestContext.Current.CancellationToken));
+
+        Assert.Contains("is no longer there", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(faults);
+    }
+
+    [AvaloniaFact]
+    public void The_net_says_a_fault_once_the_throwing_codes_finally_blocks_have_run()
+    {
+        // A view's guard, put back by its finally: the net's handler (which flushes the recovery copy and builds the
+        // banner) must see it put back, so it runs after the stack has unwound, not in the exception filter.
+        var guarded = false;
+        bool? guardedWhenSaid = null;
+        bool? guardedWhenAsked = null;
+        Ui.Catch = new Ui.Net(_ =>
+        {
+            guardedWhenAsked = guarded;
+            return true;
+        }, _ => guardedWhenSaid = guarded);
+        try
+        {
+            Ui.Run(() =>
+            {
+                guarded = true;
+                try
+                {
+                    throw new InvalidOperationException(Seam);
+                }
+                finally
+                {
+                    guarded = false;
+                }
+            });
+        }
+        finally
+        {
+            Ui.Catch = null;
+        }
+
+        Assert.True(guardedWhenAsked); // the filter is asked first, with the guard still up: so it only answers
+        Assert.False(guardedWhenSaid);
+    }
+
+    [AvaloniaFact]
+    public void A_net_that_fails_while_saying_a_fault_throws_both_on()
+    {
+        Ui.Catch = new Ui.Net(_ => true, _ => throw new ArgumentException("the net's own"));
+        try
+        {
+            var thrown = Assert.Throws<AggregateException>(() => Ui.Run(() => throw new InvalidOperationException(Seam)));
+            Assert.Contains(thrown.InnerExceptions, e => e.Message == Seam);
+            Assert.Contains(thrown.InnerExceptions, e => e.Message == "the net's own");
+        }
+        finally
+        {
+            Ui.Catch = null;
+        }
+    }
+
+    [AvaloniaFact]
+    public void Swarfs_own_work_that_nothing_awaits_is_said_when_it_fails()
+    {
+        var (window, view, log) = Open();
+        using (new FaultNet(view).Install())
+        {
+            Ui.Observe(Task.FromException(Thrown()));
+            Ui.Observe(Task.FromCanceled(new CancellationToken(canceled: true))); // cancellation isn't a fault
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        SaidAsAFault(view, log, "Swarf ran into a fault in its own code, so what you were doing may not have finished.");
+        Assert.Equal(1, File.ReadAllText(log.Path).Split(Seam).Length - 1);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_fault_already_said_to_the_maker_and_thrown_to_an_assistant_is_not_said_again()
+    {
+        var (window, view, log) = Open();
+        view.Store.Dispatch(Throw); // said once, by the store
+        Assert.Equal(1, File.ReadAllText(log.Path).Split(Seam).Length - 1);
+        using (new FaultNet(view).Install())
+        {
+            // The workspace throws it on for the call's reply; if it reaches the net, it has been said already.
+            Dispatcher.UIThread.Post(() => throw new SwarfFaultException(new SwarfFault(new InvalidOperationException(Seam), FaultDuring.Command, DateTimeOffset.UtcNow)));
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.Equal(1, File.ReadAllText(log.Path).Split(Seam).Length - 1);
+        Assert.Empty(view.Waiting);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_tasks_exception_nothing_looked_at_is_written_to_the_log_and_not_shown()
+    {
+        var (window, view, log) = Open();
+        using (new FaultNet(view).Install())
+        {
+            // Met only when the collector finalises the task: forced here, as it may be minutes later, or never. Waited
+            // for off the UI thread, which a finaliser may need.
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!File.Exists(log.Path) || !File.ReadAllText(log.Path).Contains(Seam, StringComparison.Ordinal))
+            {
+                Unobserved();
+                var collected = Task.Run(() =>
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                }, TestContext.Current.CancellationToken);
+                while (!collected.IsCompleted)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(DateTime.UtcNow < deadline, "The task was never collected.");
+            }
+        }
+
+        Assert.Contains("nothing looked at", File.ReadAllText(log.Path), StringComparison.Ordinal);
+        // Not known to be Swarf's, nor what it interrupted: no banner at an unrelated moment.
+        Assert.False(view.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Banner").IsVisible);
+        window.Close();
+    }
+
+    // An exception as thrown here, with where it was thrown.
+    private static InvalidOperationException Thrown()
+    {
+        try
+        {
+            throw new InvalidOperationException(Seam);
+        }
+        catch (InvalidOperationException e)
+        {
+            return e;
+        }
+    }
+
+    // A faulted task nothing holds or looks at, made in a frame of its own so nothing keeps it alive.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void Unobserved()
+    {
+        var task = Task.Run(() => throw new InvalidOperationException(Seam));
+        ((IAsyncResult)task).AsyncWaitHandle.WaitOne();
     }
 
     [Fact]
