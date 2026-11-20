@@ -20,7 +20,7 @@ public sealed class FileTests
     private static Graph Everything()
     {
         var width = Node("value.number", ("value", Mm(30))).Named("width") with { IsParameter = true };
-        var turn = Node("value.number", ("value", Deg(15))).Named("turn");
+        var turn = Node("value.number", ("kind", Choice("angle")), ("value", Deg(15))).Named("turn");
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));

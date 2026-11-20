@@ -25,7 +25,12 @@ public sealed partial class GraphPanel
 
     private void FunctionHeader(Function function)
     {
-        void Set(Function changed) => _store.Dispatch(s => Commands.SetFunction(s, changed));
+        // Any change to the function puts away what the last one said.
+        void Set(Function changed)
+        {
+            _inputNote = null;
+            _store.Dispatch(s => Commands.SetFunction(s, changed));
+        }
 
         var name = new TextBox { Text = function.Name, Name = "FunctionName", MinWidth = 120 };
         Ui.OnCommit(name, () =>
@@ -51,9 +56,18 @@ public sealed partial class GraphPanel
         _function.Children.Add(about);
         _function.Children.Add(PreviewChoice(function));
 
+        // What changing an input's kind did to its default, said once, after the header is built again.
+        if (_inputNote is { } note)
+        {
+            var said = Ui.Text(note, Tokens.TextSmall, Tokens.Warning);
+            said.TextWrapping = TextWrapping.Wrap;
+            said.Name = "InputNote";
+            _function.Children.Add(said);
+        }
+
         for (var i = 0; i < function.Inputs.Count; i++)
         {
-            _function.Children.Add(InputEditor(_store.State.Graph, function, i, Set));
+            _function.Children.Add(InputEditor(_store.State.Graph, function, i, Set, said => _inputNote = said));
         }
 
         var addInput = Ui.Button("Add an input", () =>
@@ -118,7 +132,9 @@ public sealed partial class GraphPanel
         return panel;
     }
 
-    private static Control InputEditor(Graph graph, Function function, int index, Action<Function> set)
+    private string? _inputNote;
+
+    private static Control InputEditor(Graph graph, Function function, int index, Action<Function> set, Action<string> say)
     {
         var input = function.Inputs[index];
         void SetInput(FunctionInput changed) => set(function with { Inputs = function.Inputs.SetItem(index, changed) });
@@ -146,12 +162,15 @@ public sealed partial class GraphPanel
         {
             if (kind.SelectedIndex >= 0 && InputKinds[kind.SelectedIndex] is var k && (k.Kind != input.Kind || k.Dimension != input.Dimension))
             {
-                // A default of another kind would be wrong, so it goes; a number keeps its number in the new kind's unit
-                // (a length in the document's).
-                Argument? keep = k.Kind == ValueKind.Number && input.Default is Literal { Value: NumberValue } n
-                    ? Literal.Number(n.Written.Number, k.Dimension switch { Dimension.Length => graph.Settings.Length, Dimension.Angle => NumberUnit.Degree, _ => null })
-                    : null;
-                SetInput(new FunctionInput(input.Name, k.Kind, k.Dimension, keep));
+                // A default that still fits the new kind stays as it is; one that doesn't goes, and that is said. Nothing
+                // is read again as another kind: 25.4 mm never becomes 25.4 in (owner's ruling on #158).
+                var fits = input.Default is { } given && input.DefaultValue is { } value && value.Kind == k.Kind &&
+                           (value is not NumberValue number || number.Dimension == (k.Dimension ?? Dimension.None));
+                SetInput(new FunctionInput(input.Name, k.Kind, k.Dimension, fits ? input.Default : null));
+                if (input.Default is { } gone && !fits)
+                {
+                    say($"{input.Name}'s default, {Expressions.Write(graph, null, gone)}, doesn't fit a {k.Name} input, so it was removed: give it a new one.");
+                }
             }
         };
         Grid.SetColumn(kind, 1);
@@ -171,6 +190,11 @@ public sealed partial class GraphPanel
             Ui.OnCommit(value, () =>
             {
                 var text = value.Text?.Trim() ?? "";
+                if (text == shown)
+                {
+                    return; // left as shown: nothing changes
+                }
+
                 if (text.Length == 0)
                 {
                     Editors.Say(problem, null);
@@ -190,7 +214,7 @@ public sealed partial class GraphPanel
                 }
 
                 Editors.Say(problem, null);
-                if (Expressions.Write(graph, null, read) != shown)
+                if (!Literals.Same(read, input.Default))
                 {
                     SetInput(input with { Default = read });
                 }
@@ -208,10 +232,11 @@ public sealed partial class GraphPanel
     private static (Argument?, string?) Number(Graph graph, string text, Dimension? dimension) =>
         Expressions.ParseField(graph, null, text, dimension) is var parsed && parsed.Argument is { } read ? (read, null) : (null, parsed.Problem);
 
-    // A vector's default: three numbers or expressions in brackets, each a length; in a list a comma separates.
+    // A vector's default: three numbers or expressions in brackets, each a length, split where the expression reader
+    // finds the list's commas, so min(1 mm, 2 mm) is one; in a list a comma separates.
     private static (Argument?, string?) VectorDefault(Graph graph, string text)
     {
-        if (text.Length < 2 || text[0] != '(' || text[^1] != ')' || text[1..^1].Split(',') is not { Length: 3 } parts)
+        if (Expressions.Items(text) is not { Count: 3 } parts)
         {
             return (null, "a vector's default is three numbers in brackets, (0, 0, 5 mm); a decimal is written with a point here, since commas separate.");
         }

@@ -31,7 +31,7 @@ public sealed class NumberTextTests
     [InlineData("40", "mm", "40 mm")]
     [InlineData("4 cm", "mm", "4 cm")]
     [InlineData("1.5 in", "mm", "1.5 in")]
-    [InlineData("2", "in", "2 in")]
+    [InlineData("2 in", "in", "2 in")]
     [InlineData("0.1 m", "in", "0.1 m")]
     [InlineData("1 ft", "mm", "1 ft")]
     public async Task A_length_is_read_in_its_unit_and_a_bare_one_in_the_documents(string typed, string document, string written)
@@ -55,19 +55,61 @@ public sealed class NumberTextTests
     [Fact]
     public async Task A_vector_is_three_numbers_or_expressions_and_never_reads_a_decimal_comma()
     {
-        var (w, tools) = Empty(NumberUnit.Inch);
+        var (w, tools) = Empty();
         await tools.Add("value.number", Args(("value", "2 mm")), name: "wall", cancellationToken: Token);
         await tools.Add("Box", cancellationToken: Token);
-        await tools.Add("op.move", Args(("by", "(wall * 2, 0.5, 3 mm)")), cancellationToken: Token);
+        await tools.Add("op.move", Args(("by", "(wall * 2, 0.5, min(1 mm, 3 mm))")), cancellationToken: Token);
         Assert.True(Literals.IsVector(w.State.Graph.Nodes[2].Arguments["by"]));
-        Assert.Equal("(wall × 2, 0.5 in, 3 mm)", Written(w, 2, "by"));
-        Assert.Contains("(wall × 2, 0.5 in, 3 mm)", await tools.Show(Token));
+        Assert.Equal("(wall × 2, 0.5 mm, min(1 mm, 3 mm))", Written(w, 2, "by"));
+        Assert.Contains("(wall × 2, 0.5 mm, min(1 mm, 3 mm))", await tools.Show(Token));
 
         // (2,5, 0, 1) is four numbers, never two and a half: refused, and the vector is as it was.
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Set("3", Args(("by", "(2,5, 0, 1)")), Token));
         Assert.Contains("takes a vector, three numbers or expressions", refused.Message);
-        Assert.Equal("(wall × 2, 0.5 in, 3 mm)", Written(w, 2, "by"));
+        Assert.Equal("(wall × 2, 0.5 mm, min(1 mm, 3 mm))", Written(w, 2, "by"));
         await Assert.ThrowsAsync<AssistException>(() => tools.Set("wall", Args(("value", "2,5")), Token));
+    }
+
+    public static TheoryData<string, Func<AssistantTools, Task>> BareInInches => new()
+    {
+        { "an argument", t => t.Add("Box", Args(("length", "25.4")), cancellationToken: Token) },
+        { "an expression", t => t.Add("Box", Args(("length", "2 * 3")), cancellationToken: Token) },
+        { "a vector", t => t.Add("op.move", Args(("by", "(1 in, 0, 0 mm)")), cancellationToken: Token) },
+        { "a starter's size", t => t.Add("Rectangle", Args(("width", "40")), cancellationToken: Token) },
+        { "a sketch's point", t => t.SketchAdd("1", "line extra (0, 0) (10, 0)", Token) },
+        { "a sketch's radius", t => t.SketchAdd("1", "circle c (0 mm, 0 mm) 5", Token) },
+        { "a sketch's dimension", t => t.SketchAdd("1", "length bottom = 40", Token) },
+    };
+
+    [Theory]
+    [MemberData(nameof(BareInInches))]
+    public async Task In_an_inch_document_the_tools_refuse_a_bare_length_wherever_it_is(string where, Func<AssistantTools, Task> write)
+    {
+        // An assistant reading 25.4 mm and writing 25.4 back would get 645 mm (owner's ruling on #158): refused, saying so.
+        var (w, tools) = Empty(NumberUnit.Inch);
+        await tools.Add("Rectangle", Args(("width", "1 in"), ("height", "20 mm")), cancellationToken: Token);
+        await tools.Add("Box", cancellationToken: Token);
+        var before = w.State.Graph;
+        var refused = await Assert.ThrowsAsync<AssistException>(() => write(tools));
+        Assert.True(refused.Message.Contains("inches", StringComparison.Ordinal) || refused.Message.Contains("isn't in millimetres", StringComparison.Ordinal), $"{where}: {refused.Message}");
+        Assert.Same(before, w.State.Graph);
+    }
+
+    [Fact]
+    public async Task In_an_inch_document_the_tools_read_units_and_report_in_inches()
+    {
+        var (w, tools) = Empty(NumberUnit.Inch);
+        await tools.Add("Rectangle", Args(("width", "1 in"), ("height", "20 mm")), cancellationToken: Token);
+        await tools.SketchAdd("1", "circle c (0.5 in, 5 mm) 0.1 in\nlength bottom = 1 in", Token);
+        var box = await tools.Add("Box", Args(("length", "1 in"), ("width", "25.4 mm"), ("height", "2 in")), cancellationToken: Token);
+        Assert.Contains("solid, 2 in³", box);
+        var described = await tools.Describe("2", Token);
+        Assert.StartsWith("This document's lengths are in inches (in).", described);
+        Assert.Contains("from (-0.5, -0.5, -1) to (0.5, 0.5, 1) in", described);
+        // The sketch's text, as the tools show it, has every length's unit, so what's read can be written back.
+        var sketch = await tools.Sketch("1", Token);
+        Assert.Contains(" mm, ", sketch);
+        Assert.Contains("Entities, where the solve put them (in):", sketch);
     }
 
     [Fact]

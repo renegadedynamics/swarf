@@ -313,6 +313,30 @@ units, and a vector is three expressions.**
   where it was another unit: `50.8 /* 2 in */`. A default C# can't hold as a constant (a vector) is said in a comment,
   as every call gives every input.
 
+*Changed* (owner's rulings of 20 November 2026 on the review of pull request F6, #158):
+
+- **A Number says its kind** (`value.number`'s `kind`: `length`, `angle` or `number`, a choice stored by key, a length by
+  default), shown beside its box. A number typed there without a unit is of that kind; a value of another kind is the
+  node's error. What a name measures is read from the Number's kind, never its value.
+- **Bare numbers alone, worked out, where a length or an angle is wanted** (`10 / 2`, `2 * pi`, `round(10 / 3)`) are
+  accepted, the result in the document's unit, stored with the unit on the first factor or dividend (`10 in ÷ 2`) or as
+  `× 1 in` where none can carry it; `width + 2 * 3` is `width + 2 in × 3`. This replaces their refusal above.
+- **What can only fail is refused as it is typed,** with what to write: a result of another kind than the field takes
+  (`30°` for a length), a length plus a plain number, a length times a length, a number over a length (`1/2 in`).
+- **A length is never rounded** by `round`, `floor` or `ceil`: rounding in millimetres would change in an inch
+  document's eyes, and rounding in the document's unit would let the unit change the model. Write
+  `round(x / 1 in) × 1 in`.
+- **A box shows every figure** of a number, its unit beside it only when it's the one a bare number typed there would
+  get; leaving a box as shown changes nothing, and an edit is compared as a value with its typed unit, never as text.
+- **The tools** read a bare length as millimetres in a document in millimetres, and refuse one in any other, in
+  arguments, starters, sketch text and points alike; they report every length in the document's unit, with it.
+- **A sketch's text form** reads a dimension's value as the dimension's kind, in every unit, and writes it back in
+  the unit it was typed in; a point or a radius bare is millimetres. A file holding a plain number where a parameter
+  takes a length or an angle is refused.
+- A node can't be named a unit's word (`mm`, `in`, …), and `5'` and `5"` are refused, saying to write `5 ft`, `5 in`.
+- A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
+  where the expression reader finds its commas.
+
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
 

@@ -203,3 +203,9 @@ Three pull requests, each after the one before is merged:
   in the tools' text. Numbers are written with a point.
 - **Vectors:** a vector parameter's three boxes take expressions now (the "Not yet" of part 1), each read as a length's
   box; a vector written in is an inline `value.vector`, so `Write` gives it as `(wall × 2, 0.5 in, 3 mm)`.
+
+*Part 4, after review (owner's rulings of 20 November 2026 on #158):* a Number says its kind, and a bare number typed
+into it is of that kind; bare numbers alone worked out where a length is wanted come to one (`10 / 2` is `10 in ÷ 2`),
+so that refusal goes; mixes that can only fail are refused as typed (`Units.Of` gives the reason); `round`, `floor` and
+`ceil` of a length are refused, written `round(x / 1 in) × 1 in` instead; the tools, in a document not in millimetres,
+refuse a bare length (`Parse`'s `bareLengths`). A list's items are split by the reader (`Items`).

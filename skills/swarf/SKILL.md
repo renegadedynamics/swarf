@@ -43,7 +43,7 @@ it, so check each node works on what you meant.
 | Write | Means |
 |---|---|
 | `40 mm`, `4 cm`, `1.5 in`, `1 ft`, `0.2 m` | a length, kept in the unit written |
-| `40` | a length in the document's unit (mm unless the document is in inches); write the unit anyway |
+| `40` | a length in millimetres, in a document in millimetres; **refused** in any other (write the unit) |
 | `90°`, `90 deg`, `90` | an angle, always in degrees |
 | `(10, 0, 5)`, `(@wall * 2, 0, 5 mm)` | a vector: three numbers or expressions, a bare one in the document's unit |
 | `(10, 0)` | a point in a sketch, in mm on its plane |
@@ -59,12 +59,16 @@ it, so check each node works on what you meant.
 | `default` | the parameter's default |
 
 **Always write the unit** of a length or an angle (`40 mm`, `1.5 in`, `30°`): a number keeps the unit it is written in,
-in the file and wherever it's shown. A bare number is given one as it's read, never later: in a length, the document's
-unit; beside a length in `+`, `-`, a comparison, `min` or `max`, the document's unit (`wall + 2` is stored as
-`wall + 2 mm` in a millimetre document); beside `*` or `/`, none (`3 * wall`); in a Number node, a plain number (a
-count), so `value.number value="100"` is a count, and a box given it says it needs a length. The tool notes it when
-it happens. Where the other side's kind can't be told (a function's result, a list's item), a bare number is refused:
-write its unit. **Never write a decimal comma:** `2,5` is refused, and `(2,5, 0, 1)` is four numbers.
+in the file and wherever it's shown. **The tools report every length in the document's unit, with it**, and `describe`
+says the unit first. In a document in millimetres a bare length is millimetres; **in any other document a bare length
+is refused** (arguments, starters' sizes, sketch text and points alike: write `(10 mm, 0 mm)`), so a length read as
+`1 in` is never written back as a bare 25.4. Beside a length in `+`, `-`, a comparison, `min` or `max`, a bare number
+is of its kind (`wall + 2` is stored as `wall + 2 mm`); beside `*` or `/`, none (`3 * wall`); where the other side's
+kind can't be told (a function's result, a list's item), it is refused. **A Number says its kind:**
+`value.number kind=number value=4` for a count, `kind=angle` for an angle; a length unless said (a unit in the value
+says it too: `value="30°"` makes an angle). What can only fail is refused when written: a length plus a plain number,
+`width * width`, `1/2 in` (write `1 in / 2`), rounding a length (write `round(x / 1 in) * 1 in`). **Never write a
+decimal comma:** `2,5` is refused, and `(2,5, 0, 1)` is four numbers.
 
 Quote values with spaces for the shell: `length="80 mm"`, `'edges=edges(.ParallelTo(Axis.Z))'`.
 
@@ -186,7 +190,8 @@ radius left = 8 mm                            # or a value written here
   graph), `value.boolean` (Yes or no). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
-  `pass` in a loop. Write units on lengths (`wall + 2 mm`); a bare one is given the document's unit as it's read.
+  `pass` in a loop. Write units on lengths (`wall + 2 mm`). A Number holding a count or an angle says so: `kind=number`,
+  `kind=angle`.
   **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
   or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
 - **Program:** `flow.if`, `flow.switch`, `flow.repeat` (repeat a count of times, each pass on the last pass's result),

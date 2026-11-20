@@ -187,6 +187,12 @@ public static class Commands
             return $"{char.ToUpperInvariant(label[0])}{label[1..]} is already called \"{clash.Name}\".";
         }
 
+        // A unit's word after a number is its unit (D8), so a node called in could never be used as 2 in would read.
+        if (name.Trim().ToLowerInvariant() is "mm" or "cm" or "m" or "in" or "ft" or "deg" or "degrees")
+        {
+            return $"\"{name.Trim()}\" can't be a name: it's a unit, and 2 {name.Trim()} is read as a number in it.";
+        }
+
         if (Scopes.Reserved(name.Trim()))
         {
             return $"\"{name.Trim()}\" can't be a name: references start from it, to reach out of a group.";

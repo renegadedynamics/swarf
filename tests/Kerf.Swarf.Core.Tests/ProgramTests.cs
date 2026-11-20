@@ -20,7 +20,7 @@ public sealed class ProgramTests
 
     private static Literal Bool(bool b) => new(new BooleanValue(b));
     private static Literal Text(string t) => new(new TextValue(t));
-    private static Node Number(double x) => Node("value.number", ("value", Plain(x)));
+    private static Node Number(double x) => Node("value.number", ("kind", Choice("number")), ("value", Plain(x)));
     private static double NumberOf(Value v) => Assert.IsType<NumberValue>(v).Number;
     private static double VolumeOf(Value v) => Assert.IsType<PartValue>(v).Part.Volume;
 
@@ -98,7 +98,7 @@ public sealed class ProgramTests
     {
         var empty = Node("value.list"); // a list node with no items: an empty list
         var loop = Node("flow.repeat", ("count", Plain(3)));
-        var square = Calc(new LoopVariable(loop.Id), "×", new LoopVariable(loop.Id));
+        var square = Calc(new LoopVariable(loop.Id), "×", new LoopVariable(loop.Id), "number");
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", square, push));
         var count = Node("list.count", ("list", Up));
@@ -206,7 +206,7 @@ public sealed class ProgramTests
         {
             var loop = Node(op, ("limit", Plain(limit)));
             var test = Compare(Up, comparison, Plain(100));
-            var doubled = Calc(Up, "×", Plain(2));
+            var doubled = Calc(Up, "×", Plain(2), "number");
             return loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled));
         }
 

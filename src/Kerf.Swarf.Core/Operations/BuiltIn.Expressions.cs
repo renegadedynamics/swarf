@@ -92,6 +92,13 @@ public static partial class BuiltIn
                     return new ErrorValue("swarf.units", $"{name} takes {Kind(takes)}, not {Kind(a.Dimension)}.");
                 }
 
+                // A length rounded to whole millimetres would be a different length in an inch document's eyes, and
+                // rounding in the document's unit would let the unit change the model (D8): neither, and said.
+                if (name is "round" or "floor" or "ceil" && a.Dimension == Dimension.Length)
+                {
+                    return new ErrorValue("swarf.units", RoundingALength(name));
+                }
+
                 var x = apply(a.Number);
                 return double.IsFinite(x)
                     ? new NumberValue(x, keepsUnit ? a.Dimension : gives)
@@ -121,6 +128,10 @@ public static partial class BuiltIn
         e => $"(Math.Atan2({e["a"]}, {e["b"]}) * 180 / Math.PI)");
 
     private static Operation Pi() => Inline("math.pi", "pi", "Part of an expression: π.", [], _ => new NumberValue(Math.PI, Dimension.None), _ => "Math.PI");
+
+    /// <summary>Why a length can't be rounded, floored or ceiled, and what to write instead.</summary>
+    public static string RoundingALength(string name) =>
+        $"{name} of a length would depend on its unit: write {name}(x / 1 in) × 1 in to work in inches, or the same with 1 mm.";
 
     private static string Kind(Dimension d) => d switch { Dimension.Length => "a length", Dimension.Angle => "an angle", _ => "a plain number" };
 }

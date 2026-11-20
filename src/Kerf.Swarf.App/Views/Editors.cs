@@ -73,11 +73,17 @@ internal static class Editors
     /// </summary>
     internal static Control NumberEditor(Graph graph, NodeId node, Parameter p, Literal n, Action<Argument> set, string name)
     {
-        var box = new TextBox { Text = Expressions.Number(n), Name = name, MinWidth = 80 };
+        var shown = Expressions.Number(n);
+        var box = new TextBox { Text = shown, Name = name, MinWidth = 80 };
         var message = Problem($"Problem.{p.Name}");
         Say(message, p.Check(n.Value));
         Ui.OnCommit(box, () =>
         {
+            if ((box.Text ?? "") == shown)
+            {
+                return; // left as shown: nothing to read again
+            }
+
             var parsed = Expressions.ParseField(graph, node, box.Text ?? "", ((NumberValue)n.Value).Dimension);
             if (parsed.Argument is not { } typed)
             {
@@ -86,7 +92,7 @@ internal static class Editors
             }
 
             Say(message, null);
-            if (!Equals(typed, n))
+            if (!Literals.Same(typed, n))
             {
                 set(typed);
             }
@@ -106,7 +112,7 @@ internal static class Editors
         string[] axes = point ? ["x", "y"] : ["x", "y", "z"];
         string Shown(string axis) => current switch
         {
-            Literal { Value: VectorValue v } => NumberValue.Format(axis == "x" ? v.X : v.Y) + " mm",
+            Literal { Value: VectorValue v } => Expressions.Exact(axis == "x" ? v.X : v.Y) + " mm",
             Call c when c.Arguments.TryGetValue(axis, out var a) => Expressions.Write(graph, node, a),
             _ => "0 mm",
         };
@@ -118,21 +124,29 @@ internal static class Editors
             Text = Shown(axis), Name = $"Edit.{name}.{axis}",
             InnerLeftContent = Ui.Text(axis, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
         }).ToArray();
+        var was = boxes.Select(b => b.Text ?? "").ToArray();
         for (var i = 0; i < boxes.Length; i++)
         {
             Grid.SetColumn(boxes[i], i);
             grid.Children.Add(boxes[i]);
             Ui.OnCommit(boxes[i], () =>
             {
+                // Boxes left as shown change nothing; only what was typed is read again.
+                if (boxes.Select(b => b.Text ?? "").SequenceEqual(was))
+                {
+                    return;
+                }
+
                 var read = new List<Argument>();
                 for (var k = 0; k < boxes.Length; k++)
                 {
                     var parsed = Expressions.ParseField(graph, node, boxes[k].Text ?? "", Dimension.Length);
                     var problem = parsed.Problem;
-                    // A point is where the maker drew: a length, which is kept in millimetres on the sketch's plane.
+                    // A point is where the maker drew: a length (the reader has refused any other kind), kept in
+                    // millimetres on the sketch's plane.
                     if (point && parsed.Argument is not null and not Literal)
                     {
-                        problem = "a point is where it was drawn, so it takes a number, not an expression.";
+                        problem = "a point is where it was drawn, so it takes a length, not an expression.";
                     }
 
                     if (parsed.Argument is not { } argument || problem is not null)
@@ -148,8 +162,8 @@ internal static class Editors
                 Argument made = point
                     ? new Literal(new VectorValue(((NumberValue)((Literal)read[0]).Value).Number, ((NumberValue)((Literal)read[1]).Value).Number, 0))
                     : Literals.Vector(read[0], read[1], read[2]);
-                // Changed only if it reads differently: calls don't compare by value, and leaving a box mustn't make an undo step.
-                if (Expressions.Write(graph, node, made) != Expressions.Write(graph, node, current))
+                // Compared as a value, each number with its typed unit, never as text, which rounds.
+                if (!Literals.Same(made, current))
                 {
                     set(made);
                 }

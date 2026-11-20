@@ -315,11 +315,16 @@ public sealed partial class GraphPanel : UserControl
             // As typed, in its own unit (D8 of docs/format-4.md). A length in the document's unit, an angle or a plain
             // number shows its unit beside the box, since a bare number typed over it gets that same unit; a length in
             // another unit shows it in the box, so typing over it can't change its unit unseen.
+            // The kind is the Number's own (owner's ruling on #158); a unit shows beside the box only when it's the one a
+            // bare number typed there would get, and every figure is shown, so the box reads back as it is.
             var (typed, unit) = literal.Written;
-            var beside = unit is null || unit == NumberUnit.Degree || unit == Shown.Graph.Settings.Length;
+            var kind = BuiltIn.KindOfNumber((node.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null);
+            var bareUnit = kind switch { Dimension.Length => Shown.Graph.Settings.Length, Dimension.Angle => NumberUnit.Degree, _ => null };
+            var beside = n.Dimension == kind && unit == bareUnit;
+            var shown = beside ? Expressions.Exact(typed) : Expressions.Number(literal);
             var box = new TextBox
             {
-                Text = beside ? NumberValue.Format(typed) : Expressions.Number(literal), MinWidth = 64, Name = $"Parameter.{node.Name}",
+                Text = shown, MinWidth = 64, Name = $"Parameter.{node.Name}",
                 InnerLeftContent = Ui.Text(node.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
                 InnerRightContent = Ui.Text(beside ? unit?.Written.Trim() ?? "" : "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
             };
@@ -329,7 +334,12 @@ public sealed partial class GraphPanel : UserControl
             Ui.OnCommit(box, () =>
             {
                 var text = box.Text ?? "";
-                var parsed = Expressions.ParseField(Shown.Graph, id, text, n.Dimension);
+                if (text == shown)
+                {
+                    return; // left as shown: nothing changes
+                }
+
+                var parsed = Expressions.ParseField(Shown.Graph, id, text, kind);
                 if (parsed.Argument is not { } given)
                 {
                     Editors.Say(problem, $"\"{text}\" can't be read: {parsed.Problem} {node.Name} is still {Expressions.Number(literal)}.");
@@ -337,7 +347,7 @@ public sealed partial class GraphPanel : UserControl
                 }
 
                 Editors.Say(problem, null);
-                if (!Equals(given, literal))
+                if (!Literals.Same(given, literal))
                 {
                     _store.Dispatch(st => Commands.SetArgument(st, id, "value", given));
                 }
