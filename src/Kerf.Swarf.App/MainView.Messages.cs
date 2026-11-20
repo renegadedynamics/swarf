@@ -502,7 +502,7 @@ public sealed partial class MainView
     [
         new("Copy the node", "Edit", Icons.Layers2, () => { if (Store.State.Selected is { } id) Copy(id); }, "Ctrl+C",
             Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph."),
-        new("Cut the node", "Edit", Icons.Scissors, () => { if (Store.State.Selected is { } id) _ = CutAsync(id); }, "Ctrl+X",
+        new("Cut the node", "Edit", Icons.Scissors, () => { if (Store.State.Selected is { } id) Ui.Observe(CutAsync(id)); }, "Ctrl+X",
             Description: "Copies the node, then deletes it, as Delete does: asked first if others use it."),
         new("Paste", "Edit", Icons.Layers, Paste, "Ctrl+V",
             Description: "A copy of what was copied, after the selected node, which nothing uses yet. What it used that can't be seen there is taken away, and said."),

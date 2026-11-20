@@ -130,7 +130,7 @@ internal static class Program
             void Start(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
             {
                 view.AttachedToVisualTree -= Start;
-                Dispatcher.UIThread.Post(() => _ = offer.StartAsync(), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => Ui.Observe(offer.StartAsync()), DispatcherPriority.Background);
             }
 
             view.AttachedToVisualTree += Start;
@@ -142,8 +142,8 @@ internal static class Program
         host.ConnectedChanged += n => Dispatcher.UIThread.Post(() => view.ShowAssistants(n, host.DisconnectAll));
         host.Start();
 
-        view.HeadCommands.Add(new PaletteItem("Add Swarf to Claude Desktop", "Assistants", Icons.Sparkles, () => _ = AddToClaudeDesktop(view)));
-        view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => _ = RemoveFromClaudeDesktop(view)));
+        view.HeadCommands.Add(new PaletteItem("Add Swarf to Claude Desktop", "Assistants", Icons.Sparkles, () => Ui.Observe(AddToClaudeDesktop(view))));
+        view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => Ui.Observe(RemoveFromClaudeDesktop(view))));
         view.HeadCommands.Add(new PaletteItem("Use Swarf in Claude Code", "Assistants", Icons.Sparkles, () =>
         {
             // An AppImage's files are mounted afresh, at a new path, each time it starts, so the command line inside it has

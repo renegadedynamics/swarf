@@ -3,6 +3,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -183,7 +184,7 @@ public sealed class ViewMeasures
         _wanted = measure is not null || stale.Count > 0 ? new Request(_generation, s, measure, stale) : null;
         if (_wanted is not null && !_busy)
         {
-            _ = Run();
+            Ui.Observe(Run());
         }
 
         Changed?.Invoke();

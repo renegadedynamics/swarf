@@ -35,7 +35,7 @@ public sealed partial class MainView
         _autosave = new Autosave(store, Store, () => Files.CurrentPath, () => _onDisk, write ?? (g => GraphFile.Write(g, Store.Registry)),
             (message, warning) => ShowMessage(message, error: false, warning: warning, waits: warning), timer ?? new DispatcherAutosaveTimer(Autosave.Delay));
 
-        _ = OfferLeftAsync(store);
+        Ui.Observe(OfferLeftAsync(store));
     }
 
     // The store's own scan: on the desktop it's done before this returns; in the browser it waits for the tab's locks.
@@ -151,7 +151,7 @@ public sealed partial class MainView
                  $"restored here. Why: {problem}. A newer Swarf may read it; it's kept until you discard it.", Tokens.Warning, "RecoveryText");
             if (_recoveryStore.Locate(entry.Key) is { } file)
             {
-                var show = Ui.Button("Show the file", () => _ = ShowFileAsync(file));
+                var show = Ui.Button("Show the file", () => Ui.Observe(ShowFileAsync(file)));
                 show.Name = "RecoveryShow";
                 buttons.Children.Add(show);
             }
@@ -169,7 +169,7 @@ public sealed partial class MainView
                 Text(note, Tokens.Warning, "RecoveryNote");
             }
 
-            var restore = Ui.Button("Restore it", () => _ = RestoreAsync(entry.Key, copy, graph, Done), accent: true);
+            var restore = Ui.Button("Restore it", () => Ui.Observe(RestoreAsync(entry.Key, copy, graph, Done)), accent: true);
             restore.Name = "RecoveryRestore";
             buttons.Children.Add(restore);
             buttons.Children.Add(discard);

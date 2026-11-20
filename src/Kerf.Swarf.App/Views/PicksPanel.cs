@@ -103,7 +103,7 @@ public sealed class PicksPanel : UserControl
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
         _panel.Children.Add(actions);
         var version = ++_version;
-        _ = Suggest(picks, choices, actions, version);
+        Ui.Observe(Suggest(picks, choices, actions, version));
     }
 
     /// <summary>Works out the suggestions off the UI thread (the search applies selectors to the solid), then shows

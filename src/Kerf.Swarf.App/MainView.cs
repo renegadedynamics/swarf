@@ -53,10 +53,10 @@ public sealed partial class MainView : UserControl
         // The graph is about the node: the node's keys are its (Ui.KeysOf).
         _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
-        _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
+        _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
         var inspector = _inspector = new Inspector(store, Model.Measures)
         {
-            OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
+            OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace,
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
@@ -75,9 +75,9 @@ public sealed partial class MainView : UserControl
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => _ = NewAsync()),
-                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => _ = OpenAsync()),
-                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => _ = SaveAsync(false)),
+                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => Ui.Observe(NewAsync())),
+                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => Ui.Observe(OpenAsync())),
+                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => Ui.Observe(SaveAsync(false))),
                 _undo, _redo,
             },
         };
@@ -408,11 +408,11 @@ public sealed partial class MainView : UserControl
                 Choice("Open an example: a bracket", Icons.FolderOpen, "WelcomeExample", () =>
                 {
                     CloseWelcome();
-                    _ = OpenExampleAsync();
+                    Ui.Observe(OpenExampleAsync());
                 }),
-                Choice("Start the first tutorial", Icons.BookOpen, "WelcomeTutorial", () => _ = OpenGuideAsync("tutorials/a-bracket/")),
-                Choice("Read the guide", Icons.BookOpen, "WelcomeGuide", () => _ = OpenGuideAsync("")),
-                Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => _ = OpenGuideAsync("claude/the-chat-panel/")),
+                Choice("Start the first tutorial", Icons.BookOpen, "WelcomeTutorial", () => Ui.Observe(OpenGuideAsync("tutorials/a-bracket/"))),
+                Choice("Read the guide", Icons.BookOpen, "WelcomeGuide", () => Ui.Observe(OpenGuideAsync(""))),
+                Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => Ui.Observe(OpenGuideAsync("claude/the-chat-panel/"))),
             },
         };
         if (RecentSection() is { } recent)
@@ -438,11 +438,11 @@ public sealed partial class MainView : UserControl
             Text = string.Join(' ', new[] { about.KernelText, about.NoCommitText, about.ChangedKerfText }.OfType<string>()),
             TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
         };
-        var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
-        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(AboutInfo.Issues));
+        var guide = Ui.Button("The guide", () => Ui.Observe(OpenGuideAsync("")));
+        var report = Ui.Button("Report a problem", () => Ui.Observe(OpenAddressAsync(AboutInfo.Issues)));
         Button Link(string label, Uri address, string name)
         {
-            var button = Ui.Button(label, () => _ = OpenAddressAsync(address.AbsoluteUri));
+            var button = Ui.Button(label, () => Ui.Observe(OpenAddressAsync(address.AbsoluteUri)));
             button.Name = name;
             ToolTip.SetTip(button, address.AbsoluteUri);
             return button;

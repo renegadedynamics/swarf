@@ -78,11 +78,11 @@ public sealed class SwarfApp : Application
             // At start-up the event can come before the window is shown; the graph then opens as the window does.
             if (window.IsVisible)
             {
-                _ = view.OpenFromSystemAsync(paths[0]);
+                Ui.Observe(view.OpenFromSystemAsync(paths[0]));
             }
             else
             {
-                window.Opened += (_, _) => _ = view.OpenFromSystemAsync(paths[0]);
+                window.Opened += (_, _) => Ui.Observe(view.OpenFromSystemAsync(paths[0]));
             }
         };
     }
@@ -111,7 +111,7 @@ public sealed class SwarfApp : Application
         WindowPlacement.Restore(window, view.Preferences);
         if (open is not null)
         {
-            window.Opened += (_, _) => _ = view.OpenPathAsync(open);
+            window.Opened += (_, _) => Ui.Observe(view.OpenPathAsync(open));
         }
 
         var confirmed = false;
@@ -124,7 +124,7 @@ public sealed class SwarfApp : Application
 
             if (!view.Store.State.Dirty)
             {
-                _ = view.ConfirmCloseAsync(); // nothing to ask: any recovery copy goes
+                Ui.Observe(view.ConfirmCloseAsync()); // nothing to ask: any recovery copy goes
                 return;
             }
 

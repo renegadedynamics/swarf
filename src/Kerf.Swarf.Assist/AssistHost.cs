@@ -77,6 +77,8 @@ public sealed class AssistHost : IAsyncDisposable
                 return;
             }
 
+            // Not awaited: one assistant's connection, for as long as it lasts. Its going away is caught; anything else
+            // ends that connection, which the assistant sees and the panel shows, and is written to the log when collected.
             _ = Serve(pipe);
         }
     }
