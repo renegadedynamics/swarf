@@ -1,0 +1,87 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "agadfha9zx",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "z5r8qbnucc",
+      "operation": "op.thicken",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "agadfha9zx"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"at": [0, 0, 0], "size": [10, 10, 10]},
+            "elements": [{"type": "plane", "at": [0, 0, 5], "size": [10, 10, 0]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "thickness": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "direction": {
+          "choice": "out"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "agadfha9zx"
+        }
+      }
+    }
+  ]
+}

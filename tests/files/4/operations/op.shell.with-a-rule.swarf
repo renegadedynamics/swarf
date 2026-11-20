@@ -1,0 +1,81 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "y9hkviiz4r",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "p4r8wtcttt",
+      "operation": "op.shell",
+      "arguments": {
+        "openings": {
+          "select": "faces",
+          "of": {
+            "node": "y9hkviiz4r"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"at": [0, 0, 0], "size": [10, 10, 10]},
+            "elements": [{"type": "plane", "at": [0, 0, 5], "size": [10, 10, 0]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "thickness": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "side": {
+          "choice": "inside"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "s7iv7w47zy",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "krjrsttt5i",
+      "operation": "op.chamfer",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "s7iv7w47zy"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "shape": {"at": [0, 0, 0], "size": [10, 10, 10]},
+            "elements": [{"type": "line", "at": [-5, -5, 0], "size": [0, 0, 10]},{"type": "line", "at": [-5, 5, 0], "size": [0, 0, 10]},{"type": "line", "at": [5, -5, 0], "size": [0, 0, 10]},{"type": "line", "at": [5, 5, 0], "size": [0, 0, 10]}
+            ]
+          }
+        },
+        "length": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

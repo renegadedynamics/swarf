@@ -299,6 +299,51 @@ public sealed class FileCompatibilityTests
             s = Commands.AddNode(s, registry, op.Id);
             await Save(folder, Path.Combine("operations", op.Id), s.Graph);
         }
+
+        // A new node of these chooses no selection (D7), so its own file shows it doing nothing, or failing: kept beside
+        // it, the same with a rule chosen, so that once the format is frozen the kept set still proves each works.
+        foreach (var (id, graph) in WithARule())
+        {
+            await Save(folder, Path.Combine("operations", id + ".with-a-rule"), graph);
+        }
+    }
+
+    /// <summary>The operations that work on a selection, each after a box with a rule chosen for it: the operation's own
+    /// first suggestion where it has one (a Draft's sides), else the box's upright edges or its top face.</summary>
+    public static IEnumerable<(string Id, Graph Graph)> WithARule()
+    {
+        var registry = Registry.Default;
+        foreach (var id in SelectionOperations)
+        {
+            var s = Commands.AddNode(Commands.AddNode(AppState.Empty, registry, "part.box"), registry, id);
+            var node = s.Graph.Nodes[^1];
+            var parameter = registry.Find(id)!.Parameters.First(p => p.Kind is ValueKind.Edges or ValueKind.Faces);
+            var rule = parameter.Suggestions?.FirstOrDefault() ?? SelectorSteps.Parse(parameter.Kind == ValueKind.Edges ? ".ParallelTo(Axis.Z)" : ".GroupBy(Axis.Z).Last()");
+            yield return (id, Commands.SetSteps(s, node.Id, parameter.Name, rule).Graph);
+        }
+    }
+
+    /// <summary>Each operation whose first input is a selection that a new node starts with nothing chosen for.</summary>
+    public static readonly string[] SelectionOperations = ["op.chamfer", "op.draft", "op.extrude", "op.fillet", "op.shell", "op.thicken"];
+
+    [Fact]
+    public async Task Each_operation_on_a_selection_works_in_the_kept_set_with_a_rule_chosen()
+    {
+        // Each kept "with a rule" file, read back: its operation gives a solid, with no error and no warning, and not the
+        // box as it was (a new node of these, nothing chosen, gives the box unchanged or an error).
+        foreach (var id in SelectionOperations)
+        {
+            var path = Path.Combine(Root(), Current, "operations", id + ".with-a-rule.swarf");
+            Assert.True(File.Exists(path), $"{path} is missing: write the kept files again with {RewriteSwitch}=1.");
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+            var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+            var (box, made) = (Assert.IsType<PartValue>(results[graph.Nodes[0].Id]), results[graph.Nodes[^1].Id]);
+            var part = Assert.IsType<PartValue>(made);
+            Assert.True(part.Warnings.Count == 0, $"{id}: {string.Join("; ", part.Warnings.Select(w => w.Message))}");
+            // A draft about its sides' middle keeps the volume and widens the box; anything else changes the volume.
+            var (before, after) = (box.Part.Bounds(), part.Part.Bounds());
+            Assert.True(Math.Abs(box.Part.ComputeVolume() - part.Part.ComputeVolume()) > 1 || Math.Abs(before.Size.X - after.Size.X) > 1e-3, $"{id}: the box unchanged");
+        }
     }
 
     /// <summary>
