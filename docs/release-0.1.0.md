@@ -19,8 +19,9 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
 4. **macOS signed and notarised:** the owner has an Apple Developer membership. Bundle id `uk.co.renegadedynamics.swarf`.
    Release candidates may go out unsigned until the certificates are ready (owner, 17 November 2026; may be reversed):
    only a tag without a hyphen must be signed.
-5. **Windows x64 and Apple silicon only** for now, for the installers. The command line keeps `linux-x64` too (for
-   Claude Code on Linux) and drops `win-arm64`.
+5. **Windows x64 and Apple silicon only** for 0.1, for the installers. The command line keeps `linux-x64` too (for
+   Claude Code on Linux) and drops `win-arm64`. *From 0.2, Linux x64 and Intel Macs too:* see
+   [the platforms](#the-platforms-from-020).
 6. **One tag for everything:** the installers, the command line, the web app and the guide.
 7. **Every "should" and "could"** from the review of 16 November is in (listed under track B), except Kerf request 11.
 
@@ -56,6 +57,80 @@ has been done since. Kerf request 11 (thickening past a centre) is left for now 
   - The workflows' actions moved to Node.js 24, and the site builds on Node.js 26 (#98).
   - CI now runs every platform and both browser builds on every pull request and merge, as the repository is public.
     `CHANGELOG.md` and the README's install section are written.
+
+## The platforms, from 0.2.0
+
+*Decided 20 November 2026 (the packaging/linux-and-intel-mac pull request), replacing decision 5's "for now".* A
+release's desktop packages, each made with Velopack 1.2.161 and each updating from its own feed in the same GitHub
+release:
+
+| Package | Files | Velopack channel and feed | Built on |
+|---|---|---|---|
+| Windows x64 | `Swarf-win-Setup.exe`, `Swarf-win-Portable.zip` | `win` (default): `releases.win.json` | `windows-latest` |
+| Apple silicon | `Swarf-osx-Setup.pkg`, `Swarf-osx-Portable.zip` | `osx` (default): `releases.osx.json` | `macos-latest` |
+| Intel Mac | `Swarf-osx-x64-Setup.pkg`, `Swarf-osx-x64-Portable.zip` | `osx-x64`: `releases.osx-x64.json` | `macos-latest`, cross-published |
+| Linux x64 | `Swarf.AppImage` | `linux` (default): `releases.linux.json` | `ubuntu-latest` |
+
+with each feed's `.nupkg`, `RELEASES*` and `assets.*.json`, and the `swarf` command line for `win-x64`, `osx-arm64`,
+`osx-x64` and `linux-x64`. The `attach` job refuses two files of one name, rather than let one overwrite another.
+
+- **Why these channels.** Two Mac packages on one channel would share file names and a feed, and one would replace the
+  other's. Apple silicon keeps the default channel and 0.1's names, because copies of 0.1 already installed read
+  `releases.osx.json`; Intel has a channel of its own. The app names no channel: Velopack's `UpdateManager` takes the
+  channel the package was packed with from the install's manifest (`sq.version`) when none is given (1.2.161's
+  `UpdateManager.DefaultChannel` and its locators; checked by packing both and reading their manifests). So
+  `Updates.cs` is unchanged.
+- **The Intel build is cross-published on the Apple-silicon runner,** and two of its programs are run there under
+  Rosetta 2, which `pack.sh` and the workflow require rather than skip: its command line (`swarf ops box`, in the
+  publish and in the package), and the packed app itself, in the weaker Mac start-up check below. Not GitHub's
+  Intel runners: GitHub has said Intel macOS ends with the macOS 15 image in autumn 2027, and `macos-26-intel` has no
+  date of its own; Rosetta has an end too (Apple: through macOS 27), but only the checks lean on it, and they fail,
+  saying so, when it goes. Signing and notarisation are the same steps and secrets for both.
+- **Neither Mac installer refuses the other kind of Mac:** Velopack writes the installer's `hostArchitectures` from its
+  universal updater as `x86_64,arm64`, and has no option to narrow it. macOS refuses to open the Apple-silicon app on
+  an Intel Mac, saying so; the Intel app on Apple silicon runs under Rosetta and says it's the wrong package
+  (`Rosetta.cs`). The guide says how to choose (start/install).
+- **Linux is an AppImage,** which registers nothing, so Swarf offers its applications-menu entry, icon and `.swarf` MIME
+  type at the first run as an AppImage, writes them under `$XDG_DATA_HOME` (or `~/.local/share`) pointing at the
+  AppImage, and adds or removes them from the palette (`LinuxDesktopEntry`, `LinuxDesktopOffer`; the answer is a
+  preference, C23). An entry whose AppImage has gone (it moved) follows this one, saying so; one whose AppImage is
+  still there is another copy's, and Swarf asks before taking it. Swarf is an AppImage only when its own program is in
+  `$APPDIR/usr/bin` with Velopack's updater beside it and `$APPIMAGE` is an AppImage file (`RunningAppImage`), never on
+  `$APPIMAGE` alone, which programs started from another AppImage inherit; the start-up check proves it recognises the
+  real layout. Velopack updates an AppImage by moving the new file over the old one, and if that fails asks for an
+  administrator's password through `pkexec` (1.2.161's `apply_linux_impl.rs`). So Swarf offers the update, saying
+  beforehand when it can see the move needs an administrator (a folder not the maker's, or another user's file in a
+  sticky folder such as `/tmp`), and refuses only where nobody can replace the file: a read-only disk, or no `pkexec`
+  (`AppImageUpdates`). Velopack's updater shows no dialogue when applying fails; it logs why and starts the old Swarf
+  again, so Swarf notes the version it hands over and the one it hands over from, and, finding that same old version at
+  the next start (another version is another copy's, or an install by hand, and says nothing), says Velopack's logged
+  reason from its last run (`UpdateAttempt`), read once more after a moment if Velopack hadn't written it yet, in the
+  offer of the same update if it's still the newest, and kept until dismissed. A Swarf that looks like an AppImage but
+  fails `RunningAppImage`'s test (which compares real paths, symbolic links followed) says so, with the paths. In an AppImage, **Use Swarf in Claude Code** points at the released command line, as the
+  one inside is mounted at a new path each run.
+- **A start-up check** in the release workflow (`StartupCheck`, set by `SWARF_STARTUP_CHECK`), in two strengths.
+  - **The full check, for Windows and Linux:** the packed app is started with `tests/files/4/bracket.swarf`, and must
+    show its window, get an OpenGL context, open and work out the graph, mesh its result into the view's scene (none
+    of the meshing pending) and draw it, then quits, 0 or 1, writing what it saw, with the node shown and its face
+    count. The workflow requires the same node and face count from all four platforms (`STARTUP_SHOWN`). Windows runs the program the installer packs, on ANGLE over Microsoft's software Direct3D; Linux runs the
+    AppImage itself under Xvfb with Mesa's software OpenGL, extracting and running (no FUSE on runners), and its report
+    must name that AppImage as the one Swarf runs from. Its first run found that Avalonia refuses llvmpipe, leaving the
+    view blank and silent; the desktop head now allows it (and SVGA3D, C4), and says when a view hasn't drawn
+    (`BlankViewWatch`, C4).
+  - **A weaker check, for both Macs** (`SWARF_STARTUP_CHECK_WITHOUT_VIEW` as well): GitHub's macOS runners give
+    Avalonia no OpenGL, so the view can't get a context there for any build (tried on both kinds of Mac). The packed
+    app (the portable zip's) is started, the Intel one under Rosetta, and passes if it shows its window, works out the
+    graph and meshes its result into the view's scene (the same node and face count as the others), asking nothing of
+    the view's drawing; its report begins "STARTED; the view was not checked: this runner has no
+    OpenGL", which the step requires. It proves the app starts as that Mac's program (the Intel one's Rosetta check
+    calls into libc at every start) and meshes the document's shape as the others do, not that it draws.
+- **Windows' installer and uninstaller, run:** the release workflow installs the packed `Swarf-win-Setup.exe` silently
+  on the runner (`--silent`), checks `.swarf` and `Swarf.Graph`'s open command name the installed Swarf, makes the
+  maker's Open with choose another program, uninstalls silently (`Update.exe --silent uninstall`), and checks Swarf's
+  keys are gone. The registry code itself is tested on Windows in CI against a throwaway tree (`FileTypeRegistryTests`).
+- **New, and tried only by the workflow** until the owner has tried them on a real Intel Mac and a real Linux desktop;
+  the guide and the README say so. The Intel Mac's window has been opened only on GitHub's runner, under Rosetta and
+  without OpenGL, so its view has never drawn anywhere yet.
 
 ## The work: four tracks
 

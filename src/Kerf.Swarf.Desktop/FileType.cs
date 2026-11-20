@@ -1,73 +1,70 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Kerf.Swarf.App;
 using Microsoft.Win32;
 
 namespace Kerf.Swarf.Desktop;
 
 /// <summary>
 /// Registers .swarf files with this Swarf, for the current user only (no administrator needed): the document icon, and
-/// "open" running this program with the file. Only when the user asks, from the palette; nothing is registered by
-/// itself. Running it again from another copy of Swarf points the files at that copy.
+/// "open" running this program with the file. The installer registers them, as installing Swarf implies, and the
+/// uninstaller removes them if they're still Swarf's; an update registers them again only if they're still this Swarf's
+/// or nothing claims them (FileTypeClaim), never taking them back from what the maker has pointed them at since. The
+/// palette's command registers them whenever the maker asks, and from another copy of Swarf points them at that copy.
+/// The registry work is FileTypeRegistry's, in the app, where a test runs it on Windows; this gives it the real keys.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class FileType
 {
-    public const string Extension = ".swarf", ProgId = "Swarf.Graph";
+    private const string Classes = @"Software\Classes", FileExts = @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts";
 
-    /// <summary>The keys and values to write under HKEY_CURRENT_USER\Software\Classes, for a program and its icon.</summary>
-    public static IReadOnlyList<(string Key, string? Name, string Value)> Keys(string program, string icon) =>
-    [
-        (Extension, null, ProgId),
-        (Extension, "Content Type", "application/json"),
-        (ProgId, null, "Swarf graph"),
-        ($@"{ProgId}\DefaultIcon", null, icon),
-        ($@"{ProgId}\shell\open\command", null, $"\"{program}\" \"%1\""),
-    ];
+    private static string Program => Environment.ProcessPath ?? throw new InvalidOperationException("Swarf can't tell where it is running from.");
+
+    private static string Icon()
+    {
+        var icon = Path.Combine(AppContext.BaseDirectory, "swarf-document.ico");
+        return File.Exists(icon) ? icon : throw new FileNotFoundException("The document icon isn't beside Swarf.", icon);
+    }
 
     /// <summary>Writes the keys, tells Windows the associations changed (so Explorer shows the icon), and says what
     /// was done.</summary>
     public static string Register()
     {
-        var program = Environment.ProcessPath ?? throw new InvalidOperationException("Swarf can't tell where it is running from.");
-        var icon = Path.Combine(AppContext.BaseDirectory, "swarf-document.ico");
-        if (!File.Exists(icon))
+        var program = Program;
+        var icon = Icon();
+        using (var classes = Registry.CurrentUser.CreateSubKey(Classes))
         {
-            throw new FileNotFoundException("The document icon isn't beside Swarf.", icon);
+            FileTypeRegistry.Register(classes, program, icon);
         }
 
-        using var classes = Registry.CurrentUser.CreateSubKey(@"Software\Classes");
-        foreach (var (key, name, value) in Keys(program, icon))
-        {
-            using var k = classes.CreateSubKey(key);
-            k.SetValue(name ?? "", value);
-        }
-
-        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED, SHCNF_IDLIST
+        Changed();
         return $".swarf files now open with Swarf ({program}), with Swarf's document icon.";
     }
 
-    /// <summary>Removes the keys this Swarf wrote (the uninstaller's), if .swarf files still point at it; another
-    /// program's claim on .swarf is left alone.</summary>
+    /// <summary>The installer's and updater's hook (FileTypeRegistry.Associate).</summary>
+    public static void Associate(bool afterUpdate)
+    {
+        var program = Program;
+        var icon = Icon();
+        using var classes = Registry.CurrentUser.CreateSubKey(Classes);
+        using var fileExts = Registry.CurrentUser.OpenSubKey(FileExts);
+        if (FileTypeRegistry.Associate(classes, fileExts, program, icon, afterUpdate))
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>The uninstaller's hook (FileTypeRegistry.Unregister).</summary>
     public static void Unregister()
     {
-        using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", writable: true);
-        if (classes is null)
+        using var classes = Registry.CurrentUser.OpenSubKey(Classes, writable: true);
+        if (classes is not null && FileTypeRegistry.Unregister(classes, Program))
         {
-            return;
+            Changed();
         }
-
-        using (var extension = classes.OpenSubKey(Extension))
-        {
-            if (extension?.GetValue("") is not string progId || progId != ProgId)
-            {
-                return;
-            }
-        }
-
-        classes.DeleteSubKeyTree(Extension, throwOnMissingSubKey: false);
-        classes.DeleteSubKeyTree(ProgId, throwOnMissingSubKey: false);
-        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED, SHCNF_IDLIST
     }
+
+    private static void Changed() => SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED, SHCNF_IDLIST
 
     [LibraryImport("shell32.dll")]
     private static partial void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);

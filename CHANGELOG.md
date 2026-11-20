@@ -5,6 +5,35 @@ how to use it all.
 
 ## 0.2.0 (not yet released)
 
+### Where it runs
+
+- **Linux (x64), as an AppImage:** `Swarf.AppImage`, the whole app in one file, updating itself as the installers do.
+  The first time it starts, it offers to add itself to your applications menu, with its icon, and to open `.swarf`
+  files; the palette adds or removes that whenever you like, and a second copy asks before taking the menu entry from
+  the first. Where its folder isn't yours, updating asks for an administrator's password, and Swarf says so first; an
+  update that fails is said at the next start, with the reason.
+- **Intel Macs:** `Swarf-osx-x64-Setup.pkg`, a package of its own beside Apple silicon's, signed and notarised the same
+  way, updating from a feed of its own. The Intel app run on Apple silicon (through Rosetta) says it's the wrong
+  package. The `swarf` command line comes for Intel Macs too, as `swarf-osx-x64.tar.gz`.
+- **Both are new,** and tried so far only by the release's automatic checks, not yet on a real Linux desktop or Intel
+  Mac: the AppImage is started there and made to open and draw a graph; both Mac apps are started (the Intel one under
+  Rosetta) and must show their window, work out a graph and make the same shape ready for the view as the others, but
+  the build machines have no OpenGL to check the view's drawing with. Reports are welcome.
+- **A 3D view with no OpenGL says so,** rather than stay blank: that it hasn't drawn yet, once the window has been shown
+  a while, and that it can't, with Avalonia's words, when Avalonia reports it; either goes if the view starts drawing.
+  On Linux a machine without a graphics driver, or a VMware guest, draws through the OpenGL it has (Mesa's software
+  renderer, or VMware's) where Avalonia would refuse it; `SWARF_AVALONIA_GLX_BLACKLIST=1` restores Avalonia's choice
+  if that crashes or glitches.
+- **On Windows, an update no longer takes `.swarf` files back** from a program you've since chosen to open them with,
+  and uninstalling removes Swarf's own `.swarf` registration whatever you chose, so nothing is left pointing at a
+  program that's gone.
+- **A failure or a question in the banner stays until you've dealt with it:** what's said meanwhile waits its turn,
+  and the banner says how many messages wait. A question your own click asks for (Save before closing? Delete
+  plate?) is shown at once, and the message it covers comes back once you've answered. An update that didn't happen
+  is said in the offer to try it again.
+- **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
+  AppImage moves each time it starts.
+
 ### Kerf 0.9.0
 
 - **Swarf is built on Kerf 0.9.0.** Thickening a curved face inwards past its centre, and extruding, revolving,

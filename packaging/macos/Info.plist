@@ -25,7 +25,10 @@
   <key>NSHighResolutionCapable</key>
   <true/>
   <!-- The oldest macOS the published binaries are built for (.NET's and Avalonia's: LC_BUILD_VERSION minos 12.0).
-       Finder refuses an older Mac with a message, rather than the app failing as it starts. -->
+       Finder refuses an older Mac with a message, rather than the app failing as it starts. The same for the Intel
+       build (osx-x64: minos 12.0; SkiaSharp's and HarfBuzz's universal libraries 10.13), so one Info.plist serves both.
+       No architecture keys: each bundle holds one architecture (pack.sh checks), so there's nothing for
+       LSArchitecturePriority to choose between. -->
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSApplicationCategoryType</key>

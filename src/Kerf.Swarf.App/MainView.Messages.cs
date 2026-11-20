@@ -11,49 +11,203 @@ namespace Kerf.Swarf.App;
 
 public sealed partial class MainView
 {
-    /// <summary>Shows a message in the banner (a failed open or save: loud, and it stays until dismissed).</summary>
-    /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later.</summary>
-    public void ShowOffer(string message, string action, Action run, string name)
+    // ----- The banner, and what waits for it
+
+    /// <summary>
+    /// One message for the banner: what it shows, and whether it waits its turn. A message that reports a failure or asks
+    /// a question waits: nothing replaces it before the maker has dismissed or answered it, and anything said meanwhile
+    /// waits behind it, the banner saying how many. An ordinary passing notice ("Copied box1.") is replaced by whatever
+    /// comes next, as it always was, and a newer one takes the place of one still waiting. A question the maker's own
+    /// action has just asked for (<paramref name="Now"/>: "Save the changes before closing?") doesn't wait: to the maker,
+    /// a click that waits behind an error did nothing. It's shown at once, and what it displaces waits at the front, to
+    /// come back when the question is answered.
+    /// </summary>
+    private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false);
+
+    private BannerMessage? _bannerShown;
+    private readonly List<BannerMessage> _bannerWaiting = [];
+
+    /// <summary>What waits behind the message shown, for tests: each one's words, in the order they'll be shown.</summary>
+    internal IReadOnlyList<string> Waiting => [.. _bannerWaiting.Select(m => m.Text)];
+
+    /// <summary>Puts a message in the banner, or behind the one there if that one waits (see <see cref="BannerMessage"/>).
+    /// The same words already shown or waiting aren't said twice: what the banner keeps for them is returned, so an
+    /// answer or a dismissal can say which message it dealt with.</summary>
+    private BannerMessage Say(BannerMessage message)
+    {
+        var showing = _banner.IsVisible ? _bannerShown : null;
+        if (showing is not { Waits: true })
+        {
+            Put(message);
+            return message;
+        }
+
+        // Asked for by the maker just now: shown at once. The one it displaces isn't dealt with, so it goes back to
+        // waiting, ahead of the rest, and is the next shown. A second such question (closing the window while a delete
+        // question is showing) displaces the first in the same way: the newest click is answered, then the older one.
+        if (message.Now)
+        {
+            _bannerWaiting.Insert(0, showing);
+            Put(message);
+            return message;
+        }
+
+        // A message said again while it's still there is the same message (a question is asked afresh: its answer is
+        // awaited).
+        if (!message.Question && (showing.Text == message.Text || _bannerWaiting.Any(m => m.Text == message.Text && !m.Question)))
+        {
+            return showing.Text == message.Text ? showing : _bannerWaiting.First(m => m.Text == message.Text && !m.Question);
+        }
+
+        if (!message.Waits)
+        {
+            _bannerWaiting.RemoveAll(m => !m.Waits); // a passing notice: only the latest is still news
+        }
+
+        _bannerWaiting.Add(message);
+        Put(showing); // to count the one added
+        return message;
+    }
+
+    /// <summary>Shows a message, with a line saying how many wait behind it.</summary>
+    private void Put(BannerMessage message)
+    {
+        Clear();
+        _bannerShown = message;
+        if (_bannerWaiting.Count == 0)
+        {
+            _banner.Child = message.Content;
+        }
+        else
+        {
+            var more = Ui.Text(_bannerWaiting.Count == 1
+                ? "1 more message is waiting: it shows when this one is dismissed or answered."
+                : $"{_bannerWaiting.Count} more messages are waiting: the next shows when this one is dismissed or answered.", Tokens.TextSmall, Tokens.Muted);
+            more.Name = "BannerWaiting";
+            more.Margin = new Thickness(0, Tokens.SpaceXs, 0, 0);
+            _banner.Child = new StackPanel { Name = "BannerWithWaiting", Children = { message.Content, more } };
+        }
+
+        _banner.IsVisible = true;
+    }
+
+    /// <summary>Lets go of the banner's content: a control has one parent, and a message may be shown again in a new
+    /// wrapping (with a different count waiting).</summary>
+    private void Clear()
+    {
+        var old = _banner.Child;
+        _banner.Child = null;
+        if (old is StackPanel { Name: "BannerWithWaiting" } wrapping)
+        {
+            wrapping.Children.Clear();
+        }
+    }
+
+    /// <summary>The maker has dealt with a message (dismissed or answered it): if it's the one shown, the next waiting
+    /// message is shown, or the banner closes; if it was still waiting, it's taken out.</summary>
+    private void Dealt(BannerMessage? message = null)
+    {
+        if (message is not null && !ReferenceEquals(message, _bannerShown))
+        {
+            _bannerWaiting.Remove(message);
+            return;
+        }
+
+        Clear();
+        _bannerShown = null;
+        if (_bannerWaiting.Count > 0)
+        {
+            var next = _bannerWaiting[0];
+            _bannerWaiting.RemoveAt(0);
+            Put(next);
+            return;
+        }
+
+        _banner.IsVisible = false;
+    }
+
+    /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later. It
+    /// waits its turn, as a question Swarf asks by itself does: the update is offered unasked.</summary>
+    /// <param name="later">Run when the maker chooses Later.</param>
+    public void ShowOffer(string message, string action, Action run, string name, Action? later = null)
     {
         var text = Ui.Text(message);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
+        BannerMessage? said = null;
         var go = Ui.Button(action, () =>
         {
-            _banner.IsVisible = false;
+            Dealt(said);
             run();
         }, accent: true);
         go.Name = $"Offer.{name}";
-        var later = Ui.Button("Later", () => _banner.IsVisible = false);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, later } };
-        _banner.Child = new StackPanel { Children = { text, buttons } };
-        _banner.IsVisible = true;
+        var notNow = Ui.Button("Later", () =>
+        {
+            Dealt(said);
+            later?.Invoke();
+        });
+        notNow.Name = $"Offer.{name}.Later";
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, notNow } };
+        said = Ask(message, new StackPanel { Children = { text, buttons } }, unprompted: true);
     }
 
-    public void ShowMessage(string message, bool error = true, bool warning = false)
+    /// <summary>Shows a message in the banner. An error waits its turn, as does a warning said with
+    /// <paramref name="waits"/> (one that reports a failure); other notices pass.</summary>
+    /// <param name="dismissed">Run when the maker dismisses it.</param>
+    public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null)
     {
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
-        _banner.Child = new DockPanel
+        BannerMessage? said = null;
+        var content = new DockPanel
         {
             Children =
             {
-                Ui.IconButton(Icons.X, "Dismiss", () => _banner.IsVisible = false).Also(b => DockPanel.SetDock(b, Dock.Right)),
+                Ui.IconButton(Icons.X, "Dismiss", () =>
+                {
+                    Dealt(said);
+                    dismissed?.Invoke();
+                }, "BannerDismiss").Also(b => DockPanel.SetDock(b, Dock.Right)),
                 text,
             },
         };
-        _banner.IsVisible = true;
+        said = Say(new BannerMessage(message, content, waits ?? error));
+    }
+
+    /// <summary>A question or an offer. One Swarf asks by itself (<paramref name="unprompted"/>: at start, or because
+    /// something changed outside it) waits its turn; one the maker's action has just asked for is shown at once (see
+    /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with.</summary>
+    private BannerMessage Ask(string text, Control content, bool unprompted) =>
+        Say(new BannerMessage(text, content, Waits: true, Question: true, Now: !unprompted));
+
+    /// <summary>Takes a message out of the banner if it's still there, shown or waiting (it was true when said, and no
+    /// longer is); anything else is left.</summary>
+    public void WithdrawMessage(string message)
+    {
+        _bannerWaiting.RemoveAll(m => m.Text == message);
+        if (_banner.IsVisible && _bannerShown?.Text == message)
+        {
+            Dealt();
+        }
+        else if (_banner.IsVisible && _bannerShown is { } shown)
+        {
+            Put(shown); // the count of those waiting
+        }
     }
 
     /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
-    public Task<bool> AskAsync(string question, string yes)
+    /// <param name="unprompted">True when Swarf asks by itself, not because of something the maker has just done: the
+    /// question then waits its turn behind a failure already shown. Otherwise it's shown at once, as the answer to the
+    /// maker's click.</param>
+    public Task<bool> AskAsync(string question, string yes, string no = "Cancel", bool unprompted = false)
     {
         var answer = new TaskCompletionSource<bool>();
+        BannerMessage? asked = null;
         void Answer(bool said)
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             answer.TrySetResult(said);
         }
 
@@ -62,12 +216,11 @@ public sealed partial class MainView
         text.Name = "BannerText";
         var ok = Ui.Button(yes, () => Answer(true), accent: true);
         ok.Name = "BannerYes";
-        _banner.Child = new StackPanel
+        asked = Ask(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
-            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button("Cancel", () => Answer(false)) } } },
-        };
-        _banner.IsVisible = true;
+            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button(no, () => Answer(false)).Also(b => b.Name = "BannerNo") } } },
+        }, unprompted);
         return answer.Task;
     }
 
@@ -341,9 +494,10 @@ public sealed partial class MainView
 
         var answer = new TaskCompletionSource<bool>();
         var again = new CheckBox { Content = Ui.Text("Don't ask again", Tokens.TextSmall), Name = "BannerDontAsk" };
+        BannerMessage? asked = null;
         void Answer(bool said)
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             if (said && again.IsChecked == true)
             {
                 Preferences?.Set(key, "no");
@@ -359,12 +513,11 @@ public sealed partial class MainView
         ok.Name = "BannerYes";
         var cancel = Ui.Button("Cancel", () => Answer(false));
         cancel.Name = "BannerNo";
-        _banner.Child = new StackPanel
+        asked = Ask(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, cancel, again } } },
-        };
-        _banner.IsVisible = true;
+        }, unprompted: false); // a delete, move or splice the maker has just chosen
         return await answer.Task;
     }
 
