@@ -42,6 +42,15 @@ public static partial class SketchCommands
         return s with { Sketching = m with { Size = size, Said = null } };
     }
 
+    /// <summary>A typed size's text as it now stands, from the text box it's typed into (the app's, out of sight); emptied,
+    /// back to no size, as Backspace takes it, or to a rectangle's width kept with its height empty.</summary>
+    public static AppState SizeText(AppState s, string text) => s.Sketching is { Size: { } size } m && size.Text != text
+        ? s with { Sketching = m with { Size = text.Length == 0 && size.Kept.Count == 0 ? null : size with { Text = text, Problem = null } } }
+        : s;
+
+    /// <summary>A typed size let go of, the shape still being drawn (the focus gone elsewhere).</summary>
+    public static AppState SizeDrop(AppState s) => s.Sketching is { Size: not null } m ? s with { Sketching = m with { Size = null } } : s;
+
     /// <summary>Whether a key's text starts a size while a shape is drawn: a figure, or a decimal point.</summary>
     public static bool StartsSize(SketchMode m, string typed) =>
         SizeField(m) is not null && typed.Length == 1 && (char.IsAsciiDigit(typed[0]) || typed[0] is '.' or ',');
@@ -86,7 +95,7 @@ public static partial class SketchCommands
         }
 
         var going = m with { Size = null, Held = [.. m.Held, .. held], Said = null };
-        return Place(s with { Sketching = going }, going, SketchView.Of(s, m.Node), new SketchClick(point, null), tolerance, snapping);
+        return Place(s with { Sketching = going }, going, SketchView.Of(s, m.Node), new SketchClick(point, null), tolerance, snapping, typed: true);
     }
 
     /// <summary>Where the typed size puts the next point, for the preview to draw the shape at that size; null while
@@ -173,6 +182,61 @@ public static partial class SketchCommands
             ErrorValue e => (null, 0, e.Message),
             _ => (null, 0, "it isn't a length."),
         };
+    }
+
+    /// <summary>
+    /// A size typed that's far bigger than makes sense for the document, said beside the pointer in the warning colour (a
+    /// slip of the keys: 1e9 is a line a thousand kilometres long), though the maker can still go on: bigger than the
+    /// printer's bed (<paramref name="bed"/>, its largest side, when it's shown), else a hundred times as big as what's drawn
+    /// (or a metre, for a sketch with next to nothing in it). Null for a size that makes sense, or one that can't be read
+    /// (that's said as a problem).
+    /// </summary>
+    public static string? SizeWarning(AppState s, SketchMode m, double? bed = null)
+    {
+        if (m.Size is not { } size)
+        {
+            return null;
+        }
+
+        var largest = 0.0;
+        foreach (var text in size.Kept.Append(size.Text).Where(t => t.Trim().Length > 0))
+        {
+            var (_, value, problem) = Length(s, m.Node, text);
+            if (problem is not null)
+            {
+                return null;
+            }
+
+            largest = Math.Max(largest, value);
+        }
+
+        var settings = s.Graph.Settings;
+        if (bed is { } b && b > 0)
+        {
+            return largest > b ? $"That's {settings.ShowLength(largest)}: bigger than the printer's bed, whose largest side is {settings.ShowLength(b)}. Press Enter if you meant it." : null;
+        }
+
+        var extent = Extent(SketchView.Of(s, m.Node));
+        var bound = Math.Max(100 * extent, 1000);
+        return largest > bound
+            ? $"That's {settings.ShowLength(largest)}: far bigger than {(extent > 0 ? $"what's drawn ({settings.ShowLength(extent)} across)" : "a first shape usually is")}. Press Enter if you meant it."
+            : null;
+    }
+
+    // How far across what's drawn reaches, the larger of its width and its height, in millimetres: none for nothing drawn.
+    private static double Extent(SketchView? view)
+    {
+        var points = view is null ? [] : Points(view).Select(p => p.At).ToList();
+        if (view is not null)
+        {
+            foreach (var c in view.Solution.Entities.OfType<Kerf.Sketching.SketchCircle>())
+            {
+                points.Add(new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius));
+                points.Add(new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius));
+            }
+        }
+
+        return points.Count < 2 ? 0 : Math.Max(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y));
     }
 
     /// <summary>The unit a bare number typed as a size is in, to show beside it; none once it has its own, or is a name.</summary>

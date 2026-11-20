@@ -101,13 +101,16 @@ public static partial class SketchCommands
     public static AppState Construction(AppState s, bool construction) =>
         s.Sketching is { } m ? s with { Sketching = m with { Construction = construction } } : s;
 
-    /// <summary>Esc: a dimension being typed over (left as it was), else the clicks so far, else the tool (back to
-    /// selecting), else the selection, else sketch mode. What the bar said goes with the first.</summary>
+    /// <summary>Esc: a dimension being typed over (left as it was), else a refusal the bar says (why something wasn't
+    /// done: dismissed, so it's been seen), else a size being typed, the clicks so far, the tool (back to selecting), the
+    /// selection, then sketch mode. A passing notice in the bar ("Length added driven") goes with whichever step comes
+    /// next, never costing a press of its own.</summary>
     public static AppState Escape(AppState s) => s.Sketching switch
     {
         null => s,
         { Editing: not null } m => s with { Sketching = m with { Editing = null } },
-        { Said: not null } m => s with { Sketching = m with { Said = null } },
+        { Said.Problem: true } m => s with { Sketching = m with { Said = null } },
+        { Said: not null } m => Escape(s with { Sketching = m with { Said = null } }),
         { Size: not null } m => s with { Sketching = m with { Size = null } },
         { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [], Held = [] } },
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
@@ -324,8 +327,9 @@ public static partial class SketchCommands
     }
 
     // A point given to the tool drawing (a click, or where a typed size puts it): added to its clicks, and when the tool
-    // has them all, its shape added to the drawing, with the dimensions that hold any sizes typed for it.
-    private static AppState Place(AppState s, SketchMode m, SketchView? view, SketchClick click, double tolerance, bool snapping)
+    // has them all, its shape added to the drawing, with the dimensions that hold any sizes typed for it. A size typed is
+    // never "the same point twice", however small it is on screen: it was typed, so it's meant.
+    private static AppState Place(AppState s, SketchMode m, SketchView? view, SketchClick click, double tolerance, bool snapping, bool typed = false)
     {
         var clicks = m.Clicks.Append(click).ToList();
         var needed = m.Tool switch
@@ -334,7 +338,7 @@ public static partial class SketchCommands
             SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc or SketchTool.Polygon or SketchTool.RoundedRectangle => 2,
             _ => 3,
         };
-        if (m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
+        if (!typed && m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
         {
             return s with { Sketching = m with { Clicks = [] } }; // the same point twice: the chain ends
         }

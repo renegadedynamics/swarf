@@ -328,9 +328,11 @@ public sealed partial class MainView
 
         var selected = Store.State.Selected;
         var sketching = Store.State.Sketching is not null;
-        // Sketch mode typing in the view (a dimension typed over, a size while drawing) takes the keys first, where no
-        // box of the window's is being typed in (ModelView.SketchKey).
-        if (sketching && !typing && Model.SketchKey(e))
+        // Sketch mode's typing in the view (a dimension typed over, a size while drawing) goes into a text box of its own
+        // (ModelView.EntryKey), which takes the keys a text box takes; the few it doesn't (Enter, Esc, Tab for a
+        // rectangle's height, undo) are taken here first. Where the view has the keys, a figure starts a size
+        // (ModelView.SketchKey).
+        if (sketching && Model.EntryFocused ? Model.EntryKey(e) : sketching && !typing && Model.SketchKey(e))
         {
             e.Handled = true;
             return;

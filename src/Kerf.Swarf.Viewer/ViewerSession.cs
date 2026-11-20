@@ -1258,8 +1258,22 @@ public sealed class ViewerSession
         Failed?.Invoke(Failure);
     }
 
+    /// <summary>
+    /// A button pressed anywhere in the view, before anything else is done with it: the host takes the keyboard's focus
+    /// to the view, away from any box it was typing in. In the browser the press reaches only the viewer's own canvas
+    /// (C19's airspace), never Avalonia, so this is how the host hears of it in both heads.
+    /// </summary>
+    public event Action<Modifiers>? Pressed;
+
+    /// <summary>The keys held at the pointer's last event (a press, a move, a release, the wheel), as the event said:
+    /// truer than a latch kept from key presses, whose release is never seen when the window loses the focus with a key
+    /// held (Alt+Tab).</summary>
+    public Modifiers PointerKeys { get; private set; }
+
     public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
+        Pressed?.Invoke(modifiers);
         if (_button is not null)
         {
             return; // a second button during a drag: ignored
@@ -1336,8 +1350,9 @@ public sealed class ViewerSession
         }
     }
 
-    public void PointerMove(double x, double y)
+    public void PointerMove(double x, double y, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
         if (_toolbarDown is not null)
         {
             return;
@@ -1423,6 +1438,7 @@ public sealed class ViewerSession
 
     public void PointerUp(double x, double y, PointerButton button, Modifiers modifiers)
     {
+        PointerKeys = modifiers;
         if (_button != button)
         {
             return;
@@ -1578,6 +1594,7 @@ public sealed class ViewerSession
     /// <summary>The wheel turned: positive zooms in, towards the point under the cursor.</summary>
     public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
         if (delta == 0)
         {
             return;

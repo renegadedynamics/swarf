@@ -262,6 +262,9 @@ public sealed partial class MainView : UserControl
 
     private TopLevel? _top;
 
+    // The window losing the focus with a key held (Alt+Tab) never sees its release: no key counts as held after.
+    private void OnDeactivated(object? sender, EventArgs e) => Model.LetGoOfKeys();
+
     // Shift pressed or let go while dragging a node changes how it moves, shown at once.
     private void OnKeyUp(object? sender, KeyEventArgs e)
     {
@@ -279,6 +282,11 @@ public sealed partial class MainView : UserControl
         _top = TopLevel.GetTopLevel(this);
         _top?.AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _top?.AddHandler(KeyUpEvent, OnKeyUp, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        if (_top is WindowBase window)
+        {
+            window.Deactivated += OnDeactivated;
+        }
+
         ShowState();
         _graph.Focus();
     }
@@ -287,6 +295,11 @@ public sealed partial class MainView : UserControl
     {
         _top?.RemoveHandler(KeyDownEvent, OnKey);
         _top?.RemoveHandler(KeyUpEvent, OnKeyUp);
+        if (_top is WindowBase window)
+        {
+            window.Deactivated -= OnDeactivated;
+        }
+
         _top = null;
         base.OnDetachedFromVisualTree(e);
     }

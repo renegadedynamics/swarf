@@ -26,6 +26,13 @@ public static partial class SketchCommands
             return new("Not solved", $"{view.State} Click to select what's in conflict.", true, 0);
         }
 
+        // Nothing drawn but points held where they are (the origin's, say): nothing for a newcomer to constrain yet, so not
+        // "fully constrained", which would read as done.
+        if (n == 0 && !view.Solution.Entities.Any(e => e is SketchLine or SketchCircle or SketchArc))
+        {
+            return new("Nothing drawn yet", "Nothing drawn yet: draw with Line, Rectangle, Circle or another tool, then hold it with constraints and dimensions.", false, 0);
+        }
+
         return n switch
         {
             < 0 => new("Freedom not counted", "Kerf didn't count the degrees of freedom left for this solve, so what's free can't be said.", true, 0),
@@ -58,7 +65,8 @@ public static partial class SketchCommands
 
         if (freedom.Free == 0)
         {
-            return s with { Sketching = Said(m, freedom.Problem ? freedom.Tip : "Nothing is free: the sketch is fully constrained.", freedom.Problem) };
+            var words = freedom.Problem || freedom.Label == "Nothing drawn yet" ? freedom.Tip : "Nothing is free: the sketch is fully constrained.";
+            return s with { Sketching = Said(m, words, freedom.Problem) };
         }
 
         var free = view.Entities.Where(e => e.Free.Count > 0).Select(e => e.Id).ToList();

@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -6,10 +7,12 @@ using Kerf.Swarf.Viewer;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// Sketch mode's typing in the view (C20, editing a sketch in the view): a dimension's value typed over where it's drawn.
-/// The box is the viewer's own (<see cref="EntryBox"/>), and its keys come from the window's handler (MainView.OnKey),
-/// as sketch mode's other keys do: the browser's view can't take the keyboard's focus as the desktop's can, and a text box
-/// over the view would be hidden under the browser's canvas (C17).
+/// Sketch mode's typing in the view (C20, editing a sketch in the view): a dimension's value typed over where it's drawn,
+/// and a size typed while a shape is drawn. What's typed goes into a real text box of the app's (<see cref="EntryText"/>),
+/// out of sight in sketch mode's bar, so it behaves as any text box does (the caret moved by the arrows, Home and End,
+/// selection with Shift, Delete forwards, paste, a keyboard's own way of typing, decimal commas, a screen reader); the
+/// viewer draws what it holds at the dimension or beside the pointer (<see cref="EntryBox"/>), as a text box over the view
+/// would be hidden under the browser's canvas (C17).
 /// </summary>
 public sealed partial class ModelView
 {
@@ -25,7 +28,9 @@ public sealed partial class ModelView
     }
 
     /// <summary>Whether Alt is held, so the preview infers nothing, as a click then infers nothing (C15: Alt draws exactly
-    /// where you click). Kept from the window's keys, as a pointer's move doesn't say which keys are held.</summary>
+    /// where you click). Taken from the pointer's own events, as the click's is, so the two agree; a key pressed or let go
+    /// changes it at once, until the pointer next moves, and the window losing the focus lets go of it (Alt+Tab, whose
+    /// release is never seen).</summary>
     public bool AltHeld
     {
         get => _altHeld;
@@ -41,9 +46,15 @@ public sealed partial class ModelView
 
     private bool _altHeld;
 
-    /// <summary>A key pressed or let go anywhere in the window: whether Alt is held now.</summary>
+    /// <summary>A key pressed or let go anywhere in the window: whether Alt is held now, until the pointer says.</summary>
     public void KeyHeld(KeyEventArgs e, bool down) =>
         AltHeld = e.Key is Key.LeftAlt or Key.RightAlt ? down : e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
+    /// <summary>The window lost the focus: no key counts as held, as their releases go elsewhere.</summary>
+    public void LetGoOfKeys() => AltHeld = false;
+
+    // The keys the pointer's last event said were held: what the preview goes by, as the click does.
+    private void PointerKeys() => AltHeld = Session.PointerKeys.HasFlag(Modifiers.Alt);
 
     /// <summary>Whether one dimension is selected in the sketch, and nothing is being typed: Enter opens it to type over.</summary>
     public bool DimensionSelected =>
@@ -58,91 +69,247 @@ public sealed partial class ModelView
         }
     }
 
+    // ----- The text box what's typed in the view goes into
+
+    // The text box, what it holds now (a dimension's value, by the dimension; a size, by how many sizes are kept), whether
+    // the app is setting its text (so that isn't taken for typing), and the figure that started a size, whose text may
+    // follow its key press into the box (the key started the size and focused the box; its text mustn't be typed twice).
+    private TextBox? _entry;
+    private (string Kind, string Key)? _entryFor;
+    private string? _entryKnown; // the text the box and the state last agreed on
+    private bool _entrySetting;
+    private string? _entryStarted;
+
     /// <summary>
-    /// A key while sketch mode is typing in the view: a dimension being typed over takes every key, so none acts on the
-    /// sketch or the graph meanwhile (Enter keeps what's typed, Esc leaves it as it was). False when nothing is being
-    /// typed, for the key to do what it does in sketch mode.
+    /// The text box a dimension's value or a size is typed into: a real one, so it takes every key a text box takes and
+    /// the window's shortcuts that it has no use for still work (MainView.OnKey, Ui.KeysOf), out of sight in sketch mode's
+    /// bar (not over the view, where the browser's canvas would cover it), the viewer drawing what it holds. Named for a
+    /// screen reader by what it's for.
     /// </summary>
-    public bool SketchKey(KeyEventArgs e)
+    private TextBox EntryText()
     {
-        if (_store.State.Sketching is not { } m)
+        var box = new TextBox
+        {
+            Name = "SketchEntry", Width = 1, Height = 1, MinWidth = 0, MinHeight = 0, Padding = new Avalonia.Thickness(0),
+            BorderThickness = new Avalonia.Thickness(0), Opacity = 0, IsTabStop = false, AcceptsReturn = false, AcceptsTab = false,
+            IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        box.TextChanged += (_, _) => EntryTyped();
+        box.PropertyChanged += (_, e) =>
+        {
+            if (!_entrySetting && (e.Property == TextBox.CaretIndexProperty || e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty))
+            {
+                ShowEntry();
+            }
+        };
+        box.LostFocus += (_, _) => EntryLeft();
+        box.AddHandler(InputElement.TextInputEvent, (_, e) =>
+        {
+            if (_entryStarted is { } started && e.Text == started)
+            {
+                e.Handled = true; // the figure that started the size, already in it
+            }
+
+            _entryStarted = null;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _entry = box;
+        return box;
+    }
+
+    /// <summary>Whether the keyboard's focus is in the box a dimension or a size is typed into.</summary>
+    public bool EntryFocused => _entry?.IsFocused == true;
+
+    // The text box's text, typed, pasted or deleted, into the state: the dimension's box's, or the size's.
+    private void EntryTyped()
+    {
+        if (_entrySetting || _entry is null || _entryFor is null)
+        {
+            return;
+        }
+
+        var text = _entry.Text ?? "";
+        _entryKnown = text;
+        _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditText(st, text) : SketchCommands.SizeText(st, text));
+    }
+
+    // The focus gone from the text box (a click, or a key, elsewhere): what it held is let go of, nothing applied, as Esc.
+    private void EntryLeft()
+    {
+        if (_entrySetting || _entryFor is null)
+        {
+            return;
+        }
+
+        _entryFor = null;
+        _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditLeave(st) : SketchCommands.SizeDrop(st));
+    }
+
+    /// <summary>The view takes the keyboard's focus (a press on it, or the box being typed in closed), away from any text
+    /// box: so the keys typed next are the view's and the sketch's, never a box's elsewhere.</summary>
+    private void FocusView()
+    {
+        if (_viewer is { IsFocused: false } viewer)
+        {
+            viewer.Focus();
+        }
+    }
+
+    /// <summary>
+    /// The text box made to hold what the state says is being typed, and to have the focus while it is: opened on a
+    /// dimension's value (all of it selected) or a size's first figure (the caret after it); its text kept as the state has
+    /// it when a command changes it; and when nothing is being typed, the focus back to the view.
+    /// </summary>
+    private void FollowEntry()
+    {
+        if (_entry is null)
+        {
+            return;
+        }
+
+        var m = _store.State.Sketching;
+        (string Kind, string Key, string Text, bool Whole, string Name)? wanted = m switch
+        {
+            { Editing: { } e } => ("edit", e.Dimension, e.Text, e.Whole, $"The value of {SketchCommands.EditLabel(_store.State, m) ?? "the dimension"}"),
+            { Size: { } z, Clicks.Count: > 0 } sizing => ("size", z.Kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), z.Text, false,
+                                                         SketchCommands.SizeLabel(sizing) ?? "Size"),
+            _ => null,
+        };
+        if (wanted is not { } w)
+        {
+            if (_entryFor is not null)
+            {
+                _entryFor = null;
+                if (_entry.IsFocused)
+                {
+                    FocusView();
+                }
+            }
+
+            return;
+        }
+
+        var fresh = _entryFor != (w.Kind, w.Key);
+        _entryFor = (w.Kind, w.Key);
+        Avalonia.Automation.AutomationProperties.SetName(_entry, w.Name);
+        // The state's text into the box only where a command changed it, not as the box's own typing reaches the state (the
+        // caret moves before the text is told, and the state would undo what was just typed).
+        var known = _entryKnown;
+        _entryKnown = w.Text;
+        if (fresh || w.Text != known)
+        {
+            _entrySetting = true;
+            try
+            {
+                _entry.Text = w.Text;
+                if (w.Whole)
+                {
+                    _entry.SelectAll();
+                }
+                else
+                {
+                    _entry.ClearSelection();
+                    _entry.CaretIndex = w.Text.Length;
+                }
+            }
+            finally
+            {
+                _entrySetting = false;
+            }
+        }
+
+        if (fresh && !_entry.IsFocused)
+        {
+            _entrySetting = true;
+            try
+            {
+                _entry.Focus();
+            }
+            finally
+            {
+                _entrySetting = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A key while the focus is in the box being typed in: the few the box doesn't take as a text box would. Enter keeps
+    /// what's typed (a dimension's value, or the shape at its size); Esc leaves it; Tab keeps a rectangle's width for its
+    /// height; Backspace in a height left empty goes back to the width; undo and redo close the box first, then undo or
+    /// redo. False for every other key, which is the box's, or (a chord it has no use for: save, the palette) the window's.
+    /// </summary>
+    public bool EntryKey(KeyEventArgs e)
+    {
+        _entryStarted = null; // a key after the one that started a size: its text is typed as it comes
+        if (_store.State.Sketching is not { } m || !EntryFocused)
         {
             return false;
         }
 
         var ctrl = Ui.Ctrl(e);
-        if (m.Editing is null)
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (ctrl && e.Key is Key.Z or Key.Y)
         {
-            return SizeKey(m, e, ctrl);
+            _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditCancel(st) : SketchCommands.SizeDrop(st));
+            _store.Dispatch(e.Key == Key.Y || shift ? Commands.Redo : Commands.Undo);
+            return true;
         }
 
-        Func<AppState, AppState>? edit = e.Key switch
+        if (ctrl || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
-            Key.Enter => st => SketchCommands.EditApply(st, _store.Registry),
-            Key.Escape => SketchCommands.EditCancel,
-            Key.Back or Key.Delete => SketchCommands.EditBack,
-            Key.Left or Key.Right or Key.Home or Key.End => st => SketchCommands.EditSelect(st, whole: false),
-            Key.A when ctrl => st => SketchCommands.EditSelect(st, whole: true),
-            _ when !ctrl && Printable(e.KeySymbol) is { } typed => st => SketchCommands.EditType(st, typed),
+            return false;
+        }
+
+        Func<AppState, AppState>? act = (m.Editing, e.Key) switch
+        {
+            (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
+            (not null, Key.Escape) => SketchCommands.EditCancel,
+            (null, Key.Enter) when _pointer is { } p => st => SketchCommands.SizeApply(st, new Kerf.Geometry.Point2D(p.X, p.Y), Session.WorldPerPixel(p) * 8, !AltHeld),
+            (null, Key.Enter) => st => SketchCommands.SizeApply(st, m.Clicks[^1].At, 0, !AltHeld),
+            (null, Key.Escape) => SketchCommands.Escape,
+            (null, Key.Tab) => SketchCommands.SizeTab,
+            (null, Key.Back) when string.IsNullOrEmpty(_entry!.Text) => SketchCommands.SizeBack,
             _ => null,
         };
-        if (edit is not null)
+        if (act is null)
         {
-            _store.Dispatch(edit);
+            return false;
         }
 
+        _store.Dispatch(act);
         return true;
     }
 
     /// <summary>
-    /// A key while a shape is drawn: a figure starts a size (the line's length, the rectangle's width then its height,
-    /// the circle's diameter, the arc's radius), shown beside the pointer; once one is typed, every key that types goes
-    /// into it (so a tool's letter can't fire while a size is typed: 25 mm, 1 in), Tab keeps a rectangle's width for its
-    /// height, Enter places the shape at that size with the dimension that holds it, and Esc lets go of the size (a second
-    /// Esc, of the shape). False for a key that isn't the size's, for it to do what it does in sketch mode.
+    /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (the line's
+    /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
+    /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
+    /// typed (25 mm, 1 in). False for any other key, for it to do what it does in sketch mode.
     /// </summary>
-    private bool SizeKey(SketchMode m, KeyEventArgs e, bool ctrl)
+    public bool SketchKey(KeyEventArgs e)
     {
-        var typed = ctrl ? null : Printable(e.KeySymbol);
-        if (m.Size is null)
-        {
-            if (typed is not null && SketchCommands.StartsSize(m, typed))
-            {
-                _store.Dispatch(st => SketchCommands.SizeType(st, typed));
-                return true;
-            }
-
-            return false;
-        }
-
-        var snapping = !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
-        Func<AppState, AppState>? size = e.Key switch
-        {
-            Key.Enter when _pointer is { } p => st => SketchCommands.SizeApply(st, new Kerf.Geometry.Point2D(p.X, p.Y), Session.WorldPerPixel(p) * 8, snapping),
-            Key.Enter => st => SketchCommands.SizeApply(st, m.Clicks[^1].At, 0, snapping),
-            Key.Escape => SketchCommands.Escape,
-            Key.Back or Key.Delete => SketchCommands.SizeBack,
-            Key.Tab => SketchCommands.SizeTab,
-            _ when typed is not null => st => SketchCommands.SizeType(st, typed),
-            _ => null,
-        };
-        if (size is null)
+        if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || Printable(e.KeySymbol) is not { } typed ||
+            !SketchCommands.StartsSize(m, typed))
         {
             return false;
         }
 
-        _store.Dispatch(size);
+        _entryStarted = typed;
+        _store.Dispatch(st => SketchCommands.SizeType(st, typed));
         return true;
     }
 
-    // The text a key types, if it types any: not a control character, and not with Ctrl or Cmd held.
+    // The text a key types, if it types any: not a control character.
     private static string? Printable(string? symbol) =>
         symbol is { Length: > 0 } s && s.All(c => !char.IsControl(c)) ? s : null;
 
-    /// <summary>The box a dimension is typed over in, at its value as drawn, or none.</summary>
+    /// <summary>The box a dimension is typed over in, at its value as drawn, or a size beside the pointer, or none: the
+    /// text box's text, caret and selection as they stand.</summary>
     private void ShowEntry()
     {
+        FollowEntry();
         var s = _store.State;
+        var caret = _entry is { } box && _entryFor is not null ? box.CaretIndex : (int?)null;
+        var selection = _entry is { } b && _entryFor is not null && b.SelectionStart != b.SelectionEnd ? (b.SelectionStart, b.SelectionEnd) : ((int, int)?)null;
         if (s.Sketching is { Size: { } size, Clicks.Count: > 0 } sizing &&
             (_pointer ?? new System.Numerics.Vector3((float)sizing.Clicks[^1].At.X, (float)sizing.Clicks[^1].At.Y, 0)) is var pointer)
         {
@@ -151,7 +318,8 @@ public sealed partial class ModelView
             Session.Entry = new EntryBox(pointer, size.Text, false)
             {
                 Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, size.Text), Problem = size.Problem,
-                Offset = new System.Numerics.Vector2(18, 22),
+                Warning = size.Problem is null ? SketchCommands.SizeWarning(s, sizing, _surroundings.Bed ? Math.Max(_surroundings.Printer.Width, _surroundings.Printer.Depth) : null) : null,
+                Offset = new System.Numerics.Vector2(18, 22), Caret = caret, Selection = selection,
             };
             return;
         }
@@ -163,13 +331,21 @@ public sealed partial class ModelView
             return;
         }
 
-        Session.Entry = new EntryBox(note.At, edit.Text, edit.Whole)
+        // All of it selected as the text box has it, or (with no box following it: a scene drawn for the guide) as the
+        // state has it.
+        var whole = _entryFor is not null ? IsAll(selection, edit.Text) : edit.Whole && edit.Text.Length > 0;
+        Session.Entry = new EntryBox(note.At, edit.Text, whole)
         {
             Suffix = SketchCommands.EditUnit(s, edit.Text),
             Problem = edit.Problem,
             Label = SketchCommands.EditLabel(s, m),
+            Caret = caret,
+            Selection = whole ? null : selection,
         };
     }
+
+    private static bool IsAll((int From, int To)? selection, string text) =>
+        selection is var (a, b) && Math.Min(a, b) == 0 && Math.Max(a, b) == text.Length && text.Length > 0;
 
     // ----- How the sketch's lines are drawn, and the legend that says what each means (C16, C24: never colour alone)
 

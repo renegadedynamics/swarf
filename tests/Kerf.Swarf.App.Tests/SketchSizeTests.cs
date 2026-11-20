@@ -74,6 +74,19 @@ public sealed class SketchSizeTests
         Assert.Single(store.State.Sketching.Clicks); // the chain carries on from its end
     }
 
+    /// <summary>A length typed that's smaller than the pointer's few pixels of tolerance (the view zoomed out) is still a
+    /// line of that length: it was typed, so it's never taken for the same point clicked twice, which ends the chain.</summary>
+    [Fact]
+    public async Task A_length_typed_smaller_than_the_snapping_tolerance_is_still_drawn()
+    {
+        var store = await Drawing(SketchTool.Line);
+        await Click(store, 0.2, 0.1);
+        Type(store, "3");
+        store.Dispatch(s => SketchCommands.SizeApply(s, new Point2D(50, 0), tolerance: 60, snapping: true));
+        await store.Settle();
+        Assert.Contains("length line1 = 3 mm", Text(store.State));
+    }
+
     [Fact]
     public async Task A_nearly_level_line_typed_is_made_level_as_a_click_would_be()
     {

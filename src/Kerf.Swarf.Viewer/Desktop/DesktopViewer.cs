@@ -161,7 +161,7 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
-        _session.PointerMove(p.X * Scale, p.Y * Scale);
+        _session.PointerMove(p.X * Scale, p.Y * Scale, ModifiersOf(e.KeyModifiers));
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

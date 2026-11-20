@@ -58,6 +58,9 @@ public sealed partial class ModelView : UserControl
     private readonly TextBlock _freeText;
     private Control _freeIcon;
     private System.Numerics.Vector3? _pointer;
+
+    // The control that shows the viewer: given the keyboard's focus by a press on the view (ViewerSession.Pressed).
+    private readonly Control _viewer;
     private Core.Graphs.NodeId? _sketchNode;
     private IReadOnlyList<Mark> _sketchMarks = [];
     private SketchGrab? _grab;
@@ -152,6 +155,7 @@ public sealed partial class ModelView : UserControl
         Session = ViewerControls.NewSession();
         // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
+        _viewer = viewer;
         _status = Ui.Text("");
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
@@ -297,6 +301,10 @@ public sealed partial class ModelView : UserControl
         var saidRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
         DockPanel.SetDock(_free, Dock.Left);
         DockPanel.SetDock(_sketchSaidIcon, Dock.Left);
+        // The text box what's typed in the view goes into, out of sight (ModelView.Sketching).
+        var entry = EntryText();
+        DockPanel.SetDock(entry, Dock.Left);
+        saidRow.Children.Add(entry);
         saidRow.Children.Add(_free);
         saidRow.Children.Add(_sketchSaidIcon);
         saidRow.Children.Add(_sketchHint);
@@ -314,6 +322,9 @@ public sealed partial class ModelView : UserControl
         dock.Children.Add(viewer);
         Content = dock;
 
+        // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
+        // typed next (a size, a tool's letter) are the view's, never an inspector box's still holding the focus.
+        Session.Pressed += _ => FocusView();
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
@@ -399,6 +410,7 @@ public sealed partial class ModelView : UserControl
             }
 
             // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
+            PointerKeys();
             var first = _dragTo is null;
             _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
             if (first)
@@ -440,6 +452,7 @@ public sealed partial class ModelView : UserControl
         Session.PlanePointer += point =>
         {
             _pointer = point;
+            PointerKeys(); // Alt as the pointer says, so the preview agrees with the click
             ShowPreview();
         };
         Session.ToolbarClicked += id =>

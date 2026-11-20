@@ -64,6 +64,25 @@ public static partial class SketchCommands
             ? s with { Sketching = m with { Editing = e with { Text = e.Whole ? typed : e.Text + typed, Whole = false, Problem = null } } }
             : s;
 
+    /// <summary>The dimension's box's text as it now stands, from the text box it's typed into (the app's, out of sight):
+    /// whatever was typed, pasted or deleted, anywhere in it.</summary>
+    public static AppState EditText(AppState s, string text) =>
+        s.Sketching is { Editing: { } e } m && e.Text != text
+            ? s with { Sketching = m with { Editing = e with { Text = text, Whole = false, Problem = null } } }
+            : s;
+
+    /// <summary>
+    /// The dimension's box left (a click or the focus elsewhere): closed as Esc closes it, applying nothing; if something
+    /// had been typed, the bar says nothing was changed, so leaving it isn't taken for keeping it.
+    /// </summary>
+    public static AppState EditLeave(AppState s) => s.Sketching switch
+    {
+        { Editing: { } e } m when e.Opened is { } opened && e.Text.Trim() != opened.Trim() =>
+            s with { Sketching = m with { Editing = null, Said = new SketchSaid($"Nothing was changed: \"{e.Text}\" wasn't kept. Press Enter in the box to keep what you type.", Problem: false) } },
+        { Editing: not null } m => s with { Sketching = m with { Editing = null } },
+        _ => s,
+    };
+
     /// <summary>Backspace in the dimension's box: the last character gone, or all of it if it's all selected.</summary>
     public static AppState EditBack(AppState s) =>
         s.Sketching is { Editing: { } e } m

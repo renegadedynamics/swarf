@@ -1356,8 +1356,9 @@ public sealed class Renderer
 
     /// <summary>
     /// A box of text being typed (sketch mode's dimension, or a size while drawing), over everything else: its label
-    /// muted, the text with a bar where the next key goes (or on the accent's tint when all of it is selected, so the next
-    /// key replaces it), the unit after it, and under it, why it can't be taken, in the error colour. Kept inside the view.
+    /// muted, the text with a bar where the next key goes and what's selected on the accent's tint (all of it when it
+    /// opens, so the next key replaces it), the unit after it, and under it, why it can't be taken in the error colour, or
+    /// what's worth a look in the warning colour. Kept inside the view.
     /// </summary>
     private void DrawEntry(FrameState s, EntryBox box)
     {
@@ -1393,15 +1394,44 @@ public sealed class Renderer
             Part(label, muted);
         }
 
-        // The bar after the text, drawn with it, so it sits exactly at its end.
-        Part(box.Selected ? box.Text : box.Text + "|", c.CubeText, tinted: box.Selected && box.Text.Length > 0);
+        // The text in up to three runs, before, in and after what's selected, each at the typeface's own measure of what's
+        // before it, so they read as one; the selected run on the accent's tint; and the caret, a bar where the next key
+        // goes, when nothing is selected.
+        var text = box.Text;
+        var (from, to) = box.Selected ? (0, text.Length) : box.Selection is var (f, t) ? (Math.Clamp(f, 0, text.Length), Math.Clamp(t, 0, text.Length)) : (0, 0);
+        (from, to) = (Math.Min(from, to), Math.Max(from, to));
+        var start = MathF.Round(x);
+        var whole = MathF.Round(EntryLayout.Width(text + "  ") * px);
+        OverlayRect(s, new PixelRect(start, rect.Y, whole, rect.Height), c.CubeFace, 0);
+        foreach (var (a, b, tinted) in new[] { (0, from, false), (from, to, true), (to, text.Length, false) })
+        {
+            if (b <= a)
+            {
+                continue;
+            }
+
+            var left = start + EntryLayout.Into(text, a, s.Scale);
+            var width = MathF.Max(1, start + EntryLayout.Into(text, b, s.Scale) - left);
+            var cell = new PixelRect(left, rect.Y + 2 * px, MathF.Round(width + (b == text.Length ? 2 * px : 0)), rect.Height - 4 * px);
+            var texture = _problemTextures.Get([text[a..b]], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale, left: true);
+            OverlayRect(s, cell, tinted ? Vector3.Lerp(c.CubeFace, c.Accent, 0.35f) : c.CubeFace, 0, texture, 0, 1, text: c.CubeText);
+        }
+
+        if (from == to)
+        {
+            var caret = start + EntryLayout.Into(text, box.Caret ?? text.Length, s.Scale);
+            OverlayRect(s, new PixelRect(caret, rect.Y + 4 * px, MathF.Max(1, MathF.Round(px)), rect.Height - 8 * px), c.CubeText, 0);
+        }
+
+        x = start + whole + EntryLayout.Gap * px;
         if (box.Suffix is { } suffix)
         {
             Part(suffix, muted);
         }
 
-        if (box.Problem is { } problem)
+        if ((box.Problem ?? box.Warning) is { } problem)
         {
+            var colour = box.Problem is null ? c.Warning : c.Error;
             var lines = EntryLayout.Lines(problem, 48);
             var line = MathF.Round(EntryLayout.ProblemLine * px);
             var width = MathF.Round(MathF.Min(EntryLayout.ProblemWidth, lines.Max(l => l.Length) * 6.4f + 16) * px);
@@ -1412,12 +1442,12 @@ public sealed class Renderer
                 panel = panel with { Y = rect.Y - panel.Height - 6 * px }; // above the box, near the view's foot
             }
 
-            OverlayPanel(s, panel, c.Error, c.CubeFace, 4 * px);
+            OverlayPanel(s, panel, colour, c.CubeFace, 4 * px);
             var cellWidth = (int)(panel.Width - 12 * px);
             var texture = _problemTextures.Get(lines, cellWidth, (int)line, NoteLayout.TextSize * s.Scale, left: true);
             for (var i = 0; i < lines.Count; i++)
             {
-                OverlayRect(s, new PixelRect(panel.X + 6 * px, panel.Y + 3 * px + i * line, cellWidth, line), c.CubeFace, 0, texture, i, lines.Count, text: c.Error);
+                OverlayRect(s, new PixelRect(panel.X + 6 * px, panel.Y + 3 * px + i * line, cellWidth, line), c.CubeFace, 0, texture, i, lines.Count, text: colour);
             }
         }
     }

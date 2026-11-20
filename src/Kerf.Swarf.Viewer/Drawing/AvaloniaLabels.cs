@@ -21,6 +21,12 @@ public static class AvaloniaLabels
     /// </summary>
     private static readonly FontFamily Inter = new("fonts:Inter#Inter, $Default");
 
+    /// <summary>How wide text is drawn at a size in pixels, at the labels' weight, trailing spaces counted: where an entry
+    /// box's caret and selection go (<see cref="EntryLayout.Measure"/>).</summary>
+    public static double Measure(string text, double pixels) =>
+        new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Inter, FontStyle.Normal, FontWeight.Medium),
+                          pixels, Brushes.White).WidthIncludingTrailingWhitespace;
+
     /// <param name="left">Each label from its cell's left, not centred: the legend's lines, beside their swatches.</param>
     public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null,
                                                             bool left = false)

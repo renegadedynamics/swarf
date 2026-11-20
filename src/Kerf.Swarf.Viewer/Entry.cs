@@ -4,15 +4,25 @@ namespace Kerf.Swarf.Viewer;
 
 /// <summary>
 /// A small box of text the viewer draws at a point of the scene (a host command): a dimension's value being typed over in
-/// sketch mode, or a size typed while a shape is drawn. The viewer only draws it; the host has the keys and the text.
-/// It's the viewer's own, not a text box over the view, because in the browser the view's canvas covers anything drawn
-/// on it (C17), and the browser's view can't take the keyboard's focus as the desktop's can.
+/// sketch mode, or a size typed while a shape is drawn. The viewer only draws it; the host has the keys and the text (Swarf
+/// types into a real text box of its own, out of sight, and the viewer draws what it holds). It's drawn by the viewer, not
+/// a text box over the view, because in the browser the view's canvas covers anything drawn on it (C17).
 /// </summary>
 /// <param name="At">The point it's drawn at, in the scene.</param>
 /// <param name="Text">What's typed so far.</param>
 /// <param name="Selected">Whether the whole text is selected, so the next key typed replaces it.</param>
 public sealed record EntryBox(Vector3 At, string Text, bool Selected)
 {
+    /// <summary>Where the next key goes, as a count of characters from the start; the end when none is given.</summary>
+    public int? Caret { get; init; }
+
+    /// <summary>The part of the text selected, from and to as counts of characters, when it isn't all or none of it.</summary>
+    public (int From, int To)? Selection { get; init; }
+
+    /// <summary>A note under the box in the warning colour, for what's taken but worth a look (a size far bigger than the
+    /// document's); none for none. A problem is said instead, where there is one.</summary>
+    public string? Warning { get; init; }
+
     /// <summary>What's being typed, in a few words before the text, muted ("Length"); none for no label.</summary>
     public string? Label { get; init; }
 
@@ -33,14 +43,28 @@ public static class EntryLayout
     /// <summary>Sizes in device-independent pixels; the text is the app's small text, as notes have.</summary>
     public const float Height = 22, Padding = 6, Gap = 4, PerCharacter = 6.8f, ProblemLine = 17, ProblemWidth = 300;
 
+    /// <summary>The text's size, in device-independent pixels: the app's small text, as notes have.</summary>
+    public const double TextSize = NoteLayout.TextSize;
+
+    /// <summary>
+    /// How wide text is drawn at a size in pixels, in pixels: the typeface's own measure where the head gives one
+    /// (<see cref="ViewerControls.NewSession"/>), so the caret and a selection inside the text land between the right
+    /// characters; else a generous guess.
+    /// </summary>
+    public static Func<string, double, double> Measure { get; set; } = (text, pixels) => text.Length * pixels * 0.6;
+
     /// <summary>A part's width for its text, generous so it's never shrunk to fit, in device-independent pixels.</summary>
-    public static float Width(string text) => MathF.Max(12, text.Length * PerCharacter + 4);
+    public static float Width(string text) => MathF.Max(12, MathF.Max(text.Length * PerCharacter, (float)Measure(text, TextSize)) + 4);
+
+    /// <summary>How far into the text a count of its characters reaches, in device pixels at a scale: where the caret goes.</summary>
+    public static float Into(string text, int characters, double scale) =>
+        characters <= 0 ? 0 : MathF.Round((float)Measure(text[..Math.Min(characters, text.Length)], TextSize * scale));
 
     /// <summary>The box's rectangle in device pixels, with its point at a pixel: centred on it, or from its offset.</summary>
     public static PixelRect Rect(EntryBox box, Vector2 at, double scale)
     {
         var s = (float)scale;
-        var width = Padding * 2 + (box.Label is { } l ? Width(l) + Gap : 0) + Width(box.Text + " ") + (box.Suffix is { } u ? Gap + Width(u) : 0);
+        var width = Padding * 2 + (box.Label is { } l ? Width(l) + Gap : 0) + Width(box.Text + "  ") + (box.Suffix is { } u ? Gap + Width(u) : 0);
         var (w, h) = (MathF.Round(width * s), MathF.Round(Height * s));
         return box.Offset is { } o
             ? new PixelRect(MathF.Round(at.X + o.X * s), MathF.Round(at.Y + o.Y * s - h / 2), w, h)
