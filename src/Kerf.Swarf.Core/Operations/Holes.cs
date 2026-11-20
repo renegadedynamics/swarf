@@ -66,7 +66,7 @@ public static class Holes
             if (on.Count == 0)
             {
                 return (null, $"Point {n + 1}, at {Describe(point)}, isn't on the solid's surface, so it can't take a hole. Place the sketch on the face " +
-                              "to drill (Place on a face), or move the point onto it.");
+                              "to drill (Place, with the face as its plane), or move the point onto it.");
             }
 
             var normal = on[0].NormalAt(point);
