@@ -350,22 +350,21 @@ is done, what is under way and what is still to do. The phases below say what ea
 | Part | What | Pull requests |
 |---|---|---|
 | Phase 0 | The plan, the format 4 design, the audits, Kerf 0.9.0, the split of the large files | #146, #147, #148, #161 |
-| Phase 1, format 4 | The file's groundwork (F1); one word per idea (F2); inputs by id (F3a); adding, deleting and duplicating say what they change (F3b); numbers keep their units (F6); errors and warnings are data (F8); the sketch solved from its nodes (S1) | #149, #156, #159, #164, #158, #157, #163 |
+| Phase 1, format 4 | The file's groundwork (F1); one word per idea (F2); inputs by id (F3a); adding, deleting and duplicating say what they change (F3b); numbers keep their units (F6); errors and warnings are data (F8); the sketch solved from its nodes (S1); planes and axes are values (F9) | #149, #156, #159, #164, #158, #157, #163, #167 |
 | Phase 1, beside it | The palette finds things by the words people bring; the grid, origin and printer's bed; the desktop's autosave, recovery, recent files and remembered preferences; the browser builds compiled ahead of time; the web app's fallback | #150, #151, #155, #152, #153, #154 |
 | Phase 2, begun early | Failures shown on the model and listed with the cause first; `check` in the app | #165 |
-| Keeping the work sound | Tests that don't depend on the clock; headless Chrome that starts or says why; research files ignored and files staged by name | #160, #162, #166 |
+| Keeping the work sound | Tests that don't depend on the clock; headless Chrome that starts or says why; research files ignored and files staged by name; this section | #160, #162, #166, #169 |
 | Kerf | Operations record what they made; failures in place of wrong or empty solids; the chamfer's time limit kept; failures and warnings carry codes, shapes and limits as data | Kerf #88, #89, #91, #93 |
 
 **Under way:**
 
 | Item | State |
 |---|---|
-| F9, planes and axes | #167: reviewed; the review's fixes being made |
-| F4, moves on dependencies, and paste | #168: open, to be reviewed |
+| F4, moves on dependencies, and paste | #168: reviewed; the review's fixes being made |
+| F5, a selector is an argument that knows its shape | begun |
 | Kerf: an offset that leaves a face out, or loses material, fails | Kerf #94: reviewed; the review's fixes being made; its cost is for the owner to accept |
 
-**Still to do in format 4**, in order ([format-4.md](format-4.md) has each): F5 selectors as an argument that knows its
-shape; F7 the new selector rules, what a selector selected element by element, and no selection chosen for the maker;
+**Still to do in format 4**, in order ([format-4.md](format-4.md) has each): F7 the new selector rules, what a selector selected element by element, and no selection chosen for the maker;
 F10 one operation per idea, primitives on the bed and by diameter, the empty intersection an error; F11 what a Sketch
 takes (a plane or a face, references to model edges, an origin, starting empty); F12 holes, tables and choices a
 parameter can drive, export settings; F13 closing the window (the draft counter goes, the kept files are fixed, the
@@ -389,7 +388,8 @@ all of phases 3 and 4.
   served through old pull requests.
 
 **For the owner to decide or do:** the cost of Kerf #94's check; a second key beside F8 for a Mac (Ctrl+' is
-proposed); publishing the Kerf release that carries Kerf #93 (and #94), which Swarf needs before it can say a limit
+proposed); whether dragging a run of joined steps by its middle should take the whole run (it leaves the head behind
+in #168); publishing the Kerf release that carries Kerf #93 (and #94), which Swarf needs before it can say a limit
 as a number or show Kerf's warnings by their codes; the certificates, the installers and the tags.
 
 ### Phase 0. Groundwork
