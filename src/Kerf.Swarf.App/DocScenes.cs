@@ -247,6 +247,14 @@ public static class DocScenes
             "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()); radius=6 mm",
             "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()); radius=4 mm | corner",
         ], 4),
+        // The same, the third fillet on an edge along X, looked at so that it runs at 45 degrees down the screen: a given
+        // edge is dashed the same at every angle (it was once drawn unbroken here, and read as named).
+        ["failure-given-diagonal"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()); radius=8 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()); radius=6 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()); radius=4 mm | corner",
+        ], 4),
         // A shell thicker than the fillets it hollows: Kerf finds the result wrong and names no place.
         ["failure-shell"] = ([
             "part.box | length=40 mm; width=30 mm; height=20 mm | block",
@@ -307,6 +315,8 @@ public static class DocScenes
         ["view-below"] = new(-1, 1, 0.7f),
         // The corner whose fillet fails is at the back right from the usual angle: looked at from behind it.
         ["failure-given"] = new(-1, -0.8f, -0.7f),
+        // Along X, an edge runs at about 45 degrees down and to the right from here, in perspective.
+        ["failure-given-diagonal"] = new(-1, 0.49f, -1),
     };
 
     /// <summary>Guide scenes drawn without the origin's axes: in each the model covers the origin, and the axes and their
