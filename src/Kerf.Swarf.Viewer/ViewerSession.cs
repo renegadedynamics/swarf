@@ -187,6 +187,23 @@ public sealed class ViewerSession
 
     private IReadOnlyList<Mark> _marks = [];
 
+    /// <summary>A box of text drawn in the view (a host command: a sketch's dimension being typed over, a size typed
+    /// while drawing), or none. The viewer draws it; the host has the keys.</summary>
+    public EntryBox? Entry
+    {
+        get => _entry;
+        set
+        {
+            if (!Equals(_entry, value))
+            {
+                _entry = value;
+                Request();
+            }
+        }
+    }
+
+    private EntryBox? _entry;
+
     // ----- The places a problem concerns (the roadmap's "Legible failure")
 
     /// <summary>
@@ -401,6 +418,28 @@ public sealed class ViewerSession
     /// <summary>A left click on the drawing plane: the point clicked, and the keys held.</summary>
     public event Action<Vector3, Modifiers>? PlaneClicked;
 
+    /// <summary>A second plain click on the drawing plane soon after the first and near it (a double-click), after its
+    /// <see cref="PlaneClicked"/>: the point clicked. Sketch mode opens a dimension to type over on it.</summary>
+    public event Action<Vector3>? PlaneDoubleClicked;
+
+    // The last plain click on the drawing plane, for a double-click there.
+    private (double Time, double X, double Y)? _lastPlaneClick;
+
+    // A click on the drawing plane, said; and if it's the second of a double-click, that too.
+    private void PlaneClick(Vector3 point, double x, double y, Modifiers modifiers)
+    {
+        PlaneClicked?.Invoke(point, modifiers);
+        if (modifiers == Modifiers.None && _lastPlaneClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+            Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
+        {
+            _lastPlaneClick = null;
+            PlaneDoubleClicked?.Invoke(point);
+            return;
+        }
+
+        _lastPlaneClick = modifiers == Modifiers.None ? (Now, x, y) : null;
+    }
+
     /// <summary>
     /// Whether a press at a point of the drawing plane grabs something to drag (a host command: sketch mode's points and
     /// lines). If so, the press doesn't orbit: the drag is reported as <see cref="PlaneDragged"/>, and the release as
@@ -413,7 +452,7 @@ public sealed class ViewerSession
 
     /// <summary>What was grabbed is let go: where (null if off the plane), and whether it moved; if not, it was a click,
     /// and <see cref="PlaneClicked"/> follows.</summary>
-    public event Action<Vector3?, bool>? PlaneDropped;
+    public event Action<Vector3?, bool, Modifiers>? PlaneDropped;
 
     private bool _grabbing, _grabMoved;
 
@@ -924,7 +963,7 @@ public sealed class ViewerSession
     /// <summary>Where the toolbar is on screen now, or null if it is hidden (or its point is behind the camera).</summary>
     public (PixelRect Bar, PixelRect[] Buttons)? ToolbarLayout() =>
         _toolbar.Count > 0 && _toolbarAnchor is { } anchor && Camera.Project(anchor, Width, Height) is { } at
-            ? Toolbar.Layout(at, _toolbar.Count, Width, Height, Scale)
+            ? Toolbar.Layout(at, _toolbar.Count, Width, Height, Scale, Toolbar.WidthFor(_toolbar.Select(t => t.Label)))
             : null;
 
     private int? ToolbarButtonAt(double x, double y)
@@ -1208,6 +1247,7 @@ public sealed class ViewerSession
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
+                Entry = _entry,
             });
             Interlocked.Increment(ref _framesDrawn);
         }
@@ -1229,8 +1269,50 @@ public sealed class ViewerSession
         Failed?.Invoke(Failure);
     }
 
+    /// <summary>
+    /// A button pressed anywhere in the view, before anything else is done with it: the host takes the keyboard's focus
+    /// to the view, away from any box it was typing in. In the browser the press reaches only the viewer's own canvas
+    /// (C19's airspace), never Avalonia, so this is how the host hears of it in both heads.
+    /// </summary>
+    public event Action<Modifiers>? Pressed;
+
+    /// <summary>The keys held at the pointer's last event (a press, a move, a release, the wheel), as the event said:
+    /// truer than a latch kept from key presses, whose release is never seen when the window loses the focus with a key
+    /// held (Alt+Tab).</summary>
+    public Modifiers PointerKeys { get; private set; }
+
+    /// <summary>
+    /// A press in the box of text drawn in the view (<see cref="Entry"/>): where in its text, as a count of characters, for
+    /// the host to put its caret there. The press is the box's alone: it isn't told as <see cref="Pressed"/> (the host would
+    /// take the focus from the box it types into, closing it), nor picks, orbits or draws.
+    /// </summary>
+    public event Action<int>? EntryPressed;
+
+    /// <summary>Where in the entry box's text a point is, as a count of characters (its nearest place between them), if
+    /// the point is in the box as it's drawn; else null.</summary>
+    public int? EntryAt(double x, double y)
+    {
+        if (_entry is not { } box || Camera.Project(box.At, Width, Height) is not { } at)
+        {
+            return null;
+        }
+
+        var rect = EntryLayout.Placed(box, at, Scale, Width, Height);
+        return rect.Contains(x, y) ? EntryLayout.CaretAt(box, rect, x, Scale) : null;
+    }
+
     public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
+        if (button == PointerButton.Left && _button is null && EntryAt(x, y) is { } caret)
+        {
+            // Held as a press on nothing of the toolbar's, so the move and the release after it do nothing either.
+            (_button, _toolbarDown) = (button, "");
+            EntryPressed?.Invoke(caret);
+            return;
+        }
+
+        Pressed?.Invoke(modifiers);
         if (_button is not null)
         {
             return; // a second button during a drag: ignored
@@ -1307,8 +1389,9 @@ public sealed class ViewerSession
         }
     }
 
-    public void PointerMove(double x, double y)
+    public void PointerMove(double x, double y, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
         if (_toolbarDown is not null)
         {
             return;
@@ -1394,6 +1477,7 @@ public sealed class ViewerSession
 
     public void PointerUp(double x, double y, PointerButton button, Modifiers modifiers)
     {
+        PointerKeys = modifiers;
         if (_button != button)
         {
             return;
@@ -1404,10 +1488,10 @@ public sealed class ViewerSession
             var moved = _grabMoved;
             (_button, _grabbing, _grabMoved) = (null, false, false);
             var at = OnPlane(x, y);
-            PlaneDropped?.Invoke(at, moved);
+            PlaneDropped?.Invoke(at, moved, modifiers);
             if (!moved && at is { } point)
             {
-                PlaneClicked?.Invoke(point, modifiers);
+                PlaneClick(point, x, y, modifiers);
             }
 
             UpdateHover(x, y);
@@ -1484,7 +1568,7 @@ public sealed class ViewerSession
             {
                 if (OnPlane(x, y) is { } point)
                 {
-                    PlaneClicked?.Invoke(point, modifiers);
+                    PlaneClick(point, x, y, modifiers);
                 }
             }
             else if (modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
@@ -1549,6 +1633,7 @@ public sealed class ViewerSession
     /// <summary>The wheel turned: positive zooms in, towards the point under the cursor.</summary>
     public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None)
     {
+        PointerKeys = modifiers;
         if (delta == 0)
         {
             return;

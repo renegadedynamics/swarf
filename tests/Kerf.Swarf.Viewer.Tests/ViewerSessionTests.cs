@@ -245,7 +245,7 @@ public sealed class ViewerSessionTests
         (Vector3? At, bool Moved)? dropped = null;
         var clicks = 0;
         _session.PlaneDragged += dragged.Add;
-        _session.PlaneDropped += (at, moved) => dropped = (at, moved);
+        _session.PlaneDropped += (at, moved, _) => dropped = (at, moved);
         _session.PlaneClicked += (_, _) => clicks++;
         var pose = _session.Camera.Pose;
         var a = At(new Vector3(0, 0, 5));
@@ -262,6 +262,71 @@ public sealed class ViewerSessionTests
         _session.PointerUp(a.X, a.Y, PointerButton.Left, Modifiers.None);
         Assert.False(dropped?.Moved);
         Assert.Equal(1, clicks);
+    }
+
+    /// <summary>A double-click on the drawing plane, on something grabbed (a dimension's value) or not, is said after its
+    /// second click, so sketch mode can open a dimension to type over; two clicks further apart in time are two clicks.</summary>
+    [Fact]
+    public void Two_quick_clicks_on_the_drawing_plane_are_a_double_click_and_two_slow_ones_are_not()
+    {
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, -5);
+        _session.CanGrab = _ => true;
+        var (clicks, doubles) = (0, 0);
+        _session.PlaneClicked += (_, _) => clicks++;
+        _session.PlaneDoubleClicked += _ => doubles++;
+        var a = At(new Vector3(2, 3, 5));
+        void Click()
+        {
+            _session.PointerDown(a.X, a.Y, PointerButton.Left);
+            _session.PointerUp(a.X, a.Y, PointerButton.Left, Modifiers.None);
+        }
+
+        Click();
+        _time.Advance(TimeSpan.FromMilliseconds(150));
+        Click();
+        Assert.Equal((2, 1), (clicks, doubles));
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Click();
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        Click();
+        Assert.Equal((4, 1), (clicks, doubles));
+    }
+
+    /// <summary>The toolbar's buttons are as wide as their longest label needs, and wrap onto more rows rather than run
+    /// out of a narrow view: sketch mode offers seven things for two points.</summary>
+    [Fact]
+    public void The_toolbars_buttons_fit_their_labels_and_wrap_to_stay_in_the_view()
+    {
+        Assert.Equal(Toolbar.ButtonWidth, Toolbar.WidthFor(["Fillet", "Chamfer"]));
+        var wide = Toolbar.WidthFor(["↔ Horizontal distance"]);
+        Assert.True(wide > Toolbar.ButtonWidth && wide <= Toolbar.WidestButton);
+        var (bar, buttons) = Toolbar.Layout(new Vector2(100, 100), 7, 500, 400, 1, wide);
+        Assert.True(bar.X + bar.Width <= 500);
+        Assert.All(buttons, b => Assert.True(b.X >= bar.X && b.X + b.Width <= bar.X + bar.Width && b.Y + b.Height <= bar.Y + bar.Height));
+        Assert.True(buttons.Select(b => b.Y).Distinct().Count() > 1);
+    }
+
+    /// <summary>Each mark is drawn at its own weight and dashes, so a sketch's lines are told apart by more than their
+    /// colour (C16): a run of marks for each, its width and dash length set for its draw.</summary>
+    [Fact]
+    public void Marks_are_drawn_at_their_own_weight_and_dashes()
+    {
+        var colour = new Vector3(0.1f, 0.42f, 0.9f);
+        _session.Marks =
+        [
+            new Mark(new Vector3(0, 0, 5), new Vector3(10, 0, 5), colour) { Width = 1.5f, Dash = 7 },
+            new Mark(new Vector3(10, 0, 5), new Vector3(10, 10, 5), colour) { Width = 1.5f, Dash = 7, Along = 10 },
+            new Mark(new Vector3(0, 10, 5), new Vector3(10, 10, 5), colour) { Width = 3.5f },
+        ];
+        _gl.Calls.Clear();
+        _gl.DrawUniforms.Clear();
+        _session.Render();
+        var draws = _gl.Calls.Where(c => c.StartsWith("Draw", StringComparison.Ordinal)).ToList();
+        var dashed = _gl.DrawUniforms[draws.IndexOf("DrawArrays 4 0 12")];
+        Assert.Equal((1.5f, 7f), (dashed["width"], dashed["dashed"]));
+        var solid = _gl.DrawUniforms[draws.IndexOf("DrawArrays 4 12 6")];
+        Assert.Equal((3.5f, 0f), (solid["width"], solid["dashed"]));
     }
 
     [Fact]

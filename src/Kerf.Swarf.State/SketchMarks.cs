@@ -81,7 +81,9 @@ public sealed record SketchView(
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
 
-    /// <summary>The view of a node, if it's a sketch whose drawing can be read and built.</summary>
+    /// <summary>The view of a node, if it's a sketch whose drawing can be read and built. Worked out once for each graph,
+    /// its results, the node and what's selected: sketch mode asks for it as the pointer moves (the preview, what a click
+    /// would infer, the toolbar), and solving the sketch each time would make it lag in the browser.</summary>
     public static SketchView? Of(AppState s, NodeId id)
     {
         if (s.Graph.Find(id) is not { Node: { Operation: Flow.Sketch } node })
@@ -89,6 +91,40 @@ public sealed record SketchView(
             return null;
         }
 
+        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
+            : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
+            : [];
+        // While what's free is shown, what's selected is what's free: drawn in the free style, told as selected by its grips.
+        var showingFree = s.Sketching is { ShowingFree: true } shown && shown.Node == id;
+        var which = string.Join('\n', selected.Order(StringComparer.Ordinal)) + (showingFree ? "\nfree" : "");
+        var known = Views.GetOrCreateValue(s.Graph);
+        lock (known)
+        {
+            if (known.FirstOrDefault(k => ReferenceEquals(k.Results, s.Results) && ReferenceEquals(k.ResultsOf, s.ResultsOf) && k.Node == id && k.Selected == which) is { Results: not null } hit)
+            {
+                return hit.View;
+            }
+        }
+
+        var view = Solve(s, node, selected, showingFree);
+        lock (known)
+        {
+            if (known.Count >= 16)
+            {
+                known.RemoveAt(0);
+            }
+
+            known.Add((s.Results, s.ResultsOf, id, which, view));
+        }
+
+        return view;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Graphs.Graph,
+        List<(IReadOnlyDictionary<NodeId, Value> Results, Core.Graphs.Graph ResultsOf, NodeId Node, string Selected, SketchView? View)>> Views = new();
+
+    private static SketchView? Solve(AppState s, Core.Graphs.Node node, HashSet<string> selected, bool showingFree)
+    {
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
         if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
@@ -109,12 +145,9 @@ public sealed record SketchView(
             return null;
         }
 
-        // What's selected: in sketch mode, its selection; else the node selected in the graph, if it's one of this sketch's
-        // (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
-            : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
-            : [];
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
+        // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
+        // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
+        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
@@ -128,8 +161,10 @@ public sealed record SketchView(
         return e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message;
     }
 
+    // showingFree: what's selected is what "N free" selected, drawn as it stands (free, light) with its grips, so the
+    // legend's Free is what's seen on it, not the selection's colour.
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
-                                   IReadOnlySet<string> selected, NumberUnit length)
+                                   IReadOnlySet<string> selected, NumberUnit length, bool showingFree = false)
     {
         var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
@@ -150,7 +185,7 @@ public sealed record SketchView(
 
         var lines = new List<SketchStroke>();
         SketchMark KindOf(string entity) =>
-            selected.Contains(entity) ? SketchMark.Selected
+            selected.Contains(entity) && !showingFree ? SketchMark.Selected
             : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
             : construction.Contains(entity) ? SketchMark.Construction
@@ -182,8 +217,17 @@ public sealed record SketchView(
 
         // A point selected by itself (a line's end, a centre): a small square round it, in the selection's colour, since
         // its entity isn't selected. A selection left over from an edit that took the entity away is skipped.
+        // A selected entity has the same squares at its points (its grips), so it's told from the rest by them as well as by
+        // its colour and weight.
         var ids = solution.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var reference in selected.Where(r => r.Contains('.', StringComparison.Ordinal) && ids.Contains(r.Split('.')[0])))
+        var grips = solution.Entities.Where(e => selected.Contains(e.Id)).SelectMany(e => e switch
+        {
+            SketchLine => new[] { $"{e.Id}.start", $"{e.Id}.end" },
+            SketchArc => [$"{e.Id}.start", $"{e.Id}.end", $"{e.Id}.center"],
+            SketchCircle => [$"{e.Id}.center"],
+            _ => [e.Id], // a point entity: itself
+        });
+        foreach (var reference in selected.Where(r => r.Contains('.', StringComparison.Ordinal) && ids.Contains(r.Split('.')[0])).Concat(grips).Distinct(StringComparer.Ordinal))
         {
             var q = V(solution.Position(reference));
             var r = gap / 4;
@@ -241,22 +285,7 @@ public sealed record SketchView(
                 continue;
             }
 
-            string? symbol = c.Kind switch
-            {
-                SketchConstraintKind.Horizontal => "H",
-                SketchConstraintKind.Vertical => "V",
-                SketchConstraintKind.Parallel => "∥",
-                SketchConstraintKind.Perpendicular => "⊥",
-                SketchConstraintKind.Collinear => "—",
-                SketchConstraintKind.Tangent => "T",
-                SketchConstraintKind.Equal => "=",
-                SketchConstraintKind.Concentric => "◎",
-                SketchConstraintKind.Midpoint => "M",
-                SketchConstraintKind.Symmetric => "S",
-                SketchConstraintKind.Fix => "⚓",
-                SketchConstraintKind.On => "∈",
-                _ => null, // coincident: the joins show it
-            };
+            var symbol = Symbols.GetValueOrDefault(c.Kind); // coincident has none: the joins show it
             if (symbol is null)
             {
                 continue;
@@ -295,7 +324,7 @@ public sealed record SketchView(
             var text = c.IsDriven ? $"({number})" : named is not null ? $"{named} {number}" : number;
             if (c.Kind == SketchConstraintKind.Diameter)
             {
-                text = "⌀" + text;
+                text = DiameterMark + text;
             }
 
             // The middle of what it measures, which a label placed by hand is kept relative to, so it follows the
@@ -415,6 +444,31 @@ public sealed record SketchView(
             : $"{solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left: not fully constrained.";
         return new SketchView(lines, notes, state, entities, states);
     }
+
+    /// <summary>
+    /// The symbol the view marks each constraint with (coincident has none: the joins show it), and the toolbar's buttons
+    /// show beside its name. Each is in the app's typeface (Inter), the only one the browser has, or is one the viewer
+    /// draws as lines (⊥ and ∥, AvaloniaLabels.DrawnSymbols): ◎, ∈ and ⚓, which Inter hasn't got, were drawn there as
+    /// empty boxes, and ⊥ and ∥ were too until the viewer drew them.
+    /// </summary>
+    public static IReadOnlyDictionary<SketchConstraintKind, string> Symbols { get; } = new Dictionary<SketchConstraintKind, string>
+    {
+        [SketchConstraintKind.Horizontal] = "H",
+        [SketchConstraintKind.Vertical] = "V",
+        [SketchConstraintKind.Parallel] = "∥",
+        [SketchConstraintKind.Perpendicular] = "⊥",
+        [SketchConstraintKind.Collinear] = "—",
+        [SketchConstraintKind.Tangent] = "T",
+        [SketchConstraintKind.Equal] = "=",
+        [SketchConstraintKind.Concentric] = "○",
+        [SketchConstraintKind.Midpoint] = "M",
+        [SketchConstraintKind.Symmetric] = "S",
+        [SketchConstraintKind.Fix] = "Fix",
+        [SketchConstraintKind.On] = "On",
+    };
+
+    /// <summary>What a diameter's value starts with: Ø, which the app's typeface has (⌀ it hasn't).</summary>
+    public const string DiameterMark = "Ø";
 
     // The constraint's id as the drawing gives it: built the same way the drawing does, so they match.
     private static string Id(SketchDrawing drawing, SketchDrawing.Line line) => drawing.IdOf(line);

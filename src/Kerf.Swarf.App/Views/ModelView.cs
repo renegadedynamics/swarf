@@ -19,7 +19,7 @@ namespace Kerf.Swarf.App.Views;
 /// over it: in the browser the viewer's canvas covers anything drawn on it, C17). A selector node shows the solid it
 /// selects from with its selection highlighted. Picks in the view go into the app state (C15).
 /// </summary>
-public sealed class ModelView : UserControl
+public sealed partial class ModelView : UserControl
 {
     // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
     private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
@@ -53,7 +53,14 @@ public sealed class ModelView : UserControl
     private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
     private readonly ToggleButton _construction;
     private readonly TextBlock _sketchHint;
+    private readonly Control _sketchSaidIcon;
+    private readonly Button _free;
+    private readonly TextBlock _freeText;
+    private Control _freeIcon;
     private System.Numerics.Vector3? _pointer;
+
+    // The control that shows the viewer: given the keyboard's focus by a press on the view (ViewerSession.Pressed).
+    private readonly Control _viewer;
     private Core.Graphs.NodeId? _sketchNode;
     private IReadOnlyList<Mark> _sketchMarks = [];
     private SketchGrab? _grab;
@@ -77,6 +84,11 @@ public sealed class ModelView : UserControl
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
+        // What letting go here would join it to, a mark and a word, as a click shows it.
+        var tolerance = Session.WorldPerPixel(new System.Numerics.Vector3((float)to.X, (float)to.Y, 0)) * 8;
+        var hover = Session.Colours.Hover;
+        Session.Notes = [.. _sketchNotes, .. SketchCommands.DropWords(_store.State, _grab, to, tolerance, !AltHeld)
+                                                         .Select(w => new Note(new System.Numerics.Vector3((float)w.At.X, (float)w.At.Y, 0), w.Words, hover))];
         _facesWanted = _grab;
         if (!_facesBusy)
         {
@@ -143,6 +155,7 @@ public sealed class ModelView : UserControl
         Session = ViewerControls.NewSession();
         // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
+        _viewer = viewer;
         _status = Ui.Text("");
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
@@ -259,12 +272,43 @@ public sealed class ModelView : UserControl
         _sketchHint.TextWrapping = TextWrapping.Wrap;
         _sketchHint.VerticalAlignment = VerticalAlignment.Center;
         _sketchHint.Margin = new Thickness(Tokens.SpaceM, 0);
-        var sketchContent = new DockPanel();
+        // What sketch mode says that the hint can't (why a constraint wasn't added): with its icon, as well as in the
+        // error colour, so colour isn't all that says it's a problem.
+        _sketchSaidIcon = Icons.Create(Icons.CircleAlert, 14, Tokens.Error);
+        _sketchSaidIcon.VerticalAlignment = VerticalAlignment.Center;
+        _sketchSaidIcon.Margin = new Thickness(Tokens.SpaceM, 0, 0, 0);
+        _sketchSaidIcon.IsVisible = false;
+        _sketchSaidIcon.Name = "SketchSaidIcon";
+        // How the sketch stands ("2 free"), a button: clicked, it selects what's still free to move and shows which ways.
+        _freeText = Ui.Text("", Tokens.TextSmall);
+        _freeText.VerticalAlignment = VerticalAlignment.Center;
+        _freeIcon = Icons.Create(Icons.Move, 14, Tokens.Text);
+        _freeIcon.VerticalAlignment = VerticalAlignment.Center;
+        _free = new Button
+        {
+            Name = "SketchFree", Padding = new Thickness(8, 3), Margin = new Thickness(Tokens.SpaceS, 0), VerticalAlignment = VerticalAlignment.Center,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { _freeIcon, _freeText } },
+        };
+        _free.Click += (_, _) => _store.Dispatch(SketchCommands.ShowFree);
+        // Two rows: the tools and Finish; then how the sketch stands, and what to do next or what was said. In one row the
+        // tools left no room in a view of ordinary width for the rest, which went unseen.
+        var toolRow = new DockPanel();
         DockPanel.SetDock(tools, Dock.Left);
         DockPanel.SetDock(finish, Dock.Right);
-        sketchContent.Children.Add(tools);
-        sketchContent.Children.Add(finish);
-        sketchContent.Children.Add(_sketchHint);
+        toolRow.Children.Add(tools);
+        toolRow.Children.Add(finish);
+        _free.Margin = new Thickness(0);
+        var saidRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        DockPanel.SetDock(_free, Dock.Left);
+        DockPanel.SetDock(_sketchSaidIcon, Dock.Left);
+        // The text box what's typed in the view goes into, out of sight (ModelView.Sketching).
+        var entry = EntryText();
+        DockPanel.SetDock(entry, Dock.Left);
+        saidRow.Children.Add(entry);
+        saidRow.Children.Add(_free);
+        saidRow.Children.Add(_sketchSaidIcon);
+        saidRow.Children.Add(_sketchHint);
+        var sketchContent = new StackPanel { Children = { toolRow, saidRow } };
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
@@ -278,6 +322,12 @@ public sealed class ModelView : UserControl
         dock.Children.Add(viewer);
         Content = dock;
 
+        // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
+        // typed next (a size, a tool's letter) are the view's, never an inspector box's still holding the focus.
+        Session.Pressed += _ => FocusView(pressed: true);
+        // A press in the box drawn in the view is the box's: it stays open, the caret where it was pressed.
+        Session.EntryPressed += EntryPressed;
+        Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
@@ -314,10 +364,20 @@ public sealed class ModelView : UserControl
         Session.SectionBoxChanged += box => _store.Dispatch(st => Commands.View(st, v => v with { SectionBox = (box.Min, box.Max) }));
         Session.PlaneClicked += (point, modifiers) =>
         {
-            // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection.
+            // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection. A click on a
+            // dimension's value selects the dimension.
             var tolerance = Session.WorldPerPixel(point) * 8;
+            var dimension = DimensionAt(point);
             _store.Dispatch(st => SketchCommands.Click(st, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance, !modifiers.HasFlag(Modifiers.Alt),
-                                                       modifiers.HasFlag(Modifiers.Shift)));
+                                                       modifiers.HasFlag(Modifiers.Shift), dimension));
+        };
+        // A double-click on a dimension's value opens it to type over, where it is.
+        Session.PlaneDoubleClicked += point =>
+        {
+            if (_store.State.Sketching is { Tool: SketchTool.Select } && DimensionAt(point) is { } dimension)
+            {
+                _store.Dispatch(st => SketchCommands.EditDimension(st, _store.Registry, dimension));
+            }
         };
         // Dragging (part 4): a press on a point or an entity grabs it; the sketch follows the pointer, solved with Kerf's
         // drag; letting go writes where it ended up, one undo step.
@@ -353,6 +413,7 @@ public sealed class ModelView : UserControl
             }
 
             // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
+            PointerKeys();
             var first = _dragTo is null;
             _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
             if (first)
@@ -360,7 +421,7 @@ public sealed class ModelView : UserControl
                 Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
             }
         };
-        Session.PlaneDropped += (at, moved) =>
+        Session.PlaneDropped += (at, moved, modifiers) =>
         {
             if (_labelGrab is { } label)
             {
@@ -383,13 +444,18 @@ public sealed class ModelView : UserControl
 
             if (moved && grab is not null)
             {
+                // Let go on a point (an end, a centre, a middle, a line): joined to it, as a click there would be, unless
+                // Alt is held or it would over-constrain the sketch.
                 _sketchKey = null; // drawn afresh from the node once it's worked out
-                _store.Dispatch(st => SketchCommands.Drop(st, grab));
+                var dropped = at is { } d ? new Kerf.Geometry.Point2D(d.X, d.Y) : (Kerf.Geometry.Point2D?)null;
+                var tolerance = at is { } p ? Session.WorldPerPixel(p) * 8 : 0;
+                _store.Dispatch(st => SketchCommands.Drop(st, grab, dropped, tolerance, !modifiers.HasFlag(Modifiers.Alt)));
             }
         };
         Session.PlanePointer += point =>
         {
             _pointer = point;
+            PointerKeys(); // Alt as the pointer says, so the preview agrees with the click
             ShowPreview();
         };
         Session.ToolbarClicked += id =>
@@ -594,11 +660,12 @@ public sealed class ModelView : UserControl
 
             (_markOf, _placeOf) = (markOf, placeOf);
             Session.ProblemMarks = marks;
-            Session.Legend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
+            _problemLegend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
                 // A failure of its own with nowhere to mark: said, so an unmarked model isn't read as "nothing wrong here".
                 : !loading && value is Core.Values.ErrorValue { IsNotRun: false, Code: not "swarf.not-taken" } && places.Count == 0
                 ? [new LegendLine("Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
                 : [];
+            ShowLegend();
         }
 
         if (_frameFor is { } frame && (frame != s.Selected || (value is not null && !loading)))
@@ -1166,7 +1233,10 @@ public sealed class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
-        _sketchHint.Text = mode.Hint;
+        // What sketch mode has said, until the next thing done there; else what to do next.
+        _sketchHint.Text = mode.Said?.Text ?? mode.Hint;
+        _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
+        _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
@@ -1193,11 +1263,15 @@ public sealed class ModelView : UserControl
 
         _sketchKey = key;
         var view = target is { } id ? SketchView.Of(s, id) : null;
+        ShowFreedom(s.Sketching is not null ? view : null);
         if (view is null)
         {
             Session.Marks = [];
             Session.Notes = [];
             _sketchNoteSources = [];
+            _sketchLegend = [];
+            ShowLegend();
+            ShowEntry();
             return;
         }
 
@@ -1221,15 +1295,90 @@ public sealed class ModelView : UserControl
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,
         };
-        _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
+        _sketchLines = [.. Styled(view.Lines, Colour)];
+        (_freeView, _freeColour) = (view, Colour(SketchMark.Selected));
+        _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
+        _sketchLegend = SketchLegend(view, Colour);
+        ShowLegend();
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
         _sketchNoteSources = view.Notes;
         ShowPreview();
+        ShowEntry();
+    }
+
+    /// <summary>The count of what's free in sketch mode's bar: how the sketch stands, said in words, with its icon where it's
+    /// a problem; hidden outside sketch mode.</summary>
+    private void ShowFreedom(SketchView? view)
+    {
+        _free.IsVisible = view is not null;
+        if (view is null)
+        {
+            return;
+        }
+
+        var freedom = SketchCommands.Freedom(view);
+        _freeText.Text = freedom.Label;
+        _freeText.Token(TextBlock.ForegroundProperty, freedom.Problem ? Tokens.Error : Tokens.Text);
+        if (_free.Content is StackPanel panel)
+        {
+            panel.Children.Remove(_freeIcon);
+            _freeIcon = Icons.Create(freedom.Problem ? Icons.CircleAlert : Icons.Move, 14, freedom.Problem ? Tokens.Error : Tokens.Text);
+            _freeIcon.VerticalAlignment = VerticalAlignment.Center;
+            _freeIcon.IsVisible = freedom.Problem || freedom.Free > 0;
+            panel.Children.Insert(0, _freeIcon);
+        }
+
+        ToolTip.SetTip(_free, freedom.Tip);
+    }
+
+    // The sketch's lines as marks, and the view and colour its arrows of what's free were drawn from: the arrows are drawn
+    // again as the camera moves, so they keep their size on screen.
+    private IReadOnlyList<Mark> _sketchLines = [];
+    private SketchView? _freeView;
+    private System.Numerics.Vector3 _freeColour;
+
+    // The camera moved: the arrows of what's free, if they're shown, drawn again at their size on screen.
+    private void ResizeArrows()
+    {
+        if (_store.State.Sketching is { ShowingFree: true } && _freeView is { } view && _grab is null && _labelGrab is null)
+        {
+            _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
+            ShowPreview();
+        }
+    }
+
+    /// <summary>
+    /// While what's free is shown (the bar's count clicked), a double-headed arrow at each point along each way Kerf says
+    /// it can move, a fixed size on screen (drawn again as the camera moves): its form says "free to move this way", not
+    /// its colour.
+    /// </summary>
+    private IEnumerable<Mark> FreeArrows(SketchView view, System.Numerics.Vector3 colour)
+    {
+        if (_store.State.Sketching is not { ShowingFree: true })
+        {
+            yield break;
+        }
+
+        foreach (var way in SketchCommands.FreeWays(view))
+        {
+            var at = new System.Numerics.Vector3((float)way.At.X, (float)way.At.Y, 0);
+            var d = new System.Numerics.Vector3((float)way.Direction.X, (float)way.Direction.Y, 0);
+            var across = new System.Numerics.Vector3(-d.Y, d.X, 0);
+            var size = Session.WorldPerPixel(at) * 24;
+            var (a, b) = (at - d * size, at + d * size);
+            yield return new Mark(a, b, colour) { Width = 2.5f };
+            foreach (var (tip, back) in new[] { (a, d), (b, -d) })
+            {
+                yield return new Mark(tip, tip + (back + across * 0.6f) * size * 0.35f, colour) { Width = 2.5f };
+                yield return new Mark(tip, tip + (back - across * 0.6f) * size * 0.35f, colour) { Width = 2.5f };
+            }
+        }
     }
 
     /// <summary>The sketch's marks, with sketch mode's preview of what the next click will make (in the hover colour).</summary>
     private void ShowPreview()
     {
+        ShowEntry(); // a size typed follows the pointer
         if (_store.State.Sketching is null || _pointer is not { } pointer)
         {
             Session.Marks = _sketchMarks;
@@ -1238,9 +1387,10 @@ public sealed class ModelView : UserControl
         }
 
         var tolerance = Session.WorldPerPixel(pointer) * 8;
-        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: true);
+        // Alt held: nothing inferred, as a click with it held infers nothing.
+        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: !AltHeld);
         var hover = Session.Colours.Hover;
-        Session.Marks = [.. _sketchMarks, .. strokes.Select(l => new Mark(l.From, l.To, hover))];
+        Session.Marks = [.. _sketchMarks, .. Styled(strokes, _ => hover)];
         Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(n.At, n.Text, hover))];
     }
 

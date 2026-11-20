@@ -75,38 +75,12 @@ public static class SketchText
         foreach (var dimension in SketchNodes.NodesOf(sketch).Where(SketchNodes.IsDimension))
         {
             if (dimension.Arguments.GetValueOrDefault("value") is { } argument and not Literal && write(dimension, argument) is { } key &&
-                Of(s, argument) is { } value)
+                Expressions.Value(s, argument) is { } value) // an expression's too (width / 2), worked out as the inspector does
             {
                 values[key] = value;
             }
         }
 
         return values;
-    }
-
-    // What an argument refers to has come to: a node's result, or a step into it.
-    private static Value? Of(AppState s, Argument argument)
-    {
-        switch (argument)
-        {
-            case NodeReference r:
-                return s.ResultOf(r.Node);
-            case PathReference { Root: NodeReference root } p:
-                var value = s.ResultOf(root.Node);
-                foreach (var step in p.Steps)
-                {
-                    value = (step, value) switch
-                    {
-                        (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
-                        (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
-                        (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
-                        _ => null,
-                    };
-                }
-
-                return value;
-            default:
-                return null;
-        }
     }
 }
