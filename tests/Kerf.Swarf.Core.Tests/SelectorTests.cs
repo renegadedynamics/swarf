@@ -70,7 +70,7 @@ public sealed class SelectorTests
     }
 
     private static string File(string nodes) =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ] }""";
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 

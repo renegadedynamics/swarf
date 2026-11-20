@@ -234,7 +234,7 @@ public sealed partial class MainView : UserControl
         }
 
         Files.Forget();
-        Store.Dispatch(_ => Commands.New());
+        Store.Dispatch(s => Commands.New(s.Library));
         Chat.IsVisible = true;
         await Chat.PlayShowcase(pause ?? TimeSpan.FromMilliseconds(900));
         Model.FitAll();

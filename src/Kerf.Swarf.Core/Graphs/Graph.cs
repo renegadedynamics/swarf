@@ -354,8 +354,37 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
 
     public ISchematiqList<Function> Functions { get; init; } = SchematiqList.Empty<Function>();
 
-    /// <summary>The document's settings: its length unit (D8 of docs/format-4.md).</summary>
+    /// <summary>The document's settings: its length unit (D8 of docs/format-4.md), and what an export of it needs (D18).</summary>
     public Settings Settings { get; init; } = Settings.Default;
+
+    /// <summary>
+    /// The document's own tables (D18 of docs/format-4.md): the rows it uses, copied in from the app's table when first
+    /// chosen, or the maker's own. What an operation reads a size from, and nothing else: so the file means the same
+    /// whatever later Swarf ships, and one edit to a row changes every hole that uses it.
+    /// </summary>
+    public ISchematiqList<Table> Tables { get; init; } = SchematiqList.Empty<Table>();
+
+    /// <summary>The document's table of a kind, or null if it has none.</summary>
+    public Table? Table(TableKind kind) => Tables.FirstOrDefault(t => t.Kind == kind);
+
+    /// <summary>The document's row of a kind and key, or null.</summary>
+    public TableRow? Row(TableKind kind, string key) => Table(kind)?.Row(key);
+
+    /// <summary>The graph with a row put into its table of that kind (replacing the row of the same key), the table made
+    /// if it has none; tables are kept in the order Swarf knows them, so the file doesn't change with the order of edits.</summary>
+    public Graph WithRow(TableKind kind, TableRow row)
+    {
+        var table = (Table(kind) ?? new Table(kind, SchematiqList.Empty<TableRow>())).With(row);
+        return this with
+        {
+            Tables = Tables.Where(t => t.Kind != kind).Append(table).OrderBy(t => TableKind.All.ToList().IndexOf(t.Kind)).ToSchematiqList(),
+        };
+    }
+
+    /// <summary>The graph with the row of this key taken out of its table of that kind (the table too, once empty).</summary>
+    public Graph WithoutRow(TableKind kind, string key) => Table(kind) is not { } table ? this
+        : table.Without(key) is { Rows.Count: 0 } ? this with { Tables = Tables.Where(t => t.Kind != kind).ToSchematiqList() }
+        : this with { Tables = Tables.Select(t => t.Kind == kind ? t.Without(key) : t).ToSchematiqList() };
 
     public static Graph Of(params Node[] nodes) => new(SchematiqList.Create(nodes));
 

@@ -50,6 +50,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// breaking a file.</summary>
     public IReadOnlyList<ChoiceOption>? Choices { get; init; }
 
+    /// <summary>
+    /// For a choice whose options are the rows of a table of the document's (a Hole's Size: the screw sizes, D18 of
+    /// docs/format-4.md): that kind of table. Its <see cref="Choices"/> are then only the options that aren't rows
+    /// (<c>custom</c>); a key that is neither is checked when the node runs, against the document's own table, and a row
+    /// it hasn't got is the node's error, naming it.
+    /// </summary>
+    public Graphs.TableKind? Table { get; init; }
+
     /// <summary>For a choice: the option with this key, or null.</summary>
     public ChoiceOption? Option(string? key) => Choices?.FirstOrDefault(o => o.Key == key);
 
@@ -159,7 +167,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
                 }
 
                 break;
-            case ChoiceValue c when Choices is not null && Option(c.Choice) is null:
+            case ChoiceValue c when Choices is not null && Option(c.Choice) is null && Table is null:
                 return $"{DisplayName} must be {ChoiceNames()}; it is \"{c.Choice}\".";
         }
 
@@ -249,8 +257,13 @@ public sealed record ChoiceOption(string Key, string Name)
     public override string ToString() => Name;
 }
 
-/// <summary>A parameter used only when another, a choice, has one of these options, by key.</summary>
-public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options);
+/// <summary>A parameter used only when another, a choice, has one of these options, by key; or, with
+/// <see cref="Unless"/>, when it has none of them (a Hole's Fit, for any size but Custom, whose sizes are the document's
+/// rows and so can't be listed).</summary>
+public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
+{
+    public bool Unless { get; init; }
+}
 
 /// <summary>
 /// An operation (C11): a stable id and version, how it is shown, its typed parameters, how it evaluates and how it
@@ -350,23 +363,32 @@ public sealed class Operation
 
     public Parameter? Parameter(string name) => Parameters.FirstOrDefault(p => p.Name == name);
 
-    /// <summary>Whether a node with these arguments uses a parameter (see <see cref="Operations.Parameter.OnlyWhen"/>).</summary>
-    public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments)
+    /// <summary>
+    /// Whether a node with these arguments uses a parameter (see <see cref="Operations.Parameter.OnlyWhen"/>). Where the
+    /// choice that decides it is driven (D15 of docs/format-4.md: a reference to a Choice node, a function's input), it is
+    /// decided once that choice's value is known, which <paramref name="chosen"/> gives by the choice's name; until then
+    /// the parameter <i>may</i> be used, so it is kept, shown and checked, and the export writes each case.
+    /// </summary>
+    public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen = null)
     {
         if (parameter.OnlyWhen is not { } when)
         {
             return true;
         }
 
-        var choice = arguments.GetValueOrDefault(when.Choice) is Literal { Value: ChoiceValue given }
-            ? given.Choice
-            : (Parameter(when.Choice)?.Default as ChoiceValue)?.Choice;
-        return choice is not null && when.Options.Contains(choice);
+        var choice = arguments.GetValueOrDefault(when.Choice) switch
+        {
+            Literal { Value: ChoiceValue given } => given.Choice,
+            null => (Parameter(when.Choice)?.Default as ChoiceValue)?.Choice,
+            _ => chosen?.GetValueOrDefault(when.Choice),
+        };
+        return choice is null ? arguments.ContainsKey(when.Choice) : when.Unless != when.Options.Contains(choice);
     }
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
     public string Describe(UsedWhen when) =>
-        Parameter(when.Choice) is { } choice ? $"{choice.DisplayName} is {choice.ChoiceNames(when.Options)}" : $"{when.Choice} is {string.Join(" or ", when.Options)}";
+        Parameter(when.Choice) is { } choice ? $"{choice.DisplayName} is{(when.Unless ? " not" : "")} {choice.ChoiceNames(when.Options)}"
+        : $"{when.Choice} is{(when.Unless ? " not" : "")} {string.Join(" or ", when.Options)}";
 
     public override string ToString() => $"{Id} v{Version}";
 }
@@ -425,6 +447,10 @@ public static class Results
     /// shape Kerf named.</summary>
     public static Value From(Result<Part> result) =>
         result.TryGetValue(out var part) ? new PartValue(part) { Warnings = Notice.Of(result.Diagnostics) } : ErrorValue.From(result);
+
+    /// <summary>Text as a C# string literal: a Choice node's key, in the export.</summary>
+    public static string String(string text) =>
+        "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
     /// <summary>A number as a C# double literal that reads back to the same double.</summary>
     public static string CSharp(double x)

@@ -42,7 +42,7 @@ public sealed class FileWorkspace : IWorkspace
     public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null)
     {
         _store = new AppStore(_posted.Enqueue, registry, evaluator);
-        _store.Dispatch(_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName });
+        _store.Dispatch(s => Commands.Opened(graph, fileName ?? "Untitled.swarf", library: s.Library) with { FileName = fileName });
     }
 
     public Registry Registry => _store.Registry;

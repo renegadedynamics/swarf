@@ -1,40 +1,66 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
-/// <summary>A standard screw's holes, in millimetres: see <see cref="Holes.Screws"/> for where each figure comes from.</summary>
-public sealed record ScrewSize(double Clearance, double CounterboreDiameter, double CounterboreDepth, double CountersinkDiameter);
-
 /// <summary>
-/// What the Hole node needs besides Kerf's hole operations: the standard screw sizes, a sketch's points, and where each
-/// hole goes on the solid. The C# export writes the same logic as <see cref="ExportedCode"/>, beside it here so the two
-/// are changed together; a test runs the export and compares.
+/// What the Hole node needs besides Kerf's hole operations: where its points are, and where each hole goes on the solid.
+/// The screw sizes are data, not code (D18 of docs/format-4.md): Swarf's own are in <c>Tables/tables.json</c>, and a
+/// document reads only the rows copied into it. The C# export writes the same logic as <see cref="ExportedCode"/>,
+/// beside it here so the two are changed together; a test runs the export and compares.
 /// </summary>
 public static class Holes
 {
-    /// <summary>
-    /// The standard sizes, in one place so each figure has one source. Clearance holes are ISO 273's medium (normal)
-    /// series. Counterbores fit ISO 4762 socket head cap screws: the diameters and depths of DIN 974-1, which are the
-    /// head's diameter and height with room to spare, so the head sits just below the surface. Countersinks fit ISO 10642
-    /// countersunk socket head screws: 90°, to the head's theoretical largest diameter, so the head sits flush.
-    /// </summary>
-    public static IReadOnlyDictionary<string, ScrewSize> Screws { get; } = new Dictionary<string, ScrewSize>(StringComparer.Ordinal)
-    {
-        ["M3"] = new(3.4, 6.5, 3.4, 6.72),
-        ["M4"] = new(4.5, 8, 4.4, 8.96),
-        ["M5"] = new(5.5, 10, 5.4, 11.2),
-        ["M6"] = new(6.6, 11, 6.4, 13.44),
-        ["M8"] = new(9, 15, 8.6, 17.92),
-    };
-
     /// <summary>The countersink's included angle for metric countersunk screws (ISO 10642), in degrees.</summary>
     public const double CountersinkAngle = 90;
 
     /// <summary>How far a point may be from a face and still be on it, in millimetres: a solved, placed sketch's points
     /// are within a hair of the face; a point visibly off it isn't on it.</summary>
     public const double OnFace = 1e-5;
+
+    /// <summary>
+    /// Where a Hole's points are, from what its At was given: a sketch's points, a point, or a list of points; or the
+    /// node's error, saying what it was given that has none.
+    /// </summary>
+    public static (IReadOnlyList<Point3D> Points, ErrorValue? None) PointsOf(Value at)
+    {
+        switch (at)
+        {
+            case SketchValue sketch:
+                var points = PointsOf(sketch.Sketch);
+                return points.Count > 0 ? (points, null)
+                    : ([], new ErrorValue("swarf.no-points", "The sketch has no points to put holes at.")
+                    {
+                        Try = "Draw them in a sketch (the Point tool), and place it on the face to drill.",
+                    });
+            case VectorValue v:
+                return ([new Point3D(v.X, v.Y, v.Z)], null);
+            case ListValue list:
+                var found = new List<Point3D>();
+                for (var n = 0; n < list.Items.Count; n++)
+                {
+                    if (list.Items[n] is not VectorValue p)
+                    {
+                        return ([], new ErrorValue("swarf.no-points", $"Item {n + 1} of At is {Parameter.Describe(list.Items[n].Kind)}, not a point.")
+                        {
+                            Try = "Give At a list of points (vectors), a point, or a sketch with points.",
+                        });
+                    }
+
+                    found.Add(new Point3D(p.X, p.Y, p.Z));
+                }
+
+                return found.Count > 0 ? (found, null)
+                    : ([], new ErrorValue("swarf.no-points", "At is an empty list, so there are no points to put holes at.")
+                    {
+                        Try = "Check what makes the list: a loop that ran no passes makes none.",
+                    });
+            default:
+                return ([], new ErrorValue("swarf.no-points", $"At is {Parameter.Describe(at.Kind)}, which has no points to put holes at."));
+        }
+    }
 
     /// <summary>
     /// A sketch's points: its vertices that aren't the ends of any of its edges. A sketch keeps its points so
@@ -88,20 +114,27 @@ public static class Holes
         $"({Values.NumberValue.Format(p.X)}, {Values.NumberValue.Format(p.Y)}, {Values.NumberValue.Format(p.Z)})";
 
     /// <summary>
-    /// The same as <see cref="PointsOf"/>, <see cref="Locations"/> and <see cref="ThroughDepth"/>, as C# for an exported
+    /// The same as <see cref="PointsOf(Value)"/>, <see cref="Locations"/> and <see cref="ThroughDepth"/>, as C# for an exported
     /// graph that has a Hole node (C9: it runs without Swarf). A point that can't take a hole throws, as the node's error.
     /// </summary>
     public const string ExportedCode = """
 
-            /// <summary>Where a hole goes at each of a sketch's points (Swarf's Hole node): on the face of the solid the point is
-            /// on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
-            private static Location[] HoleLocations(Part shape, Sketch sketch)
+            /// <summary>Where a hole goes at each point (Swarf's Hole node): a sketch's points, a point, or a list of points; on
+            /// the face of the solid the point is on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
+            private static Location[] HoleLocations(Part shape, object at)
             {
-                var ends = sketch.Edges().SelectMany(e => e.Vertices()).ToList();
-                var points = sketch.Vertices().Where(v => !ends.Any(e => e.IsSame(v))).Select(v => v.Center()).ToList();
+                System.Collections.Generic.List<Point3D> points = at switch
+                {
+                    Sketch sketch => sketch.Vertices().Where(v => !sketch.Edges().SelectMany(e => e.Vertices()).Any(e => e.IsSame(v))).Select(v => v.Center()).ToList(),
+                    Vector3D p => [new Point3D(p.X, p.Y, p.Z)],
+                    System.Collections.Generic.IEnumerable<object> items => items.Select((item, n) => item is Vector3D p
+                        ? new Point3D(p.X, p.Y, p.Z)
+                        : throw new InvalidOperationException($"Item {n + 1} of the hole's points isn't a point.")).ToList(),
+                    _ => throw new InvalidOperationException("A hole's points are a sketch's, a point, or a list of points."),
+                };
                 if (points.Count == 0)
                 {
-                    throw new InvalidOperationException("The sketch has no points to put holes at.");
+                    throw new InvalidOperationException("There are no points to put holes at.");
                 }
 
                 var faces = shape.Faces();

@@ -29,8 +29,10 @@ public sealed class ShapeExportException(string message) : Exception(message)
 
 /// <summary>
 /// Writes a graph's result as STL, 3MF or STEP with Kerf's exporters, in millimetres. The result is the last top-level
-/// node's, as the C# export's method returns (C9), so the file and the code agree. Meshes use Kerf's default deflections
-/// (relative to each edge's size), and Kerf's warnings about them are passed on.
+/// node's, as the C# export's method returns (C9), so the file and the code agree. A mesh is made to the document's own
+/// export settings (D18 of docs/format-4.md): no facet stands further off the true surface than its tolerance, and no
+/// two along a curve turn by more than its angle. So the same file exports the same mesh from the app, the command line
+/// and an assistant, whatever a later Swarf's defaults are. Kerf's warnings about the mesh are passed on.
 /// </summary>
 public static class ShapeExport
 {
@@ -91,14 +93,14 @@ public static class ShapeExport
                 $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
         };
 
-        return Write(shape, node.Id, what, format, cancellationToken);
+        return Write(shape, node.Id, what, format, graph.Settings.Export, cancellationToken);
     }
 
     /// <summary>
     /// Writes a shape a node stands for that isn't its own value: a list's or a group's shapes together, as the view
     /// shows them (C8, 0.2.0: export what's shown). <paramref name="what"/> names it in messages.
     /// </summary>
-    public static ShapeFile Write(ModelShape shape, NodeId node, string what, ShapeFormat format, CancellationToken cancellationToken = default)
+    public static ShapeFile Write(ModelShape shape, NodeId node, string what, ShapeFormat format, ExportSettings settings, CancellationToken cancellationToken = default)
     {
         if (format != ShapeFormat.Step && shape is not Part)
         {
@@ -111,10 +113,13 @@ public static class ShapeExport
         }
 
         using var stream = new MemoryStream();
+        var (linear, angular) = Deflections(shape, settings);
         var result = format switch
         {
-            ShapeFormat.Stl => Exporters3D.ExportStl(shape, stream, cancellationToken: cancellationToken),
-            ShapeFormat.ThreeMf => Exporters3D.Export3mf(shape, stream, cancellationToken: cancellationToken),
+            ShapeFormat.Stl => Exporters3D.ExportStl(shape, stream, StlExportOptions.Default with { LinearDeflection = linear, AngularDeflection = angular },
+                                                     cancellationToken),
+            ShapeFormat.ThreeMf => Exporters3D.Export3mf(shape, stream, ThreeMfExportOptions.Default with { LinearDeflection = linear, AngularDeflection = angular },
+                                                         cancellationToken),
             _ => Exporters3D.ExportStep(shape, stream, cancellationToken: cancellationToken),
         };
         if (result.IsFailure)
@@ -124,5 +129,18 @@ public static class ShapeExport
         }
 
         return new ShapeFile(stream.ToArray(), node, Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
+    }
+
+    /// <summary>
+    /// Kerf's deflections for a document's tolerance and angle. Kerf 0.9.0's exporters take a linear deflection relative to
+    /// each edge's size, not a distance; so it is the tolerance over the shape's largest size, which keeps every facet
+    /// within the tolerance, the largest edges exactly so and smaller ones finer still (a hole's rim, a fillet). The angle
+    /// is in radians. A shape with no size has nothing to mesh; it is given the tolerance itself.
+    /// </summary>
+    public static (double Linear, double Angular) Deflections(ModelShape shape, ExportSettings settings)
+    {
+        var box = shape.Shape.Bounds();
+        var size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
+        return (size > 0 && double.IsFinite(size) ? settings.Millimetres / size : settings.Millimetres, settings.Degrees * Math.PI / 180);
     }
 }

@@ -99,8 +99,29 @@ public sealed record TextValue(string Text) : Value
 /// changing a file (D15 of docs/format-4.md).</summary>
 public sealed record ChoiceValue(string Choice) : Value
 {
+    /// <summary>
+    /// For a Choice node's value only (D15): the options it may hold, by key, in the order shown
+    /// (<c>{"choice": "M3", "of": ["M3", "M4"]}</c>), so a parameter it drives can be checked against them before anything
+    /// runs. Null everywhere else: a choice written into an operation's parameter takes that parameter's options.
+    /// </summary>
+    public IReadOnlyList<string>? Of { get; init; }
+
+    /// <summary>
+    /// For a choice that names a row of one of the document's tables (a Hole's Size, D18): that row, as the document
+    /// holds it, put here by the evaluator so that the operation reads the document's own figures and the cache knows a
+    /// changed row as a changed input. Never written to a file.
+    /// </summary>
+    public Graphs.TableRow? Row { get; init; }
+
     public override ValueKind Kind => ValueKind.Choice;
     public override string Summary => Choice;
+
+    // By what it is: the key, the options and the row, compared by content (a list compares by reference otherwise).
+    public bool Equals(ChoiceValue? other) =>
+        other is not null && Choice == other.Choice && (Of is null ? other.Of is null : other.Of is not null && Of.SequenceEqual(other.Of)) &&
+        Equals(Row, other.Row);
+
+    public override int GetHashCode() => HashCode.Combine(Choice, Of?.Count, Row);
 }
 
 /// <summary>A vector of lengths, in millimetres.</summary>
