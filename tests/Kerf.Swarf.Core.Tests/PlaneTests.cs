@@ -160,7 +160,7 @@ public sealed class PlaneTests
         var longer = FrameOf(Facing(new Box(30, 60, 10), 1, 0, 0));
         Assert.Equal(side, longer);
 
-        var rounded = PartOf(await Last(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Z)")))),
+        var rounded = PartOf(await Last(Box(30, 20, 10), Node("op.fillet", ("edges", Select("select.edges", Up, ".ParallelTo(Axis.Z)")),
                                                       ("radius", Mm(4)))));
         Assert.Equal(small, FrameOf(Facing(rounded, 0, 0, 1)));
     }
@@ -180,7 +180,7 @@ public sealed class PlaneTests
         // A 10 mm box from x = 0 to 10, mirrored about its +X face and joined: 0 to 20.
         var box = Box(10, 4, 4);
         var moved = Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0)));
-        var side = Call("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).Last()")));
+        var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
         var whole = PartOf(await Last(box, moved, Node("op.mirror", ("shape", Up), ("plane", side), ("result", Choice("join")), ("target", Ref(moved)))));
         Assert.Equal(320, whole.Volume, 6);
         Assert.Equal(0, whole.Bounds().Min.X, 6);
@@ -195,7 +195,7 @@ public sealed class PlaneTests
         var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10)));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
-        var bore = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)")));
+        var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
         var turned = PartOf(await Last(plate, drill, placed, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(180)))));
         Assert.Equal(5, turned.Bounds().Min.X, 6);
         Assert.Equal(35, turned.Bounds().Max.X, 6);
@@ -232,21 +232,21 @@ public sealed class PlaneTests
     public async Task What_cant_stand_for_a_plane_or_an_axis_is_an_error_naming_it()
     {
         var round = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10)));
-        var curved = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)")));
+        var curved = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
         var e = Assert.IsType<ErrorValue>(await Last(round, Node("op.mirror", ("shape", Up), ("plane", curved))));
         Assert.Equal("swarf.not-a-plane", e.Code);
         Assert.Equal("Plane takes a plane, or one flat face; it was given a cylinder face, which isn't flat.", e.Message);
 
-        var all = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Plane)")));
+        var all = Select("select.faces", Up, ".Where(GeomType.Plane)");
         e = Assert.IsType<ErrorValue>(await Last(round, Node("op.mirror", ("shape", Up), ("plane", all))));
         Assert.Equal("Plane takes a plane, or one flat face; it was given 2 faces.", e.Message);
 
-        var rim = Call("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var rim = Select("select.edges", Up, ".GroupBy(Axis.Z).Last()");
         e = Assert.IsType<ErrorValue>(await Last(round, Node("op.rotate", ("shape", Up), ("axis", rim))));
         Assert.Equal("swarf.not-an-axis", e.Code);
         Assert.Equal("Axis takes an axis, one straight edge or one round face; it was given a circle edge, which isn't straight.", e.Message);
 
-        var flat = Call("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var flat = Select("select.faces", Up, ".GroupBy(Axis.Z).Last()");
         e = Assert.IsType<ErrorValue>(await Last(round, Node("op.rotate", ("shape", Up), ("axis", flat))));
         Assert.Equal("Axis takes an axis, one straight edge or one round face; it was given a flat face, which has no one axis.", e.Message);
     }
@@ -258,7 +258,7 @@ public sealed class PlaneTests
         // +X, else +Y (D10): this one +Y, so the turn is anticlockwise seen from +Y, Z towards X: the box swings up over
         // the edge, x from −5 to 5 and z from 5 to 15, whichever way the edge's curve runs.
         var box = Box(10, 10, 10);
-        var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
+        var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
         var turned = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", edge), ("angle", Deg(90)))));
         Assert.Equal(1000, turned.Volume, 6);
         var b = turned.Bounds();
@@ -301,14 +301,14 @@ public sealed class PlaneTests
     }
 
     // A plate with a hole at x = 8, drilled by a cylinder pointing up, or one turned over to point down.
-    private static (Node[] Nodes, Call Bore) Drilled(bool down)
+    private static (Node[] Nodes, Selector Bore) Drilled(bool down)
     {
         var plate = Box(30, 20, 4);
         var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10)));
         var turned = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(down ? 180 : 0)));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
-        return ([plate, drill, turned, placed, bored], Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)"))));
+        return ([plate, drill, turned, placed, bored], Select("select.faces", Up, ".Where(GeomType.Cylinder)"));
     }
 
     [Fact]
@@ -427,8 +427,8 @@ public sealed class PlaneTests
     {
         // The chamfer on the top edge along Y at +X: its face's normal is (1, 0, 1)/√2, at 45° exactly, so on a knife-edge
         // to the last bit. Taken as nearer flat, always: X is the model's X dropped onto it, (1, 0, −1)/√2.
-        var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
-        var chamfered = PartOf(await Last(Box(30, 20, height), Node("op.chamfer", ("shape", Up), ("edges", edge), ("length", Mm(length)))));
+        var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
+        var chamfered = PartOf(await Last(Box(30, 20, height), Node("op.chamfer", ("edges", edge), ("length", Mm(length)))));
         var frame = FrameOf(Facing(chamfered, 1, 0, 1));
         var h = Math.Sqrt(0.5);
         Near([h, 0, h], frame.ZDir, "the normal");
@@ -515,7 +515,7 @@ public sealed class PlaneTests
     public void A_frame_that_changes_rule_across_45_degrees_warns_and_one_carried_round_doesnt()
     {
         // The face that was the top, tilted by t about Y.
-        static Fingerprint Top(Part part, double t = 0) => Fingerprint.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]));
+        static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]));
         var before = Top(new Box(30, 20, 10).Rotate(Axis.Y, 44), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.
@@ -526,8 +526,14 @@ public sealed class PlaneTests
         Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotate(Axis.Y, 40), 40), "faces"));
         var level = Top(new Box(30, 20, 10));
         Assert.Null(level.Differences(Top(new Box(30, 20, 10).Rotate(Axis.Z, 90)), "faces"));
-        // And it survives the file's text.
-        Assert.Equal(before, Fingerprint.Parse(before.ToString()));
+        // And it survives the file: both directions are kept in the selector's "expect", as its frame.
+        var graph = Linked(Box(30, 20, 10), Selecting("select.faces", Up, ".GroupBy(Axis.Z).Last()", before));
+        var json = Files.GraphFile.Write(graph);
+        Assert.Contains("\"frame\"", json);
+        var read = Assert.IsType<Selector>(Files.GraphFile.Read(json).Nodes[1].Arguments["select"]);
+        Assert.Equal(before, read.Expect);
+        Assert.Equal(before.FrameX, read.Expect!.FrameX);
+        Assert.Equal(before.FrameNormal, read.Expect.FrameNormal);
     }
 
     [Fact]
@@ -535,7 +541,7 @@ public sealed class PlaneTests
     {
         // The same X, the normal reversed: a top face become a bottom one. A plane or a sketch on it turns over, and a Split
         // on it keeps the other side, so it is loud, though X hasn't turned at all.
-        static Fingerprint Face(double[] normal) => new(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = normal };
+        static Expectation Face(double[] normal) => new(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = normal };
         var flipped = Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces");
         Assert.NotNull(flipped);
         Assert.Contains("faces another way, its normal turned by 180°", flipped);
@@ -547,8 +553,8 @@ public sealed class PlaneTests
         // Tipped by less, quiet.
         Assert.Null(Face([0, 0, 1]).Differences(Face([0, Math.Sin(20 * Math.PI / 180), Math.Cos(20 * Math.PI / 180)]), "faces"));
         // Turned in its plane, facing the same way: said as a turn in its plane.
-        var turned = new Fingerprint(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
-            .Differences(new Fingerprint(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
+        var turned = new Expectation(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
+            .Differences(new Expectation(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
         Assert.NotNull(turned);
         Assert.Contains("frame has turned by 90° in its plane", turned);
     }

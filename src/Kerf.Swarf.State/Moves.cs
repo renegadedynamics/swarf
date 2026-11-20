@@ -476,12 +476,9 @@ public static class Moves
         foreach (var a in arguments)
         {
             yield return a;
-            if (a is Call c)
+            foreach (var inner in Arguments(Nested.In(a))) // a call's own arguments, a selector's shape
             {
-                foreach (var inner in Arguments(c.Arguments.Values))
-                {
-                    yield return inner;
-                }
+                yield return inner;
             }
         }
     }
@@ -555,7 +552,7 @@ public static class Moves
     /// <param name="id">The node moved.</param>
     /// <param name="moved">The graph the move would have made.</param>
     private static string Hint(Graph graph, NodeId id, Graph moved) =>
-        graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is not null
+        graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is var (_, @base) && Chains.WithBase(graph, Registry, place.Node, @base) is not null
             ? " Hold Shift to splice it: what uses it is handed what it works on, and it works on what is before it there."
             : moved.Find(id) is { } now && now.Owners.Any(o => !References.Holds(graph, o.Owner.Id, id)) ? Instead : "";
 
@@ -631,8 +628,11 @@ public static class Moves
     /// put in before <paramref name="before"/> (or at the end of the block) as an add puts a node in: its base becomes
     /// what is before its new place (<see cref="Chains.Lead"/>'s rule 1, or for a Join, a Cut or an Intersect
     /// <see cref="Chains.Target"/>'s rule 2), and it takes that node's place for everything below
-    /// (<see cref="Chains.TakePlace"/>, rule 3). Only a node with a base can be spliced. Everything it changes is in the
-    /// state's <see cref="AppState.Told"/>, and asked first (<see cref="MoveOutcome.Question"/>).
+    /// (<see cref="Chains.TakePlace"/>, rule 3). Only a node with a base can be spliced, and only one whose base is its
+    /// own to say: a fillet's base is the shape its edges are selected of (D4), the one reference there is to change,
+    /// and where those edges are a named selection (an Edges node, which other nodes may use too) that shape is the
+    /// Edges node's, so the fillet isn't spliced. Everything a splice changes is in the state's
+    /// <see cref="AppState.Told"/>, and asked first (<see cref="MoveOutcome.Question"/>).
     /// </summary>
     public static MoveOutcome Splice(AppState s, NodeId id, NodeId? owner, string? block, NodeId? before, string where)
     {
@@ -644,12 +644,27 @@ public static class Moves
 
         var name = Capital(Called(graph, id));
         var operation = Commands.OperationOf(graph, Registry, place.Node.Operation);
+        // Into a block it isn't in, a plain move is refused too where anything uses it: say what to do instead.
+        string Otherwise() =>
+            owner is { } inside && !References.Holds(graph, inside, id) && new Dependencies(graph).UsedBy(id).Count > 0 ? Instead : " Move it without Shift.";
         if (operation is null || Chains.BaseOf(graph, Registry, place.Node) is not var (parameter, _))
         {
-            // Into a block it isn't in, a plain move is refused too where anything uses it: say what to do instead.
-            var into = owner is { } inside && !References.Holds(graph, inside, id) && new Dependencies(graph).UsedBy(id).Count > 0;
-            return new MoveOutcome(s, $"{name} can't be spliced: it doesn't carry on a shape it works on, so there is nothing to hand on." +
-                                      (into ? Instead : " Move it without Shift."), []);
+            return new MoveOutcome(s, $"{name} can't be spliced: it doesn't carry on a shape it works on, so there is nothing to hand on." + Otherwise(), []);
+        }
+
+        // Its base held apart until it is put in, as what it was can't always be reached from there, and is replaced in
+        // any case. The base is one reference (D4): the base input itself, or its selector's shape. A named selection's
+        // shape is its own node's to say, and may be shared, so a node working on one has no base of its own to change.
+        if (Chains.WithBase(graph, Registry, place.Node, Held.Instance) is not { } held)
+        {
+            var selection = place.Node.Arguments.GetValueOrDefault(parameter.Name) is { } selected && References.Resolve(graph, selected) is { } named
+                ? Called(graph, named.Target)
+                : "a selection node";
+            // Said so a newcomer can follow it in one reading: where its edges come from, who says which solid, and the
+            // two things that can be done instead.
+            var what = parameter.DisplayName.ToLowerInvariant();
+            return new MoveOutcome(s, $"{name} can't be spliced: its {what} come from {selection}, and {selection} says which solid they are of. " +
+                                      $"To work on another solid, change {selection}'s Of." + Otherwise(), []);
         }
 
         if (owner is { } o && (o == id || References.Holds(graph, id, o)))
@@ -657,11 +672,8 @@ public static class Moves
             return new MoveOutcome(s, $"{name} can't go inside itself.", []);
         }
 
-        // Out, as a delete would take it: its users handed its base. Its own base is held apart until it is put in, as
-        // what it was can't always be reached from there, and is replaced in any case.
+        // Out, as a delete would take it: its users handed its base.
         var plan = Deleting.Plan(graph, Registry, id)!;
-        var oldBase = Chains.BaseOf(graph, Registry, place.Node)!.Value.Reference;
-        var held = place.Node with { Arguments = place.Node.Arguments.ToSchematiqDictionary(a => a.Key, a => Rebased(a.Value, oldBase, Held.Instance), StringComparer.Ordinal) };
         var put = Put(plan.After, [held], owner, block, before, place.Function?.Id);
         var (moved, lost) = References.Rewrite(graph, put);
         if (lost.Count > 0)
@@ -675,23 +687,16 @@ public static class Moves
         var spot = Spot.Above(at);
         var given = Commands.Swappable(operation) is var (tool, _) && at.Node.Arguments.GetValueOrDefault(tool) is { } toolArgument
             ? Chains.Target(moved, Registry, parameter, toolArgument, spot)
-            : Chains.Above(moved, Registry, spot).FirstOrDefault(c => Chains.Fits(operation, parameter, c.Gives))?.Reference;
+            : Chains.Above(moved, Registry, spot).FirstOrDefault(c => Chains.CarriesOn(operation, parameter, c.Gives))?.Reference;
         if (given is null)
         {
-            return new MoveOutcome(s, $"{name} can't be spliced {where}: nothing above it there gives what its {parameter.DisplayName.ToLowerInvariant()} takes.", []);
+            var takes = Chain.IsSelection(parameter.Kind) ? $"a solid for its {parameter.DisplayName.ToLowerInvariant()} to be of" : $"what its {parameter.DisplayName.ToLowerInvariant()} takes";
+            return new MoveOutcome(s, $"{name} can't be spliced {where}: nothing above it there gives {takes}.", []);
         }
 
-        var own = new List<InputChange>();
-        var node = at.Node;
-        foreach (var (key, argument) in at.Node.Arguments)
-        {
-            var now = Rebased(argument, Held.Instance, given);
-            if (!ReferenceEquals(now, argument))
-            {
-                node = node.WithArgument(key, now);
-                own.Add(new InputChange(id, key, place.Node.Arguments[key], now));
-            }
-        }
+        // Its base, the one input a splice changes: what was held is given what is before it now.
+        var node = Chains.WithBase(moved, Registry, at.Node, given)!;
+        var own = new List<InputChange> { new(id, parameter.Name, place.Node.Arguments[parameter.Name], node.Arguments[parameter.Name]) };
 
         var (placed, below) = Chains.TakePlace(moved.Replace(node), Registry, id);
         if (Invalid(placed, s.Graph) is { } bad)
@@ -752,33 +757,6 @@ public static class Moves
     private sealed record Held : Argument
     {
         public static Held Instance { get; } = new();
-    }
-
-    /// <summary>An argument with each plain use of the node's old base (its base input, and a selector's solid written
-    /// in another) given the new one: a fillet's edges are of the solid it rounds.</summary>
-    private static Argument Rebased(Argument argument, Argument was, Argument now)
-    {
-        if (argument.Equals(was))
-        {
-            return now;
-        }
-
-        if (argument is not Call call)
-        {
-            return argument;
-        }
-
-        var arguments = call.Arguments;
-        foreach (var (key, inner) in call.Arguments)
-        {
-            var again = Rebased(inner, was, now);
-            if (!ReferenceEquals(again, inner))
-            {
-                arguments = arguments.SetItem(key, again);
-            }
-        }
-
-        return ReferenceEquals(arguments, call.Arguments) ? call : call with { Arguments = arguments };
     }
 
     // ----- What a block's owner gives
@@ -936,8 +914,8 @@ public static class Moves
                     }
 
                     break;
-                case Call c:
-                    foreach (var n in Named(c.Arguments.Values))
+                case Call or Selector:
+                    foreach (var n in Named(Nested.In(a))) // a call's own arguments, a selector's shape
                     {
                         yield return n;
                     }
@@ -956,8 +934,8 @@ public static class Moves
                 case LoopVariable v:
                     yield return v.Loop;
                     break;
-                case Call c:
-                    foreach (var n in Variables(c.Arguments.Values))
+                case Call or Selector:
+                    foreach (var n in Variables(Nested.In(a)))
                     {
                         yield return n;
                     }

@@ -108,6 +108,11 @@ public sealed record Told
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
 
+    /// <summary>The steps the edit made pass one of <see cref="Unused"/> over (it made the step, gave it another
+    /// base, or put it after the node): each is the step a message names as why nothing uses a node now, before any
+    /// step that passed it over already.</summary>
+    public IReadOnlyList<NodeId> Passing { get; init; } = [];
+
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0;
@@ -125,6 +130,13 @@ public static class Telling
 {
     /// <summary>What a node is called in a message: its name, or its place ("node 4") where it has none.</summary>
     public static string Name(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
+
+    /// <summary>What an input is given, as a message about a changed input names it: the node it refers to; for a
+    /// selector, the shape it selects of, which is what changed (D4): "fillet1 will round plate instead", not its edges.
+    /// A reference to a block's owner from inside it is worded as anywhere (<see cref="Argument"/>): "what test works on
+    /// (plate)".</summary>
+    public static string Given(Graph graph, Registry registry, NodeId node, Argument argument) =>
+        Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
 
     /// <summary>
     /// What an input is given, in a message, from the node that has it: as its row writes it, but for a reference to an
@@ -152,8 +164,8 @@ public static class Telling
 
     /// <summary>
     /// The inputs changed, as a message names them, with the changes each stands for: a node by its name alone where its
-    /// lead changed ("fillet1"), else the node and the input ("part's target"). A selector written into another input
-    /// of a node whose lead changed too is the same change (a fillet's edges are its solid's), and is said once.
+    /// lead changed ("fillet1": a fillet's lead is its edges, whose selector says which solid, D4), else the node and
+    /// the input ("part's target").
     /// </summary>
     public static IReadOnlyList<(string Label, IReadOnlyList<InputChange> Changes)> Labels(Graph graph, Registry registry, IReadOnlyList<InputChange> changes)
     {
@@ -168,19 +180,11 @@ public static class Telling
             var op = Commands.OperationOf(graph, registry, place.Node.Operation);
             var lead = group.FirstOrDefault(c => op?.Parameter(c.Parameter)?.Lead == true);
             var name = Name(graph, group.Key);
-            var folded = new List<InputChange>();
             var others = new List<(string, IReadOnlyList<InputChange>)>();
             foreach (var change in group)
             {
                 if (ReferenceEquals(change, lead))
                 {
-                    continue;
-                }
-
-                // A selector of the same solid as the lead: one input, as it will be when a selection carries its shape (D4).
-                if (lead is not null && (change.Was ?? change.Now) is Call call && Selectors.OfOperation(call.Operation) is not null)
-                {
-                    folded.Add(change);
                     continue;
                 }
 
@@ -190,7 +194,7 @@ public static class Telling
 
             if (lead is not null)
             {
-                labels.Add((name, [lead, .. folded]));
+                labels.Add((name, [lead]));
             }
 
             labels.AddRange(others);
@@ -224,7 +228,7 @@ public static class Telling
                 // What each input now uses, as written from that input's own node: a delete's base, handed to nodes
                 // inside an if's branch and outside it, means two things, and is said as two.
                 foreach (var group in told.Changes.GroupBy(c => told.Node is { } node ? Name(graph, node)
-                             : (told.Base ?? c.Now) is { } given ? Argument(graph, registry, c.Node, given) : "something else"))
+                             : (told.Base ?? c.Now) is { } given ? Given(graph, registry, c.Node, given) : "something else"))
                 {
                     var labels = Labels(graph, registry, [.. group]);
                     sentences.Add($"{Count(labels.Count, "input")} now {(labels.Count == 1 ? "uses" : "use")} {group.Key}: {string.Join(", ", labels.Select(l => l.Label))}.");
@@ -235,7 +239,7 @@ public static class Telling
             {
                 // After Swap: what the old base's place had been taken for goes back to it.
                 var labels = Labels(graph, registry, told.Restored);
-                var back = told.Restored[0].Now is { } was ? Argument(graph, registry, told.Restored[0].Node, was) : "what it used";
+                var back = told.Restored[0].Now is { } was ? Given(graph, registry, told.Restored[0].Node, was) : "what it used";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "goes" : "go")} back to {back}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 
@@ -275,14 +279,63 @@ public static class Telling
             sentences.Add(order);
         }
 
-        // Kept until another edit says something, so only what is still true is said: a node used since isn't "unused".
-        var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).Select(id => Name(graph, id)).ToList();
-        if (unused.Count > 0)
+        if (Unused(graph, registry, told, id => Name(graph, id)) is { } unused)
         {
-            sentences.Add($"Nothing uses {Listed(unused)}.");
+            sentences.Add(unused);
         }
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
+    }
+
+    /// <summary>
+    /// What an edit left with a result nothing uses (D2, rule 4), said by name: "Nothing uses cylinder1." Where a
+    /// step just added is why, because it works on an earlier version of the same solid, that is said too, since it
+    /// is what the maker or the assistant must look at: "Nothing uses drilled now: rounded works on plate, the step
+    /// before it." Null if there is none. Kept until another edit says something, so only what is still true is said:
+    /// a node used since isn't unused.
+    /// </summary>
+    /// <param name="graph">The graph after the edit.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="told">What the edit changed.</param>
+    /// <param name="name">How a node is named: the app by its name, the tools by its place and name.</param>
+    public static string? Unused(Graph graph, Registry registry, Told told, Func<NodeId, string> name)
+    {
+        var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).ToList();
+        if (unused.Count == 0)
+        {
+            return null;
+        }
+
+        // A step after one of these works on a solid that it is a later version of: that step passed it over, and is
+        // what to look at. Said for each such step, with what it works on; the rest are said plainly.
+        // The step named is one the edit made, where there is one: an older step that passed the node over too was
+        // said when it was made, and isn't what to look at now.
+        var passed = unused.Select(id => (Id: id, By: Deleting.PassedOverBy(graph, registry, id, told.Passing) ?? Deleting.PassedOverBy(graph, registry, id)))
+                           .Where(p => p.By is not null).ToList();
+        if (passed.Count > 0)
+        {
+            var sentences = passed.GroupBy(p => p.By!.Value).Select(group =>
+            {
+                var (step, worksOn) = group.Key;
+                var names = Listed([.. group.Select(p => name(p.Id))]).Replace(" or ", " and ", StringComparison.Ordinal);
+                // Inside an if or a loop, the node the step works on may be the block's owner, meaning what the block
+                // works on (D3): said as that, and the step passed over works on it too.
+                if (References.Holds(graph, worksOn, step))
+                {
+                    return $"Nothing uses {names} now: {name(step)} works on {Argument(graph, registry, step, new NodeReference(worksOn))}, " +
+                           $"as {names} {(group.Count() == 1 ? "does" : "do")}.";
+                }
+
+                var directly = group.All(p => graph.Find(p.Id)?.Node is { } node && Chains.BaseOf(graph, registry, node) is var (_, its) &&
+                                              References.Resolve(graph, its) is { Left.Count: 0, Target: var before } && before == worksOn);
+                return $"Nothing uses {names} now: {name(step)} works on {name(worksOn)}, " +
+                       $"{(directly ? $"the step before {(group.Count() == 1 ? "it" : "them")}" : "an earlier step")}.";
+            }).ToList();
+            var others = unused.Except(passed.Select(p => p.Id)).Select(name).ToList();
+            return string.Join(" ", others.Count == 0 ? sentences : [.. sentences, $"Nothing uses {Listed(others)}."]);
+        }
+
+        return $"Nothing uses {Listed([.. unused.Select(name)])}.";
     }
 
     /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
@@ -381,8 +434,12 @@ public static class Telling
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What this input will use: as the edit writes it for this node (a case's nodes may hand on different bases).
-            var given = change.Now is { } now ? Argument(graph, registry, change.Node, now)
-                : told.Base is null ? "something else" : Argument(graph, registry, change.Node, told.Base);
+            // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
+            // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
+            var given = change.Now is Selector selected && parameter?.Verb is null
+                ? $"{Selectors.Describe(selected.Steps, selected.Selects)} of {Argument(graph, registry, change.Node, selected.Of)}"
+                : change.Now is { } now ? Given(graph, registry, change.Node, now)
+                : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
             var name = Name(graph, change.Node);
             sentences.Add(parameter?.Verb is { } verb
                 ? done ? $"{name} now {Does(verb)} {given}" : $"{name} will {verb} {given}{tail}"
@@ -394,9 +451,16 @@ public static class Telling
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What it was, where that says more than the deleted node's name: a path into it, a sum.
-            var was = change.Was is null or NodeReference or Call or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            // A selector stays when what it referred to goes (D4): it isn't missing, its shape is (or a number one of its
+            // steps took). Said as it is: "top will have no shape to select of".
+            var selector = change.Now is Selector kept
+                ? (BuiltIn.IsSelectorNode(graph[change.Node].Operation) ? Name(graph, change.Node) : Input(change, parameter),
+                   kept.Of is Missing ? "no shape to select of" : "a step with no number to go by")
+                : ((string Who, string Lacks)?)null;
             sentences.Add(parameter?.Verb is { } verb && parameter.Lead
                 ? done ? $"{Name(graph, change.Node)} now has nothing to {verb}" : $"{Name(graph, change.Node)} will have nothing to {verb}"
+                : selector is var (who, lacks) ? done ? $"{who} now has {lacks}" : $"{who} will have {lacks}"
                 : done ? $"{Input(change, parameter)} is now missing{was}" : $"{Input(change, parameter)} will be missing{was}");
         }
 

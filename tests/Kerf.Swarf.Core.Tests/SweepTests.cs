@@ -98,7 +98,7 @@ public sealed class SweepTests
         // The top edges of a 20 mm box, picked: a closed square path 80 mm round, mitred at the corners, so a circle
         // swept round it is its area times 80 exactly.
         var box = Box(20, 20, 10);
-        var top = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var top = Node("select.edges", ("select", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")));
         var circle = Circle(1);
         var part = PartOf(await Last(box, circle, top, SweepNode(circle, corners: "right")));
         Assert.Equal(Math.PI * 80, part.Volume, 4);
@@ -108,7 +108,7 @@ public sealed class SweepTests
     public async Task A_path_in_separate_pieces_is_an_error()
     {
         var box = Box(20, 20, 10);
-        var uprights = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".ParallelTo(Axis.Z)")));
+        var uprights = Node("select.edges", ("select", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z)")));
         var circle = Circle(1);
         var value = await Last(box, circle, uprights, SweepNode(circle));
         Assert.Equal("The path must join end to end into one; it makes 4 separate pieces.", Assert.IsType<ErrorValue>(value).Message);

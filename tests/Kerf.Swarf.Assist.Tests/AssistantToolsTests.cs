@@ -42,7 +42,7 @@ public sealed class AssistantToolsTests
 
         var shown = await tools.Show(Token);
         // Every input is named, the node before too: it is stored as a reference to plate, not as "the node above".
-        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: plate, edges › parallel to Z of plate, 6 mm", shown);
+        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: edges(@plate: .ParallelTo(Axis.Z)), 6 mm", shown);
         Assert.Contains("4 nodes are marked as yours", shown);
     }
 

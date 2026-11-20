@@ -12,31 +12,133 @@ namespace Kerf.Swarf.App.Tests;
 internal sealed class PumpedStore
 {
     private readonly ConcurrentQueue<Action> _queue = new();
+    // Released once for each action posted, so settling waits for the store's own work and never for the clock.
+    private readonly SemaphoreSlim _posted = new(0);
 
-    public PumpedStore() => Store = new AppStore(_queue.Enqueue);
+    /// <param name="registry">The operations, if not the usual ones.</param>
+    /// <param name="time">The store's clock: by default one that never moves, so that nothing the store times (how
+    /// long it waits for an earlier graph's evaluation) happens unless a test makes it.</param>
+    public PumpedStore(Registry? registry = null, ManualTime? time = null) => Store = new AppStore(action =>
+    {
+        _queue.Enqueue(action);
+        _posted.Release();
+    }, registry, time: time ?? new ManualTime());
 
     public AppStore Store { get; }
     public AppState State => Store.State;
 
     public void Dispatch(Func<AppState, AppState> command) => Store.Dispatch(command);
 
-    /// <summary>Runs posted work until the latest evaluation has finished.</summary>
-    public async Task Settle()
+    /// <summary>How many posted actions are waiting to be run: results that have arrived and not yet been taken.</summary>
+    public int Waiting => _queue.Count;
+
+    /// <summary>Runs the posted work there is now, and no more: what a UI thread would have done by this moment.</summary>
+    public void Pump()
     {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!Store.Idle.IsCompleted || !_queue.IsEmpty)
+        while (_queue.TryDequeue(out var action))
         {
-            while (_queue.TryDequeue(out var action))
+            action();
+        }
+    }
+
+    /// <summary>Runs posted work until a condition holds, waiting on the store's own posts, never on time (the minute is
+    /// only so a store that never gets there fails the test).</summary>
+    public async Task Until(Func<bool> condition)
+    {
+        while (true)
+        {
+            Pump();
+            if (condition())
             {
-                action();
+                return;
             }
 
-            if (DateTime.UtcNow > deadline)
+            if (!await _posted.WaitAsync(TimeSpan.FromSeconds(60)))
+            {
+                throw new TimeoutException("It never came to pass.");
+            }
+        }
+    }
+
+    /// <summary>Runs posted work until the store is idle: the latest evaluation finished, and nothing owed one. It
+    /// waits on the store's own posts, not on time; the minute is only so a store that never settles fails the test.</summary>
+    public async Task Settle()
+    {
+        while (true)
+        {
+            Pump();
+            if (Store.Idle.IsCompleted && _queue.IsEmpty)
+            {
+                return;
+            }
+
+            if (!await _posted.WaitAsync(TimeSpan.FromSeconds(60)))
             {
                 throw new TimeoutException("The evaluation didn't finish.");
             }
+        }
+    }
+}
 
-            await Task.Delay(5);
+/// <summary>A clock for a store that moves only when a test says: a timer it makes goes off when <see cref="Fire"/> is
+/// called, never by itself.</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private readonly List<Timer> _timers = [];
+
+    /// <summary>Whether a timer is set and hasn't gone off or been stopped.</summary>
+    public bool Armed
+    {
+        get
+        {
+            lock (_timers)
+            {
+                return _timers.Any(t => !t.Stopped);
+            }
+        }
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new Timer(callback, state);
+        lock (_timers)
+        {
+            _timers.Add(timer);
+        }
+
+        return timer;
+    }
+
+    /// <summary>Sets off every timer that is set, as though its time had come.</summary>
+    public void Fire()
+    {
+        List<Timer> due;
+        lock (_timers)
+        {
+            due = [.. _timers.Where(t => !t.Stopped)];
+        }
+
+        foreach (var timer in due)
+        {
+            timer.Stopped = true;
+            timer.Callback(timer.State);
+        }
+    }
+
+    private sealed class Timer(TimerCallback callback, object? state) : ITimer
+    {
+        public TimerCallback Callback { get; } = callback;
+        public object? State { get; } = state;
+        public bool Stopped { get; set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => !Stopped;
+
+        public void Dispose() => Stopped = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Stopped = true;
+            return ValueTask.CompletedTask;
         }
     }
 }
@@ -68,11 +170,11 @@ public sealed class CommandsTests
         // Its lead is the node before it, by id (D1 of docs/format-4.md): a default when the node is made, then an input
         // like any other. The box needs no name for it: the row is joined to it by the rail.
         var fillet = s.Graph.Nodes[1];
-        Assert.Equal(new NodeReference(box.Id), fillet.Arguments["shape"]);
-        var edges = Assert.IsType<Call>(fillet.Arguments["edges"]); // the top edges of the node before
-        Assert.Equal("select.edges", edges.Operation);
-        Assert.Equal(new NodeReference(box.Id), edges.Arguments["shape"]);
-        Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
+        Assert.False(fillet.Arguments.ContainsKey("shape")); // no shape of its own (D4): its lead is its selector
+        var edges = Sel.In(fillet); // the top edges of the node before
+        Assert.Equal(Core.Selection.Selects.Edges, edges.Selects);
+        Assert.Equal(new NodeReference(box.Id), edges.Of);
+        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(Graph.Empty, null, edges.Steps));
         Assert.Null(box.Name);
 
         // A Join takes the node before as its tool, and as its target the nearest solid above the tool that isn't on
@@ -95,7 +197,7 @@ public sealed class CommandsTests
         var withFaces = Add(AppState.Empty, "part.box", "select.faces", "op.extrude").Graph;
         Assert.Equal(new NodeReference(withFaces.Nodes[1].Id), withFaces.Nodes[2].Arguments["faces"]);
         var afterSolid = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
-        Assert.Equal("select.faces", Assert.IsType<Call>(afterSolid.Arguments["faces"]).Operation);
+        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(afterSolid, "faces").Selects);
     }
 
     [Fact]
@@ -121,7 +223,7 @@ public sealed class CommandsTests
         var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.place");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
-            Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
+            Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         return Add(s, "op.extrude-sketch");
     }
 
@@ -144,7 +246,7 @@ public sealed class CommandsTests
         var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.place");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
-            Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
+            Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         var hole = Add(s, "op.hole").Graph.Nodes[^1];
         Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
         Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["sketch"]); // its lead: the placed sketch before it
@@ -174,12 +276,12 @@ public sealed class CommandsTests
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
         var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.SelectorOf.Faces, steps, "", box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.Selects.Faces, steps, null, box));
         await store.Settle();
         var shell = store.State.Graph.Nodes[1];
         Assert.Equal("op.shell", shell.Operation);
-        Assert.Equal(new NodeReference(box), shell.Arguments["shape"]);
-        Assert.Equal("select.faces", Assert.IsType<Call>(shell.Arguments["openings"]).Operation);
+        Assert.Equal(new NodeReference(box), Sel.Of(shell, "openings")); // the solid it hollows is the one its openings are of
+        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(shell, "openings").Selects);
         // The new node's 10 mm box, walls 2 mm in, open at the top.
         Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
     }
@@ -191,33 +293,32 @@ public sealed class CommandsTests
         store.Dispatch(s => Add(s, "part.box"));
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
-        var of = Kerf.Swarf.Core.Selection.SelectorOf.Faces;
+        var of = Kerf.Swarf.Core.Selection.Selects.Faces;
 
         // The 10 mm box's four sides, tilted 3° about z = 0: narrower at the top, wider at the bottom.
         var sides = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.draft", of, sides, "", box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.draft", of, sides, null, box));
         await store.Settle();
         var draft = store.State.Graph.Nodes[1];
-        Assert.Equal(new NodeReference(box), draft.Arguments["shape"]);
-        Assert.Equal("select.faces", Assert.IsType<Call>(draft.Arguments["faces"]).Operation);
+        Assert.Equal(new NodeReference(box), Sel.Of(draft, "faces"));
+        Assert.Equal(of, Sel.In(draft, "faces").Selects);
         var t = Math.Tan(3 * Math.PI / 180);
         Assert.Equal(1000 + 4 * t * t * 250 / 3, ((PartValue)store.State.ResultOf(draft.Id)!).Part.Volume, 6);
 
         // The box's top thickened joins the box it was picked from: 2 mm taller.
         var top = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.thicken", of, top, "", box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.thicken", of, top, null, box));
         await store.Settle();
         var thicken = store.State.Graph.Nodes[1];
         Assert.Equal("op.thicken", thicken.Operation);
         Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(thicken.Arguments["result"]).Value);
         Assert.Equal(10 * 10 * 12, ((PartValue)store.State.ResultOf(thicken.Id)!).Part.Volume, 6);
 
-        // The draft came straight after the box and worked on it, so it now works on the thickened box: that one node,
-        // on purpose, its solid and its selector's alike.
+        // The draft came straight after the box and worked on it, so it now works on the thickened box: its faces are
+        // the thickened box's, which is the one reference there is.
         var drafted = store.State.Graph.Nodes[2];
         Assert.Equal(draft.Id, drafted.Id);
-        Assert.Equal(new NodeReference(thicken.Id), drafted.Arguments["shape"]);
-        Assert.Equal(new NodeReference(thicken.Id), Assert.IsType<Call>(drafted.Arguments["faces"]).Arguments["shape"]);
+        Assert.Equal(new NodeReference(thicken.Id), Sel.Of(drafted, "faces"));
     }
 
     [Fact]
@@ -230,11 +331,11 @@ public sealed class CommandsTests
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
         var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.SelectorOf.Edges, steps, "", box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.Selects.Edges, steps, null, box));
         await store.Settle();
         var sweep = store.State.Graph.Nodes[1];
         Assert.Equal("op.sweep", sweep.Operation);
-        Assert.Equal("select.edges", Assert.IsType<Call>(sweep.Arguments["path"]).Operation);
+        Assert.Equal(Kerf.Swarf.Core.Selection.Selects.Edges, Sel.In(sweep, "path").Selects);
         Assert.False(sweep.Arguments.ContainsKey("sketch"));
         Assert.IsType<ErrorValue>(store.State.ResultOf(sweep.Id));
     }
@@ -248,7 +349,7 @@ public sealed class CommandsTests
         store.Dispatch(s => Add(s, "part.box", "op.draft"));
         await store.Settle();
         var draft = store.State.Graph.Nodes[1];
-        Assert.Equal(".GroupBy(Axis.Z)[1]", Kerf.Swarf.State.Selectors.StepsOf(Assert.IsType<Call>(draft.Arguments["faces"]).Arguments)!.ToString());
+        Assert.Equal(".GroupBy(Axis.Z)[1]", Sel.Steps(draft, "faces"));
         var part = Assert.IsType<PartValue>(store.State.ResultOf(draft.Id)).Part;
         Assert.True(part.IsValid);
         Assert.NotEqual(1000, part.Volume, 3);
@@ -444,7 +545,7 @@ public sealed class ShownTests
         // Add a selector of the plate's vertical edges after the plate: the view shows the plate, four edges marked.
         p.Dispatch(s => Commands.AddNode(s, Registry.Default, "select.edges"));
         var selector = p.State.Selected!.Value;
-        p.Dispatch(s => Commands.SetSteps(s, selector, null, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"), ""));
+        p.Dispatch(s => Commands.SetSteps(s, selector, null, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)")));
         await p.Settle();
         var edges = Shown.For(p.State)!;
         Assert.NotNull(edges);
@@ -484,7 +585,8 @@ public sealed class NodeTextTests
 
         // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.
         Assert.Equal("Cut: target node 8, tool node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));
-        Assert.Equal("Fillet: plate, edges › parallel to Z of plate, 6 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[1], nameBefore: true));
+        // A selector is written for them as they read it (D19): its shape first, then its steps in Kerf's spelling.
+        Assert.Equal("Fillet: edges(@plate: .ParallelTo(Axis.Z)), 6 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[1], nameBefore: true));
     }
 
     [Fact]

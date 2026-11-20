@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 
@@ -30,8 +31,8 @@ public readonly record struct NodeId(string Value)
 
 /// <summary>
 /// What a parameter is given (C7; D1 of docs/format-4.md): a literal, a reference to another node's result, a path from
-/// one, an inline call, a loop's variable or a function's input; or <see cref="Missing"/>, an input whose source was
-/// deleted. Every input that is another node's result is a
+/// one, an inline call, a selector, a loop's variable or a function's input; or <see cref="Missing"/>, an input whose
+/// source was deleted. Every input that is another node's result is a
 /// reference by that node's id. There is no "the node above": that is a default when a node is made (its lead is given
 /// the node before it) and a way of showing a reference (the list's rail), and never part of the structure, so no
 /// insert, delete or move changes what a node uses unless it changes the reference and says so.
@@ -90,8 +91,124 @@ public sealed record Literal(Value Value) : Argument
 /// </summary>
 public sealed record NodeReference(NodeId Node) : Argument;
 
-/// <summary>An inline call, such as a selector written into an argument (C7, C14): an operation with its arguments.</summary>
+/// <summary>An inline call, such as an expression, a vector or a moved plane written into an argument (C7): an
+/// operation with its arguments. A selector is not one: it is an argument of its own kind, <see cref="Selector"/>.</summary>
 public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
+
+/// <summary>
+/// A selector (C14; D4 of docs/format-4.md): the rule that picks edges or faces of a shape, written into an argument.
+/// It says what it selects, the shape it selects <b>of</b>, its steps, and what it selected when it was made. What it
+/// gives when worked out is a <i>selection</i> (<see cref="Values.EdgesValue"/>, <see cref="Values.FacesValue"/>), which
+/// knows that shape, so an operation that works on a selection needs no shape of its own and the two can't part.
+/// <para>
+/// This is the only form a selector has, here and in the file, and this constructor the only way to make one: the app,
+/// the assistants' tools and the reader all go through it, so a selector can't be built in an older form.
+/// </para>
+/// <para>
+/// <b>What a selector is owed.</b> A selector with a rule and nothing remembered is owed what it selects by the graph
+/// it first appears in, or, where that graph can't pay it, by the first graph to settle with a good selection (D6). <see cref="Owed"/> is that debt's identity, so the app can
+/// pay it to this selector wherever it has since gone, and to no other. It is kept by every change that keeps the
+/// selector (<see cref="Following"/>: a reference followed to where an edit moved it, a copy) and made anew by every
+/// change that makes another selector of it (the constructor, and <c>with</c> on its shape, its steps or what it
+/// remembers), so a rule changed while the answer was on its way is never given the old rule's answer. It is not part
+/// of what the selector is: two selectors that differ only in it are equal, and the file doesn't hold it.
+/// </para>
+/// </summary>
+public sealed record Selector : Argument
+{
+    private readonly Argument _of;
+    private readonly SelectorSteps? _steps;
+    private readonly Expectation? _expect;
+
+    /// <param name="selects">Edges or faces.</param>
+    /// <param name="of">The shape it selects of.</param>
+    /// <param name="steps">Its rule; null where none is chosen yet.</param>
+    /// <param name="expect">What it selected when it was made; null where that isn't recorded.</param>
+    public Selector(Selects selects, Argument of, SelectorSteps? steps, Expectation? expect) =>
+        (Selects, _of, _steps, _expect) = (selects, of, steps, expect);
+
+    // The same selector with its references followed: its debt kept.
+    private Selector(Selector original, Argument of, SelectorSteps? steps, Expectation? expect) : base(original) =>
+        (Selects, _of, _steps, _expect, Owed) = (original.Selects, of, steps, expect, original.Owed);
+
+    /// <summary>Edges or faces.</summary>
+    public Selects Selects { get; }
+
+    /// <summary>The shape it selects of: a solid or a sketch, almost always a reference to a node (or what a block
+    /// works on, a function's input, a path); or <see cref="Missing"/> once what it referred to was deleted, which is
+    /// the node's error. Set with <c>with</c>, it is another shape <i>chosen</i> (the inspector's Of, the tools'
+    /// <c>set</c>), and so another selector, owed anew. A reference <i>followed</i> to where an edit moved it (a step
+    /// taking its shape's place, a splice giving its node another base) goes through <see cref="Following"/>, and is
+    /// the same selector: it keeps its debt, so it is paid what the earlier shape selected and warns on the new one if
+    /// that differs (D6).</summary>
+    public Argument Of
+    {
+        get => _of;
+        init => (_of, Owed) = (value, new Owed());
+    }
+
+    /// <summary>Its rule, step by step (D5); null where no rule is chosen yet (D7; <c>"steps": "unset"</c> in the
+    /// file), which selects nothing and says so: never the same as a rule that selects everything.</summary>
+    public SelectorSteps? Steps
+    {
+        get => _steps;
+        init => (_steps, Owed) = (value, new Owed());
+    }
+
+    /// <summary>What it selected when it was made (D6); null where that isn't recorded (<c>"expect": "unset"</c>):
+    /// it is then owed it (<see cref="Owed"/>), and warns once its graph has settled without it.</summary>
+    public Expectation? Expect
+    {
+        get => _expect;
+        init => (_expect, Owed) = (value, new Owed());
+    }
+
+    /// <summary>The identity of what this selector is owed while it remembers nothing (see the type's summary).</summary>
+    public Owed Owed { get; private init; } = new();
+
+    /// <summary>Whether it has a rule and remembers nothing: it is owed what it selects.</summary>
+    public bool IsOwed => _steps is not null && _expect is null;
+
+    /// <summary>The kind of value it gives: edges or faces.</summary>
+    public ValueKind Gives => Selects == Selects.Edges ? ValueKind.Edges : ValueKind.Faces;
+
+    /// <summary>Every argument written inside it: its shape, then each argument its steps hold.</summary>
+    public IEnumerable<Argument> Arguments => [_of, .. _steps?.Arguments ?? []];
+
+    /// <summary>
+    /// This selector with every argument written inside it put through a function: the same selector, its references
+    /// followed to where an edit moved them (a step taking its shape's place, a copy's references to the copies, an
+    /// input renamed, a deleted shape left missing). It keeps what it remembers and what it is owed. The same object
+    /// if nothing changes. With <paramref name="takingPlace"/>, a node a step names for what it made is left alone
+    /// (<see cref="SelectorStep.Maker"/>).
+    /// </summary>
+    public Selector Following(Func<Argument, Argument> map, bool takingPlace = false)
+    {
+        var of = map(_of);
+        var steps = _steps?.With(map, takingPlace);
+        return ReferenceEquals(of, _of) && ReferenceEquals(steps, _steps) ? this : new Selector(this, of, steps, _expect);
+    }
+
+    /// <summary>This selector given what it is owed: what it remembers set, and nothing else changed.</summary>
+    public Selector Paid(Expectation expect) => new(this, _of, _steps, expect);
+
+    // What it is owed is not part of what it is.
+    public bool Equals(Selector? other) =>
+        other is not null && Selects == other.Selects && Operations.Literals.Same(_of, other._of) && Equals(_steps, other._steps) && Equals(_expect, other._expect);
+
+    public override int GetHashCode() => HashCode.Combine(Selects, _of is Call ? 0 : _of.GetHashCode(), _steps, _expect);
+
+    protected override bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Selects = ").Append(Selects).Append(", Of = ").Append(_of).Append(", Steps = ").Append(_steps?.ToString() ?? "unset")
+            .Append(", Expect = ").Append(_expect?.ToString() ?? "unset");
+        return true;
+    }
+}
+
+/// <summary>The identity of what a selector that remembers nothing is owed (<see cref="Selector.Owed"/>): nothing but
+/// itself. Two selectors hold the same one only when one came from the other by a change that kept it.</summary>
+public sealed class Owed;
 
 /// <summary>A for loop's variable, the pass number from 0 (C8), usable in the loop's block: by the loop node's id.</summary>
 public sealed record LoopVariable(NodeId Loop) : Argument;

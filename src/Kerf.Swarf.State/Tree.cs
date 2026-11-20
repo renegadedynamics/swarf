@@ -53,8 +53,8 @@ public static class Tree
     /// </summary>
     public static bool Joins(Parameter parameter) => parameter.Lead || parameter.Kind is ValueKind.Part or ValueKind.Sketch;
 
-    /// <summary>The nodes a node's joining inputs refer to plainly (<see cref="Joins"/>): its own, and those of a
-    /// selector written into one of its arguments (the solid it selects from).</summary>
+    /// <summary>The nodes a node's joining inputs refer to plainly (<see cref="Joins"/>): its own, and the shape a
+    /// selector written into one of its arguments selects of (D4 of docs/format-4.md: a fillet's solid).</summary>
     public static IEnumerable<NodeId> Leads(Graph graph, Registry registry, Node node) =>
         Leads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry);
 
@@ -66,6 +66,9 @@ public static class Tree
             {
                 case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
                     yield return r.Node;
+                    break;
+                case Selector { Of: NodeReference of }:
+                    yield return of.Node;
                     break;
                 case Call call:
                     foreach (var inner in Leads(registry.Find(call.Operation), call.Arguments, registry))
@@ -88,42 +91,6 @@ public static class Tree
         before is { } b &&
         (Leads(graph, registry, node).Contains(b) ||
          !Flow.TakesFrom(node.Operation) && node.Blocks.Any(block => block.Nodes.Count > 0 && Joined(graph, registry, block.Nodes[0], b)));
-
-    /// <summary>
-    /// A node with each plain reference in its joining inputs (<see cref="Leads"/>) put through a function: what it
-    /// gives takes the reference's place, and null takes the input away, so that it shows as missing.
-    /// </summary>
-    public static Node WithLeads(Graph graph, Registry registry, Node node, Func<NodeReference, Parameter, Argument?> map)
-    {
-        var arguments = WithLeads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry, map);
-        return ReferenceEquals(arguments, node.Arguments) ? node : node with { Arguments = arguments };
-    }
-
-    private static ISchematiqDictionary<string, Argument> WithLeads(Operation? operation, ISchematiqDictionary<string, Argument> arguments, Registry registry,
-                                                                   Func<NodeReference, Parameter, Argument?> map)
-    {
-        var result = arguments;
-        foreach (var (name, argument) in arguments)
-        {
-            switch (argument)
-            {
-                case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
-                    var mapped = map(r, p);
-                    result = mapped is null ? result.Remove(name) : Equals(mapped, r) ? result : result.SetItem(name, mapped);
-                    break;
-                case Call call:
-                    var inner = WithLeads(registry.Find(call.Operation), call.Arguments, registry, map);
-                    if (!ReferenceEquals(inner, call.Arguments))
-                    {
-                        result = result.SetItem(name, call with { Arguments = inner });
-                    }
-
-                    break;
-            }
-        }
-
-        return result;
-    }
 
     /// <summary>
     /// The node whose result a plain reference means, where the app needs one shape to show, pick on or follow back to
@@ -217,6 +184,42 @@ public static class Tree
 
         var groups = place.Owners.Where(o => o.Owner.Operation == Flow.Group).Select(o => o.Owner.Name ?? "group");
         return string.Join('.', groups.Append(name));
+    }
+
+    /// <summary>
+    /// A node's address, as the assistants' tools write a place: <c>3</c> is the graph's third node, <c>6.body.2</c> the
+    /// second node of node 6's block "body" (spaces in a block's name written as hyphens), and <c>hole:2</c> the second
+    /// node of the function <c>fn.hole</c>'s body. Null for a node that isn't in the graph.
+    /// </summary>
+    public static string? Address(Graph graph, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        if (place.Owners.Count > 0)
+        {
+            var top = graph.Find(place.Owners[0].Owner.Id)!;
+            parts.Add((top.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            for (var o = 0; o < place.Owners.Count; o++)
+            {
+                var (owner, block) = place.Owners[o];
+                var nodes = owner.Block(block)!.Nodes;
+                var next = o + 1 < place.Owners.Count ? place.Owners[o + 1].Owner.Id : id;
+                var position = Enumerable.Range(0, nodes.Count).First(i => nodes[i].Id == next);
+                parts.Add(block.Replace(' ', '-'));
+                parts.Add((position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        else
+        {
+            parts.Add((place.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var address = string.Join('.', parts);
+        return place.Function is { } f ? $"{f.Id[Function.Prefix.Length..]}:{address}" : address;
     }
 
     public static string Label(Graph graph, NodeId id)

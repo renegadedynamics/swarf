@@ -30,7 +30,7 @@ public sealed class DeleteAndDuplicateTests
 
     private static Node Box(string name) => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName(name);
 
-    private static Call TopEdges(Argument of) => Selectors.Inline(SelectorOf.Edges, Selectors.Top, of);
+    private static Selector TopEdges(Argument of) => Selectors.Make(Selects.Edges, Selectors.Top, of);
 
     private static AppState Of(params Node[] nodes) => AppState.Empty with { Graph = Graph.Of(nodes) };
 
@@ -73,9 +73,9 @@ public sealed class DeleteAndDuplicateTests
         // rounded, a fillet of plate, used: plainly (a move's shape), by a selector (an extrusion's faces), as a target,
         // and as an if's From. Each of those takes plate, its base.
         var plate = Box("plate");
-        var rounded = N("op.fillet", ("shape", Ref(plate)), ("edges", TopEdges(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
+        var rounded = N("op.fillet", ("edges", TopEdges(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
-        var raised = N("op.extrude", ("faces", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
+        var raised = N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
                        ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(rounded))).WithName("raised");
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(rounded))).WithName("choice")
             .WithBlocks(Block.Of("then"), Block.Of("else"));
@@ -85,7 +85,7 @@ public sealed class DeleteAndDuplicateTests
 
         s = Saves(Commands.DeleteNode(s, rounded.Id, Registry));
         Assert.Equal(Ref(plate), Named(s, "moved").Arguments["shape"]);
-        Assert.Equal(Ref(plate), Assert.IsType<Call>(Named(s, "raised").Arguments["faces"]).Arguments["shape"]);
+        Assert.Equal(Ref(plate), Sel.Of(Named(s, "raised"), "faces"));
         Assert.Equal(Ref(plate), Named(s, "raised").Arguments["target"]);
         Assert.Equal(Ref(plate), Named(s, "choice").Arguments["from"]);
         Assert.Equal("4 inputs now use plate: moved, raised, raised's target, choice.", Said(s));
@@ -137,7 +137,7 @@ public sealed class DeleteAndDuplicateTests
         // top, a selector node of plate's faces, used by an extrusion. A selector node has no base, so the extrusion's
         // faces are left missing: it is not handed the plate, which isn't faces.
         var plate = Box("plate");
-        var top = N("select.faces", ("shape", Ref(plate)), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()")))).WithName("top");
+        var top = N("select.faces", ("select", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()"))).WithName("top");
         var raised = N("op.extrude", ("faces", Ref(top)), ("distance", Mm(2))).WithName("raised");
         var s = Of(plate, top, raised);
         Assert.Equal("Delete top? raised's faces will be missing.", Question(s, top));
@@ -159,7 +159,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_feature_that_joined_hands_on_its_target_and_one_that_made_a_new_solid_hands_on_nothing()
     {
         var plate = Box("plate");
-        Node Raised(string result) => N("op.extrude", ("faces", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
+        Node Raised(string result) => N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
                                         ("result", new Literal(new ChoiceValue(result))), ("target", Ref(plate))).WithName("raised");
         Node Moved(Node of) => N("op.move", ("shape", Ref(of)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
 
@@ -180,7 +180,7 @@ public sealed class DeleteAndDuplicateTests
     {
         var plate = Box("plate");
         var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(plate))).WithName("loop");
-        var eased = N("op.fillet", ("shape", Ref(loop)), ("edges", TopEdges(Ref(loop))), ("radius", Mm(1))).WithName("eased");
+        var eased = N("op.fillet", ("edges", TopEdges(Ref(loop))), ("radius", Mm(1))).WithName("eased");
         var moved = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, loop.WithBlocks(Block.Of("body", eased, moved)));
         Assert.Equal("Delete eased? moved will move loop's running result instead.", Question(s, eased));
@@ -188,7 +188,7 @@ public sealed class DeleteAndDuplicateTests
         Assert.Equal(Ref(loop), Named(s, "moved").Arguments["shape"]); // the loop, from inside it: its running result
 
         // And in a function's body, the function's input.
-        var round = N("op.fillet", ("shape", new Input("shape")), ("edges", TopEdges(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var round = N("op.fillet", ("edges", TopEdges(new Input("shape"))), ("radius", Mm(1))).WithName("round");
         var shift = N("op.move", ("shape", Ref(round)), ("by", Literals.Vector(1, 0, 0))).WithName("shift");
         var function = new Function("fn.f", "F", [new FunctionInput("shape", ValueKind.Part)], [round, shift]);
         s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] }, Editing = function.Id };
@@ -205,7 +205,7 @@ public sealed class DeleteAndDuplicateTests
         // unfilleted plate, to everything that uses the If.
         var plate = Box("plate");
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(plate))).WithName("eased");
-        var fillet = N("op.fillet", ("shape", Ref(choice)), ("edges", TopEdges(Ref(choice))), ("radius", Mm(2))).WithName("fillet1");
+        var fillet = N("op.fillet", ("edges", TopEdges(Ref(choice))), ("radius", Mm(2))).WithName("fillet1");
         var moved = N("op.move", ("shape", Ref(choice)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, choice.WithBlocks(Block.Of("then", fillet), Block.Of("else")), moved);
         var before = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
@@ -238,7 +238,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_groups_shape_and_a_functions_last_node_are_asked_about_too()
     {
         var blank = Box("blank");
-        var rounded = N("op.fillet", ("shape", Ref(blank)), ("edges", TopEdges(Ref(blank))), ("radius", Mm(1))).WithName("rounded");
+        var rounded = N("op.fillet", ("edges", TopEdges(Ref(blank))), ("radius", Mm(1))).WithName("rounded");
         var gap = N("value.number", ("value", Mm(2))).WithName("gap");
         var lid = N(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", blank, rounded, gap));
         var s = Of(lid);
@@ -248,7 +248,7 @@ public sealed class DeleteAndDuplicateTests
         var only = Of(N(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", blank)));
         Assert.Equal("Delete blank? lid will have no shape.", Question(only, blank));
 
-        var round = N("op.fillet", ("shape", new Input("shape")), ("edges", TopEdges(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var round = N("op.fillet", ("edges", TopEdges(new Input("shape"))), ("radius", Mm(1))).WithName("round");
         var shift = N("op.move", ("shape", Ref(round)), ("by", Literals.Vector(1, 0, 0))).WithName("shift");
         var function = new Function("fn.f", "Ease", [new FunctionInput("shape", ValueKind.Part)], [round, shift]);
         s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] }, Editing = function.Id };
@@ -336,7 +336,8 @@ public sealed class DeleteAndDuplicateTests
     public void A_copy_is_directly_below_keeps_its_references_outwards_and_nothing_uses_it()
     {
         var plate = Box("plate");
-        var rounded = N("op.fillet", ("shape", Ref(plate)), ("edges", Selectors.Inline(SelectorOf.Edges, Selectors.Top, Ref(plate), "n=4;t=Line")), ("radius", Mm(1)))
+        var remembered = new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]);
+        var rounded = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(plate), remembered)), ("radius", Mm(1)))
             .WithName("rounded") with { ByAssistant = true };
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, rounded, moved);
@@ -346,10 +347,10 @@ public sealed class DeleteAndDuplicateTests
         var copy = Named(after, "rounded2");
         Assert.Equal(copy.Id, after.Selected);
         Assert.NotEqual(rounded.Id, copy.Id);
-        Assert.Equal(Ref(plate), copy.Arguments["shape"]);
-        var edges = Assert.IsType<Call>(copy.Arguments["edges"]);
-        Assert.Equal(Ref(plate), edges.Arguments["shape"]); // the selector's solid, outside the copy: kept
-        Assert.Equal(new Literal(new TextValue("n=4;t=Line")), edges.Arguments["fingerprint"]); // and what it selected when made
+        Assert.False(copy.Arguments.ContainsKey("shape")); // a fillet has no shape of its own (D4): its edges know theirs
+        var edges = Sel.In(copy);
+        Assert.Equal(Ref(plate), edges.Of); // the selector's solid, outside the copy: kept
+        Assert.Equal(remembered, edges.Expect); // and what it selected when made
         Assert.False(copy.ByAssistant);
         // Nothing takes the copy: the move still moves the original. It's a branch until the maker uses it, and that is said.
         Assert.Equal(Ref(rounded), Named(after, "moved").Arguments["shape"]);
@@ -387,7 +388,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_groups_nodes_keep_their_names_and_its_inner_references_point_inside_the_copy()
     {
         var blank = Box("blank");
-        var rounded = N("op.fillet", ("shape", Ref(blank)), ("edges", TopEdges(Ref(blank))), ("radius", Mm(1))).WithName("body");
+        var rounded = N("op.fillet", ("edges", TopEdges(Ref(blank))), ("radius", Mm(1))).WithName("body");
         var lid = N(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", blank, rounded));
         var s = Of(lid);
         var after = Saves(Commands.Duplicate(s, Registry, lid.Id));
@@ -395,8 +396,7 @@ public sealed class DeleteAndDuplicateTests
         Assert.Equal("lid2", copy.Name);
         var inside = copy.Blocks[0].Nodes;
         Assert.Equal(["blank", "body"], inside.Select(n => n.Name)); // a group's names are its own: lid2.body
-        Assert.Equal(Ref(inside[0]), inside[1].Arguments["shape"]);
-        Assert.Equal(Ref(inside[0]), Assert.IsType<Call>(inside[1].Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(Ref(inside[0]), Sel.Of(inside[1])); // the fillet's solid is its selector's, and it is the copy's own blank
         Assert.Empty(inside.Select(n => n.Id).Intersect([blank.Id, rounded.Id]));
     }
 
@@ -427,7 +427,7 @@ public sealed class DeleteAndDuplicateTests
         {
             NodeReference r => [r.Node],
             PathReference { Root: NodeReference r } => [r.Node],
-            Call c => c.Arguments.Values.SelectMany(Roots),
+            Call or Selector => Nested.In(a).SelectMany(Roots),
             _ => [],
         };
     }
@@ -450,7 +450,8 @@ public sealed class DeleteAndDuplicateTests
         var moved = N("op.move", ("shape", Ref(loop)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, loop.WithBlocks(Block.Of("body", moved)));
         var after = Saves(Commands.Duplicate(s, Registry, moved.Id));
-        Assert.Equal("Each pass of loop now gives moved2.", Said(after));
+        // And the original is passed over: the copy works on the running result as it does, and is what each pass gives.
+        Assert.Equal("Each pass of loop now gives moved2. Nothing uses moved now: moved2 works on loop's running result, as moved does.", Said(after));
         Assert.Equal(Ref(loop), Named(after, "moved2").Arguments["shape"]); // a reference to its owner, outside the copy: kept
 
         // In a list, the copy is one more item.

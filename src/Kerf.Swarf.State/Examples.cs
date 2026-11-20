@@ -1,18 +1,87 @@
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
 
 /// <summary>Example graphs, to open from the palette and to test and take screenshots with. Every input is a reference
-/// by id (D1 of docs/format-4.md): where a node works on the one before it, the list joins the two by its rail.</summary>
+/// by id (D1 of docs/format-4.md): where a node works on the one before it, the list joins the two by its rail. Every
+/// selector holds what it selected when the example was made (D6), as one made in the app does.</summary>
 public static class Examples
 {
     private static NodeReference Ref(Node node) => new(node.Id);
 
-    // The edges of a node's solid that some steps select.
-    private static Call Edges(Node of, string steps) =>
-        Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+    // The edges of a node's solid that a rule selects: what it selects is remembered by Made, below.
+    private static Selector Edges(Node of, SelectorSteps steps) => Selectors.Make(Selects.Edges, steps, Ref(of));
+
+    // Parallel to Z: a plate's upright corners.
+    private static SelectorSteps Upright { get; } = SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z"))]);
+
+    // What each example's selectors select, in the order they are written, worked out the first time the example is
+    // made: an example is made anew at each call (its nodes' ids are its own), but what its rules select is the same.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<Expectation?>> Remembered = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// An example with each selector holding what it selects (D6), so it opens with nothing to warn of. Worked out by
+    /// running the example once, the first time it is asked for: never at start-up, and never again. On one thread, so
+    /// it is the same in the browser; where the run can't finish there and then (the browser, should a sketch's node
+    /// wait on its solve), the example is given as it is, each selector saying it remembers nothing, and the app fills
+    /// them from its own evaluation of the graph, as it does for any graph.
+    /// </summary>
+    private static Graph Made(string example, Graph graph)
+    {
+        if (!Remembered.TryGetValue(example, out var expected))
+        {
+            var run = Selectors.Filled(graph, new Evaluator(scheduler: Evaluator.OneThread));
+            if (!run.IsCompleted && OperatingSystem.IsBrowser())
+            {
+                return graph; // never wait on the browser's one thread
+            }
+
+            expected = [.. SelectorsOf(run.GetAwaiter().GetResult()).Select(s => s.Expect)];
+            if (expected.Any(e => e is null))
+            {
+                return graph; // something didn't run: nothing is remembered wrongly, and nothing is kept for next time
+            }
+
+            Remembered[example] = expected;
+        }
+
+        var next = 0;
+        var filled = graph;
+        foreach (var node in graph.AllNodes())
+        {
+            var arguments = node.Arguments;
+            foreach (var (name, argument) in node.Arguments)
+            {
+                var now = Fill(argument);
+                if (!ReferenceEquals(now, argument))
+                {
+                    arguments = arguments.SetItem(name, now);
+                }
+            }
+
+            if (!ReferenceEquals(arguments, node.Arguments))
+            {
+                filled = filled.Replace(filled[node.Id] with { Arguments = arguments });
+            }
+        }
+
+        return filled;
+
+        Argument Fill(Argument argument) => argument switch
+        {
+            Selector selector => selector with { Expect = expected[next++] },
+            Call => Nested.With(argument, Fill),
+            _ => argument,
+        };
+    }
+
+    // An example's selectors, in the order Made fills them: node by node, each node's arguments in order.
+    private static IEnumerable<Selector> SelectorsOf(Graph graph) =>
+        graph.AllNodes().SelectMany(node => Nested.All(node.Arguments.Values)).OfType<Selector>();
 
     /// <summary>A bracket: a plate with rounded corners, a boss with a bore, a slot, and the boss's top edges rounded.</summary>
     public static Graph Bracket()
@@ -21,17 +90,17 @@ public static class Examples
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
 
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(8))).WithName("plate");
-        var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Mm(6)));
+        var corners = Node("op.fillet", ("edges", Edges(plate, Upright)), ("radius", Mm(6)));
         var boss = Node("part.cylinder", ("radius", Mm(13)), ("height", Mm(14))).WithName("boss");
         var raised = Node("op.move", ("shape", Ref(boss)), ("by", Literals.Vector(0, 0, 7)));
         var body = Node("op.join", ("target", Ref(corners)), ("tool", Ref(raised)));
         var bore = Node("part.cylinder", ("radius", Mm(7)), ("height", Mm(60))).WithName("bore");
         var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
-        var rounded = Node("op.fillet", ("shape", Ref(bored)), ("edges", Edges(bored, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1.5)));
+        var rounded = Node("op.fillet", ("edges", Edges(bored, Selectors.Top)), ("radius", Mm(1.5)));
         var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20))).WithName("slot");
         var placed = Node("op.move", ("shape", Ref(slot)), ("by", Literals.Vector(0, -18, 0)));
         var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");
-        return Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket);
+        return Made(nameof(Bracket), Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket));
     }
 
     /// <summary>
@@ -48,14 +117,14 @@ public static class Examples
         var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", Literals.Vector(25, 0, 0))).WithName("hole"); // the right end's centre
         var cut = Node("sketch.cut", ("sketch", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
         var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
-        var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", Ref(link)), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
+        var top = Node(BuiltIn.SelectFaces, ("select", Selectors.Make(Selects.Faces, Selectors.Top, Ref(link))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
         // On the link's top face, by its frame (D10): over the model's origin, which is the slot's middle.
         var onTop = Node("sketch.place", ("sketch", Ref(boss)), ("plane", Ref(top)));
         // The boss, joined to the link in the same node.
         var raised = Node("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
                          ("target", Ref(link))).WithName("part");
-        return Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised);
+        return Made(nameof(SketchedLink), Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised));
     }
 
     /// <summary>
@@ -112,10 +181,10 @@ public static class Examples
         var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
             Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2)))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
-        var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
+        var corners = Node("op.fillet", ("edges", Edges(plate, Upright)), ("radius", Of(inputs, "corner")));
         var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
         var spacer = Node("op.cut", ("target", Ref(corners)), ("tool", Ref(bore))).WithName("spacer");
-        return Graph.Of(inputs, derived, plate, corners, bore, spacer);
+        return Made(nameof(Spacer), Graph.Of(inputs, derived, plate, corners, bore, spacer));
     }
 
     /// <summary>

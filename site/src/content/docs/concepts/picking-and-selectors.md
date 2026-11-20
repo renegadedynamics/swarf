@@ -7,7 +7,8 @@ sidebar:
 
 Fillets, chamfers, extrusions and shells work on part of a solid: some of its edges or faces. You choose them by
 picking in the view. What Swarf keeps in the node, though, isn't "edge 7": it's a **selector**, a short description of
-which edges you meant, such as "the top edges".
+which edges you meant, such as "the top edges of plate". What a selector finds when the model is worked out, the edges
+or faces themselves, is its **selection**.
 
 ## Picking
 
@@ -29,28 +30,91 @@ A solid's edges and faces are numbered, but the numbers are only the order Kerf 
 something above, such as making a hole bigger or rounding a corner, and edge 7 can become a different edge entirely.
 A fillet that stored "edge 7" would round the wrong edge, and nothing would tell you.
 
-A selector is a list of Kerf's steps, read left to right. The top edges of a box are:
+A selector says three things: whether it selects **edges or faces**; the shape it selects them **of**, a solid or a
+sketch; and its **steps**, read in order, each narrowing what the last left. The top edges of a box are one step:
+group the edges by height, and take the last (highest) group. The graph shows it in words, as "top edges". Make the box
+taller, wider or rounder and the selector still finds the top edges, because it describes them by where they are, not
+by their place in a list.
 
-```
-.GroupBy(Axis.Z).Last()
-```
+There are four kinds of step:
 
-That is: group the edges by height, and take the last (highest) group. The graph shows it in words, as "top edges".
-Make the box taller, wider or rounder and the selector still finds the top edges, because it describes them by where
-they are, not by their place in a list. Other steps select by direction (`.ParallelTo(Axis.Z)`, "parallel to Z"), by
-kind (`.Where(GeomType.Circle)`, the round edges) or by size (`.GroupBy(ShapeKey.Radius).Last()`, the largest radius).
-The [Edges](/swarf/reference/operations/selectors/select-edges/) and
-[Faces](/swarf/reference/operations/selectors/select-faces/) reference pages list them all.
+| Step | Selects | In the graph | As text |
+| --- | --- | --- | --- |
+| By kind | straight edges, round edges, flat faces, cylinders… | "straight", "circles", "flat" | `.Where(GeomType.Line)` |
+| Parallel to an axis | those along X, Y or Z | "parallel to Z" | `.ParallelTo(Axis.Z)` |
+| One group | those grouped along an axis, or by length, area or radius, and one group taken: the first, the last, or one between | "the last along Z", "longest", "largest radius" | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).Last()`, `.GroupBy(Axis.X)[1]` |
+| By number | edges or faces by their numbers, alone ([below](#when-no-selector-fits)) | "edges 3, 7 (by number)" | `.Numbered(3, 7)` |
 
-A selector can be written inside the node that uses it, or be a node of its own, named, so several nodes can use it.
-In the inspector you can build one a step at a time with **Add a step…**, seeing how many it selects as you go, and
-**Show what it selects** highlights them in the view.
+With no steps a selector selects them all. The text is how the assistants write the steps, and you can type it in the
+inspector too; the graph and the file keep the steps themselves, not the text ([files](/swarf/concepts/files/)). The
+exported C# writes the same text, with one exception: edges or faces by number are written as
+`.Where((_, i) => i is 3 or 7).ToShapeList()`.
+
+Which group is taken can be a number from elsewhere, written in the square brackets: `.GroupBy(Axis.X)[count]` takes
+the group that a Number node named `count` says (0 is the first, −1 the last), and in a loop `[pass(@holes)]` takes
+one group after another, a pass at a time. A number that isn't a whole number, or that names a group that isn't
+there, is the node's error.
+
+## A selection knows its shape
+
+A selector names the solid or sketch it selects of, so a node that works on a selection needs nothing else to know
+what to work on. A **Fillet**, a **Chamfer**, a **Shell** and a **Draft** have no Shape of their own: a fillet rounds
+the solid its edges are selected of. Its edges and its solid can't come apart, because there is only the one input.
+
+So to make a fillet round a different solid, change what its selector selects **of**. When you add a step above, or
+delete one, and Swarf says "fillet1 will round plate instead", that is the input it is changing
+([the graph](/swarf/concepts/the-graph/)).
+
+A selector can be written inside the node that uses it, or be a node of its own (**Edges** or **Faces**, or **Selector
+node** in the picks panel), named, so several nodes can use the same selection by name. A Fillet given an Edges node
+works on the solid that node selects of, and the inspector says so: "It works on the solid corners selects of: plate.
+To work on another solid, change corners's Of." Change it there, at the Edges node, since other nodes may share it.
+
+## The selector in the inspector
+
+Select a node that has a selector and its edges or faces input shows:
+
+- **Of:** the solid or sketch it selects of. The list has every one the node can see, with an arrow (↑) at the node
+  before. For a Fillet, a Chamfer, a Shell and a Draft, which reshape a solid, it lists solids only.
+- **What it selects now**, with the count: "Selects 4 edges."
+- **Its steps,** one to a row, each with a button to remove it, and **Add a step…**, a list of the steps that could
+  come next with how many each would leave. Under them is a box with the steps as text, to type one the list doesn't
+  offer. If what you type can't be read, it stays in the box with what was wrong beside it until you mend it.
+- **Show what it selects**, which highlights them in the view, on whatever the selector selects of: a node's solid,
+  a part of a group, a function's input, or, in a loop, what the last pass worked on.
+- **Remember this selection**, with the warning beside it, when the node warns that the selection has changed
+  ([below](#what-it-selected-when-made-noticing-when-a-selection-changes)). There is nothing to press otherwise.
+
+To give an input a new selector, choose **A selector** from its list: it starts as the top edges or faces of the
+nearest solid or sketch above the node (for a Fillet, a Chamfer, a Shell and a Draft, the nearest solid). It's offered
+only where there is one to select of.
+
+## A selector with no rule yet
+
+A selector can have a shape and **no rule yet**: nothing has been chosen. That isn't the same as no steps (which is
+all of them), nor as a rule that finds nothing (which is an error). A Fillet, a Chamfer, a Shell or a Draft whose
+selector has no rule gives its solid **unchanged**, with a warning: "No edges chosen yet: nothing is rounded." So the
+nodes after it carry on working on that solid, and it's there in the view to pick on. Any other node says what it
+needs: "Extrude needs Faces: no faces are chosen yet."
+
+The inspector shows "No edges chosen yet: pick them in the view, or choose a rule here." Click **All edges** and add
+steps, choose a first step, or pick in the view and use the picks. A node added from the palette doesn't start this
+way: it starts with a rule (the top edges or faces; a draft's sides). You'll meet a selector with no rule in a file an
+assistant wrote with `unset`, or after typing `unset` in the steps box.
 
 ## When no selector fits
 
 Sometimes no selector picks exactly what you want. Then Swarf picks them by number (`.Numbered(3, 7)`), and the node
 always warns that the numbers can mean other edges or faces after a change above. Treat it as a last resort, and check
 the node whenever you change something above it.
+
+## If its shape is deleted
+
+Delete the solid a selector selects of, and Swarf hands the selector what that solid was made from, where there is
+something to hand on: delete a Cut, and a fillet of its edges rounds the Cut's target instead. Where there is nothing
+(the solid was a Box), the selector keeps its steps and says what it selected of: the row reads `Fillet: top edges of
+(missing: was plate), 1 mm`, and the node's error is "The selector's shape needs a solid or a sketch: plate was
+deleted." Choose another solid under **Of**, or undo the delete.
 
 ## What it selected when made: noticing when a selection changes
 
@@ -65,5 +129,17 @@ made." The same edges moved or resized a little don't warn: only a move or a cha
 selection itself does.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
-the inspector, and it will warn again only if the selection changes again. If it's wrong, change the selector's steps,
-or pick again.
+the inspector, beside the selector, and it will warn again only if the selection changes again. If it's wrong, change
+the selector's steps, or pick again. Nothing else changes what a selector remembers: a box made a little taller moves
+its top edges up, which doesn't warn and asks nothing of you.
+
+Every selector remembers this, however it was made: from picks, from the palette, by an assistant. It remembers what
+it selected in the model as it stood when the selector was made, so an edit made straight afterwards can't slip a
+different selection in: cut a hole above a fillet of the top edges, and the fillet warns that it now rounds five edges
+where it rounded four. Remembering the first time isn't an edit: there is nothing to undo, and a file you only opened
+isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see.
+
+If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
+soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing
+once the model is worked out, its node says "What these edges were when the selector was made isn't recorded, so it
+can't warn if they change.", with **Remember this selection** beside it.

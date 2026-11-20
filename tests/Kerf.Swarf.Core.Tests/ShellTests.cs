@@ -22,7 +22,7 @@ public sealed class ShellTests
     private static Node[] Box(string side, double thickness = 2) =>
     [
         S.Box(40, 30, 20),
-        Node("op.shell", ("shape", Up), ("openings", TopOf("select.faces", Up)), ("thickness", Mm(thickness)), ("side", Choice(side))),
+        Node("op.shell", ("openings", TopOf("select.faces", Up)), ("thickness", Mm(thickness)), ("side", Choice(side))),
     ];
 
     [Fact]

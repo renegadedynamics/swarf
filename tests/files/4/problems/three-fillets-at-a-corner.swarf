@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,17 +30,53 @@
       "id": "uwh4u37t7c",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "h9f85wwtcj"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "h9f85wwtcj"
+          "select": "edges",
+          "of": {
+            "node": "h9f85wwtcj"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "X"
+              }
             },
-            "steps": {
-              "text": ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()"
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                15,
+                10
+              ],
+              "size": [
+                40,
+                0,
+                0
+              ]
             }
           }
         },
@@ -54,17 +90,57 @@
       "id": "pmvfm8rzfh",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "uwh4u37t7c"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "uwh4u37t7c"
+          "select": "edges",
+          "of": {
+            "node": "uwh4u37t7c"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "line"
             },
-            "steps": {
-              "text": ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Y"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "X"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                20,
+                -4,
+                10
+              ],
+              "size": [
+                0,
+                22,
+                0
+              ]
             }
           }
         },
@@ -78,17 +154,57 @@
       "id": "qi5fb8t3w7",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "pmvfm8rzfh"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "pmvfm8rzfh"
+          "select": "edges",
+          "of": {
+            "node": "pmvfm8rzfh"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "line"
             },
-            "steps": {
-              "text": ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()"
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "X"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                20,
+                9,
+                -4
+              ],
+              "size": [
+                0,
+                0,
+                12
+              ]
             }
           }
         },

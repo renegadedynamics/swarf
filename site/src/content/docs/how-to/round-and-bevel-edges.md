@@ -21,8 +21,10 @@ its top.
 6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with the top edges of the
    node before it, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
 
-To change which edges a node uses, select the node and edit its Edges input: add or remove selector steps, and press
-**Show what it selects** to see them highlighted, with a count.
+A Fillet or a Chamfer has no Shape to set: it works on the solid its edges are selected of. Its **Edges** input says
+both, in the inspector: **Of**, the solid; how many edges it selects; and the selector's steps. To change which edges
+a node uses, add or remove steps there, and press **Show what it selects** to see them highlighted. To round another
+solid's edges, choose that solid under **Of**.
 
 ![A 30 × 20 × 10 mm box with its four upright edges rounded 3 mm and its top edges chamfered 1 mm.](../../../assets/generated/screens/filleted-box.png)
 
@@ -50,6 +52,11 @@ Nodes that use a failed node show "Not run", naming the node that failed, until 
 
 - **"These edges are none: the selector selects nothing":** after a change above, the selector finds no edges. Edit
   its steps, or pick the edges again.
+- **"No edges chosen yet: nothing is rounded"** (a warning): the selector has a solid but no rule yet, so the node
+  gives the solid unchanged. Pick the edges, or choose steps in the inspector.
+- **"The selector's shape needs a solid or a sketch: plate was deleted":** the solid the edges were selected of has
+  gone. Choose another under **Of**, or undo the delete.
+- **"A fillet rounds a solid's edges, and these are a sketch's":** choose a solid under **Of**.
 - **A warning that the edges have changed:** the selector now picks edges unlike those it picked when it was made.
   Check them, then choose **Remember this selection** in the inspector if they're right.
 - **"Picked by number":** no selector picks exactly those edges. After a change above, the numbers can mean other

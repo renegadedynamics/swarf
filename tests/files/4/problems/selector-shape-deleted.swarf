@@ -1,0 +1,83 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 8,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "csfku6qg8n",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "missing": {
+              "was": "plate",
+              "deleted": "plate"
+            }
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                40,
+                30,
+                20
+              ]
+            }
+          }
+        },
+        "radius": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "x2b3uexdmc",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "csfku6qg8n"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

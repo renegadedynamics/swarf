@@ -39,9 +39,9 @@ public sealed class ExportTests
 
             case "features and selectors":
                 return Linked(Box(30, 20, 10),
-                    Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2))),
-                    Node("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).First()")))), ("length", Mm(1))),
-                    Node("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Plane).GroupBy(Axis.Z).First()"))),
+                    Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2))),
+                    Node("op.chamfer", ("edges", Select("select.edges", Up, ".GroupBy(Axis.Z).First()")), ("length", Mm(1))),
+                    Node("select.faces", ("select", Select("select.faces", Up, ".Where(GeomType.Plane).GroupBy(Axis.Z).First()"))),
                     Node("op.extrude", ("faces", Up), ("distance", Mm(4))));
 
             case "placing":
@@ -52,14 +52,14 @@ public sealed class ExportTests
             {
                 var width = Node("value.number", ("value", Mm(40))).Named("width");
                 var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("base plate");
-                var edges = Node("select.edges", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()"))).Named("top edges");
-                var fillet = Node("op.fillet", ("shape", Ref(box)), ("edges", Ref(edges)), ("radius", Mm(2))).Named("class");
+                var edges = Node("select.edges", ("select", Select("select.edges", Up, ".GroupBy(Axis.Z).Last()"))).Named("top edges");
+                var fillet = Node("op.fillet", ("edges", Ref(edges)), ("radius", Mm(2))).Named("class");
                 return Linked(width, box, edges, fillet);
             }
 
             case "picked by number":
                 return Linked(Box(30, 20, 10),
-                    Node("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0, 5)")))), ("length", Mm(1))));
+                    Node("op.chamfer", ("edges", Select("select.edges", Up, ".Numbered(0, 5)")), ("length", Mm(1))));
 
             case "planes and axes":
             {
@@ -69,9 +69,9 @@ public sealed class ExportTests
                 var hole = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(30)));
                 var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
                 var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up)).Named("bored");
-                var side = Call("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).Last()")));
+                var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
                 var mirrored = Node("op.mirror", ("shape", Up), ("plane", side), ("result", Choice("join")), ("target", Ref(bored)));
-                var bore = Call("select.faces", ("shape", Ref(bored)), ("steps", Steps(".Where(GeomType.Cylinder)")));
+                var bore = Select("select.faces", Ref(bored), ".Where(GeomType.Cylinder)");
                 var turned = Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)));
                 var work = Node("plane.of-face", ("face", TopOf("select.faces", Ref(bored))), ("origin", Choice("centre"))).Named("work");
                 var lower = Node("plane.offset", ("plane", Ref(work)), ("distance", Mm(-3))).Named("lower");
@@ -85,9 +85,9 @@ public sealed class ExportTests
             {
                 // A wedge's ramp, nearer upright than flat: the sketch lands by the frame's second rule, as the C# does.
                 var wedge = Node("part.wedge", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(30)));
-                var ramp = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Plane).GroupBy(ShapeKey.Area).Last()")));
+                var ramp = Select("select.faces", Up, ".Where(GeomType.Plane).GroupBy(ShapeKey.Area).Last()");
                 var disc = Disc(3);
-                var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Arguments = ramp.Arguments.SetItem("shape", Ref(wedge)) }));
+                var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Of = Ref(wedge) }));
                 return Linked(wedge, disc, placed,
                               Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
             }
@@ -98,9 +98,9 @@ public sealed class ExportTests
                 // at every size (3.7 mm fell the other way by rounding once), and a turn about a hole drilled downward,
                 // whose axis is pointed up as the graph's is.
                 var block = Box(30, 20, 10).Named("block");
-                var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
-                var chamfered = Node("op.chamfer", ("shape", Up), ("edges", edge), ("length", Mm(3.7))).Named("chamfered");
-                var slope = Call("select.faces", ("shape", Ref(chamfered)), ("steps", Steps(".Where(GeomType.Plane).GroupBy(Axis.X)[^2]")));
+                var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
+                var chamfered = Node("op.chamfer", ("edges", edge), ("length", Mm(3.7))).Named("chamfered");
+                var slope = Select("select.faces", Ref(chamfered), ".Where(GeomType.Plane).GroupBy(Axis.X)[^2]");
                 var slot = Rect(6, 2);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", slope));
                 var raised = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
@@ -108,7 +108,7 @@ public sealed class ExportTests
                 var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
                 var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));
                 var bored = Node("op.cut", ("target", Ref(raised)), ("tool", Up)).Named("bored");
-                var bore = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)")));
+                var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
                 return Linked(block, chamfered, slot, placed, raised, drill, down, off, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(30))));
             }
 
@@ -142,7 +142,7 @@ public sealed class ExportTests
     public async Task A_node_that_fails_in_the_graph_fails_the_same_way_in_the_exported_code()
     {
         // Loud in both: the graph shows Kerf's error; the code throws it at .Value.
-        var graph = Linked(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        var graph = Linked(Box(30, 20, 10), Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(CSharpExport.Export(graph)));
         Assert.Contains(error.Code, thrown.InnerException!.Message);

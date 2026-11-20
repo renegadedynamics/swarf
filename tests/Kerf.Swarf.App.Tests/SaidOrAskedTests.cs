@@ -182,15 +182,16 @@ public sealed class SaidOrAskedTests
         // loud on its node afterwards, as a missing input is. (A sketch's node is never one of them: it keeps a missing
         // input, as a dimension left without a value would measure in silence.)
         var s = Plate(AppState.Empty);
-        s = Add(s, "op.fillet", "rounded"); // its shape, and its edges' solid, are the plate
+        s = Add(s, "op.fillet", "rounded"); // its edges are the plate's, and so is the solid it rounds
         s = Add(s, "part.box", "slab");
         s = Commands.AddNode(Commands.Select(s with { Graph = s.Graph.WithFunction(EditSweepTests.Program().Function("fn.hole")!) }, Id(s, "slab")), Registry, "fn.hole");
         var call = s.Selected!.Value;
 
-        // 1. A node's own input with no default: the fillet's shape. 2. An inline selector's solid: the fillet's edges.
+        // 1. A selector's shape (D4: the fillet's solid is its edges'): not left out, since a selector always says what
+        // it selects of. It becomes a missing input, which says what was deleted, and the selector keeps its rule.
         var noPlate = Commands.DeleteNode(s, Id(s, "plate"), Registry);
-        Assert.False(Named(noPlate, "rounded").Arguments.ContainsKey("shape"));
-        Assert.False(Assert.IsType<Call>(Named(noPlate, "rounded").Arguments["edges"]).Arguments.ContainsKey("shape"));
+        Assert.Equal(new Missing("plate", "plate"), Sel.Of(Named(noPlate, "rounded")));
+        Assert.Equal(Sel.In(Named(s, "rounded")).Steps, Sel.In(Named(noPlate, "rounded")).Steps);
         // 3. A function call's input with no default: the call's shape.
         var noSlab = Commands.DeleteNode(s, Id(s, "slab"), Registry);
         Assert.False(noSlab.Graph[call].Arguments.ContainsKey("shape"));
@@ -346,7 +347,7 @@ public sealed class SaidOrAskedTests
         Assert.False(Commands.Applies(later.Graph, moved));
         Assert.Same(later, Commands.PutBack(later, Registry, moved.Node, ["shape"]));
         var fillet = Commands.PutBack(later, Registry, Id(later, "fillet1"), ["shape", "edges"]);
-        Assert.Equal(new NodeReference(Id(later, "plate")), Named(fillet, "fillet1").Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(later, "plate")), Sel.Of(Named(fillet, "fillet1")));
 
         // Another edit that says something replaces it.
         var replaced = Commands.AddNode(later with { Selected = Id(later, "plate") }, Registry, "op.rotate");

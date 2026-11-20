@@ -19,7 +19,7 @@ public sealed class ErrorsAsDataTests
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Run(params Node[] nodes) =>
         await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
 
-    private static Call Select(string selector, Node of, string steps) => Call(selector, ("shape", Ref(of)), ("steps", Steps(steps)));
+    private static Selector Select(string selector, Node of, string steps) => S.Select(selector, Ref(of), steps);
 
     /// <summary>What every explained error must be: its code; Swarf's words naming the operation and what's given; Kerf's
     /// words, where there are any, only as the detail.</summary>
@@ -49,13 +49,14 @@ public sealed class ErrorsAsDataTests
     {
         // The top face is 30 mm across: a 15 mm fillet on its long edges uses it all up, which Kerf makes.
         var box = Box(40, 30, 20);
-        var half = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(15)));
+        var top = S.Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()", Expected(new Kerf.Modeling.Box(40, 30, 20), "select.edges", ".GroupBy(Axis.Z).Last()"));
+        var half = Node("op.fillet", ("edges", top), ("radius", Mm(15)));
         var made = Assert.IsType<PartValue>((await Run(box, half))[half.Id]);
         Assert.True(made.Part.IsValid);
         Assert.Empty(made.Warnings);
 
         // At 16 mm the two long edges can't take it: Kerf names them, and they are the box's own edges 9 and 11.
-        var over = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(16)));
+        var over = Node("op.fillet", ("edges", Select("select.edges", box, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(16)));
         var error = Explained((await Run(box, over))[over.Id], "modeling.fillet-failed", "fillet", "16 mm", "2 of its 4 edges", "edges 9 and 11");
         Assert.Equal([9, 11], error.Where.Select(p => p.Number!.Value));
         Assert.All(error.Where, p => Assert.Equal(PlaceSource.Named, p.Source));
@@ -72,9 +73,9 @@ public sealed class ErrorsAsDataTests
         // Each of the three edges at the box's top right corner rounded in its own node, largest first: the third, where
         // the first two's surfaces meet, is the one Kerf can't make. Kerf names no edge, so the edge given is the place.
         var box = Box(40, 30, 20);
-        var first = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(8)));
-        var second = Node("op.fillet", ("shape", Ref(first)), ("edges", Select("select.edges", first, ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(6)));
-        var third = Node("op.fillet", ("shape", Ref(second)), ("edges", Select("select.edges", second, ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
+        var first = Node("op.fillet", ("edges", Select("select.edges", box, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(8)));
+        var second = Node("op.fillet", ("edges", Select("select.edges", first, ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(6)));
+        var third = Node("op.fillet", ("edges", Select("select.edges", second, ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
         var results = await Run(box, first, second, third);
         Assert.True(Assert.IsType<PartValue>(results[second.Id]).Part.IsValid);
         var error = Explained(results[third.Id], "modeling.fillet-failed", "fillet", "4 mm", "the edge it was given (edge ", "Kerf didn't say which failed");
@@ -93,8 +94,8 @@ public sealed class ErrorsAsDataTests
     public async Task A_shell_of_a_filleted_body_thicker_than_its_fillets_fails_saying_so()
     {
         var box = Box(40, 30, 20);
-        var rounded = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("radius", Mm(3)));
-        Node Shell(double thickness) => Node("op.shell", ("shape", Ref(rounded)), ("openings", Select("select.faces", rounded, ".GroupBy(Axis.Z).Last()")),
+        var rounded = Node("op.fillet", ("edges", Select("select.edges", box, "")), ("radius", Mm(3)));
+        Node Shell(double thickness) => Node("op.shell", ("openings", Select("select.faces", rounded, ".GroupBy(Axis.Z).Last()")),
                                              ("thickness", Mm(thickness)), ("side", Choice("inside")));
 
         // Walls thinner than the fillets are made.
@@ -133,7 +134,7 @@ public sealed class ErrorsAsDataTests
     public async Task A_chamfer_too_large_names_every_edge_Kerf_names()
     {
         var box = Box(40, 30, 20);
-        var chamfer = Node("op.chamfer", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("length", Mm(20)));
+        var chamfer = Node("op.chamfer", ("edges", Select("select.edges", box, "")), ("length", Mm(20)));
         var error = Explained((await Run(box, chamfer))[chamfer.Id], "modeling.chamfer-failed", "chamfer", "20 mm", "all 12 of its edges");
         Assert.Equal(Enumerable.Range(0, 12), error.Where.Select(p => p.Number!.Value));
         Assert.Contains("too large", error.Detail, StringComparison.Ordinal);
@@ -143,7 +144,7 @@ public sealed class ErrorsAsDataTests
     public async Task A_shell_thicker_than_the_wall_says_the_thickness()
     {
         var box = Box(40, 30, 20);
-        var shell = Node("op.shell", ("shape", Ref(box)), ("openings", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(16)), ("side", Choice("inside")));
+        var shell = Node("op.shell", ("openings", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(16)), ("side", Choice("inside")));
         var error = Explained((await Run(box, shell))[shell.Id], "result.invalid", "The shell couldn't be made with walls 16 mm thick");
         Assert.Contains("volume is 24000 from 24000", error.Detail, StringComparison.Ordinal);
     }
@@ -165,7 +166,7 @@ public sealed class ErrorsAsDataTests
     public async Task A_draft_Kerf_refuses_names_the_face()
     {
         var box = Box(40, 30, 20);
-        var draft = Node("op.draft", ("shape", Ref(box)), ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5)));
+        var draft = Node("op.draft", ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5)));
         var error = Explained((await Run(box, draft))[draft.Id], "modeling.draft-failed", "draft", "face 5", "5°");
         Assert.Equal("face 5, a flat face of 1200 mm² at (0, 0, 10)", Assert.Single(error.Where).Description);
     }
@@ -174,7 +175,7 @@ public sealed class ErrorsAsDataTests
     public async Task A_selector_Kerf_cant_reduce_names_the_step_and_keeps_Kerfs_words()
     {
         var box = Box(40, 30, 20);
-        var select = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(ShapeKey.Radius).Last()")));
+        var select = Node("select.edges", ("select", Select("select.edges", box, ".GroupBy(ShapeKey.Radius).Last()")));
         var error = Explained((await Run(box, select))[select.Id], "swarf.bad-selector", ".GroupBy(ShapeKey.Radius).Last()", "edges");
         Assert.Equal("Shape could not be reduced to a circle", error.Detail);
         Assert.Contains("GeomType.Circle", error.Try, StringComparison.Ordinal);
@@ -184,7 +185,7 @@ public sealed class ErrorsAsDataTests
     public async Task A_selector_that_selects_nothing_says_what_to_try()
     {
         var box = Box(40, 30, 20);
-        var select = Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".Where(GeomType.Circle)")));
+        var select = Node("select.edges", ("select", Select("select.edges", box, ".Where(GeomType.Circle)")));
         var error = Explained((await Run(box, select))[select.Id], "swarf.selects-nothing", "selects nothing");
         Assert.Null(error.Detail);
     }
@@ -206,7 +207,7 @@ public sealed class ErrorsAsDataTests
     public async Task Every_not_run_names_the_root_failure_however_far_down()
     {
         var box = Box(40, 30, 20);
-        var fillet = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("radius", Mm(20)));
+        var fillet = Node("op.fillet", ("edges", Select("select.edges", box, "")), ("radius", Mm(20)));
         var moved = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(1, 0, 0)));
         var turned = Node("op.rotate", ("shape", Ref(moved)), ("angle", Deg(90)));
         var results = await Run(box, fillet, moved, turned);
@@ -246,7 +247,7 @@ public sealed class ErrorsAsDataTests
         Node[] Nodes()
         {
             var box = Box(40, 30, 20);
-            return [box, Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("radius", Mm(20)))];
+            return [box, Node("op.fillet", ("edges", Select("select.edges", box, "")), ("radius", Mm(20)))];
         }
 
         var nodes = Nodes();
@@ -318,12 +319,12 @@ public sealed class ErrorsAsDataTests
         var nodes = new[]
         {
             box, ball,
-            Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("radius", Mm(20))),
-            Node("op.chamfer", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("length", Mm(20))),
-            Node("op.shell", ("shape", Ref(box)), ("openings", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(16)), ("side", Choice("inside"))),
-            Node("op.draft", ("shape", Ref(box)), ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5))),
-            Node("op.draft", ("shape", Ref(ball)), ("faces", Select("select.faces", ball, "")), ("angle", Deg(5))),
-            Node("select.edges", ("shape", Ref(box)), ("steps", Steps(".GroupBy(ShapeKey.Radius).Last()"))),
+            Node("op.fillet", ("edges", Select("select.edges", box, "")), ("radius", Mm(20))),
+            Node("op.chamfer", ("edges", Select("select.edges", box, "")), ("length", Mm(20))),
+            Node("op.shell", ("openings", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(16)), ("side", Choice("inside"))),
+            Node("op.draft", ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5))),
+            Node("op.draft", ("faces", Select("select.faces", ball, "")), ("angle", Deg(5))),
+            Node("select.edges", ("select", Select("select.edges", box, ".GroupBy(ShapeKey.Radius).Last()"))),
             Sketch("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b"),
         };
         var results = await Run(nodes);

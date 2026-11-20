@@ -14,13 +14,18 @@ public sealed class AppStore
 {
     private readonly Action<Action> _post;
     private readonly Evaluator _evaluator;
+    private readonly TimeProvider _time;
     private CancellationTokenSource? _run;
     private TaskCompletionSource _idle = Completed();
 
     /// <param name="post">Runs an action on the UI thread later (the app's dispatcher, in the app).</param>
-    public AppStore(Action<Action> post, Registry? registry = null, Evaluator? evaluator = null)
+    /// <param name="registry">The operations.</param>
+    /// <param name="evaluator">The evaluator.</param>
+    /// <param name="time">The clock <see cref="Patience"/> is measured by: the system's, but for tests.</param>
+    public AppStore(Action<Action> post, Registry? registry = null, Evaluator? evaluator = null, TimeProvider? time = null)
     {
         _post = post;
+        _time = time ?? TimeProvider.System;
         Registry = registry ?? Registry.Default;
         _evaluator = evaluator ?? new Evaluator(Registry);
     }
@@ -60,6 +65,22 @@ public sealed class AppStore
             return;
         }
 
+        var edited = !ReferenceEquals(before.Graph, after.Graph);
+        if (edited)
+        {
+            // A graph that turns up holding a selector whose debt was paid since (a node pasted from before the fill, a
+            // drag begun before it and dropped after) is given what was paid, here, before it is anything's graph: a
+            // paid debt is never owed again, to be paid by a later and different graph.
+            var filled = Selectors.Filled(after.Graph, PaidAt);
+            if (!ReferenceEquals(filled, after.Graph))
+            {
+                after = after with { Graph = filled, Saved = ReferenceEquals(after.Saved, after.Graph) ? filled : after.Saved };
+            }
+        }
+
+        // The count of edits is the store's to keep: a command that builds a state anew (a file opened) doesn't reset it.
+        after = after with { Edits = edited ? before.Edits + 1 : before.Edits };
+
         // No edit may leave a graph that can't be saved (the review of F3b): checked here, for every edit of the app's
         // and the assistants' alike (a state whose last undo step is the graph before it), before it is made. It is a
         // fault in Swarf if it happens, so it is refused and said, never made and found later when saving fails. A graph
@@ -85,22 +106,599 @@ public sealed class AppStore
             }
         }
 
-        if (!ReferenceEquals(before.Graph, after.Graph))
+        if (edited)
         {
-            after = Commands.WithResults(after, after.Graph, new Dictionary<NodeId, Value>(), evaluating: true);
+            after = Commands.WithResults(after, after.Graph, new Dictionary<NodeId, Value>(), evaluating: true, new Dictionary<SelectorPlace, Value>());
             State = after;
-            Evaluate(after.Graph, after.Editing, after.PreviewWith, null);
+            if (!ReferenceEquals(before.Document, after.Document))
+            {
+                Forget(); // another document: nothing owed to the one before is wanted
+            }
+
+            Owe(after.Graph);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, null, null);
         }
         else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
         {
             // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
             after = Commands.WithResults(after, after.Graph, after.Results, evaluating: true);
             State = after;
-            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
         }
 
         State = after;
         Changed?.Invoke(before, after);
+        if (edited)
+        {
+            // Once the edit is made and said: start on what its graph is owed, if nothing earlier is being settled.
+            Pump();
+        }
+    }
+
+    // ----- What selectors are owed, and paying it (D6 of docs/format-4.md; the rules are Selectors')
+    //
+    // The invariant, which the tests of the store hold it to:
+    //
+    //   A selector that remembers nothing is paid what it selects by the graph in which its debt first appeared, from
+    //   that graph's own evaluation, whatever has been dispatched since: so an edit made before the results arrive can
+    //   never get in ahead and have a changed selection remembered as the right one. A debt that graph couldn't pay
+    //   (the shape failed there, the rule selects nothing, nothing reaches it) floats: it is paid by the first shown
+    //   evaluation to finish with a good selection for it. There was no right answer for a later edit to overtake,
+    //   and the states a maker drags through on the way to mending it are not states they settled on.
+    //
+    // A debt is a selector's Owed at a place where it is written (a node and the way through its arguments): a copy
+    // and its original share an Owed, and are each paid their own selection where both are in the graph that pays.
+    // A place first seen while the debt is still waited for, or already paid, at an earlier place, and holding the same
+    // selector there (the same shape, by the same reference, and the same steps), is the same selection: a copy, or a
+    // node cut and pasted, before the answer arrived. It waits for that earlier answer and is given its payment, and
+    // warns, as any selector does, if it selects otherwise in its own graph; were it owed by its own graph instead, a
+    // copy made after an edit and before the answer would remember the edit's selection in silence. A copy whose shape
+    // was followed to another (a group duplicated with its solid inside, a paste onto another solid) is another
+    // selection, and is owed by its own graph.
+    //
+    // How: when a graph becomes the shown one, each debt in it that no earlier shown graph held is new, and the graph
+    // is queued (_owing) for one evaluation of its own, whole, that no later edit cancels (the evaluator shares its
+    // work with the run that shows results, so this costs what the edit changed and no more). The queue is bounded by
+    // new debts, not by edits: a drag, or any run of edits that makes no new debt, queues nothing. The head of the
+    // queue is evaluated, one at a time; what it pays goes into the ledger (_debts), and the ledger is applied to every
+    // graph the state holds: the shown one, the saved one, each undo and redo step. What it couldn't pay floats, and
+    // each shown run that finishes pays what floats and it selects well (Paying).
+    //
+    // An evaluation that fails with an exception (the evaluator itself, not the graph) has not shown that its graph
+    // couldn't pay, so its debts don't float, to be paid in silence by a later and perhaps edited graph. They stay
+    // owed and unpaid where they are: each warns that nothing is remembered, with Remember this selection beside it,
+    // and the failure is said on the node as the evaluator's failures are (swarf.evaluator-failed). Nothing is
+    // remembered there until the maker or an assistant remembers it; the evaluation has answered, so nothing waits.
+    //
+    // What ends a queued evaluation besides its answer:
+    //
+    //   - Another document. The queue is dropped when AppState.Document changes, and what is running is cancelled.
+    //   - Nothing needing it. One whose debts no graph the state still holds carries (shown, saved, undo, redo) is
+    //     cancelled and dropped (Abandon): a graph that brings such a debt back is owed anew.
+    //   - Patience. Nothing waits for ever on an evaluation of a graph the maker has left. Once the shown graph has
+    //     settled, the evaluation at the head of the queue is waited for at most Patience more; then it is set aside
+    //     (GiveUp). It goes on running, and what it pays when it answers is paid then, as a fill: it is still the only
+    //     evaluation that may pay its debts, so a slow answer is never overtaken. But nothing waits for it any longer:
+    //     the queue moves on to the next, Idle finishes (so an assistant's tool call returns), and the results held
+    //     back while the answer was on its way are shown, each selector still owed warning that nothing is remembered
+    //     (swarf.selection-not-remembered), with Remember this selection beside it. That is what the maker and the
+    //     assistant are told: what is so. If the answer comes, the warning goes, or becomes that the selection changed.
+    //
+    // Paying is a fill, not an edit: no undo step, the document no more changed than it was (AppState.Dirty), the
+    // count of edits untouched (AppState.Edits), and what the last edit said left exactly as it was.
+
+    /// <summary>How long, once the shown graph has settled, the store waits for an evaluation owed to a graph from
+    /// before (the answer to what a selector selected when it was made) before it stops holding anything back for it.
+    /// The evaluation goes on, and pays when it answers; see the store's notes on what is owed.</summary>
+    public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How many graphs are queued for an evaluation of their own, waiting or running: one for each graph
+    /// that brought a new debt, never one for each edit (for the tests, and anything that wants to know).</summary>
+    public int Queued => _owing.Count;
+
+    /// <summary>How many such evaluations were set aside, patience being out, and still run on: what they pay is paid
+    /// when they answer, but nothing waits for them.</summary>
+    public int SetAside => _setAside.Count;
+
+    // Each debt, by its identity. Weak, so a selector long gone takes its entry with it.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Owed, Debt> _debts = new();
+
+    // What each graph holds that is owed, by its debt and place: worked out once for each graph, which is immutable.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, HashSet<(Owed, SelectorPlace)>> _holds = new();
+
+    // The graphs owed an evaluation, oldest first; and those set aside, still running, whose answer is still wanted.
+    private readonly List<Owing> _owing = [];
+    private readonly List<Owing> _setAside = [];
+
+    // The shown graph's debts, each with the place it is held at; and whether it holds any at all.
+    private List<(Debt Debt, SelectorPlace Place)> _shownDebts = [];
+
+    // Whether something was paid that the state hasn't been given yet.
+    private bool _toFill;
+
+    // The timer for the evaluation now waited on, once the shown graph has settled.
+    private ITimer? _patience;
+    private Owing? _patient;
+
+    // A debt: at each place it has been seen in a shown graph, the evaluation it waits on (null once that answered
+    // without paying it: it floats), and what each place was paid; the selector each place has been seen holding, to
+    // know a place that turns up later holding the same one; and for such a place, the place it is paid as.
+    private sealed class Debt
+    {
+        public Dictionary<SelectorPlace, Owing?> Waits { get; } = [];
+        public Dictionary<SelectorPlace, Core.Selection.Expectation> Paid { get; } = [];
+        public Dictionary<SelectorPlace, List<Same>> Seen { get; } = [];
+        public Dictionary<SelectorPlace, SelectorPlace> Leaders { get; } = [];
+
+        public bool Knows(SelectorPlace place) => Waits.ContainsKey(place) || Paid.ContainsKey(place);
+
+        public void See(SelectorPlace place, Same same)
+        {
+            if (!Seen.TryGetValue(place, out var seen))
+            {
+                Seen[place] = seen = [];
+            }
+
+            if (!seen.Any(s => s.Is(same)))
+            {
+                seen.Add(same);
+            }
+        }
+
+        // The places still known to the ledger that have held this same selector: the paid ones first.
+        public IEnumerable<SelectorPlace> Like(Same same) =>
+            Seen.Where(e => Knows(e.Key) && e.Value.Any(s => s.Is(same))).Select(e => e.Key).OrderBy(p => Paid.ContainsKey(p) ? 0 : 1);
+
+        public bool Pending(SelectorPlace place) =>
+            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is { GivenUp: false, Failure: null };
+
+        // Why the evaluation a place waits on failed, where it did: the place is then owed, unpaid, until the maker or
+        // an assistant remembers what it selects.
+        public Exception? Failed(SelectorPlace place) =>
+            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) ? owing?.Failure : null;
+
+        public bool WaitsOn(SelectorPlace place, Owing owing) =>
+            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var waits) && ReferenceEquals(waits, owing);
+
+        public bool Floats(SelectorPlace place) => !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is null;
+    }
+
+    // What makes two places that share a debt the same selection: the shape it is of, by the same reference, its steps,
+    // and the function whose body it is in (an input's name means that function's input, and no other's).
+    private readonly record struct Same(Argument Of, Core.Selection.SelectorSteps? Steps, string? Function)
+    {
+        public static Same At(Graph graph, SelectorPlace place, Selector selector) =>
+            new(selector.Of, selector.Steps, Tree.FunctionOf(graph, place.Node)?.Id);
+
+        public bool Is(Same other) => Literals.Same(Of, other.Of) && Equals(Steps, other.Steps) && Function == other.Function;
+    }
+
+    private sealed class Owing(Graph graph)
+    {
+        public Graph Graph { get; } = graph;
+        public List<(Owed Owed, Debt Debt, SelectorPlace Place)> Debts { get; } = [];
+        public CancellationTokenSource Cancel { get; } = new();
+        public bool Running { get; set; }
+        public bool GivenUp { get; set; }
+        public bool Answered { get; set; }
+        public Exception? Failure { get; set; }
+    }
+
+    // What the ledger pays a selector owed at a place: what that place was paid; or, at a place no shown graph has held
+    // it at, what was paid at a place that held the same selector (see the notes above). Nothing for a place still
+    // waiting, or floating: it is paid as it is there; nor for another selection, which its own graph pays.
+    private Core.Selection.Expectation? PaidAt(Graph graph, SelectorPlace place, Selector selector)
+    {
+        if (!_debts.TryGetValue(selector.Owed, out var debt))
+        {
+            return null;
+        }
+
+        if (debt.Paid.TryGetValue(place, out var paid))
+        {
+            return paid;
+        }
+
+        return debt.Waits.ContainsKey(place) ? null
+            : debt.Like(Same.At(graph, place, selector)).Where(debt.Paid.ContainsKey).Select(like => debt.Paid[like]).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// A graph with what this store has paid given to the selectors in it that are still owed it: for a graph made
+    /// from an older state (a drag's preview, begun before a fill arrived) that is about to be compared with the one
+    /// shown. <see cref="Dispatch"/> does the same to every graph it is given.
+    /// </summary>
+    public Graph Filled(Graph graph) => Selectors.Filled(graph, PaidAt);
+
+    // A graph that has just become the shown one: each debt in it that no earlier shown graph held is owed this
+    // graph's evaluation, and the graph is queued for it; but a place holding the same selector as one the debt is
+    // known at waits for that one's answer, or is given its payment (see the notes above). (What the store has paid
+    // was given to it on its way in, so what it still owes is unpaid.)
+    private void Owe(Graph graph)
+    {
+        _shownDebts = [];
+        var owing = new Owing(graph);
+        var owed = Selectors.All(graph).Where(found => found.Selector.IsOwed)
+            .Select(found => (found.Place, found.Selector.Owed, Debt: _debts.GetValue(found.Selector.Owed, _ => new Debt()), Same: Same.At(graph, found.Place, found.Selector)))
+            .ToList();
+
+        // What each known place holds now, first: an edit that moved the original's shape and copied it at once makes
+        // a copy of the selector as it now is.
+        foreach (var (place, _, debt, same) in owed.Where(o => o.Debt.Knows(o.Place)))
+        {
+            debt.See(place, same);
+        }
+
+        foreach (var (place, owedBy, debt, same) in owed)
+        {
+            _shownDebts.Add((debt, place));
+            if (debt.Knows(place))
+            {
+                continue;
+            }
+
+            if (debt.Like(same).Cast<SelectorPlace?>().FirstOrDefault() is { } like)
+            {
+                Follow(owedBy, debt, place, like);
+            }
+            else
+            {
+                debt.Waits[place] = owing;
+                debt.Leaders.Remove(place); // owed anew, by this graph: no longer paid as another place
+                owing.Debts.Add((owedBy, debt, place));
+            }
+
+            debt.See(place, same);
+        }
+
+        if (owing.Debts.Count > 0)
+        {
+            _owing.Add(owing);
+        }
+    }
+
+    // A place holding the same selector as one the debt is known at: given what that was paid, or waiting with it for
+    // the same answer (floating with it, where that answer couldn't pay), and paid then as the place that answer is of.
+    private void Follow(Owed owed, Debt debt, SelectorPlace place, SelectorPlace like)
+    {
+        if (debt.Paid.TryGetValue(like, out var paid))
+        {
+            Pay(debt, place, paid);
+            return;
+        }
+
+        var waits = debt.Waits[like];
+        debt.Waits[place] = waits;
+        debt.Leaders[place] = debt.Leaders.GetValueOrDefault(like, like);
+        if (waits is { Answered: false })
+        {
+            waits.Debts.Add((owed, debt, place));
+        }
+    }
+
+    // Another document: nothing owed to the one before is wanted.
+    private void Forget()
+    {
+        foreach (var owing in _owing.Concat(_setAside).ToList())
+        {
+            Drop(owing);
+        }
+
+        _owing.Clear();
+        _setAside.Clear();
+    }
+
+    // An evaluation no longer wanted: cancelled, and its debts' places no longer waiting on it, so a graph that brings
+    // one back is owed anew.
+    private static void Drop(Owing owing)
+    {
+        owing.Cancel.Cancel();
+        foreach (var (_, debt, place) in owing.Debts)
+        {
+            if (debt.Waits.TryGetValue(place, out var waits) && ReferenceEquals(waits, owing))
+            {
+                debt.Waits.Remove(place);
+            }
+        }
+    }
+
+    // Drops each queued or set-aside evaluation whose debts no graph the state holds still carries.
+    private void Abandon()
+    {
+        if (_owing.Count == 0 && _setAside.Count == 0)
+        {
+            return;
+        }
+
+        var s = State;
+        var graphs = new HashSet<Graph>(ReferenceEqualityComparer.Instance) { s.Graph, s.Saved, s.ResultsOf };
+        graphs.UnionWith(s.History.Undo.Select(step => step.Graph));
+        graphs.UnionWith(s.History.Redo.Select(step => step.Graph));
+        var held = graphs.Select(Held).ToList();
+        bool Needed(Owing owing) => owing.Debts.Any(d => d.Debt.WaitsOn(d.Place, owing) && held.Any(h => h.Contains((d.Owed, d.Place))));
+        foreach (var owing in _owing.Concat(_setAside).Where(o => !Needed(o)).ToList())
+        {
+            Drop(owing);
+            _owing.Remove(owing);
+            _setAside.Remove(owing);
+        }
+    }
+
+    private HashSet<(Owed, SelectorPlace)> Held(Graph graph) =>
+        _holds.GetValue(graph, g => [.. Selectors.All(g).Where(found => found.Selector.IsOwed).Select(found => (found.Selector.Owed, found.Place))]);
+
+    // Settles the queue as far as it can be: the head paid from its evaluation once that is in, or its evaluation
+    // started; what floats paid from the shown graph's finished run; then whatever was paid applied to the state.
+    // Whether results were held back before is given by a caller that changed what is waited for itself.
+    private void Pump(bool waited = false)
+    {
+        waited |= Waiting;
+        Abandon();
+        while (_owing.Count > 0)
+        {
+            var head = _owing[0];
+            if (!head.Answered && head.Debts.Any(d => d.Debt.Pending(d.Place)))
+            {
+                if (!head.Running)
+                {
+                    head.Running = true;
+                    Settle(head);
+                }
+
+                break;
+            }
+
+            _owing.RemoveAt(0);
+        }
+
+        if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
+        {
+            Paying(shown.Graph, shown.Selections, shown.Editing, shown.PreviewWith);
+        }
+
+        Wait();
+        if (_toFill)
+        {
+            _toFill = false;
+            Fill();
+        }
+        else if (waited && !Waiting && _shown is { } settled && ReferenceEquals(settled.Graph, State.Graph))
+        {
+            // The shown graph has settled and nothing it holds is waited for any longer: its results, held back while
+            // the answer was on its way, are shown as they are, warning where nothing is remembered.
+            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections));
+        }
+
+        Idled();
+    }
+
+    // An evaluation's answer: each of its debts' places still waiting on it is paid its own selection there (a place
+    // that holds the same selector as one in that graph, that one's), or floats.
+    private void Answer(Owing owing, Selectors.Evaluation evaluation)
+    {
+        owing.Answered = true;
+        var payments = Selectors.Payments(owing.Graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
+        foreach (var (_, debt, place) in owing.Debts)
+        {
+            if (!debt.Waits.TryGetValue(place, out var waits) || !ReferenceEquals(waits, owing) || debt.Paid.ContainsKey(place))
+            {
+                continue;
+            }
+
+            debt.Waits[place] = null;
+            if (payments.TryGetValue(debt.Leaders.GetValueOrDefault(place, place), out var expect))
+            {
+                Pay(debt, place, expect);
+            }
+        }
+    }
+
+    private void Pay(Debt debt, SelectorPlace place, Core.Selection.Expectation expect)
+    {
+        debt.Paid[place] = expect;
+        _toFill = true;
+    }
+
+    // What floats, paid from a shown run that has finished: each debt the graph holds whose own graph couldn't pay it,
+    // where the run gave a good selection for it. A function's body only where the run previewed it with the call it is
+    // always paid from (Selectors.Evaluated's choice), so that which call the maker is looking at never decides.
+    private void Paying(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> selections, string? editing, NodeId? previewWith)
+    {
+        foreach (var (place, owed, expect) in Selectors.Payments(graph, selections.GetValueOrDefault))
+        {
+            if (_debts.TryGetValue(owed, out var debt) && debt.Floats(place) &&
+                (Tree.FunctionOf(graph, place.Node) is not { } function || function.Id != editing ||
+                 Tree.PreviewCall(graph, function.Id, previewWith) == Tree.PreviewCall(graph, function.Id, null)))
+            {
+                Pay(debt, place, expect);
+            }
+        }
+    }
+
+    // Evaluates a queued graph whole, off the UI thread, and comes back with what it gave. Never cancelled by an edit:
+    // that is the point of it. Cancelled only when it is no longer wanted (another document, or no graph holds its
+    // debts).
+    private void Settle(Owing owing)
+    {
+        _ = Task.Run(async () =>
+        {
+            Selectors.Evaluation? evaluation = null;
+            Exception? failure = null;
+            try
+            {
+                evaluation = await Selectors.Evaluated(owing.Graph, _evaluator, owing.Cancel.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (owing.Cancel.IsCancellationRequested)
+            {
+                return; // dropped: nothing waits for it
+            }
+            catch (Exception e)
+            {
+                // The evaluator itself failed: that says nothing of what this graph's selectors select, so nothing is
+                // paid and nothing floats (see the notes above). The run that shows results is of another graph, which
+                // may well succeed, so the failure is kept here, to be said where the debts are.
+                failure = e;
+            }
+
+            _post(() =>
+            {
+                if (owing.Cancel.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                // Whether results were held back is asked before the answer, which may end the wait. A failure is to be
+                // said on results already shown, too (patience out), so they are shown again.
+                var waited = Waiting || failure is not null;
+                if (failure is not null)
+                {
+                    (owing.Answered, owing.Failure) = (true, failure);
+                }
+                else
+                {
+                    Answer(owing, evaluation!);
+                }
+
+                _setAside.Remove(owing);
+                Pump(waited);
+            });
+        });
+    }
+
+    // Once the shown graph has settled, the evaluation it waits on is given Patience to answer, and no more.
+    private void Wait()
+    {
+        var head = _owing.Count > 0 && _owing[0] is { Running: true, Answered: false } running ? running : null;
+        if (head is null || !_finished)
+        {
+            if (head is null)
+            {
+                (_patience, _patient) = (Stop(_patience), null);
+            }
+
+            return;
+        }
+
+        if (!ReferenceEquals(_patient, head))
+        {
+            Stop(_patience);
+            _patient = head;
+            _patience = _time.CreateTimer(_ => _post(() => GiveUp(head)), null, Patience, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private static ITimer? Stop(ITimer? timer)
+    {
+        timer?.Dispose();
+        return null;
+    }
+
+    // Patience is out: the evaluation is set aside, still running and still the one to pay its debts, but waited for
+    // no longer (see the notes above).
+    private void GiveUp(Owing owing)
+    {
+        if (!ReferenceEquals(_patient, owing))
+        {
+            return;
+        }
+
+        (_patience, _patient) = (Stop(_patience), null);
+        if (owing.Answered || !_owing.Remove(owing))
+        {
+            return;
+        }
+
+        var waited = Waiting;
+        owing.GivenUp = true;
+        _setAside.Add(owing);
+        Pump(waited);
+    }
+
+    // What was paid, given to every graph the state holds. Where the shown graph is one of them it is worked out
+    // again, which costs next to nothing (a selection is cached by its shape and its rule, and neither changed) and
+    // brings back the nodes that were held back, now with nothing to warn of.
+    private void Fill()
+    {
+        var before = State;
+        var after = Selectors.Filled(before, PaidAt);
+        if (ReferenceEquals(before, after))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(before.Graph, after.Graph))
+        {
+            State = after; // only the history, or the saved graph
+            Changed?.Invoke(before, after);
+            return;
+        }
+
+        if (ReferenceEquals(_good, before.Graph))
+        {
+            _good = after.Graph; // a selector given what it selects saves as surely as it did without
+        }
+
+        after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true);
+        State = after;
+        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
+        Changed?.Invoke(before, after);
+    }
+
+    // No warning while the answer is on its way: while the shown graph holds a debt whose own graph's evaluation is
+    // still waited for, a node whose result warns that a selector remembers nothing is shown as being worked out, like
+    // any stale result. Once that has answered (or patience is out), what still remembers nothing says so.
+    private bool Waiting => _shownDebts.Any(d => d.Debt.Pending(d.Place));
+
+    // Whether the shown graph holds anything owed at all: while its run is still going, a debt that floats may yet be
+    // paid by it, so that is held back too.
+    private bool Owes => _shownDebts.Any(d => !d.Debt.Paid.ContainsKey(d.Place));
+
+    private static IReadOnlyDictionary<NodeId, Value> Withheld(IReadOnlyDictionary<NodeId, Value> results) =>
+        results.Any(r => NotRemembered(r.Value))
+            ? results.Where(r => !NotRemembered(r.Value)).ToDictionary(r => r.Key, r => r.Value)
+            : results;
+
+    // Results with the failure of each evaluation owed to the shown graph's debts that failed said on the node that
+    // holds the debt, as the evaluator's own failures are said: so a fault in Swarf is reported, not lost.
+    private IReadOnlyDictionary<NodeId, Value> Said(IReadOnlyDictionary<NodeId, Value> results)
+    {
+        Dictionary<NodeId, Value>? said = null;
+        foreach (var (debt, place) in _shownDebts)
+        {
+            if (debt.Failed(place) is { } failure && results.TryGetValue(place.Node, out var value) && !value.Warnings.Any(w => w.Code == EvaluatorFailed))
+            {
+                said ??= new Dictionary<NodeId, Value>(results);
+                said[place.Node] = value with
+                {
+                    Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work out what this selected in the graph it was made in, so nothing is remembered.")
+                    {
+                        Try = "This is a fault in Swarf: please report it, with the file. Then check the selection, and remember it.",
+                        Detail = failure.Message,
+                    }],
+                };
+            }
+        }
+
+        return said ?? results;
+    }
+
+    private const string EvaluatorFailed = "swarf.evaluator-failed";
+
+    private static bool NotRemembered(Value value) => value.Warnings.Any(w => w.Code == BuiltIn.NotRemembered);
+
+    // The last results a finished run gave for the shown graph, whole, with how its functions were previewed: what is
+    // shown once nothing is held back, and what pays what floats.
+    private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith)? _shown;
+
+    // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
+    private bool _finished = true;
+
+    private void Idled()
+    {
+        if (_finished && _owing.Count == 0)
+        {
+            _idle.TrySetResult();
+        }
     }
 
     // The last graph an edit was checked to leave saveable, so the next edit's check needn't check the graph before it.
@@ -110,37 +708,55 @@ public sealed class AppStore
     private static bool Edited(AppState before, AppState after) =>
         !ReferenceEquals(before.Graph, after.Graph) && after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph);
 
-    private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start)
+    private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
+                          IReadOnlyDictionary<SelectorPlace, Value>? startSelections)
     {
         _run?.Cancel();
         var run = new CancellationTokenSource();
         _run = run;
+        _finished = false;
+        _shown = null;
         if (_idle.Task.IsCompleted)
         {
             _idle = new TaskCompletionSource();
         }
 
-        var idle = _idle;
         var results = start is null ? new Dictionary<NodeId, Value>() : new Dictionary<NodeId, Value>(start);
+        var selections = startSelections is null ? new Dictionary<SelectorPlace, Value>() : new Dictionary<SelectorPlace, Value>(startSelections);
         var gate = new object();
         void Publish(bool finished)
         {
             Dictionary<NodeId, Value> copy;
+            Dictionary<SelectorPlace, Value> selected;
             lock (gate)
             {
                 copy = new Dictionary<NodeId, Value>(results);
+                selected = new Dictionary<SelectorPlace, Value>(selections);
             }
 
             _post(() =>
             {
-                if (!run.IsCancellationRequested)
+                if (run.IsCancellationRequested)
                 {
-                    Dispatch(s => Commands.WithResults(s, graph, copy, evaluating: !finished));
+                    return;
                 }
 
-                if (finished && ReferenceEquals(_run, run))
+                // Finished, it pays what floats and it selects well (and then is worked out again, filled).
+                var paying = false;
+                if (finished)
                 {
-                    idle.TrySetResult();
+                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith));
+                    Paying(graph, selected, editing, previewWith);
+                    paying = _toFill;
+                }
+
+                // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
+                // settled: what would warn that nothing is remembered is held back.
+                var waiting = Waiting || paying || (!finished && Owes);
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected));
+                if (finished)
+                {
+                    Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
                 }
             });
         }
@@ -159,17 +775,25 @@ public sealed class AppStore
                     Publish(finished: false);
                 }
 
+                void OnSelection(SelectorResult r)
+                {
+                    lock (gate)
+                    {
+                        selections[r.Place] = r.Value;
+                    }
+                }
+
                 // The graph first, noting each call's inputs; then a preview of each function's body (C8), so its nodes
                 // show results while it is edited: with the chosen call's inputs, or the first call's, or the defaults.
                 // Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c).ConfigureAwait(false);
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c, OnSelection).ConfigureAwait(false);
                 var previews = graph.Functions.Select(f =>
                 {
                     var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
                     var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
-                    return _evaluator.Preview(graph, f, given, run.Token, OnResult);
-                });
+                    return _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection);
+                }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)
                 {
@@ -192,7 +816,7 @@ public sealed class AppStore
                 {
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(node.Id, new ErrorValue("swarf.evaluator-failed", "Swarf couldn't work this out.")
+                        results.TryAdd(node.Id, new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
                             Detail = e.Message,

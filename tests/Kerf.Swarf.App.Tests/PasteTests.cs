@@ -19,7 +19,7 @@ public sealed class PasteTests
     public void A_paste_is_a_copy_after_the_selected_node_that_nothing_uses_keeping_a_free_name()
     {
         var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", Mm(1))).WithName("eased");
+        var fillet = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1))).WithName("eased");
         var graph = Graph.Of(plate, fillet);
         var clip = Clip.Of(graph, fillet.Id)!;
 
@@ -30,7 +30,7 @@ public sealed class PasteTests
         var pasted = back.Graph.Nodes[1];
         Assert.NotEqual(fillet.Id, pasted.Id);
         Assert.Equal("eased", pasted.Name);
-        Assert.Equal(new NodeReference(plate.Id), pasted.Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), Sel.Of(pasted));
 
         var (again, _) = Commands.Paste(AppState.Empty with { Graph = graph, Selected = fillet.Id }, Registry, clip);
         Assert.Equal(["plate", "eased", "eased2"], again.Graph.Nodes.Select(n => n.Name));
@@ -183,14 +183,17 @@ public sealed class PasteTests
         Assert.Null(refused);
         var copy = after.Graph[after.Told!.Node!.Value];
         Assert.Equal(raised.Id, after.Graph.Nodes[after.Graph.Find(copy.Id)!.Index - 1].Id);
-        Assert.False(copy.Arguments.ContainsKey("shape")); // a shape has no default: the copy says it needs one
-        Assert.Contains(after.Told.Missing, c => c.Node == copy.Id && c.Parameter == "shape");
+        // Its edges were of what the if works on, which can't be seen out here: the selector keeps its rule, and its shape
+        // is a missing input, saying so (D4: a selector always says what it selects of).
+        Assert.IsType<Missing>(Sel.Of(copy));
+        Assert.Equal(Sel.In(ease).Steps, Sel.In(copy).Steps);
+        Assert.Contains(after.Told.Missing, c => c.Node == copy.Id && c.Parameter == "edges");
         Assert.Contains("missing, as what it used can't be seen where it was pasted", Telling.Text(after.Graph, Registry, after.Told), StringComparison.Ordinal);
 
         // Pasted beside the original, inside the same if, it means what it meant: kept.
         var (beside, _) = Commands.Paste(AppState.Empty with { Graph = program, Selected = ease.Id }, Registry, Clip.Of(program, ease.Id)!);
         var twin = beside.Graph[beside.Told!.Node!.Value];
-        Assert.Equal(new NodeReference(eased.Id), twin.Arguments["shape"]);
+        Assert.Equal(new NodeReference(eased.Id), Sel.Of(twin));
         Assert.Empty(beside.Told.Missing);
     }
 

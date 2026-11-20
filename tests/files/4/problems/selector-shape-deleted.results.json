@@ -1,0 +1,14 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.missing-input",
+    "cause": "1",
+    "warnings": []
+  },
+  "2": {
+    "kind": "error",
+    "code": "swarf.not-run",
+    "cause": "1",
+    "warnings": []
+  }
+}

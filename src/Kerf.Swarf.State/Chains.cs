@@ -137,11 +137,16 @@ public static class Chains
 
     /// <summary>
     /// Whether what a node gives is something an operation's lead takes. Edges and faces are taken from a selection or
-    /// selected from a solid or a sketch; what an if or a loop works on is a shape, never a number that happens to be
-    /// above it; a kind that can't be told is taken, and says so on the node if it doesn't suit.
+    /// selected from a solid or a sketch (a fillet's lead is its edges: D4), but a selector node, which holds its own
+    /// selector, selects only of a solid or a sketch: never a name for another node's selection. An operation that
+    /// carries the selection's shape on (a fillet, a shell) reshapes a solid, so a sketch above it is stepped over, as
+    /// it was when such an operation took the solid itself. What an if or a loop works on is a shape, never a number
+    /// that happens to be above it; a kind that can't be told is taken, and says so on the node if it doesn't suit.
     /// </summary>
     public static bool Fits(Operation operation, Parameter lead, ValueKind gives) =>
-        lead.Kind is ValueKind.Edges or ValueKind.Faces ? gives == lead.Kind || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Any
+        lead.Kind is ValueKind.Edges or ValueKind.Faces
+            ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Any ||
+              gives == ValueKind.Sketch && operation.Chain.Base != lead.Name
         : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Any
         : gives == ValueKind.Any || lead.Accepts(gives);
 
@@ -153,12 +158,22 @@ public static class Chains
     public static Candidate? Lead(Graph graph, Registry registry, Operation operation, Spot spot) =>
         operation.Lead is { } lead ? Above(graph, registry, spot).FirstOrDefault(c => Fits(operation, lead, c.Gives)) : null;
 
+    /// <summary>
+    /// Whether what a node gives can be an operation's base where the node is spliced in (rule 1, read for the base):
+    /// what the base input takes; or, for a base that is a selection (D4), a solid for the selection to be of. Never
+    /// another node's selection: a spliced fillet keeps its own selector, and its shape is the one thing that changes.
+    /// </summary>
+    public static bool CarriesOn(Operation operation, Parameter @base, ValueKind gives) =>
+        Chain.IsSelection(@base.Kind) ? gives is ValueKind.Part or ValueKind.Any : Fits(operation, @base, gives);
+
     // ----- The base, and the chain of bases
 
     /// <summary>
-    /// The plain reference in a node's base input (D1): the node, the block's owner or the function's input whose shape
-    /// its result carries on, with the parameter. Null if the node has no base as it is set, or its base input isn't a
-    /// reference to a whole result.
+    /// The plain reference to a node's base (D1): the node, the block's owner or the function's input whose shape its
+    /// result carries on, with the base's parameter. For an operation whose base is a selection (a fillet's edges, a
+    /// shell's openings: D4), that is the shape the selection is of: its selector's <c>of</c>, the one reference there
+    /// is to it (<see cref="ShapeOf"/>). Null if the node has no base as it is set, or its base isn't a reference to a
+    /// whole result.
     /// </summary>
     public static (Parameter Parameter, Argument Reference)? BaseOf(Graph graph, Registry registry, Node node)
     {
@@ -168,12 +183,50 @@ public static class Chains
             return null;
         }
 
-        return argument switch
+        var reference = Chain.IsSelection(parameter.Kind) ? ShapeOf(graph, argument) : Plain(graph, argument);
+        return reference is null ? null : (parameter, reference);
+    }
+
+    // A reference to a whole result: a node, a function's input, or a path that reaches a node through groups and lists.
+    private static Argument? Plain(Graph graph, Argument argument) => argument switch
+    {
+        NodeReference or Input => argument,
+        PathReference path when References.Resolve(graph, path) is { Left.Count: 0 } => argument,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The shape a selection given for an input is of (D4), as the plain reference to it: a selector's own <c>of</c>;
+    /// or, where the input refers to an Edges or a Faces node, that node's selector's. Null where it can't be told from
+    /// the graph (a selection a function gives, or one whose shape was deleted).
+    /// </summary>
+    public static Argument? ShapeOf(Graph graph, Argument selection) => selection switch
+    {
+        Selector selector => Plain(graph, selector.Of),
+        NodeReference or PathReference when References.Resolve(graph, selection) is { Left.Count: 0 } reached &&
+                                            graph.Find(reached.Target)?.Node is { } node && Selectors.In(node, null) is { } named => Plain(graph, named.Of),
+        _ => null,
+    };
+
+    /// <summary>
+    /// A node with its base set to a reference (D1): the base input itself, or, where the base is a selection, its
+    /// selector's <c>of</c>, keeping its steps and what it selected when made. Null where it can't be set on this node:
+    /// it has no base as it is set, or its selection is a named one (an Edges or a Faces node's), whose shape is that
+    /// node's to say.
+    /// </summary>
+    public static Node? WithBase(Graph graph, Registry registry, Node node, Argument reference)
+    {
+        if (Commands.OperationOf(graph, registry, node.Operation) is not { } operation || operation.Base(node.Arguments) is not { } parameter)
         {
-            NodeReference or Input => (parameter, argument),
-            PathReference path when References.Resolve(graph, path) is { Left.Count: 0 } => (parameter, argument),
-            _ => null,
-        };
+            return null;
+        }
+
+        if (!Chain.IsSelection(parameter.Kind))
+        {
+            return node.WithArgument(parameter.Name, reference);
+        }
+
+        return node.Arguments.GetValueOrDefault(parameter.Name) is Selector selector ? node.WithArgument(parameter.Name, selector.Following(inner => ReferenceEquals(inner, selector.Of) ? reference : inner)) : null;
     }
 
     /// <summary>
@@ -242,7 +295,7 @@ public static class Chains
     /// <summary>
     /// A node with a base takes its base's place for everything below it (D2, rule 3): every plain reference to the
     /// base in the nodes after it in its block, and in whatever is nested in them, becomes a reference to it: targets,
-    /// tools, leads, a selector's solid, an if's or a loop's From. That is a timeline's meaning: a step put into the
+    /// tools, leads, a selector's shape (and so the solid a fillet below works on), an if's or a loop's From. That is a timeline's meaning: a step put into the
     /// history changes what every later step sees. Never changed: a path into the base (<c>plate.length</c> is its
     /// named value, not its shape), and any reference from outside the node's block. The base may be a node, the
     /// block's owner or a function's input.
@@ -291,27 +344,9 @@ public static class Chains
 
         Argument Replaced(Argument argument)
         {
-            if (argument.Equals(@base))
-            {
-                return self;
-            }
-
-            if (argument is not Call call)
-            {
-                return argument;
-            }
-
-            var arguments = call.Arguments;
-            foreach (var (name, inner) in call.Arguments)
-            {
-                var now = Replaced(inner);
-                if (!ReferenceEquals(now, inner))
-                {
-                    arguments = arguments.SetItem(name, now);
-                }
-            }
-
-            return ReferenceEquals(arguments, call.Arguments) ? call : call with { Arguments = arguments };
+            // A reference written inside a call or a selector (its shape, a number a step takes) is a reference like any
+            // other (Nested). The one thing left alone is a node a selector's step names for what it made (D2.3, D5).
+            return argument.Equals(@base) ? self : Nested.With(argument, Replaced, takingPlace: true);
         }
     }
 

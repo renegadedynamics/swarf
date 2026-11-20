@@ -39,14 +39,11 @@ public static class PlaneArguments
 
     /// <summary>Whether an argument is a selector, directly or as a plane moved along its normal: where the inspector's
     /// steps and the picks change it.</summary>
-    public static Call? SelectorIn(Argument? argument) =>
-        Split(argument).Base is Call c && Selectors.OfOperation(c.Operation) is not null ? c : null;
+    public static Selector? SelectorIn(Argument? argument) => Split(argument).Base as Selector;
 
     /// <summary>The argument with the selector in it replaced, keeping any distance it is moved by.</summary>
-    public static Argument WithSelector(Argument? argument, Call selector) =>
-        Split(argument) is ({ } start, var distance) && start is Call c && Selectors.OfOperation(c.Operation) is not null && distance is not null
-            ? Join(selector, distance)
-            : selector;
+    public static Argument WithSelector(Argument? argument, Selector selector) =>
+        Split(argument) is (Selector, { } distance) ? Join(selector, distance) : selector;
 
     /// <summary>The operation that moves an axis, keeping its direction, to pass through a point.</summary>
     public const string AxisThrough = "axis.through";
@@ -66,8 +63,8 @@ public static class PlaneArguments
                 return plane;
             case Literal { Value: AxisValue { Key: { } axis } }:
                 return axis;
-            case Call c when nameBefore && Selectors.OfOperation(c.Operation) is not null:
-                return SelectorText(graph, from, c);
+            case Selector selector when nameBefore:
+                return Selectors.Written(graph, from, selector);
             case Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var axis) && c.Arguments.TryGetValue("point", out var point):
                 return $"{Part(axis)} through {Expressions.Write(graph, from, point)}";
             case Call { Operation: Offset } c when Split(c) is ({ } start, { } distance):
@@ -87,22 +84,6 @@ public static class PlaneArguments
         }
 
         string Part(Argument a) => Text(graph, registry, from, a, nameBefore) ?? NodeText.Argument(graph, registry, from, a, nameBefore: nameBefore);
-    }
-
-    // A selector as the tools read it: faces(.GroupBy(Axis.Z).Last()) of the node before, faces(@plate: …) of another by
-    // name. Null where its solid has no name the node can use (it is then said in words, as the row says it).
-    private static string? SelectorText(Graph graph, NodeId? from, Call selector)
-    {
-        var word = Selectors.OfOperation(selector.Operation) == Core.Selection.SelectorOf.Edges ? "edges" : "faces";
-        var steps = (selector.Arguments.GetValueOrDefault("steps") as Literal)?.Value is TextValue t ? t.Text : "";
-        if (from is not { } at || !selector.Arguments.TryGetValue("shape", out var shape) || shape is not NodeReference r)
-        {
-            return null;
-        }
-
-        return r.Node == Tree.Before(graph, at) ? $"{word}({steps})"
-            : Scopes.Write(graph, at, r.Node) is { } name ? $"{word}(@{name}: {steps})"
-            : null;
     }
 
     /// <summary>
@@ -126,8 +107,10 @@ public static class PlaneArguments
         {
             Literal { Value: PlaneValue { Key: { } key } } => key,
             Literal { Value: AxisValue { Key: { } key } } => key,
-            Call c when Selectors.OfOperation(c.Operation) is { } of => One(NodeText.Selector(graph, registry, from, c, nameBefore: true)) is var face
-                ? axis ? of == Core.Selection.SelectorOf.Edges ? $"along {face}" : $"the axis of {face}" : face
+            // No rule yet (D7): one face or edge is still to be chosen, and it says so, never "the top face".
+            Selector { Steps: null } c => $"no {(c.Selects == Core.Selection.Selects.Edges ? "edge" : "face")} chosen yet",
+            Selector c => One(NodeText.Selector(graph, registry, from, c, nameBefore: true)) is var face
+                ? axis ? c.Selects == Core.Selection.Selects.Edges ? $"along {face}" : $"the axis of {face}" : face
                 : "",
             _ => NodeText.Argument(graph, registry, from, start, parameter, nameBefore: true),
         };
@@ -149,7 +132,7 @@ public static class PlaneArguments
             Literal { Value: PlaneValue { Key: "XY" } } => forward ? "up" : "down",
             Literal { Value: PlaneValue { Key: "XZ" } } => forward ? "towards −Y" : "towards +Y",
             Literal { Value: PlaneValue { Key: "YZ" } } => forward ? "towards +X" : "towards −X",
-            Call c when Selectors.OfOperation(c.Operation) is not null => forward ? "out" : "in",
+            Selector => forward ? "out" : "in",
             _ => forward ? "along its normal" : "against its normal",
         };
         return value is null ? $"{said}, moved {amount} along its normal" : $"{said}, {amount} {way}";
@@ -165,8 +148,7 @@ public static class PlaneArguments
         Value? value = argument switch
         {
             Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var inner) => Derived(s, node, inner) is { } a ? new AxisValue(a) : null,
-            Call c when Selectors.OfOperation(c.Operation) is { } of && c.Arguments.TryGetValue("shape", out var shape) &&
-                        Shown.SolidOf(s, node, shape) is { } solid && Selectors.StepsOf(c.Arguments) is { } steps => Selected(solid.Part, of, steps),
+            Selector selector => Selectors.Selection(s, node, selector),
             NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
             _ => null,
         };
@@ -177,18 +159,6 @@ public static class PlaneArguments
             FacesValue f => (Planes.AxisOfFaces(f.Faces, "Axis") as AxisValue)?.Axis,
             _ => null,
         };
-
-        static Value? Selected(Kerf.Modeling.ModelShape part, Core.Selection.SelectorOf of, Core.Selection.SelectorSteps steps)
-        {
-            try
-            {
-                return of == Core.Selection.SelectorOf.Edges ? new EdgesValue(steps.Edges(part)) : new FacesValue(steps.Faces(part));
-            }
-            catch (Core.Selection.SelectorException)
-            {
-                return null;
-            }
-        }
     }
 
     // A selector's words as one face or edge, since a plane or an axis is one: "top faces of plate" is "the top face of

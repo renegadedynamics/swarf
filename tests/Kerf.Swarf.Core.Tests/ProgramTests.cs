@@ -48,7 +48,7 @@ public sealed class ProgramTests
         var width = Number(40).Named("width");
         var wide = Compare(Ref(width), ">", Plain(30));
         var box = Box(30, 20, 10);
-        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
         var results = await Run(Linked(width, wide, box, test));
         Assert.True(VolumeOf(results[test.Id]) < 6000);
@@ -60,8 +60,8 @@ public sealed class ProgramTests
         async Task<double> With(string choice)
         {
             var box = Box(30, 20, 10);
-            var round = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
-            var bevel = Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
+            var round = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+            var bevel = Node("op.chamfer", ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
             var pick = Node("flow.switch", ("value", Text(choice)))
                 .WithBlocks(Block.Of(Flow.CasePrefix + "round", round), Block.Of(Flow.Default, bevel));
             return VolumeOf(await Last(Linked(box, pick)));
@@ -189,9 +189,9 @@ public sealed class ProgramTests
     public async Task Is_error_lets_an_if_try_something_else()
     {
         var box = Box(30, 20, 10).Named("block");
-        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))); // too big: fails
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))); // too big: fails
         var failed = Node("value.is-error", ("value", Up));
-        var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
+        var smaller = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
         var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
         var choose = Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep));
         var results = await Run(Linked(box, fillet, failed, choose));
@@ -225,7 +225,7 @@ public sealed class ProgramTests
         var box = Box(30, 20, 10);
         var loop = Node("flow.repeat", ("count", Plain(5)));
         var r = Calc(new LoopVariable(loop.Id), "×", Mm(2));
-        var fillet = Node("op.fillet", ("shape", Ref(loop)), ("edges", TopOf("select.edges", Ref(loop))), ("radius", Up));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Ref(loop))), ("radius", Up));
         loop = loop.WithBlocks(Block.Of("body", r, fillet));
         var error = Assert.IsType<ErrorValue>(await Last(Linked(box, loop)));
         Assert.StartsWith("Pass 1:", error.Message); // a radius of 0 on the first pass

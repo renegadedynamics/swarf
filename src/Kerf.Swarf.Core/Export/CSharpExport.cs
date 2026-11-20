@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Export;
@@ -66,6 +67,11 @@ public static class CSharpExport
             code.Append(Holes.ExportedCode);
         }
 
+        if ((build + methods.ToString()).Contains("GroupPlace(", StringComparison.Ordinal))
+        {
+            code.Append(GroupPlaceCode);
+        }
+
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
         if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
@@ -76,6 +82,17 @@ public static class CSharpExport
         code.AppendLine("}");
         return code.ToString();
     }
+
+    // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
+    // the end when negative. Kerf's groups take an index or an index from the end, and a number is neither until read.
+    private const string GroupPlaceCode = """
+
+            /// <summary>A group's place from a number: from 0, or from the end when negative (-1 is the last).</summary>
+            private static Index GroupPlace(double place) =>
+                place != Math.Floor(place) ? throw new ArgumentException($"A group's place is a whole number, not {place}.")
+                : place < 0 ? ^(int)(-place) : (int)place;
+
+        """;
 
     // A node an "is error" node tests can't simply throw where it is computed, as C# would; it is kept as an attempt,
     // whose Value rethrows Kerf's own failure for the nodes that use it, and whose Failed the test reads (C8, C10).
@@ -126,6 +143,26 @@ public static class CSharpExport
         /// <summary>A group's shape (Flow.ShapeOf): the C# of its last node that makes one, used where a shape goes.</summary>
         public (string Expression, Shape Shape)? Made { get; init; }
 
+        /// <summary>
+        /// For a selection the exporter can follow to its shape (D4 of docs/format-4.md: an inline selector, a selector
+        /// node, a named reference to one): that shape's C#, so Kerf's call is written as it always was,
+        /// <c>Fillet(plate, plate.Edges()…, 6)</c>. Null where it can't, or where the selection is <see cref="Carried"/>.
+        /// </summary>
+        public string? Of { get; init; }
+
+        /// <summary>The kind of the shape <see cref="Of"/> is, as far as the exporter can tell: a solid, a sketch, or
+        /// unknown.</summary>
+        public ValueKind OfKind { get; init; } = ValueKind.Any;
+
+        /// <summary>
+        /// Whether a selection is carried with its shape, as the tuple <c>(ModelShape Of, ShapeList&lt;Edge&gt; Items)</c>
+        /// (D4): where it arrives through a function's input or result, a list, a group or a branch, the graph's
+        /// selection still knows its shape, and so must the C#.
+        /// </summary>
+        public bool Carried { get; init; }
+
+        public bool IsSelection => Kind is ValueKind.Edges or ValueKind.Faces;
+
         public static Shape Unknown { get; } = new(ValueKind.Any);
     }
 
@@ -147,6 +184,10 @@ public static class CSharpExport
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
         private readonly HashSet<NodeId> _attempts = [];
         private readonly Dictionary<NodeId, Shape> _shapes = [];
+
+        // What each function written so far gives, where that is a selection: carried with its shape (D4), so a call's
+        // result is typed as the tuple. A function not yet written gives what C# finds when it runs, as before.
+        private readonly Dictionary<string, Shape> _returns = new(StringComparer.Ordinal);
 
         public Writer(Graph graph, Registry registry)
         {
@@ -253,7 +294,7 @@ public static class CSharpExport
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), null, "Node");
             var last = Nodes(_graph.Nodes, context, body, "        ");
             var s = new StringBuilder();
-            s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
+            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
             s.Append(body);
             s.Append("        return ").Append(last.Expression).AppendLine(";");
@@ -271,10 +312,17 @@ public static class CSharpExport
 
             Name(new Graph(function.Body).AllNodes());
             FindAttempts(function.Body);
-            var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), new Shape(i.Kind)), StringComparer.Ordinal);
+            // A selection given to a function arrives with its shape (D4): the input is the tuple, and so is a selection
+            // the function gives back.
+            var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), InputShape(i.Kind)), StringComparer.Ordinal);
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), inputs, $"In {function.Name}, node");
-            var last = Nodes(function.Body, context, body, "        ");
+            var last = Carry(Nodes(function.Body, context, body, "        "), $"In {function.Name}");
+            if (last.Shape.IsSelection)
+            {
+                _returns[function.Id] = last.Shape;
+            }
+
             // C#'s optional parameters take constants only, and only after the required ones. Every call in the graph
             // gives every input (its default where the call leaves it out), so a default that C# can't hold (a vector)
             // is said in a comment instead, and so is every default before it.
@@ -285,10 +333,10 @@ public static class CSharpExport
             }
 
             var signature = function.Inputs.Select((i, n) =>
-                $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
+                $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
             var s = new StringBuilder();
             s.AppendLine();
-            s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
+            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
              .Append('(').Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
             s.Append(body);
@@ -339,12 +387,34 @@ public static class CSharpExport
             }
 
             var inner = context;
-            var expression = node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
-                ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})"
-                : Expression(operation, node.Arguments, inner, nodes, index, where);
+            string expression;
+            Shape shape;
+            if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
+            {
+                expression = $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})";
+                shape = _returns.GetValueOrDefault(node.Operation) ?? new Shape(operation.Output); // a selection a function gives comes back with its shape
+            }
+            else if (BuiltIn.IsSelectorNode(operation.Id))
+            {
+                // A named selection: its selector's C#, and the shape it is of, which whatever uses it by name writes.
+                (expression, shape) = Value(node.Arguments.GetValueOrDefault("select") ?? throw new ExportException($"{where}: {operation.DisplayName} needs its selector."),
+                    false, inner, nodes, index, where);
+            }
+            else
+            {
+                expression = Expression(operation, node.Arguments, inner, nodes, index, where);
+                shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
+            }
+
             UsesHoles |= operation.Id == "op.hole";
-            var shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
             _shapes[node.Id] = shape;
+            // No rule chosen yet (D7): the statement gives the shape unchanged, as the node does, and a comment keeps the
+            // node's warning, so the code says why a fillet rounds nothing.
+            if (operation.Base(node.Arguments) is { } @base && Chain.IsSelection(@base.Kind) && node.Arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
+            {
+                s.Append(indent).Append("// No ").Append(unchosen.Selects == Selects.Edges ? "edges" : "faces").Append(" chosen yet: ").Append(@base.NothingChosen).AppendLine(".");
+            }
+
             if (_attempts.Contains(node.Id))
             {
                 UsesAttempt = true;
@@ -352,9 +422,45 @@ public static class CSharpExport
             }
             else
             {
-                s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id).Append(" = ").Append(expression).AppendLine(";");
+                s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(id).Append(" = ").Append(expression).AppendLine(";");
             }
         }
+
+        // ----- Selections and their shapes (D4)
+
+        /// <summary>What a function's input or result of a kind is: a selection is carried with its shape.</summary>
+        private static Shape InputShape(ValueKind kind) => new(kind) { Carried = kind is ValueKind.Edges or ValueKind.Faces };
+
+        /// <summary>
+        /// A value as it goes where the exporter can't follow a selection to its shape afterwards: into a function, a
+        /// list, a group, or out of a branch (D4). A selection becomes the tuple of its shape and its edges or faces;
+        /// anything else is given back as it is.
+        /// </summary>
+        private static (string Expression, Shape Shape) Carry((string Expression, Shape Shape) value, string where)
+        {
+            if (!value.Shape.IsSelection || value.Shape.Carried)
+            {
+                return value;
+            }
+
+            return value.Shape.Of is { } of
+                ? ($"((ModelShape){of}, {value.Expression})", new Shape(value.Shape.Kind) { Carried = true })
+                : throw new ExportException($"{where}: Swarf can't tell which shape this selection is of, to carry it.");
+        }
+
+        /// <summary>A selection's edges or faces, as Kerf's calls take them: a carried one's items.</summary>
+        private static string Items((string Expression, Shape Shape) value) => value.Shape.Carried ? $"{value.Expression}.Items" : value.Expression;
+
+        /// <summary>The solid a selection is of, as C#, for an operation that reshapes it (a fillet): followed to its
+        /// node where the exporter can, else read from the tuple that carries it.</summary>
+        private static string SolidOf((string Expression, Shape Shape) value, string where) => value.Shape switch
+        {
+            { Carried: true } => $"(Part){value.Expression}.Of",
+            { Of: { } of, OfKind: ValueKind.Part } => of,
+            { Of: not null, OfKind: ValueKind.Sketch } => throw new ExportException($"{where}: it works on a solid's edges or faces, and these are a sketch's."),
+            { Of: { } of } => $"(Part){of}",
+            _ => throw new ExportException($"{where}: Swarf can't tell which solid this selection is of."),
+        };
 
         /// <summary>
         /// A node with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
@@ -380,6 +486,14 @@ public static class CSharpExport
             else
             {
                 context = context with { Seed = null, SeedShape = null };
+            }
+
+            // A loop's running result that is a selection is carried with its shape from the start (D4): each pass may
+            // give a selection of another shape, and the running variable has one type.
+            if (operation.Id is Operations.Flow.Repeat or Operations.Flow.While or Operations.Flow.Until && context.Seed is { } start)
+            {
+                var carried = Carry((start, context.SeedShape ?? Shape.Unknown), where);
+                context = context with { Seed = carried.Expression, SeedShape = carried.Shape };
             }
 
             var ownerAsSeed = With(context.Owners, node.Id, (context.Seed, context.SeedShape ?? Shape.Unknown));
@@ -471,8 +585,10 @@ public static class CSharpExport
 
                 if (operation.Id == Operations.Flow.Group)
                 {
+                    // A selection kept in a group or a list is kept with its shape (D4), and read back with it.
                     var named = block.Where(r => r.Name is not null).ToList();
-                    var members = named.ToDictionary(r => r.Name!, r => ShapeOf(r.Id), StringComparer.Ordinal);
+                    var kept = named.ToDictionary(r => r.Name!, r => Carry((Use(r.Id), ShapeOf(r.Id)), where), StringComparer.Ordinal);
+                    var members = kept.ToDictionary(k => k.Key, k => k.Value.Shape, StringComparer.Ordinal);
                     _shapes[node.Id] = new Shape(ValueKind.Group, members)
                     {
                         Made = Operations.Flow.ShapeOf(node, _registry.Find) is not { } made ? null
@@ -482,17 +598,18 @@ public static class CSharpExport
                     var make = new StringBuilder("ImmutableDictionary<string, object>.Empty");
                     foreach (var r in named)
                     {
-                        make.Append($".SetItem({StringLiteral(r.Name!)}, {Use(r.Id)})");
+                        make.Append($".SetItem({StringLiteral(r.Name!)}, {kept[r.Name!].Expression})");
                     }
 
                     s.Append(indent).Append(TypeOf(ValueKind.Group)).Append(' ').Append(id).Append(" = ").Append(make).AppendLine(";");
                 }
                 else
                 {
-                    var shapes = block.Select(r => ShapeOf(r.Id)).Distinct().ToList();
+                    var items = block.Select(r => Carry((Use(r.Id), ShapeOf(r.Id)), where)).ToList();
+                    var shapes = items.Select(i => i.Shape).Distinct().ToList();
                     _shapes[node.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
                     s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
-                     .Append(string.Join(", ", block.Select(r => Use(r.Id)))).AppendLine(");");
+                     .Append(string.Join(", ", items.Select(i => i.Expression))).AppendLine(");");
                 }
 
                 return;
@@ -504,10 +621,11 @@ public static class CSharpExport
             {
                 case Operations.Flow.If:
                 {
+                    // A selection a branch gives is carried with its shape (D4): the two branches' may be of different shapes.
                     var then = new StringBuilder();
-                    var a = Nodes(node.Block("then")?.Nodes ?? [], context with { Owners = ownerAsSeed }, then, inner);
+                    var a = Carry(Nodes(node.Block("then")?.Nodes ?? [], context with { Owners = ownerAsSeed }, then, inner), where);
                     var other = new StringBuilder();
-                    var b = Nodes(node.Block("else")?.Nodes ?? [], context with { Owners = ownerAsSeed }, other, inner);
+                    var b = Carry(Nodes(node.Block("else")?.Nodes ?? [], context with { Owners = ownerAsSeed }, other, inner), where);
                     shape = Unify(a.Shape, b.Shape, where);
                     body.Append(indent).Append("if (").Append(Arg("condition")).AppendLine(")");
                     body.Append(indent).AppendLine("{").Append(then).Append(inner).Append(id).Append(" = ").Append(a.Expression).AppendLine(";");
@@ -532,7 +650,7 @@ public static class CSharpExport
                                 ? $"case {CaseKeyLiteral(block.Name[Operations.Flow.CasePrefix.Length..])}:"
                                 : throw new ExportException($"{where}: a switch's block \"{block.Name}\" is neither a case nor default.");
                         var caseBody = new StringBuilder();
-                        var r = Nodes(block.Nodes, context with { Owners = ownerAsSeed }, caseBody, inner + "    ");
+                        var r = Carry(Nodes(block.Nodes, context with { Owners = ownerAsSeed }, caseBody, inner + "    "), where);
                         shape = first ? r.Shape : Unify(shape, r.Shape, where);
                         first = false;
                         body.Append(inner).AppendLine(label).Append(inner).AppendLine("{").Append(caseBody);
@@ -559,7 +677,7 @@ public static class CSharpExport
                         Seed = id, SeedShape = seedShape, Loops = WithLoop(context.Loops, node.Id, pass), Owners = With(context.Owners, node.Id, (id, seedShape)),
                     };
                     var loopBody = new StringBuilder();
-                    var r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
+                    var r = Carry(Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner), where);
                     shape = Unify(seedShape, r.Shape, where);
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(Arg("count")).Append("; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
@@ -582,11 +700,11 @@ public static class CSharpExport
                     if (operation.Id == Operations.Flow.While)
                     {
                         c = Nodes(node.Block("condition")?.Nodes ?? [], loopContext, condition, inner);
-                        r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
+                        r = Carry(Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner), where);
                     }
                     else
                     {
-                        r = Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner);
+                        r = Carry(Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner), where);
                         c = Nodes(node.Block("condition")?.Nodes ?? [], loopContext, condition, inner);
                     }
 
@@ -618,7 +736,7 @@ public static class CSharpExport
             // A loop starts from its From; an if or switch is assigned in every branch.
             var isLoop = operation.Id is Operations.Flow.Repeat or Operations.Flow.While or Operations.Flow.Until;
             _shapes[node.Id] = shape;
-            s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id);
+            s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(id);
             if (isLoop)
             {
                 s.Append(" = ").Append(context.Seed ?? throw new ExportException(
@@ -661,8 +779,17 @@ public static class CSharpExport
                 throw new ExportException($"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
             }
 
+            // No rule chosen yet (D7 of docs/format-4.md): the graph's node gives the selector's shape unchanged, and so
+            // does its statement.
+            if (operation.Base(arguments) is { } @base && Chain.IsSelection(@base.Kind) && arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
+            {
+                var of = Shaped(Value(unchosen.Of, false, context, nodes, index, where), where);
+                return of.Shape.Kind == ValueKind.Part ? of.Expression : $"(Part){Wrapped(of.Expression)}";
+            }
+
             var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
+            var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var argument = arguments.GetValueOrDefault(parameter.Name) ??
@@ -672,14 +799,28 @@ public static class CSharpExport
                     literals[parameter.Name] = literal.Value;
                 }
 
-                expressions[parameter.Name] = Argument(operation, parameter, arguments, context, nodes, index, where).Expression;
+                var (given, used) = Given(operation, parameter, arguments, context, nodes, index, where);
+                expressions[parameter.Name] = used.Expression;
+
+                // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges.
+                if (operation.Chain.Base == parameter.Name && given.Shape.IsSelection)
+                {
+                    shapes[parameter.Name] = SolidOf(given, where);
+                }
             }
 
-            return operation.Export(new ExportInputs(expressions, literals));
+            return operation.Export(new ExportInputs(expressions, literals, shapes));
         }
 
         private (string Expression, Shape Shape) Argument(Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments,
-                                                          Context context, IReadOnlyList<Node> nodes, int index, string where)
+                                                          Context context, IReadOnlyList<Node> nodes, int index, string where) =>
+            Given(operation, parameter, arguments, context, nodes, index, where).Used;
+
+        /// <summary>An argument as it is given, and as the operation's C# uses it: a group as its shape; a selection as
+        /// its edges or faces, or carried with its shape into a function or a list; a face or an edge as the plane or
+        /// the axis it stands for.</summary>
+        private ((string Expression, Shape Shape) Given, (string Expression, Shape Shape) Used) Given(
+            Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
                            (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
@@ -688,19 +829,53 @@ public static class CSharpExport
             // A group goes where a shape goes as its shape, as in the graph.
             if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
             {
-                return value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+                var made = value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+                return (made, made);
+            }
+
+            // A value the exporter can't type (the result of a function written further down, an item of a mixed list),
+            // given where an operation takes edges or faces, is a selection carried with its shape: every selection that
+            // reaches such a place unfollowed was carried there (D4).
+            var function = operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal);
+            if (value.Shape.Kind == ValueKind.Any && Chain.IsSelection(parameter.Kind) && !function)
+            {
+                var carried = new Shape(parameter.Kind) { Carried = true };
+                value = ($"(({TypeOf(carried)}){Wrapped(value.Expression)})", carried);
+            }
+
+            if (!value.Shape.IsSelection)
+            {
+                return (value, value);
+            }
+
+            // A selection given to a function, or put where anything goes (a list's item, what a branch works on), keeps
+            // its shape with it (D4). "Is error" reads the node itself, not its value.
+            if (function && Chain.IsSelection(parameter.Kind) || parameter.Kind == ValueKind.Any && operation.Id != "value.is-error")
+            {
+                return (value, Carry(value, where));
             }
 
             // A face where a plane goes is its frame, an edge or a round face where an axis goes its axis (D10), by the
             // same rule as the graph's, written into the class (Planes.ExportedCode).
-            return (parameter.Kind, value.Shape.Kind) switch
+            var items = Items(value);
+            return (value, (parameter.Kind, value.Shape.Kind) switch
             {
-                (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({value.Expression})", new Shape(ValueKind.Plane)),
-                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({value.Expression})", new Shape(ValueKind.Axis)),
-                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({value.Expression})", new Shape(ValueKind.Axis)),
-                _ => value,
-            };
+                (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
+                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
+                _ => (items, value.Shape),
+            });
         }
+
+        /// <summary>A value used as a shape: a group as its shape (Flow.ShapeOf), as in the graph.</summary>
+        private static (string Expression, Shape Shape) Shaped((string Expression, Shape Shape) value, string where) =>
+            value.Shape.Kind == ValueKind.Group
+                ? value.Shape.Made ?? throw new ExportException($"{where}: it selects of a group with nothing in it that makes a shape.")
+                : value;
+
+        /// <summary>An expression that a member can be taken of: a name or a member as it is, anything else in brackets.</summary>
+        private static string Wrapped(string expression) =>
+            expression.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '@') ? expression : $"({expression})";
 
         // An argument as C#, and what it is. "Is error" reads an attempt's Failed, not its Value (raw).
         private (string Expression, Shape Shape) Value(Argument argument, bool raw, Context context, IReadOnlyList<Node> nodes, int index, string where)
@@ -732,7 +907,7 @@ public static class CSharpExport
                             _ => throw new ExportException($"{where}: a path step of an unknown kind."),
                         };
                         var container = shape.Kind is ValueKind.Group or ValueKind.List ? expression : $"((dynamic){expression})";
-                        expression = $"(({TypeOf(next.Kind)}){container}[{key}])";
+                        expression = $"(({TypeOf(next)}){container}[{key}])";
                         shape = next;
                     }
 
@@ -743,6 +918,29 @@ public static class CSharpExport
                 {
                     var op = _registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\".");
                     return (Expression(op, c.Arguments, context, nodes, index, where), new Shape(op.Output));
+                }
+
+                case Selector selector:
+                {
+                    // Kerf's own call after the shape's C# (C9; D4): plate.Edges().ParallelTo(Axis.Z). The shape is kept
+                    // beside it, so an operation that takes the selection can write the solid Kerf's call needs.
+                    var what = selector.Selects == Selects.Edges ? "edges" : "faces";
+                    var of = Shaped(Value(selector.Of, false, context, nodes, index, where), where);
+                    if (selector.Steps is not { } steps)
+                    {
+                        throw new ExportException($"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
+                    }
+
+                    var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
+                    var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
+                    // Which group a step takes, where that isn't written in, is the argument's own C# (a loop's pass, a
+                    // number's name), read by a helper that counts as the graph does: from the end when negative.
+                    string Taken(Argument argument) =>
+                        steps.Steps.SelectMany(step => step.Arguments).Any(a => a.Key == "take" && ReferenceEquals(a.Value, argument))
+                            ? $"GroupPlace({Value(argument, false, context, nodes, index, where).Expression})"
+                            : throw new ExportException($"{where}: a step's axis is X, Y or Z, written in; Swarf can't yet take it from a node.");
+                    return (steps.CSharp(shape, selector.Selects, Taken),
+                        new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });
                 }
 
                 case Missing m:
@@ -810,6 +1008,10 @@ public static class CSharpExport
         AxisValue { Key: { } axis } => $"Axis.{axis}",
         _ => throw new ExportException($"{where}: a {value.Kind} can't be written as a literal."),
     };
+
+    // A value's C# type: a selection carried with its shape is the tuple of the two (D4).
+    private static string TypeOf(Shape shape) =>
+        shape is { Carried: true, IsSelection: true } ? $"(ModelShape Of, {TypeOf(shape.Kind)} Items)" : TypeOf(shape.Kind);
 
     private static string TypeOf(ValueKind kind) => kind switch
     {

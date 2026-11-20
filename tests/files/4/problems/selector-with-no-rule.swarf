@@ -1,0 +1,92 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 8,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "viwu8cyiqh",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ccgt6nrun8",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "viwu8cyiqh"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "radius": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "8g4ypgnfn5",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "ccgt6nrun8"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "cqnufv8d5q",
+      "operation": "op.extrude",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "8g4ypgnfn5"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "distance": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -113,13 +113,13 @@ public sealed class BlockMoveTests
     {
         var plate = Box("plate");
         var choose = Node.Create(Flow.If, 1, ("from", new NodeReference(plate.Id))).WithName("choose").WithBlocks(Block.Of("then"), Block.Of("else"));
-        var eased = Make("op.fillet", "eased", ("shape", new NodeReference(plate.Id)), ("radius", Mm(1)));
+        var eased = Make("op.fillet", "eased", ("edges", Sel.Edges(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
         var raised = Make("op.move", "raised", ("shape", new NodeReference(eased.Id)));
         var spliced = Moves.In(State(plate, choose, eased, raised), eased.Id, MoveMode.Splice);
         Assert.True(spliced.Moved, spliced.Refused);
         var graph = spliced.State.Graph;
         Assert.Equal([eased.Id], graph[choose.Id].Block("else")!.Nodes.Select(n => n.Id));
-        Assert.Equal(new NodeReference(choose.Id), graph[eased.Id].Arguments["shape"]); // what the if works on
+        Assert.Equal(new NodeReference(choose.Id), Sel.Of(graph[eased.Id])); // what the if works on
         Assert.Equal(new NodeReference(plate.Id), graph[raised.Id].Arguments["shape"]);
         Assert.Contains("raised will move plate", spliced.Question);
         Assert.Contains("choose's else branch will give eased", spliced.Question);
