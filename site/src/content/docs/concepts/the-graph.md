@@ -113,9 +113,10 @@ A new node goes after the selected node (or at the end of a block, from the bloc
 - **What it works on** is the node before it, if that gives what the node takes. If not, it's the nearest node above
   that does: a Number or a selector node in the way is stepped over, so a Fillet added after a Number still rounds the
   solid above it. (A node that takes edges or faces takes a selector node's, if that is the node before and selects
-  the right kind: a Fillet added after an Edges node rounds those edges.) As the first node of a group or a list, the search carries on above the group; in a branch or a
-  loop's body it's what the block works on; in a function's body, the function's first input. If nothing fits, the
-  input is left empty and the node says what it needs.
+  the right kind: a Fillet added after an Edges node rounds those edges, on the solid that node selects of. To have
+  it work on another solid, change the Edges node's **Of**.) As the first node of a group or a list, the search
+  carries on above the group; in a branch or a loop's body it's what the block works on; in a function's body, the
+  function's first input. If nothing fits, the input is left empty and the node says what it needs.
 - **A Join, a Cut or an Intersect** takes the node before as its **Tool**, and as its **Target** the nearest solid above
   the tool that the tool wasn't made from. That's the order most parts are built in: the body, then the tool, then
   Cut. A cylinder that's been moved is still that cylinder, so neither the move nor the cylinder is taken as the
@@ -132,6 +133,12 @@ node you meant to keep on the plain plate. It's all one undo step.
 A node that makes something of its own (a Box, a Cylinder, a Sketch, a Number, a selector node, an Extrude making a new
 solid) changes nothing below it, ever. If nothing uses a new node and it isn't the last of its block, Swarf says that
 too ("Nothing uses cylinder1."), since a node in the middle that nothing uses is usually waiting for its next step.
+
+Any edit that leaves a step with nothing using it says so, by name. The one to watch for is a step made to work on an
+earlier solid than the one before it: a fillet of the plate, added after a hole was cut, rounds the plate as it was
+*before* the hole, so the result has no hole. Swarf says "Nothing uses drilled now: rounded works on plate, the step
+before it." If that isn't what you meant, change what the fillet's edges are **of** to the step before. A new solid
+added after another (a cylinder after the plate, about to be cut from it) says nothing: that is how a model is built.
 
 What is never changed: a reference to one of a node's values, such as `plate.length`, which is the plate's own; and
 anything outside the block the new node is in.
@@ -220,10 +227,13 @@ adding it there would. Swarf asks first, naming every input that changes:
 Tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette turns the question
 back on; then what changed is said afterwards instead, in the same words: "Spliced fillet1: fillet1 now rounds plate;
 cut1 now cuts from fillet1." Inside an If or a loop, a node that works on what the block works on is said to: "e2 will
-bevel what test works on (plate)", never just "test", which outside the If means its output. Only a node that carries a shape on (a Fillet, a Move, a Cut,
-an Extrude that joins) can be spliced; a Box or a Number has nothing to hand on, and Swarf says so. Nor can a node be
-spliced where nothing above it gives what it works on, nor a Fillet whose edges are a selector node's, since which
-solid those are of is the selector node's to say.
+bevel what test works on (plate)", never just "test", which outside the If means its output.
+
+Only a node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) can be spliced; a Box or a Number
+has nothing to hand on, and Swarf says so. Nor can a node be spliced where nothing above it gives what it works on.
+And a Fillet whose edges are an Edges node's can't be spliced either, since the Edges node says which solid those
+edges are of: "fillet1 can't be spliced: its edges come from edges1, and edges1 says which solid they are of. To work
+on another solid, change edges1's Of." Do that, in the Edges node's inspector, or move the Fillet without Shift.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a

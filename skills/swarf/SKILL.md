@@ -16,7 +16,7 @@ wrong in words, and keeps the file one Swarf will open.
 
 1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`). Each command prints the node's
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `remember`). Each command prints the node's
    result, **every other input it changed**, and the graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
@@ -36,7 +36,8 @@ with no name by its place, `node 3`), so check each node works on what you meant
 - **Nodes run top to bottom.** A new node is given **the node before it** as what it works on (its shape, its sketch,
   the solid a fillet's edges are selected of), unless you give that input: a box, then a fillet, then a cut is a chain.
   So add nodes in the order you'd build the part. If the node before doesn't give what it takes (a Number, a selector
-  node), the nearest node above that does is used.
+  node), the nearest node above that does is used. (A Fillet, a Chamfer, a Shell or a Draft added straight after an
+  Edges or a Faces node takes that node as its edges or faces, and works on the solid that node selects of.)
 - **A Join, Cut or Intersect leads from its tool.** With nothing given, its tool is the node before it and its target
   the nearest solid above it that the tool wasn't made from: the body, then the tool, then `Cut`. Give only
   `tool=@bore` and the target is found the same way. Give both when in doubt, and read them back in the reply.
@@ -114,20 +115,29 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
 - **The steps,** Kerf's, chained left to right: `.GroupBy(Axis.Z).Last()` (the top edges or faces),
   `.GroupBy(Axis.Z).First()` (the bottom), `[1]` or `[^2]` for a group between, `.ParallelTo(Axis.Z)` (vertical
   edges), `.Where(GeomType.Circle)`, `.Where(GeomType.Plane)`, `.GroupBy(ShapeKey.Radius).Last()` (the largest
-  radius). They keep selecting the right edges when sizes change. No steps, `edges(@plate)`, is all of them. Picking
-  by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns about it (`swarf.picked-by-number`).
+  radius). They keep selecting the right edges when sizes change. No steps, `edges(@plate)`, is all of them. Which
+  group is taken can be a number from elsewhere, in the brackets: `.GroupBy(Axis.X)[@count]` (a number node),
+  `[pass(@holes)]` (the pass of the loop the node is in). Picking by number (`.Numbered(3, 7)`, alone) is the last
+  resort, and Swarf warns about it (`swarf.picked-by-number`).
 - **A Fillet, a Chamfer, a Shell and a Draft have no `shape`.** They work on the solid their `edges`, `openings` or
-  `faces` are selected of, so name the solid in the selector: `swarf add F op.fillet 'edges=edges(@plate:
-  .ParallelTo(Axis.Z))' radius=6`. `shape=` on one of them is refused, saying so. To make one work on another solid,
-  set its selector again with that solid.
+  `faces` are selected of. **That is the step before, as for any step:** leave the selector out, or write `above`:
+  `swarf add F op.fillet 'edges=edges(above: .ParallelTo(Axis.Z))' radius=6`. Name an earlier solid
+  (`edges(@plate: …)`) only when you mean to work on that one: every step after it is then left out of the result,
+  and the reply says so (`Nothing uses 3 (drilled) now: 4 (rounded) works on 1 (plate), the step before it.`). If you
+  see that and didn't mean it, set the selector to the step it should follow. `shape=` on one of them is refused.
 - **An Edges or a Faces node is a named selector:** `swarf add F select.edges 'select=edges(@plate:
-  .ParallelTo(Axis.Z))' --name uprights`, then `edges=@uprights` wherever edges go.
+  .ParallelTo(Axis.Z))' --name uprights`, then `edges=@uprights` wherever edges go. A Fillet given one works on the
+  solid the Edges node selects of, and can't be spliced; to change that solid, set the Edges node's `select`.
 - **A selector is printed exactly as it is read,** in `show`, `describe` and every reply (`Fillet: edges(@plate:
-  .ParallelTo(Axis.Z)), 6 mm`), so you can copy what a reply shows into `set`.
-- **It remembers what it selected when it was set.** If a change above makes it select something quite different (a
-  different count or kind, or somewhere else), its node warns (`swarf.selection-changed`). Look at it
-  (`swarf render`, `swarf describe`); if the new selection is right, **set the selector again as printed**, which
-  remembers it anew; if not, change its steps.
+  .ParallelTo(Axis.Z)), 6 mm`), so you can copy what a reply shows into `set`. Setting it back as printed changes
+  nothing. Setting one with another shape or other steps makes another selector, and the reply says what it selects
+  (`edges selects 4 edges, and remembers them.`).
+- **It remembers what it selected when it was made,** in the graph as it stood then. If a change above makes it
+  select something quite different (a different count or kind, or somewhere else), its node warns
+  (`swarf.selection-changed`: "5 edges instead of 4"). Look at it (`swarf render`, `swarf describe`); if the new
+  selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
+  `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
+  selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.
 - **`edges(@plate: unset)` is a selector with no rule yet,** which is not "all": a Fillet, a Chamfer, a Shell or a
   Draft then gives its solid unchanged and warns (`swarf.nothing-chosen`: "No edges chosen yet: nothing is rounded."),
   and anything else fails saying what it needs (`swarf.missing-argument`). Use it only to put a step in place before
@@ -135,7 +145,8 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
 - **If the shape is deleted,** the selector keeps its steps and prints `edges((missing: was plate): …)`; its node
   fails (`swarf.missing-input`) until you set the selector with another shape.
 - **Reading never writes.** `check`, `show` and `describe` leave the file as it is, byte for byte. If a file holds
-  selectors with nothing remembered, they say so in a `NOTE`; any edit saves the file with them filled in.
+  selectors with nothing remembered, they say so in a `NOTE`: which are now known and will be saved filled in by the
+  next edit, and which can't be worked out as the graph stands.
 
 ## Real objects
 

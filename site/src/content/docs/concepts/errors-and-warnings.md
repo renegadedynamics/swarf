@@ -136,7 +136,8 @@ may not be what you meant:
   selector has no rule yet gives its solid unchanged, so the nodes after it still work. Pick the edges or faces, or
   choose steps.
 - **A selector that doesn't hold what it selected when made**, so it couldn't warn of a change. Swarf fills this in
-  itself as soon as the selector's solid works; if you see it, check the selection and click **Remember this
+  itself, from the model as it stood when the selector was made, and you won't see the warning while it does. If you
+  do see it, the model has been worked out and nothing was remembered: check the selection and click **Remember this
   selection**.
 - **A join that doesn't touch its target**, a **cut that removes nothing**, or an **intersection that's empty**. Often
   the wrong node, the wrong place, or a depth the wrong way round. See

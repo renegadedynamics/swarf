@@ -45,9 +45,15 @@ There are four kinds of step:
 | One group | those grouped along an axis, or by length, area or radius, and one group taken: the first, the last, or one between | "the last along Z", "longest", "largest radius" | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).Last()`, `.GroupBy(Axis.X)[1]` |
 | By number | edges or faces by their numbers, alone ([below](#when-no-selector-fits)) | "edges 3, 7 (by number)" | `.Numbered(3, 7)` |
 
-With no steps a selector selects them all. The text is how the assistants and the exported C# write the steps, and you
-can type it in the inspector too; the graph and the file keep the steps themselves, not the text
-([files](/swarf/concepts/files/)).
+With no steps a selector selects them all. The text is how the assistants write the steps, and you can type it in the
+inspector too; the graph and the file keep the steps themselves, not the text ([files](/swarf/concepts/files/)). The
+exported C# writes the same text, with one exception: edges or faces by number are written as
+`.Where((_, i) => i is 3 or 7).ToShapeList()`.
+
+Which group is taken can be a number from elsewhere, written in the square brackets: `.GroupBy(Axis.X)[count]` takes
+the group that a Number node named `count` says (0 is the first, −1 the last), and in a loop `[pass(@holes)]` takes
+one group after another, a pass at a time. A number that isn't a whole number, or that names a group that isn't
+there, is the node's error.
 
 ## A selection knows its shape
 
@@ -60,24 +66,28 @@ delete one, and Swarf says "fillet1 will round plate instead", that is the input
 ([the graph](/swarf/concepts/the-graph/)).
 
 A selector can be written inside the node that uses it, or be a node of its own (**Edges** or **Faces**, or **Selector
-node** in the picks panel), named, so several nodes can use the same selection by name.
+node** in the picks panel), named, so several nodes can use the same selection by name. A Fillet given an Edges node
+works on the solid that node selects of, and the inspector says so: "It works on the solid corners selects of: plate.
+To work on another solid, change corners's Of." Change it there, at the Edges node, since other nodes may share it.
 
 ## The selector in the inspector
 
 Select a node that has a selector and its edges or faces input shows:
 
 - **Of:** the solid or sketch it selects of. The list has every one the node can see, with an arrow (↑) at the node
-  before.
+  before. For a Fillet, a Chamfer, a Shell and a Draft, which reshape a solid, it lists solids only.
 - **What it selects now**, with the count: "Selects 4 edges."
 - **Its steps,** one to a row, each with a button to remove it, and **Add a step…**, a list of the steps that could
   come next with how many each would leave. Under them is a box with the steps as text, to type one the list doesn't
-  offer.
-- **Show what it selects**, which highlights them in the view.
-- **What it selected when made**, with **Remember this selection**, when that differs from what it selects now
-  ([below](#what-it-selected-when-made-noticing-when-a-selection-changes)).
+  offer. If what you type can't be read, it stays in the box with what was wrong beside it until you mend it.
+- **Show what it selects**, which highlights them in the view, on whatever the selector selects of: a node's solid,
+  a part of a group, a function's input, or, in a loop, what the last pass worked on.
+- **Remember this selection**, with the warning beside it, when the node warns that the selection has changed
+  ([below](#what-it-selected-when-made-noticing-when-a-selection-changes)). There is nothing to press otherwise.
 
 To give an input a new selector, choose **A selector** from its list: it starts as the top edges or faces of the
-nearest solid or sketch above the node. It's offered only where there is one to select of.
+nearest solid or sketch above the node (for a Fillet, a Chamfer, a Shell and a Draft, the nearest solid). It's offered
+only where there is one to select of.
 
 ## A selector with no rule yet
 
@@ -119,10 +129,17 @@ made." The same edges moved or resized a little don't warn: only a move or a cha
 selection itself does.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
-the inspector, and it will warn again only if the selection changes again. If it's wrong, change the selector's steps,
-or pick again.
+the inspector, beside the selector, and it will warn again only if the selection changes again. If it's wrong, change
+the selector's steps, or pick again. Nothing else changes what a selector remembers: a box made a little taller moves
+its top edges up, which doesn't warn and asks nothing of you.
 
-Every selector remembers this, however it was made: from picks, from the palette, by an assistant. Swarf works it out
-when the selector is made or its steps or shape change. If it can't yet (the solid above has failed, say), it fills it
-in as soon as that solid works; until then the inspector says "What these edges were when the selector was made isn't
-recorded, so it can't warn if they change."
+Every selector remembers this, however it was made: from picks, from the palette, by an assistant. It remembers what
+it selected in the model as it stood when the selector was made, so an edit made straight afterwards can't slip a
+different selection in: cut a hole above a fillet of the top edges, and the fillet warns that it now rounds five edges
+where it rounded four. Remembering the first time isn't an edit: there is nothing to undo, and a file you only opened
+isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see.
+
+If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
+soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing
+once the model is worked out, its node says "What these edges were when the selector was made isn't recorded, so it
+can't warn if they change.", with **Remember this selection** beside it.

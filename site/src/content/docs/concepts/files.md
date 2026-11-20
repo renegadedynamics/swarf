@@ -65,8 +65,10 @@ The Fillet has no `"shape"`: it works on the solid its edges are of, the selecto
 disagree. The steps are data, each an object (`type`, `parallel`, `group` or `numbered`), not text. `"expect"` is what
 the selector selected when made: how many, of which kinds, and the box round them; for one flat face, its frame too.
 Neither `"steps"` nor `"expect"` is ever left out: a selector with no rule yet has `"steps": "unset"`, and one that
-remembers nothing has `"expect": "unset"`, which Swarf fills in as soon as it can work the selector out. An Edges or a
-Faces node holds one selector, under `"select"`.
+remembers nothing has `"expect": "unset"`, which Swarf fills in as soon as it can work the selector out. Filling it
+in isn't a change to your document: opening such a file doesn't mark it as changed, and what was filled in is written
+the next time you save. Which group a group step takes is written as any input is, `"take": { "number": -1 }`, so it
+can be a Number node or a loop's pass. An Edges or a Faces node holds one selector, under `"select"`.
 
 Until this build's draft of format 4, the same Fillet held its solid twice, once as its own shape and once inside the
 selector, with the steps as text and what it selected often empty:
