@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -11,7 +11,11 @@
     {
       "id": "w9ebiegdj6",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        }
+      },
       "blocks": [
         {
           "name": "nodes",

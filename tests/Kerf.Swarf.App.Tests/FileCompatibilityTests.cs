@@ -305,6 +305,13 @@ public sealed class FileCompatibilityTests
                 } is { } first)
             {
                 s = Commands.AddNode(s, registry, first);
+                if (first == "sketch.drawn")
+                {
+                    // Something to work on: a new sketch starts empty (D11), so it holds the 40 × 20 rectangle it once
+                    // started as, and what works on a sketch is kept working on the same one.
+                    s = s with { Graph = s.Graph.Replace(Core.Sketching.SketchNodes.WithText(s.Graph.Nodes[^1], Core.Sketching.Drawing.Rectangle).Sketch!) };
+                }
+
                 // With the first node's result shown, as a maker's view has it when they add the next: a new node may
                 // start from the shape it works on (a split's plane through the middle of the solid).
                 s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
@@ -348,7 +355,8 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>
-    /// Each merged operation in each of its forms (D12 of docs/format-4.md), and a primitive in each Origin (D13), as no
+    /// Each merged operation in each of its forms (D12 of docs/format-4.md), a primitive in each Align (D13), and what a
+    /// Sketch takes (D11): a plane, a face, its origin moved, nothing drawn; as no
     /// new node of the operation alone makes them: a Move, a Rotate and an Offset of a sketch; a Join, a Cut and an
     /// Intersect of two sketches and of a solid and a list of tools; an Extrude of faces, and one symmetric.
     /// </summary>
@@ -358,7 +366,7 @@ public sealed class FileCompatibilityTests
         static Literal Choice(string key) => new(new ChoiceValue(key));
         static NodeReference Ref(Node n) => new(n.Id);
         static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
-        static Node Rectangle() => Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle); // a new sketch's, 40 × 20 from the origin
+        static Node Rectangle() => Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle); // 40 × 20 from the origin, as a new sketch was until F11
         static Node Circle() => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
         static Argument By(double x, double y, double z) => Kerf.Swarf.Core.Operations.Literals.Vector(x, y, z);
 
@@ -391,7 +399,7 @@ public sealed class FileCompatibilityTests
         {
             // Two pins through a plate, as a list: what Union all and Cut all did, and an intersection with all of them.
             var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
-            var pin = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("origin", Choice("centre")));
+            var pin = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("align", Choice("centre")));
             var pins = N(Flow.List).WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(pin)), ("by", By(-6, 0, 0))),
                                                                  N("op.move", ("shape", Ref(pin)), ("by", By(-4, 0, 0)))));
             yield return ($"{op[3..]}-a-list-of-tools", Graph.Of(plate, pin, pins, N(op, ("target", Ref(plate)), ("tool", Ref(pins)))));
@@ -410,7 +418,39 @@ public sealed class FileCompatibilityTests
 
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
-            yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("origin", Choice("centre")))));
+            yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
+        }
+
+        // What a Sketch takes (D11, F11): a sketch drawn on a face, by the face's frame, extruded onto it; a sketch on a
+        // face's plane with its origin moved to the face's centre, a circle held to that origin; an empty sketch on a
+        // standard plane moved along its normal; and Text on a face.
+        {
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate));
+            var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(20, 12, 3)).WithArgument("plane", top);
+            yield return ("sketch-on-a-face", Graph.Of(plate, boss, N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(5)), ("result", Choice("join")), ("target", Ref(plate)))));
+        }
+
+        {
+            // The plate's right half raised, so its top face's centre isn't over the model's origin: the circle, held to the
+            // sketch's origin, stands at the face's centre.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(8)));
+            var moved = N("op.move", ("shape", Ref(plate)), ("by", By(25, 0, 0)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(moved));
+            var centre = N("plane.of-face", ("face", top), ("origin", Choice("centre")));
+            var hole = Core.Sketching.SketchNodes.Create("circle c (3, 2) 5\ncoincident c.center origin\ndiameter c = 10 mm").WithArgument("plane", Ref(centre));
+            yield return ("sketch-with-its-origin-moved", Graph.Of(plate, moved, centre, hole,
+                N("op.extrude", ("profile", Ref(hole)), ("distance", Mm(4)), ("result", Choice("cut")), ("target", Ref(moved)))));
+        }
+
+        yield return ("sketch-empty", Graph.Of(N(Flow.Sketch, ("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XZ")!)), ("distance", Mm(5))))))
+            .WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes))));
+
+        {
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate));
+            var words = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(8)), ("plane", top));
+            yield return ("text-on-a-face", Graph.Of(plate, words, N("op.extrude", ("profile", Ref(words)), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(plate)))));
         }
     }
 

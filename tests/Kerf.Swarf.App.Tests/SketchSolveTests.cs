@@ -37,6 +37,7 @@ public sealed partial class SketchSolveTests
     {
         var nodes = SketchNodes.NodesOf(sketch);
         var ids = nodes.Select((n, i) => (n.Id, New: new NodeId($"id-{i:D3}"))).ToDictionary(x => x.Id, x => x.New);
+        ids[sketch.Id] = new NodeId("id-sketch"); // its origin (D11) is a reference to the sketch itself
         Argument Map(Argument a) => a switch
         {
             NodeReference r when ids.TryGetValue(r.Node, out var to) => new NodeReference(to),
@@ -362,7 +363,9 @@ public sealed partial class SketchSolveTests
 
     // The solves through the text form, recorded while both ways were in the code and agreed to the last bit on every
     // sketch here (S1): what solving from the nodes must give. Never written again; a new case is added to it by hand,
-    // from a solve checked by hand.
+    // from a solve checked by hand. (F11 changed the starters, which hold themselves to the sketch's origin where they
+    // fixed a construction point, and the empty sketch: those cases, and the kept files and example drawn from them,
+    // were written again, each checked to differ only by that point and its fix, its geometry the same to the bit.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,7 +12,7 @@
       "id": "jfja6swbdx",
       "operation": "part.torus",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

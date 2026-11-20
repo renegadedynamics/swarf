@@ -1,0 +1,109 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "bgtrs47xqc",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 60,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "6fy3n8dma2",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "F11"
+        },
+        "size": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "bgtrs47xqc"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                8
+              ],
+              "size": [
+                60,
+                30,
+                0
+              ]
+            },
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ukqdvjcunc",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "6fy3n8dma2"
+        },
+        "distance": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "bgtrs47xqc"
+        }
+      }
+    }
+  ]
+}
