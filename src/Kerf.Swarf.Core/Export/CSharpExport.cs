@@ -267,8 +267,17 @@ public static class CSharpExport
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string, Shape)>(), inputs, $"In {function.Name}, node");
             var last = Nodes(function.Body, context, body, "        ");
-            var signature = function.Inputs.Select(i =>
-                $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is { } d ? $" = {Literal(d, function.Name)}" : ""));
+            // C#'s optional parameters take constants only, and only after the required ones. Every call in the graph
+            // gives every input (its default where the call leaves it out), so a default that C# can't hold (a vector)
+            // is said in a comment instead, and so is every default before it.
+            var optional = function.Inputs.Count;
+            while (optional > 0 && function.Inputs[optional - 1] is { Default: not null } last1 && Default(last1, function.Name) is var d && !d.StartsWith("new ", StringComparison.Ordinal))
+            {
+                optional--;
+            }
+
+            var signature = function.Inputs.Select((i, n) =>
+                $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
             var s = new StringBuilder();
             s.AppendLine();
             s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
@@ -668,7 +677,7 @@ public static class CSharpExport
             switch (argument)
             {
                 case Literal l:
-                    return (Literal(l.Value, where), new Shape(l.Value.Kind));
+                    return (Literal(l, where), new Shape(l.Value.Kind));
                 case Above when context.Seed is null && index == 0:
                     throw new ExportException($"{where}: takes the node above, but this is the first node.");
                 case Above when index > 0:
@@ -737,6 +746,19 @@ public static class CSharpExport
                 : throw new ExportException($"{where}: refers to a node that isn't above it.");
         }
     }
+
+    // A function input's default, which refers to nothing (D9), so it is worked out here and written as its value.
+    private static string Default(FunctionInput input, string function) =>
+        input.Default is Literal l ? Literal(l, function)
+        : input.DefaultValue is { } value and not ErrorValue ? Literal(value, function)
+        : throw new ExportException($"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Message}" : ".")}");
+
+    // A literal argument: a number always in millimetres or degrees, as Kerf takes it (D8 of docs/format-4.md), with what
+    // the maker typed in a comment where that was another unit, so the C# can be read against the graph: 25.4 /* 1 in */.
+    private static string Literal(Literal literal, string where) =>
+        literal is { Value: NumberValue, Unit: { } unit, Typed: { } typed }
+            ? $"{Literal(literal.Value, where)} /* {unit.Show(typed)} */"
+            : Literal(literal.Value, where);
 
     // Choices are written bare, by key (the operation turns "z" into Axis.Z); the rest as C# literals.
     private static string Literal(Value value, string where) => value switch

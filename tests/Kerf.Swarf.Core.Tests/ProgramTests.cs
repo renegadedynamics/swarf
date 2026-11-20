@@ -249,7 +249,7 @@ public sealed class ProgramTests
         var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
         var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
         var function = new Function("fn.hole", "Hole",
-            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length))),
+            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(3, Dimension.Length)))),
             SchematiqList.Create(hole, cut));
         var box = Box(30, 20, 10);
         var call = Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("radius", Mm(2)));

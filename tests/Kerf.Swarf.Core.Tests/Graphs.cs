@@ -10,7 +10,8 @@ internal static class S
     public static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
     public static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
     public static Literal Choice(string c) => new(new ChoiceValue(c));
-    public static Literal Vector(double x, double y, double z) => new(new VectorValue(x, y, z));
+    // A vector written in, as the file holds one (D9 of docs/format-4.md): three numbers in millimetres, inline.
+    public static Call Vector(double x, double y, double z) => Operations.Literals.Vector(x, y, z);
     public static Above Up => Above.Instance;
     public static NodeReference Ref(Node node) => new(node.Id);
 
