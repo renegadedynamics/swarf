@@ -70,7 +70,9 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `(10, 0, 5)`, `(@wall * 2, 0, 5 mm)` | a vector: three numbers or expressions, a bare one in the document's unit |
 | `(10, 0)` | a point in a sketch, in mm on its plane |
 | `yes`, `no` | yes or no |
-| `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
+| `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
+| `XY`, `XY + 5 mm`, `XZ - 2 mm` | a plane: a standard one, moved along its normal; or `@plane1`, or a selector of one flat face |
+| `Z`, `X` | an axis through the origin; or `@axis1`, or a selector of one straight edge or one round face |
 | `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
 | `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
@@ -182,14 +184,14 @@ radius left = 8 mm                            # or a value written here
   `op.intersect` (target and tool: the tool is the node before unless given, the target the nearest solid above that
   the tool wasn't made from); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
-- **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as a vector, count),
+- **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
 - **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
   `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
   ends `Through` or `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a`
-  …) and `sketch.on-face` it on the face to drill; each hole goes into the face its point lies on. Prefer it to a
+  …) and `sketch.place` it on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies on. Prefer it to a
   cylinder cut for screw holes: the standard sizes are filled in.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
@@ -200,8 +202,15 @@ radius left = 8 mm                            # or a value written here
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
-  `sketch.place` and an offset, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with `sketch.place` (XZ or YZ, or an offset)
-  or `sketch.on-face` only when it belongs on another plane or on a face.
+  `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with
+  `sketch.place` (`plane=XZ`, `plane=XY + 5 mm`, or a flat face) only when it belongs on another plane or on a face. On a face it
+  lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
+  than upright, else Y up the model's Z; `plane.of-face` with `origin=centre` puts it at the face's centre instead.
+- **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
+  (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
+  `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,
+  `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle` and `sketch.place` take one: `op.mirror plane=faces(@part:
+  .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
 - **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

@@ -50,7 +50,8 @@ public static class Examples
         var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
         var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", Ref(link)), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
-        var onTop = Node("sketch.on-face", ("sketch", Ref(boss)), ("face", Ref(top)));
+        // On the link's top face, by its frame (D10): over the model's origin, which is the slot's middle.
+        var onTop = Node("sketch.place", ("sketch", Ref(boss)), ("plane", Ref(top)));
         // The boss, joined to the link in the same node.
         var raised = Node("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
                          ("target", Ref(link))).WithName("part");

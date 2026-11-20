@@ -373,6 +373,10 @@ public static class NodeText
         Literal { Value: NumberValue } n => Expressions.Number(n),
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
+        // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
+        Call { Operation: PlaneArguments.Offset } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
+        Call c when Selectors.OfOperation(c.Operation) is null => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
+            string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
         Call c => Selector(graph, registry, from, c, nameBefore),
         _ => "?",
     };
