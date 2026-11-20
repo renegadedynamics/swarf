@@ -246,12 +246,45 @@ public sealed class LegibleFailureUiTests
         window.MouseMove(centre, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(1, view.Model.Session.HoveredMark);
-        Assert.Equal("hovered", row.Tag);
+        Assert.Contains("hovered", row.Classes);
 
         window.MouseMove(new Point(5, 5), RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
         Assert.Null(view.Model.Session.HoveredMark);
-        Assert.Null(row.Tag);
+        Assert.DoesNotContain("hovered", row.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task A_mixture_of_named_and_given_places_links_each_mention_to_its_own_mark()
+    {
+        // An error whose places are a mixture, the given one first: the inspector lists Kerf's named one first, under its
+        // heading, and each row must still light the mark of the same edge.
+        var (window, view) = await Failing("failure-named");
+        var round = Named(view, "round").Id;
+        var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(round));
+        var (nine, eleven) = (error.Where[0], error.Where[1]);
+        var mixed = error with { Where = [nine with { Source = PlaceSource.Given }, eleven] };
+        view.Store.Dispatch(s => s with { Results = s.Results.ToDictionary(r => r.Key, r => r.Key == round ? mixed : r.Value) });
+        await Settle(view);
+        Layout(window);
+
+        var marks = view.Model.Session.ProblemMarks;
+        foreach (var (row, edge) in new[] { ("Place.0", 11), ("Place.1", 9) })
+        {
+            var border = Find<Border>(view, row);
+            Assert.StartsWith($"edge {edge},", border.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name?.Contains("place") == true).Text,
+                              StringComparison.Ordinal);
+            border.BringIntoView();
+            Layout(window);
+            var centre = border.TranslatePoint(new Point(border.Bounds.Width / 2, border.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(centre, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            var hovered = marks[Assert.IsType<int>(view.Model.Session.HoveredMark)];
+            Assert.Equal($"edge {edge}", hovered.Label);
+            Assert.Equal(edge == 9, hovered.Given);
+            window.MouseMove(new Point(5, 5), RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 
     [AvaloniaFact]

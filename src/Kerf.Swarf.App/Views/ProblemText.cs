@@ -67,7 +67,7 @@ public static class ProblemText
             lines.Add($"Try: {tryThis}");
         }
 
-        foreach (var group in where.GroupBy(p => p.Source).OrderBy(g => g.Key))
+        foreach (var group in Problems.Ordered(where).GroupBy(p => p.Source))
         {
             var places = group.ToList();
             lines.Add($"{Heading(group.Key, kind)}: {NodeText.Places(places)}.");

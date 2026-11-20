@@ -41,7 +41,7 @@ public sealed partial class Inspector : UserControl
     {
         for (var i = 0; i < _placeRows.Count; i++)
         {
-            if (i == index)
+            if ((int)_placeRows[i].Tag! == index)
             {
                 _placeRows[i].Token(Border.BackgroundProperty, Tokens.Hover);
             }
@@ -50,13 +50,16 @@ public sealed partial class Inspector : UserControl
                 _placeRows[i].Background = Brushes.Transparent;
             }
 
-            _placeRows[i].Tag = i == index ? "hovered" : null; // for tests
+            _placeRows[i].Classes.Set("hovered", (int)_placeRows[i].Tag! == index); // for tests
         }
     }
 
-    // Each place's row, in the order Problems.PlacesOf numbers them; and whether Kerf's words are folded away, kept while
-    // Swarf runs.
+    // Each place's row, by its number in Problems.PlacesOf (the list the view numbers its marks by, so a row and its mark
+    // are the same place); the places, and how many of them have rows; and whether Kerf's words are folded away, kept
+    // while Swarf runs.
     private readonly List<Border> _placeRows = [];
+    private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
+    private readonly HashSet<int> _placed = [];
     private static bool s_kerfFolded;
 
     public Inspector(AppStore store)
@@ -429,6 +432,8 @@ public sealed partial class Inspector : UserControl
     {
         _properties.Children.Clear();
         _placeRows.Clear();
+        _placed.Clear();
+        _places = Problems.PlacesOf(S.SelectedNode is { } selected ? S.ResultOf(selected.Id) : null);
         if (S.SelectedNode is not { } node)
         {
             return;
@@ -556,7 +561,7 @@ public sealed partial class Inspector : UserControl
         }
 
         var first = true;
-        foreach (var group in where.GroupBy(p => p.Source).OrderBy(g => g.Key))
+        foreach (var group in Problems.Ordered(where).GroupBy(p => p.Source))
         {
             var places = group.ToList();
             var heading = Ui.Text($"{ProblemText.Heading(group.Key, kind)}:", Tokens.TextSmall, Tokens.Muted, FontWeight.SemiBold);
@@ -619,7 +624,9 @@ public sealed partial class Inspector : UserControl
     /// words, selectable; hovering it shows its mark in the view.</summary>
     private Border PlaceRow(Place place, ProblemKind kind, string name)
     {
-        var index = _placeRows.Count;
+        // Its number in the one list the view numbers its marks by: this very place, the first time it's given a row.
+        var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
+        _placed.Add(index);
         var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
         Control swatch = place.Source == PlaceSource.Given
             ? new StackPanel // dashed, as the view draws it, and quieter
@@ -636,7 +643,7 @@ public sealed partial class Inspector : UserControl
         var row = new Border
         {
             Child = new DockPanel { Children = { swatch, words } }, Padding = new Thickness(Tokens.SpaceXs, 1), CornerRadius = new CornerRadius(Tokens.RadiusS),
-            Background = Brushes.Transparent, Name = $"Place.{index}",
+            Background = Brushes.Transparent, Name = $"Place.{index}", Tag = index,
         };
         ToolTip.SetTip(row, place.Source == PlaceSource.Given
             ? "Given to the node: Kerf didn't say this one is at fault. Drawn dashed in the view."
@@ -644,7 +651,7 @@ public sealed partial class Inspector : UserControl
         row.PointerEntered += (_, _) =>
         {
             HighlightPlace(index);
-            HoverPlace?.Invoke(index);
+            HoverPlace?.Invoke(index >= 0 ? index : null);
         };
         row.PointerExited += (_, _) =>
         {

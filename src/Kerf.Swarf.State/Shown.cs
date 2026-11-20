@@ -95,17 +95,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 return new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), null);
         }
 
-        // A failure with places (D17): the shape it was given that holds them, so they can be drawn where they are, on
-        // what the node had to work with (the failed node has no result of its own).
-        if (value is ErrorValue { Where.Count: > 0 } failed)
+        // A failure with places (D17): drawn where they are, on what the node had to work with (the failed node has no
+        // result of its own).
+        if (value is ErrorValue { Where.Count: > 0, IsNotRun: false } failed && Failed(s, target, failed, label) is { } holding)
         {
-            foreach (var (node, owner) in Tree.Visible(graph, target.Id))
-            {
-                if (!owner && ShapeOf(s.ResultOf(node.Id)) is { } given && Holds(given, failed.Where))
-                {
-                    return new Shown(node.Id, given, [], [], $"{label} failed; showing {Tree.Label(graph, node.Id)}, the shape it was given.");
-                }
-            }
+            return holding;
         }
 
         // The nearest shape above (C7: the nodes it can see, nearest first), with the reason this node isn't shown.
@@ -126,6 +120,79 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
         return null;
     }
+
+    /// <summary>
+    /// What a failed node with places shows: the input it was given that its message numbers the places in, so the marks'
+    /// numbers are the message's; failing that (the input isn't a shape that can be shown, or hasn't the places), the
+    /// nearest shape above that holds them, said to be only that, with the places it holds not numbered as the message
+    /// numbers them (<see cref="Renumbered"/>). Null if no shape holds them. Kept for the graph, the node, its failure and
+    /// the results it looked at, so a change elsewhere (the view, the selection, another node's result) doesn't search the
+    /// shapes' edges again.
+    /// </summary>
+    private static Shown? Failed(AppState s, Node target, ErrorValue failed, string label)
+    {
+        var graph = s.Graph;
+        var inputs = target.Arguments.OrderBy(a => a.Key == "shape" ? 0 : 1).ThenBy(a => a.Key, StringComparer.Ordinal)
+                                     .Select(a => (a.Key, Solid: SolidOf(s, target.Id, a.Value))).Where(a => a.Solid is not null).ToList();
+        var above = Tree.Visible(graph, target.Id).Where(v => !v.Owner).Select(v => v.Node.Id).ToList();
+        IReadOnlyList<Value?> looked = [.. inputs.Select(i => s.ResultOf(i.Solid!.Value.Node)), .. above.Select(s.ResultOf)];
+        if (s_failed is { } known && ReferenceEquals(known.Graph, graph) && known.Node == target.Id && ReferenceEquals(known.Failure, failed) &&
+            known.Looked.Count == looked.Count && known.Looked.Zip(looked).All(p => ReferenceEquals(p.First, p.Second)))
+        {
+            return known.Shown;
+        }
+
+        Shown? shown = null;
+        // The input the message's numbers count in: the one each numbered place is at its number in (or the input a place
+        // names, a Boolean's tool); with no numbered place, the first input that has any of them.
+        var numbered = failed.Where.Where(p => p.Number is not null && p.Input is null).ToList();
+        var input = inputs.FirstOrDefault(i => numbered.Count > 0
+            ? numbered.All(p => IndexIn(i.Solid!.Value.Part, p) == p.Number)
+            : Holds(i.Solid!.Value.Part, failed.Where));
+        if (input.Solid is { } given)
+        {
+            shown = new Shown(given.Node, given.Part, [], [], $"{label} failed; showing {Tree.Label(graph, given.Node)}, the shape it was given.");
+        }
+        else
+        {
+            foreach (var id in above)
+            {
+                if (ShapeOf(s.ResultOf(id)) is { } holds && Holds(holds, failed.Where))
+                {
+                    shown = new Shown(id, holds, [], [], $"{label} failed; showing {Tree.Label(graph, id)}, which holds these {Kinds(failed.Where)}.")
+                    {
+                        Renumbered = true,
+                    };
+                    break;
+                }
+            }
+        }
+
+        s_failed = new FailedShown(graph, target.Id, failed, looked, shown);
+        return shown;
+    }
+
+    /// <summary>"edges", "faces", "corners", or "places" for a mixture.</summary>
+    private static string Kinds(IReadOnlyList<Place> places) =>
+        places.Select(p => p.Kind).Distinct().ToList() switch
+        {
+            ["edge"] => "edges",
+            ["face"] => "faces",
+            ["vertex"] => "corners",
+            _ => "places",
+        };
+
+    // The last failed node's shape, and what it was worked out from.
+    private sealed record FailedShown(Graph Graph, NodeId Node, ErrorValue Failure, IReadOnlyList<Value?> Looked, Shown? Shown);
+
+    private static FailedShown? s_failed;
+
+    /// <summary>
+    /// Whether the shape shown isn't the one a failure's message numbers its places in (a failed node's input wasn't a shape
+    /// that could be shown, so another that holds the places is): its places' numbers aren't the message's here, so they
+    /// aren't shown as if they were.
+    /// </summary>
+    public bool Renumbered { get; init; }
 
     /// <summary>The solid or sketch a selector node selects from: its "shape" argument's result.</summary>
     private static (NodeId Node, ModelShape Part)? Source(AppState s, Node node) =>

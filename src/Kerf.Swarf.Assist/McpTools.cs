@@ -111,7 +111,9 @@ public static class McpTools
             ([Description("The node: its name, or its place (3, 6.body.2, hole:1).")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Describe(node)));
-        Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words, and under each failure the nodes not run until it's fixed; and the graph's result.",
+        Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words. Each failure is listed once, at its root, " +
+            "with what waits on it under it: the nodes not run until it's fixed, and any loop, if, group or function call that failed only because of it. " +
+            "Then the counts (as Swarf's problems list counts them) and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end.",

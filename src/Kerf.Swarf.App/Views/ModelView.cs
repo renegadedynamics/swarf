@@ -440,7 +440,7 @@ public sealed class ModelView : UserControl
 
     /// <summary>Shows a place's mark hovered, by its number as Problems.PlacesOf numbers them: its mention is hovered.</summary>
     public void HoverPlace(int? place) =>
-        Session.HoveredMark = place is { } p && p < _markOf.Count && _markOf[p] >= 0 ? _markOf[p] : null;
+        Session.HoveredMark = place is { } p && p >= 0 && p < _markOf.Count && _markOf[p] >= 0 ? _markOf[p] : null;
 
     /// <summary>How many places are labelled with their numbers in the view; more would be unreadable, and the legend
     /// says so (the inspector lists them all).</summary>
@@ -480,7 +480,10 @@ public sealed class ModelView : UserControl
         // edges by the new one's numbers.
         var loading = _shown is { IsWhole: false } one && !(_item is { } drawn && drawn.Id == one.Node.Value && ReferenceEquals(_itemShape, one.Shape));
         var shape = _shown is { IsWhole: false } shown && !loading ? shown.Shape : null;
-        var key = (value, shape, _item, ActualThemeVariant, loading);
+        // On a shape that isn't the one the message numbers the places in, their numbers aren't this shape's: not shown.
+        var renumbered = _shown is { Renumbered: true };
+        string? Label(Core.Values.Place p) => renumbered && p.Input is null ? null : State.Problems.Short(p);
+        var key = (value, shape, _item, ActualThemeVariant, loading, renumbered);
         if (!Equals(key, _marksKey))
         {
             _marksKey = key;
@@ -488,7 +491,7 @@ public sealed class ModelView : UserControl
             var marks = new List<ProblemMark>();
             var markOf = new List<int>();
             var placeOf = new List<int>();
-            var labelled = places.Count(p => State.Problems.Short(p.Place) is not null) <= MostLabels;
+            var labelled = places.Count(p => Label(p.Place) is not null) <= MostLabels;
             var c = Tokens.ViewerColours(ActualThemeVariant);
             var muted = Tokens.ViewerColour(Tokens.Muted, ActualThemeVariant);
             System.Numerics.Vector3 Colour(Core.Values.Place p, ProblemKind kind)
@@ -518,13 +521,13 @@ public sealed class ModelView : UserControl
                 var element = index is { } i ? new ElementRef(_item!.Id, place.Kind switch { "edge" => ElementKind.Edge, "face" => ElementKind.Face, _ => ElementKind.Vertex }, i) : (ElementRef?)null;
                 marks.Add(new ProblemMark(at ?? System.Numerics.Vector3.Zero, Colour(place, kind), place.Source == Core.Values.PlaceSource.Given)
                 {
-                    Element = element, Label = labelled ? State.Problems.Short(place) : null,
+                    Element = element, Label = labelled ? Label(place) : null,
                 });
             }
 
             (_markOf, _placeOf) = (markOf, placeOf);
             Session.ProblemMarks = marks;
-            Session.Legend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, muted, Colour)
+            Session.Legend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
                 // A failure of its own with nowhere to mark: said, so an unmarked model isn't read as "nothing wrong here".
                 : !loading && value is Core.Values.ErrorValue { IsNotRun: false, Code: not "swarf.not-taken" } && places.Count == 0
                 ? [new LegendLine("Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
@@ -545,9 +548,10 @@ public sealed class ModelView : UserControl
     /// <summary>The legend in the view: a line for each kind of mark drawn, saying what it is in words, with the swatch it's
     /// drawn with (solid or dashed), so colour is never all that tells them apart.</summary>
     private IReadOnlyList<LegendLine> LegendFor(Core.Graphs.Node node, List<(Core.Values.Place Place, ProblemKind Kind)> drawn,
-                                                List<(Core.Values.Place Place, ProblemKind Kind)> off, bool labelled, System.Numerics.Vector3 muted,
-                                                Func<Core.Values.Place, ProblemKind, System.Numerics.Vector3> colour)
+                                                List<(Core.Values.Place Place, ProblemKind Kind)> off, bool labelled, bool renumbered,
+                                                System.Numerics.Vector3 muted, Func<Core.Values.Place, ProblemKind, System.Numerics.Vector3> colour)
     {
+        string Things(IReadOnlyList<Core.Values.Place> places) => ModelView.Things(places, numbered: !renumbered);
         var noun = Core.Values.Explain.Noun(node.Operation, _store.Registry.Find(node.Operation)?.DisplayName);
         var lines = new List<LegendLine>();
         foreach (var group in drawn.Where(d => !off.Contains(d)).GroupBy(d => (d.Kind, d.Place.Source)).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.Source))
@@ -569,7 +573,11 @@ public sealed class ModelView : UserControl
                                      off[0].Place.Source == Core.Values.PlaceSource.Given));
         }
 
-        if (!labelled)
+        if (renumbered && drawn.Any(d => d.Place.Number is not null && d.Place.Input is null))
+        {
+            lines.Add(new LegendLine("Numbered in the shape the node was given, not this one: the inspector lists each", muted, false) { Swatch = false });
+        }
+        else if (!labelled)
         {
             lines.Add(new LegendLine("Too many to number here: the inspector lists each", muted, false));
         }
@@ -578,13 +586,15 @@ public sealed class ModelView : UserControl
     }
 
     /// <summary>Places as a few words: "edges 9 and 11", "face 2", "edges 1, 5 and 9, and face 2", "14 edges".</summary>
-    internal static string Things(IReadOnlyList<Core.Values.Place> places)
+    /// <param name="places">The places.</param>
+    /// <param name="numbered">Whether their numbers may be said: not where the shape shown numbers them otherwise.</param>
+    internal static string Things(IReadOnlyList<Core.Values.Place> places, bool numbered = true)
     {
         var parts = new List<string>();
         foreach (var kind in places.GroupBy(p => p.Kind))
         {
             var noun = kind.Key == "vertex" ? "corner" : kind.Key;
-            var numbers = kind.Where(p => p.Number is not null).Select(p => p.Number!.Value).Distinct().Order().ToList();
+            var numbers = kind.Where(p => p.Number is not null && (numbered || p.Input is not null)).Select(p => p.Number!.Value).Distinct().Order().ToList();
             var count = kind.Count();
             parts.Add(numbers.Count == count && count <= 6
                 ? $"{(count == 1 ? noun : noun + "s")} {And(numbers.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList())}"

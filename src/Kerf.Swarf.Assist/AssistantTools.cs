@@ -303,47 +303,42 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     // ----- Checking
 
-    /// <summary>Every error and warning in the graph (and its functions' previews), naming each node, with its code, what
-    /// to try, where and Kerf's own words (D17), and under each failure the nodes waiting on it; or that there are none,
-    /// with the graph's result.</summary>
+    /// <summary>
+    /// Every problem in the graph (and its functions' previews), counted as the app's problems list counts them
+    /// (Problems.Of): each failure once, at its root, naming the node, with its code, what to try, where and Kerf's own
+    /// words (D17), and under it what waits on it: the nodes not run until it's fixed, and those (a loop, an if, a group, a
+    /// function's call) that failed only because it did, with their own messages; then each warning, once for each warning
+    /// as the list counts them. Or that there are none; then the graph's result.
+    /// </summary>
     public async Task<string> Check(CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var text = new StringBuilder();
-        var nodes = AllNodes().ToList();
-        string Named(Node node) => $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" ({n})" : "")}";
-        void Warned(Node node, Value v)
+        var s = workspace.State;
+        string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
+        foreach (var problem in Problems.Of(s).Items)
         {
-            foreach (var warning in v.Warnings)
+            if (problem.Kind == ProblemKind.Warning)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(node)}: {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
-                Explained(text, warning.Try, warning.Where, warning.Detail, false, all: false);
+                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
+                Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
+                continue;
             }
-        }
 
-        // What waits on each failure: the nodes not run because of it, by the failure's root (D17's cause).
-        var waiting = nodes.Where(n => workspace.State.ResultOf(n.Id) is ErrorValue { IsNotRun: true, Cause: not null })
-                           .GroupBy(n => ((ErrorValue)workspace.State.ResultOf(n.Id)!).Cause!.Value)
-                           .ToDictionary(g => g.Key, g => g.ToList());
-        foreach (var node in nodes)
-        {
-            switch (workspace.State.ResultOf(node.Id))
+            text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
+            Explained(text, problem.Try, problem.Where, problem.Detail, problem.DetailCountsGiven, all: false);
+            // What waits on it: reachable from here, and not counted again.
+            var notRun = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: true }).ToList();
+            var failedToo = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: false }).ToList();
+            if (failedToo.Count > 0)
             {
-                case ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" }:
-                    break;
-                case ErrorValue e:
-                    text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(node)}: {e.Message} ({e.Code})");
-                    Explained(text, e.Try, e.Where, e.Detail, e.DetailCountsGiven, all: false);
-                    Warned(node, e);
-                    if (waiting.GetValueOrDefault(node.Id) is { Count: > 0 } after)
-                    {
-                        text.AppendLine(CultureInfo.InvariantCulture, $"  Not run until it's fixed: {string.Join(", ", after.Select(Named))}.");
-                    }
+                text.AppendLine(CultureInfo.InvariantCulture,
+                    $"  Failed only because of it: {string.Join("; ", failedToo.Select(id => $"{Named(id)}: {((ErrorValue)s.ResultOf(id)!).Message}"))}");
+            }
 
-                    break;
-                case { Warnings.Count: > 0 } v:
-                    Warned(node, v);
-                    break;
+            if (notRun.Count > 0)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Not run until it's fixed: {string.Join(", ", notRun.Select(Named))}.");
             }
         }
 
@@ -351,13 +346,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
-    private IEnumerable<Node> AllNodes() => Graph.AllNodes().Concat(Graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes()));
-
+    /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
+    /// the nodes marked as an assistant's.</summary>
     private string Summary()
     {
-        var results = AllNodes().Select(r => workspace.State.ResultOf(r.Id)).ToList();
-        var errors = results.Count(v => v is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
-        var warnings = results.Count(v => v is not ErrorValue && v?.Warnings.Count > 0);
+        var problems = Problems.Of(workspace.State);
+        var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
         var last = Graph.Nodes.Count > 0 ? Graph.Nodes[^1] : null;
         var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";

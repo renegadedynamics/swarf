@@ -171,6 +171,19 @@ public sealed class ProblemsTests
         }
     }
 
+    /// <summary>The list's counts and check's are the same, line for line: one model, one count.</summary>
+    private static async Task<string> SameCount(FileWorkspace w, AssistantTools tools)
+    {
+        var list = Problems.Of(w.State);
+        var check = await tools.Check(Token);
+        var lines = check.Split('\n');
+        Assert.Equal(list.Errors, lines.Count(l => l.StartsWith("ERROR at", StringComparison.Ordinal)));
+        Assert.Equal(list.Warnings, lines.Count(l => l.StartsWith("WARNING at", StringComparison.Ordinal)));
+        Assert.Contains(list.Errors == 0 && list.Warnings == 0 ? "No errors or warnings." : $"{list.Errors} error{(list.Errors == 1 ? "" : "s")}, " +
+                        $"{list.Warnings} warning{(list.Warnings == 1 ? "" : "s")}.", check, StringComparison.Ordinal);
+        return check;
+    }
+
     [Fact]
     public async Task The_list_counts_what_check_counts()
     {
@@ -179,11 +192,123 @@ public sealed class ProblemsTests
         await tools.Add("op.shell", Args(("thickness", "40 mm")), cancellationToken: Token);
         await w.Settle(Token);
         var list = Problems.Of(w.State);
-        var check = await tools.Check(Token);
-        Assert.Equal(check.Split('\n').Count(l => l.StartsWith("ERROR at", StringComparison.Ordinal)), list.Errors);
-        Assert.Equal(check.Split('\n').Count(l => l.StartsWith("WARNING at", StringComparison.Ordinal)), list.Warnings);
+        var check = await SameCount(w, tools);
         Assert.Contains($"{list.Errors} errors", check);
         Assert.StartsWith("a failure: The shell couldn't be made", list.Result, StringComparison.Ordinal);
         Assert.Contains("The graph's result (7) is ERROR The shell couldn't be made", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_counts_a_failure_inside_a_loop_once_and_still_says_the_loop_failed()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), cancellationToken: Token);
+        await tools.Add("flow.repeat", Args(("count", "2")), name: "loop", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "50 mm")), name: "inner", into: "2.body", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@loop"), ("by", "(0, 0, 5)")), name: "after", after: "2", cancellationToken: Token);
+        await w.Settle(Token);
+        var check = await SameCount(w, tools);
+        Assert.Equal(1, Problems.Of(w.State).Errors);
+        // What check said before is still there, under the one failure: the loop that didn't complete, and what didn't run.
+        Assert.Contains("ERROR at 2.body.1 (inner):", check, StringComparison.Ordinal);
+        Assert.Contains("  Failed only because of it: 2 (loop): ", check, StringComparison.Ordinal);
+        Assert.Contains("  Not run until it's fixed: 3 (after).", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_counts_a_failure_inside_an_if_once()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), cancellationToken: Token);
+        await tools.Add("flow.if", Args(("condition", "yes")), name: "choice", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "50 mm")), name: "inner", into: "2.then", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@choice"), ("by", "(0, 0, 5)")), name: "after", after: "2", cancellationToken: Token);
+        await w.Settle(Token);
+        var check = await SameCount(w, tools);
+        Assert.Equal(1, Problems.Of(w.State).Errors);
+        Assert.Contains("(choice)", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_counts_a_failure_inside_a_group_once()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("value.group", name: "part", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), into: "1.nodes", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "50 mm")), name: "inner", into: "1.nodes", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@part"), ("by", "(0, 0, 5)")), name: "after", after: "1", cancellationToken: Token);
+        await w.Settle(Token);
+        var check = await SameCount(w, tools);
+        Assert.Equal(1, Problems.Of(w.State).Errors);
+        Assert.Contains("(after)", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_counts_a_function_called_twice_as_the_list_does()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), cancellationToken: Token);
+        tools.NewFunction("Round", ["shape:solid"]);
+        await tools.Add("op.move", Args(("shape", "input(shape)"), ("by", "(0, 0, 0)")), into: "round:", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "50 mm")), into: "round:", cancellationToken: Token);
+        await tools.Add("Round", Args(("shape", "@1")), name: "first", cancellationToken: Token);
+        await tools.Add("Round", Args(("shape", "@1")), name: "second", cancellationToken: Token);
+        await tools.Add("op.move", Args(("by", "(0, 0, 5)")), name: "after", cancellationToken: Token);
+        await w.Settle(Token);
+        var check = await SameCount(w, tools);
+        Assert.Contains("(first)", check, StringComparison.Ordinal);
+        Assert.Contains("(second)", check, StringComparison.Ordinal);
+        Assert.Contains("(after)", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_counts_warnings_on_nodes_that_worked_as_the_list_does()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "b", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "above"), ("by", "(80, 0, 0)")), name: "far", cancellationToken: Token);
+        await tools.Add("Cut", Args(("target", "@b"), ("tool", "@far")), name: "missed", cancellationToken: Token);
+        await tools.Add("Cut", Args(("target", "@missed"), ("tool", "@far")), name: "again", cancellationToken: Token);
+        await w.Settle(Token);
+        var check = await SameCount(w, tools);
+        Assert.Equal(0, Problems.Of(w.State).Errors);
+        Assert.True(Problems.Of(w.State).Warnings >= 2, check);
+    }
+
+    [Fact]
+    public async Task A_failed_node_shows_the_shape_it_was_given_not_a_nearer_one_that_holds_its_places()
+    {
+        // A box (1), a cylinder joined to it far away (4), then a fillet of the box (1) whose edges are chosen on the join.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), name: "block", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), cancellationToken: Token);
+        await tools.Add("op.move", Args(("by", "(80, 0, 0)")), name: "far", cancellationToken: Token);
+        await tools.Add("Join", Args(("target", "@block"), ("tool", "@far")), name: "joined", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("shape", "@block"), ("edges", "edges(@joined: .GroupBy(Axis.Z).Last())"), ("radius", "16 mm")), name: "round",
+                        cancellationToken: Token);
+        await w.Settle(Token);
+        var round = Named(w, "round").Id;
+        var error = Assert.IsType<ErrorValue>(w.State.ResultOf(round));
+        Assert.NotEmpty(error.Where);
+
+        // The join nearer to it holds the same edges, but isn't what the message's numbers count in.
+        var block = Named(w, "block").Id;
+        Assert.True(Shown.Holds(Shown.ShapeOf(w.State.ResultOf(Named(w, "joined").Id))!, error.Where));
+        var shown = Shown.For(w.State with { Selected = round })!;
+        Assert.Equal(block, shown.Node);
+        Assert.Equal("Node 5 failed; showing node 1, the shape it was given.", shown.Note);
+        Assert.False(shown.Renumbered);
+
+        // Places the input it was given hasn't got (here, the far cylinder's edges): shown on the nearest shape that holds
+        // them, and said to be only that, never "the shape it was given", and their numbers not taken as that shape's.
+        var cylinder = Shown.ShapeOf(w.State.ResultOf(Named(w, "far").Id))!;
+        var elsewhere = error with { Where = [.. Place.Of(cylinder.Edges().Select(e => e.AsShape())).Select((p, i) => p with { Number = i })] };
+        var results = w.State.Results.ToDictionary(r => r.Key, r => r.Value);
+        results[round] = elsewhere;
+        var other = Shown.For(w.State with { Selected = round, Results = results })!;
+        Assert.Equal(Named(w, "joined").Id, other.Node);
+        Assert.Equal("Node 5 failed; showing node 4, which holds these edges.", other.Note);
+        Assert.True(other.Renumbered);
     }
 }

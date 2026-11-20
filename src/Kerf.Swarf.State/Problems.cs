@@ -172,16 +172,21 @@ public static class Problems
     }
 
     /// <summary>
-    /// The places a node's result's problems concern, in the order the inspector lists them: its failure's, then each
-    /// warning's; with whether each is a warning's. The view's marks are numbered in this order, so a mark and its mention
-    /// in the inspector are the same place. None for a node that didn't run, or hasn't been worked out.
+    /// The places a node's result's problems concern, in the one order both the view and the inspector use: its failure's,
+    /// then each warning's, and within each, Kerf's named places before those only given (<see cref="Ordered"/>, as the
+    /// inspector lists them under their headings); with whether each is a warning's. The view's marks and the inspector's
+    /// rows are both numbered by their place in this list, so a mark and its mention are the same place even where an
+    /// error's places are a mixture of named and given. None for a node that didn't run, or hasn't been worked out.
     /// </summary>
     public static IReadOnlyList<(Place Place, ProblemKind Kind)> PlacesOf(Value? value) => value switch
     {
         null or ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } => [],
-        ErrorValue e => [.. e.Where.Select(p => (p, ProblemKind.Error)), .. e.Warnings.SelectMany(w => w.Where).Select(p => (p, ProblemKind.Warning))],
-        _ => [.. value.Warnings.SelectMany(w => w.Where).Select(p => (p, ProblemKind.Warning))],
+        ErrorValue e => [.. Ordered(e.Where).Select(p => (p, ProblemKind.Error)), .. e.Warnings.SelectMany(w => Ordered(w.Where)).Select(p => (p, ProblemKind.Warning))],
+        _ => [.. value.Warnings.SelectMany(w => Ordered(w.Where)).Select(p => (p, ProblemKind.Warning))],
     };
+
+    /// <summary>One problem's places as they're listed: those Kerf named, then those only given, each in the order given.</summary>
+    public static IReadOnlyList<Place> Ordered(IReadOnlyList<Place> where) => [.. where.OrderBy(p => p.Source)];
 
     /// <summary>A place as the message names it, for its label in the view: "edge 9", "the tool's face 2"; null where it
     /// has no number.</summary>
