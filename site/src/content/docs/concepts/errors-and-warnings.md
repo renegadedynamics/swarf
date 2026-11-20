@@ -74,7 +74,8 @@ warning in the model, under the view:
   failure, either goes to the failure. Neither acts while you're typing in a box.
 - **By keyboard:** opened from the palette's **Problems, shown or hidden**, the list takes the focus. **Up** and
   **Down** move between entries, **Enter** or **Space** chooses one, **Right** unfolds the nodes waiting on a failure
-  and **Left** folds them, and **Escape** goes back to where you were.
+  and **Left** folds them, and **Esc** goes back to where you were. [Keyboard shortcuts](/swarf/reference/shortcuts/)
+  lists every key.
 
 The list follows the model as it's worked out: a problem you fix is gone at once, and while a change is still being
 worked out it says so, rather than counting problems that aren't known yet. **Check the model**, in the palette, does
@@ -137,7 +138,7 @@ may not be what you meant:
 
 A warning stays on the node it belongs to: the nodes after it don't repeat it, so it's easy to find where it started.
 
-![A graph with a fillet node in red saying its radius is too large for its edges, two grey "Not run" nodes below it, and an amber warning on a selector node.](../../../assets/generated/screens/errors-and-warnings.png)
+![A graph with a fillet node in red saying its radius is too large for its edges, and two grey nodes below it saying they wait on it.](../../../assets/generated/screens/errors-and-warnings.png)
 
 ## Messages in the banner
 

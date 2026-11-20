@@ -11,12 +11,14 @@ which edges you meant, such as "the top edges".
 
 ## Picking
 
-Click a face or an edge in the view to pick it; hold **Shift** to add more. A selector chooses one kind of thing, so
-pick only edges or only faces, all on one solid or sketch. (Vertices can't be picked yet.)
+Click a face or an edge in the view to pick it; hold **Shift** to add more ([every key and
+gesture](/swarf/reference/shortcuts/)). A selector chooses one kind of thing, so pick only edges or only faces, all on
+one solid or sketch. (No selector selects vertices: picking one says so.)
 
 The picks panel then offers **selectors that select exactly what you picked**, simplest first, each checked against
-the solid, and what you can do with them: Fillet or Chamfer for edges, Extrude, Thicken, Shell or Draft for faces, a
-selector node of its own, or **Use for…** the selected node's own edges or faces. **Select similar** picks every edge
+the solid, and what you can do with them: Fillet, Chamfer or Sweep along for edges, Extrude, Thicken, Shell or Draft
+for faces, a selector node of its own, or **Use for…** the selected node's own edges or faces (or, for one flat face,
+its plane: [planes and axes](/swarf/concepts/planes-and-axes/)). **Select similar** picks every edge
 in the same direction or of the same radius, or every face facing the same way.
 
 ![The top edges of a box picked in the view, the picks panel showing the suggested selectors with "top edges" chosen and the Fillet and Chamfer actions.](../../../assets/generated/screens/picks-panel.png)

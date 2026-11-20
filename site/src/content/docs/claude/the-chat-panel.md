@@ -9,8 +9,8 @@ Swarf has a chat panel where you can ask Claude to design or change the graph th
 with two M5 holes", or "round these edges". Claude works through the same commands you use. Its nodes appear in the graph
 as it adds them, each one can be undone, and each is marked until you have looked it over.
 
-:::note[Desktop only in 0.1]
-The chat panel is in the desktop app only. The web app doesn't have it yet. In the web app, or if you'd rather use a
+:::note[Desktop only]
+The chat panel is in the desktop app only; the web app doesn't have it. In the web app, or if you'd rather use a
 Claude plan than pay per use, see [Swarf with Claude Code](/swarf/claude/claude-code/) and
 [Swarf with Claude Desktop](/swarf/claude/claude-desktop/).
 :::
@@ -37,7 +37,7 @@ from your account.
 
 ## Open the panel and give it your key
 
-Click the sparkles button at the top right of the window, or open the palette (Ctrl+K, or Cmd+K on a Mac) and run
+Click the sparkles button at the top right of the window, or open the palette ([Ctrl+K](/swarf/reference/shortcuts/), or Cmd+K on a Mac) and run
 **Chat with Claude**. The same button or command hides the panel again.
 
 The first time, the panel asks for your key. Paste it in and click **Keep it and start**. If what you pasted doesn't
@@ -127,7 +127,7 @@ Swarf takes JPEG, PNG, GIF and WebP pictures up to 7.5 MB each, and PDFs up to 3
 contents, and if Claude couldn't take it, says why before anything is sent. Attached files show above the box, each
 with a button to take it off again. You can send attachments with no text.
 
-Swarf can't yet give Claude pictures from a web page: Claude's web reading takes a page's text and PDFs, not its images.
+Swarf can't give Claude pictures from a web page: Claude's web reading takes a page's text and PDFs, not its images.
 Save the picture and attach it instead.
 
 

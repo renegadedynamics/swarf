@@ -10,7 +10,7 @@ the plate in the same node.
 
 ## A row of holes
 
-1. Add a **Box** from the palette (**Ctrl+K**), 80 × 20 × 4 mm, and name it `plate`.
+1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 80 × 20 × 4 mm, and name it `plate`.
 2. Add a **Cylinder** for the hole: Radius 2 mm, Height 10 mm. Taller than the plate, so it goes right through (both
    are centred on the origin).
 3. Add a **Move** with By (−30, 0, 0) to put the first hole where it belongs.
@@ -41,8 +41,8 @@ angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
 
 ## If it goes wrong
 
-- **Nothing is left (a volume of 0 mm³):** Result is Cut but Target is still the hole, so the holes are cut from
-  themselves. Swarf 0.1 doesn't warn about this yet. Set Target to the plate.
+- **"Cutting the pattern from the target leaves nothing":** Result is Cut but Target is still the hole, so the holes
+  are cut from themselves. Set Target to the plate.
 - **"The pattern doesn't touch the target: nothing was cut":** the holes are off the plate, or the target is the
   wrong solid. Check Target and the Move.
 - **Only some holes appear:** the copies past the plate's edge cut nothing; there's no warning while at least one
