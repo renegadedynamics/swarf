@@ -48,7 +48,6 @@ public static class Ui
 
     public static Border Rule() => new Border { Height = 1 }.Token(Border.BackgroundProperty, Tokens.Border);
 
-    /// <summary>Whether a key press should go to a text box rather than act as a shortcut.</summary>
     /// <summary>Runs <paramref name="commit"/> when a text box's edit is done: Enter, or the focus leaving it.</summary>
     public static void OnCommit(TextBox box, Action commit)
     {
@@ -63,6 +62,7 @@ public static class Ui
         box.LostFocus += (_, _) => commit();
     }
 
+    /// <summary>Whether a key press should go to a text box rather than act as a shortcut.</summary>
     public static bool Typing(TopLevel? top) => top?.FocusManager?.GetFocusedElement() is TextBox;
 
     /// <summary>Whether a control does its own cut, copy and paste: a text box, or text that can be selected (people copy

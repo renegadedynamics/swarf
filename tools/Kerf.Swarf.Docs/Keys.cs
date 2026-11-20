@@ -40,8 +40,7 @@ public static class Keys
                 P("Previous problem", "Select the previous problem's node."),
             ],
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
-            "place of Cmd on a Mac too. A Mac's **Delete** key is the one other keyboards call Backspace; deleting a node " +
-            "takes **fn+Delete** there."),
+            "place of Cmd on a Mac too."),
         new("In the graph",
             "The selected node is the one these act on.",
             [
@@ -49,8 +48,8 @@ public static class Keys
                 P("Expand the node", "Expand the selected node, showing its blocks."),
                 P("Collapse the node", "Collapse the selected node, or, if it's collapsed, select the node holding it."),
                 H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same."),
-                // A Mac's delete key is Backspace to the app; deleting forwards, the Delete key, is fn+delete there.
-                P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "fn+Delete"),
+                // A Mac's delete key is Backspace to the app (MainView.BackspaceDeletesNode), and fn+delete is Delete.
+                P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "Delete or fn+Delete"),
                 P("Duplicate the node", "A copy directly below, which nothing uses yet."),
                 P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
                 P("Move the node up", "Move the node up, taking what it uses along. No input changes."),
@@ -61,7 +60,11 @@ public static class Keys
                 P("Splice the node into the block above"), P("Splice the node out of its block"),
                 H("Shift", "While dragging a node: splice it rather than move it. It can be pressed or let go mid-drag."),
                 H("Esc", "While dragging a node: cancel the drag, as letting go on the Cancel strip at the left does."),
-            ]),
+            ],
+            "A Mac's **Delete** key is the one other keyboards call **Backspace**: on a Mac it deletes the node, as " +
+            "**fn+Delete** does. On Windows and Linux **Backspace** doesn't delete a node, as in their own apps. Neither " +
+            "key deletes a node while you're typing in a box, have text selected, or are in the palette, the chat panel " +
+            "or a field of the inspector. In the problems list they delete the selected node, as here."),
         new("In the view",
             "Keys for the view act on what's under the pointer, or on the view as a whole.",
             [

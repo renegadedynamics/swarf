@@ -16,6 +16,11 @@ how to use it all.
 
 - **Name nodes in the graph,** in their row: double-click the name, or press F2 or Enter, and type. A name already taken
   is refused there, saying why. The inspector no longer has a name box, leaving room for the settings that matter.
+- **On a Mac, the delete key deletes the node.** It used to take fn+delete, as the Mac's delete key reaches the app as
+  Backspace. In the graph, the view and the problems list it now deletes the selected node, asking first as before if
+  others use it. On Windows and Linux Backspace still doesn't delete a node, as in their own apps; Delete does. Neither
+  deletes a node while you're typing in a box, have text selected, or are in the palette, the chat panel or a field of
+  the inspector.
 - **A group's block is called "nodes",** not "properties", which suited them better when groups were objects.
 
 - **Sheets are now graphs, and rows are nodes:** on screen, in the guide, on the command line, for the assistants and
