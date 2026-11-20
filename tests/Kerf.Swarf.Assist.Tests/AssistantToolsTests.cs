@@ -245,7 +245,7 @@ public sealed class AssistantToolsTests
         var inner = await tools.Add("value.number", Args(("value", "length - 2 * wall")), name: "inner", cancellationToken: Token);
         Assert.Contains("Number: length − 2 × wall -> 56 mm", inner);
         var box = await tools.Add("Box", Args(("length", "inner"), ("width", "@inner / 2"), ("height", "wall + 2")), cancellationToken: Token);
-        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2)", box); // as the graph reads it, a sum bracketed
+        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2 mm)", box); // as the graph reads it, a sum bracketed, the bare 2 given the document's unit
         Assert.Equal(56 * 28 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         await Assert.ThrowsAsync<AssistException>(() => tools.Add("Box", Args(("length", "inner +")), cancellationToken: Token));
 

@@ -20,6 +20,16 @@ public static class Commands
 
     // ----- Changing the graph
 
+    /// <summary>
+    /// Sets the document's length unit (D8 of docs/format-4.md): what a bare number typed into a length means from now
+    /// on, and what lengths are shown in. An edit to the document, undone as any is. No number already in the graph
+    /// changes, since each keeps the unit it was typed in, so the model doesn't change either.
+    /// </summary>
+    public static AppState SetLengthUnit(AppState s, NumberUnit unit) =>
+        s.Graph.Settings.Length == unit || !NumberUnit.DocumentLengths.Contains(unit)
+            ? s
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } }, s.Selected);
+
     /// <summary>A new graph, one undo step later; the selection kept if its node survives.</summary>
     public static AppState Edit(AppState s, Graph graph, NodeId? select = null)
     {
@@ -140,7 +150,7 @@ public static class Commands
                 var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
                 return Selectors.Inline(Selectors.Of(p.Kind), steps, Above.Instance);
             default:
-                return p.Default is { } d ? new Literal(d) : null;
+                return p.Default is { } d ? Literals.Of(d) : null;
         }
     }
 
@@ -694,7 +704,7 @@ public static class Commands
                 }
                 else if (p.Default is { } d)
                 {
-                    arguments.Add((p.Name, new Literal(d)));
+                    arguments.Add((p.Name, Literals.Of(d)));
                 }
             }
 
