@@ -1,13 +1,16 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Kerf.Swarf.App;
 using Microsoft.Win32;
 
 namespace Kerf.Swarf.Desktop;
 
 /// <summary>
 /// Registers .swarf files with this Swarf, for the current user only (no administrator needed): the document icon, and
-/// "open" running this program with the file. Only when the user asks, from the palette; nothing is registered by
-/// itself. Running it again from another copy of Swarf points the files at that copy.
+/// "open" running this program with the file. The installer registers them, as installing Swarf implies, and the
+/// uninstaller removes them if they're still Swarf's; an update registers them again only if they're still this Swarf's
+/// or nothing claims them (FileTypeClaim), never taking them back from what the maker has pointed them at since. The
+/// palette's command registers them whenever the maker asks, and from another copy of Swarf points them at that copy.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class FileType
@@ -21,8 +24,19 @@ internal static partial class FileType
         (Extension, "Content Type", "application/json"),
         (ProgId, null, "Swarf graph"),
         ($@"{ProgId}\DefaultIcon", null, icon),
-        ($@"{ProgId}\shell\open\command", null, $"\"{program}\" \"%1\""),
+        ($@"{ProgId}\shell\open\command", null, FileTypeClaim.OpenCommand(program)),
     ];
+
+    /// <summary>Whether .swarf is still this Swarf's, read from the registry and judged by FileTypeClaim.</summary>
+    public static FileTypeClaim.Standing Standing()
+    {
+        var program = Environment.ProcessPath ?? throw new InvalidOperationException("Swarf can't tell where it is running from.");
+        using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes");
+        using var extension = classes?.OpenSubKey(Extension);
+        using var command = classes?.OpenSubKey($@"{ProgId}\shell\open\command");
+        using var userChoice = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{Extension}\UserChoice");
+        return FileTypeClaim.Judge(extension?.GetValue("") as string, command?.GetValue("") as string, userChoice?.GetValue("ProgId") as string, program, ProgId);
+    }
 
     /// <summary>Writes the keys, tells Windows the associations changed (so Explorer shows the icon), and says what
     /// was done.</summary>
@@ -46,22 +60,19 @@ internal static partial class FileType
         return $".swarf files now open with Swarf ({program}), with Swarf's document icon.";
     }
 
-    /// <summary>Removes the keys this Swarf wrote (the uninstaller's), if .swarf files still point at it; another
-    /// program's claim on .swarf is left alone.</summary>
+    /// <summary>Removes the keys this Swarf wrote (the uninstaller's), if .swarf files still open with it; another
+    /// program's claim on .swarf, or another copy of Swarf's, is left alone.</summary>
     public static void Unregister()
     {
-        using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", writable: true);
-        if (classes is null)
+        if (Standing() != FileTypeClaim.Standing.Ours)
         {
             return;
         }
 
-        using (var extension = classes.OpenSubKey(Extension))
+        using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", writable: true);
+        if (classes is null)
         {
-            if (extension?.GetValue("") is not string progId || progId != ProgId)
-            {
-                return;
-            }
+            return;
         }
 
         classes.DeleteSubKeyTree(Extension, throwOnMissingSubKey: false);

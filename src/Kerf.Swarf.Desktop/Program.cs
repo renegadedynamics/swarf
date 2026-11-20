@@ -14,8 +14,10 @@ internal static class Program
     public static void Main(string[] args)
     {
         // First, before anything else: the installer's and updater's hooks (Velopack). Installed on Windows, Swarf
-        // registers .swarf files as it's installed and removes them as it's uninstalled; the hooks may show nothing.
-        // On a Mac the app bundle declares the file type, and these are no-ops.
+        // registers .swarf files as it's installed, as installing it implies, and removes them as it's uninstalled if
+        // they're still its own; after an update it registers them again only if they're still its own or unclaimed
+        // (FileTypeClaim, C23). The hooks may show nothing. On a Mac the app bundle declares the file type, and these
+        // are no-ops.
         var velopack = VelopackApp.Build();
         if (OperatingSystem.IsWindows())
         {
@@ -31,21 +33,32 @@ internal static class Program
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static VelopackApp WithWindowsHooks(VelopackApp velopack) => velopack
-        .OnAfterInstallFastCallback(_ => Associate())
-        .OnAfterUpdateFastCallback(_ => Associate())
-        .OnBeforeUninstallFastCallback(_ => FileType.Unregister());
+        .OnAfterInstallFastCallback(_ => Associate(afterUpdate: false))
+        .OnAfterUpdateFastCallback(_ => Associate(afterUpdate: true))
+        .OnBeforeUninstallFastCallback(_ => Quietly(FileType.Unregister));
 
-    /// <summary>Registers .swarf files with the installed Swarf, quietly: an install mustn't fail over it.</summary>
+    /// <summary>Registers .swarf files with the installed Swarf, quietly: an install mustn't fail over it. After an
+    /// update, only if they're still this Swarf's (its icon's path and command refreshed) or nothing claims them: one the
+    /// maker has pointed elsewhere since is left so.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void Associate()
+    private static void Associate(bool afterUpdate) => Quietly(() =>
     {
-        try
+        if (!afterUpdate || FileType.Standing() != FileTypeClaim.Standing.Elsewhere)
         {
             FileType.Register();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+    });
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void Quietly(Action registryWork)
+    {
+        try
         {
-            // The palette's "Open .swarf files with Swarf" does the same, and says why if it can't.
+            registryWork();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
+        {
+            // The palette's "Open .swarf files with this Swarf" does the same, and says why if it can't.
         }
     }
 

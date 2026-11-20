@@ -903,11 +903,19 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
   a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8), "Don't ask
   again", and (Linux, as an AppImage) the answer to the applications-menu offer.
-- **What Swarf writes outside its own folders is asked first.** *Added* (packaging/linux-and-intel-mac, 20 November
-  2026), as Windows' `.swarf` registration and Claude Desktop's settings already were: on Linux the menu entry, icons
-  and `.swarf` MIME type are offered once at the first run as an AppImage (`LinuxDesktopOffer`), never written unasked,
-  and the palette adds and removes them. Once added they're kept pointing at the AppImage, and a move is said; removed
-  from outside Swarf, they're left removed, and that's said.
+- **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
+  owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
+  for the maker, and the uninstaller removing it if it's still Swarf's. An update registers it again only where it's
+  still this Swarf's or nothing claims it (`FileTypeClaim`): one the maker has pointed elsewhere since, in Open with or
+  with another program, is left so (before, every update took it back). Claude Desktop's settings are changed only when
+  asked. On Linux the menu entry, icons and `.swarf` MIME type are offered once at the first run as an AppImage
+  (`LinuxDesktopOffer`), never written unasked, and the palette adds and removes them. Once added they're kept pointing
+  at the AppImage: if the AppImage they start has gone (it moved), they follow this one and say so; if it's still there,
+  it's another copy's, and Swarf asks before taking them ("Swarf's menu entry starts the copy at X. Start this one
+  instead?"), remembering a no while the entry starts that copy. Removed from outside Swarf, they're left removed, and
+  that's said. Swarf counts as an AppImage only when its own program is in `$APPDIR` as Velopack packs it
+  (`RunningAppImage`), never on `$APPIMAGE` alone, which another AppImage's programs pass on.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
