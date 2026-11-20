@@ -23,7 +23,7 @@ public static class ChatTools
             [("words", "string", "Words to search for in names, ids and categories; leave out for all.", false)]),
         new("describe", "One node in full: its parameters and what each is given, its result in detail, and the nodes it can refer to.",
             [("node", "string", "The node: its name, or its place (3, 6.body.2, hole:1).", true)]),
-        new("check", "Every error and warning, with each node's place, and the graph's result.", []),
+        new("check", "Every error and warning, with each node's place, each failure once at its root with what waits on it, and the graph's result.", []),
         new("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (Numbers and selector nodes are stepped over); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, and when it changes what an if, a loop, a group, a list or a function gives.",
             [("operation", "string", "The operation: an id (part.box), a name (Box) or a function's name.", true),
              ("arguments", "object", "Arguments by parameter name, as text: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.", false),

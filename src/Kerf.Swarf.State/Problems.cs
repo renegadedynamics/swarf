@@ -1,0 +1,201 @@
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>Whether a problem is a failure or a warning.</summary>
+public enum ProblemKind
+{
+    Error,
+    Warning,
+}
+
+/// <summary>
+/// One problem in the model (D17 of docs/format-4.md): a node's own failure, or one of its warnings, with what to try,
+/// where, Kerf's words, and for a failure the nodes that wait on it: those not run because of it, and those (a loop, an
+/// if, a group, a function's call) that failed only because a node inside them did.
+/// </summary>
+public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string Message)
+{
+    public string? Try { get; init; }
+    public IReadOnlyList<Place> Where { get; init; } = [];
+    public string? Detail { get; init; }
+
+    /// <summary>Whether Kerf's words number a fillet's edges among those it was given (<see cref="ErrorValue.DetailCountsGiven"/>).</summary>
+    public bool DetailCountsGiven { get; init; }
+
+    /// <summary>How many times a warning was raised.</summary>
+    public int Count { get; init; } = 1;
+
+    /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did.</summary>
+    public IReadOnlyList<NodeId> Waiting { get; init; } = [];
+
+    /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
+    /// hidden, since something is wrong and nothing else says so.</summary>
+    public bool Orphan { get; init; }
+}
+
+/// <summary>Every problem in the model, root causes first, and what <c>check</c> says beside them.</summary>
+/// <param name="Items">Errors first, each a root cause with what waits on it; then warnings; each in reading order.</param>
+/// <param name="Working">Whether some nodes are still being worked out, so more may come.</param>
+/// <param name="Result">What the graph's result is, as <c>check</c> says it ("a solid, 8,000 mm³"); null with no nodes.</param>
+/// <param name="Marked">How many nodes are an assistant's, not yet looked over (C21).</param>
+public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, string? Result, int Marked)
+{
+    public static ProblemList None { get; } = new([], false, null, 0);
+
+    public int Errors => Items.Count(p => p.Kind == ProblemKind.Error);
+    public int Warnings => Items.Count(p => p.Kind == ProblemKind.Warning);
+
+    /// <summary>"2 errors and 1 warning", "1 warning", "no problems".</summary>
+    public string Counted => (Errors, Warnings) switch
+    {
+        (0, 0) => "no problems",
+        (var e, 0) => Plural(e, "error"),
+        (0, var w) => Plural(w, "warning"),
+        var (e, w) => $"{Plural(e, "error")} and {Plural(w, "warning")}",
+    };
+
+    private static string Plural(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
+}
+
+/// <summary>
+/// The model's problems as one list (the roadmap's "Legible failure"): every error and warning, with the root cause of
+/// each failure first and the nodes waiting on it under it, so one failure reads as one problem however many nodes it
+/// stops. It reads only the results of the graph as it is now (<see cref="AppState.ResultOf"/>), so a problem that has
+/// been fixed is gone from it at once, and one still being worked out isn't in it yet. It covers what the assistants'
+/// <c>check</c> covers: the graph's nodes and its functions' previews.
+/// </summary>
+public static class Problems
+{
+    /// <summary>The model's problems now.</summary>
+    public static ProblemList Of(AppState s)
+    {
+        var nodes = Tree.AllNodes(s.Graph);
+        var errors = new List<Problem>();
+        var warnings = new List<Problem>();
+        var waiting = new Dictionary<NodeId, List<NodeId>>();
+        var orphans = new List<Problem>();
+        var working = s.Evaluating;
+        foreach (var node in nodes)
+        {
+            var value = s.ResultOf(node.Id);
+            switch (value)
+            {
+                case null:
+                    working = true;
+                    break;
+                case ErrorValue { Code: "swarf.not-taken" }:
+                    break;
+                case ErrorValue when RootOf(s, node.Id) is { } root && root != node.Id:
+                    // Not run, or failed only because a node inside it did: under the failure that is its root.
+                    (waiting.TryGetValue(root, out var list) ? list : waiting[root] = []).Add(node.Id);
+                    break;
+                case ErrorValue { IsNotRun: true } e:
+                    // Waiting on a failure that can't be found: said, never hidden.
+                    orphans.Add(new Problem(node.Id, ProblemKind.Error, e.Code, e.Message)
+                    {
+                        Try = "Its input failed, but the failure can't be found: change the input, or select the node before it.", Orphan = true,
+                    });
+                    break;
+                case ErrorValue e:
+                    errors.Add(new Problem(node.Id, ProblemKind.Error, e.Code, e.Message)
+                    {
+                        Try = e.Try, Where = e.Where, Detail = e.Detail, DetailCountsGiven = e.DetailCountsGiven,
+                    });
+                    warnings.AddRange(Warned(node.Id, e)); // what Kerf warned before it failed
+                    break;
+                default:
+                    warnings.AddRange(Warned(node.Id, value));
+                    break;
+            }
+        }
+
+        // Nodes waiting on a root that isn't listed (worked out after them, or since gone) are listed on their own, so
+        // nothing that failed is hidden behind a failure the list doesn't show.
+        var listed = errors.Select(p => p.Node).ToHashSet();
+        foreach (var stuck in waiting.Where(p => !listed.Contains(p.Key)).Select(p => p.Value))
+        {
+            orphans.AddRange(stuck.Select(id => s.ResultOf(id) is ErrorValue e
+                ? new Problem(id, ProblemKind.Error, e.Code, e.Message) { Try = e.Try, Where = e.Where, Detail = e.Detail, Orphan = e.IsNotRun }
+                : null).OfType<Problem>());
+        }
+
+        var items = errors.Select(p => waiting.TryGetValue(p.Node, out var w) ? p with { Waiting = w } : p)
+                          .Concat(orphans).Concat(warnings).ToList();
+        var last = s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null;
+        // As check says it: the last node's value, or that it failed or didn't run.
+        var result = last is null ? null : s.ResultOf(last.Id) switch
+        {
+            null => null,
+            ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
+            ErrorValue e => $"a failure: {e.Message}",
+            var v => s.Graph.Settings.Show(v),
+        };
+        return new ProblemList(items, working, result, Marks.Marked(s.Graph).Count);
+    }
+
+    private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
+        value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
+        {
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count,
+        });
+
+    /// <summary>
+    /// The node whose failure is the root of a node's: the node itself if it failed on its own account, else the cause
+    /// followed until it reaches one (a loop's error names the node inside that failed, and a node after the loop waits
+    /// on that). Null if the node hasn't failed, or its cause can't be found in the graph.
+    /// </summary>
+    public static NodeId? RootOf(AppState s, NodeId id)
+    {
+        // The last node along the chain that failed on its own account (not a "not run"): a chain that runs into a node
+        // with no failure, or a cause the graph hasn't got, ends at the last real failure before it, if there was one.
+        var seen = new HashSet<NodeId>();
+        NodeId? root = null;
+        var at = id;
+        while (seen.Add(at) && s.ResultOf(at) is ErrorValue { Code: not "swarf.not-taken" } e)
+        {
+            if (!e.IsNotRun)
+            {
+                root = at;
+            }
+
+            if (e.Cause is not { } cause || cause == at || s.Graph.Find(cause) is null)
+            {
+                break;
+            }
+
+            at = cause;
+        }
+
+        return root;
+    }
+
+    /// <summary>
+    /// The places a node's result's problems concern, in the one order both the view and the inspector use: its failure's,
+    /// then each warning's, and within each, Kerf's named places before those only given (<see cref="Ordered"/>, as the
+    /// inspector lists them under their headings); with whether each is a warning's. The view's marks and the inspector's
+    /// rows are both numbered by their place in this list, so a mark and its mention are the same place even where an
+    /// error's places are a mixture of named and given. None for a node that didn't run, or hasn't been worked out.
+    /// </summary>
+    public static IReadOnlyList<(Place Place, ProblemKind Kind)> PlacesOf(Value? value) => value switch
+    {
+        null or ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } => [],
+        ErrorValue e => [.. Ordered(e.Where).Select(p => (p, ProblemKind.Error)), .. e.Warnings.SelectMany(w => Ordered(w.Where)).Select(p => (p, ProblemKind.Warning))],
+        _ => [.. value.Warnings.SelectMany(w => Ordered(w.Where)).Select(p => (p, ProblemKind.Warning))],
+    };
+
+    /// <summary>One problem's places as they're listed: those Kerf named, then those only given, each in the order given.</summary>
+    public static IReadOnlyList<Place> Ordered(IReadOnlyList<Place> where) => [.. where.OrderBy(p => p.Source)];
+
+    /// <summary>A place as the message names it, for its label in the view: "edge 9", "the tool's face 2"; null where it
+    /// has no number.</summary>
+    public static string? Short(Place place) =>
+        place.Number is not { } n ? null
+        : place.Kind is "edge" or "face" ? $"{(place.Input is { } input ? $"{input}'s " : "")}{place.Kind} {n}"
+        : place.Kind == "vertex" ? $"{(place.Input is { } i ? $"{i}'s " : "")}corner {n}"
+        : null;
+
+    /// <summary>"waits on this", for a count of nodes: "3 nodes wait on this".</summary>
+    public static string WaitingText(int count) => count == 1 ? "1 node waits on this" : $"{count} nodes wait on this";
+}
