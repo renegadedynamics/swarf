@@ -10,33 +10,25 @@
 //   - no WebAssembly at all (turned off, as some locked-down browsers do): a plain message.
 //
 // The page has started when Avalonia has taken its splash away and drawn on a canvas. Only Node's own modules (Node 22
-// or later, for its WebSocket); Chrome must be installed (CHROME names it if it isn't in the usual place).
+// or later, for its WebSocket); Chrome must be installed (CHROME names it if it isn't in the usual place), and is
+// started and stopped by chrome.mjs.
 //
 //   node tools/web/site.mjs <multithreaded wwwroot> <single-threaded wwwroot>
 //   node tools/web/check-fallback.mjs <multithreaded wwwroot>
 import { createServer } from 'node:http';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
-import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { findChrome, startChrome, connect as connectTo } from './chrome.mjs';
 
 const [root] = process.argv.slice(2);
 if (!root || !existsSync(join(root, 'basic', 'index.html'))) {
   console.error('usage: node tools/web/check-fallback.mjs <site root, put together by site.mjs with /basic/>');
   process.exit(2);
 }
-const chrome = process.env.CHROME ?? [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].find(existsSync);
-if (!chrome) {
-  console.error('No Chrome found: set CHROME to its path.');
-  process.exit(2);
-}
+let chrome;
+try { chrome = findChrome(); } catch (e) { console.error(e.message); process.exit(2); }
 
-const port = 8670, debugPort = 9370;
 const startSeconds = 120; // CI's runners take some seconds to start the runtime; a hang takes for ever
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -60,47 +52,34 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store', ...headers });
     response.end(body);
   } catch { response.writeHead(404, headers).end(); }
-}).listen(port, '127.0.0.1');
+});
+// A port the system picks, so two runs on one machine can't collide.
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
 
 async function connect(url) {
-  const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', reject); });
-  let id = 0;
-  const pending = new Map();
   const log = [];
-  ws.addEventListener('message', e => {
-    const m = JSON.parse(e.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    if (m.method === 'Runtime.exceptionThrown') log.push('exception: ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') log.push('console.error: ' + m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
-    if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId) log.push('navigated: ' + m.params.frame.url);
-  });
   // Every command has a time limit: a page that has stopped answering fails its case rather than the check hanging.
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const i = ++id;
-    const timer = setTimeout(() => { pending.delete(i); reject(new Error(`Chrome didn't answer ${method} in 20 s`)); }, 20000);
-    pending.set(i, m => { clearTimeout(timer); resolve(m); });
-    ws.send(JSON.stringify({ id: i, method, params }));
+  const page = await connectTo(url, {
+    commandSeconds: 20,
+    onEvent: m => {
+      if (m.method === 'Runtime.exceptionThrown') log.push('exception: ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') log.push('console.error: ' + m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+      if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId) log.push('navigated: ' + m.params.frame.url);
+    },
   });
-  return { send, log, close: () => ws.close() };
+  return { ...page, log };
 }
 
 // One case in a Chrome of its own, so it never meets what another left behind: a page that hung (below) keeps its
 // renderer spinning, and closing or leaving a page whose .NET threads are running can do the same, so the page is left
 // open and Chrome killed at the end. Says what went wrong, or nothing.
 async function run(c) {
-  const profile = await mkdtemp(join(tmpdir(), 'swarf-fallback-'));
-  const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-    '--window-size=1280,800', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-first-run', 'about:blank'],
-    { stdio: 'ignore', detached: true });
-  let page;
+  let browser, page;
   try {
-    let target;
-    for (let i = 0; i < 100 && !target; i++) {
-      try { target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find(t => t.type === 'page'); } catch { await sleep(200); }
-    }
-    if (!target) return `Chrome didn't start (${chrome}).`;
-    page = await connect(target.webSocketDebuggerUrl);
+    browser = await startChrome({ chrome, name: 'swarf-fallback',
+      args: ['--window-size=1280,800', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-first-run'] });
+    page = await connect(await browser.firstPage());
     await page.send('Runtime.enable');
     await page.send('Page.enable');
     if (c.before) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: c.before });
@@ -113,10 +92,8 @@ async function run(c) {
     return [e.message, ...(page?.log ?? []).map(line => '  ' + line.slice(0, 500))].join('\n');
   } finally {
     page?.close();
-    // The whole process group, renderers included, so none is left spinning.
-    try { process.kill(-browser.pid, 'SIGKILL'); } catch { browser.kill('SIGKILL'); }
-    await sleep(500);
-    await rm(profile, { recursive: true, force: true }).catch(() => { });
+    // The whole process group, renderers included, so none is left spinning; the profile goes once Chrome has.
+    await browser?.stop();
   }
 }
 
