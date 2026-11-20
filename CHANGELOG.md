@@ -31,6 +31,23 @@ how to use it all.
   (`arc-angle`, and `angle` on the arc), since Sweep is the feature; Outline is **Curve** (`curve.helix`); and the ids
   follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
   selected when made. Files from an earlier development build aren't opened.
+- **Numbers keep their units.** Type a length in `mm`, `cm`, `m`, `in` or `ft`, or an angle in `°`, and it stays as
+  typed, in the graph, the inspector, the file and the assistants' replies; units mix in one sum, `2 in + 3 mm`.
+  **A document has a length unit,** millimetres or inches (**Lengths in inches** in the palette; the status line says
+  which): a number typed without a unit into a length is given it, there and then, and results and a sketch's
+  dimensions are shown in it. Changing it never changes the model. In a sum, a number without a unit is given the unit
+  of what it's beside (`wall + 0.5` is kept as `wall + 0.5 in` in an inch document), and beside `×` or `÷` none; where
+  Swarf can't tell what it's beside, it asks for the unit rather than guess. **A decimal comma** is read in a box of one
+  number (`2,5`, `2,5 mm`); `1,234`, which could be either, is refused, saying so. **A Number says its kind,** Length,
+  Angle or Number, beside its box, and a number typed into it is of that kind. A sum of numbers alone where a length
+  goes is in the document's unit (`10 / 2` is `10 in ÷ 2`). What can only fail is refused as you type it, saying what
+  to write: `30°` in a length, a length plus a plain number, `1/2 in`, rounding a length. A box shows every figure, so
+  `0.015625 in` stays exactly that. In a document in inches the assistants must write every length's unit, and they're
+  told every length in inches.
+- **A vector is three numbers, each an expression.** A Move's **By** and every other vector takes `wall * 2`, `1 in` or
+  `2,5` in each of its x, y and z boxes, and says plainly what it can't read, where it used to ignore it; the "Unknown
+  selector" a vector written as a sum showed is gone. A function's vector input can have a default, `(0, 0, 5 mm)`, and
+  any input's default can be a sum. The C# export writes millimetres, with what you typed beside it: `50.8 /* 2 in */`.
 
 ### Errors and warnings
 

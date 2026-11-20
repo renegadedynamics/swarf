@@ -48,7 +48,7 @@ public sealed class EvaluatorTests
     [Fact]
     public async Task A_wrong_type_or_unit_is_an_error_saying_why()
     {
-        var number = Node("value.number", ("value", Plain(3))).Named("count");
+        var number = Node("value.number", ("kind", Choice("number")), ("value", Plain(3))).Named("count");
         var box = Node("part.box", ("length", Ref(number)));
         var results = await new Evaluator().Evaluate(Graph.Of(number, box), TestContext.Current.CancellationToken);
         Assert.Contains("needs a length, not a plain number", Assert.IsType<ErrorValue>(results[box.Id]).Message);

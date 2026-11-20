@@ -21,6 +21,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private readonly List<string> _notes = [];
 
     private Graph Graph => workspace.State.Graph;
+
+    // Whether the document is in millimetres. The tools read a bare length as millimetres only there; in a document in
+    // any other unit they refuse one, saying to write the unit, since an assistant reading "25.4 mm" and writing 25.4
+    // back would otherwise get 645 mm (owner's ruling on #158).
+    private bool InMillimetres => Mm(Graph);
+
+    private static bool Mm(Graph graph) => graph.Settings.Length == NumberUnit.Millimetre;
     private Registry Registry => workspace.Registry;
 
     // ----- Reading
@@ -73,8 +80,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     // A result as the graph's output column says it for a node of an operation (a sketch's line by its length, a
-    // constraint as holding), else its summary; errors and warnings said loudly.
-    private static string Result(Value? value, string? operation = null) => value switch
+    // constraint as holding), else its summary; errors and warnings said loudly. Every length in the document's unit,
+    // with it (owner's ruling on #158), so what an assistant reads is what it would write.
+    private string Result(Value? value, string? operation = null) => value switch
     {
         null => "(not worked out yet)",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
@@ -83,12 +91,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var v => Said(v, operation),
     };
 
-    private static string Said(Value value, string? operation) =>
-        operation is not null && Core.Sketching.SketchNodes.InSketchOnly(operation) ? NodeText.Output(value, operation) : value.Summary;
+    private string Said(Value value, string? operation) =>
+        operation is not null && Core.Sketching.SketchNodes.InSketchOnly(operation) ? NodeText.Output(value, operation, Graph.Settings) : Graph.Settings.Show(value);
 
     private static string Inputs(Function f) =>
         f.Inputs.Count == 0 ? "none" : string.Join(", ", f.Inputs.Select(i =>
-            $"{i.Name} ({Parameter.Describe(i.Kind)}{(i.Dimension is { } d && i.Kind == ValueKind.Number ? $", {Parameter.Describe(d)}" : "")}{(i.Default is { } v ? $", default {v.Summary}" : ", no default")})"));
+            $"{i.Name} ({Parameter.Describe(i.Kind)}{(i.Dimension is { } d && i.Kind == ValueKind.Number ? $", {Parameter.Describe(d)}" : "")}{(i.Default is { } v ? $", default {Expressions.Write(Core.Graphs.Graph.Empty, null, v)}" : ", no default")})"));
 
     private static int Count(IEnumerable<Node> nodes) => nodes.Sum(r => 1 + r.Blocks.Sum(b => Count(b.Nodes)));
 
@@ -181,6 +189,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var r = Graph[id];
         var op = Commands.OperationOf(Graph, Registry, r.Operation);
         var text = new StringBuilder();
+        // The document's unit first: every length below is in it, and a length written back needs its unit unless it's mm.
+        text.AppendLine(CultureInfo.InvariantCulture, $"This document's lengths are in {Graph.Settings.Length.Name} ({Graph.Settings.Length.Key}).");
         text.AppendLine(Line(r));
         if (op is null)
         {
@@ -214,30 +224,33 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
-    private static string Detail(Value? value)
+    private string Detail(Value? value)
     {
         var text = new StringBuilder();
+        var settings = Graph.Settings;
+        var key = settings.Length.Key;
+        string L(double mm) => F(settings.Length.FromValue(mm));
         switch (value)
         {
             case PartValue p:
             {
                 var b = p.Part.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {NumberValue.Format(p.Part.Volume)} mm³, area {NumberValue.Format(p.Part.Area)} mm²,");
-                text.AppendLine(CultureInfo.InvariantCulture, $"  from ({F(b.Min.X)}, {F(b.Min.Y)}, {F(b.Min.Z)}) to ({F(b.Max.X)}, {F(b.Max.Y)}, {F(b.Max.Z)}) mm, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {settings.Volume(p.Part.Volume)}, area {settings.Area(p.Part.Area)},");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }
 
             case SketchValue k:
             {
                 var b = k.Sketch.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {NumberValue.Format(k.Sketch.Area)} mm², from ({F(b.Min.X)}, {F(b.Min.Y)}, {F(b.Min.Z)}) to ({F(b.Max.X)}, {F(b.Max.Y)}, {F(b.Max.Z)}) mm.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}.");
                 break;
             }
 
             case CurveValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({F(start.X)}, {F(start.Y)}, {F(start.Z)}) to ({F(end.X)}, {F(end.Y)}, {F(end.Z)}); {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 
@@ -362,7 +375,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string? drawing = null;
         if (Starter(operation) is { } starter)
         {
-            drawing = StarterDrawing(starter, arguments);
+            drawing = StarterDrawing(Graph, starter, arguments);
             (operation, arguments) = (Flow.Sketch, null);
         }
 
@@ -506,7 +519,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
     {
-        var parsed = inputs.Select(Input).ToList();
+        var parsed = inputs.Select(t => Input(Graph, t)).ToList();
         // Inputs are used by name, so each needs one of its own (Commands.SetFunction refuses others, and so would a file).
         if (parsed.FirstOrDefault(i => i.Name.Length == 0) is not null)
         {
@@ -530,7 +543,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Graph.Function(id)!)}. Add its nodes with into \"{id[Function.Prefix.Length..]}:\".";
     }
 
-    private static FunctionInput Input(string text)
+    private static FunctionInput Input(Graph graph, string text)
     {
         var (head, def) = text.Split('=', 2) is [var h, var d] ? (h, d.Trim()) : (text, null);
         var (name, kindText) = head.Split(':', 2) is [var n, var k] ? (n.Trim(), k.Trim().ToLowerInvariant()) : (head.Trim(), "length");
@@ -548,12 +561,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "group" => (ValueKind.Group, null),
             _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group."),
         };
-        Value? value = null;
+        Argument? value = null;
         if (def is not null)
         {
+            // Any argument that refers to nothing (D9 of docs/format-4.md): a number with its unit, a vector.
             var probe = new Parameter(name, name, kind.Kind) { Dimension = kind.Dimension };
-            value = ArgumentText.Parse(Core.Graphs.Graph.Empty, probe, def) is { Argument: Literal l } ? l.Value
-                : throw new AssistException($"The default of {name} must be a value, such as 3 mm; not \"{def}\".");
+            value = ArgumentText.Parse(graph, probe, def) is { Argument: { } given } && Literals.RefersToNothing(given) ? given
+                : throw new AssistException($"The default of {name} must be written in, such as 3 mm or (0, 0, 5); not \"{def}\".");
         }
 
         return new FunctionInput(name, kind.Kind, kind.Dimension, value);
@@ -562,16 +576,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // Sets arguments within one command: all or nothing.
     private AppState SetAll(AppState s, NodeId id, Operation op, IReadOnlyDictionary<string, string>? arguments)
     {
-        foreach (var (parameter, text) in arguments ?? new Dictionary<string, string>())
+        // A Number's kind first, as its value is read as that kind; and where only a value is given, a kind its value
+        // says (a unit, or what a sum or a name measures), so value=30° makes an angle. A bare number says nothing, and
+        // is of the kind the node already holds, a length unless it's said.
+        var ordered = (arguments ?? new Dictionary<string, string>()).OrderBy(a => a.Key.Equals("kind", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
+        if (op.Id == "value.number" && !ordered.Any(a => a.Key.Equals("kind", StringComparison.OrdinalIgnoreCase)) &&
+            ordered.FirstOrDefault(a => a.Key.Equals("value", StringComparison.OrdinalIgnoreCase)) is { Value: { } valueText } &&
+            KindTold(s.Graph, id, valueText) is { } told)
+        {
+            s = Commands.SetArgument(s, id, "kind", new Literal(new ChoiceValue(BuiltIn.NumberKindOf(told))));
+        }
+
+        foreach (var (parameter, text) in ordered)
         {
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
                     ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
             var given = ArgumentText.Parse(s.Graph, p, text, id);
-            if (given.Argument is Literal { Value: NumberValue { Dimension: Dimension.None } n } && p.Dimension is null &&
-                p.Default is NumberValue { Dimension: not Dimension.None } usual)
-            {
-                _notes.Add($"Note: {p.Name}={text.Trim()} is a plain number. For a length or an angle, write the unit, as {NumberValue.Format(n.Number)} {(usual.Dimension == Dimension.Length ? "mm" : "°")}.");
-            }
 
             if (given.Target is { } target)
             {
@@ -595,6 +615,19 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return s;
+    }
+
+    // What a Number's value says it is, without a kind to go by: a number's unit, or what a sum or a name measures; null
+    // for a bare number, or what can't be told.
+    private static Dimension? KindTold(Graph graph, NodeId id, string text)
+    {
+        var t = text.Trim().TrimStart('@');
+        if (Core.Sketching.Drawing.Typed(t) is var (_, unit))
+        {
+            return unit?.Dimension;
+        }
+
+        return Expressions.KindOf(graph, id, t);
     }
 
     private static Argument Expected(NodeId target, IReadOnlyList<PathStep>? path) =>
@@ -646,7 +679,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     // A starter's drawing, at the sizes given (millimetres; a polygon's number of sides), or its usual ones.
-    private static string StarterDrawing(string kind, IReadOnlyDictionary<string, string>? arguments)
+    private static string StarterDrawing(Graph graph, string kind, IReadOnlyDictionary<string, string>? arguments)
     {
         string[] sizes = kind switch
         {
@@ -665,13 +698,20 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                           "in it afterwards, to change or to drive from a number (@inputs.width).");
             }
 
-            var number = text.Trim().EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? text.Trim()[..^2] : text.Trim();
-            if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x) || x <= 0)
+            // A size in any length unit, held in millimetres as the starters draw; a count of sides plain. A bare size is
+            // millimetres only in a document in them (owner's ruling on #158).
+            var plain = name.Equals("sides", StringComparison.OrdinalIgnoreCase);
+            if (Core.Sketching.Drawing.Typed(text) is not ({ } x and > 0, var unit) || plain && unit is not null || !plain && unit is { Dimension: not Dimension.Length })
             {
-                throw new AssistException($"{name} takes a size more than 0, such as 40 mm; not \"{text}\".");
+                throw new AssistException($"{name} takes {(plain ? "a whole number, 3 or more" : "a size more than 0, such as 40 mm")}; not \"{text}\".");
             }
 
-            given[name] = x;
+            if (!plain && unit is null && !ArgumentText.BareLengths(graph))
+            {
+                throw new AssistException($"{name}: {ArgumentText.BareLengthRefused(graph, text.Trim())}");
+            }
+
+            given[name] = unit?.ToValue(x) ?? x;
         }
 
         double Of(string name, double usual) => given.TryGetValue(name, out var x) ? x : usual;

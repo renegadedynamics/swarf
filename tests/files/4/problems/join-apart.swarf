@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "kujgcejznn",
@@ -44,12 +48,21 @@
           "node": "sz2kuuxmkj"
         },
         "by": {
-          "vector": [
-            100,
-            0,
-            0
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
         }
       }
     },

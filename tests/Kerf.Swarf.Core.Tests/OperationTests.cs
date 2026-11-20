@@ -91,7 +91,7 @@ public sealed class OperationTests
     [Fact]
     public async Task A_number_is_its_value_with_its_unit()
     {
-        var v = await Last(Node("value.number", ("value", Deg(30))));
+        var v = await Last(Node("value.number", ("kind", Choice("angle")), ("value", Deg(30))));
         Assert.Equal(new NumberValue(30, Dimension.Angle), v);
     }
 

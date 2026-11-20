@@ -45,9 +45,11 @@ it, so check each node works on what you meant.
 
 | Write | Means |
 |---|---|
-| `40 mm`, `40` | a length (a bare number takes the parameter's unit, where it has one) |
-| `90°` | an angle |
-| `(10, 0, 5)`, `(10, 0)` | a vector or a point, in mm (z = 0 if left out) |
+| `40 mm`, `4 cm`, `1.5 in`, `1 ft`, `0.2 m` | a length, kept in the unit written |
+| `40` | a length in millimetres, in a document in millimetres; **refused** in any other (write the unit) |
+| `90°`, `90 deg`, `90` | an angle, always in degrees |
+| `(10, 0, 5)`, `(@wall * 2, 0, 5 mm)` | a vector: three numbers or expressions, a bare one in the document's unit |
+| `(10, 0)` | a point in a sketch, in mm on its plane |
 | `yes`, `no` | yes or no |
 | `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `above` | the node above |
@@ -59,8 +61,17 @@ it, so check each node works on what you meant.
 | `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
 | `default` | the parameter's default |
 
-**Write the unit for a Number node** (`value.number value="100 mm"`): it takes any kind of number, so a bare `100` there is a plain number (a count), and a box given it says it needs a length. The tool notes it
-when it happens.
+**Always write the unit** of a length or an angle (`40 mm`, `1.5 in`, `30°`): a number keeps the unit it is written in,
+in the file and wherever it's shown. **The tools report every length in the document's unit, with it**, and `describe`
+says the unit first. In a document in millimetres a bare length is millimetres; **in any other document a bare length
+is refused** (arguments, starters' sizes, sketch text and points alike: write `(10 mm, 0 mm)`), so a length read as
+`1 in` is never written back as a bare 25.4. Beside a length in `+`, `-`, a comparison, `min` or `max`, a bare number
+is of its kind (`wall + 2` is stored as `wall + 2 mm`); beside `*` or `/`, none (`3 * wall`); where the other side's
+kind can't be told (a function's result, a list's item), it is refused. **A Number says its kind:**
+`value.number kind=number value=4` for a count, `kind=angle` for an angle; a length unless said (a unit in the value
+says it too: `value="30°"` makes an angle). What can only fail is refused when written: a length plus a plain number,
+`width * width`, `1/2 in` (write `1 in / 2`), rounding a length (write `round(x / 1 in) * 1 in`). **Never write a
+decimal comma:** `2,5` is refused, and `(2,5, 0, 1)` is four numbers.
 
 Quote values with spaces for the shell: `length="80 mm"`, `'edges=edges(.ParallelTo(Axis.Z))'`.
 
@@ -182,7 +193,8 @@ radius left = 8 mm                            # or a value written here
   graph), `value.boolean` (Yes or no). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
-  `pass` in a loop. A bare number beside a length in `+` or `-` is mm.
+  `pass` in a loop. Write units on lengths (`wall + 2 mm`). A Number holding a count or an angle says so: `kind=number`,
+  `kind=angle`.
   **A condition is an expression too:** an If's `condition="width > 30 and not (holes = 4)"`, or a `value.boolean` (Yes
   or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
 - **Program:** `flow.if`, `flow.switch`, `flow.repeat` (repeat a count of times, each pass on the last pass's result),
@@ -191,7 +203,8 @@ radius left = 8 mm                            # or a value written here
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
-- **Functions:** `swarf function FILE Hole shape:solid at:vector "radius:length=3"`; add its nodes with
+- **Functions:** `swarf function FILE Hole shape:solid "at:vector=(0, 0, 0)" "radius:length=3 mm"` (a default is
+  any number, expression of numbers or vector that names no node); add its nodes with
   `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
   its nodes that use an input with no default say "no default to preview with": that's expected, and goes once a call
   gives them values (Swarf previews a function with its first call's inputs).

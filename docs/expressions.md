@@ -182,3 +182,30 @@ Three pull requests, each after the one before is merged:
   holding expressions. 0.2's saved files are written again, and the five operations' files are gone.
 - **The guide:** the programs page, the names-and-groups habit, sketches, the make-it-parametric tutorial and the
   patterns-and-programs tutorial; the reference loses the five pages, as it's generated. The skill too.
+
+*Part 4, units (20 November 2026; `docs/format-4.md`, D8 and D9, pull request F6):*
+
+- **Decision 4 is replaced.** A bare number isn't given its unit when the expression is worked out, but when it is
+  read, and is stored with it: no bare number is ever kept, and the `bare` argument of `+`, `−` and the comparisons
+  goes. In an inch document, `width + 2` is stored and shown as `width + 2 in`; in a millimetre document, as
+  `width + 2 mm`. Beside `×` and `÷` it is still plain, so `2 * width` is a length.
+- **The rule** (`Expressions.Parse`): on its own, or in a sum of bare numbers alone, a bare number is of the field's
+  kind (a length in the document's unit, an angle in degrees, a count plain); beside a number whose kind the graph
+  tells (a literal, a Number node, a sketch's dimension, a function input's declared unit, a loop's pass, through
+  names, paths and operators) in a sum, a comparison, `min`, `max` or `atan2`, of its kind; under `sin`, `cos` and
+  `tan`, an angle; under `sqrt`, `asin`, `acos` and `atan`, plain. Beside a call's result or a list's item, which can't
+  be told before it runs, it is refused: "0.5 of what?". Bare numbers alone that come to a plain number where a length
+  is wanted (`10 / 2`) are refused too, naming the number that wants a unit.
+- **Units:** `mm`, `cm`, `m`, `in`, `ft`, and `°`, `deg` or `degrees`, after any number; each number is written back in
+  the unit it was typed in (`2 in + 3 mm`).
+- **The decimal comma** (`ParseField`): read in a field of one number, with its unit or without (`2,5`, `2,5 in`);
+  refused where it could be a thousands separator (`1,234`) or where it sits in an expression (`2,5 + 1`); never read
+  in the tools' text. Numbers are written with a point.
+- **Vectors:** a vector parameter's three boxes take expressions now (the "Not yet" of part 1), each read as a length's
+  box; a vector written in is an inline `value.vector`, so `Write` gives it as `(wall × 2, 0.5 in, 3 mm)`.
+
+*Part 4, after review (owner's rulings of 20 November 2026 on #158):* a Number says its kind, and a bare number typed
+into it is of that kind; bare numbers alone worked out where a length is wanted come to one (`10 / 2` is `10 in ÷ 2`),
+so that refusal goes; mixes that can only fail are refused as typed (`Units.Of` gives the reason); `round`, `floor` and
+`ceil` of a length are refused, written `round(x / 1 in) × 1 in` instead; the tools, in a document not in millimetres,
+refuse a bare length (`Parse`'s `bareLengths`). A list's items are split by the reader (`Items`).
