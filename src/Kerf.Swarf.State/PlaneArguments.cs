@@ -113,16 +113,30 @@ public static class PlaneArguments
         return value is null ? $"{said}, moved {amount} along its normal" : $"{said}, {amount} {way}";
     }
 
-    // "top faces of plate" as one: "the top face of plate", since a plane or an axis is one face or edge.
+    // A selector's words as one face or edge, since a plane or an axis is one: "top faces of plate" is "the top face of
+    // plate", "faces › cylinder of bore" "the cylinder face of bore", and "faces › the last along X of plate" "the face
+    // (the last along X) of plate".
     private static string One(string selector)
     {
         foreach (var (many, one) in new[] { ("faces", "face"), ("edges", "edge") })
         {
             var at = selector.IndexOf(many, StringComparison.Ordinal);
-            if (at >= 0)
+            if (at < 0)
             {
-                return "the " + selector[..at] + one + selector[(at + many.Length)..];
+                continue;
             }
+
+            var (before, after) = (selector[..at], selector[(at + many.Length)..]);
+            if (!after.StartsWith(" › ", StringComparison.Ordinal))
+            {
+                return "the " + before + one + after;
+            }
+
+            var of = after.LastIndexOf(" of ", StringComparison.Ordinal);
+            var (steps, shape) = of < 0 ? (after[3..], "") : (after[3..of], after[of..]);
+            return steps.Split(" › ") is [var single] && !single.Contains(' ', StringComparison.Ordinal)
+                ? $"the {before}{single} {one}{shape}"
+                : $"the {before}{one} ({steps.Replace(" › ", ", ", StringComparison.Ordinal)}){shape}";
         }
 
         return selector;

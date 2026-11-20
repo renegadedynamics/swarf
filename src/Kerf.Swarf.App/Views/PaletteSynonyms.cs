@@ -78,7 +78,7 @@ public static class PaletteSynonyms
         ["sketch.offset"] = ["inset", "outset", "grow", "shrink", "outline"],
         ["sketch.round-corners"] = ["fillet corners", "sketch fillet", "radius corners"],
         ["sketch.place"] = ["place on a plane", "place on a face", "sketch on face", "on a face", "face sketch", "sketch plane", "put on"],
-        ["plane.offset"] = ["workplane", "work plane", "construction plane", "datum plane", "reference plane", "offset plane", "plane"],
+        ["plane.offset"] = ["workplane", "work plane", "construction plane", "datum plane", "reference plane", "plane"],
         ["plane.of-face"] = ["workplane", "work plane", "face plane", "datum plane", "plane on face"],
         ["axis.of-edge"] = ["datum axis", "construction axis", "edge axis", "line"],
         ["axis.of-face"] = ["datum axis", "hole axis", "cylinder axis", "centre line", "center line"],

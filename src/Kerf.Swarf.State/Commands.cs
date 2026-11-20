@@ -1161,8 +1161,9 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                // Its own kind or one it also takes: a sweep's path is a curve or edges.
-                if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
+                // Its own kind or one it also takes: a sweep's path is a curve or edges. Not a plane or an axis a face or an
+                // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts.
+                if (p.Kind != ValueKind.Any && (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, new NodeReference(source), fingerprint)));
                 }
