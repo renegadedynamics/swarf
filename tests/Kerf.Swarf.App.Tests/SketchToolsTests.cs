@@ -215,6 +215,70 @@ public sealed class SketchToolsTests
         Assert.Equal(6.5, flats.Radius, 6);
     }
 
+    /// <summary>Polygons of many sides, odd and even, round their circle and in it, sized by a typed diameter: the corners'
+    /// circle worked by hand, R = d/2 across the corners, R = (d/2)/cos(π/n) across the flats, each side 2R·sin(π/n).</summary>
+    [Theory]
+    [InlineData(17, false)]
+    [InlineData(17, true)]
+    [InlineData(64, false)]
+    [InlineData(64, true)]
+    public async Task A_polygon_of_many_sides_is_regular_at_its_typed_size(int sides, bool round)
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon));
+        store.Dispatch(s => SketchCommands.Sides(s, sides));
+        store.Dispatch(s => SketchCommands.Circumscribe(s, round));
+        await Click(store, 0, 0, snapping: false);
+        await Type(store, "40", 30, 0);
+        var view = View(store.State);
+        var lines = view.Solution.Entities.OfType<Kerf.Sketching.SketchLine>().ToList();
+        Assert.Equal(sides, lines.Count);
+        // 17 across the corners: R = 20. Across the flats: 20/cos(π/17) = 20/0.982973 = 20.3464. 64: 20/0.998795 = 20.0241.
+        var r = round ? 20 / Math.Cos(Math.PI / sides) : 20;
+        Assert.Equal(round ? (sides == 17 ? 20.3464 : 20.0241) : 20, r, 4);
+        // Within the thousandth of a millimetre the drawing is written to.
+        Assert.All(lines, l => Assert.Equal(r, Distance(l.Start, new Point2D(0, 0)), 1e-3));
+        Assert.All(lines, l => Assert.Equal(2 * r * Math.Sin(Math.PI / sides), Distance(l.Start, l.End), 1e-3));
+        if (round)
+        {
+            // Each side touches the circle of the flats: its middle 20 from the centre.
+            Assert.All(lines, l => Assert.Equal(20, Distance(new Point2D((l.Start.X + l.End.X) / 2, (l.Start.Y + l.End.Y) / 2), new Point2D(0, 0)), 1e-3));
+        }
+
+        Assert.Equal(3, view.Solution.DegreesOfFreedom); // where it is (2) and which way round (1); its size held
+        Clean(store.State);
+    }
+
+    /// <summary>Each tool's change is one undo step, and redo makes it again, exactly.</summary>
+    [Fact]
+    public async Task Each_tools_change_is_one_undo_step_and_redo_makes_it_again()
+    {
+        var cases = new (string Drawing, Func<PumpedStore, Task> Act)[]
+        {
+            ("", async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.ThreePointArc)); await Click(st, 0, 0, false); await Click(st, 20, 0, false); await Click(st, 10, 10, false); }),
+            ("", async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.CentreRectangle)); await Click(st, 10, 10, false); await Click(st, 14, 13, false); }),
+            ("", async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon)); await Click(st, 0, 0, false); await Click(st, 10, 0, false); }),
+            (Core.Sketching.Drawing.Rectangle, async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet)); await Click(st, 40, 0); await Type(st, "5", 38, 2); }),
+            (ToMirror, async st => { st.Dispatch(s => SketchCommands.Tool(SketchCommands.Selecting(s, s.Sketching!, ["a", "c"]), SketchTool.Mirror)); await Click(st, 0, 15); }),
+            ("line h (0, 0) (40, 0)\nline v (30, -10) (30, 10)\nfix v", async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.Trim)); await Click(st, 35, 0); }),
+            ("line a (0, 0) (10, 0)\nline wall (30, -10) (30, 10)\nfix wall", async st => { st.Dispatch(s => SketchCommands.Tool(s, SketchTool.Extend)); await Click(st, 9, 0); }),
+        };
+        foreach (var (drawing, act) in cases)
+        {
+            var store = await Sketching(drawing);
+            var before = Text(store.State);
+            await act(store);
+            var after = Text(store.State);
+            Assert.NotEqual(before, after);
+            await Undo(store);
+            Assert.Equal(before, Text(store.State));
+            store.Dispatch(Commands.Redo);
+            await store.Settle();
+            Assert.Equal(after, Text(store.State));
+            Clean(store.State);
+        }
+    }
+
     // ----- Fillet
 
     [Fact]

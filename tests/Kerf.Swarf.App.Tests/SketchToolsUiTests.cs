@@ -1,3 +1,4 @@
+using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -189,5 +190,149 @@ public sealed class SketchToolsUiTests
         {
             Assert.Equal(title, PaletteSearch.Find(items, query).Found[0].Item.Title);
         }
+    }
+
+    // ----- Each tool clicked through the view, as a maker's pointer would, at the view's own snapping reach
+
+    // The headless view at a real size, looking straight down, framed on a box of the sketch: a pixel is then a known
+    // length, so the snapping reach (8 pixels) is a real one, not the infinite reach of a view of no size.
+    private static async Task<(Window Window, MainView View)> Framed(string drawing, Vector3 from, Vector3 to)
+    {
+        var (window, view, _) = await Sketch(drawing);
+        var session = view.Model.Session;
+        session.Resize(1000, 800, 1);
+        session.LookAlong(new Vector3(0, 0, -1), animate: false);
+        session.Fit(new Kerf.Swarf.Scene.Bounds(from, to), animate: false);
+        await Settle(view);
+        var perPixel = session.WorldPerPixel(Vector3.Zero);
+        Assert.InRange(perPixel, 0.01f, 0.2f); // a real, finite reach: 8 pixels are well under a millimetre
+        return (window, view);
+    }
+
+    private static Vector2 Screen(MainView view, double x, double y) =>
+        view.Model.Session.Camera.Project(new Vector3((float)x, (float)y, 0), view.Model.Session.Width, view.Model.Session.Height)!.Value;
+
+    // A click through the session's pointer events, some pixels off the point given (a maker's hand is never exact).
+    private static async Task Press(MainView view, double x, double y, float dx = 3, float dy = -2)
+    {
+        var at = Screen(view, x, y) + new Vector2(dx, dy);
+        view.Model.Session.PointerMove(at.X, at.Y);
+        view.Model.Session.PointerDown(at.X, at.Y, Viewer.PointerButton.Left);
+        view.Model.Session.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+    }
+
+    private static string Text(MainView view) => Core.Sketching.SketchNodes.Text(view.Store.State.Graph.Nodes[0]).Text;
+
+    private static SketchView ViewOf(MainView view) => SketchView.Of(view.Store.State, view.Store.State.Graph.Nodes[0].Id)!;
+
+    private static void Clean(MainView view)
+    {
+        var v = ViewOf(view);
+        Assert.DoesNotContain("Not solved", v.State, StringComparison.Ordinal);
+        Assert.True(v.Solution.Issues.Length == 0, string.Join("\n", v.Solution.Issues.Select(i => i.Message)));
+    }
+
+    private static async Task Choose(MainView view, SketchTool tool)
+    {
+        view.Store.Dispatch(s => SketchCommands.Tool(s, tool));
+        await Settle(view);
+    }
+
+    [AvaloniaFact]
+    public async Task A_three_point_arc_is_drawn_through_the_view_its_start_snapped_to_the_origin()
+    {
+        var (window, view) = await Framed("", new(-5, -5, 0), new(25, 15, 0));
+        await Choose(view, SketchTool.ThreePointArc);
+        await Press(view, 0, 0); // three pixels off the origin: snapped to it
+        await Press(view, 20, 0, 0, 0);
+        await Press(view, 10, 10, 0, 0);
+        var arc = Assert.Single(ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchArc>());
+        Assert.Equal(10, arc.Radius, 1);
+        Assert.Contains($"fix {arc.Id}.end at (0, 0)", Text(view)); // its first click, the end it turns back to
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_centre_rectangle_is_drawn_through_the_view_centred_on_the_origin()
+    {
+        var (window, view) = await Framed("", new(-20, -10, 0), new(20, 10, 0));
+        await Choose(view, SketchTool.CentreRectangle);
+        await Press(view, 0, 0);
+        await Press(view, 15, 5, 0, 0);
+        var text = Text(view);
+        Assert.Contains("fix point1 at (0, 0)", text);
+        Assert.Equal(4, ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchLine>().Count());
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_polygon_is_drawn_through_the_view_its_centre_snapped_to_the_origin()
+    {
+        var (window, view) = await Framed("", new(-12, -12, 0), new(12, 12, 0));
+        await Choose(view, SketchTool.Polygon);
+        view.Store.Dispatch(s => SketchCommands.Sides(s, 5));
+        await Press(view, 0, 0);
+        await Press(view, 10, 0, 0, 0);
+        Assert.Contains("fix circle1.center at (0, 0)", Text(view));
+        Assert.Equal(5, ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchLine>().Count());
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_corner_is_filleted_through_the_view_and_a_click_well_off_it_rounds_nothing()
+    {
+        var (window, view) = await Framed(Core.Sketching.Drawing.Rectangle, new(-5, -5, 0), new(45, 25, 0));
+        await Choose(view, SketchTool.Fillet);
+        await Press(view, 40, 4, 20, 0); // twenty pixels off the right side, in the open: beyond the reach
+        Assert.Empty(view.Store.State.Sketching!.Chosen);
+        Assert.Empty(view.Store.State.Sketching!.Clicks);
+        await Press(view, 40, 0); // three pixels off the corner
+        Assert.Equal(["bottom", "right"], view.Store.State.Sketching!.Chosen);
+        await Press(view, 44, 0, 0, 0); // 4 from the corner at a right angle: radius 4
+        var arc = Assert.Single(ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchArc>());
+        Assert.Equal(4, arc.Radius, 1);
+        Assert.Equal(0, ViewOf(view).Solution.DegreesOfFreedom);
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Whats_selected_is_mirrored_through_the_view_about_the_line_clicked()
+    {
+        var (window, view) = await Framed("line axis (0, -20) (0, 20) construction\nfix axis\nline a (5, 0) (15, 5)", new(-20, -20, 0), new(20, 20, 0));
+        await Press(view, 10, 2.5); // a, with Select
+        Assert.Equal(["a"], view.Store.State.Sketching!.Selected);
+        await Choose(view, SketchTool.Mirror);
+        await Press(view, 0, 15); // three pixels off the axis
+        Assert.Contains("symmetric a.start line1.start about axis", Text(view));
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_piece_is_trimmed_through_the_view()
+    {
+        var (window, view) = await Framed("line h (0, 0) (40, 0)\nline v (30, -10) (30, 10)\nfix v\nfix h.start\nhorizontal h", new(-5, -12, 0), new(45, 12, 0));
+        await Choose(view, SketchTool.Trim);
+        await Press(view, 35, 0);
+        Assert.Contains("line h (0, 0) (30, 0)", Text(view));
+        Clean(view);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_line_is_extended_through_the_view()
+    {
+        var (window, view) = await Framed("line a (0, 0) (10, 0)\nline wall (30, -10) (30, 10)\nfix wall\nfix a.start\nhorizontal a", new(-5, -12, 0), new(35, 12, 0));
+        await Choose(view, SketchTool.Extend);
+        await Press(view, 9, 0);
+        Assert.Contains("line a (0, 0) (30, 0)", Text(view));
+        Assert.Contains("on a.end wall", Text(view));
+        Clean(view);
+        window.Close();
     }
 }
