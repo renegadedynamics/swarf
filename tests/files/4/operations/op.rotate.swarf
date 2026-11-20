@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 5,
+  "draft": 6,
   "settings": {
     "units": {
       "length": "mm"
@@ -34,7 +34,7 @@
           "node": "uy276u5t9t"
         },
         "axis": {
-          "choice": "z"
+          "axis": "Z"
         },
         "angle": {
           "number": 90,

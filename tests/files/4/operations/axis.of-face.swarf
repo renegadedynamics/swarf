@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 6,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "bjwynrnhzr",
+      "operation": "axis.of-face",
+      "arguments": {}
+    }
+  ]
+}

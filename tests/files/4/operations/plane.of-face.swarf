@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 6,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "yi4exhvhwz",
+      "operation": "plane.of-face",
+      "arguments": {
+        "origin": {
+          "choice": "model"
+        }
+      }
+    }
+  ]
+}

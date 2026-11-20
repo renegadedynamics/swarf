@@ -391,9 +391,36 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), cancellationToken: Token);
-        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.rotate", Args(("axis", "W")), cancellationToken: Token));
-        Assert.Equal("Axis is one of X, Y, Z; not \"W\".", e.Message);
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.split", Args(("keep", "W")), cancellationToken: Token));
+        Assert.Equal("Keep is one of Top, Bottom, Both; not \"W\".", e.Message);
         Assert.Single(w.State.Graph.Nodes);
+    }
+
+    [Fact]
+    public async Task Planes_and_axes_are_read_and_written_as_XY_plus_a_distance_Z_or_a_selector()
+    {
+        // D10, D19: a standard plane, one moved along its normal, a flat face; a standard axis, a round face's.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "20 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("op.split", Args(("plane", "XY + 5 mm"), ("keep", "Top")), name: "lid", cancellationToken: Token);
+        Assert.Equal(20 * 20 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+        Assert.Contains("plane = XY + 5 mm", await tools.Describe("lid", Token));
+
+        await tools.Add("op.split", Args(("shape", "@block"), ("plane", "XZ - 2 mm"), ("keep", "Top")), cancellationToken: Token);
+        // XZ's normal is −Y, as Kerf's: 2 mm back is y = +2, and the top, the side it faces, is y from −10 to 2.
+        Assert.Equal(20 * 20 * 12, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        await tools.Add("op.mirror", Args(("shape", "@block"), ("plane", "faces(@block: .GroupBy(Axis.X).Last())")), name: "doubled", cancellationToken: Token);
+        var doubled = Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part;
+        Assert.Equal(30, doubled.Bounds().Max.X, 6);
+
+        await tools.Add("op.rotate", Args(("shape", "@block"), ("axis", "y"), ("angle", "90°")), name: "turned", cancellationToken: Token);
+        Assert.Contains("axis = Y", await tools.Describe("turned", Token));
+
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.mirror", Args(("plane", "AB")), cancellationToken: Token));
+        Assert.StartsWith("Plane takes a plane: XY, XZ or YZ", e.Message);
+        e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.rotate", Args(("axis", "Z + 5 mm")), cancellationToken: Token));
+        Assert.StartsWith("Axis takes an axis", e.Message);
     }
 
     [Fact]
@@ -402,7 +429,7 @@ public sealed class AssistantToolsTests
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("sketch.drawn", Args(("drawing", "\"point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b\"")), name: "points", cancellationToken: Token);
-        await tools.Add("sketch.on-face", Args(("face", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
+        await tools.Add("sketch.place", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
         await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
 
         // The placed points, given: the solid follows them, not the sphere above that a new node would have guessed.
