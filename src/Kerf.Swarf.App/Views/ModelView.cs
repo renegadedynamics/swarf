@@ -531,10 +531,14 @@ public sealed class ModelView : UserControl
                 : [];
         }
 
-        if (_frameFor is { } frame && frame == s.Selected && value is not null && !loading)
+        if (_frameFor is { } frame && (frame != s.Selected || (value is not null && !loading)))
         {
+            // Framed once the places are drawn; forgotten if another node was selected first, so it can't happen later.
             _frameFor = null;
-            Session.FitMarks();
+            if (frame == s.Selected)
+            {
+                Session.FitMarks();
+            }
         }
     }
 
