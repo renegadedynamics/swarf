@@ -237,8 +237,50 @@ public sealed class ViewerSession
     /// <summary>The pointer moved onto a problem's mark or its label, or off them (null).</summary>
     public event Action<int?>? MarkHovered;
 
-    /// <summary>Where each mark's label points, where it's drawn.</summary>
-    public IReadOnlyList<Vector3> MarkAnchors => _anchors ??= [.. _problemMarks.Select(m => ProblemLayout.Anchor(_scene, m))];
+    /// <summary>Where each mark's label points, where it's drawn: on a part of it that can be seen, where there is one.</summary>
+    public IReadOnlyList<Vector3> MarkAnchors => Seen().Anchors;
+
+    /// <summary>For each mark, whether any of it can be seen: not on a hidden item, not all cut away by the section.</summary>
+    public IReadOnlyList<bool> MarksShown => Seen().Shown;
+
+    /// <summary>The legend as drawn: the host's lines, and when some marks can't be seen (hidden, or cut away by the
+    /// section) a line that says how many of them are shown and why the rest aren't, so nothing is silently missing.</summary>
+    public IReadOnlyList<LegendLine> LegendShown
+    {
+        get
+        {
+            var (_, shown) = Seen();
+            var missing = Enumerable.Range(0, shown.Count).Where(i => !shown[i]).ToList();
+            if (missing.Count == 0)
+            {
+                return _legend;
+            }
+
+            var onHidden = missing.Count(i => _problemMarks[i].Element is { } e && _hidden.Contains(e.Item));
+            var why = onHidden == missing.Count ? "on a hidden shape" : onHidden == 0 ? "cut away by the section" : "hidden or cut away by the section";
+            var labels = missing.Select(i => _problemMarks[i].Label).ToList();
+            var which = labels.All(l => l is not null) && labels.Count <= 3 ? string.Join(", ", labels) : $"{missing.Count} of them";
+            var text = $"{shown.Count - missing.Count} of {shown.Count} shown: {which} {(missing.Count == 1 && which != "1 of them" ? "is" : "are")} {why}";
+            return [.. _legend, new LegendLine(text, _problemMarks[missing[0]].Colour, false) { Swatch = false }];
+        }
+    }
+
+    // The marks' anchors and whether each can be seen, worked out again when the marks, the scene, what's hidden or the
+    // section change.
+    private (IReadOnlyList<Vector3> Anchors, IReadOnlyList<bool> Shown) Seen()
+    {
+        var sections = Sections;
+        if (_anchors is { } known && ReferenceEquals(_anchorsHidden, _hidden) && _anchorsSections.SequenceEqual(sections))
+        {
+            return known;
+        }
+
+        bool Cut(Vector3 p) => sections.Any(plane => Vector4.Dot(new Vector4(p, 1), plane.Equation) > 0);
+        var seen = _problemMarks.Select(m => ProblemLayout.Seen(_scene, m, sections.Count == 0 ? null : Cut, _hidden)).ToList();
+        _anchors = ([.. seen.Select((p, i) => p ?? ProblemLayout.Anchor(_scene, _problemMarks[i]))], [.. seen.Select(p => p is not null)]);
+        (_anchorsHidden, _anchorsSections) = (_hidden, sections);
+        return _anchors.Value;
+    }
 
     /// <summary>What the marks cover, where they're drawn: the box to frame them in. Empty with no marks.</summary>
     public Bounds MarkBounds()
@@ -273,7 +315,7 @@ public sealed class ViewerSession
 
     // The labels' pills on screen as the camera stands.
     private PixelRect?[] MarkLabels() =>
-        ProblemLayout.Labels(_problemMarks, MarkAnchors, p => Camera.Project(p, Width, Height), Scale);
+        ProblemLayout.Labels(_problemMarks, MarkAnchors, p => Camera.Project(p, Width, Height), Scale, MarksShown);
 
     /// <summary>The mark under a pixel: its label first, then its element as hovering finds it, then a point drawn alone.</summary>
     private int? MarkAt(double x, double y, PickResult hover)
@@ -299,7 +341,7 @@ public sealed class ViewerSession
 
         for (var i = 0; i < _problemMarks.Count; i++)
         {
-            if ((_problemMarks[i].Element is null || _scene.Find(_problemMarks[i].Element!.Value.Item) is null) &&
+            if (MarksShown[i] && (_problemMarks[i].Element is null || _scene.Find(_problemMarks[i].Element!.Value.Item) is null) &&
                 Camera.Project(MarkAnchors[i], Width, Height) is { } p && Vector2.Distance(p, new Vector2((float)x, (float)y)) <= 2 * PickRadius * Scale)
             {
                 return i;
@@ -310,7 +352,9 @@ public sealed class ViewerSession
     }
 
     private IReadOnlyList<ProblemMark> _problemMarks = [];
-    private IReadOnlyList<Vector3>? _anchors;
+    private (IReadOnlyList<Vector3> Anchors, IReadOnlyList<bool> Shown)? _anchors;
+    private IReadOnlySet<string>? _anchorsHidden;
+    private IReadOnlyList<SectionPlane> _anchorsSections = [];
     private IReadOnlyList<LegendLine> _legend = [];
     private int? _markHover;
 
@@ -1128,7 +1172,8 @@ public sealed class ViewerSession
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
-                Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, _legend),
+                Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
+                    : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
             });
         }
         catch (Exception e)

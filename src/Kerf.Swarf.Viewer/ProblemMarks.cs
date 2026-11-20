@@ -46,14 +46,16 @@ public static class ProblemLayout
     /// moved down out of the way of one already placed, so two places close together can both be read. Null for a mark
     /// with no label or one behind the camera.
     /// </summary>
-    public static PixelRect?[] Labels(IReadOnlyList<ProblemMark> marks, IReadOnlyList<Vector3> anchors, Func<Vector3, Vector2?> project, double scale)
+    /// <param name="shown">Whether each mark can be seen (<see cref="Seen"/>): one that can't isn't labelled. All, if null.</param>
+    public static PixelRect?[] Labels(IReadOnlyList<ProblemMark> marks, IReadOnlyList<Vector3> anchors, Func<Vector3, Vector2?> project, double scale,
+                                      IReadOnlyList<bool>? shown = null)
     {
         var rects = new PixelRect?[marks.Count];
         var placed = new List<PixelRect>();
         var s = (float)scale;
         for (var i = 0; i < marks.Count; i++)
         {
-            if (marks[i].Label is not { } text || project(anchors[i]) is not { } at)
+            if (marks[i].Label is not { } text || shown?[i] == false || project(anchors[i]) is not { } at)
             {
                 continue;
             }
@@ -80,11 +82,25 @@ public static class ProblemLayout
     /// the arc, not at its centre), the middle of a face's largest triangle (on the face, even a curved one), a vertex;
     /// or the host's point where the element isn't in the scene. Where it's drawn, an exploded view's offset included.
     /// </summary>
-    public static Vector3 Anchor(SceneModel scene, ProblemMark mark)
+    public static Vector3 Anchor(SceneModel scene, ProblemMark mark) => Seen(scene, mark, null, null) ?? mark.At;
+
+    /// <summary>
+    /// Where a mark's label points, as <see cref="Anchor"/>, but only on a part of it that can be seen: not on an item
+    /// that's <paramref name="hidden"/>, and not where a section has <paramref name="cut"/> it away (an edge's label moves
+    /// to the middle of what's left of it, a face's to its largest triangle left). Null if none of it can be seen, so it
+    /// isn't labelled as if it were there.
+    /// </summary>
+    public static Vector3? Seen(SceneModel scene, ProblemMark mark, Func<Vector3, bool>? cut, IReadOnlySet<string>? hidden)
     {
+        bool Kept(Vector3 p) => cut is null || !cut(p);
         if (mark.Element is not { } e || scene.Find(e.Item) is not { } item || e.Index < 0 || e.Index >= item.Count(e.Kind))
         {
-            return mark.At;
+            return mark.Element is { } gone && hidden?.Contains(gone.Item) == true ? null : Kept(mark.At) ? mark.At : null;
+        }
+
+        if (hidden?.Contains(item.Id) == true)
+        {
+            return null;
         }
 
         var offset = scene.OffsetOf(item.Id);
@@ -96,11 +112,26 @@ public static class ProblemLayout
                 var count = item.EdgeSegments[e.Index + 1] - first;
                 if (count == 0)
                 {
-                    return mark.At;
+                    return Kept(mark.At) ? mark.At : null;
                 }
 
-                var middle = first + count / 2;
-                return (item.EdgePoint(2 * middle) + item.EdgePoint(2 * middle + 1)) / 2 + offset;
+                // The middle segment, or the one nearest it that the section leaves.
+                foreach (var step in Enumerable.Range(0, count).Select(k => (k + 1) / 2 * (k % 2 == 0 ? 1 : -1)))
+                {
+                    var segment = first + count / 2 + step;
+                    if (segment < first || segment >= first + count)
+                    {
+                        continue;
+                    }
+
+                    var at = (item.EdgePoint(2 * segment) + item.EdgePoint(2 * segment + 1)) / 2 + offset;
+                    if (Kept(at))
+                    {
+                        return at;
+                    }
+                }
+
+                return null;
             }
 
             case ElementKind.Face:
@@ -110,17 +141,18 @@ public static class ProblemLayout
                 {
                     var (a, b, c) = (Corner(item, t, 0), Corner(item, t, 1), Corner(item, t, 2));
                     var size = Vector3.Cross(b - a, c - a).Length();
-                    if (size > area)
+                    if (size > area && Kept((a + b + c) / 3 + offset))
                     {
                         (best, area) = ((a + b + c) / 3, size);
                     }
                 }
 
-                return area < 0 ? mark.At : best + offset;
+                return area < 0 ? null : best + offset;
             }
 
             default:
-                return item.Points[e.Index] + offset;
+                var point = item.Points[e.Index] + offset;
+                return Kept(point) ? point : null;
         }
     }
 

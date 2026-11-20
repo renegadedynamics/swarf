@@ -186,4 +186,153 @@ public sealed class ProblemMarksTests
         _session.Render();
         Assert.DoesNotContain(_gl.DrawUniforms, u => u.GetValueOrDefault("stripes") > 0 || u.GetValueOrDefault("dashed") > 0);
     }
+
+    // ----- What the review found (pull request 165)
+
+    /// <summary>A label artist that draws nothing, so the renderer makes its textures as the app's does.</summary>
+    private static (byte[] Rgba, int Width, int Height) Blank(IReadOnlyList<string> labels, int w, int h, double? pixels, bool left) =>
+        (new byte[w * labels.Count * h * 4], w * labels.Count, h);
+
+    [Fact]
+    public void Label_textures_stay_bounded_across_resizes_new_marks_and_changing_notes()
+    {
+        var gl = new RecordingGl();
+        var session = new ViewerSession(labels: Blank, time: new ManualTime());
+        session.Resize(W, H, 1);
+        session.GlReady(gl);
+        session.Scene = new SceneModel([SceneItem.FromShape("box", new Box(30, 20, 10))]);
+        session.ProblemMarks = Marks();
+        session.Legend = [new LegendLine("Edges 0 and 2: where Kerf says the fillet failed", Red, false),
+                          new LegendLine("Edge 5 and face 1: given to the fillet; Kerf didn't say which failed", Quiet, true)];
+        session.Render();
+        var settled = gl.LiveTextures.Count;
+
+        // Every pixel of a resize changes the legend's width once it's clamped to the view's: a narrow view, widening.
+        for (var i = 0; i < 60; i++)
+        {
+            session.Resize(200 + i, H, 1);
+            session.Render();
+        }
+
+        Assert.InRange(gl.LiveTextures.Count, 1, settled + 1);
+
+        // Every new set of marks has labels of its own.
+        session.Resize(W, H, 1);
+        for (var i = 0; i < 30; i++)
+        {
+            session.ProblemMarks = [new ProblemMark(Vector3.Zero, Red, false) { Element = Edge(i % 12), Label = $"edge {i}" },
+                                    new ProblemMark(Vector3.Zero, Red, false) { Element = Edge((i + 1) % 12), Label = $"edge {i + 100}" }];
+            session.Legend = [new LegendLine($"Edges {i} and {i + 100}: where Kerf says the fillet failed", Red, false)];
+            session.Render();
+        }
+
+        Assert.InRange(gl.LiveTextures.Count, 1, settled + 1);
+
+        // Another user of the same textures: a note whose text changes, as a measurement does while it's dragged.
+        session.ProblemMarks = [];
+        session.Legend = [];
+        for (var i = 0; i < 30; i++)
+        {
+            session.Notes = [new Note(Vector3.Zero, $"{i} mm", Red)];
+            session.Render();
+        }
+
+        Assert.InRange(gl.LiveTextures.Count, 1, settled);
+        Assert.Contains(gl.Calls, c => c.StartsWith("DeleteTexture", StringComparison.Ordinal));
+    }
+
+    /// <summary>Pixels along a segment of a dashed edge, from one end, and whether each is in a gap.</summary>
+    private static bool[] Pattern(Vector2 direction, float pixels)
+    {
+        // Clip space straight onto the viewport: world (x, y) is clip (x, y), so a pixel is 2 / width of x.
+        var viewport = new Vector2(W, H);
+        var a = Vector3.Zero;
+        var b = new Vector3(direction.X * pixels * 2 / W, direction.Y * pixels * 2 / H, 0);
+        var (from, to) = Drawing.Renderer.DashAlong(a, b, 0, Matrix4x4.Identity, viewport)!.Value;
+        Assert.Equal(0, from, 3);
+        Assert.Equal(pixels, to, 2); // its length on screen, at any angle
+        return [.. Enumerable.Range(0, (int)pixels).Select(t => Drawing.Renderer.InGap(from + (to - from) * t / pixels, 5))];
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(135)]
+    [InlineData(-45)]
+    public void A_given_edge_is_dashed_the_same_at_every_angle_on_screen(double degrees)
+    {
+        var r = degrees * Math.PI / 180;
+        var pattern = Pattern(new Vector2((float)Math.Cos(r), (float)Math.Sin(r)), 100);
+        Assert.Equal(Pattern(Vector2.UnitX, 100), pattern);
+        Assert.Contains(true, pattern);
+        Assert.Contains(false, pattern);
+
+        // The shader dashes by that distance, not by the pixel's x + y, which is the same all along a line at 45°.
+        _session.ProblemMarks = Marks();
+        _session.Render();
+        var thickLines = Assert.Single(_gl.Shaders.Distinct(), sh => sh.Contains("in vec2 dash;", StringComparison.Ordinal));
+        Assert.DoesNotContain("gl_FragCoord", thickLines, StringComparison.Ordinal);
+        Assert.Contains(_gl.Shaders, sh => sh.Contains("layout(location = 4) in float start;", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_dashed_edge_s_segments_carry_how_far_along_it_each_starts_so_the_dashes_run_on()
+    {
+        _session.Scene = new SceneModel([SceneItem.FromShape("disc", new Cylinder(10, 4))]);
+        var disc = _session.Scene.Find("disc")!;
+        var circle = Enumerable.Range(0, disc.EdgeCount).First(e => disc.EdgeSegments[e + 1] - disc.EdgeSegments[e] > 4);
+        _session.ProblemMarks = [new ProblemMark(Vector3.Zero, Quiet, true) { Element = new ElementRef("disc", ElementKind.Edge, circle) }];
+        _gl.DrawUniforms.Clear();
+        _gl.DrawnArrays.Clear();
+        _session.Render();
+        var dashed = _gl.DrawUniforms.Select((u, i) => (u, i)).First(x => x.u.GetValueOrDefault("dashed") > 0);
+        var (data, sizes) = _gl.VertexData[_gl.DrawnArrays[dashed.i]];
+        Assert.Equal([3, 3, 2, 3, 1], sizes);
+        var starts = Enumerable.Range(0, data.Length / 12).Where(v => v % 6 == 0).Select(v => data[v * 12 + 11]).ToList();
+        Assert.Equal(0, starts[0]);
+        Assert.True(starts.Zip(starts.Skip(1)).All(p => p.Second > p.First), "each segment starts further along than the one before");
+        Assert.InRange(starts[^1], 2 * MathF.PI * 10 * 0.8f, 2 * MathF.PI * 10);
+    }
+
+    [Fact]
+    public void A_place_cut_away_by_the_section_isnt_labelled_and_the_legend_says_how_many_are_shown()
+    {
+        // Edges on the box's top and its bottom; the section box keeps only the lower half.
+        Vector3 Middle(int e) => (Box.BoundsOf(ElementKind.Edge, e).Min + Box.BoundsOf(ElementKind.Edge, e).Max) / 2;
+        var top = Enumerable.Range(0, Box.EdgeCount).First(e => Middle(e).Z > 4 && MathF.Abs(Middle(e).X) < 1);
+        var bottom = Enumerable.Range(0, Box.EdgeCount).First(e => Middle(e).Z < -4 && MathF.Abs(Middle(e).X) < 1);
+        _session.ProblemMarks = [new ProblemMark(Vector3.Zero, Red, false) { Element = Edge(top), Label = $"edge {top}" },
+                                 new ProblemMark(Vector3.Zero, Red, false) { Element = Edge(bottom), Label = $"edge {bottom}" }];
+        _session.Legend = [new LegendLine($"Edges {top} and {bottom}: where Kerf says the fillet failed", Red, false)];
+        Assert.Equal([true, true], _session.MarksShown);
+
+        _session.SectionBox = new SectionBox(new Vector3(-20, -20, -20), new Vector3(20, 20, 0));
+        Assert.Equal([false, true], _session.MarksShown);
+        var labels = ProblemLayout.Labels(_session.ProblemMarks, _session.MarkAnchors, p => _session.Camera.Project(p, W, H), 1, _session.MarksShown);
+        Assert.Null(labels[0]);
+        Assert.NotNull(labels[1]);
+        var said = _session.LegendShown[^1];
+        Assert.Equal($"1 of 2 shown: edge {top} is cut away by the section", said.Text);
+        Assert.False(said.Swatch);
+
+        _session.SectionBox = null;
+        Assert.Equal([true, true], _session.MarksShown);
+        Assert.Single(_session.LegendShown);
+    }
+
+    [Fact]
+    public void A_marked_edge_on_a_hidden_shape_isnt_drawn_as_a_point_and_the_legend_says_it_is_hidden()
+    {
+        _session.ProblemMarks = [new ProblemMark(Vector3.Zero, Red, false) { Element = Edge(0), Label = "edge 0" }];
+        _session.Legend = [new LegendLine("Edge 0: where Kerf says the fillet failed", Red, false)];
+        _session.Hidden = new HashSet<string> { "box" };
+        _gl.DrawUniforms.Clear();
+        _gl.Calls.Clear();
+        _session.Render();
+        Assert.DoesNotContain(_gl.DrawUniforms, u => u.ContainsKey("size") && u.GetValueOrDefault("size") >= 9); // no point mark
+        Assert.DoesNotContain(_gl.DrawUniforms, u => u.GetValueOrDefault("width") >= 3.5f);
+        Assert.Equal([false], _session.MarksShown);
+        Assert.Equal("0 of 1 shown: edge 0 is on a hidden shape", _session.LegendShown[^1].Text);
+    }
 }

@@ -56,18 +56,28 @@ internal sealed class RecordingGl : IGl
     /// <summary>For each draw, the current program's uniforms of one number, by name, as they stood then.</summary>
     public List<Dictionary<string, float>> DrawUniforms { get; } = [];
 
+    private int _bound;
+
+    /// <summary>For each draw, the vertex array bound for it.</summary>
+    public List<int> DrawnArrays { get; } = [];
+
     private void Drew(string call)
     {
+        DrawnArrays.Add(_bound);
         DrawUniforms.Add(Uniforms.Where(u => _programOf.GetValueOrDefault(u.Key) == _program && u.Value.Length == 1)
                                  .ToDictionary(u => UniformNames[u.Key], u => u.Value[0]));
         Calls.Add(call);
         Draws.Add((call, Enabled.Contains(Drawing.Gl.DepthTest), DepthFunction, DepthWrite, Enabled.Contains(Drawing.Gl.Blend)));
     }
 
+    /// <summary>Each vertex array's floats and its attributes' sizes, by its handle.</summary>
+    public Dictionary<int, (float[] Data, int[] Sizes)> VertexData { get; } = [];
+
     public int VertexArray(ReadOnlySpan<byte> vertices, ReadOnlySpan<byte> indices, int[] floatSizes)
     {
         var handle = Next();
         LiveVertexArrays.Add(handle);
+        VertexData[handle] = (System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(vertices).ToArray(), floatSizes);
         Calls.Add($"VertexArray {handle} {vertices.Length} {indices.Length}");
         return handle;
     }
@@ -96,7 +106,7 @@ internal sealed class RecordingGl : IGl
 
     public void BindTexture(int texture) { }
     public void UseProgram(int program) => _program = program;
-    public void BindVertexArray(int vertexArray) { }
+    public void BindVertexArray(int vertexArray) => _bound = vertexArray;
     public void Viewport(int x, int y, int width, int height) => Calls.Add($"Viewport {x} {y} {width} {height}");
     public void ClearColor(float r, float g, float b, float a) { }
     public void Clear(int bits) => Calls.Add($"Clear {bits}");

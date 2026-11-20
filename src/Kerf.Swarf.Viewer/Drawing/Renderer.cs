@@ -60,8 +60,10 @@ public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool 
 
 /// <summary>The places a problem concerns, as one frame draws them: the marks, where each label points and its pill on
 /// screen, which is hovered, and the legend.</summary>
+/// <param name="Shown">For each mark, whether any of it can be seen: not on a hidden item, not all cut away by a section.
+/// One that can't is neither labelled nor drawn as a point, and the legend says so.</param>
 public sealed record ProblemFrame(IReadOnlyList<ProblemMark> Marks, IReadOnlyList<Vector3> Anchors, PixelRect?[] Labels, int? Hovered,
-                                  IReadOnlyList<LegendLine> Legend);
+                                  IReadOnlyList<LegendLine> Legend, IReadOnlyList<bool> Shown);
 
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
@@ -198,6 +200,7 @@ public sealed class Renderer
         layout(location = 1) in vec3 b;
         layout(location = 2) in vec2 corner;   // x: 0 at a, 1 at b; y: which side, -1 or 1
         layout(location = 3) in vec3 colour;
+        layout(location = 4) in float start;   // how far along its edge a is, in the model's units: where a dash starts
         uniform mat4 mvp;
         uniform mat4 model;
         uniform vec2 viewport;
@@ -205,6 +208,7 @@ public sealed class Renderer
         uniform vec3 tint;
         out vec3 c;
         out vec3 world;
+        out vec2 dash;   // pixels along the edge, times w, and w: divided in the fragment shader, so it's even on screen
         void main() {
             // Clipped to the near plane (z = -w) first: a segment passing behind the eye (the eye inside a printer's
             // build volume) would otherwise divide by a w of the wrong sign and swing across the screen. The same in C#,
@@ -215,7 +219,7 @@ public sealed class Renderer
             vec4 cb = mvp * vec4(pb, 1.0);
             float da = ca.z + ca.w;
             float db = cb.z + cb.w;
-            if (da < 0.0 && db < 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); c = vec3(0.0); world = a; return; }  // all behind: off
+            if (da < 0.0 && db < 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); c = vec3(0.0); world = a; dash = vec2(0.0, 1.0); return; }  // all behind: off
             if (da < 0.0) { pa = mix(a, b, da / (da - db)); ca = mvp * vec4(pa, 1.0); }
             if (db < 0.0) { pb = mix(b, a, db / (db - da)); cb = mvp * vec4(pb, 1.0); }
             vec2 half_ = viewport * 0.5;
@@ -228,6 +232,16 @@ public sealed class Renderer
             p.xy += (across * corner.y + along * (corner.x * 2.0 - 1.0)) * width * 0.5 / half_ * p.w;
             p.z -= 0.002 * p.w;   // in front of the faces the edge lies on, and of its own thin line
             gl_Position = p;
+            // How far along the edge this corner is, in pixels: the segment's start (its distance along the edge, at the
+            // segment's own pixels to the unit, so the dashes run on from one segment to the next) plus its length on
+            // screen, and the half width the quad reaches past each end. By distance, not by the pixel's x + y, which
+            // is the same all along a line at 45 degrees and drew a dashed edge there unbroken. The same in C#, tested:
+            // Renderer.DashAlong.
+            float units = length(pb - pa);
+            float perUnit = units > 1e-9 ? len / units : 0.0;
+            float from = (start + length(pa - a)) * perUnit;
+            float along_ = corner.x < 0.5 ? from - width * 0.5 : from + len + width * 0.5;
+            dash = vec2(along_ * p.w, p.w);
             c = colour * tint;
             world = (model * vec4(corner.x < 0.5 ? pa : pb, 1.0)).xyz;
         }
@@ -238,13 +252,16 @@ public sealed class Renderer
         precision highp float;
         in vec3 c;
         in vec3 world;
+        in vec2 dash;
         uniform vec4 clips[6];
         uniform float alpha;
-        uniform float dashed;    // more than 0: dashes across the screen, so many pixels long (a given place's edge)
+        uniform float dashed;    // more than 0: dashes along the edge, so many pixels long (a given place's edge)
         out vec4 o;
+        // A gap between dashes: the last 0.8 of each dash's length. The same in C#: Renderer.InGap.
+        bool Gap(float along, float d) { return mod(along, 2.0 * d) < d * 0.8; }
         void main() {
             for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
-            if (dashed > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, 2.0 * dashed) < dashed * 0.8) discard;
+            if (dashed > 0.0 && Gap(dash.x / dash.y, dashed)) discard;
             o = vec4(c, alpha);
         }
         """;
@@ -523,8 +540,11 @@ public sealed class Renderer
     /// <summary>How strongly the axes show through the model that hides them: a faint mark, so the origin is never lost.</summary>
     private const float HiddenAxes = 0.3f;
 
-    /// <summary>Floats a vertex in a thick-line buffer: a, b, corner, colour.</summary>
-    private const int ThickStride = 11;
+    /// <summary>Floats a vertex in a thick-line buffer: a, b, corner, colour, and how far along its edge a is.</summary>
+    internal const int ThickStride = 12;
+
+    /// <summary>A thick-line buffer's attributes' sizes, in floats.</summary>
+    private static readonly int[] ThickLayout = [3, 3, 2, 3, 1];
 
     private static readonly Vector4 NoClip = new(0, 0, 0, -1);
 
@@ -564,7 +584,7 @@ public sealed class Renderer
     private readonly int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText;
     private readonly int _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed, _quad;
     private readonly LabelArtist? _labelArtist;
-    private readonly Dictionary<string, int> _labelTextures = [];
+    private readonly FrameTextures _labelTextures, _problemTextures; // the overlays' labels; the problems' labels and legend
 
     // The ground, and the lines round it (the bed's, the axes'), with their geometry, rebuilt when the bed or the colours
     // change.
@@ -585,6 +605,7 @@ public sealed class Renderer
     {
         _gl = gl;
         _labelArtist = labels;
+        (_labelTextures, _problemTextures) = (new FrameTextures(gl, labels), new FrameTextures(gl, labels));
         _mesh = gl.Program(MeshVs, MeshFs);
         (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha) =
             (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "alpha"));
@@ -650,10 +671,10 @@ public sealed class Renderer
             AddThick(marker, -axis, axis, Vector3.One);
         }
 
-        _marker = gl.VertexArray(Bytes([.. marker]), [], [3, 3, 2, 3]);
+        _marker = gl.VertexArray(Bytes([.. marker]), [], ThickLayout);
         var shaft = new List<float>();
         AddThick(shaft, Vector3.Zero, Vector3.UnitX, Vector3.One);
-        _shaft = gl.VertexArray(Bytes([.. shaft]), [], [3, 3, 2, 3]);
+        _shaft = gl.VertexArray(Bytes([.. shaft]), [], ThickLayout);
         _quad = gl.VertexArray(Bytes([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), [], [2]);
         Check("setting up");
     }
@@ -818,6 +839,8 @@ public sealed class Renderer
         DrawCube(s, view);
         DrawOverlays(s);
         _gl.BindVertexArray(0);
+        _labelTextures.Sweep();
+        _problemTextures.Sweep();
     }
 
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
@@ -1091,7 +1114,7 @@ public sealed class Renderer
             AddThick(data, At(x0, y0, 0), At(x0, y0, 1), volume);
         }
 
-        _bedLines = _gl.VertexArray(Bytes([.. data]), [], [3, 3, 2, 3]);
+        _bedLines = _gl.VertexArray(Bytes([.. data]), [], ThickLayout);
     }
 
     /// <summary>The axes from the origin, a unit long (scaled to their size on screen as they're drawn), in their colours.</summary>
@@ -1113,7 +1136,7 @@ public sealed class Renderer
         AddThick(data, Vector3.Zero, Vector3.UnitX, c.AxisX);
         AddThick(data, Vector3.Zero, Vector3.UnitY, c.AxisY);
         AddThick(data, Vector3.Zero, Vector3.UnitZ, c.AxisZ);
-        _axisLines = _gl.VertexArray(Bytes([.. data]), [], [3, 3, 2, 3]);
+        _axisLines = _gl.VertexArray(Bytes([.. data]), [], ThickLayout);
     }
 
     /// <summary>Ghosted items: translucent in their tint, without writing depth, their edges faint, after the rest.</summary>
@@ -1481,23 +1504,55 @@ public sealed class Renderer
         _gl.DrawArrays(Gl.Triangles, 0, 6);
     }
 
-    /// <summary>Labels as a texture, one cell a label, made once for each set of labels.</summary>
-    private int LabelTexture(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null)
+    /// <summary>Labels as a texture, one cell a label (FrameTextures: made once, and deleted once a frame doesn't use it).</summary>
+    private int LabelTexture(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null) =>
+        _labelTextures.Get(labels, cellWidth, cellHeight, pixels);
+
+    /// <summary>How many textures of labels are alive now: the overlays', the problem labels' and the legend's (for tests).</summary>
+    internal int LabelTextureCount => _labelTextures.Count + _problemTextures.Count;
+
+    /// <summary>
+    /// Textures of labels, each made once for the labels, cell size and text size it shows, and deleted after the first
+    /// frame that doesn't draw it. Without that, every new set of labels (a mark's, a note's measurement as it changes)
+    /// and every pixel of a resize (the legend's width follows the view's) made a texture that was never freed.
+    /// </summary>
+    private sealed class FrameTextures(IGl gl, LabelArtist? artist)
     {
-        if (_labelArtist is null || labels.Count == 0)
+        private readonly Dictionary<string, int> _live = [];
+        private readonly HashSet<string> _used = [];
+
+        public int Count => _live.Count;
+
+        public int Get(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null, bool left = false)
         {
-            return 0;
+            if (artist is null || labels.Count == 0)
+            {
+                return 0;
+            }
+
+            var key = $"{cellWidth}x{cellHeight}@{pixels}{(left ? "<" : "")}:" + string.Join("\u0001", labels);
+            _used.Add(key);
+            if (!_live.TryGetValue(key, out var texture))
+            {
+                var (rgba, width, height) = artist(labels, cellWidth, cellHeight, pixels, left);
+                texture = gl.Texture(rgba, width, height);
+                _live[key] = texture;
+            }
+
+            return texture;
         }
 
-        var key = $"{cellWidth}x{cellHeight}@{pixels}:" + string.Join("\u0001", labels);
-        if (!_labelTextures.TryGetValue(key, out var texture))
+        /// <summary>At the end of a frame: deletes the textures it didn't draw.</summary>
+        public void Sweep()
         {
-            var (rgba, width, height) = _labelArtist(labels, cellWidth, cellHeight, pixels);
-            texture = _gl.Texture(rgba, width, height);
-            _labelTextures[key] = texture;
-        }
+            foreach (var key in _live.Keys.Where(k => !_used.Contains(k)).ToList())
+            {
+                gl.DeleteTexture(_live[key]);
+                _live.Remove(key);
+            }
 
-        return texture;
+            _used.Clear();
+        }
     }
 
     /// <summary>The highlighted elements of a kind in the accent, then the hovered one (unless it is highlighted).</summary>
@@ -1570,7 +1625,7 @@ public sealed class Renderer
 
         if (lines.Count > 0)
         {
-            _overlayLines = _gl.VertexArray(Bytes([.. lines]), [], [3, 3, 2, 3]);
+            _overlayLines = _gl.VertexArray(Bytes([.. lines]), [], ThickLayout);
             _overlayLineCount = lines.Count / ThickStride;
         }
 
@@ -1615,7 +1670,7 @@ public sealed class Renderer
         for (var i = 0; i < p.Marks.Count; i++)
         {
             var mark = p.Marks[i];
-            if (mark.Element is not { Kind: ElementKind.Face } e || solid.FirstOrDefault(x => x.Item.Id == e.Item) is not { } g ||
+            if (!p.Shown[i] || mark.Element is not { Kind: ElementKind.Face } e || solid.FirstOrDefault(x => x.Item.Id == e.Item) is not { } g ||
                 e.Index >= g.Item.FaceCount || s.Peeled.Contains(e))
             {
                 continue;
@@ -1692,7 +1747,7 @@ public sealed class Renderer
     /// again only when the marks or the scene change, not every frame.</summary>
     private void UpdateProblemGeometry(FrameState s, ProblemFrame p, List<GpuItem> shown)
     {
-        var key = (s.Scene, p.Marks, s.Hidden);
+        var key = (s.Scene, p.Marks, s.Hidden, p.Shown);
         if (Equals(key, _problemKey))
         {
             return;
@@ -1715,12 +1770,23 @@ public sealed class Renderer
             _problemPointOf[i] = -1;
             var item = mark.Element is { } e ? shown.FirstOrDefault(g => g.Item.Id == e.Item)?.Item : null;
             var first = lines.Count / ThickStride;
-            if (mark.Element is { Kind: ElementKind.Edge } edge && item is not null && edge.Index < item.EdgeCount)
+            if (mark.Element is { } inScene && item is null && s.Scene.Find(inScene.Item) is not null)
+            {
+                // On an item that's hidden: not drawn at all, rather than as a point that says it's somewhere else.
+            }
+            else if (!p.Shown[i])
+            {
+                // Cut away by the section, or behind what's hidden: the legend says so.
+            }
+            else if (mark.Element is { Kind: ElementKind.Edge } edge && item is not null && edge.Index < item.EdgeCount)
             {
                 var o = s.Scene.OffsetOf(item.Id);
+                var along = 0f; // how far along the edge each segment starts, so its dashes run on from the one before
                 for (var seg = item.EdgeSegments[edge.Index]; seg < item.EdgeSegments[edge.Index + 1]; seg++)
                 {
-                    AddThick(lines, item.EdgePoint(2 * seg) + o, item.EdgePoint(2 * seg + 1) + o, mark.Colour);
+                    var (a, b) = (item.EdgePoint(2 * seg) + o, item.EdgePoint(2 * seg + 1) + o);
+                    AddThick(lines, a, b, mark.Colour, along);
+                    along += Vector3.Distance(a, b);
                 }
             }
             else if (mark.Element is not { Kind: ElementKind.Face } || item is null)
@@ -1736,7 +1802,7 @@ public sealed class Renderer
 
         if (lines.Count > 0)
         {
-            _problemLines = _gl.VertexArray(Bytes([.. lines]), [], [3, 3, 2, 3]);
+            _problemLines = _gl.VertexArray(Bytes([.. lines]), [], ThickLayout);
         }
 
         if (points.Count > 0)
@@ -1753,13 +1819,13 @@ public sealed class Renderer
     private void DrawProblemLabels(FrameState s, ProblemFrame p)
     {
         var c = s.Colours;
-        var labelled = Enumerable.Range(0, p.Marks.Count).Where(i => p.Labels[i] is not null && p.Marks[i].Label is not null).ToList();
+        var labelled = Enumerable.Range(0, p.Marks.Count).Where(i => p.Labels[i] is not null && p.Marks[i].Label is not null && p.Shown[i]).ToList();
         foreach (var group in labelled.GroupBy(i => (int)p.Labels[i]!.Value.Width))
         {
             var indices = group.ToList();
             var texts = indices.Select(i => p.Marks[i].Label!).Distinct().ToList();
             var first = p.Labels[indices[0]]!.Value;
-            var labels = LabelTexture(texts, (int)first.Width, (int)first.Height, ProblemLayout.TextSize * s.Scale);
+            var labels = _problemTextures.Get(texts, (int)first.Width, (int)first.Height, ProblemLayout.TextSize * s.Scale);
             foreach (var i in indices)
             {
                 var rect = p.Labels[i]!.Value;
@@ -1779,6 +1845,10 @@ public sealed class Renderer
     /// What the marks mean, bottom left (the bed's warning is top left, the view cube top right): a line each, with a
     /// swatch drawn as the marks are, solid or dashed, so colour is never all that tells a named place from a given one.
     /// </summary>
+    /// <summary>About how wide a character of the legend is at the app's small size in Inter, in device-independent pixels:
+    /// a little generous, as the warning's is, so the text isn't shrunk to fit.</summary>
+    private const double LegendPerCharacter = 6.2;
+
     private void DrawLegend(FrameState s, IReadOnlyList<LegendLine> legend)
     {
         if (legend.Count == 0)
@@ -1793,9 +1863,12 @@ public sealed class Renderer
         var swatch = MathF.Round(24 * px); // long enough to show two dashes, for a given place's
         var gap = MathF.Round(8 * px);
         var margin = MathF.Round(12 * px);
-        // Each line's text in a cell its own width, so it starts where the swatch ends, however long it is.
-        var widths = legend.Select(l => MathF.Round(MathF.Max(8, MathF.Min((float)((l.Text.Length * 5.8 + 8) * s.Scale), s.Width - 2 * margin - swatch - gap - 2 * pad)))).ToList();
-        var width = pad + swatch + gap + widths.Max() + pad;
+        // The lines' text, set from its left beside the swatch, in one texture made for the legend as it is (and the view's
+        // width and scale): when any of those change it's made again, and the one before deleted (FrameTextures).
+        var cellWidth = (int)MathF.Round(MathF.Max(8, MathF.Min((float)((legend.Max(l => l.Text.Length) * LegendPerCharacter + 8) * s.Scale),
+                                                               s.Width - 2 * margin - swatch - gap - 2 * pad)));
+        var texture = _problemTextures.Get([.. legend.Select(l => l.Text)], cellWidth, (int)line, NoteLayout.TextSize * s.Scale, left: true);
+        var width = pad + swatch + gap + cellWidth + pad;
         var panel = new PixelRect(margin, s.Height - margin - legend.Count * line - 2 * pad, width, legend.Count * line + 2 * pad);
         OverlayPanel(s, panel, Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f), c.CubeFace, (float)(Toolbar.Radius * s.Scale));
         for (var i = 0; i < legend.Count; i++)
@@ -1807,19 +1880,49 @@ public sealed class Renderer
                 OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
             }
 
-            var cell = new PixelRect(panel.X + pad + swatch + gap, top, widths[i], line);
-            var texture = LabelTexture([legend[i].Text], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale);
-            OverlayRect(s, cell, c.CubeFace, 0, texture, 0, 1, text: c.CubeText);
+            var cell = new PixelRect(panel.X + pad + swatch + gap, top, cellWidth, line);
+            OverlayRect(s, cell, c.CubeFace, 0, texture, i, legend.Count, text: c.CubeText);
         }
     }
 
-    /// <summary>A segment as two triangles for the thick-line shader.</summary>
-    private static void AddThick(List<float> data, Vector3 a, Vector3 b, Vector3 colour)
+    /// <summary>A segment as two triangles for the thick-line shader; <paramref name="start"/> is how far along its edge
+    /// <paramref name="a"/> is, so a dashed edge's dashes run on from one segment to the next.</summary>
+    internal static void AddThick(List<float> data, Vector3 a, Vector3 b, Vector3 colour, float start = 0)
     {
         foreach (var (along, side) in new[] { (0f, -1f), (1f, -1f), (1f, 1f), (0f, -1f), (1f, 1f), (0f, 1f) })
         {
-            data.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, along, side, colour.X, colour.Y, colour.Z]);
+            data.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, along, side, colour.X, colour.Y, colour.Z, start]);
         }
+    }
+
+    /// <summary>
+    /// How far along a dashed edge each end of a segment is, in pixels, as the thick-line shader (ThickVs) works it out
+    /// for its corners (without the half width they reach past the ends): change one, change the other. By distance along
+    /// the segment on screen, so the dashes are the same at every angle. Null if the segment is all behind the eye.
+    /// </summary>
+    internal static (float A, float B)? DashAlong(Vector3 a, Vector3 b, float start, Matrix4x4 mvp, Vector2 viewport)
+    {
+        if (ClipToNear(a, b, mvp) is not var (pa, pb))
+        {
+            return null;
+        }
+
+        var ca = Vector4.Transform(new Vector4(pa, 1), mvp);
+        var cb = Vector4.Transform(new Vector4(pb, 1), mvp);
+        var half = viewport * 0.5f;
+        var d = new Vector2(cb.X, cb.Y) / cb.W * half - new Vector2(ca.X, ca.Y) / ca.W * half;
+        var len = d.Length();
+        var units = Vector3.Distance(pa, pb);
+        var perUnit = units > 1e-9f ? len / units : 0;
+        var from = (start + Vector3.Distance(pa, a)) * perUnit;
+        return (from, from + len);
+    }
+
+    /// <summary>Whether a point so many pixels along a dashed edge is in a gap between dashes, as the shader says.</summary>
+    internal static bool InGap(float along, float dash)
+    {
+        var m = along % (2 * dash);
+        return (m < 0 ? m + 2 * dash : m) < dash * 0.8f;
     }
 
     private void Colour3(int location, Vector3 c) => _gl.Uniform3f(location, c.X, c.Y, c.Z);
@@ -1847,4 +1950,7 @@ public sealed class Renderer
 /// <summary>Draws text labels into one RGBA image, one cell each, side by side: the bytes (top row first, the text in
 /// the alpha channel), and the image's width and height.</summary>
 /// With <paramref name="pixels"/>, the text is that size; without, the largest that fits.
-public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null);
+/// With <paramref name="left"/>, each label starts at its cell's left rather than centred in it (the legend's lines, set
+/// beside their swatches).
+public delegate (byte[] Rgba, int Width, int Height) LabelArtist(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? pixels = null,
+                                                                  bool left = false);
