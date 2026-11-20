@@ -103,6 +103,35 @@ public sealed class AppStore
         Changed?.Invoke(before, after);
     }
 
+    /// <summary>
+    /// The first good result fills what a selector couldn't work out when it was made (D6 of docs/format-4.md): once an
+    /// evaluation's results are all in, every selector that has a rule and holds nothing of what it selected, and whose
+    /// shape now has a result, is given what it selects (<see cref="Selectors.Remembered(AppState)"/>). The graph is
+    /// amended where it stands: no undo step, and what the last edit said stays. The results stay too while the graph is
+    /// worked out again, which costs next to nothing (a selection is cached by its shape and its rule, and neither
+    /// changed) and takes the selectors' "not remembered" warnings away. It can't go round: what was filled has
+    /// something to remember, and what couldn't be is left exactly as it was, so the next evaluation changes nothing.
+    /// </summary>
+    private void Remember()
+    {
+        var before = State;
+        var after = Selectors.Remembered(before);
+        if (ReferenceEquals(before, after))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_good, before.Graph))
+        {
+            _good = after.Graph; // a selector given what it selects saves as surely as it did without
+        }
+
+        after = Commands.WithResults(after, after.Graph, after.Results, evaluating: true);
+        State = after;
+        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results);
+        Changed?.Invoke(before, after);
+    }
+
     // The last graph an edit was checked to leave saveable, so the next edit's check needn't check the graph before it.
     private Graph? _good;
 
@@ -122,20 +151,30 @@ public sealed class AppStore
 
         var idle = _idle;
         var results = start is null ? new Dictionary<NodeId, Value>() : new Dictionary<NodeId, Value>(start);
+        // What each function's body was previewed with, known once the graph's calls have run: published with the last results.
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>>? previewed = null;
         var gate = new object();
         void Publish(bool finished)
         {
             Dictionary<NodeId, Value> copy;
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>>? inputs;
             lock (gate)
             {
                 copy = new Dictionary<NodeId, Value>(results);
+                inputs = finished ? previewed : null;
             }
 
             _post(() =>
             {
                 if (!run.IsCancellationRequested)
                 {
-                    Dispatch(s => Commands.WithResults(s, graph, copy, evaluating: !finished));
+                    Dispatch(s => Commands.WithResults(s, graph, copy, evaluating: !finished, inputs));
+                    if (finished && ReferenceEquals(State.Graph, graph))
+                    {
+                        // Every result is in: selectors that couldn't say what they selected when made can now. If any
+                        // does, the graph is amended and worked out again, and that run is the one that goes idle.
+                        Remember();
+                    }
                 }
 
                 if (finished && ReferenceEquals(_run, run))
@@ -164,15 +203,18 @@ public sealed class AppStore
                 // Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
                 var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c).ConfigureAwait(false);
+                var with = new Dictionary<string, IReadOnlyDictionary<string, Value>>(StringComparer.Ordinal);
                 var previews = graph.Functions.Select(f =>
                 {
                     var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
                     var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
+                    with[f.Id] = Selectors.PreviewInputs(f, given);
                     return _evaluator.Preview(graph, f, given, run.Token, OnResult);
-                });
+                }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)
                 {
+                    previewed = with;
                     foreach (var (id, value) in all)
                     {
                         results[id] = value;

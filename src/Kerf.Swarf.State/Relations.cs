@@ -115,12 +115,9 @@ public static class Relations
         foreach (var a in arguments)
         {
             yield return a;
-            if (a is Call c)
+            foreach (var inner in Flatten(Nested.In(a))) // a call's own arguments, a selector's shape
             {
-                foreach (var inner in Flatten(c.Arguments.Values))
-                {
-                    yield return inner;
-                }
+                yield return inner;
             }
         }
     }

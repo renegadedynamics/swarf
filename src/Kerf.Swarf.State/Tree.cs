@@ -53,8 +53,8 @@ public static class Tree
     /// </summary>
     public static bool Joins(Parameter parameter) => parameter.Lead || parameter.Kind is ValueKind.Part or ValueKind.Sketch;
 
-    /// <summary>The nodes a node's joining inputs refer to plainly (<see cref="Joins"/>): its own, and those of a
-    /// selector written into one of its arguments (the solid it selects from).</summary>
+    /// <summary>The nodes a node's joining inputs refer to plainly (<see cref="Joins"/>): its own, and the shape a
+    /// selector written into one of its arguments selects of (D4 of docs/format-4.md: a fillet's solid).</summary>
     public static IEnumerable<NodeId> Leads(Graph graph, Registry registry, Node node) =>
         Leads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry);
 
@@ -66,6 +66,9 @@ public static class Tree
             {
                 case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
                     yield return r.Node;
+                    break;
+                case Selector { Of: NodeReference of }:
+                    yield return of.Node;
                     break;
                 case Call call:
                     foreach (var inner in Leads(registry.Find(call.Operation), call.Arguments, registry))
@@ -91,7 +94,8 @@ public static class Tree
 
     /// <summary>
     /// A node with each plain reference in its joining inputs (<see cref="Leads"/>) put through a function: what it
-    /// gives takes the reference's place, and null takes the input away, so that it shows as missing.
+    /// gives takes the reference's place, and null takes the input away, so that it shows as missing. A selector's
+    /// shape is never left out, so null for one takes away the input that holds the selector.
     /// </summary>
     public static Node WithLeads(Graph graph, Registry registry, Node node, Func<NodeReference, Parameter, Argument?> map)
     {
@@ -110,6 +114,10 @@ public static class Tree
                 case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
                     var mapped = map(r, p);
                     result = mapped is null ? result.Remove(name) : Equals(mapped, r) ? result : result.SetItem(name, mapped);
+                    break;
+                case Selector { Of: NodeReference of } selector:
+                    var shape = map(of, Selectors.Shape);
+                    result = shape is null ? result.Remove(name) : Equals(shape, of) ? result : result.SetItem(name, selector with { Of = shape });
                     break;
                 case Call call:
                     var inner = WithLeads(registry.Find(call.Operation), call.Arguments, registry, map);

@@ -419,12 +419,9 @@ public static class Moves
         foreach (var a in arguments)
         {
             yield return a;
-            if (a is Call c)
+            foreach (var inner in Arguments(Nested.In(a))) // a call's own arguments, a selector's shape
             {
-                foreach (var inner in Arguments(c.Arguments.Values))
-                {
-                    yield return inner;
-                }
+                yield return inner;
             }
         }
     }
@@ -641,6 +638,11 @@ public static class Moves
                 case WhicheverIsBefore:
                     result = before is { } b ? result.SetItem(name, new NodeReference(b)) : result.Remove(name);
                     break;
+                // A selector of the node before selects of whichever is before it now; with nothing before it, it has
+                // nothing to select of, and the input that held it says what it needs.
+                case Selector { Of: WhicheverIsBefore } selector:
+                    result = before is { } shape ? result.SetItem(name, selector with { Of = new NodeReference(shape) }) : result.Remove(name);
+                    break;
                 case Call call:
                     var inner = Lowered(call.Arguments, before);
                     if (!ReferenceEquals(inner, call.Arguments))
@@ -724,8 +726,8 @@ public static class Moves
                     }
 
                     break;
-                case Call c:
-                    foreach (var n in Named(c.Arguments.Values))
+                case Call or Selector:
+                    foreach (var n in Named(Nested.In(a)))
                     {
                         yield return n;
                     }

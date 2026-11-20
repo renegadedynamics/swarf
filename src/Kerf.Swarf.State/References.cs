@@ -156,18 +156,9 @@ public static class References
 
                     lost.Add((from, reached.Target));
                     return argument;
-                case Call call:
-                    var arguments = call.Arguments;
-                    foreach (var (name, inner) in call.Arguments)
-                    {
-                        var again = Again(inner, from);
-                        if (again != inner)
-                        {
-                            arguments = arguments.SetItem(name, again);
-                        }
-                    }
-
-                    return arguments == call.Arguments ? call : call with { Arguments = arguments };
+                // A reference written inside a call, or a selector's shape, is written again as any other is.
+                case Call or Selector:
+                    return Nested.With(argument, inner => Again(inner, from));
                 default:
                     return argument;
             }
@@ -229,8 +220,8 @@ public static class References
                     case LoopVariable v:
                         into.Add("loop:" + v.Loop.Value);
                         break;
-                    case Call c:
-                        Collect(c.Arguments.Values, from, into);
+                    case Call or Selector:
+                        Collect(Nested.In(a), from, into); // a selector uses the shape it selects of
                         break;
                 }
             }

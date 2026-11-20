@@ -102,10 +102,17 @@ public static class Deleting
                     return reached && HandOn(user, parameter) is { } given ? (given, true, false) : (null, false, true);
                 case LoopVariable variable when gone.Contains(variable.Loop):
                     return (null, false, true);
-                case Call call when Selectors.OfOperation(call.Operation) is not null || Literals.IsVector(call):
+                case Selector selector:
                 {
-                    // A selector keeps its steps, and what it selected, when its solid goes or is handed on; a vector
-                    // keeps its other numbers.
+                    // A selector keeps its steps, and what it selected, when its shape goes or is handed on (D4): the
+                    // shape is its one reference, never left out, so one that can't be handed on says what it was.
+                    var (of, wasHanded, lost) = Again(user, Selectors.Shape, selector.Of);
+                    return wasHanded || lost ? (selector with { Of = of ?? Gone(user, Selectors.Shape, selector.Of) }, wasHanded, lost) : (argument, false, false);
+                }
+
+                case Call call when Literals.IsVector(call):
+                {
+                    // A vector keeps its other numbers.
                     var inner = registry.Find(call.Operation);
                     var arguments = call.Arguments;
                     var (handedAny, lostAny) = (false, false);
@@ -156,7 +163,7 @@ public static class Deleting
         {
             NodeReference or PathReference => Reaches(argument) is not null,
             LoopVariable v => gone.Contains(v.Loop),
-            Call c => c.Arguments.Values.Any(Uses),
+            Call or Selector => Nested.In(argument).Any(Uses),
             _ => false,
         };
 
@@ -190,8 +197,8 @@ public static class Deleting
     /// <summary>
     /// Whether an input taken away whole is kept as an explicit <see cref="Missing"/> input, rather than left out: where
     /// leaving it out would let a default stand in unseen, or the node do without it (an optional input), or (in a
-    /// sketch) a dimension measure where it drove. Left out otherwise, where the node says what it needs ("Fillet needs
-    /// Shape").
+    /// sketch) a dimension measure where it drove. Left out otherwise, where the node says what it needs ("Move needs
+    /// Shape"). A selector isn't taken away at all: it keeps its steps, and its shape becomes the missing input.
     /// </summary>
     public static bool Keeps(Node user, Parameter? parameter) =>
         Core.Sketching.SketchNodes.InSketchOnly(user.Operation) || parameter is { Default: not null } or { Optional: true };
@@ -278,7 +285,7 @@ public static class Deleting
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What this input will use: as the delete writes it for this node (a case's nodes may hand on different bases).
-            var given = change.Now is { } now ? NodeText.Argument(graph, registry, change.Node, now)
+            var given = change.Now is { } now ? Telling.Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : NodeText.Argument(graph, registry, change.Node, told.Base);
             sentences.Add(parameter?.Verb is { } verb ? $"{Telling.Name(graph, change.Node)} will {verb} {given} instead" : $"{Input(change, parameter)} will be {given} instead");
         }
@@ -288,7 +295,7 @@ public static class Deleting
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What it was, where that says more than the deleted node's name: a path into it, a sum.
-            var was = change.Was is null or NodeReference or Call or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
             sentences.Add(parameter?.Verb is { } verb && parameter.Lead ? $"{Telling.Name(graph, change.Node)} will have nothing to {verb}" : $"{Input(change, parameter)} will be missing{was}");
         }
 

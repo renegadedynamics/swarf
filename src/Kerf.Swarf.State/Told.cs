@@ -96,10 +96,15 @@ public static class Telling
     /// <summary>What a node is called in a message: its name, or its place ("node 4") where it has none.</summary>
     public static string Name(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
 
+    /// <summary>What an input is given, as a message about a changed input names it: the node it refers to; for a
+    /// selector, the shape it selects of, which is what changed (D4): "fillet1 will round plate instead", not its edges.</summary>
+    public static string Given(Graph graph, Registry registry, NodeId node, Argument argument) =>
+        NodeText.Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
+
     /// <summary>
     /// The inputs changed, as a message names them, with the changes each stands for: a node by its name alone where its
-    /// lead changed ("fillet1"), else the node and the input ("part's target"). A selector written into another input
-    /// of a node whose lead changed too is the same change (a fillet's edges are its solid's), and is said once.
+    /// lead changed ("fillet1": a fillet's lead is its edges, whose selector says which solid, D4), else the node and
+    /// the input ("part's target").
     /// </summary>
     public static IReadOnlyList<(string Label, IReadOnlyList<InputChange> Changes)> Labels(Graph graph, Registry registry, IReadOnlyList<InputChange> changes)
     {
@@ -114,19 +119,11 @@ public static class Telling
             var op = Commands.OperationOf(graph, registry, place.Node.Operation);
             var lead = group.FirstOrDefault(c => op?.Parameter(c.Parameter)?.Lead == true);
             var name = Name(graph, group.Key);
-            var folded = new List<InputChange>();
             var others = new List<(string, IReadOnlyList<InputChange>)>();
             foreach (var change in group)
             {
                 if (ReferenceEquals(change, lead))
                 {
-                    continue;
-                }
-
-                // A selector of the same solid as the lead: one input, as it will be when a selection carries its shape (D4).
-                if (lead is not null && (change.Was ?? change.Now) is Call call && Selectors.OfOperation(call.Operation) is not null)
-                {
-                    folded.Add(change);
                     continue;
                 }
 
@@ -136,7 +133,7 @@ public static class Telling
 
             if (lead is not null)
             {
-                labels.Add((name, [lead, .. folded]));
+                labels.Add((name, [lead]));
             }
 
             labels.AddRange(others);
@@ -171,7 +168,7 @@ public static class Telling
             {
                 // After Swap: what the old base's place had been taken for goes back to it.
                 var labels = Labels(graph, registry, told.Restored);
-                var back = told.Restored[0].Now is { } was ? NodeText.Argument(graph, registry, told.Restored[0].Node, was) : "what it used";
+                var back = told.Restored[0].Now is { } was ? Given(graph, registry, told.Restored[0].Node, was) : "what it used";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "goes" : "go")} back to {back}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 

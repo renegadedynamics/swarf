@@ -68,8 +68,8 @@ public sealed class Dependencies
                 case PathReference p:
                     Collect([p.Root], into);
                     break;
-                case Call c:
-                    Collect(c.Arguments.Values, into);
+                case Call or Selector:
+                    Collect(Nested.In(a), into); // a selector uses the shape it selects of (D4)
                     break;
             }
         }
@@ -122,10 +122,15 @@ public static class NodeText
             return $"{op.DisplayName}: {count} {noun}";
         }
 
-        if (op.Category == "Selectors")
+        if (BuiltIn.IsSelectorNode(op.Id))
         {
-            // A selector node reads as its steps, as an inline selector does, not as a list of choices.
-            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments), nameBefore);
+            // A selector node reads as its selector does anywhere: its steps in words, and the shape it selects of.
+            var text = node.Arguments.GetValueOrDefault("select") switch
+            {
+                Selector selector => Selector(graph, registry, node.Id, selector, nameBefore),
+                { } other => Argument(graph, registry, node.Id, other),
+                null => $"{op.DisplayName.ToLowerInvariant()} (no selector yet)",
+            };
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
@@ -141,7 +146,7 @@ public static class NodeText
         var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
         {
             NodeReference r => r.Node == before,
-            Call c when Selectors.OfOperation(c.Operation) is not null => c.Arguments.GetValueOrDefault("shape") is NodeReference r && r.Node == before,
+            Selector selector => selector.Of is NodeReference of && of.Node == before,
             _ => false,
         };
         foreach (var p in op.Parameters)
@@ -190,10 +195,11 @@ public static class NodeText
                 continue; // joined by the rail
             }
 
-            // A selector's solid is left out only where it is the node before and so is what the row's lead works on
-            // ("Fillet: top edges"); otherwise "top edges" could be read as edges of the lead's solid.
-            var text = a is Call call && Selectors.OfOperation(call.Operation) is not null && !(nameBefore && p.Kind is ValueKind.Plane or ValueKind.Axis)
-                ? Selector(graph, registry, node.Id, call, nameBefore, quiet: p.Lead || leadOnBefore)
+            // A selector's shape is left out only where it is the node before and the selector is the row's lead, or
+            // selects of what the lead works on ("Fillet: top edges"); otherwise "top edges" could be read as edges of
+            // the lead's solid.
+            var text = a is Selector written && !(nameBefore && p.Kind is ValueKind.Plane or ValueKind.Axis)
+                ? Selector(graph, registry, node.Id, written, nameBefore, quiet: p.Lead || leadOnBefore)
                 : BeforeText(graph, before, a, nameBefore) ?? Argument(graph, registry, node.Id, a, p, nameBefore);
             if (text.Length > 0)
             {
@@ -376,25 +382,21 @@ public static class NodeText
         // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
         Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
         // A plane's or an axis's face or edge, in the tools' text, as they read it back (D19).
-        Call c when nameBefore && parameter?.Kind is ValueKind.Plane or ValueKind.Axis && PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } picked => picked,
-        Call c when Selectors.OfOperation(c.Operation) is null => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
+        Selector s when nameBefore && parameter?.Kind is ValueKind.Plane or ValueKind.Axis && PlaneArguments.Text(graph, registry, from, s, nameBefore) is { } picked => picked,
+        Selector s => Selector(graph, registry, from, s, nameBefore),
+        Call c => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
-        Call c => Selector(graph, registry, from, c, nameBefore),
         _ => "?",
     };
 
-    /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
-    /// from, unless that is the node before, which the rail shows.</summary>
+    /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z", or "no edges chosen yet" where
+    /// it has no rule), of the shape it selects of, unless that is the node before, which the rail shows. A shape that
+    /// was deleted reads as missing, with what it was.</summary>
     /// <param name="quiet">Whether the node before may be left out: where it is what the row's lead works on.</param>
-    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call, bool nameBefore = false, bool quiet = true)
+    public static string Selector(Graph graph, Registry registry, NodeId? from, Selector selector, bool nameBefore = false, bool quiet = true)
     {
-        var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
-        var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
-        if (!call.Arguments.TryGetValue("shape", out var shape))
-        {
-            return $"{text} of (no solid)"; // taken away when its solid was deleted: it selects nothing, and says so
-        }
-
+        var text = Selectors.Describe(selector.Steps, selector.Selects);
+        var shape = selector.Of;
         var before = from is { } at ? Tree.Before(graph, at) : null;
         if (!nameBefore && quiet && shape is NodeReference r && r.Node == before)
         {

@@ -194,15 +194,26 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     public bool Renumbered { get; init; }
 
-    /// <summary>The solid or sketch a selector node selects from: its "shape" argument's result.</summary>
+    /// <summary>The solid or sketch a selector node selects of: its selector's shape's result.</summary>
     private static (NodeId Node, ModelShape Part)? Source(AppState s, Node node) =>
-        node.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, node.Id, shape) : null;
+        Selectors.In(node, null) is { } selector ? SolidOf(s, node.Id, selector.Of) : null;
 
     /// <summary>The solid an argument means, seen from a node, and the node that made it; null if it isn't a solid (yet).
     /// From inside an if or a loop, a reference to it means what it works on (D3 of docs/format-4.md): the node its From
     /// refers to, which for a loop is the first pass's.</summary>
     public static (NodeId Node, ModelShape Part)? SolidOf(AppState s, NodeId node, Argument argument)
     {
+        // A selection is shown on the shape it is of (D4): a selector's, or a selector node's that an input refers to.
+        if (argument is Selector selector)
+        {
+            return SolidOf(s, node, selector.Of);
+        }
+
+        if (argument is NodeReference named && s.Graph.Find(named.Node)?.Node is { } selecting && Selectors.In(selecting, null) is not null)
+        {
+            return Source(s, selecting);
+        }
+
         NodeId? from = argument switch
         {
             NodeReference r => Tree.Meant(s.Graph, node, r.Node),
@@ -212,12 +223,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         return from is { } id && s.Graph.Find(id) is not null && ShapeOf(s.ResultOf(id)) is Part or Sketch ? (id, ShapeOf(s.ResultOf(id))!) : null;
     }
 
-    /// <summary>What an inline selector in one of a node's parameters selects, on the solid it selects from.</summary>
+    /// <summary>What a selector written into one of a node's parameters selects (directly, or as a plane moved along
+    /// its normal), on the shape it selects of. Nothing for one with no rule yet: it selects nothing.</summary>
     private static Shown? Inspected(AppState s, Node node, string parameter)
     {
-        if (!node.Arguments.TryGetValue(parameter, out var a) || a is not Call call || Selectors.OfOperation(call.Operation) is not { } of ||
-            !call.Arguments.TryGetValue("shape", out var shape) || SolidOf(s, node.Id, shape) is not { } source ||
-            Selectors.StepsOf(call.Arguments) is not { } steps)
+        if (Selectors.In(node, parameter) is not { Steps: { } steps, Selects: var of } selector || SolidOf(s, node.Id, selector.Of) is not { } source)
         {
             return null;
         }

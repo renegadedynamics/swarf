@@ -72,8 +72,10 @@ public static class Commands
     /// A new node of an operation, filled in as a maker would expect (D2 of docs/format-4.md, rules 1 and 2). Its lead
     /// is a reference to the nearest thing above its place that gives what the lead takes, stored by id like any input
     /// (<see cref="Chains.Lead"/>): Numbers and selector nodes are stepped over, a block's first node is given what the
-    /// block works on, and one in a function's body the function's first input. Where it needs edges or faces, a
-    /// selector of that same solid's top ones. A Join, Cut or Intersect takes that as its tool, and as its target the
+    /// block works on, and one in a function's body the function's first input. Where it needs edges or faces (a
+    /// fillet's lead is its edges: D4), a selector of that solid's top ones, or the selection a selector node before it
+    /// gives; a new selector node selects all of the nearest solid or sketch. Choosing none for the maker is a later
+    /// step's (D7). A Join, Cut or Intersect takes its lead as its tool, and as its target the
     /// nearest solid above the tool that isn't on the tool's own chain (<see cref="Chains.Target"/>): the order makers
     /// build in, the body, then the tool, then Cut. The rest are the parameters' defaults; and a flow node's blocks.
     /// What nothing above fits is left missing, and the node says what it needs.
@@ -84,7 +86,7 @@ public static class Commands
         var arguments = new List<(string Name, Argument Argument)>();
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(p, lead) is { } argument)
+            if (DefaultArgument(op, p, lead) is { } argument)
             {
                 arguments.Add((p.Name, argument));
             }
@@ -106,15 +108,16 @@ public static class Commands
         return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
     }
 
-    private static Argument? DefaultArgument(Parameter p, Chains.Candidate? lead)
+    private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {
         switch (p.Kind)
         {
-            // Edges or faces: a selection the lead gives, or the top ones of the solid it gives. Where they aren't the
-            // lead (a fillet's edges), they are of the lead's solid, so the two can't part.
+            // Edges or faces: a selection the lead gives, or a selector of the solid it gives: its top ones (or the
+            // parameter's own start, a draft's sides); for a selector node, all of them, to narrow. What it selects is
+            // remembered when the node is added, from the solid's result (Added).
             case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
-                var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
-                return Selectors.Inline(Selectors.Of(p.Kind), steps, lead.Reference);
+                var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
+                return Selectors.Make(Selectors.Of(p.Kind), steps, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -150,6 +153,10 @@ public static class Commands
     // place for everything below (rule 3); and any node named that now needs a name (D1).
     private static AppState Added(AppState s, Registry registry, Graph graph, Node node, bool settle, string? stem)
     {
+        // A selector the new node holds remembers what it selects now (D6), from the results of the nodes above it,
+        // which adding it didn't change. Where they aren't in yet, or its solid failed, it says it remembers nothing,
+        // and the first good result fills it (Selectors.Remembered).
+        graph = Selectors.Remembered(graph, s.ResultOf, s.InputOf, only: node.Id);
         graph = WithTarget(graph, registry, node.Id, keepResult: false);
         // A node put into a list moves the items after it down one: a reference to one of them by its place is written
         // again to reach the item it reached, as a move writes it.
@@ -389,8 +396,8 @@ public static class Commands
     /// Duplicates a node, with its blocks (D2 of docs/format-4.md): a copy directly below the original, selected.
     /// Nothing takes the copy: it's a branch until the maker uses it. Every node in it has a new id; whatever referred
     /// to a node inside the original refers, in the copy, to that node's copy (references and paths, a block's
-    /// references to its owner, a loop's variable, a sketch's constraints and dimensions, a selector's solid), and
-    /// whatever referred outside still does. A named node's copy is named with the next free number (<c>holes2</c>);
+    /// references to its owner, a loop's variable, a sketch's constraints and dimensions, a selector's shape), and
+    /// whatever referred outside still does. Each selector keeps its steps and what it selected when made. A named node's copy is named with the next free number (<c>holes2</c>);
     /// inside it, a group's and a sketch's nodes keep their names, which belong to the group or sketch, and the named
     /// nodes of an if's branches or a loop's body, which share the names around them, each take their next free
     /// number. A parameter's copy is a parameter; the assistant's marks aren't copied.
@@ -439,7 +446,7 @@ public static class Commands
             NodeReference r when ids.TryGetValue(r.Node, out var now) => new NodeReference(now),
             LoopVariable v when ids.TryGetValue(v.Loop, out var now) => new LoopVariable(now),
             PathReference p => p with { Root = Mapped(p.Root) },
-            Call c => c with { Arguments = c.Arguments.ToSchematiqDictionary(a => a.Key, a => Mapped(a.Value), StringComparer.Ordinal) },
+            Call or Selector => Nested.With(argument, Mapped),
             _ => argument,
         };
     }
@@ -527,6 +534,15 @@ public static class Commands
             ? node with { Arguments = node.Arguments.Remove(parameter) }
             : node.WithArgument(parameter, argument);
         var graph = s.Graph.Replace(changed);
+        // A selector given without what it selects (the tools' text holds none) remembers what it selects now (D6), from
+        // the results of the nodes above, which this edit doesn't change; unset where they aren't in, until they are.
+        graph = argument is not null && Nested.All([argument]).Any(a => a is Selector { Steps: not null, Expect: null })
+            ? Selectors.Remembered(graph, s.ResultOf, s.InputOf, only: id)
+            : graph;
+        if (Equals(graph[id].Arguments.GetValueOrDefault(parameter), current))
+        {
+            return s; // the same selector, selecting what it selected: nothing changed
+        }
         // A node the new input refers to is named if the row must name it (D1 of docs/format-4.md), in this step.
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
@@ -643,7 +659,8 @@ public static class Commands
 
         return argument switch
         {
-            Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(graph, registry, at, shape, depth + 1),
+            // A selection is of its selector's shape (D4): the one reference there is to follow.
+            Selector selector => SolidBehind(graph, registry, at, selector.Of, depth + 1),
             // A plane made of a face (D10): the solid behind the face.
             Call c when PlaneArguments.Through(c.Operation) is { } input && c.Arguments.TryGetValue(input, out var face) => SolidBehind(graph, registry, at, face, depth + 1),
             NodeReference r when graph.Find(r.Node) is { } place && Flow.TakesFrom(place.Node.Operation) && References.Holds(graph, r.Node, at) => Owner(r.Node),
@@ -684,9 +701,10 @@ public static class Commands
                 return Flow.ShapeOf(node, registry.Find) is { } made ? SolidOf(made.Id) : null;
             }
 
-            if (Selectors.OfOperation(node.Operation) is not null && node.Arguments.TryGetValue("shape", out var shape))
+            // A named selection: the shape its selector selects of.
+            if (Selectors.In(node, null) is { } named)
             {
-                return SolidBehind(graph, registry, source, shape, depth + 1);
+                return SolidBehind(graph, registry, source, named.Of, depth + 1);
             }
 
             // A sketch placed on a face, a plane made of one, a work plane: the solid behind the face (D10).
@@ -847,7 +865,8 @@ public static class Commands
     // A function's body with every use of an input it no longer has taken away, as a delete takes a use away (D2): an
     // input with no default is left out, and its node says what it needs; one a default would stand in for unseen, or
     // a sketch's dimension that would measure where it drove (Deleting.Keeps), becomes a missing input, saying what it
-    // was. An expression goes whole, a vector's number alone, and a selector keeps its steps without its solid. Each
+    // was. An expression goes whole, a vector's number alone, and a selector keeps its steps and what it selected, its
+    // shape becoming a missing input. Each
     // input taken away is added to <paramref name="changes"/>.
     private static ISchematiqList<Node> WithoutInputs(Graph graph, ISchematiqList<Node> nodes, HashSet<string> kept, List<InputChange> changes)
     {
@@ -855,7 +874,7 @@ public static class Commands
         {
             Input i => !kept.Contains(i.Name),
             PathReference p => Uses(p.Root),
-            Call c => c.Arguments.Values.Any(Uses),
+            Call or Selector => Nested.In(a).Any(Uses),
             _ => false,
         };
 
@@ -863,7 +882,7 @@ public static class Commands
         {
             Input i => i.Name,
             PathReference p => Removed(p.Root),
-            Call c => c.Arguments.Values.Where(Uses).Select(Removed).First(),
+            Call or Selector => Nested.In(a).Where(Uses).Select(Removed).First(),
             _ => "",
         };
 
@@ -878,7 +897,12 @@ public static class Commands
                 }
 
                 Argument? now;
-                if (a is Call call && (Selectors.OfOperation(call.Operation) is not null || Literals.IsVector(call)))
+                if (a is Selector selector)
+                {
+                    // Its shape is never left out (D4): it says what it was, and that the input went.
+                    now = selector with { Of = new Missing(NodeText.Argument(graph, Registry.Default, null, selector.Of), $"the input {Removed(selector.Of)}") };
+                }
+                else if (a is Call call && Literals.IsVector(call))
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
@@ -914,7 +938,7 @@ public static class Commands
         {
             Input i when renamed.TryGetValue(i.Name, out var name) => new Input(name),
             PathReference p => p with { Root = Renamed(p.Root) },
-            Call c => c with { Arguments = c.Arguments.ToSchematiqDictionary(x => x.Key, x => Renamed(x.Value), StringComparer.Ordinal) },
+            Call or Selector => Nested.With(a, Renamed),
             _ => a,
         };
 
@@ -1142,7 +1166,15 @@ public static class Commands
     /// joins), it takes the solid's place for everything below it, as any added step does (D2 of docs/format-4.md, rule
     /// 3), and that is said (<see cref="AppState.Told"/>); a selector node, which has no base, changes nothing.
     /// </summary>
-    public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, string fingerprint, NodeId source)
+    /// <param name="s">The state.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="operation">The operation of the node to add.</param>
+    /// <param name="of">Edges or faces.</param>
+    /// <param name="steps">The rule that selects the picks.</param>
+    /// <param name="expect">What the rule selects now, where the caller has worked it out on the picks' solid; null to
+    /// have it worked out from the solid's result (D6: a selector always holds what it selected when made).</param>
+    /// <param name="source">The node whose solid the picks were made on.</param>
+    public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
         var op = registry.Find(operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.Graph.Find(source) is null)
@@ -1150,11 +1182,11 @@ public static class Commands
             return s;
         }
 
+        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
         Node node;
-        if (Selectors.OfOperation(operation) is not null)
+        if (BuiltIn.IsSelectorNode(operation))
         {
-            node = Node.Create(op.Id, op.Version, ("shape", new NodeReference(source)), ("steps", new Literal(new TextValue(steps.ToString()))),
-                             ("fingerprint", new Literal(new TextValue(fingerprint))));
+            node = Node.Create(op.Id, op.Version, ("select", selector));
         }
         else
         {
@@ -1165,11 +1197,7 @@ public static class Commands
                 // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts.
                 if (p.Kind != ValueKind.Any && (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
-                    arguments.Add((p.Name, Selectors.Inline(of, steps, new NodeReference(source), fingerprint)));
-                }
-                else if (p.Kind == ValueKind.Part && p.Lead)
-                {
-                    arguments.Add((p.Name, new NodeReference(source)));
+                    arguments.Add((p.Name, selector));
                 }
                 else if (p.Default is { } d)
                 {
@@ -1183,8 +1211,10 @@ public static class Commands
         return Added(s, registry, s.Graph.InsertAfter(source, node), node, settle: true, stem: null);
     }
 
-    /// <summary>Uses a selection for one of a node's parameters: an inline selector of the solid the picks were made on.</summary>
-    public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, SelectorOf of, SelectorSteps steps, string fingerprint, NodeId source)
+    /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
+    /// what it selects now (<paramref name="expect"/>, or worked out from the solid's result where the caller gives
+    /// none).</summary>
+    public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, SelectorOf of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
         if (s.Graph.Find(node) is null || !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == source && !v.Owner))
         {
@@ -1192,35 +1222,61 @@ public static class Commands
         }
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = Selectors.Inline(of, steps, new NodeReference(source), fingerprint);
+        var selector = expect is null ? Selectors.Make(s, node, of, steps, new NodeReference(source)) : Selectors.Make(of, steps, new NodeReference(source), expect);
         var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }
 
-    /// <summary>Gives a selector (a selector node's, or an inline one in a parameter) new steps and fingerprint.</summary>
-    public static AppState SetSteps(AppState s, NodeId node, string? parameter, SelectorSteps steps, string fingerprint)
+    /// <summary>
+    /// Gives a selector (a selector node's own, with <paramref name="parameter"/> null, or one written into an input,
+    /// directly or as a plane moved along its normal) another rule, and with it what that rule selects now
+    /// (<paramref name="expect"/>, or worked out from its shape's result where the caller gives none; unset where that
+    /// can't be, until the first good result). No rule (null steps) is a selector that selects nothing yet and says so
+    /// (D7), and remembers nothing.
+    /// </summary>
+    public static AppState SetSteps(AppState s, NodeId node, string? parameter, SelectorSteps? steps, Expectation? expect = null)
     {
-        if (s.Graph.Find(node) is not { } place)
+        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector)
         {
             return s;
         }
 
-        var r = place.Node;
-        var stepsArgument = new Literal(new TextValue(steps.ToString()));
-        var fingerprintArgument = new Literal(new TextValue(fingerprint));
-        if (parameter is null)
-        {
-            return Edit(s, s.Graph.Replace(r.WithArgument("steps", stepsArgument).WithArgument("fingerprint", fingerprintArgument)));
-        }
+        var updated = selector with { Steps = steps, Expect = steps is null ? null : expect };
+        updated = updated.Expect is null ? Selectors.Remembering(s, node, updated) : updated;
+        return Equals(updated, selector) ? s : Edit(s, s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!));
+    }
 
-        // An inline selector, or one a plane is moved along the normal of (D10).
-        if (!r.Arguments.TryGetValue(parameter, out var a) || PlaneArguments.SelectorIn(a) is not { } call)
+    /// <summary>
+    /// "Remember this selection": a selector (see <see cref="SetSteps"/> for which) is given what it selects now as what
+    /// it selected when made, so it warns only if that changes again. Nothing changes where what it selects can't be
+    /// worked out (its shape failed, its rule fails or selects nothing, it has no rule): the node's own message says why.
+    /// </summary>
+    public static AppState Remember(AppState s, NodeId node, string? parameter)
+    {
+        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector ||
+            Selectors.ExpectOf(s, node, selector) is not { } expect || Equals(expect, selector.Expect))
         {
             return s;
         }
 
-        var updated = call with { Arguments = call.Arguments.SetItem("steps", stepsArgument).SetItem("fingerprint", fingerprintArgument) };
-        return Equals(updated, call) ? s : Edit(s, s.Graph.Replace(r.WithArgument(parameter, PlaneArguments.WithSelector(a, updated))));
+        return Edit(s, s.Graph.Replace(Selectors.With(place.Node, parameter, selector with { Expect = expect })!));
+    }
+
+    /// <summary>
+    /// Gives a selector (see <see cref="SetSteps"/> for which) another shape to select of: a node the selector's own
+    /// node can see, by reference, named first if the row must name it. The maker chose the shape, so what the rule
+    /// selects of it now is what it remembers. A node it can't see changes nothing (C7).
+    /// </summary>
+    public static AppState SelectOf(AppState s, Registry registry, NodeId node, string? parameter, NodeId shape)
+    {
+        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector ||
+            !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == shape))
+        {
+            return s;
+        }
+
+        var updated = Selectors.Remembering(s, node, selector with { Of = new NodeReference(shape), Expect = null });
+        return Equals(updated, selector) ? s : Edit(s, Names.OnDemand(s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!), registry));
     }
 
     // ----- How the model is shown (not undone)
@@ -1274,8 +1330,21 @@ public static class Commands
     // ----- Results, from the store's evaluation
 
     /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way).</summary>
-    public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating) =>
-        ReferenceEquals(graph, s.Graph) ? s with { Results = results, ResultsOf = graph, Evaluating = evaluating } : s;
+    /// <param name="s">The state.</param>
+    /// <param name="graph">The graph the results are of.</param>
+    /// <param name="results">Each node's result so far.</param>
+    /// <param name="evaluating">Whether more are still to come.</param>
+    /// <param name="inputs">What each function's body was previewed with (<see cref="AppState.PreviewInputs"/>), once
+    /// known; null keeps what there was for this graph.</param>
+    public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
+                                       IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>>? inputs = null) =>
+        ReferenceEquals(graph, s.Graph)
+            ? s with
+            {
+                Results = results, ResultsOf = graph, Evaluating = evaluating,
+                PreviewInputs = inputs ?? (ReferenceEquals(s.ResultsOf, graph) ? s.PreviewInputs : new Dictionary<string, IReadOnlyDictionary<string, Value>>()),
+            }
+            : s;
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)
     {

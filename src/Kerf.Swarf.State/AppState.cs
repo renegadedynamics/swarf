@@ -140,6 +140,19 @@ public sealed record AppState
     public Value? ResultOf(NodeId id) =>
         ReferenceEquals(ResultsOf, Graph) && Results.TryGetValue(id, out var v) ? v : null;
 
+    /// <summary>
+    /// The inputs each function's body was previewed with (C8), by the function's id and the input's name, for the same
+    /// graph as <see cref="Results"/>: a call's, or the inputs' defaults. What a node in a function's body that uses an
+    /// input was given, which no node's result says: a selector of an input's solid works out what it selects from it
+    /// (D6 of docs/format-4.md). Empty until an evaluation has finished.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>> PreviewInputs { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, Value>>();
+
+    /// <summary>What a function's input was previewed with, or null where it wasn't, or the results are another graph's.</summary>
+    public Value? InputOf(string function, string input) =>
+        ReferenceEquals(ResultsOf, Graph) && PreviewInputs.TryGetValue(function, out var inputs) && inputs.TryGetValue(input, out var v) ? v : null;
+
     /// <summary>The title for the window: the file's name, marked when there are unsaved changes.</summary>
     public string Title => $"{(Dirty ? "• " : "")}{FileName ?? "Untitled"} – Swarf";
 }
