@@ -174,7 +174,7 @@ public sealed class ConstrainedSketchTests
         var unfinished = string.Join('\n', Slot.Split('\n').Where(line => line.Trim() != "equal left right"));
         Assert.DoesNotContain("equal", unfinished, StringComparison.Ordinal);
         var value = await Last(Sketch(unfinished, ("centres", Mm(52)), ("radius", Mm(7))));
-        var warning = Assert.Single(value.Warnings);
+        var warning = Assert.Single(value.Warnings).Message;
         Assert.StartsWith("Not fully constrained: 1 degree of freedom left. Free: ", warning);
         Assert.Contains("right (", warning);
     }
@@ -185,14 +185,19 @@ public sealed class ConstrainedSketchTests
         var value = await Last(Sketch(Rectangle + "\nangle bottom left = 80°", ("width", Mm(40)), ("height", Mm(20))));
         var error = Assert.IsType<ErrorValue>(value);
         Assert.Equal("sketching.conflicting", error.Code);
-        Assert.Contains("'angle1'", error.Message);
+        // Swarf's words name the constraints in conflict, which are the places; Kerf's are the detail (D17).
+        Assert.StartsWith("The sketch's constraints can't all hold", error.Message);
+        Assert.Contains("angle1", error.Message);
+        Assert.Contains(error.Where, p => p.Description == "angle1");
+        Assert.Contains("'angle1'", error.Detail);
     }
 
     [Fact]
     public async Task A_redundant_constraint_is_a_warning_naming_it()
     {
         var value = await Last(Sketch(Rectangle + "\nhorizontal left.end bottom.end", ("width", Mm(40)), ("height", Mm(20))));
-        Assert.Contains(value.Warnings, w => w.Contains("'horizontal3' is redundant", StringComparison.Ordinal));
+        Assert.Contains(value.Warnings, w => w.Code == "sketching.redundant" && w.Where.Any(p => p.Description == "horizontal3") &&
+                                             w.Detail!.Contains("'horizontal3' is redundant", StringComparison.Ordinal));
     }
 
     [Theory]

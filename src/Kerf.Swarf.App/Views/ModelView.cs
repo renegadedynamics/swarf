@@ -112,7 +112,7 @@ public sealed class ModelView : UserControl
                     var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
                     return faces.TryGetValue(out var sketch)
                         ? (SceneItem.FromMesh(grab.Node.Value, sketch.Triangulate()), (string?)null)
-                        : ((SceneItem?)null, faces.Error!.Message);
+                        : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
                 {
@@ -1041,7 +1041,7 @@ public sealed class ModelView : UserControl
             {
                 _item = null;
                 Session.Scene = SceneModel.Empty;
-                _meshFailure = $"The solid couldn't be meshed for the view: {e.Message}";
+                _meshFailure = $"The solid couldn't be meshed for the view. Kerf: {e.Message}";
             }
         }
 

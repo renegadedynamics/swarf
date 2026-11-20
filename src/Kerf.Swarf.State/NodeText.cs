@@ -253,6 +253,48 @@ public static class NodeText
         _ => value.Summary,
     };
 
+    /// <summary>
+    /// An error in full, as the inspector and a hover show it (D17): the message, then what to try, where, and Kerf's own
+    /// words last, under the message, never in its place. A "not run" names the node whose failure is the cause, when the
+    /// graph is given.
+    /// </summary>
+    public static string Explained(ErrorValue error, Graph? graph = null) =>
+        Lines(error.Message, error.Try, error.Where, error.Detail,
+              error.IsNotRun && error.Cause is { } cause && graph?.Find(cause) is { } place ? place.Node.Name ?? Tree.Label(graph, cause) : null);
+
+    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error.</summary>
+    public static string Explained(Notice warning) => Lines(warning.Message, warning.Try, warning.Where, warning.Detail, null);
+
+    /// <summary>The places a problem concerns, in words: the first few, and how many more.</summary>
+    public static string Places(IReadOnlyList<Place> where) =>
+        where.Count <= 4 ? string.Join("; ", where.Select(p => p.Description)) : $"{string.Join("; ", where.Take(3).Select(p => p.Description))}; and {where.Count - 3} more";
+
+    private static string Lines(string message, string? tryThis, IReadOnlyList<Place> where, string? detail, string? cause)
+    {
+        var lines = new List<string> { message };
+        if (cause is not null)
+        {
+            lines.Add($"Cause: {cause}, which failed.");
+        }
+
+        if (tryThis is not null)
+        {
+            lines.Add($"Try: {tryThis}");
+        }
+
+        if (where.Count > 0)
+        {
+            lines.Add($"Where: {Places(where)}.");
+        }
+
+        if (detail is not null)
+        {
+            lines.Add($"Kerf: {detail}");
+        }
+
+        return string.Join('\n', lines);
+    }
+
     private static string Round(double x) =>
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
 

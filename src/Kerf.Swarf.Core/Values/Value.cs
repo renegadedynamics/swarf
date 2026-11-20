@@ -29,9 +29,9 @@ public abstract record Value
     /// <summary>
     /// Why this result might not be what the user meant, though it isn't an error: a selector picking by number, or
     /// one that now selects something quite different (C14). Loud, not wrong: the graph shows them on the node. Not
-    /// passed on: nodes using this value don't carry its warnings.
+    /// passed on: nodes using this value don't carry its warnings. Each is data, as an error is (D17).
     /// </summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
+    public IReadOnlyList<Notice> Warnings { get; init; } = [];
 }
 
 /// <summary>The kinds of value, which parameters are typed by.</summary>
@@ -182,18 +182,148 @@ public sealed record FacesValue(ShapeList<Face> Faces) : Value
 }
 
 /// <summary>
-/// A failure, as a value (C10): what went wrong, in Kerf's diagnostics where Kerf said it, or Swarf's own. A node given
-/// an error doesn't run; its result is <see cref="NotRun"/>.
+/// A failure, as a value (C10, D17 of docs/format-4.md): a stable code, what failed in Swarf's words, what to try, where,
+/// the kernel's own words kept as detail, and for a node that didn't run, the node whose failure is the root. A node
+/// given an error doesn't run; its result is <see cref="NotRun"/>.
 /// </summary>
+/// <remarks>
+/// The two-argument form is Swarf's own error, in Swarf's words. An error from Kerf comes through
+/// <see cref="From(Diagnostic)"/> or <see cref="From{T}(Result{T})"/>, which keep Kerf's words as the detail and its
+/// shapes as the places; <see cref="Values.Explain"/> then gives its message for the operation that failed.
+/// </remarks>
 public sealed record ErrorValue(string Code, string Message) : Value
 {
+    public const string NotRunCode = "swarf.not-run";
+
     public override ValueKind Kind => ValueKind.Error;
     public override string Summary => Message;
 
-    /// <summary>The result of a node whose input failed.</summary>
-    public static ErrorValue NotRun(string input) => new("swarf.not-run", $"Not run: {input} failed.");
+    /// <summary>What to do about it, where Swarf knows; null where it doesn't.</summary>
+    public string? Try { get; init; }
 
-    public static ErrorValue From(Diagnostic diagnostic) => new(diagnostic.Code.Value, diagnostic.Message);
+    /// <summary>The edges, faces and points it concerns: Kerf's own, carried through, wherever Kerf names them.</summary>
+    public IReadOnlyList<Place> Where { get; init; } = [];
+
+    /// <summary>The kernel's own words, shown under the message, never in its place; null for Swarf's own errors.</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>
+    /// The node whose failure is the root: on a node that failed itself, that node; on a "not run", the node at the
+    /// start of the chain it waits on, so a list of problems can show one failure with what waits on it. The evaluator
+    /// sets it as it gives the error to a node.
+    /// </summary>
+    public Graphs.NodeId? Cause { get; init; }
+
+    /// <summary>Whether this is "Not run": an input failed, and the failure is <see cref="Cause"/>'s.</summary>
+    public bool IsNotRun => Code == NotRunCode;
+
+    /// <summary>Every error code Kerf gave, the first first, for <see cref="Values.Explain"/> to read: a failed fillet's
+    /// <c>modeling.fillet-failed</c> is followed by <c>fillet.too-large</c>, which says more.</summary>
+    internal IReadOnlyList<string> KerfCodes { get; init; } = [];
+
+    /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
+    /// <see cref="Values.Explain"/> to say it for the operation.</summary>
+    internal bool Unexplained { get; init; }
+
+    /// <summary>The result of a node whose input failed, naming the input, with the failure's root as its cause (or
+    /// <paramref name="cause"/>, the node that failed, where the failure hasn't yet been given to one).</summary>
+    public static ErrorValue NotRun(string input, ErrorValue? failure, Graphs.NodeId? cause = null) =>
+        new(NotRunCode, $"Not run: {input} failed.") { Cause = failure?.Cause ?? cause };
+
+    /// <summary>One of Kerf's diagnostics as an error: its code, its words as the detail, its shapes as the places. The
+    /// message is general until <see cref="Values.Explain"/> says it for the operation.</summary>
+    public static ErrorValue From(Diagnostic diagnostic) => From([diagnostic]);
+
+    /// <summary>A failed result of Kerf's as an error: the first error's code and words, and every error's shapes (a
+    /// fillet too large names its edges on the errors after the first).</summary>
+    public static ErrorValue From<T>(Result<T> result) => From([.. result.Diagnostics]);
+
+    /// <summary>Kerf's diagnostics of a failure (a failed result's, or a <see cref="ModelingException"/>'s) as an error.</summary>
+    public static ErrorValue From(IReadOnlyList<Diagnostic> diagnostics)
+    {
+        var errors = diagnostics.Where(d => d.IsError).ToList();
+        var first = errors.Count > 0 ? errors[0] : diagnostics[0];
+        return new ErrorValue(first.Code.Value, Values.Explain.General)
+        {
+            Detail = first.Message,
+            Where = Place.Of(errors.SelectMany(d => d.Shapes)),
+            KerfCodes = [.. errors.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+            Unexplained = true,
+        };
+    }
+}
+
+/// <summary>
+/// A warning (D17): a stable code, in Swarf's words what may not be what was meant, what to try, where, and the
+/// kernel's own words as the detail where the warning is Kerf's.
+/// </summary>
+public sealed record Notice(string Code, string Message)
+{
+    /// <summary>What to do about it, where Swarf knows.</summary>
+    public string? Try { get; init; }
+
+    /// <summary>The edges, faces, points or sketch entities it concerns.</summary>
+    public IReadOnlyList<Place> Where { get; init; } = [];
+
+    /// <summary>The kernel's own words, where the warning is Kerf's.</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>Whether the message is still the general one, waiting for <see cref="Values.Explain"/>.</summary>
+    internal bool Unexplained { get; init; }
+
+    /// <summary>One of Kerf's warnings: its code, its words as the detail, its shapes as the places.</summary>
+    public static Notice From(Diagnostic diagnostic) => new(diagnostic.Code.Value, Values.Explain.GeneralWarning)
+    {
+        Detail = diagnostic.Message,
+        Where = Place.Of(diagnostic.Shapes),
+        Unexplained = true,
+    };
+
+    /// <summary>The warnings among Kerf's diagnostics.</summary>
+    public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>
+        [.. diagnostics.Where(d => d.Severity == Severity.Warning).Select(From)];
+
+    public override string ToString() => Message;
+}
+
+/// <summary>
+/// A place a problem concerns (D17): an edge, a face, a point or a sketch's entity, described so a maker or an assistant
+/// can find it ("edge 7, a 12 mm line at (0, 5, 10)"), with Kerf's own shape kept so the view can draw it.
+/// </summary>
+/// <param name="Description">The place in words.</param>
+public sealed record Place(string Description)
+{
+    /// <summary>Kerf's own shape, where Kerf named one; null for a sketch's entity.</summary>
+    public Shape? Shape { get; init; }
+
+    /// <summary>What it is: <c>edge</c>, <c>face</c>, <c>vertex</c>, <c>shape</c> or <c>sketch</c> (a sketch's entity, by
+    /// its name).</summary>
+    public string Kind { get; init; } = "shape";
+
+    /// <summary>Its number among an input's edges or faces, numbered from 0 as Kerf and a numbered selector number
+    /// them; null where it isn't one of an input's.</summary>
+    public int? Number { get; init; }
+
+    /// <summary>Roughly where it is: its centre.</summary>
+    public Point3D? At { get; init; }
+
+    public override string ToString() => Description;
+
+    /// <summary>Kerf's shapes as places, each once, described but not yet numbered: <see cref="Values.Explain"/>
+    /// numbers them against the operation's inputs.</summary>
+    public static IReadOnlyList<Place> Of(IEnumerable<Shape> shapes)
+    {
+        var places = new List<Place>();
+        foreach (var shape in shapes)
+        {
+            if (!places.Any(p => p.Shape is { } s && s.IsSame(shape)))
+            {
+                places.Add(Values.Explain.Describe(shape, null));
+            }
+        }
+
+        return places;
+    }
 }
 
 /// <summary>
