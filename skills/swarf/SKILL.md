@@ -213,17 +213,20 @@ radius left = 8 mm                            # or a value written here
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
-  hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); no entity may be called `origin`.
+  hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); nothing in a sketch may be called
+  `origin` (nor renamed so).
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`, each
   `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
   no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
   `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`; nodes after the sketch reach it as
-  `outline.width`, and its lines as `outline.bottom.length`.
+  `outline.width`, and its lines as `outline.bottom.length`. Read from after the sketch, its points (`outline.bottom.end`,
+  `marks.c.center`) are where they are in the model, its plane applied (on a side face, a point on that face); its
+  sizes are the same on any plane; inside it, everything is in its own XY.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
-  node otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined; then constrain and
-  dimension until `swarf sketch F outline` says **Fully constrained**, fixing one point. A conflict names the
+  node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
+  `swarf sketch F outline` says **Fully constrained**, holding one point to `origin` or fixing it. A conflict names the
   constraints that can't all hold: `swarf sketch-remove F outline ID`. `swarf sketch-add F outline "horizontal top"`
   adds lines. Its result is the regions its curves enclose: extrude it, or place it first.
 
@@ -270,7 +273,9 @@ radius left = 8 mm                            # or a value written here
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's
-  centre instead. A sketch on a face, extruded, joins (or cuts) the solid the face is of.
+  centre instead. A sketch on a face, extruded, joins (or cuts) the solid the face is of. Its origin is the model's
+  dropped onto the face, not a corner of it, so a hole drawn from it doesn't follow a corner when the part grows
+  (holding a sketch to the model's edges isn't built yet): where that matters, use the `plane.of-face` at the centre.
 - **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
   (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
   `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,

@@ -693,18 +693,38 @@ nothing more of the format than this.
   XY, so a sketch on XY is bit for bit what it was. A plane that isn't one flat face is the sketch's error, naming what
   it was given, and its nodes don't run. The plane's warnings are the sketch's. Sketch mode draws on it and looks
   square at it.
-- **The origin is written in the file as a reference to the sketch itself, from inside it** (`{"node": "<the
-  sketch's id>"}`): "with no node" holds, as the sketch is no node of its own drawing, and a reference to a block's
-  owner from inside it is already one the reader, a copy and every walk of the graph know (D3), so the origin needed
-  no new argument kind. In the text form and the tools it is the name `origin`. The solve is given it as Kerf's
-  reference geometry, a fixed point, only where something holds to it.
+- **"Its named values stay in the sketch's own coordinates" was changed by the owner** (the review of F11, before the
+  format is frozen): **a point-valued named value of a sketch, read from outside it, is where that point is in the
+  model**, the plane applied (`sk.c.center` of a sketch on a side face is on that face, not at z = 0 looking like a
+  model point); sizes (lengths, radii, angles) are unchanged; inside the sketch, its geometry's results, constraints
+  and dimensions stay in its own coordinates. On XY nothing changes. The C# export doesn't write a path into a sketch,
+  and refuses one, saying so.
+- **The origin has a form of its own in the file:** `{"sketch": "origin"}` (`SketchFrame`), read strictly. Draft 10
+  wrote it as a reference to the sketch itself from inside it, the reference a block's owner gets from inside it; but
+  for an if, a switch or a loop that reference means "what the block works on", and every walk of the graph counted
+  it as a use, so a starter sketch nothing used was used by itself (the review of F11). It is no reference to a node
+  now, so nothing that walks references counts it, D2 rule 3 leaves it alone, and a copy or a paste carries it as it
+  is. Draft 10's form is refused, saying what it is now. **The form allows the sketch's own X and Y axes** to be added
+  later as `{"sketch": "x"}` and `{"sketch": "y"}`, without breaking a file; they aren't built, and are refused. In the
+  text form and the tools it is the name `origin`, which nothing in a sketch may be called (the text form, a rename
+  in the graph or the tools, and the reader refuse it). The solve is given it as Kerf's reference geometry, a fixed
+  point, only where something holds to it. The starters, a click on the origin in sketch mode and a point let go on
+  it hold to it with `coincident`, one form for one idea; Rectangle, Slot and Rounded rectangle by a construction
+  point `centre`, so their named value `centre` is still there.
 - **Empty** means no geometry, constraint or dimension: a sketch of Numbers alone is empty too; one of construction
   alone stays the error it was ("no lines, circles or arcs that aren't construction").
 - **"Its id becomes `sketch.drawn`"** was done by F2. **"The solve is built from the nodes"** was S1's.
 - **References to model edges are not built** (F11 stopped short of them, reported): the second bullet above is still
-  to do, as a further pull request before F13. Nothing F11 did needs to change for them.
-- **Sketch mode** looks square at the sketch's plane; the model behind it, ghosted or sliced at the plane, is the
-  roadmap's "Drawing in context", as this section says, and isn't done.
+  to do, as a piece of work of its own (F11b in the table) that adds a node kind and changes nothing stored now.
+  Nothing F11 did needs to change for them. Until it exists, a sketch on a face is placed from the model's origin
+  dropped onto the face, so "a hole 10 mm from the corner" does not stay at the corner when the part grows;
+  `plane.of-face` with its origin at the face's centre is the remedy meanwhile.
+- **Sketch mode** looks square at the sketch's plane, and keeps the plane it last knew while an edit is worked out (it
+  never guesses XY; while the plane isn't known at all, clicks are held back and the bar says why). It shows the
+  sketch's own origin on its plane, and leaving it gives the maker back the view they had. A starter chosen while a
+  sketch is open is drawn into it; one chosen with one flat face picked makes its sketch on that face; **Sketch on
+  it** is offered for one flat face only. The model behind it, ghosted or sliced at the plane, is the roadmap's
+  "Drawing in context", as this section says, and isn't done.
 
 **Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
@@ -1146,6 +1166,7 @@ rebases; anything not named there waits.
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
+| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

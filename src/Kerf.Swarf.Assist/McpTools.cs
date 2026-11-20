@@ -121,16 +121,20 @@ public static class McpTools
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
         LINE; symmetric A B about L; fix POINT. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
-        has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); no entity may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
+        has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); nothing in a sketch may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
         C, diameter C, angle L1 L2, arc-angle ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
-        lines as sketch.bottom.length). Add the node with its drawing given whole (arguments drawing = the lines; a new node
+        lines as sketch.bottom.length); read from after the sketch, its points (sketch.bottom.end) are where they are in
+        the model, its plane applied, and its sizes are the same on any plane. Add the node with its drawing given whole (arguments drawing = the lines; a new node
         otherwise starts empty, "an empty sketch", with nothing drawn), drawn roughly at the right sizes with ends joined by
         coincident; then constrain and dimension until `sketch` says "Fully constrained", holding one point to origin or
         fixing it. A conflict names the constraints that can't all hold: remove one with `sketch_remove`. Its result is the
         regions its curves enclose, on its plane: extrude it (a sketch on a solid's face is followed back to that solid as
-        an Extrude's target). Text takes a plane too. sketch.place still puts a finished sketch on another plane.
+        an Extrude's target). Text takes a plane too. sketch.place still puts a finished sketch on another plane. On a
+        face, the sketch's origin is the model's dropped onto it, not a corner, so what is drawn from it doesn't follow a
+        corner when the part grows (references to the model's edges aren't built yet): use a plane.of-face with
+        origin=centre as the plane where that matters.
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.group, a
