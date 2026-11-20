@@ -83,6 +83,15 @@ public static class PaletteSynonyms
         ["Slot"] = ["obround", "stadium", "oblong", "elongated hole"],
         ["Rounded rectangle"] = ["rounded square", "rounded box", "pill"],
 
+        // ----- Sketch mode's tools
+        ["Sketch: Three-point arc"] = ["3 point arc", "3-point arc", "arc through points"],
+        ["Sketch: Centre rectangle"] = ["center rectangle", "center point rectangle", "centered rectangle", "rectangle from centre"],
+        ["Sketch: Polygon"] = ["regular polygon", "inscribed polygon", "circumscribed polygon", "hexagon sketch"],
+        ["Sketch: Fillet"] = ["sketch fillet", "2d fillet", "corner radius", "radius a corner"],
+        ["Sketch: Mirror"] = ["sketch mirror", "mirror entities", "symmetric copy"],
+        ["Sketch: Trim"] = ["power trim", "trim curves", "cut back", "delete segment"],
+        ["Sketch: Extend"] = ["extend line", "lengthen"],
+
         // ----- In a sketch only
         ["geometry.point"] = ["dot", "vertex", "hole centre"],
         ["geometry.line"] = ["segment", "straight", "edge"],

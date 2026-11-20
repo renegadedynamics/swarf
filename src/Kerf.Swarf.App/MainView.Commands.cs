@@ -155,6 +155,7 @@ public sealed partial class MainView
                     Store.Dispatch(s => SketchCommands.Enter(s, node));
                 }
             }),
+            .. SketchToolCommands(),
             .. SketchConstraintCommands(),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
@@ -352,16 +353,7 @@ public sealed partial class MainView
             (Key.Delete or Key.Back, false, _, _, false) when sketching && nodeKeys => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
             // Enter with one dimension selected opens its value to type over, where it's drawn.
             (Key.Enter, false, false, false, false) when sketching && pressKeys && Model.DimensionSelected => Model.EditSelectedDimension,
-            (Key.S, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select)),
-            (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
-            (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
-            (Key.C, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle)),
-            (Key.G, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon)),
-            (Key.O, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Slot)),
-            (Key.U, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.RoundedRectangle)),
-            (Key.A, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Arc)),
-            (Key.T, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.TangentArc)),
-            (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),
+            // A tool's letter is ModelView.SketchKey's, with a size typed while drawing, so neither is taken for the other.
             (Key.K, true, _, _, _) => () => _palette.Show(),
             // Space and Enter press a focused button or tick a checkbox, so they are the graph's only where the focus is
             // about the node (FocusKeeps).

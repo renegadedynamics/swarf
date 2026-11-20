@@ -262,18 +262,22 @@ public static partial class SketchCommands
             case SketchTool.Circle when c.Count == 1:
                 strokes.AddRange(Ring(c[0].At, Distance(c[0].At, at.At), 0, 360));
                 break;
-            case SketchTool.Polygon when c.Count == 1:
-            {
-                var r = Distance(c[0].At, at.At);
-                var start = Math.Atan2(at.At.Y - c[0].At.Y, at.At.X - c[0].At.X);
-                Point2D Corner(int k) => new(c[0].At.X + r * Math.Cos(start + Math.PI * k / 3), c[0].At.Y + r * Math.Sin(start + Math.PI * k / 3));
-                for (var k = 0; k < 6; k++)
+            case SketchTool.Polygon or SketchTool.CentreRectangle when c.Count == 1 && Distance(c[0].At, at.At) > 0:
+            case SketchTool.ThreePointArc when c.Count == 2 && ThreePoint(c[0].At, c[1].At, at.At) is not null:
+                // The shape the click will add, drawn from its own lines, so the preview is what's added.
+                strokes.AddRange(Outline(Shape(s, m, [.. c, at], snapping, tolerance).Lines));
+                break;
+            case SketchTool.ThreePointArc when c.Count == 1:
+                strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
+                break;
+            case SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend:
+                strokes.AddRange(EditPreview(s, m, view, pointer, tolerance));
+                if (m.Tool == SketchTool.Extend && view is not null && ExtendStop(view, pointer, tolerance) is var (stop, words))
                 {
-                    strokes.Add(new(V(Corner(k)), V(Corner(k + 1)), SketchMark.Preview));
+                    notes.Add(new SketchNote(V(stop), words, SketchMark.Preview));
                 }
 
                 break;
-            }
 
             case SketchTool.Slot when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));

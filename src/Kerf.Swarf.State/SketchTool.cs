@@ -24,7 +24,8 @@ public enum SketchTool
     /// <summary>A point.</summary>
     Point,
 
-    /// <summary>The centre, then a corner: six equal sides, corners on a construction circle (part 3, a starter's shape).</summary>
+    /// <summary>The centre, then a corner (or a side's middle, round its circle): equal sides, as many as SketchMode.Sides, held
+    /// regular by a construction circle.</summary>
     Polygon,
 
     /// <summary>One end's centre, the other's, then how wide: two lines and two tangent arcs.</summary>
@@ -32,4 +33,25 @@ public enum SketchTool
 
     /// <summary>Two corners: four sides and four equal arcs at the corners, tangent.</summary>
     RoundedRectangle,
+
+    /// <summary>The start, the end, then a point the arc passes through.</summary>
+    ThreePointArc,
+
+    /// <summary>The centre, then a corner: four lines, joined, horizontal and vertical, held symmetric about a
+    /// construction point at the centre.</summary>
+    CentreRectangle,
+
+    /// <summary>A corner where two lines meet (or the two lines), then a radius: an arc tangent to both, the lines
+    /// shortened to meet it.</summary>
+    Fillet,
+
+    /// <summary>What was selected, mirrored about a line clicked (or an axis chosen in the bar), the copies held
+    /// symmetric to their originals.</summary>
+    Mirror,
+
+    /// <summary>A click on a piece of a line, arc or circle takes it away, up to where it crosses its neighbours.</summary>
+    Trim,
+
+    /// <summary>A click near a line's or an arc's end carries it on to the next thing it meets, joined there.</summary>
+    Extend,
 }

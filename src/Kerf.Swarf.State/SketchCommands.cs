@@ -94,7 +94,12 @@ public static partial class SketchCommands
             return s;
         }
 
-        var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null, Size = null, Held = [] };
+        if (tool == SketchTool.Mirror)
+        {
+            return MirrorTool(s, m);
+        }
+
+        var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null, Size = null, Held = [], Chosen = [] };
         return Selecting(s with { Sketching = chosen }, chosen, tool == SketchTool.Select ? m.Selected : []);
     }
 
@@ -112,7 +117,8 @@ public static partial class SketchCommands
         { Said.Problem: true } m => s with { Sketching = m with { Said = null } },
         { Said: not null } m => Escape(s with { Sketching = m with { Said = null } }),
         { Size: not null } m => s with { Sketching = m with { Size = null } },
-        { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [], Held = [] } },
+        { Clicks.Count: > 0 } or { Tool: SketchTool.Fillet, Chosen.Count: > 0 } => s with { Sketching = s.Sketching with { Clicks = [], Held = [], Chosen = [] } },
+        { Tool: SketchTool.Mirror } m => Selecting(s with { Sketching = m with { Tool = SketchTool.Select, Chosen = [] } }, m with { Tool = SketchTool.Select, Chosen = [] }, m.Chosen),
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
         { Selected.Count: > 0 } m => Selecting(s, m, []),
         _ => Exit(s),
@@ -313,6 +319,12 @@ public static partial class SketchCommands
             return Selecting(s, m, selected);
         }
 
+        if (Edits(m.Tool))
+        {
+            // An editing tool's click picks what to change: a corner, the line to mirror about, the piece to trim.
+            return view is null ? s : EditClick(s, m, view, at, tolerance);
+        }
+
         var click = Snap(view, at, tolerance, snapping);
         if (m.Tool == SketchTool.TangentArc && m.Clicks.Count == 0)
         {
@@ -333,12 +345,7 @@ public static partial class SketchCommands
     private static AppState Place(AppState s, SketchMode m, SketchView? view, SketchClick click, double tolerance, bool snapping, bool typed = false)
     {
         var clicks = m.Clicks.Append(click).ToList();
-        var needed = m.Tool switch
-        {
-            SketchTool.Point => 1,
-            SketchTool.Line or SketchTool.Rectangle or SketchTool.Circle or SketchTool.TangentArc or SketchTool.Polygon or SketchTool.RoundedRectangle => 2,
-            _ => 3,
-        };
+        var needed = Needed(m.Tool);
         if (!typed && m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
         {
             return s with { Sketching = m with { Clicks = [] } }; // the same point twice: the chain ends
@@ -347,6 +354,16 @@ public static partial class SketchCommands
         if (m.Tool == SketchTool.TangentArc && clicks.Count == 2 && (view is null || TangentArcTo(view, clicks[0], clicks[1].At) is null))
         {
             return s; // straight on from the line: no arc goes there, so the click waits for another
+        }
+
+        if (!typed && m.Tool == SketchTool.ThreePointArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
+        {
+            return s; // the end on the start: no arc, so the click waits for another
+        }
+
+        if (m.Tool == SketchTool.ThreePointArc && clicks.Count == 3 && ThreePoint(clicks[0].At, clicks[1].At, clicks[2].At) is null)
+        {
+            return s; // in line with the ends (or on one): no arc passes through it, so the click waits for another
         }
 
         if (clicks.Count < needed)
@@ -411,11 +428,71 @@ public static partial class SketchCommands
 
         switch (m.Tool)
         {
-            case SketchTool.Polygon or SketchTool.Slot or SketchTool.RoundedRectangle:
+            case SketchTool.Slot or SketchTool.RoundedRectangle:
             {
                 // A starter's shape where the clicks put it, held in shape; placing and sizing it is the maker's to do.
-                var kind = m.Tool switch { SketchTool.Polygon => "Polygon", SketchTool.Slot => "Slot", _ => "Rounded rectangle" };
+                var kind = m.Tool == SketchTool.Slot ? "Slot" : "Rounded rectangle";
                 return (Core.Sketching.Starters.Lines(kind, [.. c.Select(x => x.At)], Id, construction), inferred, []);
+            }
+
+            case SketchTool.Polygon:
+            {
+                // Regular, held so by what the maker can see (equal sides, corners on a construction circle), joined where
+                // its centre (and a corner) snapped; where it is, how big and which way round are the maker's to hold.
+                lines.AddRange(Core.Sketching.Starters.Lines("Polygon", [c[0].At, c[1].At], Id, construction, m.Sides, m.Circumscribed));
+                var rim = lines[0].Split(' ')[1];
+                Join(c[0], $"{rim}.center");
+                if (!m.Circumscribed)
+                {
+                    Join(c[1], $"{lines.First(l => l.StartsWith("line ", StringComparison.Ordinal)).Split(' ')[1]}.start");
+                }
+
+                return (lines, inferred, []);
+            }
+
+            case SketchTool.CentreRectangle:
+            {
+                // A rectangle about its centre: the corner clicked and the one opposite it through the centre held
+                // symmetric about a construction point there, so a width or a height typed or dimensioned keeps it centred.
+                var (o, b) = (c[0].At, c[1].At);
+                var a = new Point2D(2 * o.X - b.X, 2 * o.Y - b.Y);
+                var corners = new[] { a, new Point2D(b.X, a.Y), b, new Point2D(a.X, b.Y) };
+                var sides = Enumerable.Range(0, 4).Select(_ => Id("line")).ToArray();
+                for (var i = 0; i < 4; i++)
+                {
+                    lines.Add($"line {sides[i]} {P(corners[i])} {P(corners[(i + 1) % 4])}{construction}");
+                }
+
+                var centre = Id("point");
+                lines.Add($"point {centre} {P(o)} construction");
+                for (var i = 0; i < 4; i++)
+                {
+                    lines.Add($"coincident {sides[i]}.end {sides[(i + 1) % 4]}.start");
+                }
+
+                lines.AddRange([$"horizontal {sides[0]}", $"horizontal {sides[2]}", $"vertical {sides[1]}", $"vertical {sides[3]}"]);
+                lines.Add($"symmetric {sides[0]}.start {sides[2]}.start about {centre}");
+                Join(c[0], centre);
+                Join(c[1], $"{sides[2]}.start");
+                return (lines, inferred, []);
+            }
+
+            case SketchTool.ThreePointArc:
+            {
+                // The click checked there's an arc through the three: written counter-clockwise, as Kerf takes arcs, so
+                // the first click is its end where it turns the other way.
+                var arc = ThreePoint(c[0].At, c[1].At, c[2].At)!.Value;
+                var id = Id("arc");
+                lines.Add($"arc {id} {P(arc.Centre)} {P(arc.Start)} {P(arc.End)}{construction}");
+                var (first, second) = arc.Reversed ? ($"{id}.end", $"{id}.start") : ($"{id}.start", $"{id}.end");
+                Join(c[0], first);
+                Join(c[1], second);
+                if (c[2] is { Relation: null, Reference: { } through })
+                {
+                    Infer($"on {through} {id}"); // through a point already there: held through it
+                }
+
+                return (lines, inferred, []);
             }
 
             case SketchTool.Point:

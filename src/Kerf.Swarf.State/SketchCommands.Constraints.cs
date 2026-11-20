@@ -200,8 +200,11 @@ public static partial class SketchCommands
     // An entity's point (bottom.end) is a point; Kerf knows it only by its entity. What's selected can also be a constraint
     // or a dimension, selected in the graph, which isn't an entity at all (asking Kerf for one as an entity throws), or
     // another of the sketch's nodes, such as a Number.
+    // A point of an entity the sketch no longer has (a selection from before an undo) is "other", so nothing asks Kerf
+    // for where it is, which throws.
     private static string KindOf(SketchView view, string id) =>
-        id.Contains('.', StringComparison.Ordinal) ? "point" : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
+        id.Contains('.', StringComparison.Ordinal) ? (Points(view).Any(p => p.Reference == id) ? "point" : "other")
+        : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
         {
             SketchLine => "line",
             SketchCircle => "circle",
