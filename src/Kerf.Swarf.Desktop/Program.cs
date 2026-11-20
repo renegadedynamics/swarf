@@ -77,8 +77,34 @@ internal static class Program
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
 
-        // A newer release, offered (only in an installed Swarf).
-        Updates.CheckInBackground(view);
+        // The release workflow's start-up check (StartupCheck): it watches, then quits. It doesn't look for updates, so a
+        // check's answer never depends on GitHub.
+        if (StartupCheck.Report is { } report)
+        {
+            StartupCheck.Watch(view, report, Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase)));
+        }
+        else
+        {
+            // A newer release, offered (only in an installed Swarf).
+            Updates.CheckInBackground(view);
+        }
+
+        // An AppImage on Linux registers nothing: Swarf offers its menu entry and the .swarf file type (LinuxDesktopOffer),
+        // once, after the window is up, and the palette adds or removes them.
+        var appImage = LinuxDesktop.AppImage();
+        if (appImage is not null)
+        {
+            var entry = LinuxDesktop.Entry(appImage);
+            var offer = new LinuxDesktopOffer(view, entry, () => LinuxDesktop.Refresh(entry));
+            view.HeadCommands.AddRange(offer.Commands());
+            void Start(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+            {
+                view.AttachedToVisualTree -= Start;
+                Dispatcher.UIThread.Post(() => _ = offer.StartAsync(), DispatcherPriority.Background);
+            }
+
+            view.AttachedToVisualTree += Start;
+        }
 
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
@@ -90,6 +116,16 @@ internal static class Program
         view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => _ = RemoveFromClaudeDesktop(view)));
         view.HeadCommands.Add(new PaletteItem("Use Swarf in Claude Code", "Assistants", Icons.Sparkles, () =>
         {
+            // An AppImage's files are mounted afresh, at a new path, each time it starts, so the command line inside it has
+            // no path Claude Code could keep: the command line released on its own is the one to use.
+            if (appImage is not null)
+            {
+                view.ShowMessage("To use Swarf in Claude Code on Linux, download swarf-linux-x64.tar.gz from Swarf's releases page (https://github.com/renegadedynamics/swarf/releases), " +
+                                 "put the swarf in it on your PATH (~/.local/bin, say), and run this in a terminal: claude mcp add swarf -- swarf mcp. " +
+                                 "The command line inside the AppImage moves each time Swarf starts, so Claude Code can't keep its path.", error: false);
+                return;
+            }
+
             try
             {
                 var (command, arguments) = ClaudeSetup.McpCommand(AppContext.BaseDirectory);
@@ -155,6 +191,9 @@ internal static class Program
     // Also used by Avalonia's designer. Windows keeps Avalonia's default rendering, ANGLE (C4). On a Mac, Avalonia's
     // default is Metal, which can't host the viewer's OpenGL control: the view stayed blank, so OpenGL comes first there.
     // Software is the fallback if a Mac has no OpenGL, and then the view says it can't draw.
+    // Linux keeps Avalonia's default too: X11 (under Wayland, through XWayland: Avalonia.Desktop 12.1.6 brings no Wayland
+    // backend) with GLX first and software after, X11PlatformOptions.RenderingMode. GLX gives desktop OpenGL, which the view
+    // draws with as on a Mac (DesktopGl), so nothing needs setting; the release's start-up check proves it under Mesa.
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
         .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
         .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);

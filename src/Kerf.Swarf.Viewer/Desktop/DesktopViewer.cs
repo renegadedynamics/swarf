@@ -39,8 +39,15 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
 
     private (int W, int H) PixelSize => (Math.Max(1, (int)(Bounds.Width * Scale)), Math.Max(1, (int)(Bounds.Height * Scale)));
 
+    /// <summary>The OpenGL context the view draws with ("OpenGL 4.5 (llvmpipe)"), once it has one; null until then, and
+    /// for good where the platform gives none (Avalonia drawing in software can't host an OpenGL control). For the
+    /// packaged app's start-up check.</summary>
+    public string? Context { get; private set; }
+
     protected override void OnOpenGlInit(GlInterface gl)
     {
+        var version = gl.ContextInfo.Version;
+        Context = $"{(version.Type == GlProfileType.OpenGL ? "OpenGL" : "OpenGL ES")} {version.Major}.{version.Minor} ({gl.GetString(GL_RENDERER)})";
         _gl = new DesktopGl(gl);
         _session.GlReady(_gl);
     }
