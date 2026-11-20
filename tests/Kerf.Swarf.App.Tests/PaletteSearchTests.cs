@@ -58,7 +58,7 @@ public sealed class PaletteSearchTests
     [InlineData("reflect", "Mirror", "reflect")]
     [InlineData("pattern", "Pattern in a line", null)]
     [InlineData("repeat", "Repeat", null)] // the loop's own title comes before the patterns' synonym
-    [InlineData("copy", "Pattern in a line", "copy")]
+    [InlineData("copy", "Copy the node", null)] // rewritten for F4: the clipboard's own command, by its title, before the patterns' synonym
     [InlineData("move", "Move", null)]
     [InlineData("translate", "Move", "translate")]
     [InlineData("rotate", "Rotate", null)]
@@ -157,9 +157,10 @@ public sealed class PaletteSearchTests
     public void The_tiers_come_in_order_and_ties_keep_the_catalogues_order()
     {
         // Exact title, then a title starting with it, then the word elsewhere in a title, then a synonym.
+        // (F4 added the clipboard's "Cut the node", which starts with the word, after the operations.)
         Assert.Equal(
-            [("Cut", PaletteTier.ExactTitle), ("Cut all", PaletteTier.TitleStart), ("Sketch cut", PaletteTier.Title), ("Extrude sketch", PaletteTier.Synonym)],
-            Find("cut").Found.Take(4).Select(f => (f.Item.Title, f.Tier)));
+            [("Cut", PaletteTier.ExactTitle), ("Cut all", PaletteTier.TitleStart), ("Cut the node", PaletteTier.TitleStart), ("Sketch cut", PaletteTier.Title), ("Extrude sketch", PaletteTier.Synonym)],
+            Find("cut").Found.Take(5).Select(f => (f.Item.Title, f.Tier)));
 
         // Equal matches keep the catalogue's order: a line before a circle, Join before Union all.
         Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));

@@ -61,9 +61,12 @@ public sealed class ProgramStateTests
     {
         var (s, _, loop) = Loop();
         var body = loop.Block("body")!.Nodes;
-        s = Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State; // the cut works on the node before it, so this re-links it
-        Assert.Equal(["op.cut", "part.cylinder"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
-        Assert.Same(s, Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State); // already first in its block
+        // Rewritten for F4 (the cut was moved up alone, re-linking): the cut uses the cylinder, so neither a plain move nor
+        // a splice can put it above it, and the body stays as it was.
+        Assert.False(Moves.Step(s, body[1].Id, -1, MoveMode.Carry).Moved);
+        Assert.False(Moves.Step(s, body[1].Id, -1, MoveMode.Splice).Moved);
+        Assert.Equal(["part.cylinder", "op.cut"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
+        Assert.False(Moves.Step(s, body[0].Id, -1, MoveMode.Carry).Moved); // already first in its block
 
         s = Commands.DeleteNode(s, body[1].Id);
         Assert.Equal(body[0].Id, s.Selected); // the next in the block
@@ -79,18 +82,19 @@ public sealed class ProgramStateTests
         s = Commands.Select(s, loop.Id);
         s = Commands.AddNode(s, Registry, "op.move"); // after the loop, at the top level
         var moved = s.Selected!.Value;
-        Assert.False(Moves.Out(s, moved, MoveMode.Relink).Moved); // not in a block
+        Assert.False(Moves.Out(s, moved, MoveMode.Splice).Moved); // not in a block
 
-        // The move works on the node before it, and becomes the loop's last: what it and the loop use changes, so this re-links.
+        // The move works on the loop's result, and inside it couldn't: a plain move is refused. Spliced (rewritten for F4,
+        // as re-linking is gone), it works on the cut before it there, and the loop's body gives it.
         Assert.False(Moves.In(s, moved, MoveMode.Carry).Moved);
-        s = Moves.In(s, moved, MoveMode.Relink).State;
+        s = Moves.In(s, moved, MoveMode.Splice).State;
         Assert.Equal(["part.cylinder", "op.cut", "op.move"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
         Assert.Equal(moved, s.Selected);
         Assert.Equal("node 2, body 3", Tree.Label(s.Graph, moved));
 
-        s = Moves.Out(s, moved, MoveMode.Relink).State;
+        s = Moves.Out(s, moved, MoveMode.Splice).State;
         Assert.Equal([box.Id, loop.Id, moved], s.Graph.Nodes.Select(r => r.Id));
-        Assert.False(Moves.In(s, box.Id, MoveMode.Relink).Moved); // nothing above it with blocks
+        Assert.False(Moves.In(s, box.Id, MoveMode.Splice).Moved); // nothing above it with blocks
         Assert.Equal(3, Commands.Undo(s).Graph[loop.Id].Block("body")!.Nodes.Count); // each move is one undo step
     }
 

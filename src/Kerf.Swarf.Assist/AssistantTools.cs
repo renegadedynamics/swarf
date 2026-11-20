@@ -519,7 +519,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         var lines = new List<string>();
         string Named(NodeId id) => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}";
-        string Written(InputChange c, Argument? a) => a is null ? "nothing" : NodeText.Argument(Graph, Registry, c.Node, a, nameBefore: true);
+        // As the app's messages word it: a reference to an if or a loop from inside it is what that means there.
+        string Written(InputChange c, Argument? a) => a is null ? "nothing" : Telling.Argument(Graph, Registry, c.Node, a, nameBefore: true);
         var changes = told.Changes.Where(c => Graph.Find(c.Node) is not null).ToList();
         if (changes.Count > 0)
         {
@@ -545,9 +546,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                       $"{string.Join("; ", missing.Select(c => $"{Named(c.Node)}'s {c.Parameter} {Was(c)}"))}. Each says what it needs: set it to something else.");
         }
 
-        if (told.Owner is { } owner && Telling.Owner(Graph, owner, now: true) is { } said)
+        foreach (var owner in told.Owners)
         {
-            lines.Add(char.ToUpperInvariant(said[0]) + said[1..] + ".");
+            if (Telling.Owner(Graph, owner, now: true) is { } said)
+            {
+                lines.Add(char.ToUpperInvariant(said[0]) + said[1..] + ".");
+            }
         }
 
         var unused = told.Unused.Where(id => Graph.Find(id) is not null).Select(Named).ToList();
@@ -556,36 +560,74 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.Add($"Nothing uses {Telling.Listed(unused)}.");
         }
 
+        if (Telling.Parameters(Graph, told) is { } order)
+        {
+            lines.Add(order);
+        }
+
         return string.Concat(lines.Select(l => l + "\n"));
     }
 
-    /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's
-    /// owner). Up and down re-link, as an assistant's move has been meant: nodes that work on the node before them work
-    /// on whichever is before them afterwards, and the reply names them; a move that would put any other reference
-    /// below what it names is refused. (With F4 of docs/format-4.md an assistant's move changes no input.)</summary>
+    /// <summary>
+    /// Moves a node, plainly, as the app's Alt+arrows do (F4 of docs/format-4.md): up or down in its block, in (into the
+    /// block shown above it) or out (after its block's owner). It never changes an input: what the node uses comes up
+    /// with it and what uses it goes down with it, and the reply lists them. A move that would change what a node uses
+    /// is refused, saying why; to change an input, set it. Where the move changes what a block's owner gives (a branch's
+    /// last node, a list's items, a group's shape), the reply says so.
+    /// </summary>
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        IReadOnlyList<NodeId> relinked = [];
+        IReadOnlyList<NodeId> carried = [];
+        var before = Graph;
         Edit(s =>
         {
-            switch (how.ToLowerInvariant())
+            var outcome = how.ToLowerInvariant() switch
             {
-                case "up" or "down":
-                    var outcome = Moves.Step(s, id, how.Equals("up", StringComparison.OrdinalIgnoreCase) ? -1 : 1, MoveMode.Relink);
-                    relinked = outcome.Relinked;
-                    return outcome.Refused is { } refused ? throw new AssistException(refused) : outcome.State;
-                case "in" or "out":
-                    var across = (how.Equals("in", StringComparison.OrdinalIgnoreCase) ? Moves.In(s, id, MoveMode.Relink) : Moves.Out(s, id, MoveMode.Relink));
-                    relinked = across.Relinked;
-                    return across.Refused is { } why ? throw new AssistException(why) : across.State;
-                default:
-                    throw new AssistException($"Move up, down, in or out; not \"{how}\".");
+                "up" => Moves.Step(s, id, -1, MoveMode.Carry),
+                "down" => Moves.Step(s, id, 1, MoveMode.Carry),
+                "in" => Moves.In(s, id, MoveMode.Carry),
+                "out" => Moves.Out(s, id, MoveMode.Carry),
+                _ => throw new AssistException($"Move up, down, in or out; not \"{how}\"."),
+            };
+            if (outcome.Refused is { } refused)
+            {
+                // Shift is the app's; an assistant changes an input by setting it. Copy and paste are the app's too: an
+                // assistant duplicates.
+                var shift = refused.IndexOf(" Hold Shift", StringComparison.Ordinal);
+                var instead = refused.IndexOf(Moves.Instead, StringComparison.Ordinal);
+                throw new AssistException(
+                    shift >= 0 ? refused[..shift] + " A move never changes an input: to change one, set it."
+                    : instead >= 0 ? refused[..instead] + " To have one inside, duplicate it and move the copy in; or first set what uses it to something else."
+                    : refused);
             }
+
+            carried = outcome.Carried;
+            return outcome.State;
         }, mustChange: $"Node {node} can't move {how} from where it is.");
+
+        // What moved with it, beside it: what it uses (up) or what uses it (down), and what passed the other way.
+        var with = carried.Count > 0 ? carried : Moved(before, Graph, id);
         var report = await Report("Moved", id, cancellationToken).ConfigureAwait(false);
-        return relinked.Count == 0 ? report
-            : $"{report}\nNow using something different: {string.Join(", ", relinked.Select(r => Addresses.Of(Graph, r)))}.";
+        var lines = $"No input changed.{(with.Count > 0 ? $" Moved with it: {string.Join(", ", with.Select(c => $"{Addresses.Of(Graph, c)}{(Graph.Find(c)?.Node.Name is { } n ? $" ({n})" : "")}"))}." : "")}";
+        var first = report.IndexOf('\n', StringComparison.Ordinal);
+        return first < 0 ? $"{report}\n{lines}" : $"{report[..(first + 1)]}{lines}\n{report[(first + 1)..]}";
+    }
+
+    // The nodes beside a node in its block that kept their order relative to it but moved with it: within a block, a
+    // carried step moves what it needs (or what needs it) along.
+    private static IReadOnlyList<NodeId> Moved(Graph before, Graph after, NodeId id)
+    {
+        if (before.Find(id) is not { } was || after.Find(id) is not { } now || was.Nodes.Count != now.Nodes.Count)
+        {
+            return [];
+        }
+
+        var by = Math.Sign(now.Index - was.Index);
+        var old = was.Nodes.Select((n, i) => (n.Id, i)).ToDictionary(e => e.Id, e => e.i);
+        return [.. now.Nodes.Select((n, i) => (n.Id, i))
+            .Where(e => e.Id != id && old.TryGetValue(e.Id, out var k) && k != e.i && Math.Sign(e.i - k) == by)
+            .Select(e => e.Id)];
     }
 
     /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>

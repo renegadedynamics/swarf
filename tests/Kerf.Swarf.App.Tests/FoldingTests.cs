@@ -113,7 +113,7 @@ public sealed class FoldingTests
         store.Dispatch(_ => Spacer());
         var derived = store.State.Graph.Nodes[1].Id;
         store.Dispatch(st => Commands.Select(st, st.Graph.Nodes[2].Id)); // the plate, after derived
-        store.Dispatch(st => Moves.In(st, st.Selected!.Value, MoveMode.Relink).State); // the fillet below re-links
+        store.Dispatch(st => Moves.In(st, st.Selected!.Value, MoveMode.Carry).State); // rewritten for F4: carried, as Relink is gone
         Assert.True(store.State.Graph.Find(store.State.Selected!.Value)!.Owners.Count > 0);
         Assert.Contains(derived, store.State.Expanded);
     }

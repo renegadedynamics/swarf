@@ -855,9 +855,9 @@ public sealed class Evaluator
         /// <summary>The error of an input whose source was deleted (D2 of docs/format-4.md): what it needs and what
         /// went, with what it was as the thing to go by. Never the parameter's default.</summary>
         private static ErrorValue MissingInput(Parameter parameter, Missing gone) =>
-            new(MissingInputCode, $"{parameter.DisplayName} needs {Needed(parameter)}: {gone.Deleted} was deleted.")
+            new(MissingInputCode, $"{parameter.DisplayName} needs {Needed(parameter)}: {gone.Deleted} {gone.Gone}.")
             {
-                Try = $"It was {gone.Was}. Give {parameter.DisplayName} something else, or undo the delete.",
+                Try = $"It was {gone.Was}. Give {parameter.DisplayName} something else, or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.",
             };
 
         private static string Needed(Parameter parameter) => parameter.Kind switch

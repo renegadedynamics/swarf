@@ -12,8 +12,10 @@ namespace Kerf.Swarf.Core.Files;
 /// <para>
 /// A reference to a node, a loop's variable or a function's input that doesn't exist is refused (D2 of
 /// docs/format-4.md): no edit leaves one, since an input whose source is deleted is handed the deleted node's base or
-/// becomes a <see cref="Missing"/> argument, which says what it was. Whether a node that does exist can be seen from
-/// where it is used (C7) is still the node's own error, as moves can leave a reference they couldn't keep.
+/// becomes a <see cref="Missing"/> argument, which says what it was. And a reference must name a node its user can see
+/// (C7; F4 of docs/format-4.md): a node above it in its block, or above a block around it, or the owner of a block it
+/// is in; a loop's variable only inside that loop. No move, splice or paste leaves one that can't be seen: each is
+/// refused, or the input taken away and said.
 /// </para>
 /// <para>
 /// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a number worked out
@@ -29,7 +31,8 @@ internal static class GraphCheck
         var functions = new Dictionary<string, Operation>(StringComparer.Ordinal);
         // Every node there is, by id, with its operation: what a reference may name.
         var nodes = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Operation, StringComparer.Ordinal);
-        var check = new Checker(registry, functions, nodes);
+        var called = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+        var check = new Checker(registry, functions, nodes, called);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var f = graph.Functions[i];
@@ -71,24 +74,38 @@ internal static class GraphCheck
             }
         }
 
-        check.Nodes(graph.Nodes, "", inSketch: false, inputs: null);
+        check.Nodes(graph.Nodes, "", inSketch: false, inputs: null, Scope.Top);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var inputs = graph.Functions[i].Inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
-            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs);
+            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs, Scope.Top);
         }
     }
 
-    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all)
+    /// <summary>What a block's nodes can see from outside it (C7): the nodes above each block around them, those blocks'
+    /// owners, and which of the owners are loops, whose variables they may take.</summary>
+    private sealed record Scope(IReadOnlySet<string> Seen, IReadOnlySet<string> Loops)
+    {
+        public static Scope Top { get; } = new(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+    }
+
+    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names)
     {
         private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+
+        // What the node whose arguments are being checked can see, and the loops round it; null for a function's
+        // input's default, which refers to nothing.
+        private HashSet<string>? _visible;
+        private IReadOnlySet<string> _loops = Scope.Top.Loops;
 
         /// <param name="nodes">The nodes of one block.</param>
         /// <param name="prefix">Where the block is, for messages.</param>
         /// <param name="inSketch">Whether the block is a sketch's.</param>
         /// <param name="inputs">The inputs of the function whose body this is in; null in the graph itself.</param>
-        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs)
+        /// <param name="scope">What the block's nodes see from outside it.</param>
+        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs, Scope scope)
         {
+            var above = new HashSet<string>(scope.Seen, StringComparer.Ordinal);
             for (var n = 0; n < nodes.Count; n++)
             {
                 var node = nodes[n];
@@ -115,7 +132,11 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
                 }
 
+                (_visible, _loops) = (above, scope.Loops);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
+                _visible = null;
+                var inside = new Scope(new HashSet<string>(above, StringComparer.Ordinal) { node.Id.Value },
+                    operation.Id is Flow.Repeat or Flow.While or Flow.Until ? new HashSet<string>(scope.Loops, StringComparer.Ordinal) { node.Id.Value } : scope.Loops);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var block in node.Blocks)
                 {
@@ -131,10 +152,15 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
-                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs);
+                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside);
                 }
+
+                above.Add(node.Id.Value);
             }
         }
+
+        // A node as a message names it: by name, or by its id where it has none (its place isn't known here).
+        private string Named(string id) => names.GetValueOrDefault(id) is { Length: > 0 } name ? $"\"{name}\"" : $"the node \"{id}\"";
 
         /// <summary>The operation a node or a call names, which this Swarf must have, at the version it has: there are no
         /// conversions between versions until format 4 is released (D16).</summary>
@@ -220,6 +246,12 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: it refers to a node, \"{reference.Node.Value}\", that isn't in the file.");
                     }
 
+                    if (_visible is not null && !_visible.Contains(reference.Node.Value))
+                    {
+                        throw new GraphFileException(
+                            $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes above it, and above the blocks it is in, and those blocks' owners.");
+                    }
+
                     break;
                 case LoopVariable variable:
                     if (!all.TryGetValue(variable.Loop.Value, out var loop))
@@ -230,6 +262,11 @@ internal static class GraphCheck
                     if (loop is not (Flow.Repeat or Flow.While or Flow.Until))
                     {
                         throw new GraphFileException($"{where}: it takes the variable of a loop, \"{variable.Loop.Value}\", but that node isn't a loop.");
+                    }
+
+                    if (_visible is not null && !_loops.Contains(variable.Loop.Value))
+                    {
+                        throw new GraphFileException($"{where}: it takes the count of {Named(variable.Loop.Value)}, and isn't inside that loop.");
                     }
 
                     break;
@@ -247,7 +284,7 @@ internal static class GraphCheck
                     break;
                 case Missing missing:
                     // What it says is all it is for: both must be there to be said.
-                    if (string.IsNullOrWhiteSpace(missing.Was) || string.IsNullOrWhiteSpace(missing.Deleted))
+                    if (string.IsNullOrWhiteSpace(missing.Was) || string.IsNullOrWhiteSpace(missing.Deleted) || string.IsNullOrWhiteSpace(missing.Gone))
                     {
                         throw new GraphFileException($"{where}: a missing input says what it was and what was deleted, and one of them is empty.");
                     }

@@ -110,23 +110,24 @@ public sealed partial class MainView
                 "Ctrl+D",
                 Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node."),
             new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Alt+Up",
-                Description: "Up past the nearest node it doesn't need, taking what it uses, and the nodes joined to it (each working on the one before), along."),
+                Description: "Up past the nearest node it doesn't need, taking what it uses along. What any node uses never changes."),
             new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Down",
-                Description: "Down past the nearest node that doesn't need it, pushing what uses it, and the nodes joined to it (each working on the one before), along."),
-            new("Move the node up on its own", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Relink), "Alt+Shift+Up",
-                Description: "Up one place, alone: a node that works on the node before it works on whichever is before it now, asked first if any does."),
-            new("Move the node down on its own", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Shift+Down",
-                Description: "Down one place, alone: a node that works on the node before it works on whichever is before it now, asked first if any does."),
+                Description: "Down past the nearest node that doesn't need it, pushing what uses it along. What any node uses never changes."),
+            new("Splice the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Splice), "Alt+Shift+Up",
+                Description: "Up one place, out of its chain and into the one there: what used it is handed what it worked on, it works on the node before its new place, and takes that node's place below. Asked first."),
+            new("Splice the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Splice), "Alt+Shift+Down",
+                Description: "Down one place, out of its chain and into the one there, as splicing up does. Asked first."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
-                Description: "Turns back on every question you chose not to be asked again, such as before re-linking, or before deleting a node others use."),
+                Description: "Turns back on every question you chose not to be asked again, such as before splicing, or before deleting a node others use."),
             new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Carry), "Alt+Right",
-                Description: "Into the last block of the node above it, at its end, with the nodes joined to it; references kept working (group.node, list[2])."),
+                Description: "Into the last block of the node above it, at its end, with what it uses; references kept working (group.node, list[2])."),
             new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Carry), "Alt+Left",
                 Description: "Out to just after the node holding it, with what uses it there; references kept working."),
-            new("Move the node into the block above on its own", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Relink), "Alt+Shift+Right",
-                Description: "Into the block above, alone, even where what nodes use changes: into an if or a loop, nodes outside use its output instead. Asked first if anything changes."),
-            new("Move the node out of its block on its own", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Relink), "Alt+Shift+Left",
-                Description: "Out of its block, alone, even where what nodes use changes. Asked first if anything changes."),
+            new("Splice the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Splice), "Alt+Shift+Right",
+                Description: "Into the block above, spliced: what used it is handed what it worked on, so nothing outside needs to reach in. Asked first."),
+            new("Splice the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Splice), "Alt+Shift+Left",
+                Description: "Out of its block, spliced into the chain after it. Asked first."),
+            .. ClipboardCommands(),
             new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
             .. RecentCommands(),
@@ -246,6 +247,26 @@ public sealed partial class MainView
 
     // ----- Keyboard
 
+    /// <summary>
+    /// Whether cut, copy and paste belong to something other than the node list (the review of F4): the control with
+    /// the focus does its own (a text box; selectable text, such as an error, which people copy into bug reports, the
+    /// problems' details and About), or the focus is in the palette, the chat panel or anywhere in the inspector, whose
+    /// fields are the maker's to copy from and paste into. The keys are handled before the control sees them, so the
+    /// node clipboard must stand aside, or Ctrl+C would copy the node and leave the system clipboard empty.
+    /// </summary>
+    private bool ClipboardElsewhere()
+    {
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (Ui.CopiesItself(focused))
+        {
+            return true;
+        }
+
+        // Logical ancestors, not visual ones: the palette's list and a field's drop-down live in popups of their own.
+        return focused is Avalonia.LogicalTree.ILogical logical &&
+               Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalAncestors(logical).Any(a => a == _palette || a == _inspector || (Chat is not null && a == Chat));
+    }
+
     private void OnKey(object? sender, KeyEventArgs e)
     {
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
@@ -300,11 +321,16 @@ public sealed partial class MainView
             (Key.Delete, false, _, _, false) when selected is not null => () => _ = DeleteAsync(),
             // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
             (Key.D, true, false, false, false) when selected is { } id && !sketching => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
-            // Moving (release-0.2.0.md): Alt carries what must come too; Shift moves the node alone, re-linking.
+            // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt carries what must come too; Shift splices.
             (Key.Up or Key.Down, false, var sh, true, false) when selected is not null =>
-                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Relink : MoveMode.Carry),
+                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Carry),
             (Key.Right or Key.Left, false, var sh, true, false) when selected is not null =>
-                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Relink : MoveMode.Carry),
+                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Carry),
+            // Cut, copy and paste (F4): the platform's keys, Cmd on a Mac; free in the graph, and never taken from a
+            // control that cuts, copies and pastes itself (ClipboardElsewhere).
+            (Key.C, true, false, false, false) when selected is { } copied && !sketching && !ClipboardElsewhere() => () => Copy(copied),
+            (Key.X, true, false, false, false) when selected is { } cut && !sketching && !ClipboardElsewhere() => () => _ = CutAsync(cut),
+            (Key.V, true, false, false, false) when !sketching && !ClipboardElsewhere() => Paste,
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).

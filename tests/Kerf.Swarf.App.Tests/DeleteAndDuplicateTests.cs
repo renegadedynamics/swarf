@@ -183,7 +183,7 @@ public sealed class DeleteAndDuplicateTests
         var eased = N("op.fillet", ("shape", Ref(loop)), ("edges", TopEdges(Ref(loop))), ("radius", Mm(1))).WithName("eased");
         var moved = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, loop.WithBlocks(Block.Of("body", eased, moved)));
-        Assert.Equal("Delete eased? moved will move loop instead.", Question(s, eased));
+        Assert.Equal("Delete eased? moved will move loop's running result instead.", Question(s, eased));
         s = Saves(Commands.DeleteNode(s, eased.Id, Registry));
         Assert.Equal(Ref(loop), Named(s, "moved").Arguments["shape"]); // the loop, from inside it: its running result
 
@@ -231,7 +231,7 @@ public sealed class DeleteAndDuplicateTests
         Assert.False(Deleting.Plan(s.Graph, Registry, plate.Id) is null);
 
         // Not the last: the loop gives what it gave, and second is handed what first moved.
-        Assert.Equal("Delete first? second will move loop instead.", Question(s, first));
+        Assert.Equal("Delete first? second will move loop's running result instead.", Question(s, first));
     }
 
     [Fact]
