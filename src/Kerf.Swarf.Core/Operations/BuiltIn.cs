@@ -23,7 +23,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
+        Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -248,11 +248,15 @@ public static partial class BuiltIn
     private static Operation Rotate() => new()
     {
         Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
-        Documentation = "Rotates a solid about an axis through the origin.",
+        Documentation = "Rotates a solid about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round face's axis " +
+                        "(turn a part about a hole). Positive is anticlockwise, seen from the axis's positive end.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "rotate", Documentation = "The solid to rotate." },
-            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis it turns about, through the origin." },
+            AxisInput("axis", "Axis", "Z") with
+            {
+                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",
+            },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Documentation = "How far it turns; positive is anticlockwise, seen from the axis's positive end.",
@@ -262,8 +266,8 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => new PartValue(i.Part("shape").Rotate(AxisOf(i.Choice("axis")), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate(Axis.{KerfName(e["axis"])}, {e["angle"]})",
+        Evaluate = i => new PartValue(i.Part("shape").Rotate(i.Axis("axis"), i.Number("angle"))),
+        Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
     };
 
     // ----- Booleans

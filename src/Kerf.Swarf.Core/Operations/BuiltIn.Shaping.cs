@@ -34,8 +34,9 @@ public static partial class BuiltIn
     {
         Id = "op.draft", DisplayName = "Draft", Category = "Features", Icon = "triangle-dashed", NameStem = "drafted",
         Documentation = "Tilts faces of a solid by an angle, so it comes out of a mould or a print bed: each face turns about where it crosses " +
-                        "the neutral plane (XY, XZ or YZ, moved along its normal by the offset). A positive angle narrows the solid going " +
-                        "the way the plane faces: up for XY, -Y for XZ, +X for YZ. Flat, cylindrical and conical faces only.",
+                        "the neutral plane (a standard plane, moved along its normal if need be, a plane node, or a flat face). A positive angle " +
+                        "narrows the solid going the way the plane faces: up for XY, -Y for XZ, +X for YZ, out of the solid for a face. Flat, " +
+                        "cylindrical and conical faces only.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "draft", Documentation = "The solid whose faces are tilted." },
@@ -49,11 +50,10 @@ public static partial class BuiltIn
                 Dimension = Dimension.Angle, Default = new NumberValue(3, Dimension.Angle), Minimum = -89, Maximum = 89,
                 Documentation = "How far each face tilts; negative widens instead.",
             },
-            ChoiceOf("plane", "Neutral plane", Planes, "xy") with
+            PlaneInput("plane", "Neutral plane", "XY") with
             {
-                Documentation = "Where the faces keep their place: they turn about it.",
+                Documentation = "Where the faces keep their place: they turn about it. XY, moved up or down (XY - 5 mm), or the solid's bottom face.",
             },
-            SignedLength("offset", "Offset", 0) with { Documentation = "The neutral plane moved along its normal." },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape"),
@@ -64,10 +64,9 @@ public static partial class BuiltIn
                 return new ErrorValue("swarf.zero-angle", "The angle can't be zero: nothing would be drafted.");
             }
 
-            var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
             try
             {
-                return Results.From(Kerf.Modeling.Operations.Draft(i.Part("shape"), i.Faces("faces").Faces, plane, i.Number("angle")));
+                return Results.From(Kerf.Modeling.Operations.Draft(i.Part("shape"), i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle")));
             }
             catch (ArgumentException e)
             {
@@ -80,7 +79,7 @@ public static partial class BuiltIn
                 };
             }
         },
-        Export = e => $"Draft({e["shape"]}, {e["faces"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}), {e["angle"]}).Value",
+        Export = e => $"Draft({e["shape"]}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value",
     };
 
     /// <summary>
@@ -144,30 +143,29 @@ public static partial class BuiltIn
     private static Operation Split() => new()
     {
         Id = "op.split", DisplayName = "Split", Category = "Features", Icon = "scissors", NameStem = "split",
-        Documentation = "Cuts a solid with a plane (XY, XZ or YZ, moved along its normal by the offset) and keeps the top, the bottom or both " +
-                        "(two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y for XZ, +X for YZ.",
+        Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face) and keeps " +
+                        "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y " +
+                        "for XZ, +X for YZ, out of the solid for a face.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
-            ChoiceOf("plane", "Plane", Planes, "xy") with
+            PlaneInput("plane", "Plane", "XY") with
             {
-                Documentation = "The plane that cuts it, through the origin before the offset moves it.",
+                Documentation = "The plane that cuts it: XY moved up (XY + 2 mm) cuts a lid off a box; a plane node, or a flat face, cuts there.",
             },
-            SignedLength("offset", "Offset", 0) with { Documentation = "The plane moved along its normal." },
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i =>
         {
-            var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
             var keep = KeepOf(i.Choice("keep"));
-            var part = Kerf.Modeling.Operations.Split(i.Part("shape"), plane, keep);
+            var part = Kerf.Modeling.Operations.Split(i.Part("shape"), i.Plane("plane"), keep);
             // A plane that misses the solid on the side kept leaves nothing: say so rather than show an empty solid.
             return part.Solids().Count == 0
                 ? new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
                 : new PartValue(part);
         },
-        Export = e => $"Split({e["shape"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}), Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
+        Export = e => $"Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
     };
 }

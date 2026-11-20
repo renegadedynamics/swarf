@@ -89,8 +89,18 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 
-    /// <summary>Whether a value of a kind can be given for it.</summary>
-    public bool Accepts(ValueKind kind) => Kind == ValueKind.Any ? kind != ValueKind.Error : kind == Kind || AlsoAccepts.Contains(kind);
+    /// <summary>Whether a value of a kind can be given for it: its own kinds, or one converted to its kind where it is
+    /// given (D10 of docs/format-4.md: a face where a plane goes, an edge or a face where an axis goes).</summary>
+    public bool Accepts(ValueKind kind) =>
+        Kind == ValueKind.Any ? kind != ValueKind.Error : kind == Kind || AlsoAccepts.Contains(kind) || Planes.Converts(kind, Kind);
+
+    /// <summary>What it takes, in words, for a message: "a solid or a sketch", "a plane, or one flat face".</summary>
+    public string Wanted => Kind switch
+    {
+        ValueKind.Plane => "a plane, or one flat face",
+        ValueKind.Axis => "an axis, one straight edge or one round face",
+        _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)),
+    };
 
     /// <summary>Why a value doesn't suit this parameter, or null if it does.</summary>
     public string? Check(Value value)
@@ -107,8 +117,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
 
         if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind))
         {
-            var wanted = string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe));
-            return $"{DisplayName} needs {wanted}, not {Describe(value.Kind)}.";
+            return $"{DisplayName} needs {Wanted}, not {Describe(value.Kind)}.";
         }
 
         switch (value)
@@ -153,6 +162,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Error => "an error",
         ValueKind.List => "a list",
         ValueKind.Group => "a group",
+        ValueKind.Plane => "a plane",
+        ValueKind.Axis => "an axis",
         ValueKind.Any => "a value",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
@@ -325,6 +336,8 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
         var v => throw new InvalidCastException($"{name} is {v.Kind}, not a shape."),
     };
     public CurveValue CurveOf(string name) => (CurveValue)this[name];
+    public Plane Plane(string name) => ((PlaneValue)this[name]).Plane;
+    public Axis Axis(string name) => ((AxisValue)this[name]).Axis;
     public VectorValue Vector(string name) => (VectorValue)this[name];
     public EdgesValue Edges(string name) => (EdgesValue)this[name];
     public FacesValue Faces(string name) => (FacesValue)this[name];

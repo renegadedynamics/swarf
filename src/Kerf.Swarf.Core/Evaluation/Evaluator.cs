@@ -680,6 +680,14 @@ public sealed class Evaluator
                     values[p] = group.Shape;
                 }
 
+                // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
+                // of docs/format-4.md); what can't stand for one is an error saying what was given.
+                values[p] = Planes.Convert(values[p], operation.Parameters[p]);
+                if (values[p] is ErrorValue notConverted)
+                {
+                    return ([], notConverted);
+                }
+
                 if (operation.Parameters[p].Check(values[p]) is { } problem)
                 {
                     return ([], new ErrorValue("swarf.wrong-argument", problem));
@@ -853,7 +861,7 @@ public sealed class Evaluator
             ValueKind.Number when parameter.Dimension is { } dimension => Parameter.Describe(dimension),
             ValueKind.Boolean => "a yes or no",
             ValueKind.Text => "text",
-            _ => string.Join(" or ", parameter.AlsoAccepts.Prepend(parameter.Kind).Select(Parameter.Describe)),
+            _ => parameter.Wanted,
         };
 
         private static Task<Value> Fail(string code, string message, string? tryThis = null) =>
