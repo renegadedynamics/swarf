@@ -821,6 +821,10 @@ public sealed class Renderer
         {
             DrawMeasures(s, measures, mvp);
         }
+        else
+        {
+            FreeMeasureGeometry(); // the last marks have gone: their lines go with them, as their labels' textures do
+        }
 
         if (s.Pivot is { } pivot)
         {
@@ -1971,13 +1975,8 @@ public sealed class Renderer
             return;
         }
 
+        FreeMeasureGeometry();
         _measureKey = m.Marks;
-        foreach (var vao in new[] { _measureLines, _measurePoints }.Where(v => v != 0))
-        {
-            _gl.DeleteVertexArray(vao);
-        }
-
-        (_measureLines, _measurePoints) = (0, 0);
         var lines = new List<float>();
         var points = new List<float>();
         _measureRuns = new (int, int, int)[m.Marks.Count];
@@ -2014,6 +2013,16 @@ public sealed class Renderer
         {
             _measurePoints = _gl.VertexArray(Bytes([.. points]), [], [3, 3]);
         }
+    }
+
+    private void FreeMeasureGeometry()
+    {
+        foreach (var vao in new[] { _measureLines, _measurePoints }.Where(v => v != 0))
+        {
+            _gl.DeleteVertexArray(vao);
+        }
+
+        (_measureLines, _measurePoints, _measureKey) = (0, 0, null);
     }
 
     /// <summary>Each measurement's value in a pill edged in its colour, over everything, so it can always be read. The

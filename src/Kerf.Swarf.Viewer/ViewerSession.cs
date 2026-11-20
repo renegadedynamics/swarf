@@ -371,7 +371,8 @@ public sealed class ViewerSession
     private IReadOnlyList<MeasureMark> _measures = [];
 
     /// <summary>Where each measurement's label is on screen as the camera stands (null: behind the camera).</summary>
-    public PixelRect?[] MeasureLabels() => MeasureLayout.Labels(_measures, p => Camera.Project(p, Width, Height), Scale);
+    public PixelRect?[] MeasureLabels() =>
+        MeasureLayout.Labels(_measures, p => Camera.Project(p, Width, Height), Scale, ToolbarLayout() is { } toolbar ? [toolbar.Bar] : null);
 
     private IReadOnlyList<ProblemMark> _problemMarks = [];
     private (IReadOnlyList<Vector3> Anchors, IReadOnlyList<bool> Shown)? _anchors;

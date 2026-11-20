@@ -46,12 +46,13 @@ public static class MeasureLayout
 
     /// <summary>
     /// Each label's pill, in device pixels, on whole pixels: centred on its point, moved down out of the way of one already
-    /// placed so two measurements close together can both be read. Null for one behind the camera.
+    /// placed so two measurements close together can both be read, and of anything else the view draws there that would
+    /// cover it (<paramref name="avoid"/>: the toolbar beside the picks). Null for one behind the camera.
     /// </summary>
-    public static PixelRect?[] Labels(IReadOnlyList<MeasureMark> marks, Func<Vector3, Vector2?> project, double scale)
+    public static PixelRect?[] Labels(IReadOnlyList<MeasureMark> marks, Func<Vector3, Vector2?> project, double scale, IReadOnlyList<PixelRect>? avoid = null)
     {
         var rects = new PixelRect?[marks.Count];
-        var placed = new List<PixelRect>();
+        var placed = new List<PixelRect>(avoid ?? []);
         var s = (float)scale;
         for (var i = 0; i < marks.Count; i++)
         {

@@ -110,6 +110,39 @@ public sealed class MeasuresTests
     }
 
     [Fact]
+    public void Their_lines_are_freed_when_the_last_marks_go()
+    {
+        _session.Render();
+        var without = _gl.LiveVertexArrays.Count;
+        _session.Measures = Marks();
+        _session.Render();
+        Assert.True(_gl.LiveVertexArrays.Count > without);
+
+        _session.Measures = [];
+        _session.Render();
+        Assert.Equal(without, _gl.LiveVertexArrays.Count);
+
+        // And made again when marks come back.
+        _session.Measures = Marks();
+        _session.Render();
+        Assert.True(_gl.LiveVertexArrays.Count > without);
+    }
+
+    [Fact]
+    public void A_label_is_kept_clear_of_the_toolbar_beside_the_picks()
+    {
+        IReadOnlyList<MeasureMark> marks = [new("25 mm", Vector3.Zero, Ink)];
+        var toolbar = new PixelRect(60, 90, 300, 36);
+        var free = MeasureLayout.Labels(marks, _ => new Vector2(100, 100), 1)[0]!.Value;
+        Assert.True(Overlaps(free, toolbar)); // where it would be: under the toolbar
+        var clear = MeasureLayout.Labels(marks, _ => new Vector2(100, 100), 1, [toolbar])[0]!.Value;
+        Assert.False(Overlaps(clear, toolbar));
+        Assert.Equal(free.X, clear.X); // moved down out of the way, as two labels are moved apart
+    }
+
+    private static bool Overlaps(PixelRect a, PixelRect b) => a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+
+    [Fact]
     public void Two_labels_close_together_dont_cover_each_other()
     {
         IReadOnlyList<MeasureMark> marks = [new("25 mm", Vector3.Zero, Ink), new("1: 25 mm", new Vector3(0.01f, 0, 0), Ink)];
