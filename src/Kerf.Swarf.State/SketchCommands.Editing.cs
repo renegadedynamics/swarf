@@ -1,4 +1,3 @@
-using System.Globalization;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sketching;
@@ -31,7 +30,7 @@ public static partial class SketchCommands
 
         var (text, _) = ValueText(s, registry, m, node, dimension);
         var selected = Selecting(s, m, [dimension]);
-        return selected with { Sketching = selected.Sketching! with { Editing = new SketchEdit(dimension, text, Whole: true), Said = null, Clicks = [] } };
+        return selected with { Sketching = selected.Sketching! with { Editing = new SketchEdit(dimension, text, Whole: true) { Opened = text }, Said = null, Clicks = [] } };
     }
 
     /// <summary>
@@ -51,10 +50,11 @@ public static partial class SketchCommands
             case { } argument:
                 return (Expressions.Write(s.Graph, node.Id, argument), null);
             default:
-                // Driven: what it measures now, in the document's unit (an angle in degrees), to type over.
+                // Driven: what it measures now, in the document's unit (an angle in degrees), to type over; every figure,
+                // as the inspector shows a number, so a value typed from it is never a rounded copy (0.03125 in, not 0.031).
                 var measured = SketchView.Of(s, m.Node)?.Solution.Measure(dimension) ?? 0;
                 var shown = kind == Core.Values.Dimension.Angle ? measured : s.Graph.Settings.Length.FromValue(measured);
-                return ((Math.Round(shown, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture), bare?.Written.Trim());
+                return (Expressions.Exact(shown), bare?.Written.Trim());
         }
     }
 
@@ -81,14 +81,21 @@ public static partial class SketchCommands
     /// <summary>
     /// Enter in the dimension's box: what's typed read as the inspector reads it (<see cref="Typing"/>, the same path:
     /// a number with or without its unit, a bare length in the document's unit, a name or an expression), and kept as
-    /// typed, one undo step. If it can't be read, or the solver can't satisfy the sketch with it, the box stays open
-    /// saying why, and the sketch is left as it was.
+    /// typed, one undo step. The text as the box opened with it changes nothing, for any dimension: a driven one opened
+    /// and closed with Enter stays driven. If what's typed can't be read, or the sketch with it would fail or hold the size
+    /// twice (judged as a constraint added is, <see cref="Compare"/>), the box stays open saying why, and the sketch is left
+    /// as it was. A value typed into a driven dimension makes it drive, and the bar says so.
     /// </summary>
     public static AppState EditApply(AppState s, Registry registry)
     {
         if (s.Sketching is not { Editing: { } e } m || DimensionNode(s, m, e.Dimension) is not { } node)
         {
             return s.Sketching is { Editing: not null } gone ? s with { Sketching = gone with { Editing = null } } : s;
+        }
+
+        if (e.Opened is { } opened && e.Text.Trim() == opened.Trim())
+        {
+            return s with { Sketching = m with { Editing = null } }; // as it opened: nothing to change
         }
 
         var (edited, problem) = Typing.Set(s, registry, node.Id, "value", e.Text);
@@ -104,31 +111,25 @@ public static partial class SketchCommands
 
         // Solved before it's kept: the results of everything else are as they were (only this value changed), so they're
         // the trial's, to solve the sketch as the evaluator will.
-        if (Unsolvable(s, edited, m.Node) is { } why)
+        var driven = !node.Arguments.ContainsKey("value");
+        if (SketchView.Of(s, m.Node) is { } before &&
+            SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node) is { } after &&
+            Compare(before, after).Refused is { } why)
         {
-            return Refuse(s, m, e, $"The sketch can't be solved with {e.Text}: {why} It's left as it was.");
+            var refusal = !why.StartsWith(CantSolve, StringComparison.Ordinal)
+                ? $"{e.Text} would hold a size the sketch already holds, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message} " +
+                  (driven ? "It stays driven; take away what holds it first to make it drive." : "It's left as it was.")
+                : $"The sketch can't be solved with {e.Text}: {why[CantSolve.Length..]} It's left as it was.";
+            return Refuse(s, m, e, refusal);
         }
 
-        return edited with { Sketching = (edited.Sketching ?? m) with { Editing = null, Said = null } };
+        var said = driven ? new SketchSaid($"{EditLabel(s, m) ?? "The dimension"} now drives the sketch: it holds that size at {e.Text.Trim()}.", Problem: false) : null;
+        return edited with { Sketching = (edited.Sketching ?? m) with { Editing = null, Said = said } };
     }
 
     // The box kept open, saying why, and the sketch as it was.
     private static AppState Refuse(AppState s, SketchMode m, SketchEdit e, string why) =>
         s with { Sketching = m with { Editing = e with { Problem = why, Whole = false } } };
-
-    /// <summary>
-    /// Why the sketch in an edited state can't be solved (Kerf's words, as the node's error would give them), or null if it
-    /// can, or if it can't be told before the graph is worked out (a value that refers to something not yet worked out:
-    /// the node's own error says then). The results of <paramref name="before"/> stand in for the edited graph's, as only
-    /// the sketch changed.
-    /// </summary>
-    private static string? Unsolvable(AppState before, AppState edited, NodeId sketch)
-    {
-        var trial = edited with { Results = before.Results, ResultsOf = edited.Graph };
-        return SketchView.Of(trial, sketch) is { } view && view.State.StartsWith(NotSolved, StringComparison.Ordinal)
-            ? view.State[NotSolved.Length..].Trim()
-            : null;
-    }
 
     /// <summary>The unit a bare number typed into the dimension's box is in, to show beside it ("mm", "in", "°"); none once
     /// what's typed isn't a bare number (it has its unit, or is a name).</summary>

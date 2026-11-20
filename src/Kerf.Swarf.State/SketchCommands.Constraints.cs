@@ -289,23 +289,15 @@ public static partial class SketchCommands
             return ReferenceEquals(Change(s, node, removing, [.. with, line]), s) ? fine with { Refused = "it couldn't be written into the sketch." } : fine;
         }
 
-        var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
-        if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
+        switch (Compare(before, after))
         {
-            return fine with { Refused = $"the sketch couldn't be solved with it. {after.State[NotSolved.Length..].Trim()}" };
+            case ({ } refused, _):
+                return fine with { Refused = refused };
+            case (_, false):
+                return fine;
         }
 
-        if (!solved || Redundant(after) <= Redundant(before))
-        {
-            return fine;
-        }
-
-        var issues = after.Solution.Issues.Where(i => i.Code.Value == Redundancy && !before.Solution.Issues.Contains(i)).ToList();
-        var issue = issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code.Value == Redundancy);
-        if (after.Solution.DegreesOfFreedom >= before.Solution.DegreesOfFreedom)
-        {
-            return fine with { Refused = $"it already holds, as what's there holds it, so it would only repeat it. Kerf: {issue.Message}" };
-        }
+        var (issues, issue) = NewRedundancies(before, after);
 
         // Part of it already holds, and the rest takes away a freedom. Holds as well as it would, with no redundancy left:
         // what's wanted of a constraint added in its place, or of the sketch with one taken away.
@@ -331,11 +323,47 @@ public static partial class SketchCommands
         return fine with { Said = $"; part of it already holds, so the sketch warns that it's partly redundant. Kerf: {issue.Message}" };
     }
 
+    /// <summary>
+    /// A sketch before and after a change, compared (<see cref="Judge"/>, and a dimension's value typed over): why the change
+    /// is refused, if it is (a solved sketch that wouldn't solve, or a redundancy that takes away no freedom); else whether
+    /// it's partly redundant (a redundancy more, and a freedom fewer).
+    /// </summary>
+    private static (string? Refused, bool Partly) Compare(SketchView before, SketchView after)
+    {
+        var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
+        if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
+        {
+            return ($"{CantSolve}{after.State[NotSolved.Length..].Trim()}", false);
+        }
+
+        if (!solved || Redundant(after) <= Redundant(before))
+        {
+            return (null, false);
+        }
+
+        if (after.Solution.DegreesOfFreedom >= before.Solution.DegreesOfFreedom)
+        {
+            return ($"it already holds, as what's there holds it, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message}", false);
+        }
+
+        return (null, true);
+    }
+
+    // The redundancies Kerf finds after a change that it didn't before, and the last of them (the one to quote).
+    private static (IReadOnlyList<SketchIssue> All, SketchIssue Last) NewRedundancies(SketchView before, SketchView after)
+    {
+        var issues = after.Solution.Issues.Where(i => i.Code.Value == Redundancy && !before.Solution.Issues.Contains(i)).ToList();
+        return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code.Value == Redundancy));
+    }
+
     /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
     /// to take away (by Kerf's id), and what to say of it, said after "Collinear added".</summary>
     private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said);
 
     private const string Redundancy = "sketching.redundant";
+
+    // How a refusal starts when the sketch with the change wouldn't solve; Kerf's words follow.
+    private const string CantSolve = "the sketch couldn't be solved with it. ";
 
     private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == Redundancy);
 

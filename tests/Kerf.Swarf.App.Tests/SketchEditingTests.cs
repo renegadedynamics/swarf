@@ -208,4 +208,76 @@ public sealed class SketchEditingTests
         Assert.True(store.State.Sketching!.Said!.Problem);
         Assert.NotEmpty(store.State.Sketching.Selected);
     }
+
+    /// <summary>A driven dimension opened and closed with Enter, nothing typed, is left driven: Enter with the text as it
+    /// opened changes nothing, for any dimension. (It used to write the value it showed, making the dimension drive the
+    /// size the sketch already held, which Kerf warns of as redundant.)</summary>
+    [Fact]
+    public async Task Enter_on_a_driven_dimension_with_nothing_typed_changes_nothing()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["top"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
+        await store.Settle();
+        var before = SketchNodes.Text(Sketch(store.State)).Text;
+        Assert.EndsWith("\nlength top", before);
+        var history = store.State.History.Undo.Count;
+
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length top")));
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        await store.Settle();
+        Assert.Null(store.State.Sketching!.Editing);
+        Assert.Equal(before, SketchNodes.Text(Sketch(store.State)).Text);
+        Assert.Equal(history, store.State.History.Undo.Count);
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>A value typed into a driven dimension that would only hold a size already held (40 mm, where the sketch
+    /// holds the top at 40) is refused in the box, saying why, and the dimension stays driven.</summary>
+    [Fact]
+    public async Task A_value_that_would_make_a_dimension_redundant_is_refused_in_its_box()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["top"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
+        await store.Settle();
+        var before = SketchNodes.Text(Sketch(store.State)).Text;
+
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length top")));
+        store.Dispatch(s => SketchCommands.EditType(s, "40 mm"));
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        var edit = Assert.IsType<SketchEdit>(store.State.Sketching!.Editing);
+        Assert.StartsWith("40 mm would hold a size the sketch already holds", edit.Problem);
+        Assert.Contains("It stays driven", edit.Problem, StringComparison.Ordinal);
+        Assert.Equal(before, SketchNodes.Text(Sketch(store.State)).Text);
+    }
+
+    /// <summary>A value typed into a driven dimension that the sketch can take makes it drive, and the bar says so.</summary>
+    [Fact]
+    public async Task A_value_typed_into_a_driven_dimension_makes_it_drive_and_says_so()
+    {
+        var store = await Sketching("line a (0, 0) (30, 0)\nfix a.start at (0, 0)\nhorizontal a\nlength a");
+        await Type(store, "length a", "25");
+        Assert.Null(store.State.Sketching!.Editing);
+        Assert.Contains("length a = 25 mm", SketchNodes.Text(Sketch(store.State)).Text);
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching.Said);
+        Assert.False(said.Problem);
+        Assert.Contains("now drives the sketch", said.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A driven dimension's box opens on what it measures to every figure, as the inspector shows a number, never a
+    /// rounded copy that could be written back: 0.79375 mm is 0.03125 in, not 0.031.</summary>
+    [Fact]
+    public async Task A_driven_dimension_opens_at_full_precision()
+    {
+        var store = new PumpedStore();
+        var node = SketchNodes.Create("line a (0, 0) (0.79375, 0)\nfix a\nlength a");
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node) with { Settings = new Settings(NumberUnit.Inch) }, "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length a")));
+        var text = store.State.Sketching!.Editing!.Text;
+        Assert.NotEqual("0.031", text);
+        Assert.Equal(0.03125, double.Parse(text, System.Globalization.CultureInfo.InvariantCulture), 12);
+    }
 }

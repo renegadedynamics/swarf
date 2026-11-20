@@ -57,7 +57,11 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
 
 /// <summary>A dimension's value being typed over in the view: the dimension's id, the text as it stands, whether all of
 /// it is selected (as it is when the box opens, so typing replaces it), and why what was typed couldn't be taken.</summary>
-public sealed record SketchEdit(string Dimension, string Text, bool Whole, string? Problem = null);
+public sealed record SketchEdit(string Dimension, string Text, bool Whole, string? Problem = null)
+{
+    /// <summary>The text the box opened with: Enter with it unchanged changes nothing.</summary>
+    public string? Opened { get; init; }
+}
 
 /// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
 /// its icon) or only telling.</summary>
