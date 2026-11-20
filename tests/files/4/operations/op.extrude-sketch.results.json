@@ -12,7 +12,7 @@
       20,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "2": {
     "kind": "part",
@@ -29,6 +29,6 @@
       20,
       10
     ],
-    "warnings": 0
+    "warnings": []
   }
 }

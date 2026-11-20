@@ -23,7 +23,8 @@ public static class Program
           swarf show FILE                      every node, with its place, name, operation and result
           swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
           swarf ops [WORDS...]                 the operations there are, with their parameters
-          swarf check FILE                     every error and warning, and the graph's result
+          swarf check FILE                     every error and warning (code, what to try, where, Kerf's
+                                               words, what waits on it), and the graph's result
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph
@@ -72,7 +73,8 @@ public static class Program
         }
         catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
         {
-            await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            // Kerf's words, where Kerf couldn't write a file, after Swarf's (D17).
+            await Console.Error.WriteLineAsync(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message).ConfigureAwait(false);
             return 1;
         }
     }
@@ -218,7 +220,7 @@ public static class Program
         var file = ShapeExport.Write(s.Graph, s.Results, shape);
         await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
         return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
-               (file.Warnings.Count > 0 ? $"\nWARNING {string.Join(" ", file.Warnings)}" : "");
+               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
     }
 
     private static string Need(List<string> args, int index, string what) =>

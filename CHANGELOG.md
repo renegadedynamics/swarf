@@ -49,6 +49,18 @@ how to use it all.
   selector" a vector written as a sum showed is gone. A function's vector input can have a default, `(0, 0, 5 mm)`, and
   any input's default can be a sum. The C# export writes millimetres, with what you typed beside it: `50.8 /* 2 in */`.
 
+### Errors and warnings
+
+- **Errors say what to try, and where.** A node that fails says what failed in Swarf's words, naming the operation and
+  what it was given ("A fillet of radius 16 mm is too large for 2 of its 4 edges (edges 9 and 11)."), then what to try,
+  the edges or faces involved by number and place, and Kerf's own words last, marked "Kerf:", in the inspector and when
+  you hover. Kerf's words are never the message any more.
+- **"Not run" knows its cause:** the inspector names the node whose failure it waits on, however far down the graph.
+- **Kerf's warnings show.** A warning Kerf gave about a solid (a fillet with a crease, a shell whose round corners
+  had to be mitred) is now on the node; before, only a sketch's were. Every warning has a code, and its own line.
+- **For assistants and the command line,** `check` and `describe` give each error's and warning's code, what to try,
+  where and Kerf's words, and under a failure the nodes waiting on it.
+
 ### Keeping your work
 
 - **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never

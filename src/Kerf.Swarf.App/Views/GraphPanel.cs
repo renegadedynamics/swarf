@@ -634,7 +634,7 @@ public sealed partial class GraphPanel : UserControl
                 icon.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(icon, Dock.Left);
                 var panel = new DockPanel { Children = { icon, Ui.Text(e.Message, Tokens.TextSmall, quiet ? Tokens.Muted : Tokens.Error) } };
-                ToolTip.SetTip(panel, $"{e.Message}\n({e.Code})");
+                ToolTip.SetTip(panel, $"{NodeText.Explained(e)}\n({e.Code})");
                 return panel;
             case { Warnings.Count: > 0 }:
                 // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector.
@@ -642,7 +642,7 @@ public sealed partial class GraphPanel : UserControl
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
                 var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
-                ToolTip.SetTip(warned, string.Join('\n', value.Warnings));
+                ToolTip.SetTip(warned, string.Join("\n\n", value.Warnings.Select(NodeText.Explained)));
                 return warned;
             default:
                 var text = Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted);

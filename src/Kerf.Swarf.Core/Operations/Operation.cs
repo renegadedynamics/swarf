@@ -231,6 +231,9 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 {
     public Value this[string name] => values.TryGetValue(name, out var v) ? v : throw new KeyNotFoundException($"No input {name}.");
 
+    /// <summary>Every input given, in the parameters' order: the places an error names are numbered against them (D17).</summary>
+    public IEnumerable<KeyValuePair<string, Value>> All => values;
+
     public double Number(string name) => ((NumberValue)this[name]).Number;
     public string Text(string name) => ((TextValue)this[name]).Text;
     public string Choice(string name) => ((ChoiceValue)this[name]).Choice;
@@ -262,8 +265,10 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 /// <summary>Turns Kerf's results into values, and literals into C#.</summary>
 public static class Results
 {
+    /// <summary>A result of Kerf's as a value: the solid, with Kerf's warnings as its own (D17), or the error, with every
+    /// shape Kerf named.</summary>
     public static Value From(Result<Part> result) =>
-        result.TryGetValue(out var part) ? new PartValue(part) : ErrorValue.From(result.Error!);
+        result.TryGetValue(out var part) ? new PartValue(part) { Warnings = Notice.Of(result.Diagnostics) } : ErrorValue.From(result);
 
     /// <summary>A number as a C# double literal that reads back to the same double.</summary>
     public static string CSharp(double x)

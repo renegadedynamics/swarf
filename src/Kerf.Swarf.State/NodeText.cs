@@ -271,6 +271,68 @@ public static class NodeText
         };
     }
 
+    /// <summary>
+    /// An error in full, as the inspector and a hover show it (D17): the message, then what to try, where, and Kerf's own
+    /// words last, under the message, never in its place. A "not run" names the node whose failure is the cause, when the
+    /// graph is given.
+    /// </summary>
+    public static string Explained(ErrorValue error, Graph? graph = null) =>
+        string.Join("\n\n", new[]
+        {
+            Lines(error.Message, error.Try, error.Where, error.Detail, error.DetailCountsGiven, 1,
+                  error.IsNotRun && error.Cause is { } cause && graph?.Find(cause) is { } place ? place.Node.Name ?? Tree.Label(graph, cause) : null),
+        }.Concat(error.Warnings.Select(Explained))); // the warnings Kerf raised before it failed
+
+    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error.</summary>
+    public static string Explained(Notice warning) =>
+        Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+
+    /// <summary>The places a problem concerns, in words: the first few, and how many more.</summary>
+    public static string Places(IReadOnlyList<Place> where) =>
+        where.Count <= 4 ? string.Join("; ", where.Select(p => p.Description)) : $"{string.Join("; ", where.Take(3).Select(p => p.Description))}; and {where.Count - 3} more";
+
+    /// <summary>
+    /// How the places are labelled: "Where" for what Kerf named as at fault; "Given (Kerf named none)" for what the node
+    /// was only given, so they're never read as the ones that failed (D17).
+    /// </summary>
+    public static string WhereLabel(IReadOnlyList<Place> where) =>
+        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "Given (Kerf named none)" : "Where";
+
+    /// <summary>
+    /// How Kerf's words are labelled: "Kerf", or where they number a fillet's edges among those it was given while the
+    /// message numbers them in the solid, "Kerf (numbering the edges among those given)", so the two aren't confused.
+    /// </summary>
+    public static string DetailLabel(bool countsGiven) => countsGiven ? "Kerf (numbering the edges among those given)" : "Kerf";
+
+    /// <summary>A warning raised more than once, said once with how many times.</summary>
+    public static string Counted(string message, int count) => count > 1 ? $"{message} ({count} times)" : message;
+
+    private static string Lines(string message, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven, int count, string? cause)
+    {
+        var lines = new List<string> { Counted(message, count) };
+        if (cause is not null)
+        {
+            lines.Add($"Cause: {cause}, which failed.");
+        }
+
+        if (tryThis is not null)
+        {
+            lines.Add($"Try: {tryThis}");
+        }
+
+        if (where.Count > 0)
+        {
+            lines.Add($"{WhereLabel(where)}: {Places(where)}.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(detail))
+        {
+            lines.Add($"{DetailLabel(countsGiven)}: {detail}");
+        }
+
+        return string.Join('\n', lines);
+    }
+
     private static string Round(double x) =>
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
 

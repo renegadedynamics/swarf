@@ -82,6 +82,59 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
   a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
 - *Raised 16 November 2026 (release 0.1.0, B11).*
 
+### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
+
+- **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
+  try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
+  Kerf says something only in words, or throws without a code, Swarf has to say less. Seven gaps, each with where it is
+  in Kerf's source (`main`, 20 November 2026):
+  1. **A warning's code, from a capture scope.** `WarningScope.Raised` (`modeling/src/Kerf.Modeling/Topology/Warnings.cs`)
+     is `internal`, so a caller of `Warnings.Capture()` gets `Messages` only: no code, no shapes. Swarf now captures
+     around every operation and shows each as `swarf.kerf-warning`, "Kerf warns about this …", with Kerf's words. Asked:
+     a public `IReadOnlyList<Diagnostic> Diagnostics` on `WarningScope`, each with its code (`modeling.no-history`,
+     `modeling.sweep-warning`) and shapes, as `Warnings.Warn(Diagnostic)` already has them.
+  2. **The most a fillet or chamfer can be, as a number.** `fillet.too-large` says "the most that fits is 10" only in
+     its message (`Shape3DExtensions.TooLargeMessage`, `FilletFailureDetails` in
+     `modeling/src/Kerf.Modeling/Topology/Shape3D.cs`; `Diagnostic` in
+     `kernel/src/Kerf.Kernel.Foundation/Results/Diagnostic.cs` has no place for a value). Asked: the limit as data, a
+     `double? Limit` on the diagnostic or a `FilletOperations.MostThatFits(Diagnostic)`, so Swarf can say "at most 10 mm"
+     and an assistant can set it.
+  3. **The edges of a fillet that fails for another reason.** Three fillets at a corner: the third fails with
+     `modeling.fillet-failed`, "try a smaller radius, or MaxFillet …", and no diagnostic names an edge (`Shapes` is
+     empty; `FilletFailureDetails` has the contours' edges only for the statuses it lists). Asked: the edges of each
+     faulty contour in `Shapes`, as `fillet.too-large` does. Swarf falls back to the edges it gave.
+  4. **A shell too thick for the solid.** `Offset` with openings hollowing a box 20 mm tall by 16 mm fails as
+     `result.invalid`, "its volume is 24000 from 24000. The offset failed; another kind of join may work."
+     (`Shape3D.cs`, the `Failures.Expected(ModelingDiagnostics.OffsetFailed, …)` near line 257), with no shapes. Asked: a
+     code of its own (as `offset.too-large` is for a face passing its centre), the thickness that fits where it's known,
+     and the faces that meet.
+  5. **A draft of a face it can't take.** `DraftOrThrow` (`modeling/src/Kerf.Modeling/Operations/OperationsPart.cs`)
+     throws `ArgumentException` "Draft not supported on face(s) with geometry: SPHERE", with no code and no face. Asked:
+     a failed `Result` with `modeling.draft-failed` and the faces as `Shapes`, as a face the kernel can't draft has.
+  6. **Loft sections that differ.** `Loft` (`OperationsPart.cs`, near line 287) throws `ArgumentException` "All sections
+     must have the same number of inner wires". Asked: a failed `Result` with `construction.loft-sections-differ` and
+     the sections.
+  7. **A selector step that doesn't suit the shapes.** `GroupBy(ShapeKey.Radius)` over straight edges throws
+     `InvalidOperationException` "Shape could not be reduced to a circle" from `Shape1DExtensions.Radius`
+     (`modeling/src/Kerf.Modeling/Topology/Shape1D.cs`, line 80) through `Selector.Apply`. Asked: a code (such as
+     `selector.not-applicable`) naming the step and the shapes it couldn't measure. Swarf finds the step itself by
+     applying the steps one more at a time.
+- **Why:** wrong must be loud, and a loud message is only useful if it says what to do. With codes, shapes and limits
+  as data, Swarf's table (`Explain`) says each failure in the app's words, the view can draw the edge at fault, and an
+  assistant can act ("make the radius at most 10 mm") without parsing English that Kerf may reword.
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  var box = new Box(40, 30, 20);
+  var r = Fillet(box, box.Edges(), 20);
+  // r.Diagnostics: modeling.fillet-failed (no shapes), then fillet.too-large ×2 (12 edges each);
+  // "the most that fits is 10" only in the words. Asked: 10 as a number.
+  using var scope = Warnings.Capture();
+  // … an operation that warns …
+  scope.Messages;   // the words only: the codes are in the internal Raised
+  ```
+- *Raised 20 November 2026 (format 4, F8).*
+
 ### 13. A 3D joint solver for assemblies
 
 - **What:** a solver that places the parts of an assembly from **joints**, as Kerf.Sketching places a sketch's
