@@ -177,6 +177,8 @@ public sealed partial class MainView : UserControl
         };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);
+        // A fault in Swarf's own code, caught at the store's boundary: said, and written to the log (C23).
+        store.Faulted += fault => SayFault(fault);
         ShowState();
     }
 
@@ -270,11 +272,11 @@ public sealed partial class MainView : UserControl
     // The window losing the focus with a key held (Alt+Tab) never sees its release: no key counts as held after.
     private void OnDeactivated(object? sender, EventArgs e) => Model.LetGoOfKeys();
 
-    private void OnKeyUp(object? sender, KeyEventArgs e)
+    private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {
         Model.KeyHeld(e, down: false);
         DragKeys(e, down: false);
-    }
+    });
 
     // Shift or Ctrl (Cmd) pressed or let go while dragging a node changes how it moves, shown at once. The key itself is
     // counted as held or not from the event, not from the modifiers it reports, which some platforms give as they were

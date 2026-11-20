@@ -25,6 +25,33 @@ public enum FocusKeys
 /// <summary>Small builders for the app's controls, so every view uses the tokens (C16) the same way.</summary>
 public static class Ui
 {
+    /// <summary>
+    /// The app's last line of defence for what a control does (the app's <c>FaultNet</c>): given what one of Swarf's
+    /// own actions threw, it says it and returns true to carry on, or returns false to let it go (out of memory). Null,
+    /// as in the tests, lets everything go, so a throw still fails the test that caused it.
+    /// </summary>
+    public static Func<Exception, bool>? Catch { get; set; }
+
+    /// <summary>Runs what a control does under <see cref="Catch"/>: Avalonia ends the app on an exception from an input
+    /// handler, and gives no public way to wrap a window's input, so the app's own ways in from input come through here.</summary>
+    public static void Run(Action action)
+    {
+        if (Catch is not { } caught)
+        {
+            action();
+            return;
+        }
+
+        try
+        {
+            action();
+        }
+        catch (Exception e) when (caught(e))
+        {
+            // Said by the net: the action is dropped, and the app carries on.
+        }
+    }
+
     public static TextBlock Text(string text, double size = Tokens.TextBody, string colour = Tokens.Text, FontWeight weight = FontWeight.Normal) =>
         new TextBlock { Text = text, FontSize = size, FontWeight = weight, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
             .Token(TextBlock.ForegroundProperty, colour);
@@ -45,7 +72,7 @@ public static class Ui
             Classes = { "flat" },
         };
         ToolTip.SetTip(button, tip);
-        button.Click += (_, _) => click();
+        button.Click += (_, _) => Run(click);
         return button;
     }
 
@@ -58,7 +85,7 @@ public static class Ui
             button.Classes.Add("accent");
         }
 
-        button.Click += (_, _) => click();
+        button.Click += (_, _) => Run(click);
         return button;
     }
 
@@ -71,11 +98,11 @@ public static class Ui
         {
             if (e.Key == Key.Enter)
             {
-                commit();
+                Run(commit);
                 e.Handled = true;
             }
         };
-        box.LostFocus += (_, _) => commit();
+        box.LostFocus += (_, _) => Run(commit);
     }
 
     /// <summary>Whether a key press should go to a text box rather than act as a shortcut.</summary>

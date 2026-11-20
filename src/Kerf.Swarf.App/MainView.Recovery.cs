@@ -86,6 +86,9 @@ public sealed partial class MainView
     /// that doesn't wait for the answer leaves the copy current (and for tests).</summary>
     public void FlushRecovery() => _autosave?.Flush();
 
+    /// <summary>Whether a recovery copy is kept with every unsaved change in it (for saying so after a fault).</summary>
+    internal bool RecoveryCurrent => _autosave?.Current == true;
+
     private void Offer(RecoveryEntry entry)
     {
         RecoveryCopy? copy = null;

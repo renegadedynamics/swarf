@@ -87,6 +87,10 @@ internal static class Program
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
 
+        // Faults in Swarf's own code are written beside them, in faults.log, for a maker to attach to a report (C23); a
+        // run that ended because of one is said now.
+        view.UseFaultLog(new FileFaultLog(folder));
+
         // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
         if (Rosetta.Translated())
         {

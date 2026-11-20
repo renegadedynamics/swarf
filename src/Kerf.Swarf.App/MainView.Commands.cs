@@ -319,7 +319,11 @@ public sealed partial class MainView
     /// </summary>
     private FocusKeys FocusKeeps() => Ui.KeysOf(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement());
 
-    private void OnKey(object? sender, KeyEventArgs e)
+    // The window's keys, under the app's last line of defence (Ui.Run): a fault in what a key does is said, not left to
+    // end the app.
+    private void OnKey(object? sender, KeyEventArgs e) => Ui.Run(() => Keyed(e));
+
+    private void Keyed(KeyEventArgs e)
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
