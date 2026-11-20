@@ -799,9 +799,10 @@ tools are unchanged but for `check`, which counts as the list does.
   opened from the count at the left of the view's status line (not a dialogue; in the browser it can't go over the
   view). Each entry is reached by keyboard: Enter or Space chooses it, Up and Down move, Right and Left unfold and fold
   what waits on it, Escape takes the focus back; opened by key, the focus goes to the selected node's entry. **F8** and
-  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio), and **Ctrl+'** and
-  **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next issue; F8 is a media key on a Mac without fn) do the same: both
-  shown in the palette, neither acting while a text box is typed in. From a node waiting on a failure, either goes to
+  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio; accepted by the owner, 20
+  November 2026). *Proposed, for the owner to settle:* **Ctrl+'** and **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next
+  issue) do the same, since F8 is a media key on a Mac without fn. Both are shown in the palette, and neither acts
+  while a text box is typed in. From a node waiting on a failure, either goes to
   the failure. Choosing selects the node and frames its places. **Check the model** (the palette) is `check` in the
   app: the list, with the graph's result and the assistant's unaccepted nodes. `check` itself counts exactly as the
   list does, each failure once at its root with what waits on it under it.
