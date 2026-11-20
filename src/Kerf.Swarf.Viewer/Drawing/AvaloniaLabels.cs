@@ -21,6 +21,84 @@ public static class AvaloniaLabels
     /// </summary>
     private static readonly FontFamily Inter = new("fonts:Inter#Inter, $Default");
 
+    /// <summary>
+    /// The symbols drawn as lines rather than as text: perpendicular (⊥) and parallel (∥), which the app's typeface hasn't
+    /// got, and the browser has no other, so as text they'd be empty boxes there. Drawn here, with Avalonia's own lines,
+    /// they're the same in both heads. Only the viewer's labels can have them (a constraint's symbol on the sketch, the
+    /// toolbar, the preview's words); text the app shows in its own controls can't.
+    /// </summary>
+    public static IReadOnlySet<char> DrawnSymbols { get; } = new HashSet<char> { '⊥', '∥' };
+
+    // How wide a drawn symbol is, in ems, about a capital's width.
+    private const double SymbolWidth = 0.72;
+
+    // A label's width at a size: its text runs as the typeface sets them, and each drawn symbol its own width.
+    private static double Width(string label, double size, Func<string, double, FormattedText> text) =>
+        Runs(label).Sum(r => r.Symbol is null ? text(r.Text, size).WidthIncludingTrailingWhitespace : SymbolWidth * size);
+
+    // A label in runs of text and drawn symbols, in order.
+    private static IEnumerable<(string Text, char? Symbol)> Runs(string label)
+    {
+        var start = 0;
+        for (var i = 0; i < label.Length; i++)
+        {
+            if (DrawnSymbols.Contains(label[i]))
+            {
+                if (i > start)
+                {
+                    yield return (label[start..i], null);
+                }
+
+                yield return ("", label[i]);
+                start = i + 1;
+            }
+        }
+
+        if (start < label.Length)
+        {
+            yield return (label[start..], null);
+        }
+    }
+
+    // One label in its cell, centred or from the left: its text as the typeface sets it, its drawn symbols as lines from
+    // the baseline to a capital's height, a stroke as heavy as the text's.
+    private static void Label(DrawingContext context, string label, double size, Func<string, double, FormattedText> text, double cell, double cellWidth,
+                              double cellHeight, bool left)
+    {
+        var sample = text("H", size);
+        var y = (cellHeight - sample.Height) / 2;
+        var x = cell + (left ? 0 : (cellWidth - Width(label, size, text)) / 2);
+        var baseline = y + sample.Baseline;
+        var top = baseline - 0.72 * size;
+        var pen = new Pen(Brushes.White, Math.Max(1, size * 0.09), lineCap: PenLineCap.Flat);
+        foreach (var (run, symbol) in Runs(label))
+        {
+            if (symbol is null)
+            {
+                var formatted = text(run, size);
+                context.DrawText(formatted, new Point(x, y));
+                x += formatted.WidthIncludingTrailingWhitespace;
+                continue;
+            }
+
+            var w = SymbolWidth * size;
+            if (symbol == '⊥')
+            {
+                context.DrawLine(pen, new Point(x + w / 2, top), new Point(x + w / 2, baseline));
+                context.DrawLine(pen, new Point(x + w * 0.12, baseline), new Point(x + w * 0.88, baseline));
+            }
+            else
+            {
+                // Two strokes leaning as a parallel sign's do, so it isn't read as a double bar.
+                var lean = (baseline - top) * 0.18;
+                context.DrawLine(pen, new Point(x + w * 0.3 - lean / 2, baseline), new Point(x + w * 0.3 + lean / 2, top));
+                context.DrawLine(pen, new Point(x + w * 0.66 - lean / 2, baseline), new Point(x + w * 0.66 + lean / 2, top));
+            }
+
+            x += w;
+        }
+    }
+
     /// <summary>How wide text is drawn at a size in pixels, at the labels' weight, trailing spaces counted: where an entry
     /// box's caret and selection go (<see cref="EntryLayout.Measure"/>).</summary>
     public static double Measure(string text, double pixels) =>
@@ -37,7 +115,7 @@ public static class AvaloniaLabels
         // Given a size, that size. Otherwise wide cells keep their text to a quarter of their width, and a small square
         // (a constraint's symbol) takes its height's worth. Either way it shrinks to fit the widest label below.
         var size = textPixels ?? (cellWidth >= cellHeight * 3 ? Math.Min(cellHeight * 0.55, cellWidth * 0.24) : cellHeight * 0.55);
-        var widest = labels.Max(l => Text(l, size).Width);
+        var widest = labels.Max(l => Width(l, size, Text));
         // Set from the left, the whole cell is the text's: it's shrunk only if it wouldn't fit at all.
         size *= Math.Min(1, cellWidth * (left ? 1 : 0.86) / Math.Max(widest, 1));
 
@@ -51,8 +129,7 @@ public static class AvaloniaLabels
         {
             for (var i = 0; i < labels.Count; i++)
             {
-                var text = Text(labels[i], size);
-                context.DrawText(text, new Point(i * cellWidth + (left ? 0 : (cellWidth - text.Width) / 2), (cellHeight - text.Height) / 2));
+                Label(context, labels[i], size, Text, i * cellWidth, cellWidth, cellHeight, left);
             }
         }
 

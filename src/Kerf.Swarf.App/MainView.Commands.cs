@@ -249,7 +249,9 @@ public sealed partial class MainView
             var id = r.Id;
             yield return new PaletteItem($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", "Sketch", Icons.PenLine,
                 () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, id)),
-                Description: $"{r.Symbol} {r.Name}, on {r.Needs} selected in the sketch.");
+                // Its name, not its symbol: the palette's text is the app's typeface, which hasn't got ⊥ or ∥ (the view draws
+                // those as lines).
+                Description: $"{r.Name}, on {r.Needs} selected in the sketch.");
         }
 
         yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
