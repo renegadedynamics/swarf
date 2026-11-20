@@ -1585,7 +1585,7 @@ public sealed class Renderer
 
     /// <summary>A named edge's width, a given one's, and how much wider a hovered one is, in device-independent pixels;
     /// and how strongly a face is tinted, named or given.</summary>
-    private const float NamedWidth = 5, GivenWidth = 3, HoveredWider = 3, NamedTint = 0.55f, GivenTint = 0.45f, HoveredTint = 0.75f;
+    private const float NamedWidth = 5, GivenWidth = 3.5f, HoveredWider = 3, NamedTint = 0.55f, GivenTint = 0.45f, HoveredTint = 0.75f;
 
     // The marks' edges as thick lines, each mark's run of vertices, rebuilt when the marks or the scene change.
     private int _problemLines, _problemPoints;
@@ -1790,11 +1790,11 @@ public sealed class Renderer
         var px = (float)s.Scale;
         var line = MathF.Round(18 * px);
         var pad = MathF.Round(6 * px);
-        var swatch = MathF.Round(18 * px);
+        var swatch = MathF.Round(24 * px); // long enough to show two dashes, for a given place's
         var gap = MathF.Round(8 * px);
         var margin = MathF.Round(12 * px);
         // Each line's text in a cell its own width, so it starts where the swatch ends, however long it is.
-        var widths = legend.Select(l => MathF.Round(MathF.Max(8, MathF.Min((float)((l.Text.Length * 6.2 + 8) * s.Scale), s.Width - 2 * margin - swatch - gap - 2 * pad)))).ToList();
+        var widths = legend.Select(l => MathF.Round(MathF.Max(8, MathF.Min((float)((l.Text.Length * 5.8 + 8) * s.Scale), s.Width - 2 * margin - swatch - gap - 2 * pad)))).ToList();
         var width = pad + swatch + gap + widths.Max() + pad;
         var panel = new PixelRect(margin, s.Height - margin - legend.Count * line - 2 * pad, width, legend.Count * line + 2 * pad);
         OverlayPanel(s, panel, Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f), c.CubeFace, (float)(Toolbar.Radius * s.Scale));
@@ -1802,7 +1802,11 @@ public sealed class Renderer
         {
             var top = panel.Y + pad + i * line;
             var bar = new PixelRect(panel.X + pad, MathF.Round(top + line / 2 - 2 * px), swatch, MathF.Round(4 * px));
-            OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
+            if (legend[i].Swatch)
+            {
+                OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
+            }
+
             var cell = new PixelRect(panel.X + pad + swatch + gap, top, widths[i], line);
             var texture = LabelTexture([legend[i].Text], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale);
             OverlayRect(s, cell, c.CubeFace, 0, texture, 0, 1, text: c.CubeText);

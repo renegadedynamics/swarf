@@ -24,7 +24,11 @@ public sealed record ProblemMark(Vector3 At, Vector3 Colour, bool Given)
 }
 
 /// <summary>One line of the view's legend for what's drawn: its words, and a swatch in the colour, dashed if given.</summary>
-public sealed record LegendLine(string Text, Vector3 Colour, bool Given);
+public sealed record LegendLine(string Text, Vector3 Colour, bool Given)
+{
+    /// <summary>Whether the line has a swatch: not one that says nothing is drawn.</summary>
+    public bool Swatch { get; init; } = true;
+}
 
 /// <summary>Where problem marks' labels and the legend go on screen: shared by the drawing and by hovering.</summary>
 public static class ProblemLayout

@@ -54,7 +54,7 @@ public sealed class ProblemMarksTests
         var thick = _gl.DrawUniforms.Select((u, i) => (u, i)).Where(x => x.u.ContainsKey("width") && x.u.ContainsKey("dashed")).ToList();
         var full = thick.Where(x => _gl.Draws[x.i].DepthFunc == Drawing.Gl.LessOrEqual && x.u["alpha"] == 1).Select(x => x.u).ToList();
         var named = full.Where(u => u["dashed"] == 0 && u["width"] == 5).ToList();
-        var given = full.Where(u => u["dashed"] > 0 && u["width"] == 3).ToList();
+        var given = full.Where(u => u["dashed"] > 0 && u["width"] == 3.5f).ToList();
         Assert.Equal(2, named.Count);
         Assert.Single(given);
         var hidden = thick.Where(x => _gl.Draws[x.i].DepthFunc == Drawing.Gl.Greater).ToList();

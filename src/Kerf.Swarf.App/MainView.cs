@@ -49,7 +49,9 @@ public sealed partial class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
-        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
+        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page), FrameProblem = Model.FrameProblem, HoverPlace = Model.HoverPlace };
+        // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
+        Model.PlaceHovered += inspector.HighlightPlace;
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
