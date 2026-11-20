@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -95,8 +96,91 @@ public sealed class SaidAndAskedUiTests
         await Settle(view);
         Assert.Equal(new NodeReference(Id(view, "cut1")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
 
-        // Until the next edit: any other edit says its own, or nothing.
+        // Undone, the account of the add is back with the graph it made, the button with it.
+        Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
+
+        // It stays through a selection and an edit that says nothing; changed since, its button says so.
+        view.Store.Dispatch(s => Commands.Select(s, Id(view, "plate")));
+        view.Store.Dispatch(s => Commands.SetArgument(s, Id(view, "fillet1"), "shape", new NodeReference(Id(view, "plate"))));
+        await Settle(view);
+        Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
+        Assert.False(Find<Button>(view, "PutBack.fillet1").IsEnabled);
+        Assert.Equal("fillet1: changed since", Find<Button>(view, "PutBack.fillet1").Content);
+
+        // Dismissed, it goes, and an edit that says nothing doesn't bring it back.
+        Click(Find<Button>(view, "ToldDismiss"));
+        view.Store.Dispatch(s => Commands.Rename(s, Id(view, "plate"), "base"));
+        await Settle(view);
         Assert.Null(Maybe<TextBlock>(view, "ToldText"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_delete_question_gone_stale_while_open_is_asked_again()
+    {
+        var (window, view) = await HoleInAChain();
+        var cut = Id(view, "cut1");
+        view.Store.Dispatch(s => Commands.Select(s, cut));
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        await Settle(view);
+        Assert.Equal("Delete cut1? fillet1 will round plate instead.", Find<TextBlock>(view, "BannerText").Text);
+
+        // While it is open, an assistant puts a Move under the cut, of it: deleting the cut now changes that too.
+        view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, Id(view, "fillet1")), view.Store.Registry, "op.move"));
+        view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "shape", new NodeReference(cut)));
+        view.Store.Dispatch(s => Commands.Rename(Commands.Select(s, cut), s.Selected!.Value, "moved"));
+        await Settle(view);
+
+        // The answer is to the question asked: what the delete would do is worked out again, and asked again.
+        Click(Find<Button>(view, "BannerYes"));
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Graph.Find(cut));
+        Assert.Equal("Delete cut1? fillet1 will round plate instead; moved will move plate instead.", Find<TextBlock>(view, "BannerText").Text);
+        Click(Find<Button>(view, "BannerYes"));
+        await Settle(view);
+        Assert.Null(view.Store.State.Graph.Find(cut));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Removing_a_switchs_case_is_asked_first()
+    {
+        var (window, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "flow.switch"));
+        var id = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddCase(s, id, "a"));
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "op.move", id, Flow.CasePrefix + "a"));
+        view.Store.Dispatch(s => Commands.Select(s, id));
+        await Settle(view);
+
+        Click(Find<Button>(view, "RemoveCase.a"));
+        await Settle(view);
+        Assert.Matches("^Remove .+'s case a\\? ", Find<TextBlock>(view, "BannerText").Text);
+        Assert.NotNull(view.Store.State.Graph[id].Block(Flow.CasePrefix + "a"));
+        Click(Find<Button>(view, "BannerYes"));
+        await Settle(view);
+        Assert.Null(view.Store.State.Graph[id].Block(Flow.CasePrefix + "a"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_edit_that_would_leave_a_graph_that_cant_be_saved_is_refused_and_said()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles());
+        view.UsePreferences(new MemoryPreferences());
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        var before = view.Store.State;
+
+        // Wrong on purpose: a reference to a node that isn't there, as no command makes.
+        view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "length", new NodeReference(NodeId.New())));
+        await Settle(view);
+        Assert.Same(before.Graph, view.Store.State.Graph);
+        Assert.Same(before.History, view.Store.State.History);
+        Assert.Contains("Swarf didn't make that change", Find<TextBlock>(view, "BannerText").Text, StringComparison.Ordinal);
         window.Close();
     }
 

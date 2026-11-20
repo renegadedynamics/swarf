@@ -80,7 +80,7 @@ public sealed class DeleteAndDuplicateTests
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(rounded))).WithName("choice")
             .WithBlocks(Block.Of("then"), Block.Of("else"));
         var s = Of(plate, rounded, moved, raised, choice);
-        Assert.Equal("Delete rounded? moved will move plate instead; raised's faces will be plate instead; raised's target will be plate instead; " +
+        Assert.Equal("Delete rounded? moved will move plate instead; raised's faces will be top faces of plate instead; raised's target will be plate instead; " +
                      "choice's from will be plate instead.", Question(s, rounded));
 
         s = Saves(Commands.DeleteNode(s, rounded.Id, Registry));

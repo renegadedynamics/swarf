@@ -50,7 +50,8 @@ public sealed partial class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
-        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
+        _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
+        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply) };
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -157,6 +158,8 @@ public sealed partial class MainView : UserControl
         this.Token(BackgroundProperty, Tokens.Background);
 
         store.Changed += (_, _) => ShowState();
+        // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
+        store.Refused += said => ShowMessage(said);
         ShowState();
     }
 

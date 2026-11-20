@@ -11,11 +11,15 @@ namespace Kerf.Swarf.State;
 /// with nothing, each saying what it needs; what the owner of its block would give; and what only it used, which
 /// nothing would use.
 /// </summary>
-public sealed record Deletion(NodeId Node, string Name, Graph After, Told Told)
+public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
 {
     /// <summary>Whether the maker is asked first: something uses the node, or the node decides what its block's owner
-    /// gives. A node nothing uses is deleted at once.</summary>
-    public bool Asks => Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owner is not null;
+    /// gives, or what is removed changes what a switch gives. A node nothing uses is deleted at once. A function's
+    /// input is asked about only where a call gives it (<see cref="Deleting.PlanInputs"/>).</summary>
+    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owner is not null || Told.Case is not null;
+
+    /// <summary>The question's first word: "Delete" a node, "Remove" a case or a function's input.</summary>
+    public string Verb { get; init; } = "Delete";
 }
 
 /// <summary>Deleting a node (D2 of docs/format-4.md): its users are handed its base where it has one and the kind fits;
@@ -54,8 +58,10 @@ public static class Deleting
                 }
 
                 // Taken away whole: the node says "needs Shape" itself, unless a default or doing without would hide
-                // it, where an explicit missing input says what it was (never the default, unseen).
-                now ??= parameter is null or { Default: null, Optional: false } ? null : Gone(user, parameter, argument);
+                // it, where an explicit missing input says what it was (never the default, unseen). A sketch's node
+                // always keeps one: a dimension with no value isn't an error, it measures (it is driven), so its value
+                // left out would stop driving the sketch in silence; the missing value fails the sketch, naming it.
+                now ??= Keeps(user, parameter) ? Gone(user, parameter, argument) : null;
                 arguments = now is null ? arguments.Remove(parameterName) : arguments.SetItem(parameterName, now);
                 (lost ? missing : handed).Add(new InputChange(user.Id, parameterName, argument, now));
             }
@@ -177,13 +183,89 @@ public static class Deleting
         // What the input was, as its row wrote it. A plain reference to a node with no name was never written (the row
         // was joined to it by the rail), and its place in the list means another node once it has gone: so it reads as
         // what was deleted does.
-        Missing Gone(Node user, Parameter parameter, Argument was) =>
+        Missing Gone(Node user, Parameter? parameter, Argument was) =>
             new(was is NodeReference r && graph.Find(r.Node) is { Node.Name: null } ? name : NodeText.Argument(graph, registry, user.Id, was, parameter), name);
     }
 
     /// <summary>
+    /// Whether an input taken away whole is kept as an explicit <see cref="Missing"/> input, rather than left out: where
+    /// leaving it out would let a default stand in unseen, or the node do without it (an optional input), or (in a
+    /// sketch) a dimension measure where it drove. Left out otherwise, where the node says what it needs ("Fillet needs
+    /// Shape").
+    /// </summary>
+    public static bool Keeps(Node user, Parameter? parameter) =>
+        Core.Sketching.SketchNodes.InSketchOnly(user.Operation) || parameter is { Default: not null } or { Optional: true };
+
+    /// <summary>
+    /// What removing a switch's case would do (D2, as the review of F3b found): its nodes go, as one delete; every
+    /// input that used one of them is handed on or left missing, as a delete hands it on or leaves it; and for that
+    /// case's value the switch gives its default instead. Always asked first.
+    /// </summary>
+    public static Deletion? PlanCase(Graph graph, Registry registry, NodeId id, string block)
+    {
+        if (graph.Find(id)?.Node is not { Operation: Flow.Switch } owner || !block.StartsWith(Flow.CasePrefix, StringComparison.Ordinal) ||
+            owner.Block(block) is not { } removed)
+        {
+            return null;
+        }
+
+        var name = $"{Telling.Name(graph, id)}'s case {block[Flow.CasePrefix.Length..]}";
+        var gone = removed.Nodes.SelectMany(Inside).ToHashSet();
+        var after = graph;
+        var changes = new List<InputChange>();
+        var missing = new List<InputChange>();
+        var unused = new List<NodeId>();
+        // Last first, so a node's users inside the case are gone before it is, and each plan sees only what is left.
+        foreach (var node in removed.Nodes.Reverse())
+        {
+            if (Plan(after, registry, node.Id) is not { } plan)
+            {
+                continue;
+            }
+
+            Merge(changes, plan.Told.Changes.Where(c => !gone.Contains(c.Node)));
+            Merge(missing, plan.Told.Missing.Where(c => !gone.Contains(c.Node)));
+            unused.AddRange(plan.Told.Unused.Where(u => !gone.Contains(u)));
+            after = plan.After;
+        }
+
+        var left = after[id];
+        after = after.Replace(left with { Blocks = left.Blocks.Where(b => b.Name != block).ToSchematiqList() });
+        var bases = changes.Select(c => c.Now).Distinct().ToList();
+        var told = new Told
+        {
+            Deleted = name, Gone = "removed", Changes = changes, Missing = missing, Base = bases.Count == 1 ? bases[0] : null,
+            Case = Differs(owner, removed) ? new CaseChange(id, block[Flow.CasePrefix.Length..], Added: false) : null, Unused = [.. unused.Distinct().Where(u => Unused(after, registry, u))],
+        };
+        return new Deletion(id, name, after, told) { Verb = "Remove" };
+
+        // A change made by an earlier plan to the same input is one change: from what it was first to what it is last.
+        static void Merge(List<InputChange> into, IEnumerable<InputChange> changes)
+        {
+            foreach (var change in changes)
+            {
+                var at = into.FindIndex(c => c.Node == change.Node && c.Parameter == change.Parameter);
+                if (at < 0)
+                {
+                    into.Add(change);
+                }
+                else
+                {
+                    into[at] = into[at] with { Now = change.Now };
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether a switch gives something else for a case's value with the case there or not: an empty case
+    /// gives what the switch is given, as an empty default does, so only an empty case beside an empty default changes
+    /// nothing.</summary>
+    public static bool Differs(Node @switch, Block @case) => @case.Nodes.Count > 0 || @switch.Block(Flow.Default) is { Nodes.Count: > 0 };
+
+    /// <summary>
     /// The question asked before a delete: the node, each of its users and what becomes of it, and what its block's
-    /// owner will give: "Delete cut1? fillet1 will round plate instead."
+    /// owner will give: "Delete cut1? fillet1 will round plate instead." Or before a case or a function's input is
+    /// removed: "Remove switch1's case a? fillet1 will round plate instead; for a, switch1 will give its default instead."
     /// </summary>
     public static string Question(Graph graph, Registry registry, Deletion plan)
     {
@@ -195,7 +277,9 @@ public static class Deleting
         {
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
-            var given = told.Base is null ? "something else" : NodeText.Argument(graph, registry, change.Node, told.Base);
+            // What this input will use: as the delete writes it for this node (a case's nodes may hand on different bases).
+            var given = change.Now is { } now ? NodeText.Argument(graph, registry, change.Node, now)
+                : told.Base is null ? "something else" : NodeText.Argument(graph, registry, change.Node, told.Base);
             sentences.Add(parameter?.Verb is { } verb ? $"{Telling.Name(graph, change.Node)} will {verb} {given} instead" : $"{Input(change, parameter)} will be {given} instead");
         }
 
@@ -204,19 +288,24 @@ public static class Deleting
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What it was, where that says more than the deleted node's name: a path into it, a sum.
-            var was = change.Was is null or NodeReference or Call ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            var was = change.Was is null or NodeReference or Call or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
             sentences.Add(parameter?.Verb is { } verb && parameter.Lead ? $"{Telling.Name(graph, change.Node)} will have nothing to {verb}" : $"{Input(change, parameter)} will be missing{was}");
         }
 
         string Input(InputChange change, Parameter? parameter) =>
             $"{Telling.Name(graph, change.Node)}'s {parameter?.DisplayName.ToLowerInvariant() ?? change.Parameter}";
 
+        if (told.Case is { } @case && Telling.Case(graph, @case, now: false) is { } changed)
+        {
+            sentences.Add(changed);
+        }
+
         if (told.Owner is { } owner && Telling.Owner(graph, owner, now: false) is { } said)
         {
             sentences.Add(said);
         }
 
-        return $"Delete {plan.Name}? {string.Join("; ", sentences)}.";
+        return $"{plan.Verb} {plan.Name}? {string.Join("; ", sentences)}.";
     }
 
     /// <summary>Whether nothing uses a node, and that is worth saying: it has no users, isn't the last node of its

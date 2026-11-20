@@ -215,18 +215,25 @@ public static class Chains
 
     /// <summary>
     /// The target of a Join, Cut or Intersect at a place (D2, rule 2): the nearest thing above it that gives what the
-    /// target takes and isn't on the tool's own chain. Only the chain is left out: a solid the tool merely refers to (an
-    /// extrusion of a sketch on the plate's face, a cylinder sized by the plate) is a fine target. With the tool the
-    /// node before, as a new node's is, that is the nearest solid above the tool; with a tool given from further up (an
-    /// assistant's), it is still the body the Cut is put under. Null if there is none: in a branch or a loop's body the
-    /// walk ends at what the block works on, and if that is the tool, nothing is left.
+    /// target takes, and is neither on the tool's own chain nor a later version of the tool (a node whose own chain runs
+    /// back through it: a moved copy of the pin is never what the pin is cut from). Only those are left out: a solid the
+    /// tool merely refers to (an extrusion of a sketch on the plate's face, a cylinder sized by the plate) is a fine
+    /// target. With the tool the node before, as a new node's is, that is the nearest solid above the tool. With a tool
+    /// given from further up (an assistant's), the walk still starts where the Cut is put, not at the tool: tools are
+    /// often made first and the body after them, and from the tool the nearest sketch or solid is as likely another tool
+    /// (a link's second hole would be cut from its first). Null if there is none: in a branch or a loop's body the walk
+    /// ends at what the block works on, and if that is the tool, nothing is left.
     /// </summary>
     public static Argument? Target(Graph graph, Registry registry, Parameter target, Argument tool, Spot spot)
     {
         var (nodes, inputs) = ChainOf(graph, registry, tool);
+        var reached = References.Resolve(graph, tool) is { Left.Count: 0 } r ? r.Target : (NodeId?)null;
+
+        // A later version of the tool: its own chain runs back through the tool.
+        bool Later(NodeId node) => reached is { } t && ChainOf(graph, registry, new NodeReference(node)).Nodes.Contains(t);
         return Above(graph, registry, spot)
             .FirstOrDefault(c => (c.Gives == ValueKind.Any || target.Accepts(c.Gives)) &&
-                                 (c.Node is { } node ? !nodes.Contains(node) : c.Reference is Input input && !inputs.Contains(input.Name)))
+                                 (c.Node is { } node ? !nodes.Contains(node) && !Later(node) : c.Reference is Input input && !inputs.Contains(input.Name)))
             ?.Reference;
     }
 
