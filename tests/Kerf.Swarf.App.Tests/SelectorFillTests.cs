@@ -482,6 +482,44 @@ public sealed class SelectorFillTests
         await store.Settle();
     }
 
+    // ----- A copy and its original share a debt, and are each paid their own
+
+    [Fact]
+    public async Task A_copy_and_its_original_in_the_graph_that_pays_are_each_paid_their_own_selection()
+    {
+        // Found by reading (the third review of F5): a copy keeps its original's debt, and the debt was paid once, from
+        // whichever came first in reading order, so a copy whose shape is another solid remembered what the original
+        // selected: loud afterwards, but stored wrong. A group holding a box and a fillet of it, duplicated, and the
+        // copy's box made twice as long, in one command (as an assistant's call is), before any result arrives.
+        var inner = Box("inner");
+        var part = N(Flow.Group).WithName("part").WithBlocks(Block.Of("nodes", inner, Fillet(inner)));
+        var store = Open(part);
+        NodeId copied = default;
+        store.Dispatch(s =>
+        {
+            var duplicated = Commands.Duplicate(s, Registry, part.Id);
+            copied = duplicated.Selected!.Value;
+            return Commands.SetArgument(duplicated, duplicated.Graph[copied].Blocks[0].Nodes[0].Id, "length", Mm(80));
+        });
+        var (original, copy) = (Sel.In(store.State.Graph[part.Id].Blocks[0].Nodes[1]), Sel.In(store.State.Graph[copied].Blocks[0].Nodes[1]));
+        Assert.Same(original.Owed, copy.Owed); // one debt, held at two places
+        await store.Settle();
+
+        Assert.Equal(TopEdges, Sel.In(store.State.Graph[part.Id].Blocks[0].Nodes[1]).Expect);
+        Assert.Equal([80, 30, 0], Sel.In(store.State.Graph[copied].Blocks[0].Nodes[1]).Expect!.Size); // its own, the longer box's
+        Assert.Null(Changed(store.State, store.State.Graph[copied].Blocks[0].Nodes[1].Id));
+
+        // And where both are in one graph from the start, as the tools and the examples fill one.
+        var (a, b) = (Box("a"), N("part.box", ("length", Mm(80)), ("width", Mm(30)), ("height", Mm(10))).WithName("b"));
+        var first = Sel.Edges(Ref(a), ".GroupBy(Axis.Z).Last()");
+        var second = first.Following(argument => Equals(argument, Ref(a)) ? Ref(b) : argument);
+        Assert.Same(first.Owed, second.Owed);
+        var graph = Graph.Of(a, b, N("op.fillet", ("edges", first), ("radius", Mm(1))).WithName("ra"), N("op.fillet", ("edges", second), ("radius", Mm(1))).WithName("rb"));
+        var filled = await Sel.Filled(graph);
+        Assert.Equal(TopEdges, Sel.In(Named(filled, "ra")).Expect);
+        Assert.Equal([80, 30, 0], Sel.In(Named(filled, "rb")).Expect!.Size);
+    }
+
     // ----- 7. The queue is bounded by new debts, not by edits; and nothing waits for ever
 
     /// <summary>An operation for tests that gives 10 mm, and, given 1, first waits until <see cref="Open"/> is set (or

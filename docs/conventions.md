@@ -1056,7 +1056,9 @@ written inline in an argument.
        undo and redo step (`Selectors.Filled`). What a selector is owed has an identity in memory (`Selector.Owed`,
        never in the file and no part of the selector's equality), kept by what keeps the selector (its references
        followed, a copy) and made anew by what makes another of it (another shape, other steps); the store keeps
-       what each was paid, and gives it to any graph that turns up holding one already paid.
+       what each was paid at each place it is written, so a copy and its original in the graph that pays are each
+       paid their own selection, and gives what was first paid to a graph that turns up holding one already paid at
+       a place no shown graph held it at (a node pasted from before the fill).
     4. **No warning while the answer is on its way.** While the shown graph waits to be paid, a node whose result
        would warn `swarf.selection-not-remembered` is shown as being worked out, like any stale result. The warning
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is

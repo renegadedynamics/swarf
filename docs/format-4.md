@@ -470,7 +470,12 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
 What a selector is owed has an identity in the graph in memory, never in the file: it follows the selector through
 every change that keeps it (its shape's reference followed when a step takes its place, a copy) and is made anew by
 every change that makes another selector of it, so a rule changed while the answer was on its way is never paid the
-old rule's answer.
+old rule's answer. A debt is paid **at each place it is written**: where two places in the graph that pays hold the
+same debt (a copy and its original, the copy's shape another solid), each is paid from its own selection, and a copy
+that turns up at a new place while the debt is still owed is owed by its own graph in turn. What was paid is shared
+only with a graph that arrives later holding the selector at a place no shown graph held it at (a node pasted from
+before the fill), which is given what the debt was first paid, and warns if its own selection differs (the third
+review of F5: paid once, the copy remembered what the original selected).
 
 **Its form until F7.** `expect` is `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
 and `normal`): one box round the whole selection, with the thresholds below as weak as "Today" says. The elements,
