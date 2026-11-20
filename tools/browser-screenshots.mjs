@@ -9,15 +9,15 @@
 // after a drag. Console lines
 // go to console.txt beside them. Only the Chrome it started (with its own throwaway profile) is stopped.
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
-import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { findChrome, startChrome, connect } from './web/chrome.mjs';
 
 const [root, out = 'screenshots'] = process.argv.slice(2);
 if (!root) { console.error('usage: node tools/browser-screenshots.mjs <wwwroot> [output folder]'); process.exit(2); }
-const width = 1280, height = 800, port = 8650, debugPort = 9350;
-const chrome = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const width = 1280, height = 800;
+let chrome;
+try { chrome = findChrome(); } catch (e) { console.error(e.message); process.exit(2); }
 await mkdir(out, { recursive: true });
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
@@ -34,46 +34,33 @@ const server = createServer(async (request, response) => {
                               'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', ...config?.globalHeaders })
             .end(await readFile(file));
   } catch { response.writeHead(404).end(); }
-}).listen(port);
-
-const profile = join(tmpdir(), 'swarf-screenshots-profile');
-await rm(profile, { recursive: true, force: true });
-const browser = spawn(chrome, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-  `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
-  '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
+});
+// A port the system picks, so two runs on one machine can't collide.
+await new Promise(resolve => server.listen(0, resolve));
+const port = server.address().port;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lines = [];
-let socket, nextId = 1;
-const pending = new Map();
 const waiters = [];
+let browser, socket;
 try {
-  let target;
-  for (let i = 0; i < 50 && !target; i++) {
-    await sleep(200);
-    try { target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find(t => t.type === 'page'); } catch { }
-  }
-  if (!target) throw new Error('Chrome did not start');
-  socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  socket.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  // A fresh profile each time (chrome.mjs), so the welcome panel always shows.
+  browser = await startChrome({ chrome, name: 'swarf-screenshots', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check'] });
+  socket = await connect(await browser.firstPage(), { onEvent: m => {
     if (m.method === 'Runtime.consoleAPICalled') {
       const text = m.params.args.map(a => a.value ?? a.description ?? '').join(' ');
       lines.push(text);
       waiters.filter(w => text.startsWith(w.prefix)).forEach(w => w.resolve(text));
     }
     if (m.method === 'Runtime.exceptionThrown') lines.push('EXCEPTION: ' + JSON.stringify(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
-  };
-  const send = (method, params = {}) => new Promise(resolve => {
-    const id = nextId++;
-    pending.set(id, resolve);
-    socket.send(JSON.stringify({ id, method, params }));
+  } });
+  const { send } = socket;
+  // The time limit goes once the line has come, so a finished run isn't kept waiting for it.
+  const waitFor = (prefix, ms) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no "${prefix}" line within ${ms / 1000} s`)), ms);
+    waiters.push({ prefix, resolve: text => { clearTimeout(timer); resolve(text); } });
   });
-  const waitFor = (prefix, ms) => Promise.race([
-    new Promise(resolve => waiters.push({ prefix, resolve })),
-    sleep(ms).then(() => { throw new Error(`no "${prefix}" line within ${ms / 1000} s`); })]);
   const shoot = async name => {
     await sleep(400); // a few animation frames
     const r = await send('Page.captureScreenshot', { format: 'png' });
@@ -235,6 +222,6 @@ try {
 } finally {
   await writeFile(join(out, 'console.txt'), lines.join('\n') + '\n');
   socket?.close();
-  browser.kill();
+  await browser?.stop();
   server.close();
 }

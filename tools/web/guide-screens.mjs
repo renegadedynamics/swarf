@@ -1,7 +1,8 @@
 // The user guide's screenshots (docs/user-guide.md): opens each of the app's documentation scenes (DocScenes, in the
 // App project) in the browser build, in headless Chrome, and saves a picture of the page when the scene says it's ready.
 // The browser build draws the 3D view too (WebGL in software), so the pictures show the whole app, as a maker sees it.
-// Only Node's own modules (Node 22 or later); Chrome must be installed (CHROME names it if it isn't in the usual place).
+// Only Node's own modules (Node 22 or later); Chrome must be installed (CHROME names it if it isn't in the usual place),
+// and is started and stopped by chrome.mjs.
 //
 // Several scenes at once, each in a window of its own: a scene keeps one core busy (the single-threaded build, and
 // WebGL in software), and one at a time took about six minutes on CI's four cores. SCREEN_WORKERS sets how many (four,
@@ -11,11 +12,10 @@
 //   node tools/web/guide-screens.mjs artifacts/guide-browser/wwwroot site/src/assets/generated/screens window palette ...
 //   node tools/web/guide-screens.mjs <wwwroot> <output folder> --from site/src/scenes.json   (every scene there is)
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, mkdtemp } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
-import { spawn } from 'node:child_process';
-import { tmpdir, availableParallelism } from 'node:os';
+import { availableParallelism } from 'node:os';
+import { findChrome, startChrome, connect } from './chrome.mjs';
 
 const [root, out, ...rest] = process.argv.slice(2);
 const scenes = rest[0] === '--from' ? JSON.parse(await readFile(rest[1], 'utf8')) : rest;
@@ -24,17 +24,10 @@ if (!root || !out || scenes.length === 0) {
   process.exit(2);
 }
 
-const width = 1280, height = 800, port = 8660, debugPort = 9360;
+const width = 1280, height = 800;
 const workers = Math.max(1, Math.min(Number(process.env.SCREEN_WORKERS) || Math.min(4, availableParallelism()), scenes.length));
-const chrome = process.env.CHROME ?? [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].find(existsSync);
-if (!chrome) {
-  console.error('No Chrome found: set CHROME to its path.');
-  process.exit(2);
-}
+let chrome;
+try { chrome = findChrome(); } catch (e) { console.error(e.message); process.exit(2); }
 
 await mkdir(out, { recursive: true });
 
@@ -51,35 +44,29 @@ const server = createServer(async (request, response) => {
       'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
     response.end(body);
   } catch { response.writeHead(404).end(); }
-}).listen(port, '127.0.0.1');
-
-const profile = await mkdtemp(join(tmpdir(), 'swarf-guide-'));
-const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-  `--window-size=${width},${height}`, '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-first-run',
-  '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
+});
+// A port the system picks, so two runs on one machine can't collide.
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let failed = false;
 
-// A DevTools connection: to the browser, or to one page. Console lines go to the listeners.
-async function connect(url) {
-  const ws = new WebSocket(url);
-  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', reject); });
-  let id = 0;
-  const pending = new Map();
+// A DevTools connection to one page, whose console lines go to the listeners.
+async function connectPage(url) {
   const listeners = new Set();
-  ws.addEventListener('message', e => {
-    const m = JSON.parse(e.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    if (m.method === 'Runtime.consoleAPICalled') {
+  const page = await connect(url, {
+    onEvent: m => {
+      if (m.method !== 'Runtime.consoleAPICalled') return;
       const line = m.params.args.map(a => a.value ?? a.description ?? '').join(' ');
       for (const l of listeners) l(line);
-    }
+    },
   });
-  const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  return { send, listeners, close: () => ws.close() };
+  return { ...page, listeners };
 }
+
+// Resolves once the page has drawn this many frames since it was asked.
+const frames = n => `new Promise(done => { let left = ${n}; const next = () => --left > 0 ? requestAnimationFrame(next) : done(); requestAnimationFrame(next); })`;
 
 // One page takes scenes from the queue until it's empty.
 async function work(page, queue) {
@@ -103,7 +90,9 @@ async function work(page, queue) {
     await page.send('Page.navigate', { url: `http://127.0.0.1:${port}/?scene=${encodeURIComponent(scene)}` });
     try {
       await ready;
-      await sleep(1500); // a few frames for the view to draw what it was given
+      // The view draws what it was given in its next frames. 1.5 s is a good many frames on an idle machine; on a busy
+      // one it may be only a few, so the picture waits for both (taken no sooner than it always was).
+      await Promise.all([sleep(1500), page.send('Runtime.evaluate', { expression: frames(5), awaitPromise: true })]);
       const shot = await page.send('Page.captureScreenshot', { format: 'png' });
       if (!shot.result?.data) throw new Error(`no screenshot: ${JSON.stringify(shot.error ?? shot)}`);
       await writeFile(join(out, `${scene}.png`), Buffer.from(shot.result.data, 'base64'));
@@ -115,18 +104,17 @@ async function work(page, queue) {
   }
 }
 
+let browser;
 try {
-  let version;
-  for (let i = 0; i < 100 && !version; i++) {
-    try { version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json(); } catch { await sleep(200); }
-  }
-  if (!version) throw new Error(`Chrome didn't start (${chrome}).`);
-  const browserSession = await connect(version.webSocketDebuggerUrl);
+  browser = await startChrome({ chrome, name: 'swarf-guide', args: [`--window-size=${width},${height}`,
+    '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-first-run', '--hide-scrollbars',
+    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] });
+  const browserSession = await connect(browser.browserUrl);
   const pages = [];
   for (let i = 0; i < workers; i++) {
     const created = await browserSession.send('Target.createTarget', { url: 'about:blank', newWindow: true });
     if (!created.result?.targetId) throw new Error(`Chrome wouldn't open a window: ${JSON.stringify(created.error ?? created)}`);
-    pages.push(await connect(`ws://127.0.0.1:${debugPort}/devtools/page/${created.result.targetId}`));
+    pages.push(await connectPage(browser.pageUrl(created.result.targetId)));
   }
   const started = Date.now();
   const queue = [...scenes];
@@ -135,7 +123,7 @@ try {
   for (const page of pages) page.close();
   browserSession.close();
 } finally {
-  browser.kill();
+  await browser?.stop();
   server.close();
 }
 process.exit(failed ? 1 : 0);
