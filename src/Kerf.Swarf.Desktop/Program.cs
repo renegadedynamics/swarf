@@ -1,9 +1,12 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.App;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Assist;
+using Kerf.Swarf.Viewer.Desktop;
 using Velopack;
 
 namespace Kerf.Swarf.Desktop;
@@ -14,8 +17,10 @@ internal static class Program
     public static void Main(string[] args)
     {
         // First, before anything else: the installer's and updater's hooks (Velopack). Installed on Windows, Swarf
-        // registers .swarf files as it's installed and removes them as it's uninstalled; the hooks may show nothing.
-        // On a Mac the app bundle declares the file type, and these are no-ops.
+        // registers .swarf files as it's installed, as installing it implies, and removes them as it's uninstalled if
+        // they're still its own; after an update it registers them again only if they're still its own or unclaimed
+        // (FileTypeClaim, C23). The hooks may show nothing. On a Mac the app bundle declares the file type, and these
+        // are no-ops.
         var velopack = VelopackApp.Build();
         if (OperatingSystem.IsWindows())
         {
@@ -31,21 +36,26 @@ internal static class Program
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static VelopackApp WithWindowsHooks(VelopackApp velopack) => velopack
-        .OnAfterInstallFastCallback(_ => Associate())
-        .OnAfterUpdateFastCallback(_ => Associate())
-        .OnBeforeUninstallFastCallback(_ => FileType.Unregister());
+        .OnAfterInstallFastCallback(_ => Associate(afterUpdate: false))
+        .OnAfterUpdateFastCallback(_ => Associate(afterUpdate: true))
+        .OnBeforeUninstallFastCallback(_ => Quietly(FileType.Unregister));
 
-    /// <summary>Registers .swarf files with the installed Swarf, quietly: an install mustn't fail over it.</summary>
+    /// <summary>Registers .swarf files with the installed Swarf, quietly: an install mustn't fail over it. After an
+    /// update, only if they're still this Swarf's (its icon's path and command refreshed) or nothing claims them: one the
+    /// maker has pointed elsewhere since is left so.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void Associate()
+    private static void Associate(bool afterUpdate) => Quietly(() => FileType.Associate(afterUpdate));
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void Quietly(Action registryWork)
     {
         try
         {
-            FileType.Register();
+            registryWork();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
         {
-            // The palette's "Open .swarf files with Swarf" does the same, and says why if it can't.
+            // The palette's "Open .swarf files with this Swarf" does the same, and says why if it can't.
         }
     }
 
@@ -66,19 +76,61 @@ internal static class Program
         // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
         // were set aside, and Swarf says so.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swarf");
-        var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true) };
+        var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true, waits: true) };
         view.UsePreferences(preferences);
         if (preferences.Problem is { } problem)
         {
-            view.ShowMessage(problem, error: false, warning: true);
+            view.ShowMessage(problem, error: false, warning: true, waits: true);
         }
 
         // Recovery copies of unsaved changes beside the preferences, and any an earlier run left offered back. The store
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
 
-        // A newer release, offered (only in an installed Swarf).
-        Updates.CheckInBackground(view);
+        // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
+        if (Rosetta.Translated())
+        {
+            view.ShowMessage(Rosetta.Warning, error: false, warning: true, waits: true);
+        }
+
+        // A view with no OpenGL stays blank and says nothing: Avalonia falls back to drawing in software, which can't host
+        // it. So Swarf says so, saying only what it knows (BlankViewWatch).
+        WatchForABlankView(view);
+
+        // The release workflow's start-up check (StartupCheck): it watches, then quits. It doesn't look for updates, so a
+        // check's answer never depends on GitHub.
+        if (StartupCheck.Report is { } report)
+        {
+            StartupCheck.Watch(view, report, Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase)));
+        }
+        else
+        {
+            // A newer release, offered (only in an installed Swarf).
+            Updates.CheckInBackground(view);
+        }
+
+        // An AppImage on Linux registers nothing: Swarf offers its menu entry and the .swarf file type (LinuxDesktopOffer),
+        // once, after the window is up, and the palette adds or removes them.
+        var appImage = LinuxDesktop.AppImage();
+        if (LinuxDesktop.Doubt is { } doubt)
+        {
+            // It looks like Swarf's own AppImage but failed the test: said, not passed over (it's on standard error too).
+            view.ShowMessage(doubt, error: false, warning: true, waits: true);
+        }
+
+        if (appImage is not null)
+        {
+            var entry = LinuxDesktop.Entry(appImage);
+            var offer = new LinuxDesktopOffer(view, entry, () => LinuxDesktop.RefreshAsync(entry));
+            view.HeadCommands.AddRange(offer.Commands());
+            void Start(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+            {
+                view.AttachedToVisualTree -= Start;
+                Dispatcher.UIThread.Post(() => _ = offer.StartAsync(), DispatcherPriority.Background);
+            }
+
+            view.AttachedToVisualTree += Start;
+        }
 
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
@@ -90,6 +142,16 @@ internal static class Program
         view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => _ = RemoveFromClaudeDesktop(view)));
         view.HeadCommands.Add(new PaletteItem("Use Swarf in Claude Code", "Assistants", Icons.Sparkles, () =>
         {
+            // An AppImage's files are mounted afresh, at a new path, each time it starts, so the command line inside it has
+            // no path Claude Code could keep: the command line released on its own is the one to use.
+            if (appImage is not null)
+            {
+                view.ShowMessage("To use Swarf in Claude Code on Linux, download swarf-linux-x64.tar.gz from Swarf's releases page (https://github.com/renegadedynamics/swarf/releases), " +
+                                 "put the swarf in it on your PATH (~/.local/bin, say), and run this in a terminal: claude mcp add swarf -- swarf mcp. " +
+                                 "The command line inside the AppImage moves each time Swarf starts, so Claude Code can't keep its path.", error: false);
+                return;
+            }
+
             try
             {
                 var (command, arguments) = ClaudeSetup.McpCommand(AppContext.BaseDirectory);
@@ -115,6 +177,30 @@ internal static class Program
                 }
             }));
         }
+    }
+
+    /// <summary>Avalonia's log, passed on to standard error, keeping its report that the view's OpenGL couldn't be set up
+    /// (OpenGlSetupLog); set as the app is built.</summary>
+    internal static OpenGlSetupLog? OpenGlLog { get; private set; }
+
+    /// <summary>Checks the view each second until it has a context (BlankViewWatch): shown means the window is visible,
+    /// not minimised, and the view laid out in it.</summary>
+    private static void WatchForABlankView(MainView view)
+    {
+        DesktopViewer? Viewer() => view.GetVisualDescendants().OfType<DesktopViewer>().FirstOrDefault();
+        bool Shown() => TopLevel.GetTopLevel(view) is Window { IsVisible: true } window && window.WindowState != WindowState.Minimized &&
+                        Viewer() is { IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 } };
+        var watch = new BlankViewWatch(view, Shown, () => Viewer()?.Context, () => OpenGlLog?.Failure, TimeProvider.System);
+        var timer = new DispatcherTimer { Interval = BlankViewWatch.Interval };
+        timer.Tick += (_, _) =>
+        {
+            watch.Check();
+            if (watch.Done)
+            {
+                timer.Stop();
+            }
+        };
+        timer.Start();
     }
 
     /// <summary>Adds Swarf to Claude Desktop's settings, after asking (it's another app's file).</summary>
@@ -154,8 +240,35 @@ internal static class Program
 
     // Also used by Avalonia's designer. Windows keeps Avalonia's default rendering, ANGLE (C4). On a Mac, Avalonia's
     // default is Metal, which can't host the viewer's OpenGL control: the view stayed blank, so OpenGL comes first there.
-    // Software is the fallback if a Mac has no OpenGL, and then the view says it can't draw.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
-        .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
-        .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
+    // Software is the fallback if a Mac has no OpenGL, and then BlankViewWatch says the view can't draw.
+    // Linux keeps Avalonia's order: X11 (under Wayland, through XWayland: Avalonia.Desktop 12.1.6 brings no Wayland
+    // backend) with GLX first and software after (X11PlatformOptions.RenderingMode). GLX gives desktop OpenGL, which the
+    // view draws with as on a Mac (DesktopGl). One thing is changed, deliberately: Avalonia refuses two GLX renderers by
+    // default, and draws in software instead, where Swarf's view can't draw at all. They are llvmpipe, Mesa's software
+    // OpenGL ("usually means that something in the system is horribly misconfigured and sometimes attempts to use GLX
+    // might cause a segfault"), and SVGA3D, VMware's virtual GPU ("various glitches like parts of the UI not being
+    // rendered"). Swarf lets both draw: a chance of drawing beats a view certain to be blank, on a machine without a
+    // graphics driver or in a VMware guest. Found by the release's start-up check, which runs on llvmpipe. Where that
+    // crashes or glitches, SWARF_AVALONIA_GLX_BLACKLIST=1 puts Avalonia's list back (GlxRenderers; the guide's
+    // troubleshooting page), and Swarf opens, saying the view has no OpenGL.
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var x11 = new X11PlatformOptions();
+        if (GlxRenderers.Blacklist(Environment.GetEnvironmentVariable) is { } blacklist)
+        {
+            x11.GlxRendererBlacklist = blacklist;
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            Console.Error.WriteLine($"Swarf: {GlxRenderers.Variable} is set, so Avalonia's own GLX blacklist is kept ({string.Join(", ", GlxRenderers.AvaloniasBlacklist)}): " +
+                                    "on those renderers the window is drawn in software, and the 3D view can't draw.");
+        }
+
+        var builder = AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
+            .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
+            .With(x11)
+            .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
+        Avalonia.Logging.Logger.Sink = OpenGlLog = new OpenGlSetupLog(Avalonia.Logging.Logger.Sink);
+        return builder;
+    }
 }

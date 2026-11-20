@@ -33,7 +33,7 @@ public sealed partial class MainView
     {
         _recoveryStore = store;
         _autosave = new Autosave(store, Store, () => Files.CurrentPath, () => _onDisk, write ?? (g => GraphFile.Write(g, Store.Registry)),
-            (message, warning) => ShowMessage(message, error: false, warning: warning), timer ?? new DispatcherAutosaveTimer(Autosave.Delay));
+            (message, warning) => ShowMessage(message, error: false, warning: warning, waits: warning), timer ?? new DispatcherAutosaveTimer(Autosave.Delay));
 
         _ = OfferLeftAsync(store);
     }
@@ -316,13 +316,15 @@ public sealed partial class MainView
         }
 
         var answer = new TaskCompletionSource<string>();
+        BannerMessage? asked = null;
         void Answer(string said)
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             answer.TrySetResult(said);
         }
 
-        var text = Ui.Text($"{Store.State.FileName ?? "This graph"} has unsaved changes. Save them before closing?");
+        var question = $"{Store.State.FileName ?? "This graph"} has unsaved changes. Save them before closing?";
+        var text = Ui.Text(question);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
         var save = Ui.Button("Save", () => Answer("save"), accent: true);
@@ -331,12 +333,11 @@ public sealed partial class MainView
         discard.Name = "CloseDiscard";
         var cancel = Ui.Button("Cancel", () => Answer("cancel"));
         cancel.Name = "CloseCancel";
-        _banner.Child = new StackPanel
+        asked = Ask(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, discard, cancel } } },
-        };
-        _banner.IsVisible = true;
+        }, unprompted: false); // the maker is closing the window
 
         switch (await answer.Task)
         {

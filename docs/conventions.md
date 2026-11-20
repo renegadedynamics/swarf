@@ -132,6 +132,76 @@ OpenGL control, so the view stayed blank and only Avalonia's trace said why. The
 3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
 warnings now go to standard error, not only to the trace.
 
+*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
+(Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
+OpenGL, which `DesktopGl` already serves. One setting is changed, deliberately: Avalonia refuses two GLX renderers by
+default and draws the window in software instead, where Swarf's view can't draw at all. They are **llvmpipe**, Mesa's
+software OpenGL, because getting it "usually means that something in the system is horribly misconfigured and
+sometimes attempts to use GLX might cause a segfault", and **SVGA3D**, VMware's virtual GPU, for "various glitches like
+parts of the UI not being rendered". The desktop head empties `GlxRendererBlacklist`, letting both draw: without OpenGL
+the view is certainly blank, so a chance of drawing, with those risks, is the better default. A machine without a
+graphics driver then draws everything through llvmpipe, slowly but completely. Where that crashes or glitches,
+`SWARF_AVALONIA_GLX_BLACKLIST=1` puts Avalonia's list back (`GlxRenderers`; the guide's troubleshooting page), and Swarf
+opens drawn in software, saying the view has no OpenGL. In the desktop head, on Windows, macOS and Linux alike (the
+browser and VS Code heads draw with WebGL and say their own failures), a view without an OpenGL context is said
+(`BlankViewWatch`), and only what is known: nothing while the window isn't shown; "hasn't been able to draw yet", a
+warning with no cause, once it has been shown fifteen seconds without a context; "can't draw", an error with
+Avalonia's words and advice that fits the platform (a driver on Windows and Linux; on a Mac, which has no driver to
+update, a virtual machine or remote session), only when Avalonia has logged that it couldn't set the view's OpenGL up
+(`OpenGlSetupLog`; on Linux and Windows the platform's own reason is kept beside it, while on a Mac Avalonia logs
+none); and whatever was said is withdrawn when a context appears. Either is kept in the banner until dismissed or
+withdrawn, not replaced by whatever is said next. The release workflow's start-up check found the refusal, and
+proves the AppImage draws on llvmpipe.
+
+*Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)), for the owner: in the interpreted build each Kerf
+assembly is its own file, loaded by name and checked against a SHA-256 hash in the runtime's manifest. A swapped file
+loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are updated, but in a trimmed build the
+replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
+had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
+be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
+
+*Found in the AOT spike* ([write-up](spikes/browser-aot.md)), with Kerf 0.8.0, which fixed that bug: AOT runs, with no
+trimming warnings, and gives the interpreted build's results to the bit; evaluation is 4.3 times quicker
+single-threaded and 5.2 times multithreaded (about 5 and 3.5 times slower than the desktop, against about 20). The
+download is 21.2 MB compressed against 10.8 MB, and each AOT build takes about 11.5 minutes on GitHub's runners against
+about 2.
+
+**C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
+start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
+reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
+
+**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
+(12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
+doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
+*proposed*): .NET 10 (moving to .NET 11 when Kerf's next version supports it; owner, 15 November 2026, roadmap step 10), nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
+uses). Avalonia's headless platform for UI tests and screenshots. And, from the spikes below: the browser head needs
+the `wasm-tools` workload; it has two builds, multithreaded for the web app (served with COOP and COEP headers) and
+single-threaded for VS Code, each built in its own clean folder; Windows keeps Avalonia's default rendering (ANGLE).
+
+*Found in spike B* ([write-up](spikes/b-viewer-drawing.md)): the browser head needs the .NET `wasm-tools` workload,
+because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
+Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
+presented at about 40 fps where ANGLE reached 60.
+
+*Found building the VS Code viewer on macOS* (19 November 2026): Homebrew's .NET SDK (built from source) takes the
+`wasm-tools` workload without complaint, but its builds don't see it, so SkiaSharp's native library is left out (the
+same warning, and a page that stops at start-up). Build browser heads with Microsoft's SDK (from dot.net or its
+installer), as CI does.
+
+*Found on the first run on macOS* (17 November 2026): Avalonia's default there is Metal, which can't host the viewer's
+OpenGL control, so the view stayed blank and only Avalonia's trace said why. The desktop head asks for OpenGL on a Mac
+(software as the fallback), and a Mac's OpenGL is desktop 4.1 core, which refuses GLSL ES: the shaders stay GLSL ES
+3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
+warnings now go to standard error, not only to the trace.
+
+*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
+(Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
+OpenGL, which `DesktopGl` already serves. One setting: Avalonia refuses GLX from Mesa's software renderer, llvmpipe,
+and draws in software instead, which can't host the view, so on a machine without a graphics driver the view was blank.
+The desktop head empties `GlxRendererBlacklist`, so such a machine draws everything through llvmpipe, slowly but
+completely, and in the desktop head a view still without an OpenGL context fifteen seconds after its window was shown
+is said (`BlankViewWatch`). The release workflow's start-up check found both, and proves the AppImage draws on llvmpipe.
+
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
@@ -901,7 +971,7 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   tell an open tab's copy from a closed one's, and says so once. The web app's older single copy (`swarf.autosave`)
   is moved to a key of its own when first found.
 - **A copy left by an earlier run is offered, never restored or discarded unasked:** in a panel of its own at the top
-  of the sidebar (not the banner, which other messages replace), with the file's name, when it was last changed, and
+  of the sidebar (not the banner, where it would wait behind other messages), with the file's name, when it was last changed, and
   whether the file has changed on disk since or gone (a SHA-256 of the file's bytes as Swarf last read or wrote them).
   A restored graph's file is the copy's own, or none if that can't be opened or read (said): never the document open
   before. **Discard** moves the copy aside for 30 days (`discarded` beside the recovery folder; `swarf.discarded.*` in
@@ -915,8 +985,37 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   to the file as it is then, re-read, so two Swarfs running at once keep each other's changes. One that can't be read
   is moved aside (`preferences.unreadable-<date>.json`), Swarf starts with the defaults, and says so once; one that
   can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
-  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask
-  again".
+  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8), "Don't ask
+  again", and (Linux, as an AppImage) the answer to the applications-menu offer.
+- **A failure said or a question asked in the banner is kept until the maker has dealt with it.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026, by the session directing that work). An error, a warning that
+  reports a failure, a question or an offer waits its turn: what is said meanwhile waits behind it, the banner says how
+  many wait, and the next shows when it's dismissed or answered (`MainView.Messages`). A passing notice ("Copied box1.")
+  is replaced by the next message, as before. A question the maker's own action has just asked for (closing the
+  window, New or Open with unsaved changes, deleting, moving or splicing what others use) doesn't wait, as a click
+  must get a visible answer: it's shown at once, and what it displaces waits at the front, to be shown again once the
+  question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
+  questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
+  update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
+  once dismissed.
+- **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
+  owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
+  for the maker, and the uninstaller removing Swarf's own classes whenever they still open this Swarf, whatever Open
+  with says (left, they would open a program that's gone). An update registers it again only where it's still this
+  Swarf's or nothing claims it (`FileTypeClaim`): one the maker has pointed elsewhere since, in Open with or with
+  another program, is left so (before, every update took it back). The registry work is run on Windows in CI
+  (`FileTypeRegistryTests`), and the release workflow installs and uninstalls the real package. Claude Desktop's settings are changed only when
+  asked. On Linux the menu entry, icons and `.swarf` MIME type are offered once at the first run as an AppImage
+  (`LinuxDesktopOffer`), never written unasked, and the palette adds and removes them. Once added they're kept pointing
+  at the AppImage: if the AppImage they start has gone (it moved), they follow this one and say so; if it's still there,
+  it's another copy's, and Swarf asks before taking them ("Swarf's menu entry starts the copy at X. Start this one
+  instead?"), remembering a no for this copy and that copy together while the entry starts that copy (a third copy is
+  still asked). Removed from outside Swarf, they're left removed, and
+  that's said. Swarf counts as an AppImage only when its own program is in `$APPDIR` as Velopack packs it
+  (`RunningAppImage`, comparing real paths, symbolic links followed), never on `$APPIMAGE` alone, which another
+  AppImage's programs pass on; where it looks like one (Velopack's updater beside it) but the test fails, it says so,
+  with the paths, on standard error and in the window.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's

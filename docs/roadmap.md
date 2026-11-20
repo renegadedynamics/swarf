@@ -372,7 +372,9 @@ parameter can drive, export settings; F13 closing the window (the draft counter 
 promise is written down); F14 the made-by selector step.
 
 **Still to do beyond format 4:** the rest of phase 2 (drawing in context, the sketch tools, the model ghosted behind
-the selected node); all of phase 3; phase 4 but for the packages.
+the selected node); all of phase 3; phase 4 but for the packages. Desktop packages for Linux (an AppImage) and for
+Intel Macs are built by the release workflow from 0.2.0 (release-0.1.0.md, "The platforms"), checked there only, and
+wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -513,7 +515,7 @@ part. Each is closed where the table says.
 | No printability checks | Phase 3 |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
-| An unsigned installer; no Linux package; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
+| An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
 | A file format that later versions can't open | Allowed until 1.0 by the owner's terms; the promise from 1.0 on |
 
 ## Later

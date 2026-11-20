@@ -47,19 +47,22 @@ connection to load.
 
 ## Which computers does it run on?
 
-- **The desktop app:** Windows (x64), with an installer, and macOS on Apple silicon, with an installer package, from
-  the [releases page](https://github.com/renegadedynamics/swarf/releases). There's no Linux package, and none for an
-  Intel Mac.
+- **The desktop app:** Windows (x64), with an installer; macOS on Apple silicon and on Intel, each with an installer
+  package of its own; and Linux (x64), as an AppImage. All are on the
+  [releases page](https://github.com/renegadedynamics/swarf/releases), and [installing Swarf](/swarf/start/install/)
+  says which to take. The Linux and Intel Mac packages are new, and so far tried only by the release's automatic
+  checks.
 - **The web app** runs in a recent Chrome, Edge, Firefox or Safari with WebGL 2, on any system, by invitation while
   it's in beta. It's compiled ahead of time, so it works out shapes three to five times slower than the desktop app
   rather than twenty; see [troubleshooting](/swarf/help/troubleshooting/#the-web-app-wont-start-or-runs-slowly).
 - **The `swarf` command line** comes with the desktop app, and each release has it on its own for Windows (x64),
-  macOS (Apple silicon) and Linux (x64).
+  macOS (Apple silicon and Intel) and Linux (x64).
 - **The VS Code extension,** which shows models made by your own C# programs beside the code, isn't published yet.
 
-**On Linux,** use the web app, and the command line for Claude Code. Or build the desktop app from its source: the
-[README](https://github.com/renegadedynamics/swarf#building) says how (the .NET SDK, then `dotnet run` on the desktop
-project). It isn't packaged or released for Linux, so it has had less use there than on Windows and a Mac.
+**On Linux,** the AppImage needs a desktop that runs X11 programs (a Wayland desktop runs it through XWayland, as most
+do) and OpenGL 3.3, which any graphics driver of the last ten years has. For Claude Code, use the `swarf` command line
+released on its own (see [Swarf with Claude Code](/swarf/claude/claude-code/)). You can also build the desktop app
+from its source: the [README](https://github.com/renegadedynamics/swarf#building) says how.
 
 ## Can Claude help me design?
 

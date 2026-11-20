@@ -4,8 +4,14 @@
 #                 archive holding a file called swarf;
 #   skill         the Swarf skill for Claude Code, as swarf-skill.zip;
 #   windows       the Windows installer (Velopack): Swarf-win-Setup.exe, and the files its updates read;
-#   macos         the macOS installer (Velopack, release-0.1.0.md, A3): Swarf-osx-Setup.pkg, Swarf-osx-Portable.zip
-#                 and the files its updates read; signed and notarised (packaging/macos/pack.sh);
+#   macos         the macOS installers (Velopack, release-0.1.0.md, A3 and "The platforms"), one for each kind of Mac,
+#                 signed and notarised (packaging/macos/pack.sh): for Apple silicon Swarf-osx-Setup.pkg,
+#                 Swarf-osx-Portable.zip and releases.osx.json (the default channel, as 0.1); for Intel
+#                 Swarf-osx-x64-Setup.pkg, Swarf-osx-x64-Portable.zip and releases.osx-x64.json (a channel of its own);
+#   linux         the Linux package (Velopack): Swarf.AppImage and the files its updates read (releases.linux.json),
+#                 started under a virtual display to prove it draws;
+# Start-up checks: Windows and Linux run the full one (the window shown, the graph worked out, the view drawn with
+# OpenGL); the Macs run a weaker one, which doesn't check the view at all, as GitHub's Macs have no OpenGL, and says so.
 #   attach        all of it on the GitHub release for the tag, made as a draft and published once filled (releases
 #                 here are immutable); a tag with a hyphen (-rc.1) is a prerelease.
 # Run by hand, it builds everything and attaches nothing, as a check; the macOS installer is then signed only if the
@@ -27,6 +33,10 @@ env:
   # VERSION: MSBuild reads environment variables as properties, ignoring case, so VERSION became every project's Version,
   # and v0.1.0-rc.1 isn't one NuGet accepts. The guide's dotnet run then failed to restore (v0.1.0-rc.1, 17 November).
   RELEASE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.1.0-check.{0}', github.run_number) }}
+  # What every platform's start-up check must have in its view's scene for tests/files/4/bracket.swarf: the document's
+  # final node, meshed, and its face count (StartupCheck reports "shown: <node>, <n> faces"). The same on all four, so a
+  # platform that shows an older node, or meshes the shape differently, fails. Changed only with that file.
+  STARTUP_SHOWN: 'node 11, 19 faces'
 
 jobs:
   guide:
@@ -60,11 +70,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows x64 and Apple silicon, as the installers; and Linux, for Claude Code there (owner).
+        # A command line for each desktop package's platform. The Intel Mac's is built on the Apple-silicon runner, as
+        # its app is (the macos job says why), and run under Rosetta 2 to check it: run is what it's started with.
         include:
-          - { rid: win-x64, os: windows-latest, exe: swarf.exe }
-          - { rid: osx-arm64, os: macos-latest, exe: swarf }
-          - { rid: linux-x64, os: ubuntu-latest, exe: swarf }
+          - { rid: win-x64, os: windows-latest, exe: swarf.exe, run: '' }
+          - { rid: osx-arm64, os: macos-latest, exe: swarf, run: '' }
+          - { rid: osx-x64, os: macos-latest, exe: swarf, run: 'arch -x86_64' }
+          - { rid: linux-x64, os: ubuntu-latest, exe: swarf, run: '' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -74,9 +86,15 @@ jobs:
       - name: Publish
         shell: bash
         run: dotnet publish src/Kerf.Swarf.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:DebugType=none -p:Version=${RELEASE_VERSION#v} -o out
-      # A smoke test: the list of operations.
+      - name: Rosetta 2, to run the Intel build
+        if: matrix.rid == 'osx-x64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+      # A smoke test: the list of operations, as the platform's own program (lipo says which it is).
       - name: Check it runs
-        run: ./out/${{ matrix.exe }} ops box
+        shell: bash
+        run: |
+          if [ "${{ matrix.rid }}" = osx-x64 ]; then [ "$(lipo -archs out/swarf)" = x86_64 ]; fi
+          ${{ matrix.run }} ./out/${{ matrix.exe }} ops box
       # One archive a platform holding a file called swarf (swarf.exe on Windows), so nothing needs renaming, and macOS's
       # and Linux's tar keeps it runnable (release-0.1.0.md, B6).
       - name: Archive it
@@ -129,21 +147,84 @@ jobs:
           test -f publish/Swarf.exe && test -f publish/guide/index.html && test -f publish/cli/swarf.exe && test -f publish/cli/skill/swarf/SKILL.md
           ! find publish -name '*.pdb' | grep -q .
           ./publish/cli/swarf.exe ops box
+      # The FULL start-up check: the program the installer packs, started with a graph to open, proving it makes its
+      # window, meshes the graph's result (STARTUP_SHOWN) and draws the view (StartupCheck in the desktop head: it quits
+      # by itself, 0 if it drew, 1 if not).
+      - name: Check it starts and draws
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          SWARF_STARTUP_CHECK: ${{ runner.temp }}\startup.txt
+        run: |
+          $p = Start-Process -FilePath publish\Swarf.exe -ArgumentList "`"$PWD\tests\files\4\bracket.swarf`"" -PassThru -Wait
+          Get-Content $env:SWARF_STARTUP_CHECK -ErrorAction SilentlyContinue
+          if (-not (Test-Path $env:SWARF_STARTUP_CHECK)) { Write-Error "Swarf left no report: it didn't get as far as its window (exit $($p.ExitCode))." }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Select-String -Path $env:SWARF_STARTUP_CHECK -SimpleMatch "; shown: $env:STARTUP_SHOWN;" -Quiet)) { Write-Error "The view didn't show $env:STARTUP_SHOWN."; exit 1 }
       - name: Pack
         shell: bash
         run: |
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
           ./.tools/vpk pack --packId Swarf --packVersion ${RELEASE_VERSION#v} --packDir publish --mainExe Swarf.exe \
             --packTitle Swarf --packAuthors "Swarf contributors" --icon assets/logo/swarf.ico --runtime win-x64 --outputDir releases
+      # The installer's and uninstaller's real hooks (Program's Velopack callbacks, FileType): the packed installer run
+      # silently on the runner, as a maker's would run it, and the uninstaller after it. Velopack 1.2.161's switches:
+      # Setup.exe --silent installs to %LOCALAPPDATA%\Swarf and, silent, doesn't start the app (setup.rs, install.rs);
+      # Update.exe --silent uninstall runs the uninstall hook and removes the install (update.rs, uninstall.rs). Before
+      # uninstalling, the maker is made to have chosen another program in Open with (Explorer's UserChoice): Swarf's own
+      # classes must still go, as they'd open a program that's gone (C23).
+      - name: Install it, check .swarf is registered, and uninstall it
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $classes = 'HKCU:\Software\Classes'
+          $choice = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.swarf'
+          if ((Test-Path "$classes\.swarf") -or (Test-Path "$classes\Swarf.Graph")) { throw "The runner already has .swarf registered: the check would prove nothing." }
+          $install = Start-Process -FilePath (Resolve-Path releases\Swarf-win-Setup.exe) -ArgumentList '--silent' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "The installer failed (exit $($install.ExitCode)); its log is in %LOCALAPPDATA%\Swarf." }
+          $program = Join-Path $env:LOCALAPPDATA 'Swarf\current\Swarf.exe'
+          if (-not (Test-Path $program)) { throw "Swarf isn't installed at $program." }
+          $progId = (Get-ItemProperty -Path "$classes\.swarf" -ErrorAction Stop).'(default)'
+          $command = (Get-ItemProperty -Path "$classes\Swarf.Graph\shell\open\command" -ErrorAction Stop).'(default)'
+          $icon = (Get-ItemProperty -Path "$classes\Swarf.Graph\DefaultIcon" -ErrorAction Stop).'(default)'
+          "Installed at $program"
+          "HKCU\Software\Classes\.swarf: $progId"
+          "HKCU\Software\Classes\Swarf.Graph\shell\open\command: $command"
+          "HKCU\Software\Classes\Swarf.Graph\DefaultIcon: $icon"
+          if ($progId -ne 'Swarf.Graph') { throw ".swarf isn't Swarf.Graph's after installing." }
+          if ($command -ne "`"$program`" `"%1`"") { throw "Swarf.Graph's open command doesn't start the installed Swarf." }
+          if (-not (Test-Path $icon)) { throw "Swarf.Graph's icon isn't there: $icon" }
+          New-Item -Path "$choice\UserChoice" -Force | Out-Null
+          Set-ItemProperty -Path "$choice\UserChoice" -Name ProgId -Value 'Applications\notepad.exe'
+          $uninstall = Start-Process -FilePath (Join-Path $env:LOCALAPPDATA 'Swarf\Update.exe') -ArgumentList '--silent', 'uninstall' -PassThru -Wait
+          "Uninstaller's exit: $($uninstall.ExitCode)"
+          Remove-Item -Path $choice -Recurse -Force
+          if ($uninstall.ExitCode -ne 0) { throw "The uninstaller failed (exit $($uninstall.ExitCode))." }
+          if (Test-Path "$classes\.swarf") { throw ".swarf is still registered after uninstalling." }
+          if (Test-Path "$classes\Swarf.Graph") { throw "Swarf.Graph is still registered after uninstalling." }
+          "After uninstalling: .swarf and Swarf.Graph are gone from HKCU\Software\Classes; Swarf's program still there: $(Test-Path $program)."
       - uses: actions/upload-artifact@v7
         with:
           name: swarf-windows
           path: releases/*
 
   macos:
-    name: The macOS installer
+    name: The macOS installer (${{ matrix.kind }})
     needs: guide
-    runs-on: macos-latest   # Apple silicon
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two kinds of Mac (pack.sh): Apple silicon on Velopack's default channel, as 0.1 shipped; Intel on a
+        # channel of its own, so their files and update feeds don't collide.
+        include:
+          - { rid: osx-arm64, kind: Apple silicon, pkg: Swarf-osx-Setup.pkg, run: '', artifact: swarf-macos }
+          - { rid: osx-x64, kind: Intel, pkg: Swarf-osx-x64-Setup.pkg, run: 'arch -x86_64', artifact: swarf-macos-x64 }
+    # Both on Apple silicon: the Intel build is cross-published there (.NET compiles ReadyToRun for x64 on arm64) and
+    # its programs run under Rosetta 2 for the checks, never skipped. Not GitHub's Intel runners (macos-15-intel,
+    # macos-26-intel): GitHub has said Intel macOS ends with the macOS 15 image in 2027, and the newer one has no date of
+    # its own, so the release would hang on runners with a near end. Rosetta has an end too (Apple: through macOS 27),
+    # but only the checks lean on it, and they fail, saying so, when it goes (release-0.1.0.md, "The platforms").
+    runs-on: macos-latest
     env:
       # Signed and notarised from the repository's secrets (packaging/macos/pack.sh): MACOS_CERTIFICATES_P12 is a .p12
       # holding the Developer ID Application and Developer ID Installer certificates with their keys, base64-encoded,
@@ -161,12 +242,15 @@ jobs:
           path: site/dist
       # Self-contained, ReadyToRun, the guide inside and the command line in cli/ (Kerf.Swarf.Desktop.csproj).
       - name: Publish
-        run: dotnet publish src/Kerf.Swarf.Desktop -c Release -r osx-arm64 --self-contained -p:Version=${RELEASE_VERSION#v} -o publish
+        run: dotnet publish src/Kerf.Swarf.Desktop -c Release -r ${{ matrix.rid }} --self-contained -p:Version=${RELEASE_VERSION#v} -o publish
+      - name: Rosetta 2, to run the Intel build
+        if: matrix.rid == 'osx-x64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - name: Check the publish
         run: |
           test -f publish/Swarf && test -f publish/guide/index.html && test -f publish/cli/swarf && test -f publish/cli/skill/swarf/SKILL.md
           ! find publish -name '*.pdb' | grep -q .
-          ./publish/cli/swarf ops box
+          ${{ matrix.run }} ./publish/cli/swarf ops box
       # A keychain of the job's own, deleted at the end: the certificates, and notarytool's credentials as a profile.
       - name: Set up signing
         if: env.HAS_SIGNING == 'true'
@@ -207,29 +291,133 @@ jobs:
           SWARF_REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-') && '1' || '0' }}
         run: |
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
-          VPK=./.tools/vpk packaging/macos/pack.sh "${RELEASE_VERSION#v}" publish releases
+          VPK=./.tools/vpk packaging/macos/pack.sh "${RELEASE_VERSION#v}" publish releases ${{ matrix.rid }}
           if [ "$HAS_SIGNING" != true ]; then
-            echo "::warning title=macOS installer unsigned::Swarf-osx-Setup.pkg isn't signed or notarised: Gatekeeper blocks it until it's allowed under System Settings, Privacy & Security, Open Anyway."
+            echo "::warning title=macOS installer unsigned (${{ matrix.kind }})::${{ matrix.pkg }} isn't signed or notarised: Gatekeeper blocks it until it's allowed under System Settings, Privacy & Security, Open Anyway."
           fi
       - name: Remove the signing keychain
         if: always() && env.SWARF_KEYCHAIN != ''
         run: security delete-keychain "$SWARF_KEYCHAIN"
+      # A WEAKER start-up check than Windows' and Linux's, and named so: GitHub's macOS runners are virtual machines
+      # whose window server gives Avalonia no OpenGL ("Compositor backend doesn't support GPU interop"), so the view
+      # can't get a context there on any build (run 44719486709, on both kinds of Mac). So this asks nothing of the view
+      # (SWARF_STARTUP_CHECK_WITHOUT_VIEW): the packed app (the portable zip's, which the installer holds) is started
+      # with a graph, as this kind of Mac's program (the Intel one under Rosetta 2), and passes if it starts, shows its
+      # window, works the graph out and meshes its result into the view's scene (no OpenGL needed), the same node and
+      # face count as every other platform (STARTUP_SHOWN). Its report begins "STARTED; the view was not checked: this
+      # runner has no OpenGL", and the step fails unless it does. The Mac's view is proved only on a real Mac (release-0.1.0.md,
+      # "The platforms").
+      - name: Check it starts (the view not checked; this runner has no OpenGL)
+        timeout-minutes: 5
+        env:
+          SWARF_STARTUP_CHECK: ${{ runner.temp }}/startup.txt
+          SWARF_STARTUP_CHECK_WITHOUT_VIEW: 1
+        run: |
+          portable=$(ls releases/*-Portable.zip)
+          ditto -x -k "$portable" "$RUNNER_TEMP/started"
+          program="$RUNNER_TEMP/started/Swarf.app/Contents/MacOS/Swarf"
+          if [ "${{ matrix.rid }}" = osx-x64 ]; then [ "$(lipo -archs "$program")" = x86_64 ]; fi
+          status=0
+          ${{ matrix.run }} "$program" "$PWD/tests/files/4/bracket.swarf" || status=$?
+          cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
+          [ "$status" = 0 ] || exit $status
+          grep -q '^STARTED; the view was not checked: this runner has no OpenGL' "$SWARF_STARTUP_CHECK"
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view's scene didn't hold $STARTUP_SHOWN."; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
-          name: swarf-macos
+          name: ${{ matrix.artifact }}
+          path: releases/*
+
+  # The Linux package (release-0.1.0.md, "The platforms"): an AppImage, which Velopack makes from the publish (with
+  # mksquashfs, from squashfs-tools) and updates by moving the new one over the old file. Velopack's default channel
+  # for Linux, linux: Swarf.AppImage, Swarf-<version>-linux-full.nupkg, releases.linux.json, assets.linux.json and
+  # RELEASES-linux. Nothing here collides with the other packages' files.
+  linux:
+    name: The Linux AppImage
+    needs: guide
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: guide
+          path: site/dist
+      # Self-contained, ReadyToRun, the guide inside and the command line in cli/ (Kerf.Swarf.Desktop.csproj).
+      - name: Publish
+        run: dotnet publish src/Kerf.Swarf.Desktop -c Release -r linux-x64 --self-contained -p:Version=${RELEASE_VERSION#v} -o publish
+      - name: Check the publish
+        run: |
+          test -x publish/Swarf && test -f publish/guide/index.html && test -x publish/cli/swarf && test -f publish/cli/skill/swarf/SKILL.md
+          ! find publish -name '*.pdb' | grep -q .
+          ./publish/cli/swarf ops box
+      # mksquashfs for the AppImage; and, for the start-up check, a virtual display (Xvfb, with GLX) and Mesa's software
+      # OpenGL (llvmpipe), as runners have no GPU.
+      - name: Install the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends squashfs-tools xvfb xauth libgl1-mesa-dri libglx-mesa0 libegl1 libice6 libsm6 libfontconfig1
+      - name: Pack
+        run: |
+          dotnet tool install vpk --version 1.2.161 --tool-path .tools
+          ./.tools/vpk pack --packId Swarf --packVersion ${RELEASE_VERSION#v} --packDir publish --mainExe Swarf \
+            --packTitle Swarf --packAuthors "Swarf contributors" --icon assets/logo/swarf-256.png \
+            --categories "Graphics;3DGraphics;Engineering" --runtime linux-x64 --outputDir releases
+      # What the AppImage holds, unpacked as a desktop never sees it: the app, the guide, the command line (run), the
+      # skill, Velopack's updater and the package's own channel, which its updates are read by.
+      - name: Check the AppImage
+        run: |
+          test -x releases/Swarf.AppImage && test -f releases/releases.linux.json
+          ls releases/Swarf-*-linux-full.nupkg
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/releases/Swarf.AppImage" --appimage-extract >/dev/null)
+          bin="$RUNNER_TEMP/squashfs-root/usr/bin"
+          test -x "$bin/Swarf" && test -f "$bin/guide/index.html" && test -x "$bin/cli/swarf" && test -f "$bin/cli/skill/swarf/SKILL.md" && test -x "$bin/UpdateNix"
+          grep -q '<channel>linux</channel>' "$bin/sq.version"
+          "$bin/cli/swarf" ops box
+      # The FULL start-up check, as Windows': the AppImage itself, started as a maker would start it, under a virtual
+      # display with software OpenGL, with a graph to open: it must make its window, open and work out the graph, and
+      # draw it, then quit by itself (StartupCheck in the desktop head; 0 if it drew, 1 if not). Runners have no FUSE, so
+      # the AppImage extracts itself and runs (APPIMAGE_EXTRACT_AND_RUN), which sets $APPIMAGE and $APPDIR as a mounted
+      # one does; the report must name this AppImage as the one Swarf runs from (RunningAppImage), which the menu
+      # entry and updates rely on.
+      - name: Check it starts and draws
+        timeout-minutes: 5
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          LIBGL_ALWAYS_SOFTWARE: 1
+          SWARF_STARTUP_CHECK: ${{ runner.temp }}/startup.txt
+        run: |
+          status=0
+          xvfb-run -a -s "-screen 0 1600x1000x24" ./releases/Swarf.AppImage "$PWD/tests/files/4/bracket.swarf" || status=$?
+          cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
+          [ "$status" = 0 ] || exit $status
+          grep -q "; AppImage: $PWD/releases/Swarf.AppImage\$" "$SWARF_STARTUP_CHECK" || { echo "Swarf didn't take itself for this AppImage."; exit 1; }
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view didn't show $STARTUP_SHOWN."; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: swarf-linux
           path: releases/*
 
   attach:
     name: Attach to the release
-    needs: [command-line, skill, windows, macos]
+    needs: [command-line, skill, windows, macos, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: swarf-*
-          path: dist
-          merge-multiple: true
+          path: jobs
+      # Every job's files in one folder, refusing two of one name: merged quietly, one package's file (an update feed,
+      # say) would replace another's, and that package's copies would read the wrong feed.
+      - name: Put them together, checking no two have one name
+        run: |
+          duplicates=$(find jobs -type f -printf '%f\n' | sort | uniq -d)
+          [ -z "$duplicates" ] || { echo "::error::Two jobs made files of the same name: $duplicates"; exit 1; }
+          mkdir dist && find jobs -type f -exec mv {} dist/ \;
+          ls -l dist
       # The repository's releases are immutable (GitHub's setting): once published, nothing can be added to one, and its
       # tag can't move. So the release is made as a draft, filled, and published last. A re-run picks up the draft; a
       # tag whose release is already published fails, saying so, rather than leaving it half-filled

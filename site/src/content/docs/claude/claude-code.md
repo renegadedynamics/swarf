@@ -34,12 +34,13 @@ with your Claude account. Check it works by running `claude` in a terminal.
 `swarf` is Swarf's command-line program. Claude uses it in both ways: the live way starts `swarf mcp`, and the file way
 runs commands such as `swarf show` and `swarf add`. It needs no .NET installed.
 
-**If you have the desktop app,** you already have it: it's in the `cli` folder inside the folder Swarf is installed in
-(`cli/swarf.exe` on Windows; on a Mac, `Swarf.app/Contents/MacOS/cli/swarf`).
+**If you have the desktop app on Windows or a Mac,** you already have it: it's in the `cli` folder inside the folder
+Swarf is installed in (`cli/swarf.exe` on Windows; on a Mac, `Swarf.app/Contents/MacOS/cli/swarf`).
 
-**Otherwise,** download it on its own from the
+**On Linux, or without the desktop app,** download it on its own from the
 [GitHub releases](https://github.com/renegadedynamics/swarf/releases): `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz`
-or `swarf-linux-x64.tar.gz`. Each holds one file, `swarf` (`swarf.exe` on Windows), ready to run: unpack it into a
+(Apple silicon), `swarf-osx-x64.tar.gz` (an Intel Mac) or `swarf-linux-x64.tar.gz`. Swarf's AppImage has one inside
+it too, but its path changes each time Swarf starts, so Claude Code can't keep it: use the one released on its own. Each holds one file, `swarf` (`swarf.exe` on Windows), ready to run: unpack it into a
 folder on your PATH.
 
 Check it from a new terminal:
@@ -67,6 +68,7 @@ With this, Claude works on the graph open in the desktop app, and you watch its 
 
 
 If you downloaded `swarf` on its own and it's on your PATH, the command is simply `claude mcp add swarf -- swarf mcp`.
+On Linux, that's the command Swarf's AppImage shows, as the one inside it moves each time it starts.
 
 Claude Code decides where the setting applies: by default, the folder you ran the command in. Its
 [documentation](https://docs.claude.com/en/docs/claude-code) on MCP servers explains how to add a server for every folder

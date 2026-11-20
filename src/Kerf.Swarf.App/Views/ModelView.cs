@@ -907,6 +907,22 @@ public sealed partial class ModelView : UserControl
     /// <summary>Finishes when the latest change to what is shown is in the viewer (for tests).</summary>
     public Task Shown { get; private set; } = Task.CompletedTask;
 
+    /// <summary>What the viewer's scene shows, once its meshing has finished: the node, its label and how many faces
+    /// (several shapes shown together: all their faces). Null while nothing is shown, or the last mesh failed.</summary>
+    public sealed record Showing(Core.Graphs.NodeId Node, string Label, int Faces, int Shapes);
+
+    /// <summary>What the scene shows now (<see cref="Showing"/>), for the release's start-up check.</summary>
+    public Showing? InScene { get; private set; }
+
+    /// <summary>True while the latest change to what is shown is still being meshed: the scene shows something older.</summary>
+    public bool LoadPending => _loadedVersion != _version;
+
+    /// <summary>Why the latest solid couldn't be meshed, if it couldn't; null once a later one is shown.</summary>
+    public string? LoadFailure { get; private set; }
+
+    // The version of the last load that finished (shown, or failed); _version is the latest asked for.
+    private int _loadedVersion;
+
     private static readonly ElementKinds[] Filters = [ElementKinds.All, ElementKinds.Faces, ElementKinds.Edges, ElementKinds.Vertices];
 
     private static ComboBox Choice(string name, string[] items, string tip)
@@ -1149,6 +1165,8 @@ public sealed partial class ModelView : UserControl
         {
             _item = null;
             Session.Scene = SceneModel.Empty;
+            InScene = null;
+            _loadedVersion = _version;
         }
         else if (shown is null)
         {
@@ -1463,6 +1481,9 @@ public sealed partial class ModelView : UserControl
             ShowMeasures();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
             Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {item.FaceCount} faces");
+            InScene = new Showing(shown.Node, Tree.Label(_store.State.Graph, shown.Node), item.FaceCount, 1);
+            LoadFailure = null;
+            _loadedVersion = version;
         }
         catch (Exception e)
         {
@@ -1471,6 +1492,9 @@ public sealed partial class ModelView : UserControl
                 _item = null;
                 Session.Scene = SceneModel.Empty;
                 _meshFailure = $"The solid couldn't be meshed for the view. Kerf: {e.Message}";
+                InScene = null;
+                LoadFailure = _meshFailure;
+                _loadedVersion = version;
             }
         }
 
@@ -1513,6 +1537,9 @@ public sealed partial class ModelView : UserControl
         Highlight();
         ShowMarks();
         Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {items.Count} shapes together");
+        InScene = new Showing(shown.Node, Tree.Label(_store.State.Graph, shown.Node), items.Sum(i => i.FaceCount), items.Count);
+        LoadFailure = null;
+        _loadedVersion = version;
         ShowStatus();
     }
 
