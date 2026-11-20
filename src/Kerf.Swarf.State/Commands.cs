@@ -498,9 +498,12 @@ public static class Commands
         // into, plate, not parts.plate); and where it can't be seen from there, taken away.
         graph = References.Rewrite(graph, graph).Graph;
 
-        // What the pasted nodes use from outside them, where it can't be seen from where they are now: taken away. A node
-        // that now holds the pasted node isn't what it used: from inside, a loop or an if means what its block works on,
-        // and a group nothing, so that is taken away too, never left to mean something else.
+        // What the pasted nodes use from outside them, where it can't be seen from where they are now: taken away. A
+        // reference to a node that holds the user means something else from inside it than from outside (from inside, a
+        // loop or an if means what its block works on, and a group nothing), so a reference to a node that held the
+        // original but doesn't hold the copy, or holds the copy but didn't hold the original, can't mean what it meant:
+        // taken away too, never left to mean something else (the review of F4: ease, pasted out of the if it rounded
+        // inside, would have rounded the if's output).
         var inside = ids.Values.ToHashSet();
         var back = ids.ToDictionary(e => e.Value, e => e.Key);
         var missing = new List<InputChange>();
@@ -536,13 +539,16 @@ public static class Commands
             // Whether everything an argument refers to outside the pasted nodes can be seen from this one.
             bool Seen(Argument argument) => argument switch
             {
-                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node) && !References.Holds(graph, r.Node, id),
+                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node) && References.Holds(graph, r.Node, id) == Held(r.Node),
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
                 Call c => c.Arguments.Values.All(Seen),
                 _ => true,
             };
+
+            // Whether a node held this one's original where it was copied from.
+            bool Held(NodeId owner) => References.Holds(clip.From, owner, back[id]);
         }
 
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);

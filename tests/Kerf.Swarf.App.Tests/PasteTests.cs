@@ -127,6 +127,31 @@ public sealed class PasteTests
     }
 
     [Fact]
+    public void Pasted_out_of_the_if_it_was_in_its_reference_to_the_if_is_taken_away_not_turned_into_the_ifs_output()
+    {
+        // The review of F4's find: ease, inside the if eased, rounds what eased works on (the plate). Pasted after raised,
+        // at the top, eased can still be seen, but there it means the if's output, so the copy would round something else
+        // in silence. What a node that held the original meant can't be meant from outside it: taken away, and said.
+        var program = EditSweepTests.Program();
+        var eased = program.Nodes.Single(n => n.Name == "eased");
+        var ease = eased.Blocks[0].Nodes[0];
+        var raised = program.Nodes.Single(n => n.Name == "raised");
+        var (after, refused) = Commands.Paste(AppState.Empty with { Graph = program, Selected = raised.Id }, Registry, Clip.Of(program, ease.Id)!);
+        Assert.Null(refused);
+        var copy = after.Graph[after.Told!.Node!.Value];
+        Assert.Equal(raised.Id, after.Graph.Nodes[after.Graph.Find(copy.Id)!.Index - 1].Id);
+        Assert.False(copy.Arguments.ContainsKey("shape")); // a shape has no default: the copy says it needs one
+        Assert.Contains(after.Told.Missing, c => c.Node == copy.Id && c.Parameter == "shape");
+        Assert.Contains("missing, as what it used can't be seen where it was pasted", Telling.Text(after.Graph, Registry, after.Told), StringComparison.Ordinal);
+
+        // Pasted beside the original, inside the same if, it means what it meant: kept.
+        var (beside, _) = Commands.Paste(AppState.Empty with { Graph = program, Selected = ease.Id }, Registry, Clip.Of(program, ease.Id)!);
+        var twin = beside.Graph[beside.Told!.Node!.Value];
+        Assert.Equal(new NodeReference(eased.Id), twin.Arguments["shape"]);
+        Assert.Empty(beside.Told.Missing);
+    }
+
+    [Fact]
     public void Pasted_into_the_loop_it_used_its_reference_to_the_loop_is_taken_away_not_turned_into_the_running_result()
     {
         var program = EditSweepTests.Program();

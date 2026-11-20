@@ -234,7 +234,7 @@ public sealed class EditSweepTests
                 continue;
             }
 
-            await Check($"duplicate {label}", Commands.Duplicate(at, Registry, node.Id));
+            await Check($"duplicate {label}", Commands.Duplicate(at, Registry, node.Id), copied: node.Id);
             foreach (var kind in Kinds)
             {
                 var added = Commands.AddNode(at, Registry, kind);
@@ -300,11 +300,11 @@ public sealed class EditSweepTests
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
                          IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null,
-                         IReadOnlyCollection<NodeId>? moved = null)
+                         IReadOnlyCollection<NodeId>? moved = null, NodeId? copied = null)
         {
             edits++;
             Assert.NotSame(graph, after.Graph);
-            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved);
+            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
             compared += nodes;
             failures.AddRange(problems.Select(p => $"{edit}: {p}"));
 
@@ -425,7 +425,7 @@ public sealed class EditSweepTests
                     continue;
                 }
 
-                await Check($"paste {label} after {(target is { } x ? Called(graph, x) : "the end")}", after, from: at);
+                await Check($"paste {label} after {(target is { } x ? Called(graph, x) : "the end")}", after, from: at, copied: node.Id);
                 pasted++;
             }
         }
@@ -440,7 +440,8 @@ public sealed class EditSweepTests
             }
 
             var address = Assist.Addresses.Of(graph, node.Id);
-            async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null)
+            async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null,
+                            NodeId? copied = null)
             {
                 // The sweep's evaluator, shared: a workspace of its own would work the whole graph out again from nothing, twice
                 // for every call, which was most of the tools' time.
@@ -460,7 +461,7 @@ public sealed class EditSweepTests
 
                 if (!ReferenceEquals(graph, w.State.Graph))
                 {
-                    await Check($"the tools' {what} {label}", w.State, deleted, question: "", words: reply, about: about, from: at);
+                    await Check($"the tools' {what} {label}", w.State, deleted, question: "", words: reply, about: about, from: at, copied: copied);
                     tooled++;
                 }
             }
@@ -472,7 +473,7 @@ public sealed class EditSweepTests
                 await Call($"move {how}", t => t.Move(address, how, TestContext.Current.CancellationToken));
             }
 
-            await Call("duplicate", t => t.Duplicate(address, TestContext.Current.CancellationToken));
+            await Call("duplicate", t => t.Duplicate(address, TestContext.Current.CancellationToken), copied: node.Id);
             foreach (var kind in new[] { "op.fillet", "op.cut", "part.cylinder" })
             {
                 await Call($"add {kind} after", t => t.Add(kind, after: address, cancellationToken: TestContext.Current.CancellationToken));
@@ -586,10 +587,12 @@ public sealed class EditSweepTests
     /// <param name="about">Nodes the edit was about, which may use something else unsaid (the node set, swapped or put
     /// back).</param>
     /// <param name="gone">Every node the edit removed (a case's nodes), as well as <paramref name="deleted"/>.</param>
+    /// <param name="moved">The nodes a move moved.</param>
+    /// <param name="copied">For a duplicate or a paste: the node copied, whose copy is the edit's new node.</param>
     private static async Task<(List<string> Problems, int Compared)> Problems(Graph graph, IReadOnlyDictionary<NodeId, Value> before, Evaluator evaluator, AppState after,
                                                                               NodeId? deleted, string? question, string? words = null,
                                                                               IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null,
-                                                                              IReadOnlyCollection<NodeId>? moved = null)
+                                                                              IReadOnlyCollection<NodeId>? moved = null, NodeId? copied = null)
     {
         var failures = new List<string>();
 
@@ -680,6 +683,37 @@ public sealed class EditSweepTests
             if (Measure(was) != Measure(now) && !follows.Contains(id))
             {
                 failures.Add($"{Called(after.Graph, id)} changed from {Measure(was)} to {Measure(now)}, and nothing said so.");
+            }
+        }
+
+        // 4. A copy (a duplicate or a paste) gives what its original gave, node for node, unless what makes the difference
+        // was said: an input of the copy taken away (a missing input, which says why) and what follows from it. The nodes
+        // above compare only what was there before the edit, so without this a copy whose reference was kept but came to
+        // mean something else where it landed (the review of F4's find: a node pasted out of the if it worked inside)
+        // would give another result in silence.
+        if (copied is { } source && told?.Node is { } made && graph.Find(source) is { } original && after.Graph.Find(made) is { } copy)
+        {
+            var pairs = Deleting.Inside(original.Node).Zip(Deleting.Inside(copy.Node)).ToList();
+            var explained = Follows(after.Graph, [.. told.Missing.Select(c => c.Node).Where(n => pairs.Any(p => p.Second == n))], null, []);
+            // A block whose owner fails for what was taken away doesn't run what is in it.
+            explained.UnionWith([.. explained.SelectMany(n => after.Graph.Find(n) is { } p ? Deleting.Inside(p.Node) : [])]);
+            foreach (var (from, to) in pairs)
+            {
+                // In a branch not taken a node gives nothing, as a node moved there does: where the maker put it (or the
+                // original), not a change, and nothing to compare.
+                if (!before.TryGetValue(from, out var was) || !results.TryGetValue(to, out var now) || explained.Contains(to) ||
+                    now is ErrorValue { Code: "swarf.not-taken" } || was is ErrorValue { Code: "swarf.not-taken" })
+                {
+                    continue;
+                }
+
+                compared++;
+                // An error's cause is a node inside the copy where it was one inside the original: the same cause.
+                var gives = pairs.Aggregate(Measure(now), (text, p) => text.Replace(p.Second.Value, p.First.Value, StringComparison.Ordinal));
+                if (gives != Measure(was))
+                {
+                    failures.Add($"the copy {Called(after.Graph, to)} gives {gives} where {Called(graph, from)} gives {Measure(was)}, and nothing said why.");
+                }
             }
         }
 
