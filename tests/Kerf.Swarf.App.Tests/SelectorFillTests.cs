@@ -523,10 +523,14 @@ public sealed class SelectorFillTests
     // ----- 7. The queue is bounded by new debts, not by edits; and nothing waits for ever
 
     /// <summary>An operation for tests that gives 10 mm, and, given 1, first waits until <see cref="Open"/> is set (or
-    /// its run is cancelled): an evaluation that is stuck for as long as a test wants, with no clock.</summary>
+    /// its run is cancelled), then gives <see cref="Shut"/>: an evaluation that is stuck for as long as a test wants,
+    /// with no clock.</summary>
     private sealed class Gate : IDisposable
     {
         public ManualResetEventSlim Open { get; } = new(false);
+
+        // What it gives, in millimetres, once opened after being shut.
+        public double Shut { get; init; } = 10;
 
         public Registry Registry => new(BuiltIn.All.Append(new Operation
         {
@@ -540,6 +544,7 @@ public sealed class SelectorFillTests
                 if (i["shut"] is NumberValue { Number: 1 })
                 {
                     Open.Wait(Kerf.Cancellation.Current);
+                    return new NumberValue(Shut, Dimension.Length);
                 }
 
                 return new NumberValue(10, Dimension.Length);
@@ -681,6 +686,34 @@ public sealed class SelectorFillTests
         await store.Settle();
         Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect);
         Assert.False(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
+    }
+
+    [Fact]
+    public async Task Held_results_are_shown_when_a_late_answer_cant_pay_after_the_shown_graph_has_settled()
+    {
+        // Found while building the queue: the held results were let go only where the wait ended inside the same pump,
+        // so an answer arriving after the shown graph had settled, and paying nothing, left them held as "being worked
+        // out" for good. Made certain here, with no clock: a function whose first call's input waits on a gate, then
+        // fails (a box 0 mm high); looked at with its second call, which selects well but isn't what pays.
+        using var gate = new Gate { Shut = 0 };
+        var time = new ManualTime();
+        var store = new PumpedStore(gate.Registry, time);
+        var shut = Gate.Node(1);
+        var stub = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Ref(shut))).WithName("stub");
+        var plate = Box("plate");
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Any)], [round]);
+        var (first, second) = (N("fn.ease", ("shape", Ref(stub))).WithName("flat"), N("fn.ease", ("shape", Ref(plate))).WithName("solid"));
+        store.Dispatch(_ => Commands.Opened(Graph.Of(shut, stub, plate, first, second) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = second.Id });
+        store.Dispatch(s => Commands.SetArgument(s, shut.Id, "shut", new Literal(new NumberValue(0, Dimension.None))));
+
+        await store.Until(() => time.Armed); // the shown graph has settled; the opened graph's evaluation waits on the gate
+        Assert.Null(store.State.ResultOf(round.Id)); // held: the answer is on its way
+        gate.Open.Set();
+        await store.Settle();
+        Assert.True(Sel.In(store.State.Graph.Functions[0].Body[0]).IsOwed); // the first call couldn't pay
+        Assert.True(WarnsNotRemembered(store.State.ResultOf(round.Id))); // and that is said, not held for ever
+        Assert.False(store.State.Evaluating);
     }
 
     // ----- What an edit leaves with nothing using it (D2, rule 4, for every edit)

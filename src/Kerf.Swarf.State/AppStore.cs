@@ -447,9 +447,11 @@ public sealed class AppStore
                     return;
                 }
 
+                // Whether results were held back is asked before the answer, which may end the wait.
+                var waited = Waiting;
                 Answer(owing, evaluation);
                 _setAside.Remove(owing);
-                Pump();
+                Pump(waited);
             });
         });
     }
