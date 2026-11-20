@@ -26,7 +26,7 @@ public sealed class HoleTests
 
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -171,10 +171,10 @@ public sealed class HoleTests
     {
         var graphs = new[]
         {
-            Graph.Of(Drilled(TwoPoints)),
-            Graph.Of(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("m5")))),
-            Graph.Of(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("m4")), ("ends", Choice("to-depth")), ("depth", Mm(4.5)))),
-            Graph.Of(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(6)),
+            Linked(Drilled(TwoPoints)),
+            Linked(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("m5")))),
+            Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("m4")), ("ends", Choice("to-depth")), ("depth", Mm(4.5)))),
+            Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(6)),
                 ("angle", Deg(82)))),
         };
         foreach (var graph in graphs)
@@ -195,7 +195,7 @@ public sealed class HoleTests
         var drawing = Core.Sketching.Drawing.Rectangle;
         var sketch = Sketch(drawing + "\npoint p (10, 10)\npoint q (30, 10)\nfix p\nfix q");
         var plate = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)));
-        var graph = Graph.Of(sketch, plate, Node("op.hole", ("sketch", Ref(sketch)), ("shape", Ref(plate)), ("size", Choice("m4"))));
+        var graph = Linked(sketch, plate, Node("op.hole", ("sketch", Ref(sketch)), ("shape", Ref(plate)), ("size", Choice("m4"))));
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         Assert.Equal(4000 - 2 * Cylinder(4.5, 5), expected.Volume, 6);
         var code = CSharpExport.Export(graph);

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -282,7 +282,9 @@
       "id": "vcv8fwda3d",
       "operation": "sketch.cut",
       "arguments": {
-        "sketch": "above"
+        "sketch": {
+          "node": "gg92neku4e"
+        }
       }
     }
   ]

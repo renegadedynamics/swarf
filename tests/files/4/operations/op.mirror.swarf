@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "c6czfff6ag",
       "operation": "op.mirror",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "bk6y92cp2w"
+        },
         "plane": {
           "choice": "yz"
         },
@@ -41,7 +43,9 @@
         "result": {
           "choice": "join"
         },
-        "target": "above"
+        "target": {
+          "node": "bk6y92cp2w"
+        }
       }
     }
   ]

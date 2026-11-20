@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -282,7 +282,9 @@
       "id": "x7gr46z3m7",
       "operation": "op.revolve",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "fc3f522umt"
+        },
         "axis": {
           "choice": "z"
         },

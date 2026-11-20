@@ -97,7 +97,9 @@ public sealed class NumberUiTests
         // A new Move's By is a vector written in, three numbers: never a vector literal.
         Assert.True(Literals.IsVector(view.Store.State.Graph[move].Arguments["by"]));
         Assert.Equal("(10 mm, 0 mm, 0 mm)", Written(view, move, "by"));
-        Assert.Equal("A value", Find<ComboBox>(view, "Source.by").SelectedItem?.ToString());
+        // Nothing before it gives a vector, and there is no "node above" to offer (D1 of docs/format-4.md): a value is all
+        // it can be, so the inspector has no list to choose from.
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<ComboBox>(), c => c.Name == "Source.by");
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Unknown selector", StringComparison.Ordinal) == true);
 
         Type(window, Find<TextBox>(view, "Edit.by.x"), "wall * 2");

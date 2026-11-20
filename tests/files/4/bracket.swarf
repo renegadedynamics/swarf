@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -31,11 +31,15 @@
       "id": "7ctygm8ig2",
       "operation": "op.fillet",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "ti2uj3ypez"
+        },
         "edges": {
           "call": "select.edges",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "ti2uj3ypez"
+            },
             "steps": {
               "text": ".ParallelTo(Axis.Z)"
             },
@@ -69,7 +73,9 @@
       "id": "a5ypnj2waj",
       "operation": "op.move",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "gvmudj787j"
+        },
         "by": {
           "call": "value.vector",
           "arguments": {
@@ -132,11 +138,15 @@
       "id": "ba3yfqwi9x",
       "operation": "op.fillet",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "n8xcziaisj"
+        },
         "edges": {
           "call": "select.edges",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "n8xcziaisj"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },
@@ -174,7 +184,9 @@
       "id": "xrzxvmbzdg",
       "operation": "op.move",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "ucwh9muh94"
+        },
         "by": {
           "call": "value.vector",
           "arguments": {

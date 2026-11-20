@@ -21,12 +21,14 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>1.5 in</c>, <c>2 cm</c>,
 /// <c>40</c> (a length in the document's unit; D8 of docs/format-4.md), <c>90°</c>, <c>(10, 0, 5)</c> or
 /// <c>(width, 0, 5 mm)</c> (a vector, three numbers or expressions), <c>yes</c>, a choice by name or key (<c>Z</c>),
-/// <c>"text"</c>; <c>above</c> for the
-/// node above; <c>@plate</c> for a node by name or <c>@6.body.2</c> by place, with a path into a group or a list
+/// <c>"text"</c>; <c>above</c>, a shorthand for the node before the one the argument is for, read when it is given and
+/// stored as a reference to that node (D1 of docs/format-4.md); <c>@plate</c> for a node by name or <c>@6.body.2</c>
+/// by place, with a path into a group or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
 /// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
 /// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
-/// selector (of the node above unless a solid is named); and <c>default</c> (or nothing) for the parameter's default.
+/// selector (of the node before unless a solid is named, stored as a reference to it); and <c>default</c> (or nothing)
+/// for the parameter's default.
 /// </summary>
 public static partial class ArgumentText
 {
@@ -50,7 +52,8 @@ public static partial class ArgumentText
 
         if (t.Equals("above", StringComparison.OrdinalIgnoreCase))
         {
-            return new Given(Above.Instance);
+            // A shorthand, not a kind of input: the node before now, by id. A node put between them later changes nothing.
+            return new Given(null, Before(graph, from, $"{p.DisplayName}: above"));
         }
 
         // A number's expression (docs/expressions.md): anything but a plain number or a single @reference (which may be a
@@ -111,6 +114,13 @@ public static partial class ArgumentText
     }
 
     private static string Describe(Parameter p) => string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
+
+    // The node before the one an argument is for (Tree.Before): what "above" means, and what a selector selects from
+    // when it names no solid.
+    private static NodeId Before(Graph graph, NodeId? from, string what) =>
+        from is { } at && graph.Find(at) is not null
+            ? Tree.Before(graph, at) ?? throw new AssistException($"{what} means the node before this one, and there is none: it is the first. Name the node to use, as @plate.")
+            : throw new AssistException($"{what} means the node before the one it is for, which isn't in the graph yet. Name the node to use, as @plate.");
 
     // ----- References: @name, @3, @6.body.2, @design.plate.length, @radii[1]
 
@@ -185,13 +195,17 @@ public static partial class ArgumentText
             throw new AssistException($"{p.DisplayName} takes {Describe(p)}, not {of.ToString().ToLowerInvariant()}.");
         }
 
-        Argument shape = Above.Instance;
+        Argument shape;
         var steps = inside;
         if (inside.StartsWith('@') && inside.IndexOf(':', StringComparison.Ordinal) is var colon and > 0)
         {
             var target = Reference(graph, inside[1..colon].Trim(), from);
             shape = new NodeReference(target.Target!.Value);
             steps = inside[(colon + 1)..].Trim();
+        }
+        else
+        {
+            shape = new NodeReference(Before(graph, from, $"{p.DisplayName}: a selector that names no solid"));
         }
 
         SelectorSteps parsed;

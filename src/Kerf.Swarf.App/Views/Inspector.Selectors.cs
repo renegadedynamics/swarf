@@ -30,7 +30,6 @@ public sealed partial class Inspector
         var current = call.Arguments.TryGetValue("shape", out var a) ? a : null;
         var selected = current switch
         {
-            Above => options.FirstOrDefault(o => o.Make is not null),
             NodeReference rr => options.FirstOrDefault(o => o.Node == rr.Node),
             _ => null,
         };
@@ -42,14 +41,11 @@ public sealed partial class Inspector
                 return;
             }
 
-            // Name a node first if it needs a name (C7), then point the selector at it, as one undo step.
-            _store.Dispatch(s =>
+            // Point the selector at it; the node is named in the same undo step if the row must name it (D1).
+            if (chosen.Node is { } target)
             {
-                var graph = chosen.Node is { } target ? s.Graph.EnsureNamed(target, Commands.OperationOf(s.Graph, Registry, s.Graph[target].Operation)?.NameStem ?? "node") : s.Graph;
-                Argument shape = chosen.Node is { } t ? new NodeReference(t) : chosen.Make!()!;
-                var changed = graph[node.Id].WithArgument(p.Name, call with { Arguments = call.Arguments.SetItem("shape", shape) });
-                return Commands.Edit(s, graph.Replace(changed));
-            });
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, call with { Arguments = call.Arguments.SetItem("shape", new NodeReference(target)) }));
+            }
         };
         panel.Children.Add(Field("Of", combo, "The solid it selects from."));
 

@@ -16,7 +16,7 @@ public sealed class ShapeExportTests
 {
     private static async Task<(Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)> Evaluated(params Node[] nodes)
     {
-        var graph = Graph.Of(nodes);
+        var graph = Linked(nodes);
         return (graph, await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken));
     }
 
@@ -91,7 +91,7 @@ public sealed class ShapeExportTests
         var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         Assert.Contains("failed", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(failed, failedResults, ShapeFormat.Step, token)).Message);
 
-        var notYet = Graph.Of(Box(10, 10, 10));
+        var notYet = Linked(Box(10, 10, 10));
         Assert.Contains("still being worked out", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(notYet, new Dictionary<NodeId, Value>(), ShapeFormat.Stl, token)).Message);
     }
 }

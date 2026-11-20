@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -282,7 +282,9 @@
       "id": "ezgpp2cbq6",
       "operation": "op.hole",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "ixvhsxm66r"
+        },
         "kind": {
           "choice": "plain"
         },

@@ -37,7 +37,7 @@ public sealed class SketchNodeTests
     private static Node Width(double mm) => Node("value.number", ("value", Mm(mm))).Named("width");
 
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Results(params Node[] nodes) =>
-        await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
 
     private static Node Named(Node sketch, string name) => SketchNodes.NodesOf(sketch).Single(n => n.Name == name);
 

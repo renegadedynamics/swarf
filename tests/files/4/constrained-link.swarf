@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -376,7 +376,9 @@
       "name": "link",
       "operation": "op.extrude-sketch",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "ugsyrzbdry"
+        },
         "distance": {
           "number": 4,
           "unit": "mm"

@@ -19,7 +19,7 @@ its top.
    rounded one.
 5. Set Radius, say 3 mm.
 6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with the top edges of the
-   node above, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
+   node before it, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.
 
 To change which edges a node uses, select the node and edit its Edges input: add or remove selector steps, and press
 **Show what it selects** to see them highlighted, with a count.
@@ -44,7 +44,7 @@ That's the box's top edges with a 50 mm radius: the box is only 10 mm tall, so 1
 After the 3 mm fillet, a 20 mm chamfer says the most that fits is 3, the radius of the rounded corners. Use the number
 the error gives, or less.
 
-Nodes below a failed node show "Not run: the node above failed" until you fix it.
+Nodes that use a failed node show "Not run", naming the node that failed, until you fix it.
 
 ## Other errors
 

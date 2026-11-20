@@ -5,10 +5,10 @@ namespace Kerf.Swarf.State;
 /// <summary>How a node is related to one being dragged (release-0.2.0.md, pushing; owner, 18 November 2026).</summary>
 public enum Relation
 {
-    /// <summary>Joined to it as "the node above", next to it.</summary>
+    /// <summary>Joined to it, next to it: one works on the other as the node before it (<see cref="Tree.Joined"/>).</summary>
     AboveDirect,
 
-    /// <summary>Joined to it as "the node above", further along the run.</summary>
+    /// <summary>Joined to it, further along the run.</summary>
     AboveIndirect,
 
     /// <summary>What it uses by name.</summary>
@@ -25,9 +25,9 @@ public enum Relation
 }
 
 /// <summary>
-/// The nodes related to one being dragged, for highlighting while it's pushed through the graph. "The node above" wins
-/// over a named link (it moves with the node), and direct wins over indirect. Named links are counted for the whole run
-/// joined by "the node above", since the run moves together.
+/// The nodes related to one being dragged, for highlighting while it's pushed through the graph. Being joined in its run
+/// (each node working on the one before) wins over any other link, as the run moves with the node, and direct wins over
+/// indirect. Other links are counted for the whole run, since the run moves together.
 /// </summary>
 public static class Relations
 {
@@ -39,16 +39,16 @@ public static class Relations
             return result;
         }
 
-        // The run joined by "the node above", either side.
+        // The run it is joined in, either side.
         var nodes = place.Nodes;
         var run = new HashSet<NodeId> { id };
-        for (var j = place.Index; j > 0 && Moves.TakesAbove(nodes[j]); j--)
+        for (var j = place.Index; j > 0 && Moves.Joined(graph, nodes, j); j--)
         {
             result[nodes[j - 1].Id] = j == place.Index ? Relation.AboveDirect : Relation.AboveIndirect;
             run.Add(nodes[j - 1].Id);
         }
 
-        for (var j = place.Index + 1; j < nodes.Count && Moves.TakesAbove(nodes[j]); j++)
+        for (var j = place.Index + 1; j < nodes.Count && Moves.Joined(graph, nodes, j); j++)
         {
             result[nodes[j].Id] = j == place.Index + 1 ? Relation.AboveDirect : Relation.AboveIndirect;
             run.Add(nodes[j].Id);

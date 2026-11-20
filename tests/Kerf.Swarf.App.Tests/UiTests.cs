@@ -151,7 +151,7 @@ public sealed class UiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
         var fillet = view.Store.State.Graph.Nodes[^1].Id;
-        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", Core.Graphs.Above.Instance));
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", null));
         await Settle(view);
 
         var source = Find<ComboBox>(view, "Source.edges");

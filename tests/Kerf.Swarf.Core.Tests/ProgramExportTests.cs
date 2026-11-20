@@ -38,7 +38,7 @@ public sealed class ProgramExportTests
                 var box = Box(30, 20, 10);
                 var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
                 var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
-                return Graph.Of(width, wide, box, test);
+                return Linked(width, wide, box, test);
             }
 
             case "a switch":
@@ -48,7 +48,7 @@ public sealed class ProgramExportTests
                 var bevel = Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
                 var pick = Node("flow.switch", ("value", Text("square")))
                     .WithBlocks(Block.Of(Flow.CasePrefix + "round", round), Block.Of(Flow.Default, bevel));
-                return Graph.Of(box, pick);
+                return Linked(box, pick);
             }
 
             case "a loop of holes":
@@ -61,7 +61,7 @@ public sealed class ProgramExportTests
                 var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
                 var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up));
-                return Graph.Of(plate, loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut)));
+                return Linked(plate, loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut)));
             }
 
             case "a list cut all at once":
@@ -75,7 +75,7 @@ public sealed class ProgramExportTests
                 var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
                 var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
-                return Graph.Of(empty, loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push)), plate, cut);
+                return Linked(empty, loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push)), plate, cut);
             }
 
             case "while" or "until":
@@ -87,7 +87,7 @@ public sealed class ProgramExportTests
                 var doubled = Calc(Up, "×", Plain(2));
                 loop = loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled));
                 var box = Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)));
-                return Graph.Of(start, loop, box);
+                return Linked(start, loop, box);
             }
 
             case "a function":
@@ -96,17 +96,17 @@ public sealed class ProgramExportTests
                 var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
                 var function = new Function("fn.hole", "Hole",
                     SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(3, Dimension.Length)))),
-                    SchematiqList.Create(hole, cut));
+                    Body(hole, cut));
                 var box = Box(30, 20, 10);
                 var first = Kerf.Swarf.Core.Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("radius", Mm(2)));
                 var second = Kerf.Swarf.Core.Graphs.Node.Create("fn.hole", 1, ("shape", Up));
-                return Graph.Of(box, first, second) with { Functions = SchematiqList.Create(function) };
+                return Linked(box, first, second) with { Functions = SchematiqList.Create(function) };
             }
 
             case "a parameter":
             {
                 var width = Node("value.number", ("value", Mm(35))).Named("width") with { IsParameter = true };
-                return Graph.Of(width, Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))));
+                return Linked(width, Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))));
             }
 
             case "is error":
@@ -116,7 +116,7 @@ public sealed class ProgramExportTests
                 var failed = Node("value.is-error", ("value", Up));
                 var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
                 var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
-                return Graph.Of(box, fillet, failed, Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep)));
+                return Linked(box, fillet, failed, Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep)));
             }
 
             case "groups and lists":
@@ -128,7 +128,7 @@ public sealed class ProgramExportTests
                 var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
                 var box = Node("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
                 var hole = Node("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
-                return Graph.Of(design, box, hole, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
+                return Linked(design, box, hole, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
             case "names repeated in groups":
@@ -138,17 +138,17 @@ public sealed class ProgramExportTests
                 var lidBody = Box(20, 20, 10).Named("body");
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", lidBody,
                     Node("op.move", ("shape", Ref(lidBody)), ("by", Vector(0, 0, 10))).Named("raised")));
-                return Graph.Of(base1, lid, Node("op.join", ("target", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
+                return Linked(base1, lid, Node("op.join", ("target", Path(Ref(base1), "body")), ("tool", Path(Ref(lid), "raised"))));
             }
 
             case "groups used as solids":
             {
                 // A group's shape is its last node that makes one (owner, 18 November 2026): the base, by name, and the
-                // lid, as the node above, each its finished part; the lid's last node, a number, isn't its shape.
+                // lid, as the node before the join, each its finished part; the lid's last node, a number, isn't its shape.
                 var base1 = Node("value.group").Named("base").WithBlocks(Block.Of("nodes", Box(40, 40, 10).Named("body")));
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
                     Node("op.move", ("shape", Up), ("by", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
-                return Graph.Of(base1, lid, Node("op.join", ("target", Up), ("tool", Ref(base1))));
+                return Linked(base1, lid, Node("op.join", ("target", Up), ("tool", Ref(base1))));
             }
 
             default:
@@ -193,7 +193,7 @@ public sealed class ProgramExportTests
     public void Control_flow_reads_as_CSharp_does()
     {
         var code = CSharpExport.Export(Build("a loop of holes"));
-        Assert.Contains("Part forOf", code.Replace("repeat1", "forOf")); // the loop's running variable, declared from the node above
+        Assert.Contains("Part forOf = box1;", code.Replace("repeat1", "forOf")); // the loop's running variable, starting as its From
         Assert.Contains("for (var i = 0; i < 4.0; i++)", code);
         var parameter = CSharpExport.Export(Build("a parameter"));
         Assert.Contains("public static Part Build(double width = 35.0)", parameter);

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -32,6 +32,9 @@
       "arguments": {
         "count": {
           "number": 2
+        },
+        "from": {
+          "node": "c2nxeg7s4e"
         }
       },
       "blocks": [

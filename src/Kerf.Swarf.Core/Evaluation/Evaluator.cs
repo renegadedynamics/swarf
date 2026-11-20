@@ -118,9 +118,10 @@ public sealed class Evaluator
     }
 
     /// <summary>
-    /// The nodes of one block being evaluated (C7, C8): their tasks, what the first node's "node above" is (the node above
-    /// the block's owner, or a loop's running result), where the block sits in the block around it (for what is visible,
-    /// C7), and what it binds: a loop's variable, or a function's inputs.
+    /// The nodes of one block being evaluated (C7, C8): their tasks; what the block works on, for the blocks of an if, a
+    /// switch or a loop (D3 of docs/format-4.md: From, or a loop's running result), which a reference to the owner from
+    /// inside means and an empty block gives; where the block sits in the block around it (for what is visible, C7);
+    /// and what it binds: a loop's variable, or a function's inputs.
     /// </summary>
     private sealed class Scope
     {
@@ -154,7 +155,7 @@ public sealed class Evaluator
         public Action<CallInputs>? OnCall { get; init; }
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
-        /// started from if it has no nodes (an empty branch passes the node above through).</summary>
+        /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
         public async Task<Value> Block(Scope scope)
         {
             scope.Tasks = new Task<Value>[scope.Nodes.Count];
@@ -171,7 +172,10 @@ public sealed class Evaluator
 
             return scope.Seed is { } seed
                 ? await seed.ConfigureAwait(false)
-                : new ErrorValue("swarf.empty-block", "An empty block with nothing above it has no result.");
+                : new ErrorValue("swarf.empty-block", "An empty block gives what its node works on, its From, and it has none.")
+                {
+                    Try = "Give the node a From, or put a node in the block.",
+                };
         }
 
         private async Task<Value> Node(Scope scope, int index)
@@ -219,13 +223,15 @@ public sealed class Evaluator
             }
         }
 
-        private Task<Value>? Seed(Scope scope, int index) => index > 0 ? scope.Tasks[index - 1] : scope.Seed;
-
         // ----- Control flow (C8)
 
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
-            var (values, failure) = await Arguments(operation, node.Arguments, scope, index).ConfigureAwait(false);
+            // From isn't waited for with the node's own inputs: the nodes in its blocks that don't use it run at once, as
+            // independent nodes do (C12), and those that do wait for it as for any input. So a From that failed stops
+            // only what uses it.
+            var own = Flow.TakesFrom(operation.Id) ? node.Arguments.Remove(Flow.From) : node.Arguments;
+            var (values, failure) = await Arguments(operation, own, scope, index).ConfigureAwait(false);
             if (failure is not null)
             {
                 Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", failure, node.Id));
@@ -237,7 +243,13 @@ public sealed class Evaluator
                 return new ErrorValue("swarf.too-deep", $"Blocks nest more than {MaxDepth} deep.");
             }
 
-            var seed = Seed(scope, index);
+            // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From, said by the node
+            // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
+            // nodes outside directly.
+            var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
+                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index).Value
+                : null;
+
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
@@ -400,7 +412,7 @@ public sealed class Evaluator
                         current = Task.FromResult(result);
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has nothing above it.") : await current.ConfigureAwait(false);
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
                 }
 
                 case Flow.While or Flow.Until:
@@ -461,7 +473,7 @@ public sealed class Evaluator
                         Mark(node.Blocks.Where(b => b.Name == "body"), new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has nothing above it.") : await current.ConfigureAwait(false);
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
                 }
 
                 default:
@@ -594,9 +606,19 @@ public sealed class Evaluator
 
                 if (!arguments.TryGetValue(parameter.Name, out var argument))
                 {
+                    if (parameter.Default is null && parameter.Optional)
+                    {
+                        // Left out, and the operation does without (a flow node's From): no value, as one not used.
+                        (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
+                        continue;
+                    }
+
                     if (parameter.Default is null)
                     {
-                        return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}."));
+                        return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}.")
+                        {
+                            Try = $"Choose its {parameter.DisplayName} in the inspector.",
+                        });
                     }
 
                     argument = new Literal(parameter.Default);
@@ -657,10 +679,6 @@ public sealed class Evaluator
             {
                 case Literal literal:
                     return (Task.FromResult(literal.Value), parameter.DisplayName);
-                case Above when Seed(scope, index) is { } above:
-                    return (above, "the node above");
-                case Above:
-                    return (Fail("swarf.no-node-above", $"{parameter.DisplayName} takes the node above, but this is the first node."), "");
                 case NodeReference reference:
                     return Reference(reference.Node, parameter, scope, index);
                 case LoopVariable variable:
@@ -709,13 +727,22 @@ public sealed class Evaluator
             var position = index;
             for (var s = scope; s is not null; position = s.ParentIndex, s = s.Parent)
             {
-                // From inside a block, its own owner (a loop, an if) means what the block works on: a loop's running
-                // result, or the node above an if (C8); in C# that is the loop's running variable.
+                // From inside a block, its own owner (a loop, an if, a switch) means what the block works on: a loop's
+                // running result, or the owner's From (D3); in C# that is the loop's running variable. A group, a list
+                // and a sketch give their nodes nothing to work on, so a reference to one from inside it means nothing.
                 if (s.Parent is { } parent && parent.Nodes[s.ParentIndex].Id == id)
                 {
+                    var owner = Describe(parent.Nodes[s.ParentIndex], s.ParentIndex);
+                    if (!Flow.TakesFrom(parent.Nodes[s.ParentIndex].Operation))
+                    {
+                        return (Fail("swarf.own-block", $"{parameter.DisplayName} refers to {owner}, which this node is inside: it has no result until its nodes " +
+                                                        "have run, and gives them nothing to work on.", $"Choose a node before {owner} for {parameter.DisplayName}."), "");
+                    }
+
                     return s.Seed is { } seed
-                        ? (seed, Describe(parent.Nodes[s.ParentIndex], s.ParentIndex) + "'s running result")
-                        : (Fail("swarf.no-node-above", $"{parameter.DisplayName} refers to the block's owner, which has nothing above it."), "");
+                        ? (seed, s.Loop is null ? $"what {owner} works on" : $"{owner}'s running result")
+                        : (Fail("swarf.no-from", $"{parameter.DisplayName} refers to what {owner} works on, and it has no From.",
+                                $"Give {owner} a From, or choose another node for {parameter.DisplayName}."), "");
                 }
 
                 for (var i = 0; i < s.Nodes.Count; i++)
@@ -733,7 +760,8 @@ public sealed class Evaluator
 
             return graph.Contains(id)
                 ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block, which can't be seen from here."), "")
-                : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph."), "");
+                : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph.",
+                                 $"Choose another node for {parameter.DisplayName}, or undo the delete that took it away."), "");
         }
 
         /// <summary>Steps into a group or list (C8): a missing name or an index past the end is an error saying
@@ -791,7 +819,8 @@ public sealed class Evaluator
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 
-        private static Task<Value> Fail(string code, string message) => Task.FromResult<Value>(new ErrorValue(code, message));
+        private static Task<Value> Fail(string code, string message, string? tryThis = null) =>
+            Task.FromResult<Value>(new ErrorValue(code, message) { Try = tryThis });
     }
 
     // Serves a result from the cache, joins a computation in progress, or starts one.

@@ -17,7 +17,7 @@ public sealed class CombiningTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -129,7 +129,7 @@ public sealed class CombiningTests
     {
         foreach (var nodes in new[] { TopExtruded(result), CircleOnTop(result == "new" ? "join" : result) })
         {
-            var graph = Graph.Of(nodes);
+            var graph = Linked(nodes);
             var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
             var code = CSharpExport.Export(graph);
             var actual = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
@@ -141,14 +141,14 @@ public sealed class CombiningTests
     [Fact]
     public void The_export_reads_as_a_maker_would_write_it()
     {
-        var code = CSharpExport.Export(Graph.Of(TopExtruded("cut")));
+        var code = CSharpExport.Export(Linked(TopExtruded("cut")));
         Assert.Contains("Part extrusion1 = box1.Subtract(Extrude(box1.Faces().GroupBy(Axis.Z).Last(), -4.0).Value).Value;", code);
     }
 
     [Fact]
     public async Task The_choice_and_target_survive_the_file()
     {
-        var graph = Graph.Of(TopExtruded("cut"));
+        var graph = Linked(TopExtruded("cut"));
         var read = GraphFile.Read(GraphFile.Write(graph));
         var results = await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken);
         Assert.Equal(3600, PartOf(results[read.Nodes[^1].Id]).Volume, 6);

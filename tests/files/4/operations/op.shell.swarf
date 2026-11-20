@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,11 +30,15 @@
       "id": "arbdu4rky2",
       "operation": "op.shell",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "wzef7z5mi2"
+        },
         "openings": {
           "call": "select.faces",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "wzef7z5mi2"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },

@@ -92,7 +92,7 @@ public static partial class BuiltIn
         [
             new Parameter("list", "List", ValueKind.List)
             {
-                Documentation = "The list to add to: the node above, unless another is chosen.",
+                Documentation = "The list to add to: in a loop that builds one, the loop itself, for its running list.",
                 Lead = true,
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },

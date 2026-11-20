@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "ayiu97mhm7",
       "operation": "op.pattern-line",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "canfaj4gbe"
+        },
         "step": {
           "call": "value.vector",
           "arguments": {
@@ -54,7 +56,9 @@
         "result": {
           "choice": "join"
         },
-        "target": "above"
+        "target": {
+          "node": "canfaj4gbe"
+        }
       }
     }
   ]

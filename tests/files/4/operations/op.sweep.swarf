@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "d4khv58ef8",
       "operation": "op.sweep",
       "arguments": {
-        "path": "above",
+        "path": {
+          "node": "yjiyadn9sz"
+        },
         "profile": {
           "choice": "at-start"
         },

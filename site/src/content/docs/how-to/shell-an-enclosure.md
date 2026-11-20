@@ -12,7 +12,7 @@ board.
 
 1. Open the palette (**Ctrl+K**, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
    to 25 mm.
-2. With the box's node selected, add a **Shell** from the palette. A new Shell node takes the node above as its Shape and
+2. With the box's node selected, add a **Shell** from the palette. A new Shell node takes the node before it as its Shape and
    the top face of that solid as its Openings, so it already makes an open box.
 3. Set Thickness to the wall you want (2 mm is the default).
 4. Leave Walls on **Inside** to keep the box's outside size and grow the walls inwards. Choose **Outside** to keep the

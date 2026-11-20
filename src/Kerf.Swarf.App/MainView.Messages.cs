@@ -100,7 +100,7 @@ public sealed partial class MainView
             var graph = Store.State.Graph;
             var names = string.Join(", ", outcome.Relinked.Select(n => graph.Find(n)?.Node.Name ?? Tree.Label(graph, n)));
             var question = $"Re-link? Moving it changes what {(outcome.Relinked.Count == 1 ? "this node uses" : "these nodes use")}: {names}. " +
-                           "A node that takes the node above takes whichever is above it now, and one that used a node now inside an if or a loop uses its output; results may change. Undo puts it back.";
+                           "A node that works on the node before it works on whichever is before it now, and one that used a node now inside an if or a loop uses its output; results may change. Undo puts it back.";
             if (!await AskOnceAsync(AskRelink, question, "Move and re-link"))
             {
                 return;

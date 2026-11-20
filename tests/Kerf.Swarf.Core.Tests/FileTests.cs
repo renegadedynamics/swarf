@@ -15,8 +15,8 @@ namespace Kerf.Swarf.Core.Tests;
 /// and other drafts are refused saying why, and anything it doesn't know is refused naming it and where.</summary>
 public sealed class FileTests
 {
-    /// <summary>A graph with every kind of argument: numbers in each unit, choices, a vector, names, references, the
-    /// node above and an inline call; a parameter and an assistant's mark.</summary>
+    /// <summary>A graph with every kind of argument: numbers in each unit, choices, a vector, names, references to
+    /// nodes and an inline call; a parameter and an assistant's mark.</summary>
     private static Graph Everything()
     {
         var width = Node("value.number", ("value", Mm(30))).Named("width") with { IsParameter = true };
@@ -25,7 +25,7 @@ public sealed class FileTests
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1.5, -2, 0.25)));
-        return Graph.Of(width, turn, box, fillet, rotated, moved);
+        return Linked(width, turn, box, fillet, rotated, moved);
     }
 
     /// <summary>A file of format 4 at this build's draft, holding these nodes (and anything else given).</summary>
@@ -54,7 +54,8 @@ public sealed class FileTests
     [Fact]
     public void The_file_is_readable_JSON_with_units_ids_and_settings()
     {
-        var json = GraphFile.Write(Everything());
+        var graph = Everything();
+        var json = GraphFile.Write(graph);
         Assert.Contains("\"format\": \"swarf\"", json);
         Assert.Contains("\"version\": 4", json);
         Assert.Contains($"\"draft\": {GraphFile.Draft}", json);
@@ -62,7 +63,9 @@ public sealed class FileTests
         Assert.Contains("\"parameter\": {}", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);
-        Assert.Contains("\"shape\": \"above\"", json);
+        // Every input that is another node's result is a reference by its id (D1): the fillet's shape, the box.
+        Assert.Contains($"\"shape\": {{\n          \"node\": \"{graph.Nodes[2].Id}\"", json.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.DoesNotContain("above", json, StringComparison.Ordinal);
         Assert.Contains("\"call\": \"select.edges\"", json);
         Assert.DoesNotContain("volume", json, StringComparison.OrdinalIgnoreCase); // results are never saved
     }
@@ -85,8 +88,8 @@ public sealed class FileTests
     public void A_choice_is_stored_by_its_key_and_read_back_by_it()
     {
         // The words shown can change; the key can't (D15). "To a depth" is written to-depth, and comes back as it went.
-        var hole = Node("op.hole", ("sketch", Up), ("ends", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
-        var json = GraphFile.Write(Graph.Of(hole));
+        var hole = Node("op.hole", ("ends", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
+        var json = GraphFile.Write(Linked(hole));
         Assert.Contains("\"choice\": \"to-depth\"", json);
         Assert.Contains("\"choice\": \"countersunk\"", json);
         Assert.DoesNotContain("To a depth", json);
@@ -102,7 +105,7 @@ public sealed class FileTests
         var body = Node("part.box", ("length", new Input("size")), ("width", Mm(5)), ("height", Mm(5)));
         var input = new FunctionInput("size", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(4, Dimension.Length)));
         var function = new Function("fn.cube", "Cube", SchematiqList.Create(input), SchematiqList.Create(body));
-        var graph = Graph.Of(Node("fn.cube", ("size", Mm(6)))) with { Functions = SchematiqList.Create(function) };
+        var graph = Linked(Node("fn.cube", ("size", Mm(6)))) with { Functions = SchematiqList.Create(function) };
         var json = GraphFile.Write(graph);
         Assert.Equal(json, GraphFile.Write(GraphFile.Read(json)));
     }
@@ -299,7 +302,24 @@ public sealed class FileTests
             "node 1, argument \"edges\": Edges (select.edges) is at version 2 here, but this Swarf has only version 1."
         },
         { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": 5 }""", "the file: \"nodes\" must be a list (an array)." },
-        { File("""{ "id": "a", "operation": "part.box", "arguments": { "length": 5 } }"""), "node 1, argument \"length\": expected \"above\" or an object." },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": { "length": 5 } }"""),
+            "node 1, argument \"length\": not an argument Swarf knows (5): an argument is an object, such as {\"node\": \"…\"} for another node's result."
+        },
+        // "The node above" has left the file (D1 of docs/format-4.md): refused like anything unknown, naming the place.
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "name": "moved", "operation": "op.move", "arguments": { "shape": "above" } }"""),
+            "node \"moved\", argument \"shape\": not an argument Swarf knows (\"above\"): an argument is an object, such as {\"node\": \"…\"} for another node's result."
+        },
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "arguments": { "shape": "above" } } } }"""),
+            "node 2, argument \"edges\", argument \"shape\": not an argument Swarf knows (\"above\"): an argument is an object, such as {\"node\": \"…\"} for another node's result."
+        },
+        // From is an if's, a switch's and a loop's: a group has none (D3).
+        {
+            File("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "value.group", "arguments": { "from": { "node": "a" } }, "blocks": [ { "name": "nodes", "nodes": [] } ] }"""),
+            "node 2, argument \"from\": Group has no parameter \"from\"."
+        },
         // Refused as it's read, where it was once found only as the node ran.
         {
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 1e999, "unit": "mm" } } }"""),
@@ -331,6 +351,32 @@ public sealed class FileTests
     }
 
     [Fact]
+    public async Task A_reference_to_a_node_that_isnt_there_is_read_and_saved_and_is_its_nodes_own_error()
+    {
+        // Decided with inputs by id (docs/format-4.md, D1; pull request F3a): a reference to a node the file doesn't
+        // hold is not refused, on reading or on saving. An edit can still leave one: deleting a node takes its users'
+        // inputs away where that is loud, but an input with a default keeps its reference, since without it the default
+        // would stand in unseen. So such a file must open, and must save (a save is never refused for what the app can
+        // make), and the node says what is wrong, every time it is worked out. When D2's delete hands a deleted node's
+        // users on and asks first (F3b), none can be made, and reading and saving can refuse them.
+        var json = File("""
+            { "id": "a", "operation": "part.box", "arguments": { "length": { "node": "gone" } } },
+            { "id": "b", "operation": "op.move", "arguments": { "shape": { "node": "missing" } } },
+            { "id": "c", "operation": "value.vector", "arguments": { "x": { "loop": "nowhere" } } }
+            """, "\"settings\": {},");
+        var graph = GraphFile.Read(json);
+        Assert.Equal(new NodeReference(new NodeId("gone")), graph.Nodes[0].Arguments["length"]);
+        Assert.Equal(GraphFile.Write(graph), GraphFile.Write(GraphFile.Read(GraphFile.Write(graph))));
+
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        var box = Assert.IsType<ErrorValue>(results[graph.Nodes[0].Id]);
+        Assert.Equal("swarf.missing-node", box.Code);
+        Assert.Equal("Length refers to a node that isn't in the graph.", box.Message);
+        Assert.Equal("swarf.missing-node", Assert.IsType<ErrorValue>(results[graph.Nodes[1].Id]).Code);
+        Assert.Equal("swarf.not-in-loop", Assert.IsType<ErrorValue>(results[graph.Nodes[2].Id]).Code);
+    }
+
+    [Fact]
     public void A_sketch_only_node_inside_a_sketch_is_read()
     {
         var line = """{ "id": "b", "operation": "geometry.line", "arguments": {} }""";
@@ -344,7 +390,7 @@ public sealed class FileTests
         // Saving checks as reading does, so a fault in Swarf can't save a file that then won't open: the save fails,
         // naming the node and the fault, and nothing is written (review of #149: the inspector's old selector did this).
         var old = new Call("select.edges", 1, Graphs.Node.Args(("shape", Up), ("group", Choice("z"))));
-        var graph = Graph.Of(Node("part.box"), Node("op.fillet", ("shape", Up), ("edges", old)).Named("rounded"));
+        var graph = Linked(Node("part.box"), Node("op.fillet", ("shape", Up), ("edges", old)).Named("rounded"));
         using var stream = new MemoryStream();
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(graph, stream));
         Assert.StartsWith("The graph wasn't saved, as Swarf would refuse the file on opening it: ", e.Message);
@@ -429,7 +475,7 @@ public sealed class FileTests
     {
         // Shapes are results, recalculated on loading, never saved (C13).
         var node = Node("op.move", ("shape", new Literal(new PartValue(new Box(1, 1, 1)))));
-        var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Graph.Of(node)));
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Linked(node)));
         Assert.Contains("node 1, argument \"shape\": a solid is a result, which a file never holds.", e.Message);
     }
 }

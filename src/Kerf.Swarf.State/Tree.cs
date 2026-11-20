@@ -1,13 +1,14 @@
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
 /// <summary>
 /// Questions about nodes in the graph's tree (C7, C8), asked by the views: which nodes are being edited (the graph's, or
-/// a function's body), what the node above a node is, which nodes a node can see, what to call a node in a message, and
-/// which loops and function a node is in.
+/// a function's body), what the node before a node is and whether it works on it, which nodes a node can see, what to
+/// call a node in a message, and which loops and function a node is in.
 /// </summary>
 public static class Tree
 {
@@ -19,10 +20,13 @@ public static class Tree
     public static Function? Editing(AppState s) => s.Editing is { } id ? s.Graph.Function(id) : null;
 
     /// <summary>
-    /// The node a node's "node above" is: the node before it in its block; for a block's first node, what the block starts
-    /// from, the node above its owner (on a loop's first pass; later passes take the previous pass's result).
+    /// The node before a node (D1 of docs/format-4.md): the one a new node's lead is filled from, and the one a row is
+    /// joined to by the list's rail when it works on it. It is the node before it in its block; for a block's first
+    /// node, the block's owner where that says what its blocks work on (an if, a switch or a loop, whose nodes refer to
+    /// it to mean that: D3), and otherwise the node before the owner, since the nodes of a group, a list or a sketch
+    /// refer to the nodes outside directly. Null where there is none: the first node of the graph or of a function.
     /// </summary>
-    public static NodeId? Above(Graph graph, NodeId id)
+    public static NodeId? Before(Graph graph, NodeId id)
     {
         if (graph.Find(id) is not { } place)
         {
@@ -34,7 +38,124 @@ public static class Tree
             return place.Nodes[place.Index - 1].Id;
         }
 
-        return place.Owners.Count > 0 ? Above(graph, place.Owners[^1].Owner.Id) : null;
+        return place.Owners.Count > 0 ? Start(graph, place.Owners[^1].Owner) : null;
+    }
+
+    /// <summary>The node before the first node of one of a node's blocks (see <see cref="Before"/>): the node itself,
+    /// for an if, a switch or a loop; else the node before it.</summary>
+    public static NodeId? Start(Graph graph, Node owner) => Flow.TakesFrom(owner.Operation) ? owner.Id : Before(graph, owner.Id);
+
+    /// <summary>
+    /// Whether an input is one the list's rail shows (D1): the operation's lead, or another solid or sketch it works on
+    /// (a cut's tool, a feature's target). When such an input refers plainly to the node before, the row is joined to
+    /// that node and leaves the input out of its text; every other input is named. A path into the node before
+    /// (<c>plate.length</c>) is a value of it, not the node, and never joins.
+    /// </summary>
+    public static bool Joins(Parameter parameter) => parameter.Lead || parameter.Kind is ValueKind.Part or ValueKind.Sketch;
+
+    /// <summary>The nodes a node's joining inputs refer to plainly (<see cref="Joins"/>): its own, and those of a
+    /// selector written into one of its arguments (the solid it selects from).</summary>
+    public static IEnumerable<NodeId> Leads(Graph graph, Registry registry, Node node) =>
+        Leads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry);
+
+    private static IEnumerable<NodeId> Leads(Operation? operation, IReadOnlyDictionary<string, Argument> arguments, Registry registry)
+    {
+        foreach (var (name, argument) in arguments)
+        {
+            switch (argument)
+            {
+                case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
+                    yield return r.Node;
+                    break;
+                case Call call:
+                    foreach (var inner in Leads(registry.Find(call.Operation), call.Arguments, registry))
+                    {
+                        yield return inner;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a node works on a node, given as the node before it: one of its joining inputs refers to it; or, for a
+    /// group, a list or a sketch, whose nodes have the same node before them, its first node does. This is what the
+    /// list's rail draws and what holds a run of nodes together when one is moved; it is read from the references, and
+    /// stores nothing.
+    /// </summary>
+    public static bool Joined(Graph graph, Registry registry, Node node, NodeId? before) =>
+        before is { } b &&
+        (Leads(graph, registry, node).Contains(b) ||
+         !Flow.TakesFrom(node.Operation) && node.Blocks.Any(block => block.Nodes.Count > 0 && Joined(graph, registry, block.Nodes[0], b)));
+
+    /// <summary>
+    /// A node with each plain reference in its joining inputs (<see cref="Leads"/>) put through a function: what it
+    /// gives takes the reference's place, and null takes the input away, so that it shows as missing.
+    /// </summary>
+    public static Node WithLeads(Graph graph, Registry registry, Node node, Func<NodeReference, Parameter, Argument?> map)
+    {
+        var arguments = WithLeads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry, map);
+        return ReferenceEquals(arguments, node.Arguments) ? node : node with { Arguments = arguments };
+    }
+
+    private static ISchematiqDictionary<string, Argument> WithLeads(Operation? operation, ISchematiqDictionary<string, Argument> arguments, Registry registry,
+                                                                   Func<NodeReference, Parameter, Argument?> map)
+    {
+        var result = arguments;
+        foreach (var (name, argument) in arguments)
+        {
+            switch (argument)
+            {
+                case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
+                    var mapped = map(r, p);
+                    result = mapped is null ? result.Remove(name) : Equals(mapped, r) ? result : result.SetItem(name, mapped);
+                    break;
+                case Call call:
+                    var inner = WithLeads(registry.Find(call.Operation), call.Arguments, registry, map);
+                    if (!ReferenceEquals(inner, call.Arguments))
+                    {
+                        result = result.SetItem(name, call with { Arguments = inner });
+                    }
+
+                    break;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The node whose result a plain reference means, where the app needs one shape to show, pick on or follow back to
+    /// a solid. It is the node referred to; but from inside the blocks of an if, a switch or a loop, a reference to that
+    /// node means what it works on (D3), so its From is followed, as far as it goes: for a loop, that is the first
+    /// pass's (later passes work on the pass before). Null where a From isn't a plain reference, or there is none, or
+    /// where a node reached isn't in the graph (a file may hold such a reference; its node says so). It is never what a
+    /// new reference should be made to: that is the owner, whose meaning follows its From (D3).
+    /// </summary>
+    public static NodeId? Meant(Graph graph, NodeId from, NodeId target)
+    {
+        for (var depth = 0; depth < 64; depth++)
+        {
+            if (graph.Find(target) is not { } place)
+            {
+                return null;
+            }
+
+            if (!Flow.TakesFrom(place.Node.Operation) || !References.Holds(graph, target, from))
+            {
+                return target;
+            }
+
+            if (place.Node.Arguments.GetValueOrDefault(Flow.From) is not NodeReference given)
+            {
+                return null;
+            }
+
+            (from, target) = (target, given.Node);
+        }
+
+        return null;
     }
 
     /// <summary>

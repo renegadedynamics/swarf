@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "zbp69msdwa",
       "operation": "select.edges",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "qwxs8isvhx"
+        },
         "steps": {
           "text": ""
         },
