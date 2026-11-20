@@ -247,8 +247,8 @@ public sealed class EditSweepTests
     /// What a Sketch takes (D11; pull request F11): a sketch drawn on the plate's top face by a selector of it, held to its
     /// own origin, extruded and joined; and a sketch on a plane of the plate's end face with its origin at the face's
     /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
-    /// 3), and deleting, duplicating and moving a sketch whose constraint refers to the sketch itself (its origin) are
-    /// swept. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
+    /// 3), and deleting, duplicating and moving a sketch whose constraints hold things to its origin are swept; and Text on
+    /// the plate's front face, engraved. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
     /// </summary>
     public static Graph Sketched()
     {
@@ -263,7 +263,11 @@ public sealed class EditSweepTests
         var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
         var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");
         var cut = N("op.extrude", ("profile", Ref(hole)), ("distance", Mm(10)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(raised)));
-        return Graph.Of(plate, boss, raised, side, hole, cut);
+        // Text on the plate's front face by a selector of it, engraved: a Text's plane is followed as a Sketch's is.
+        var label = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(4)),
+            ("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Y).First()"))).WithName("label");
+        var engraved = N("op.extrude", ("profile", Ref(label)), ("distance", Mm(0.5)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(cut)));
+        return Graph.Of(plate, boss, raised, side, hole, cut, label, engraved);
     }
 
     /// <summary>
