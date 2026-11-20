@@ -69,7 +69,7 @@ public sealed class ShapingTests
     }
 
     [Fact]
-    public async Task A_thickened_sketch_is_a_plate_out_in_or_both_ways()
+    public async Task A_thickened_sketch_is_a_plate_out_in_or_on_each_side()
     {
         var circle = Disc(5);
         var outwards = PartOf(await Last(circle, ThickenNode(Up, 3)));
@@ -77,7 +77,7 @@ public sealed class ShapingTests
         Assert.Equal((0, 3), (outwards.Shape.Bounds().Min.Z, outwards.Shape.Bounds().Max.Z));
         var inwards = PartOf(await Last(circle, ThickenNode(Up, 3, "in")));
         Assert.Equal((-3, 0), (inwards.Shape.Bounds().Min.Z, inwards.Shape.Bounds().Max.Z));
-        var both = PartOf(await Last(circle, ThickenNode(Up, 3, "both-ways")));
+        var both = PartOf(await Last(circle, ThickenNode(Up, 3, "each-side")));
         Assert.Equal(150 * Math.PI, both.Volume, 6); // the thickness each way
     }
 
@@ -146,7 +146,7 @@ public sealed class ShapingTests
         var drafted = DraftNode(box, 4);
         var circle = Disc(5);
         var plate = ThickenNode(Up, 2, "in");
-        var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "both-ways", "join", drafted);
+        var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "each-side", "join", drafted);
         var halves = Node("op.split", ("shape", Ref(skin)), ("plane", PlaneOf("YZ", 3)), ("keep", Choice("both")));
         var graph = Linked(box, drafted, circle, plate, skin, halves);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);

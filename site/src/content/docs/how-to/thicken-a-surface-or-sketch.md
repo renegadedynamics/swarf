@@ -15,7 +15,8 @@ solid's faces, curved ones included.
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).
    - **In**: down from it.
-   - **Both ways**: the thickness on each side, so the plate is twice as thick.
+   - **Each side**: the thickness on each side, so the plate is twice as thick. (Extrude's **Symmetric** is not the same:
+     it puts half its distance on each side.)
 
 You should see a 40 × 30 × 2 mm plate. The result is a new solid; to add it to another solid in the same node, set
 Result to **Join** and Target to that solid.

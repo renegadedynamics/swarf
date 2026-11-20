@@ -14,7 +14,11 @@ public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Shaping() => [Draft(), Thicken(), Split()];
 
-    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new("both-ways", "Both ways")];
+    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new(EachSide, "Each side")];
+
+    /// <summary>Thicken's choice that puts the whole thickness on each side of the faces: named for what it does (F10's
+    /// review), where "both ways" sat beside Extrude's Symmetric, which puts half on each side.</summary>
+    public const string EachSide = "each-side";
 
     private static ChoiceOption[] Keeps => [new("top", "Top"), new("bottom", "Bottom"), new("both", "Both")];
 
@@ -91,8 +95,8 @@ public static partial class BuiltIn
     private static Operation Thicken() => new()
     {
         Id = "op.thicken", DisplayName = "Thicken", Category = "Features", Icon = "layers-2", NameStem = "thickened",
-        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, or both ways (the thickness " +
-                        "each way): a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
+        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, or the thickness on each " +
+                        "side (so twice as thick in all): a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
                         "the target, cut from it or intersected with it.",
         Parameters =
         [
@@ -101,10 +105,11 @@ public static partial class BuiltIn
                 AlsoAccepts = [ValueKind.Sketch],
                 Documentation = "A sketch, or faces picked on a solid.",
             },
-            Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; both ways, this much on each side." },
+            Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
             ChoiceOf("direction", "Direction", Thickenings, "out") with
             {
-                Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or both ways.",
+                Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or each side: the thickness " +
+                                "on each side, unlike Extrude's Symmetric, which puts half its distance on each side.",
             },
             .. Combining("thickening"),
         ],
@@ -114,7 +119,7 @@ public static partial class BuiltIn
         {
             var direction = i.Choice("direction");
             var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == "both-ways" };
+            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == EachSide };
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;
@@ -134,7 +139,7 @@ public static partial class BuiltIn
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == "both-ways" ? "true" : "false")} }}).Value");
+            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }}).Value");
         },
     };
 
