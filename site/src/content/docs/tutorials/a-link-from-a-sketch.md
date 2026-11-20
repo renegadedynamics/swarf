@@ -31,7 +31,8 @@ You can also click **Draw in the view** in the inspector and change the sketch t
 
 3. Add a **Circle** from the palette, and set its `diameter` to `10`. It's centred on the origin. Name it `circle`.
 4. Add a **Move sketch**, **By** `25`, `0`, `0`, named `hole`: the centre of the slot's right end.
-5. Add a **Sketch cut**: its **Sketch** is the outline (node 1) and its **Tool** the node above, the moved circle.
+5. Add a **Sketch cut**: its **Sketch** is the outline (node 1) and its **Tool** the moved circle, the node before it
+   (marked ↑ in the Tool list).
    Name it `profile`. The result is the outline with a hole, **1,236 mm²**.
 
 ![The link's face with its hole, the sketch cut selected.](../../../assets/generated/screens/link-profile.png)
@@ -51,7 +52,7 @@ To sketch on a face, Swarf needs to know which face. Picking it and keeping the 
    **Top faces**: the faces highest up, so it still finds the top if you change the thickness.
 8. Add a **Rounded rectangle** from the palette, named `boss`, and set its `width` to `14`, its `height` to `10`
    and its `radius` to `3`.
-9. Add a **Place on a face**: its **Sketch** is the node above, and its **Face** the selector node (node 6). The
+9. Add a **Place on a face**: its **Sketch** is the node before it, and its **Face** the selector node (node 6). The
    rectangle moves onto the top face, centred on it.
 10. Add an **Extrude sketch**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.

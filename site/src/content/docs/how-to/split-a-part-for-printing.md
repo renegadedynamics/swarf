@@ -11,7 +11,7 @@ keep only the half you need.
 ## Steps
 
 1. Start from the solid to split: the last node of your part, or a **Box** of 20 × 20 × 10 mm to try it.
-2. With that node selected, add a **Split** from the palette (**Ctrl+K**). Its Shape is the node above.
+2. With that node selected, add a **Split** from the palette (**Ctrl+K**). Its Shape is that node, the one before it.
 3. Choose the Plane: **XY** cuts across Z (a horizontal cut), **XZ** across Y, **YZ** across X. Each goes through the
    origin.
 4. Set Offset to move the plane along its normal. For the 10 mm box, which runs from Z −5 to 5, an offset of 2 mm cuts

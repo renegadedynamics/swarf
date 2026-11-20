@@ -31,6 +31,24 @@ how to use it all.
   (`arc-angle`, and `angle` on the arc), since Sweep is the feature; Outline is **Curve** (`curve.helix`); and the ids
   follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
   selected when made. Files from an earlier development build aren't opened.
+- **Every input is a reference to a node; "the node above" is no longer part of the model.** A new node is still given
+  the node before it to work on, but that is now an input kept like any other, by the node's id. So **adding a node
+  changes no other node** (a Number or a Cylinder put between a plate and its fillet no longer hands the fillet
+  something else), and **deleting a node** leaves each input that used it missing, with its node saying what it needs,
+  never pointed at the node before. An input with a default (a size, a condition) keeps its reference and says the node
+  has gone, since it would otherwise go back to its default unseen. Where a node works on the one directly before it,
+  the list joins them with the rail and leaves the input out of the node's text; otherwise the text names it, and
+  Swarf names the node if it had no name. The inspector always names an input, with an arrow at the node before:
+  "The node above" is no longer in its lists. A reference to the node directly before now counts as joined however it
+  was made, so such nodes move together, and moved on their own (Shift) follow the new order, asked first as before.
+- **If, Switch and the loops take From:** what they work on, said by the node and no longer found by its place. An empty
+  branch gives it, a loop's first pass starts with it, and inside their blocks a reference to the node means it (in a
+  loop, the running result). A new one is given the node before it. With no From, an empty branch is an error.
+- **The file holds no `"above"`,** only references by id, so a file's changes show every change of input. Files from
+  an earlier development build aren't opened (the draft of format 4 has risen).
+- **Exported C# writes every input by name,** and a loop starts from its From. A loop with no From isn't exported.
+- **For assistants and the command line,** `above` is a shorthand, read as the node before when it's given and kept as
+  a reference to that node; `show` and `describe` name every input.
 
 ### Keeping your work
 
@@ -49,14 +67,14 @@ how to use it all.
 ### Exploring a large graph
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
-  going up it collects what it uses, going down it pushes along what uses it, and nodes joined to it as the node above
-  come too. Add Shift to move it on its own, re-linking: nodes that take the node above take the new one, after a
-  question naming them (none if nothing changes). No move can put a node below one that uses it
+  going up it collects what it uses, going down it pushes along what uses it, and nodes joined to it, each working on
+  the one before, come too. Add Shift to move it on its own, re-linking: nodes that work on the node before them work
+  on the new one, after a question naming them (none if nothing changes). No move can put a node below one that uses it
   by name. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
   Nodes can be **dragged** too, into and out of blocks, with the same keys held.
 - **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,
   whatever has to come with it comes along, and the nodes it's related to are tinted (what it uses, what uses it, and
-  what's joined to it as the node above). Pushing back puts things back where they were; letting go on the Cancel strip
+  what's joined to it). Pushing back puts things back where they were; letting go on the Cancel strip
   at the left edge, or Esc, cancels. A collapsed node opens if you hold the pointer over its output column for a
   moment.
 - **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
@@ -85,7 +103,7 @@ how to use it all.
 - **`parent` and `root` in references.** Inside a group, a name the group's own nodes hide is written `parent.body`
   (one group out) or `root.body` (the top of the graph), wherever it shows; assistants and the command line can write
   them too. `parent` and `root` can no longer be names.
-- **Runs show.** Nodes joined as the node above, which always move together, are joined by a rail in the graph's gutter.
+- **Runs show.** Nodes each working on the one before, which always move together, are joined by a rail in the graph's gutter.
   While dragging, each run is drawn as one card, and long runs fold to their ends; the graph scrolls to keep two rows
   in sight beyond what you hold, and the legend explains the colours.
 - **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
@@ -100,7 +118,7 @@ how to use it all.
 - **Select a group or a list to see it.** A list shows all its items together, each where it is; a group shows its
   shape, its last node that makes one. Exporting with one selected writes what's shown.
   While several shapes are shown, a click on one selects its node, for picking on it.
-- **A group is its shape:** a part built in a group is used by the group's name, or as the node above the next node,
+- **A group is its shape:** a part built in a group is used by the group's name, or by a node added after the group,
   as its finished shape (its last node that makes one), while `lid.wall` still reaches inside.
 - **Objects are now called groups.** Only the name has changed: `bracket.width`
   works as it did. The command line and the assistant tools call the operation `value.group`.
