@@ -922,20 +922,35 @@ written inline in an argument.
     |---|---|---|
     | type (`TypeStep`) | `{"step": "type", "is": "line"}` | `.Where(GeomType.Line)` |
     | parallel (`ParallelStep`) | `{"step": "parallel", "to": {"axis": "Z"}}` | `.ParallelTo(Axis.Z)` |
-    | group (`GroupStep`) | `{"step": "group", "along": {"axis": "Z"}, "take": -1}` or `{"step": "group", "by": "length", "take": 0}` | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).First()`, `[2]`, `[^2]` |
-    | numbered | `{"step": "numbered", "numbers": [3, 7]}`, alone | `.Numbered(3, 7)` |
+    | group (`GroupStep`) | `{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}` or `{"step": "group", "by": "length", "take": {"number": 0}}` | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).First()`, `[2]`, `[^2]`, `[pass(@holes)]` |
+    | numbered | `{"step": "numbered", "numbers": [3, 7]}`, alone | `.Numbered(3, 7)` in the tools' text; `.Where((_, i) => i is 3 or 7).ToShapeList()` in the C# |
 
-    A geometry type and a measure are keys, lower case (`SelectorKeys`: `line`, `circle`, `plane`, `cylinder`, …;
-    `length`, `radius`, `area`, …). `take` counts groups from 0, or from the end when negative (−1 the last). No
-    steps selects them all. **A step's axis is an argument** in the file and the model, written as arguments are, so
-    that a step can come to take an axis node without the format changing; for now it must be a standard axis written
-    in (`{"axis": "Z"}`, C10), and `GraphCheck` refuses any other. The other fields are plain keys and numbers, as
-    D5's table has them. The first three kinds are still applied by Kerf's own `Selector` and exported as Kerf's text
-    (C9); suggestions from picks are still Kerf's `Selector.For`, turned into Swarf's steps.
+    No steps selects them all. **What a step is given that a maker might drive is an argument**, written as arguments
+    are anywhere (D5): an axis (`to`, `along`) and which group is taken (`take`). `take` is a plain whole number that
+    counts groups from 0, or from the end when negative (−1 the last); being an argument it may be a Number node, an
+    expression or a loop's pass, so a loop can take the first group, then the second, and it is checked as any
+    argument is (`GraphCheck`: what it refers to must be there and in sight, a pass must be its own loop's, a number
+    written in must be plain and whole). One that isn't a plain whole number when the selector is worked out is the
+    selector's error, saying what it was given; one past the last group selects nothing, which is the error it always
+    was. An axis must for now be a standard axis written in (`{"axis": "Z"}`, C10): `GraphCheck`, the editor and the
+    tools refuse any other, saying so, and taking it from an axis node is F7's. **What is one of a fixed few is a
+    key**, lower case, as a choice is (C11; `SelectorKeys`): a geometry type (`line`, `circle`, `plane`, `cylinder`,
+    …) and a measure (`length`, `radius`, `area`, …). A numbered step's numbers are plain data: places in the solid's
+    own list, the last resort that always warns. The first three kinds are still applied by Kerf's own `Selector`,
+    once every argument has its value, and exported as Kerf's text (C9); suggestions from picks are still Kerf's
+    `Selector.For`, turned into Swarf's steps.
+  - **Everything that walks a graph sees a selector whole** (`Nested`; `Selector.Arguments`, `Selector.Following`):
+    its `of` and every argument its steps hold. So a reference in a step is found by the check that a node uses only
+    nodes before it, by rename, delete (asked, and left as a missing input that says what it was), duplicate and
+    paste (mapped to the copies, or left missing where it can't be seen), moves, "what uses this" and the export,
+    exactly as one written straight into an input is. One traversal differs, by rule: a step taking another's place
+    (C7, D2.3) changes `of` and every plain reference, and leaves alone a node a step names for what it *made*
+    (`SelectorStep.Maker`; F14's made-by step is the first that will).
   - **The text keeps Kerf's spelling** (D20) and is only the tools' and the export's: the graph and the file never hold
     it, and the regular expression that read it out of a text parameter is gone. `SelectorSteps.Parse` reads it by
-    hand, a step at a time, where an assistant or the inspector's steps box gives it, and `ToString` writes it; what
-    the tools print of a selector they read back to the same selector (C21).
+    hand, a step at a time, where an assistant or the inspector's steps box gives it, and `Write` writes it; what
+    the tools print of a selector they read back to the same selector (C21). Both read by one rule
+    (`Selectors.Read`): `unset`, in any case, is no rule; nothing is every edge or face.
   - **`expect` is required** (D6: "never absent"). A selector always holds what it selected when made (`Expectation`,
     which was `Fingerprint`), or says that it holds none:
 
@@ -952,20 +967,50 @@ written inline in an argument.
     beside these, and the frame anything more, without changing what is here. The content and the thresholds are
     still those of the fingerprint: a different count or type, a centre or a size moved by more than the selection's
     own size (and a millimetre), or a frame turned by more than 30°, warns (`swarf.selection-changed`).
-  - **Who fills it.** The command or tool that sets a selector works out what it selects from the results there are:
-    a new node, a pick used (`Commands.AddForSelection`, `UseSelection`), changed steps (`SetSteps`), a changed shape
-    (`SelectOf`), an argument set (`SetArgument`). Where it can't (the shape failed, or the results aren't in), it
-    stores `"expect": "unset"`, which is itself a warning on the node, `swarf.selection-not-remembered` ("What these
-    edges were when the selector was made isn't recorded, so it can't warn if they change."), until **the first good
-    result fills it**: when a run's results are all in, the store gives every selector that has a rule and remembers
-    nothing what it selects now (`Selectors.Remembered`, `AppStore.Remember`). That is not an edit: no undo step, what
-    was said stays said, and the document counts as changed, since its file would now differ. It can't go round: a
-    selector filled has something, and one that can't be worked out is left as it is. The selection itself is cached
-    by its shape and its rule, not by what it remembers (C12), so filling or remembering works nothing out again. The
-    tools go through the same store; the examples are filled when first made; a command that only reads a file never
-    writes it for this (C21).
-  - **"Remember this selection"** (`Commands.Remember`) stores what the selector selects now. The inspector offers it
-    when that differs from what is remembered, or nothing is.
+  - **Remembering** (D6, as restated with the review of F5, 20 November 2026; the first build wrote `"unset"` and
+    had the store change the graph "at the first good result", which let a changed selection be remembered as the
+    right one). A selector with a rule and nothing remembered is **owed** what it selects (`Selector.IsOwed`), and:
+    1. **A fill belongs to the graph it was owed by.** It is paid by the earliest graph, in the order graphs were
+       made, in which it gives a good selection, from that graph's own evaluation, whatever is dispatched before its
+       results arrive (`AppStore`: every graph that becomes the shown one holding an unpaid selector is queued and
+       evaluated whole, in turn, by an evaluation no edit cancels; `Selectors.Payments`). The assistants' tools
+       settle the graph as it stands before each edit. Nothing is worked out by the command that makes a selector:
+       it is made owed, unless a pick says what it selects (`Commands.AddForSelection`, `UseSelection`, `SetSteps`
+       with what the picks panel found), since a pick is made on the solid in the view.
+    2. **Filling is not an edit.** No undo step; the document is no more changed than it was (`AppState.Dirty`: the
+       saved graph is replaced with the filled one wherever the shown one is), so a file only opened shows no mark,
+       keeps no recovery copy and asks nothing on closing; the count of edits is untouched (`AppState.Edits`, which
+       a drag about to be dropped and a save whose dialogue was open ask, never whether the graph is the same
+       object); and what the last edit said is left exactly as it was (`Commands.Applies` knows a filled input for
+       the same input). It is saved with the next save.
+    3. **Undo and redo never undo a fill.** It is applied to every graph the state holds: shown, saved, and each
+       undo and redo step (`Selectors.Filled`). What a selector is owed has an identity in memory (`Selector.Owed`,
+       never in the file and no part of the selector's equality), kept by what keeps the selector (its references
+       followed, a copy) and made anew by what makes another of it (another shape, other steps); the store keeps
+       what each was paid, and gives it to any graph that turns up holding one already paid.
+    4. **No warning while the answer is on its way.** While the shown graph waits to be paid, a node whose result
+       would warn `swarf.selection-not-remembered` is shown as being worked out, like any stale result. The warning
+       ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
+       shown only once the graph has settled with the selector still owed.
+    5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
+       **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
+       `remember` (C21). A selector given again with the `of` and steps it has is the selector it was, and keeps
+       what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other steps it is
+       another selector, owed anew.
+    6. **In a loop's body, the last pass.** The evaluator says what each selector gave, by where it is written
+       (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a loop's
+       body each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the
+       inspector's count and "Show what it selects" all read that, and none works a selector out again from its
+       shape. A function's reference case is F7's: until then a body's selector is paid from the function's first
+       call, or its defaults where nothing calls it, whichever call is looked at.
+
+    The selection itself is cached by its shape and its rule, not by what it remembers (C12), so filling or
+    remembering works nothing out again. The examples are filled when first made; a command that only reads a file
+    never writes it for this, and says what is so (C21).
+  - **The names** (D14, one word per idea): `Selects` is what a selector selects, edges or faces (it was
+    `SelectorOf`, beside `Selector.Of`, the shape); `SelectionValue.Now` is what a selection is now, in the form
+    one is remembered (it was `Selected`); `Selectors.Filled` fills and `Commands.Remember` remembers anew, and the
+    two words are never used for each other.
   - **No rule yet** (D7): `"steps": "unset"` (`Steps` null), with `"expect": "unset"`. Not the same as no steps, and
     not a rule that selects nothing, which stays the error `swarf.selects-nothing`. On Fillet, Chamfer, Shell and
     Draft, whose base is the selector's shape, the node gives that shape unchanged with the warning
@@ -977,17 +1022,24 @@ written inline in an argument.
     input, its steps and what it selected kept (C7); the node's error is `swarf.missing-input`. A shape that failed
     means the node didn't run, as for any input. A shape that isn't a solid or a sketch is the node's error.
   - **The inspector** edits a selector as what it is: **Of** (any solid or sketch the node can see, the node before
-    marked), what it selects with the count ("Selects 4 edges."), the steps as rows to remove and a list to add
-    from, each showing what it would leave, **Show what it selects**, and what it selected when made where that
-    differs or is unset. The steps can also be typed in the text's form, which is read into steps, never stored.
+    marked; for a Fillet, a Chamfer, a Shell and a Draft, solids only, since a sketch's edges would be the node's
+    error, and "A selector" there is of the nearest solid above), what it selects with the count ("Selects 4
+    edges."), the steps as rows to remove and a list to add from, each showing what it would leave, **Show what it
+    selects** (on the shape the selector was really given: a node's, a path's, a function's input's as previewed, a
+    loop's running result on its last pass), and, where it warns that the selection changed or that nothing is
+    remembered, the warning with **Remember this selection**: the one button that accepts it. A change within what a
+    selector lets pass (a box made taller) asks nothing of the maker and says nothing. The steps can also be typed
+    in the text's form, which is read into steps, never stored; text that can't be read stays in the box, with what
+    was wrong, until it is mended or given up. The editor's controls have names for assistive technology (the Of
+    list, the steps box, each Remove button saying which step); the rest of the app's don't yet. A Fillet whose
+    edges are a named selection says which solid that is, and that it is changed at the Edges node's Of.
   - **Not yet so, and F7's:** a rule is still chosen for a new Fillet, Chamfer, Shell and Draft (the top edges or
     faces, a Draft's sides): D7's "no selection is chosen for the maker", and suggestions in place of defaults, come
     with F7, so today only a file, the tools' `unset` or the inspector's steps box makes a selector with no rule.
     `expect` is still the whole selection's box, with the thresholds above, which D6 shows are too loose (a
-    look-alike nearby is accepted): element by element, with margins, is F7's. So are which evaluation fills it in a
-    loop or a function (today an inline selector goes by its shape's result as the app shows it, a function's body
-    by the call being previewed, not D6's reference case), the old selection's marks in the view, and the steps of,
-    chain and near. The made-by step is F14's.
+    look-alike nearby is accepted): element by element, with margins, is F7's. So are a function's reference case
+    (above), a step's axis taken from a node, the old selection's marks in the view, and the steps of, chain and
+    near. The made-by step is F14's.
 
 ## The app
 
