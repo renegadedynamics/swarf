@@ -50,6 +50,8 @@ public sealed partial class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
+        // The graph is about the node: the node's keys are its (Ui.KeysOf).
+        _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
         var inspector = _inspector = new Inspector(store, Model.Measures)

@@ -149,7 +149,7 @@ public static partial class SketchNodes
                 },
                 _ => new Parameter(name, Title(name), ValueKind.Any)
                 {
-                    Documentation = slot == "R?" ? "A second point, to make two points level; or nothing, for a line." : "A point, line, circle or arc of the sketch, or a point of one (bottom.end).",
+                    Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line." : "A point, line, circle or arc of the sketch, or a point of one (bottom.end).",
                 },
             });
         }

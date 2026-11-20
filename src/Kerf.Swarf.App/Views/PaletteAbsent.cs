@@ -15,40 +15,40 @@ public static class PaletteAbsent
     public static readonly IReadOnlyList<PaletteAbsence> Table =
     [
         new(["thread", "threads", "threaded", "tapped"],
-            "Swarf has no thread operation yet. You can model a thread by sweeping its profile along a Helix (the guide's " +
+            "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
             "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
             ["curve.helix", "op.sweep", "op.hole"]),
         new(["import", "stl import", "step import", "dxf", "svg"],
-            "Swarf can't import STEP, STL, DXF, SVG or other files yet; every part is made from its nodes. Open… opens " +
+            "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
             ["Open…", "Open the guide"]),
         new(["trim", "extend"],
-            "Swarf's sketches have no trim or extend tool yet: draw lines and arcs to where they end, held by constraints. " +
+            "Swarf's sketches have no trim or extend tool: draw lines and arcs to where they end, held by constraints. " +
             "Regions makes faces of what crossing curves enclose, without trimming them.",
             ["sketch.regions"]),
         new(["spline", "splines", "bezier", "nurbs"],
-            "Swarf's sketches have no splines yet: lines, arcs and circles only. Loft makes a smooth solid through " +
+            "Swarf's sketches have no splines: lines, arcs and circles only. Loft makes a smooth solid through " +
             "several sketches.",
             ["op.loft"]),
         new(["ellipse", "ellipses", "oval"],
-            "Swarf's sketches have no ellipses yet: lines, arcs and circles only. A Slot is the nearest shape.",
+            "Swarf's sketches have no ellipses: lines, arcs and circles only. A Slot is the nearest shape.",
             ["Slot"]),
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
-            "Swarf models parts, not assemblies, yet: there are no joints or mates. A List or a Group holds several parts " +
+            "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",
             ["value.list", "value.group"]),
         new(["scale", "resize", "stretch"],
-            "Swarf has no scale operation yet. Change the sizes the part is made from instead: give them names in Number " +
+            "Swarf has no scale operation. Change the sizes the part is made from instead: give them names in Number " +
             "nodes, and everything after them follows.",
             ["value.number"]),
         new(["hull", "minkowski"],
-            "Swarf has no hull or Minkowski sum yet. Loft makes a solid through outlines; Offset sketch grows a sketch.",
+            "Swarf has no hull or Minkowski sum. Loft makes a solid through sketches; Offset sketch grows a sketch.",
             ["op.loft", "sketch.offset"]),
         new(["gear", "gears", "cog", "sprocket"],
-            "Swarf has no gear generator yet. A function can make one from a sketch of a tooth and a Pattern round a circle.",
+            "Swarf has no gear generator. A function can make one from a sketch of a tooth and a Pattern round a circle.",
             ["New function", "op.pattern-circle"]),
         new(["sheet metal", "flange", "unfold flat", "flat pattern"],
-            "Swarf has no sheet metal tools yet: no flanges, bends or flat patterns.",
+            "Swarf has no sheet metal tools: no flanges, bends or flat patterns.",
             []),
     ];
 

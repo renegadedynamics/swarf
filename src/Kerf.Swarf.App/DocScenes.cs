@@ -51,21 +51,38 @@ public static class DocScenes
         ["link-extruded"] = v => Example(v, Examples.SketchedLink(), nodes: 5, select: 5),
         ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 9, select: 9),
 
-        // Tutorial 3, a constrained sketch (Examples.ConstrainedLink): sketch mode, what's free, the finished link.
+        // Tutorial 3, a constrained sketch, as its steps build it: a Number and a new Sketch's rectangle, in sketch mode
+        // (step 3); then with the rectangle's bottom length deleted (step 4), one degree of freedom left.
+        ["sketch-rectangle"] = async v =>
+        {
+            await Script(v, "value.number | value=50 | length", "sketch.drawn");
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
+        },
+        ["sketch-rectangle-free"] = async v =>
+        {
+            // Built as the palette adds them, then opened, rather than through the window, which would ask whether to
+            // keep the changes before opening another graph.
+            var registry = v.Store.Registry;
+            var s = Commands.AddNode(AppState.Empty, registry, "value.number");
+            s = Commands.Rename(Commands.SetArgument(s, s.Selected!.Value, "value", new Literal(new NumberValue(50, Dimension.Length))), s.Selected!.Value, "length");
+            s = Commands.AddNode(s, registry, "sketch.drawn");
+            var graph = s.Graph;
+            var sketch = graph.Nodes[1];
+            var drawing = Core.Sketching.SketchNodes.Text(sketch).Text;
+            var free = string.Join('\n', drawing.Split('\n').Where(line => !line.Trim().StartsWith("length bottom", StringComparison.Ordinal)));
+            if (free == drawing)
+            {
+                throw new InvalidOperationException("A new sketch's rectangle has no bottom length to delete.");
+            }
+
+            graph = graph with { Nodes = graph.Nodes.SetItem(1, Core.Sketching.SketchNodes.WithText(sketch, free).Sketch!) };
+            await Example(v, graph, nodes: 2, select: 2);
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
+        },
+        // The example (Examples.ConstrainedLink): sketch mode on its slot (concepts/sketches), and the finished link.
         ["sketch-mode"] = async v =>
         {
             await Example(v, Examples.ConstrainedLink(), nodes: 2, select: 2);
-            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
-        },
-        ["sketch-free"] = async v =>
-        {
-            // The slot without its equal radii: the right arc's size is free, drawn blue.
-            var graph = Examples.ConstrainedLink();
-            var outline = graph.Nodes[1];
-            var drawing = Core.Sketching.SketchNodes.Text(outline).Text;
-            var unfinished = string.Join('\n', drawing.Split('\n').Where(line => line.Trim() != "equal left right"));
-            graph = graph with { Nodes = graph.Nodes.SetItem(1, Core.Sketching.SketchNodes.WithText(outline, unfinished).Sketch!) };
-            await Example(v, graph, nodes: 2, select: 2);
             v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
         },
         ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), nodes: 3, select: 3),
@@ -75,8 +92,9 @@ public static class DocScenes
         ["spacer-longer"] = async v =>
         {
             await Example(v, Examples.Spacer(), nodes: 6, select: 6);
+            // Step 10: length, inside inputs, selected and set to 100.
             var length = v.Store.State.Graph.Nodes[0].Block("nodes")!.Nodes.Single(r => r.Name == "length");
-            v.Store.Dispatch(s => Commands.SetArgument(s, length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))));
+            v.Store.Dispatch(s => Commands.SetArgument(Commands.Select(s, length.Id), length.Id, "value", new Literal(new NumberValue(100, Dimension.Length))));
         },
 
         // Tutorial 5, patterns and programs (Examples.HolePlate).
@@ -124,11 +142,14 @@ public static class DocScenes
             "part.cylinder | radius=2.5 mm; height=10 mm",
             "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
+        // As the page's steps: the box; a Faces node for its top (picked, Selector node); the points' sketch; Place on the
+        // Faces node; and a Hole, whose Shape Swarf fills in from the face.
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
+            "select.faces | steps=.GroupBy(Axis.Z).Last()",
             "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
-            "sketch.place | plane=faces(@plate: .GroupBy(Axis.Z).Last())",
-            "op.hole | shape=@plate; kind=Counterbored; size=M5"),
+            "sketch.place | plane=@2",
+            "op.hole | kind=Counterbored; size=M5"),
         ["filleted-box"] = v => Script(v,
             "part.box | length=30 mm; width=20 mm; height=10 mm",
             "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=3 mm",
@@ -453,7 +474,7 @@ public static class DocScenes
     /// letters crowd a sketch's own marks, or the text cut into a plate, that the picture is about.</summary>
     private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
     {
-        "sketch-mode", "sketch-free", "link-outline", "link-profile", "engraved-plate",
+        "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
@@ -576,11 +597,14 @@ public static class DocScenes
     }
 
     /// <summary>An example's first nodes (each refers only to nodes before it), opened as a maker would have them, with one
-    /// selected (by its place, from 1) so the view and the inspector show it. Expanded, as a maker who built them in a
-    /// tutorial has them (nodes added with blocks start expanded; only an opened graph starts collapsed).</summary>
+    /// selected (by its place, from 1) so the view and the inspector show it. Expanded and named, as a maker who built
+    /// them in a tutorial has them (nodes added with blocks start expanded, and only an opened graph starts collapsed;
+    /// a node something further down refers to is named when that reference is made).</summary>
     private static async Task Example(MainView view, Graph example, int nodes, int select)
     {
-        var graph = example with { Nodes = [.. example.Nodes.Take(nodes)] };
+        // With the names Swarf gives on demand (fillet1, join1), which the maker who built them has and an opened example
+        // hasn't: a picture of a tutorial's step shows the graph the steps build.
+        var graph = State.Names.OnDemand(example with { Nodes = [.. example.Nodes.Take(nodes)] }, view.Store.Registry);
         await view.OpenExampleAsync(graph, "Example");
         view.Store.Dispatch(Commands.ExpandAll);
         var node = view.Store.State.Graph.Nodes[select - 1];

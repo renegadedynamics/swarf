@@ -223,15 +223,25 @@ public sealed class PaletteSearchTests
     {
         var result = Find(query);
         Assert.NotNull(result.Absent);
-        Assert.Contains("yet", result.Absent.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Swarf", result.Absent.Message, StringComparison.Ordinal);
         Assert.Equal(ways, result.Found.Select(f => f.Item.Title));
+    }
+
+    /// <summary>What Swarf hasn't got is said as it is today, with no promise ("yet", "soon") that no plan keeps.</summary>
+    [Fact]
+    public void An_absence_says_what_is_there_and_promises_nothing()
+    {
+        var promising = PaletteAbsent.Table.Select(a => a.Message)
+            .Where(m => System.Text.RegularExpressions.Regex.IsMatch(m, @"\b(yet|soon|will be|coming|for now)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .ToList();
+        Assert.True(promising.Count == 0, "These promise what may not come:\n" + string.Join("\n", promising));
     }
 
     [AvaloniaFact]
     public void Thread_says_Swarf_has_none_and_that_a_helix_and_a_sweep_make_one()
     {
         var thread = Find("thread");
-        Assert.StartsWith("Swarf has no thread operation yet.", thread.Absent!.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Swarf has no thread operation.", thread.Absent!.Message, StringComparison.Ordinal);
         Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
         // True today: the helix is a path to sweep a thread's profile along.
         Assert.Contains("thread", Registry.Default["curve.helix"].Documentation, StringComparison.Ordinal);

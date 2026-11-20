@@ -122,7 +122,7 @@ public sealed class PaletteUiTests
         Search(window, view, "thread");
         var note = Find<TextBlock>(view, "PaletteNote");
         Assert.True(note.IsEffectivelyVisible);
-        Assert.StartsWith("Swarf has no thread operation yet.", note.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Swarf has no thread operation.", note.Text, StringComparison.Ordinal);
         Assert.Equal(["Helix", "Sweep", "Hole"], Rows(view).Select(r => r[0]));
 
         // A real word: no note.

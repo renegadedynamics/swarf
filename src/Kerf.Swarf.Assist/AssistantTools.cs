@@ -739,7 +739,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 s = Commands.Reference(s, Registry, id, p.Name, target, given.Path);
                 if (ReferenceEquals(before, s) && !Equals(s.Graph[id].Arguments.GetValueOrDefault(p.Name), Expected(target, given.Path)))
                 {
-                    throw new AssistException($"Node {Addresses.Of(s.Graph, id)} can't refer to {text}: a node can use only nodes above it, in its block or the blocks around it (C7).");
+                    // What a node can see is C7's rule.
+                    throw new AssistException($"Node {Addresses.Of(s.Graph, id)} can't refer to {text}: a node can use only nodes before it, in its block or the blocks around it.");
                 }
 
                 if (unnamed && s.Graph[target].Name is { } named)
