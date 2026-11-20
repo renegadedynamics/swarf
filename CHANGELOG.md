@@ -51,6 +51,42 @@ how to use it all.
   result), not to the solid the first pass started from. The inspector always names an input, with an arrow at the node before:
   "The node above" is no longer in its lists. A reference to the node directly before now counts as joined however it
   was made, so such nodes move together, and moved on their own (Shift) follow the new order, asked first as before.
+- **Adding a step says what it took over.** A new node is given the nearest node above it that gives what it takes: a
+  Number or a selector node in the way is stepped over, the first node of a group looks above the group, and one in a
+  function's body takes the function's first input. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude
+  that joins) then **takes that shape's place for every node below it** in its block: add a Fillet to a plate that a
+  boss is already built on, and the boss is on the filleted plate. It isn't asked, it's said, by name ("2 inputs now use
+  fillet1: boss's face, part's target"), each node marked in its row until the next edit and each able to be **put
+  back** from the message; "Nothing uses cylinder1" is said too, for a new node in the middle that nothing uses. A Box,
+  a Sketch, a Number and anything else that makes something of its own still changes nothing below it.
+- **A new Join, Cut or Intersect has the right operands.** It takes the node before it as its **tool**, and as its
+  **target** the nearest solid above the tool that the tool wasn't made from: the order parts are built in, the body,
+  then the tool, then Cut. (It took the node before as its target, and had no tool.) **Swap target and tool** in the
+  inspector exchanges them. The tutorials no longer correct them by hand. The same goes for the sketch Booleans.
+- **Deleting a node that others use is asked first,** naming each and what becomes of it ("Delete cut1? fillet1 will
+  round plate instead"), with "Don't ask again". A node that used it is handed what it worked on (a deleted Fillet's
+  solid, a deleted Cut's target), where it has that and it fits; every other input that used it is left missing. A
+  node nothing uses is deleted at once.
+- **An input whose node was deleted says what it was,** and never falls back to its default: a box whose length was
+  `plate.length` reads `(missing: was plate.length)` and fails with "Length needs a length: plate was deleted", where
+  it kept a reference to a node that had gone. So nothing in a graph, or a file, refers to a node that isn't there.
+- **The last node of a block is its owner's result,** and changing it is no longer silent: adding a node at the end of
+  an if's branch, a loop's body, a function or a group says what the owner now gives, and deleting it is asked first.
+  A list's items are still reached by the references that reached them when one is added or deleted (`parts[2]`
+  becomes `parts[1]`).
+- **Duplicate** (Ctrl+D, or the palette): a copy directly below the node, with its blocks. References inside the copy
+  point inside it (a loop's body to its own loop and pass, a sketch's constraints to its own lines); references to
+  nodes outside are kept; a named node's copy takes the next free number (`holes2`). Nothing uses the copy until you
+  give it to a node.
+- **The file is at draft 5 of format 4.** A missing input is written as what it was; a file that refers to a node, a
+  function's input or a loop that isn't in it is refused, on opening and on saving, naming the node. Files from an
+  earlier development build aren't opened.
+- **A file that begins with a byte-order mark opens.** Some Windows editors add one, and the reader refused it; Swarf
+  never writes one.
+- **For assistants and the command line,** `add` says every input that now uses the new node, and `delete` every input
+  it changed or left missing; both say what a block's owner now gives and what nothing uses. `delete` asks nothing. A
+  Cut given only its tool finds its target as a maker's does. `duplicate` is new (`swarf duplicate FILE NODE`).
+- **The guide's pages for Join, Cut and Intersect have their pictures again.** They had none since Target was renamed.
 - **If, Switch and the loops take From:** what they work on, said by the node and no longer found by its place. An empty
   branch gives it, a loop's first pass starts with it, and inside their blocks a reference to the node means it (in a
   loop, the running result). A new one is given the node before it. With no From, an empty branch is an error.

@@ -22,6 +22,13 @@ with the old words and is kept as it was: read "sheet" as graph and "row" as nod
 that changes what nodes use, or would surprise, shows a confirmation saying what will happen, with "Don't ask again",
 which is remembered in the preferences and can be turned back on.*
 
+*Changed (owner's terms of 19 November 2026; [format-4.md](format-4.md), D2, pull request F3b, 20 November 2026): the
+rule gains **adding a step is said, with what now uses it; deleting what others use is asked.** Adding is what the
+maker did on purpose, and what it changes follows from a history's meaning, so a question each time would be noise:
+it is said, by name, with each change able to be put back. Deleting what others use is asked, as is deleting the last
+node of a block, whose owner then gives something else. Either way no node comes to use something different without
+the maker having been told or asked (C7, C15). Splicing (F4) will be asked too.*
+
 *19 November 2026, format 4 (owner's terms; [format-4.md](format-4.md), D14, pull request F2): **one word per idea,**
 in the code, the file, the guide, the assistant tools and here. The text below keeps the words it was written with,
 under its dates; read them through this glossary. New text uses the new words.*
@@ -40,6 +47,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | "Takes the row above"; `Parameter.TakesAbove` | the operation's **lead**, `Parameter.Lead` | C7, C11 |
 | "The row above", "the node above" (an input); `Above` | a reference to the node, by id (`NodeReference`): **the node before**, where it is the default or the one the rail joins (`Tree.Before`, `Tree.Joined`) | C7, C8, C11 (F3a) |
 | What a block "starts from" | **From** (`from`), the input of an if, a switch and the loops | C8 (F3a) |
+| (new) | **Lead**: the input a new node fills from the node before. **Base**: the input whose shape a node's result carries on (`Operation.Chain`). A Cut's lead is its tool, its base its target | C7, C11 (F3b) |
+| A reference to a node that has gone | **A missing input** (`Missing`, `"missing"` in the file): what the input was, and what was deleted | C7, C13 (F3b) |
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
 
 *Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
@@ -221,6 +230,66 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   This reverses a choice that was deliberate when written (how a recipe reads, and build123d's builders): the default
   keeps the recipe, and the wiring, once made, is recorded, so nothing changes meaning unless an edit changes it and
   says so.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2 and D13, pull request F3b, 20 November 2026):
+  **adding, deleting and duplicating say what they change.** This replaces, under the bullet above, "Adding a node
+  changes nothing else", `AddForSelection`'s one node below, and all of **Delete**; the rest of that bullet stands.
+  The standing rule: after any add, delete or duplicate, no node uses something different without the maker having
+  been told or asked. A test keeps it (`EditSweepTests`): on every example and a graph with an if, a group, a loop, a
+  list and a function, every node is deleted, duplicated, and has ten kinds of node added after it and into each of
+  its blocks, and every node that then uses something different, or whose result changed, must be one the edit
+  reported, or follow from one.
+  - **Add, the lead** (rule 1, `Chains.Lead`): a new node's lead is the node it is added after, if that gives what the
+    lead takes (a group counts as its shape); else the nearest node above in the block that does, so Numbers and
+    selector nodes are stepped over. With none in the block: from a group or a list the search carries on above the
+    owner; in a branch or a loop's body it is the owner (what the block works on, C8); in a function's body, the
+    function's first input, if that fits. Still none, and the lead is left missing: the node says what it needs.
+    What an if or a loop works on is a shape, never a number above it. Edges or faces that aren't the lead (a
+    fillet's) are selected from the lead's solid, so the two can't part.
+  - **Add, a Boolean's target** (rule 2, `Chains.Target`): a Join, a Cut and an Intersect lead from their **tool**
+    (C11), and their target is the nearest solid above the node that isn't on the tool's own chain: the tool, its
+    base, that node's base, and so on. Only the chain is left out; a solid the tool merely refers to is a fine
+    target. The inspector offers **Swap** (`Commands.Swap`), which changes only that node. The sketch Booleans, which
+    D12 merges into these, follow the same rule.
+  - **Add, the timeline** (rule 3, `Chains.TakePlace`): a node with a base (C11) takes its base's place for everything
+    below it: every plain reference to the base in the nodes after it in its block, and in whatever is nested in
+    them, becomes a reference to it (targets, tools, leads, a selector's solid, From). Never changed: a path into the
+    base (`plate.length`), and any reference from outside the node's block. The base may be a node, the block's owner
+    or a function's input. A node with no base changes nothing below it, ever (rule 5).
+  - **Said, not asked** (rule 4, `Told`, `Telling`): "2 inputs now use fillet1: boss's face, part's target." A node is
+    named alone where its lead changed, else with the input; a selector of the same solid as a changed lead is the
+    same change. Each can be put back from the message (`Commands.PutBack`, an undo step of its own); the changed
+    nodes are marked in their rows until the next edit; and "Nothing uses fillet1." is said of a new node that
+    nothing uses and that isn't the last of its block. One undo step. **A node a message names is named** (names on
+    demand), in the same step.
+  - **Delete** (`Deleting.Plan`, `Commands.DeleteNode`): a node nothing uses is deleted at once. Otherwise it is asked
+    first (the rule at the top), naming each user and what becomes of it: "Delete cut1? fillet1 will round plate
+    instead." (`Parameter.Verb` is the word; without one the input is named: "cut1's tool will be pin instead".)
+    Plain references to it become its base, where it has one and the kind fits: its target, not its tool. Every
+    other use (a path into it, a use its base doesn't fit, any use of a node with no base) is taken away, and that
+    input says what it needs. Where a default would otherwise stand in unseen, or the input may be left out (From),
+    it becomes a **missing input** (`Missing`): what it was and what was deleted, always its node's own error
+    (`swarf.missing-input`: "Length needs a length: plate was deleted."), never the default. An expression goes
+    whole; a vector keeps its other numbers; a selector keeps its steps and what it selected, without its solid.
+    Afterwards, what only the deleted node used is said: "Nothing uses cylinder1." With "Don't ask again", all of it
+    is said afterwards instead. **A reference to a node that isn't there is never left in the graph** (C13), by this
+    or by removing a switch's case or a function's input, which take uses away the same way.
+  - **The last node of a block is its owner's result** (the review of F3a): an if's branch, a loop's body or
+    condition, a function, a group's shape; and every node of a list is an item. Adding one is said ("eased's then
+    branch now gives fillet1."), deleting one is asked ("… will give what eased is given (plate) instead."), and a
+    copy that becomes one is said (`Chains.Decides`, `OwnerChange`). The graph's own last node isn't an owner's: it
+    is deleted at once, as D2 has it. Adding to or deleting from a list writes the references to its other items
+    again, so each still reaches the item it reached (`References.Rewrite`).
+  - **Duplicate** (`Commands.Duplicate`, Ctrl+D): a copy directly below the original, which nothing takes. Every node
+    in it has a new id; references into the original (plain and by path, a block's to its owner, a loop's variable,
+    a sketch's constraints and dimensions, a selector's solid) point into the copy; references out are kept, with
+    each selector's remembered selection. A named node's copy takes the next free number (`holes2`, `fillet2`);
+    inside it, a group's and a sketch's nodes keep their names, and the named nodes of an if's branches or a loop's
+    body each take their next free number. A parameter's copy is a parameter; the assistant's marks aren't copied.
+  - *Until later pull requests:* a Sketch has no plane until F11, so "boss's plane" is today a Place on a face's
+    face; Fillet, Chamfer, Shell and Draft still take a Shape, their lead and base, with their selector kept on the
+    same solid, until a selection carries its shape (F5); a new Fillet still selects the top edges (D7, F5); and no
+    selector step names a node until the made-by step (F14), so nothing of a selector but its solid can change here.
+    Move, Shift-move and paste are unchanged (F4).
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
 November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:
@@ -435,6 +504,33 @@ lists operations of its own. A function defined in a sheet registers like any ot
   a switch and the loops have a lead, From (C8). **A parameter may be optional with no default** (`Parameter.Optional`:
   From is the first): left out, the operation does without it, and nothing says it is missing. The base, the input
   whose shape a result carries on, is D1's too but isn't in the code yet: it comes with F3b, which is the first to use it.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3b, 20 November 2026): **every
+  operation says its lead and its base** (`Operation.Chain`), or that it has none (`Chain.None`): it is required of
+  every operation, so a new one can't be written without deciding, and `ChainTests` holds D1's table against the
+  registry. `Parameter.Lead` is set from it, and nothing else sets it. The base is the input whose shape the result
+  carries on; a node has one only as it is set (`Operation.Base(arguments)`): a feature only while it joins, cuts or
+  intersects (its target), a mirror or a pattern its shape unless it combines. It must take a shape (a solid, a
+  sketch, a curve, a list, or what an if or a loop is given): a number or a selection is a value, never carried on,
+  so a function whose first input is a number leads from it and has no base. As the operations stand:
+
+  | Operation | Lead | Base |
+  |---|---|---|
+  | Move, Rotate, Split, Move sketch, Offset sketch, Round corners, Place on a plane, Place on a face | `shape` or `sketch` | the same |
+  | Mirror, the patterns | `shape` | `shape`; `target` when it combines |
+  | Fillet, Chamfer, Shell, Draft | `shape` | `shape` (the selector's solid, with F5) |
+  | Join, Cut, Intersect | `tool` (it was `target`) | `target` |
+  | Sketch union, Sketch cut, Sketch intersection | `tool` (it was `sketch`) | `sketch` |
+  | Union all, Cut all | `target` | `target` (unchanged: they merge into Join and Cut with F10) |
+  | Extrude, Extrude sketch, Revolve, Loft, Sweep, Thicken | the faces, sketch, sections or path | `target` when Result isn't a new solid; else none |
+  | Hole | `sketch` (the points) | `shape` |
+  | If, Switch, the loops | `from` | `from` |
+  | Push | `list` | `list` |
+  | A call of a function | its first input | its first input, if a shape |
+  | Edges, Faces, Is error, Count, Regions | their one input | none |
+  | Primitives, Sketch, Text, Helix, Number, Yes or no, Vector, Group, List | none | none |
+
+  A parameter may say what its operation does to it (`Parameter.Verb`: "round", "cut from"), for the question a
+  delete asks (C7).
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -506,6 +602,16 @@ each older format version is kept, with tests.
   node can still leave one in an input that has a default (C7), and a save is never refused for what the app can make.
   When D2's delete can leave none (F3b), reading and saving can refuse them. The kept files were written again: 60
   files, and no recorded result changed.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F3b, 20 November 2026): **draft
+  5. A reference to what isn't there is refused.** Deleting a node now hands its users its base or leaves a **missing
+  input** (C7), written `{"missing": {"was": "plate.length", "deleted": "plate"}}`, both fields required. So no edit
+  leaves a reference to a node that isn't there, and `GraphCheck` refuses one, on reading and on saving: a node that
+  isn't in the file, a loop's variable whose node isn't there or isn't a loop, a function's input used outside a
+  function or that its function doesn't have. (Whether a node that exists can be seen from where it is used is still
+  the node's own error: a move can leave one it couldn't keep.) **A file that begins with a UTF-8 byte-order mark is
+  read** (the reader steps over it, for every way a file is opened), **and Swarf never writes one.** The kept files
+  were written again: 71 at draft 5, six with a Boolean's new defaults, no recorded result changed, and one new
+  (`problems/input-missing`).
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -566,6 +672,15 @@ written inline in an argument.
 - *0.2.0 also added* what the view draws round the model (the ground grid, the origin's axes, the printer's bed). These
   aren't `ViewOptions`: like the theme, they're the maker's preferences, not the document's or the session's, kept
   between runs through `IPreferences` and never in a `.swarf` file (`Views.Surroundings`).
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F3b, 20 November 2026): **what
+  an edit changed besides its own node is part of the state** (`AppState.Told`): the inputs that now use an added
+  step, what a delete handed on or left missing, what a block's owner now gives, what nothing uses. A command that
+  adds, deletes or duplicates sets it, in the same undo step as its edit; every other edit, undo and redo clear it.
+  The views say it (the main view, in a place of its own, never in the banner an error or a question uses), mark its
+  rows, and put a change back by a command (`Commands.PutBack`); the assistants' tools reply with it. It holds no
+  words: `Telling` writes them from the graph as it stands. A delete's question is the same record worked out
+  beforehand (`Deleting.Plan`), so what is asked and what is done can't differ. New commands: `Duplicate`, `Swap`,
+  `PutBack`, `TakePlace` (for the tools, which set a new node's inputs before it takes its place).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -870,6 +985,11 @@ already says; and the first solid of Join, Cut, Intersect, Union all and Cut all
 something is joined to, cut from or intersected with, as a feature's is. Shape stays for what Move, Rotate, Mirror
 and the patterns work on. (Union all, Cut all and the sketch Booleans merge into Join, Cut and Intersect with D12.)
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D13, pull request F3b, 20 November 2026): **a new
+Join, Cut or Intersect takes the right operands:** the node before as its tool, and the nearest solid above the tool
+that isn't on the tool's chain as its target (C7), with Swap in the inspector. It took the node before as its target
+and had no tool. (The empty intersection as an error, also D13's, is F10's.)
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed
@@ -952,6 +1072,15 @@ Claude comes to them through an app the maker already has:
   so. What `show` and `describe` print names every input, the node before too (a node with no name by its place).
   `delete` hands no node another input (C7), and its reply counts the errors it leaves. `move` up and down still
   re-links, as before, until F4. The instructions and the skill say all this, and how From works.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2 and D19, pull request F3b, 20 November 2026):
+  **`add` says what now uses the new node, and `delete` every input it changed or left missing.** They do what the app
+  does (C7) without a question, and the reply is where it is said: "Now using something different (2 inputs): 4
+  (rounded)'s shape was plate, is bored; …", "Left missing (1 input): 2 (pin)'s radius was size", what a block's owner
+  now gives, and what nothing uses. `add` takes the place of the base its arguments give, after they are set, not the
+  one a new node would have guessed. A Join, Cut or Intersect given only its tool finds its target as a maker's does
+  (the nearest solid above it that isn't on the tool's chain); given only its target, the node before is its tool
+  unless that is the target. **`duplicate` is a new tool** (`swarf duplicate FILE NODE`): this once said "No tool is
+  renamed", and none is. The descriptions, the MCP instructions and the skill say all this.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D17 and D19, pull request F8, 20 November 2026):
   `check` and `describe` give each error and warning with its code in brackets, then indented lines an assistant can
   act on: `Try:` (what to do), `Where:` (the edges or faces by number and place, "edge 9, a 40 mm line at (0, -15,
