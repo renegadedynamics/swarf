@@ -15,6 +15,7 @@
     { "route": "/favicon.ico", "allowedRoles": ["anonymous"] },
     { "route": "/LICENSE.txt", "allowedRoles": ["anonymous"] },
     { "route": "/NOTICE.txt", "allowedRoles": ["anonymous"] },
+    { "route": "/licences/*", "allowedRoles": ["anonymous"] },
     { "route": "/_framework/*", "allowedRoles": ["beta"], "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
     { "route": "/basic/_framework/*", "allowedRoles": ["beta"], "headers": { "Cache-Control": "public, max-age=31536000, immutable" } },
     { "route": "/index.html", "allowedRoles": ["beta"], "headers": { "Cache-Control": "no-cache" } },

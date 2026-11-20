@@ -19,10 +19,16 @@ Kerf.Kernel.ModelingAlgorithms, Kerf.Kernel.DataExchange)
   version 2.1, with the Open CASCADE Exception (see Kerf's LICENSE and
   OCCT_LGPL_EXCEPTION.txt).
 
-  Swarf links Kerf.Kernel as separate assemblies: separate files on the
-  desktop, and in the browser build, which is interpreted (not compiled ahead
-  of time), separate WebAssembly files. To use a changed Kerf.Kernel, build
+  The desktop app keeps Kerf.Kernel's assemblies as separate files. The
+  browser builds that are published (the web app, and its /basic/ build) are
+  compiled ahead of time: Kerf.Kernel's code is compiled into the one runtime
+  binary, dotnet.native.wasm, with the rest of the program. The complete
+  source of Swarf and of Kerf is offered: the app's About panel links to the
+  commit it was built from and to Kerf's source at the version it uses, and
+  the web app serves this NOTICE, Swarf's LICENSE, the LGPL 2.1 and the Open
+  CASCADE exception beside it. To use a changed Kerf.Kernel in either, build
   Swarf from its source against it: README.md, "Building with a changed Kerf".
+  Swarf's CI does exactly that for the browser build.
 
 Kerf.Modeling
   https://github.com/renegadedynamics/kerf
