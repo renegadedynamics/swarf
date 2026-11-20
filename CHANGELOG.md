@@ -192,6 +192,57 @@ how to use it all.
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
 
+### Selectors
+
+- **A selector knows the shape it selects of, and Fillet, Chamfer, Shell and Draft have no Shape.** A selector, the
+  rule that picks edges or faces ("the edges parallel to Z"), now says which solid or sketch it picks them of, and the
+  selection it gives carries that shape with it. So these four take their edges or faces and nothing else: they work on
+  the solid the edges are of, and a fillet's edges and its solid can no longer be two different solids. In the
+  inspector the selector has an **Of** row, where you choose that solid, in place of the node's Shape row. Extrude,
+  Thicken and Place on a face, which already took a selection alone, are unchanged. No model changes: every example
+  gives the result it gave.
+- **The selector editor shows a selector as it is:** **Of**, how many it selects ("Selects 4 edges."), its steps as
+  rows to remove and a list to add from, each saying how many it would leave, **Show what it selects**, and, where it
+  differs from what the selector selected when made, a note with **Remember this selection**. Choosing **A selector**
+  for an input now always makes one that works; it is offered only where there is a solid or a sketch above to select
+  of.
+- **A selector always holds what it selected when made.** It is worked out whenever a selector is made or changed, so
+  one made from the palette, by an assistant or in an example now warns when a change above makes it select something
+  quite different, where before one made from the palette or by an assistant never could. Where it can't be worked out (the shape failed), the
+  selector says it holds none, and the first good result fills it in.
+- **A selector with no rule yet** is a thing of its own, not "all" and not an error: a Fillet, a Chamfer, a Shell or a
+  Draft with one gives its solid unchanged and warns ("No edges chosen yet: nothing is rounded."), so the nodes after
+  it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet."). A new node
+  from the palette still starts with a rule, as before (the top edges or faces; a draft's sides).
+- **A selector whose solid was deleted keeps its steps** and says what it selected of: its row reads `top edges of
+  (missing: was plate)`, and its node's error is "The selector's shape needs a solid or a sketch: plate was deleted."
+  Choose another under **Of**. Before, the node only said it needed a Shape.
+- **The Edges and Faces nodes** hold one selector, shown and edited like any other; use the node by name wherever
+  edges or faces go.
+- **Files from an earlier development build aren't opened** (draft 8 of format 4). A selector is written as a selector,
+  with the shape it selects of, its steps as data and what it selected when made, where it was a call holding Kerf's
+  text:
+
+  ```json
+  "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
+             "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
+             "expect": { "count": 4, "types": ["line"], "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } }
+  ```
+
+  A Fillet, a Chamfer, a Shell and a Draft have no `"shape"`. `"steps"` and `"expect"` are never left out: each is its
+  data, or `"unset"`.
+- **For assistants and the command line,** a selector's text is unchanged (`edges(@plate: .ParallelTo(Axis.Z))`), and
+  is now printed exactly as it is read, wherever a selector goes, so what a reply shows can be set back. The shape is
+  always named: `@name`, `above` (the node before), a path (`@parts[0]`) or `input(name)`. `shape=` on a Fillet, a
+  Chamfer, a Shell or a Draft is refused, saying to name the solid in the selector. An Edges or a Faces node takes
+  `select=edges(@plate: …)`. `edges(@plate)` is all of them; `edges(@plate: unset)` is no rule yet. Setting a selector
+  again as printed accepts a selection that has changed. A command that only reads a file (`check`, `show`,
+  `describe`) never rewrites it.
+- **Exported C# is as it was** for nearly every graph: `Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 6.0).Value`.
+  A selection that passes through a function's input or result, a list, a group, a branch or a loop is written as a
+  tuple of its shape and its edges or faces, `(ModelShape Of, ShapeList<Edge> Items)`, so the code still knows which
+  solid they are of.
+
 ### Errors and warnings
 
 - **Errors say what to try, and where.** A node that fails says what failed in Swarf's words, naming the operation and
