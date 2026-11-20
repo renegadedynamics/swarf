@@ -24,14 +24,16 @@ public sealed partial class MainView
     /// copy an earlier run left (it crashed, or the power went): each in a panel of its own at the top of the sidebar,
     /// to restore or discard, that nothing else replaces. Nothing is restored or discarded without the maker's word.
     /// </summary>
-    public void UseRecovery(IRecoveryStore store, TimeSpan? delay = null) => UseRecovery(store, delay, null);
+    public void UseRecovery(IRecoveryStore store) => UseRecovery(store, null, null);
 
+    /// <param name="timer">For tests: the wait after a change, on a clock the test moves, in place of a
+    /// <see cref="DispatcherAutosaveTimer"/> of <see cref="Autosave.Delay"/>.</param>
     /// <param name="write">For tests: the graph as its file would be, in place of <see cref="GraphFile.Write(Graph, Core.Operations.Registry?)"/>.</param>
-    internal void UseRecovery(IRecoveryStore store, TimeSpan? delay, Func<Graph, string>? write)
+    internal void UseRecovery(IRecoveryStore store, IAutosaveTimer? timer, Func<Graph, string>? write = null)
     {
         _recoveryStore = store;
         _autosave = new Autosave(store, Store, () => Files.CurrentPath, () => _onDisk, write ?? (g => GraphFile.Write(g, Store.Registry)),
-            (message, warning) => ShowMessage(message, error: false, warning: warning), delay ?? Autosave.Delay);
+            (message, warning) => ShowMessage(message, error: false, warning: warning), timer ?? new DispatcherAutosaveTimer(Autosave.Delay));
 
         _ = OfferLeftAsync(store);
     }
