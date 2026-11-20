@@ -225,7 +225,7 @@ public sealed partial class GraphPanel : UserControl
     /// tests): Node3 at the top, Node3.then.1 inside it.</summary>
     private void AddNodes(AppState s, IReadOnlyList<Node> nodes, string path, int depth, NodeId? owner, string? blockName)
     {
-        var folded = Folded(nodes);
+        var folded = Folded(s.Graph, nodes);
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];

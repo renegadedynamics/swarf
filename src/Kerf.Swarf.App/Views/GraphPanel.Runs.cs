@@ -81,7 +81,7 @@ public sealed partial class GraphPanel
 
     /// <summary>Which of a block's nodes to fold while dragging: the middle of each run longer than four, keeping its
     /// first and last, and the node held.</summary>
-    private HashSet<int> Folded(IReadOnlyList<Node> nodes)
+    private HashSet<int> Folded(Graph graph, IReadOnlyList<Node> nodes)
     {
         var folded = new HashSet<int>();
         if (_push is not { } p)
@@ -92,7 +92,7 @@ public sealed partial class GraphPanel
         for (var i = 0; i < nodes.Count;)
         {
             var j = i;
-            while (j + 1 < nodes.Count && Moves.Joined(_store.State.Graph, nodes, j + 1, _store.Registry))
+            while (j + 1 < nodes.Count && Moves.Joined(graph, nodes, j + 1, _store.Registry))
             {
                 j++;
             }
