@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,20 +30,36 @@
       "id": "a6j4xsq4ts",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "ij6jxjd6qf"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "ij6jxjd6qf"
-            },
-            "steps": {
-              "text": ".GroupBy(Axis.Z).Last()"
-            },
-            "fingerprint": {
-              "text": ""
+          "select": "edges",
+          "of": {
+            "node": "ij6jxjd6qf"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": -1
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                5
+              ],
+              "size": [
+                10,
+                10,
+                0
+              ]
             }
           }
         },

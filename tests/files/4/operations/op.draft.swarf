@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,20 +30,36 @@
       "id": "pjgzaqg7r4",
       "operation": "op.draft",
       "arguments": {
-        "shape": {
-          "node": "m4syddrq64"
-        },
         "faces": {
-          "call": "select.faces",
-          "arguments": {
-            "shape": {
-              "node": "m4syddrq64"
-            },
-            "steps": {
-              "text": ".GroupBy(Axis.Z)[1]"
-            },
-            "fingerprint": {
-              "text": ""
+          "select": "faces",
+          "of": {
+            "node": "m4syddrq64"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": 1
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                10,
+                10,
+                10
+              ]
             }
           }
         },

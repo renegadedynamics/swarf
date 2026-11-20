@@ -64,12 +64,13 @@ public sealed class RowTextTests
     public void A_row_that_works_on_the_node_before_by_its_lead_alone_still_leaves_it_out()
     {
         var plate = Plate(null);
-        var fillet = Node.Create("op.fillet", 1, ("shape", Ref(plate.Id)), ("edges", Selectors.Inline(SelectorOf.Edges, Selectors.Top, Ref(plate.Id))), ("radius", Mm(1)));
+        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(plate.Id))), ("radius", Mm(1)));
         Assert.Equal("Fillet: top edges, 1 mm", Row(Graph.Of(plate, fillet), fillet));
 
-        // Edges of the node before, on another solid: which solid the edges are of is said.
-        var round = Node.Create("op.fillet", 1, ("shape", Ref(Cylinder.Id)), ("edges", Selectors.Inline(SelectorOf.Edges, Selectors.Top, Ref(plate.Id))), ("radius", Mm(1)));
-        Assert.Equal("Fillet: cyl, top edges of the node before, 1 mm", Row(Graph.Of(Cylinder, plate, round), round));
+        // Edges of a solid that isn't the node before: which solid is said. (Until F5 a fillet could round one solid
+        // with another's edges, and the row named both; a selection now knows its solid, so there is one to name.)
+        var round = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(Cylinder.Id))), ("radius", Mm(1)));
+        Assert.Equal("Fillet: top edges of cyl, 1 mm", Row(Graph.Of(Cylinder, plate, round), round));
     }
 
     // ----- Finding 4: rows that look healthy when they aren't
@@ -82,7 +83,8 @@ public sealed class RowTextTests
         s = Commands.AddNode(s, Registry, "op.fillet");
         var (cylinder, fillet) = (s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.DeleteNode(s, cylinder);
-        Assert.Equal("Fillet: top edges of (no solid), 1 mm", Row(s.Graph, s.Graph[fillet]));
+        // Rewritten for F5: the selector keeps its shape as a missing input, which says what went (it read "(no solid)").
+        Assert.Equal("Fillet: top edges of (missing: was the Cylinder it used), 1 mm", Row(s.Graph, s.Graph[fillet]));
     }
 
     [Fact]

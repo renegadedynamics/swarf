@@ -34,14 +34,14 @@ public sealed class MissingReferenceTests
     private static Graph Dangling()
     {
         var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("shape", Ref(Gone)), ("edges", Selectors.Inline(SelectorOf.Edges, Selectors.Top, Ref(Gone))), ("radius", Mm(1)));
-        var extrusion = Node.Create("op.extrude", 1, ("faces", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(plate.Id))), ("distance", Mm(5)),
+        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(Gone))), ("radius", Mm(1)));
+        var extrusion = Node.Create("op.extrude", 1, ("faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(plate.Id))), ("distance", Mm(5)),
                                     ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(Gone)));
         var cut = Node.Create("op.cut", 1, ("target", Ref(plate.Id)), ("tool", Ref(Gone)));
         var test = Node.Create(Flow.If, 1, (Flow.From, Ref(Gone))).WithBlocks(Block.Of("then"), Block.Of("else"));
         var loop = Node.Create(Flow.Repeat, 1, (Flow.From, Ref(Gone))).WithBlocks(
             Block.Of("body", Node.Create("op.move", 1, ("shape", Ref(Gone)), ("by", Literals.Vector(1, 0, 0)))));
-        var edges = Node.Create("select.edges", 1, ("shape", Ref(Gone)), ("steps", new Literal(new TextValue(".ParallelTo(Axis.Z)"))));
+        var edges = Node.Create("select.edges", 1, ("select", Sel.Edges(Ref(Gone), ".ParallelTo(Axis.Z)")));
         var sized = Node.Create("part.box", 1, ("length", new PathReference(Ref(Gone), [new NameStep("width")])), ("width", Mm(20)), ("height", Mm(10)));
         var passed = Node.Create("value.number", 1, ("kind", new Literal(new ChoiceValue("length"))), ("value", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(Gone)), ("b", Mm(10))))));
         return Graph.Of(plate, fillet, extrusion, cut, test, loop, edges, sized, passed);
@@ -61,7 +61,7 @@ public sealed class MissingReferenceTests
         // Rewritten with D2's delete (F3b): such a graph was read and written, as a delete could still leave one. Now no
         // edit does, so a save refuses it, naming the first, before a byte is written.
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Write(Dangling()));
-        Assert.Contains("node 2, argument \"shape\": it refers to a node, \"gone000000\", that isn't in the file.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("node 2, argument \"edges\", the selector's shape: it refers to a node, \"gone000000\", that isn't in the file.", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class MissingReferenceTests
         var plate = graph.Nodes[0].Id;
         var s = Commands.DeleteNode(Commands.Opened(graph, "dangling.swarf"), plate, Registry);
         Assert.DoesNotContain(plate.Value, string.Join(" ", Tree.AllNodes(s.Graph).SelectMany(n => n.Arguments.Values).Select(a => a.ToString())), StringComparison.Ordinal);
-        Assert.Equal(Ref(Gone), s.Graph.Nodes[0].Arguments["shape"]);
+        Assert.Equal(Ref(Gone), Sel.Of(s.Graph.Nodes[0]));
     }
 
     [Fact]

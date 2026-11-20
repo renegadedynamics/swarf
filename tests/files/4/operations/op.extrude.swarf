@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -31,16 +31,47 @@
       "operation": "op.extrude",
       "arguments": {
         "faces": {
-          "call": "select.faces",
-          "arguments": {
-            "shape": {
-              "node": "w9ebiegdj6"
+          "select": "faces",
+          "of": {
+            "node": "w9ebiegdj6"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": -1
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                5
+              ],
+              "size": [
+                10,
+                10,
+                0
+              ]
             },
-            "steps": {
-              "text": ".GroupBy(Axis.Z).Last()"
-            },
-            "fingerprint": {
-              "text": ""
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
             }
           }
         },

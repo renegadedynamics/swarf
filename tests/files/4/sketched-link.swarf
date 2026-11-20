@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -499,14 +499,50 @@
       "id": "fuyipbuc2v",
       "operation": "select.faces",
       "arguments": {
-        "shape": {
-          "node": "34ja46k4fn"
-        },
-        "steps": {
-          "text": ".GroupBy(Axis.Z).Last()"
-        },
-        "fingerprint": {
-          "text": ""
+        "select": {
+          "select": "faces",
+          "of": {
+            "node": "34ja46k4fn"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": -1
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                8
+              ],
+              "size": [
+                70,
+                20,
+                0
+              ]
+            },
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
         }
       }
     },

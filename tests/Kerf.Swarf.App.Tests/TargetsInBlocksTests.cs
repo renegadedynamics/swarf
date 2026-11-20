@@ -50,7 +50,7 @@ public sealed class TargetsInBlocksTests
     {
         var (s, box, loop, added) = InALoop(operation);
         var node = s.Graph[added];
-        Assert.Equal(Ref(loop), Assert.IsType<Call>(node.Arguments["faces"]).Arguments["shape"]);
+        Assert.Equal(Ref(loop), Sel.Of(node, "faces"));
         Assert.Equal(Ref(loop), node.Arguments["target"]); // the running result, as its faces are
         Assert.Equal("join", Assert.IsType<ChoiceValue>(((Literal)node.Arguments["result"]).Value).Choice);
         Assert.Null(s.Graph[box].Name); // nothing refers to the box from the body
@@ -79,7 +79,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, "sketch.place", loop, "body");
         var placed = s.Graph[loop].Blocks[0].Nodes[1].Id;
         Assert.Equal(Ref(sketch), s.Graph[placed].Arguments["sketch"]);
-        s = Commands.SetArgument(s, placed, "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(loop)));
+        s = Commands.SetArgument(s, placed, "plane", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(loop)));
         return (Commands.Select(s, placed), loop, placed);
     }
 
@@ -140,7 +140,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, "op.extrude", loop, "body");
         var extrusion = s.Graph[loop].Blocks[0].Nodes[1].Id;
         s = Commands.SetArgument(s, extrusion, "target", null);
-        s = Commands.SetArgument(s, extrusion, "faces", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(loop)), Registry);
+        s = Commands.SetArgument(s, extrusion, "faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(loop)), Registry);
         Assert.Equal(Ref(loop), s.Graph[extrusion].Arguments["target"]);
         Assert.NotNull(s.Graph[loop].Name);
     }

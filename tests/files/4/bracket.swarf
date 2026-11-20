@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -31,20 +31,35 @@
       "id": "7ctygm8ig2",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "ti2uj3ypez"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "ti2uj3ypez"
-            },
-            "steps": {
-              "text": ".ParallelTo(Axis.Z)"
-            },
-            "fingerprint": {
-              "text": ""
+          "select": "edges",
+          "of": {
+            "node": "ti2uj3ypez"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                80,
+                50,
+                8
+              ]
             }
           }
         },
@@ -138,20 +153,36 @@
       "id": "ba3yfqwi9x",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "n8xcziaisj"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "n8xcziaisj"
-            },
-            "steps": {
-              "text": ".GroupBy(Axis.Z).Last()"
-            },
-            "fingerprint": {
-              "text": ""
+          "select": "edges",
+          "of": {
+            "node": "n8xcziaisj"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": -1
+            }
+          ],
+          "expect": {
+            "count": 2,
+            "types": [
+              "circle"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                14
+              ],
+              "size": [
+                26,
+                26,
+                0
+              ]
             }
           }
         },

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,17 +30,48 @@
       "id": "vdij627ibb",
       "operation": "op.shell",
       "arguments": {
-        "shape": {
-          "node": "2hkract4ew"
-        },
         "openings": {
-          "call": "select.faces",
-          "arguments": {
-            "shape": {
-              "node": "2hkract4ew"
+          "select": "faces",
+          "of": {
+            "node": "2hkract4ew"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": -1
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                10
+              ],
+              "size": [
+                40,
+                30,
+                0
+              ]
             },
-            "steps": {
-              "text": ".GroupBy(Axis.Z).Last()"
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
             }
           }
         },

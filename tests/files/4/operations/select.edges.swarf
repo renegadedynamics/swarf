@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,14 +30,30 @@
       "id": "zbp69msdwa",
       "operation": "select.edges",
       "arguments": {
-        "shape": {
-          "node": "qwxs8isvhx"
-        },
-        "steps": {
-          "text": ""
-        },
-        "fingerprint": {
-          "text": ""
+        "select": {
+          "select": "edges",
+          "of": {
+            "node": "qwxs8isvhx"
+          },
+          "steps": [],
+          "expect": {
+            "count": 12,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                10,
+                10,
+                10
+              ]
+            }
+          }
         }
       }
     }

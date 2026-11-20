@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -22,17 +22,28 @@
       "id": "rzdsgjgk3y",
       "operation": "op.draft",
       "arguments": {
-        "shape": {
-          "node": "79ksruf9jc"
-        },
         "faces": {
-          "call": "select.faces",
-          "arguments": {
-            "shape": {
-              "node": "79ksruf9jc"
-            },
-            "steps": {
-              "text": ""
+          "select": "faces",
+          "of": {
+            "node": "79ksruf9jc"
+          },
+          "steps": [],
+          "expect": {
+            "count": 1,
+            "types": [
+              "sphere"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                10,
+                10,
+                10
+              ]
             }
           }
         },

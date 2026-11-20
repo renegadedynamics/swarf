@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -155,20 +155,35 @@
       "id": "rcjmv94534",
       "operation": "op.fillet",
       "arguments": {
-        "shape": {
-          "node": "sujkmav72n"
-        },
         "edges": {
-          "call": "select.edges",
-          "arguments": {
-            "shape": {
-              "node": "sujkmav72n"
-            },
-            "steps": {
-              "text": ".ParallelTo(Axis.Z)"
-            },
-            "fingerprint": {
-              "text": ""
+          "select": "edges",
+          "of": {
+            "node": "sujkmav72n"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                60,
+                30,
+                5
+              ]
             }
           }
         },

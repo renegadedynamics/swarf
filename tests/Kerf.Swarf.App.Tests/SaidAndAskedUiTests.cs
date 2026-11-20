@@ -80,7 +80,7 @@ public sealed class SaidAndAskedUiTests
 
         // Said, not asked: the graph has changed already, and the message says what now uses the Cut.
         Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
-        Assert.Equal(new NodeReference(Id(view, "cut1")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(view, "cut1")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
         Assert.Null(Maybe<TextBlock>(view, "BannerText")); // no question
         // The changed input is marked in its row (the fourth), and no other row is.
         Assert.NotNull(Maybe<Control>(view, "Changed4"));
@@ -89,19 +89,19 @@ public sealed class SaidAndAskedUiTests
         // Put back from the message: the fillet rounds the plate again, in one undo step, and then nothing uses the Cut.
         Click(Find<Button>(view, "PutBack.fillet1"));
         await Settle(view);
-        Assert.Equal(new NodeReference(Id(view, "plate")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(view, "plate")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
         Assert.Equal("Nothing uses cut1.", Find<TextBlock>(view, "ToldText").Text);
         Assert.Null(Maybe<Control>(view, "Changed4"));
         view.Store.Dispatch(Commands.Undo);
         await Settle(view);
-        Assert.Equal(new NodeReference(Id(view, "cut1")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(view, "cut1")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
 
         // Undone, the account of the add is back with the graph it made, the button with it.
         Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
 
         // It stays through a selection and an edit that says nothing; changed since, its button says so.
         view.Store.Dispatch(s => Commands.Select(s, Id(view, "plate")));
-        view.Store.Dispatch(s => Commands.SetArgument(s, Id(view, "fillet1"), "shape", new NodeReference(Id(view, "plate"))));
+        view.Store.Dispatch(s => Commands.SelectOf(s, view.Store.Registry, Id(view, "fillet1"), "edges", Id(view, "plate")));
         await Settle(view);
         Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
         Assert.False(Find<Button>(view, "PutBack.fillet1").IsEnabled);
@@ -207,7 +207,7 @@ public sealed class SaidAndAskedUiTests
         Click(Find<Button>(view, "BannerYes"));
         await Settle(view);
         Assert.Null(view.Store.State.Graph.Find(cut));
-        Assert.Equal(new NodeReference(Id(view, "plate")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(view, "plate")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
         Assert.Equal("Nothing uses cylinder1.", Find<TextBlock>(view, "ToldText").Text);
 
         // A node nothing uses goes at once, with no question: the cylinder.
@@ -260,7 +260,7 @@ public sealed class SaidAndAskedUiTests
         Assert.Equal(["plate", "cylinder1", "cut1", "cut2", "fillet1"], view.Store.State.Graph.Nodes.Select(n => n.Name));
         Assert.Equal(Id(view, "cut2"), view.Store.State.Selected);
         // Nothing takes the copy: the fillet still rounds the original.
-        Assert.Equal(new NodeReference(Id(view, "cut1")), view.Store.State.Graph[Id(view, "fillet1")].Arguments["shape"]);
+        Assert.Equal(new NodeReference(Id(view, "cut1")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
         Assert.Equal("Nothing uses cut2.", Find<TextBlock>(view, "ToldText").Text);
         Assert.Null(Maybe<WrapPanel>(view, "ToldPutBack")); // nothing was taken over, so nothing to put back
 

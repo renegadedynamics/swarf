@@ -279,13 +279,15 @@ public sealed class ProblemsTests
     [Fact]
     public async Task A_failed_node_shows_the_shape_it_was_given_not_a_nearer_one_that_holds_its_places()
     {
-        // A box (1), a cylinder joined to it far away (4), then a fillet of the box (1) whose edges are chosen on the join.
+        // A box (1), a cylinder joined to it far away (4), then a fillet of the box's own top edges (1), which the join
+        // nearer to it holds too. (Until F5 the fillet's solid was the box and its edges were chosen on the join: a
+        // selection now knows its solid, so the two can't differ, and the fillet is given the box by its edges.)
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), name: "block", cancellationToken: Token);
         await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), cancellationToken: Token);
         await tools.Add("op.move", Args(("by", "(80, 0, 0)")), name: "far", cancellationToken: Token);
         await tools.Add("Join", Args(("target", "@block"), ("tool", "@far")), name: "joined", cancellationToken: Token);
-        await tools.Add("op.fillet", Args(("shape", "@block"), ("edges", "edges(@joined: .GroupBy(Axis.Z).Last())"), ("radius", "16 mm")), name: "round",
+        await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(Axis.Z).Last())"), ("radius", "16 mm")), name: "round",
                         cancellationToken: Token);
         await w.Settle(Token);
         var round = Named(w, "round").Id;

@@ -158,10 +158,11 @@ public sealed class UiTests
         source.SelectedItem = source.Items.First(i => i!.ToString() == "A selector");
         await Settle(view);
 
-        var edges = Assert.IsType<Core.Graphs.Call>(view.Store.State.Graph[fillet].Arguments["edges"]);
-        Assert.Equal(1, edges.Version);
-        Assert.Equal(["fingerprint", "shape", "steps"], edges.Arguments.Keys.Order(StringComparer.Ordinal));
-        Assert.NotEqual(new Core.Graphs.Literal(new TextValue("")), edges.Arguments["fingerprint"]);
+        // The one form a selector has (D4): the argument, of the solid above, with a rule and what it selects now.
+        var edges = Sel.In(view.Store.State.Graph[fillet]);
+        Assert.Equal(new Core.Graphs.NodeReference(view.Store.State.Graph.Nodes[0].Id), edges.Of);
+        Assert.NotNull(edges.Steps);
+        Assert.NotNull(edges.Expect);
         Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet));
         var json = GraphFile.Write(view.Store.State.Graph);
         Assert.Equal(json, GraphFile.Write(GraphFile.Read(json)));

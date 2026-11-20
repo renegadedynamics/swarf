@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,14 +30,30 @@
       "id": "22tguutd8i",
       "operation": "select.faces",
       "arguments": {
-        "shape": {
-          "node": "c7f732x4jp"
-        },
-        "steps": {
-          "text": ""
-        },
-        "fingerprint": {
-          "text": ""
+        "select": {
+          "select": "faces",
+          "of": {
+            "node": "c7f732x4jp"
+          },
+          "steps": [],
+          "expect": {
+            "count": 6,
+            "types": [
+              "plane"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                10,
+                10,
+                10
+              ]
+            }
+          }
         }
       }
     }

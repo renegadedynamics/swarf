@@ -77,9 +77,11 @@ public sealed class SelectorUiTests
 
         var fillet = view.Store.State.Graph.Nodes[1];
         Assert.Equal("op.fillet", fillet.Operation);
-        var edges = Assert.IsType<Call>(fillet.Arguments["edges"]);
-        Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
-        Assert.Equal(new Literal(new TextValue("n=4;t=Line;c=0,0,5;s=10,10,0")), edges.Arguments["fingerprint"]);
+        var edges = Sel.In(fillet);
+        Assert.Equal(new NodeReference(box.Id), edges.Of); // the solid the picks were made on: the fillet's own solid
+        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(edges.Steps));
+        // What it selected when made, worked out from the picks' solid as the selector is made (D6): never left out.
+        Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), edges.Expect);
         var result = Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet.Id));
         Assert.Empty(result.Warnings);
         Assert.Equal(fillet.Id, view.Store.State.Selected);
@@ -101,7 +103,7 @@ public sealed class SelectorUiTests
         await Settle(view);
 
         var selector = view.Store.State.Graph.Nodes[1];
-        Assert.Equal($".Numbered({string.Join(", ", awkward)})", ((TextValue)((Literal)selector.Arguments["steps"]).Value).Text);
+        Assert.Equal($".Numbered({string.Join(", ", awkward)})", Sel.Steps(selector, "select"));
         var edges = Assert.IsType<EdgesValue>(view.Store.State.ResultOf(selector.Id));
         Assert.Contains("Picked by number", Assert.Single(edges.Warnings).Message);
         Assert.True(Has<DockPanel>(view, "Warned")); // marked in the graph's output column
@@ -129,7 +131,7 @@ public sealed class SelectorUiTests
 
         var node = view.Store.State.Graph.Nodes[1];
         Assert.Equal("op.chamfer", node.Operation);
-        Assert.Equal(new Literal(new TextValue(".ParallelTo(Axis.Z)")), ((Call)node.Arguments["edges"]).Arguments["steps"]);
+        Assert.Equal(".ParallelTo(Axis.Z)", Sel.Steps(node));
         Assert.Null(view.Model.Session.ToolbarLayout()); // the picks went with the edit
     }
 
@@ -160,8 +162,7 @@ public sealed class SelectorUiTests
         add.SelectedItem = parallel;
         await Settle(view);
 
-        var steps = ((TextValue)((Literal)view.Store.State.Graph.Nodes[1].Arguments["steps"]).Value).Text;
-        Assert.Equal(".ParallelTo(Axis.Z)", steps);
+        Assert.Equal(".ParallelTo(Axis.Z)", Sel.Steps(view.Store.State.Graph.Nodes[1], "select"));
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.steps").Text);
         Assert.Equal(4, Assert.IsType<EdgesValue>(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[1].Id)).Edges.Count);
     }

@@ -1,0 +1,61 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      -10,
+      20,
+      15,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      -10,
+      20,
+      15,
+      10
+    ],
+    "warnings": [
+      "swarf.nothing-chosen"
+    ]
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -19,
+      -15,
+      -10,
+      21,
+      15,
+      10
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.missing-argument",
+    "cause": "4",
+    "warnings": []
+  }
+}
