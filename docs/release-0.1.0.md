@@ -102,23 +102,32 @@ with each feed's `.nupkg`, `RELEASES*` and `assets.*.json`, and the `swarf` comm
   beforehand when it can see the move needs an administrator (a folder not the maker's, or another user's file in a
   sticky folder such as `/tmp`), and refuses only where nobody can replace the file: a read-only disk, or no `pkexec`
   (`AppImageUpdates`). Velopack's updater shows no dialogue when applying fails; it logs why and starts the old Swarf
-  again, so Swarf notes the version it hands over and, finding the old one at the next start, says Velopack's logged
-  reason (`UpdateAttempt`). In an AppImage, **Use Swarf in Claude Code** points at the released command line, as the
+  again, so Swarf notes the version it hands over and the one it hands over from, and, finding that same old version at
+  the next start (another version is another copy's, or an install by hand, and says nothing), says Velopack's logged
+  reason from its last run (`UpdateAttempt`), read once more after a moment if Velopack hadn't written it yet, in the
+  offer of the same update if it's still the newest, and kept until dismissed. A Swarf that looks like an AppImage but
+  fails `RunningAppImage`'s test (which compares real paths, symbolic links followed) says so, with the paths. In an AppImage, **Use Swarf in Claude Code** points at the released command line, as the
   one inside is mounted at a new path each run.
 - **A start-up check** in the release workflow (`StartupCheck`, set by `SWARF_STARTUP_CHECK`), in two strengths.
   - **The full check, for Windows and Linux:** the packed app is started with `tests/files/4/bracket.swarf`, and must
-    show its window, get an OpenGL context, open and work out the graph and draw it, then quits, 0 or 1, writing what
-    it saw. Windows runs the program the installer packs, on ANGLE over Microsoft's software Direct3D; Linux runs the
+    show its window, get an OpenGL context, open and work out the graph, mesh its result into the view's scene (none
+    of the meshing pending) and draw it, then quits, 0 or 1, writing what it saw, with the node shown and its face
+    count. The workflow requires the same node and face count from all four platforms (`STARTUP_SHOWN`). Windows runs the program the installer packs, on ANGLE over Microsoft's software Direct3D; Linux runs the
     AppImage itself under Xvfb with Mesa's software OpenGL, extracting and running (no FUSE on runners), and its report
     must name that AppImage as the one Swarf runs from. Its first run found that Avalonia refuses llvmpipe, leaving the
     view blank and silent; the desktop head now allows it (and SVGA3D, C4), and says when a view hasn't drawn
     (`BlankViewWatch`, C4).
   - **A weaker check, for both Macs** (`SWARF_STARTUP_CHECK_WITHOUT_VIEW` as well): GitHub's macOS runners give
     Avalonia no OpenGL, so the view can't get a context there for any build (tried on both kinds of Mac). The packed
-    app (the portable zip's) is started, the Intel one under Rosetta, and passes if it shows its window and works out
-    the graph, asking nothing of the view; its report begins "STARTED; the view was not checked: this runner has no
+    app (the portable zip's) is started, the Intel one under Rosetta, and passes if it shows its window, works out the
+    graph and meshes its result into the view's scene (the same node and face count as the others), asking nothing of
+    the view's drawing; its report begins "STARTED; the view was not checked: this runner has no
     OpenGL", which the step requires. It proves the app starts as that Mac's program (the Intel one's Rosetta check
-    calls into libc at every start), not that it draws.
+    calls into libc at every start) and meshes the document's shape as the others do, not that it draws.
+- **Windows' installer and uninstaller, run:** the release workflow installs the packed `Swarf-win-Setup.exe` silently
+  on the runner (`--silent`), checks `.swarf` and `Swarf.Graph`'s open command name the installed Swarf, makes the
+  maker's Open with choose another program, uninstalls silently (`Update.exe --silent uninstall`), and checks Swarf's
+  keys are gone. The registry code itself is tested on Windows in CI against a throwaway tree (`FileTypeRegistryTests`).
 - **New, and tried only by the workflow** until the owner has tried them on a real Intel Mac and a real Linux desktop;
   the guide and the README say so. The Intel Mac's window has been opened only on GitHub's runner, under Rosetta and
   without OpenGL, so its view has never drawn anywhere yet.

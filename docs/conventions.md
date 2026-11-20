@@ -142,11 +142,15 @@ parts of the UI not being rendered". The desktop head empties `GlxRendererBlackl
 the view is certainly blank, so a chance of drawing, with those risks, is the better default. A machine without a
 graphics driver then draws everything through llvmpipe, slowly but completely. Where that crashes or glitches,
 `SWARF_AVALONIA_GLX_BLACKLIST=1` puts Avalonia's list back (`GlxRenderers`; the guide's troubleshooting page), and Swarf
-opens drawn in software, saying the view has no OpenGL. On every platform a view without an OpenGL context is said
+opens drawn in software, saying the view has no OpenGL. In the desktop head, on Windows, macOS and Linux alike (the
+browser and VS Code heads draw with WebGL and say their own failures), a view without an OpenGL context is said
 (`BlankViewWatch`), and only what is known: nothing while the window isn't shown; "hasn't been able to draw yet", a
 warning with no cause, once it has been shown fifteen seconds without a context; "can't draw", an error with
-Avalonia's words, only when Avalonia has logged that it couldn't set the view's OpenGL up (`OpenGlSetupLog`); and
-whatever was said is withdrawn when a context appears. The release workflow's start-up check found the refusal, and
+Avalonia's words and advice that fits the platform (a driver on Windows and Linux; on a Mac, which has no driver to
+update, a virtual machine or remote session), only when Avalonia has logged that it couldn't set the view's OpenGL up
+(`OpenGlSetupLog`; on Linux and Windows the platform's own reason is kept beside it, while on a Mac Avalonia logs
+none); and whatever was said is withdrawn when a context appears. Either is kept in the banner until dismissed or
+withdrawn, not replaced by whatever is said next. The release workflow's start-up check found the refusal, and
 proves the AppImage draws on llvmpipe.
 
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)), for the owner: in the interpreted build each Kerf
@@ -195,8 +199,8 @@ warnings now go to standard error, not only to the trace.
 OpenGL, which `DesktopGl` already serves. One setting: Avalonia refuses GLX from Mesa's software renderer, llvmpipe,
 and draws in software instead, which can't host the view, so on a machine without a graphics driver the view was blank.
 The desktop head empties `GlxRendererBlacklist`, so such a machine draws everything through llvmpipe, slowly but
-completely, and on every platform a view still without an OpenGL context fifteen seconds after the window opened is
-said (`BlankViewWatch`). The release workflow's start-up check found both, and proves the AppImage draws on llvmpipe.
+completely, and in the desktop head a view still without an OpenGL context fifteen seconds after its window was shown
+is said (`BlankViewWatch`). The release workflow's start-up check found both, and proves the AppImage draws on llvmpipe.
 
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
@@ -945,7 +949,7 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   tell an open tab's copy from a closed one's, and says so once. The web app's older single copy (`swarf.autosave`)
   is moved to a key of its own when first found.
 - **A copy left by an earlier run is offered, never restored or discarded unasked:** in a panel of its own at the top
-  of the sidebar (not the banner, which other messages replace), with the file's name, when it was last changed, and
+  of the sidebar (not the banner, where it would wait behind other messages), with the file's name, when it was last changed, and
   whether the file has changed on disk since or gone (a SHA-256 of the file's bytes as Swarf last read or wrote them).
   A restored graph's file is the copy's own, or none if that can't be opened or read (said): never the document open
   before. **Discard** moves the copy aside for 30 days (`discarded` beside the recovery folder; `swarf.discarded.*` in
@@ -961,19 +965,31 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
   a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8), "Don't ask
   again", and (Linux, as an AppImage) the answer to the applications-menu offer.
+- **A failure said or a question asked in the banner is kept until the maker has dealt with it.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026, by the session directing that work). An error, a warning that
+  reports a failure, a question or an offer waits its turn: what is said meanwhile waits behind it, the banner says how
+  many wait, and the next shows when it's dismissed or answered (`MainView.Messages`). A passing notice ("Copied box1.")
+  is replaced by the next message, as before. So a failed update's report is no longer wiped by the offer of the same
+  update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
+  once dismissed.
 - **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
   (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
   owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
-  for the maker, and the uninstaller removing it if it's still Swarf's. An update registers it again only where it's
-  still this Swarf's or nothing claims it (`FileTypeClaim`): one the maker has pointed elsewhere since, in Open with or
-  with another program, is left so (before, every update took it back). Claude Desktop's settings are changed only when
+  for the maker, and the uninstaller removing Swarf's own classes whenever they still open this Swarf, whatever Open
+  with says (left, they would open a program that's gone). An update registers it again only where it's still this
+  Swarf's or nothing claims it (`FileTypeClaim`): one the maker has pointed elsewhere since, in Open with or with
+  another program, is left so (before, every update took it back). The registry work is run on Windows in CI
+  (`FileTypeRegistryTests`), and the release workflow installs and uninstalls the real package. Claude Desktop's settings are changed only when
   asked. On Linux the menu entry, icons and `.swarf` MIME type are offered once at the first run as an AppImage
   (`LinuxDesktopOffer`), never written unasked, and the palette adds and removes them. Once added they're kept pointing
   at the AppImage: if the AppImage they start has gone (it moved), they follow this one and say so; if it's still there,
   it's another copy's, and Swarf asks before taking them ("Swarf's menu entry starts the copy at X. Start this one
-  instead?"), remembering a no while the entry starts that copy. Removed from outside Swarf, they're left removed, and
+  instead?"), remembering a no for this copy and that copy together while the entry starts that copy (a third copy is
+  still asked). Removed from outside Swarf, they're left removed, and
   that's said. Swarf counts as an AppImage only when its own program is in `$APPDIR` as Velopack packs it
-  (`RunningAppImage`), never on `$APPIMAGE` alone, which another AppImage's programs pass on.
+  (`RunningAppImage`, comparing real paths, symbolic links followed), never on `$APPIMAGE` alone, which another
+  AppImage's programs pass on; where it looks like one (Velopack's updater beside it) but the test fails, it says so,
+  with the paths, on standard error and in the window.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's

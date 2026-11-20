@@ -54,7 +54,7 @@ The first time it starts, Swarf offers to add itself to your desktop's applicati
 else. Say **No, thanks** and it won't ask again; the palette's **Add Swarf to the applications menu** does it later,
 and **Remove Swarf from the applications menu** takes it all out again. If you move the AppImage, start it once from
 its new place and the menu follows. If you start a second copy while the one the menu starts is still there, Swarf
-asks before pointing the menu at the new one, and remembers if you say no.
+asks before pointing the menu at the new one, and remembers if you say no (for that copy: a third copy still asks).
 
 If it won't start and says it needs FUSE, install your distribution's FUSE 2 library (`libfuse2t64` on Ubuntu 24.04,
 `libfuse2` on older Ubuntu and Debian, `fuse-libs` on Fedora), or start it with `--appimage-extract-and-run`.
@@ -62,9 +62,11 @@ If it won't start and says it needs FUSE, install your distribution's FUSE 2 lib
 ### New: Linux and Intel Macs
 
 The Linux and Intel Mac packages are new, and have been tried only by the release's automatic checks, not yet by
-anyone on a real Linux desktop or Intel Mac. The checks start the AppImage, and make sure it opens a graph and draws
-it. For both kinds of Mac they start the packed app (the Intel one through Rosetta) and make sure its window opens
-and works out a graph, but they can't check the 3D view there, as the build machines have no OpenGL for it. If
+anyone on a real Linux desktop or Intel Mac. The checks start the AppImage, and make sure it opens a graph, makes its
+shape ready for the view and draws it. For both kinds of Mac they start the packed app (the Intel one through Rosetta)
+and make sure its window opens, it works out a graph and makes the same shape ready for the view (every platform must
+show the same part, with the same number of faces), but they can't check that the 3D view draws there, as the build
+machines have no OpenGL for it. If
 something is wrong, please [report it](/swarf/help/reporting-a-problem/).
 
 ### Updates
@@ -74,7 +76,9 @@ When a newer release is out, the desktop app says so in a banner as it starts, w
 release candidate to the next candidate, a release to the next release. On Linux, the update replaces the AppImage
 after Swarf quits. If its folder isn't yours to write to, Swarf says beforehand that updating will ask for an
 administrator's password. Only where nobody can replace it (a disk mounted read-only) does Swarf say it can't update
-itself there, and what to do. If an update doesn't happen, Swarf says so the next time it starts, with the reason.
+itself there, and what to do. If an update doesn't happen, Swarf says so the next time it starts, with the reason:
+in the offer to try again, if the same update is still the newest, so the reason is beside the button. It says it until
+you dismiss it, and another message never takes its place.
 
 The desktop app has everything: the chat panel for designing with Claude, the guide (press **F1**), and the `swarf`
 command line beside it. It works without the internet, except the chat panel.

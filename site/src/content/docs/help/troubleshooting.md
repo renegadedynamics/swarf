@@ -75,7 +75,9 @@ download the new one from the [releases page](https://github.com/renegadedynamic
 file yourself.
 
 If an update doesn't happen (the password was refused, say), Swarf starts again as it was, and says so, with the reason
-from the log of Velopack, which applies updates (`/tmp/velopack_Swarf.log` on Linux), and offers the update again.
+from the log of Velopack, which applies updates (`/tmp/velopack_Swarf.log` on Linux), and offers the update again: the
+reason is said in that offer ("The last try didn't finish: …"), beside the button that tries again. If the log has no
+reason from that try, Swarf says so, and where the log is.
 
 ## .swarf files don't open with Swarf on Linux
 
@@ -147,9 +149,11 @@ The line at the foot of the view says what it's showing, or why it's showing not
 - **Swarf says its 3D view hasn't been able to draw yet:** it has been shown for fifteen seconds without the OpenGL
   it draws with. On a slow virtual machine it may still come, and then the message goes. If it stays blank, read on.
 - **Swarf says its 3D view can't draw,** with Avalonia's words: Avalonia, which draws the window, couldn't set up
-  OpenGL for it, so it draws the window in software, which can't show the view. The desktop app needs OpenGL 3.3 or
-  later. Install or update your graphics driver. On Linux, `glxinfo -B` (from `mesa-utils`) says which driver is in
-  use; with none, Swarf draws through Mesa's software renderer, slowly but completely.
+  OpenGL for it, so it draws the window in software, which can't show the view. On Windows, install or update your
+  graphics driver; a remote desktop or a virtual machine may give none. On Linux, Swarf needs OpenGL 3.3 or later:
+  `glxinfo -B` (from `mesa-utils`) says which driver is in use; with none, Swarf draws through Mesa's software
+  renderer, slowly but completely. Every Mac gives Swarf OpenGL, so on a Mac it's most likely a virtual machine or a
+  screen-sharing session: try Swarf on the Mac itself.
 - **The solid couldn't be drawn.** The line at the foot of the view says so in red ("The solid couldn't be meshed for
   the view", or "The viewer can't draw"). Please [report it](/swarf/help/reporting-a-problem/), with the file.
 
