@@ -28,7 +28,10 @@ public sealed class MoveToolTests
         Assert.Equal(["pin", "plate", "rounded"], w.State.Graph.Nodes.Select(n => n.Name));
         Assert.Empty(References.Changed(before, w.State.Graph));
 
-        // The fillet above the plate it rounds: refused, saying why and to set the input instead.
+        // The fillet up: it brings the plate it rounds up with it, past the pin; and no further, saying why.
+        var up = await tools.Move("rounded", "up", Token);
+        Assert.Contains("Moved with it: 1 (plate).", up);
+        Assert.Equal(["plate", "rounded", "pin"], w.State.Graph.Nodes.Select(n => n.Name));
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Move("rounded", "up", Token));
         Assert.Contains("as high as what it uses", refused.Message);
     }
