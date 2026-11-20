@@ -440,6 +440,22 @@ public static partial class SketchCommands
             var holds = fixedWhole ? [$"fix {part}"]
                 : x is SketchLine ? [$"collinear {part} {x.Id}"]
                 : new List<string> { $"concentric {part} {x.Id}", $"equal {part} {x.Id}" };
+            // A tangency to a curve that ends where this one ends is held at that shared end (Kerf writes it there,
+            // equations.md), so it goes with the end to the new part: left on the first part, which no longer meets that
+            // curve, it would be a second, different hold on the same tangency (a rounded rectangle's side, a slot's).
+            var far = x is SketchLine fl ? fl.End : ((SketchArc)x).End;
+            var near = x is SketchLine nl ? nl.Start : ((SketchArc)x).Start;
+            bool EndsAt(SketchEntity e, Point2D p) => e switch
+            {
+                SketchLine q => Distance(q.Start, p) <= Near * 10 || Distance(q.End, p) <= Near * 10,
+                SketchArc q => Distance(q.Start, p) <= Near * 10 || Distance(q.End, p) <= Near * 10,
+                _ => false,
+            };
+            bool TangentAtFarEnd(Node n) => Kind(n) == "tangent" &&
+                n.Arguments.Values.FirstOrDefault(a => a is NodeReference r && r.Node != self) is NodeReference other &&
+                kerf.TryGetValue(other.Node, out var otherId) && view.Solution.Entities.FirstOrDefault(e => e.Id == otherId) is { } curve &&
+                EndsAt(curve, far) && !EndsAt(curve, near);
+
             var moving = new HashSet<NodeId>();
             foreach (var n in on)
             {
@@ -448,9 +464,9 @@ public static partial class SketchCommands
                 {
                     lost.Add(n);
                 }
-                else if (n.Arguments.Values.Any(a => IsPoint(a, self, "end")) || within is { } there && At(x, there) >= high.At)
+                else if (n.Arguments.Values.Any(a => IsPoint(a, self, "end")) || within is { } there && At(x, there) >= high.At || TangentAtFarEnd(n))
                 {
-                    moving.Add(n.Id); // its end, or a point within it, is the new part's now
+                    moving.Add(n.Id); // its end, a point within it, or a tangency held at its end, is the new part's now
                 }
             }
 
@@ -471,7 +487,7 @@ public static partial class SketchCommands
                     if (moving.Contains(n.Id))
                     {
                         var to = named[part];
-                        return Mapped(n, a => IsPoint(a, self, "end") ? PointOf(to, "end") : IsEntity(a, self) && Within(n) ? new NodeReference(to) : a);
+                        return Mapped(n, a => IsPoint(a, self, "end") ? PointOf(to, "end") : IsEntity(a, self) && (Within(n) || Kind(n) == "tangent") ? new NodeReference(to) : a);
                     }
 
                     return n;

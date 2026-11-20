@@ -310,4 +310,43 @@ public sealed class SketchTrimTests
         Assert.Contains("Distance: a and b = 4.789 mm", store.State.Sketching!.Said!.Lost!.Held);
         Clean(store.State);
     }
+
+    // ----- A tangency at the far end of a piece split off goes with that end
+
+    /// <summary>
+    /// Each side of a rounded rectangle (40 × 20 about the origin, its corners of radius 4) and each straight side of a slot
+    /// (centres 40 apart, radius 8) crossed by two fixed lines 10 mm apart about its middle, and the piece between them
+    /// trimmed: the side is in two, and the tangency to the arc at its far end goes to the part that has that end, so
+    /// nothing is held twice and the sketch stays as held as it was. Before, it stayed on the first part, which no longer
+    /// meets that arc, and the trim was refused naming a constraint the maker had never seen.
+    /// </summary>
+    [Theory]
+    [InlineData("Rounded rectangle", "bottom", "corner1", 0, -10)]
+    [InlineData("Rounded rectangle", "right", "corner2", 20, 0)]
+    [InlineData("Rounded rectangle", "top", "corner3", 0, 10)]
+    [InlineData("Rounded rectangle", "left", "corner4", -20, 0)]
+    [InlineData("Slot", "top", "right", 0, 8)]
+    [InlineData("Slot", "bottom", "left", 0, -8)]
+    public async Task Trimming_the_middle_of_a_side_with_tangent_arcs_at_both_ends_keeps_each_tangency_where_it_meets(string starter, string side, string farArc, double x, double y)
+    {
+        // Two short fixed lines across the side, 5 either side of its middle.
+        var across = x == 0
+            ? $"line cut1 (-5, {N(y - 2)}) (-5, {N(y + 2)})\nline cut2 (5, {N(y - 2)}) (5, {N(y + 2)})"
+            : $"line cut1 ({N(x - 2)}, -5) ({N(x + 2)}, -5)\nline cut2 ({N(x - 2)}, 5) ({N(x + 2)}, 5)";
+        var store = await Sketching(Core.Sketching.Starters.Of(starter) + "\n" + across + "\nfix cut1\nfix cut2");
+        Clean(store.State);
+        var free = Free(store.State);
+        await Using(store, SketchTool.Trim, x, y);
+        var said = store.State.Sketching!.Said!;
+        Assert.False(said.Problem, said.Text);
+        var text = Text(store.State);
+        Assert.Contains($"collinear line1 {side}", text);
+        Assert.Contains($"tangent line1 {farArc}", text);
+        Assert.DoesNotContain($"tangent {side} {farArc}", text);
+        Assert.Equal(free, Free(store.State));
+        Clean(store.State);
+        Assert.Null(said.Lost); // nothing taken away
+    }
+
+    private static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
