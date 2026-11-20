@@ -13,9 +13,9 @@ public sealed partial class GraphPanel
 {
     // ----- Pushing (release-0.2.0.md and spike D, docs/spikes/d-push-drag.md; owner, 18 November 2026)
     //
-    // A drag pushes the node through the graph. The graph shown while dragging is a preview: each step is a real move
-    // (Moves.Step within a block, Moves.Into across one), in the mode the keys held choose, so it's valid at
-    // every step. The rows slide from where they were drawn to their new places, and the dragged row follows the pointer
+    // A drag pushes the node through the graph, with the whole run it is in (owner, 20 November 2026), or, with Shift,
+    // the node alone to splice it. The graph shown while dragging is a preview: each step is a real move (Moves.Step
+    // within a block, Moves.Into across one), in the mode the keys held choose, so it's valid at every step. The rows slide from where they were drawn to their new places, and the dragged row follows the pointer
     // with some give: it has to be pushed past the middle of the run in the way, and a little further, before that run
     // gives way.
 
@@ -34,7 +34,11 @@ public sealed partial class GraphPanel
         public required AppState Preview { get; set; }
         public required double Grab { get; init; }
         public required IReadOnlyDictionary<NodeId, Relation> Related { get; init; }
-        public MoveMode Mode { get; set; } = MoveMode.Carry;
+
+        // The run picked up, fixed for the drag: what is held is what was lifted, even where a step puts the run beside
+        // a node it then joins.
+        public required IReadOnlyList<NodeId> Held { get; init; }
+        public MoveMode Mode { get; set; } = MoveMode.Run;
         public Point Pointer { get; set; }
 
         // Which way the pointer last moved (−1 up, +1 down), from where it last turned, so a slow hand still counts:
@@ -228,6 +232,7 @@ public sealed partial class GraphPanel
             _push = new Push
             {
                 Node = press.Node, Start = s, Preview = s, HeadingFrom = press.Start.Y, Grab = press.Start.Y - view.Bounds.Y, Related = Relations.Of(s.Graph, press.Node),
+                Held = Moves.Run(s.Graph, press.Node),
             };
             e.Pointer.Capture(_nodes);
             _tick = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(16), Avalonia.Threading.DispatcherPriority.Normal, (_, _) => Tick());
@@ -261,15 +266,16 @@ public sealed partial class GraphPanel
     }
 
     /// <summary>
-    /// Shift held or let go while dragging (owner, 18 November 2026; F4 of docs/format-4.md): held, the node is spliced,
-    /// what would take a different input shown amber and asked about on release; where it can't be (a node with no base,
-    /// or nothing there for it to work on) it stops, red. Let go, it moves plainly again. The preview is worked out again
-    /// from where the drag began, to where the node is now, in the new way. Called by the head as the key changes too, so
-    /// it shows at once, not at the next movement.
+    /// Shift held or let go while dragging (owner, 18 November 2026; F4 of docs/format-4.md): held, the node alone is
+    /// lifted out of its run and spliced, what would take a different input shown amber and asked about on release; where
+    /// it can't be (a node with no base, or nothing there for it to work on) it stops, red. Let go, the whole run is
+    /// lifted again and moves plainly (owner, 20 November 2026). The preview is worked out again from where the drag
+    /// began, to where the node is now, in the new way. Called by the head as the key changes too, so it shows at once,
+    /// not at the next movement.
     /// </summary>
     public void Alone(bool alone, bool evaluate = true)
     {
-        var mode = alone ? MoveMode.Splice : MoveMode.Carry;
+        var mode = alone ? MoveMode.Splice : MoveMode.Run;
         if (_push is not { } p || mode == p.Mode)
         {
             return;
@@ -280,7 +286,8 @@ public sealed partial class GraphPanel
         {
             // The steps taken were the other way's: retracing them would mix the two.
             p.Steps.Clear();
-            var again = Moves.Into(p.Start, p.Node, Moves.SlotOf(p.Start.Graph, p.Node, p.Preview.Graph), mode);
+            // Where the node is now, past the rest of its run if that was held with it: alone, it goes where the run ended.
+            var again = Moves.Into(p.Start, p.Node, Moves.SlotOf(p.Start.Graph, p.Node, p.Preview.Graph, p.Held), mode, p.Held);
             p.Preview = (again.Moved ? again.State : p.Start) with { Expanded = Opened(p), Selected = p.Node };
             p.Changed = Moves.Changed(p.Start.Graph, p.Preview.Graph).ToHashSet();
             _animate = true;
@@ -432,7 +439,7 @@ public sealed partial class GraphPanel
             return SpliceNext(p, place, by, into);
         }
 
-        var step = Moves.Step(s, id, by, mode);
+        var step = Moves.Step(s, id, by, mode, p.Held);
         if (step.Moved && step.State.Graph.Find(id) is { } after)
         {
             // The nearest sibling passed: into it if it has blocks and is open, its contents in view (owner, 18 November
@@ -450,7 +457,7 @@ public sealed partial class GraphPanel
                 }
 
                 var block = by < 0 ? near.Blocks[^1] : near.Blocks[0];
-                var inside = Moves.Into(s, id, new Slot(near.Id, block.Name, by < 0 ? block.Nodes.Count : 0), mode);
+                var inside = Moves.Into(s, id, new Slot(near.Id, block.Name, by < 0 ? block.Nodes.Count : 0), mode, p.Held);
                 return inside.Moved ? Make(s, inside.State, id) : new Candidate(null, 0, 0, inside.Refused, near.Id, null);
             }
 
@@ -458,13 +465,15 @@ public sealed partial class GraphPanel
         }
 
         // At the end of its block (or stopped by what it can't leave behind): out of the block, past the node holding it.
-        var edge = by < 0 ? place.Index == 0 : place.Index == place.Nodes.Count - 1;
+        // The edge is the run's, where the run is held: its head at the top, its tail at the bottom.
+        var held = place.Nodes.Select((n, i) => (n.Id, i)).Where(e => mode == MoveMode.Run ? p.Held.Contains(e.Id) : e.Id == id).Select(e => e.i).ToList();
+        var edge = by < 0 ? held.Min() == 0 : held.Max() == place.Nodes.Count - 1;
         if (place.Owners.Count > 0)
         {
             var outer = s.Graph.Find(place.Owners[^1].Owner.Id)!;
             var at = outer.Index + (by > 0 ? 1 : 0);
             var slot = outer.Owners.Count > 0 ? new Slot(outer.Owners[^1].Owner.Id, outer.Owners[^1].Block, at) : new Slot(null, null, at);
-            var exit = Moves.Into(s, id, slot, mode);
+            var exit = Moves.Into(s, id, slot, mode, p.Held);
             if (exit.Moved)
             {
                 return Make(s, exit.State, id);
@@ -647,7 +656,7 @@ public sealed partial class GraphPanel
             }
 
             // One move from where the drag began to where it was let go, with one account and one question.
-            var outcome = Moves.Dropped(s, p.Node, _store.Filled(graph), p.Mode);
+            var outcome = Moves.Dropped(s, p.Node, _store.Filled(graph), p.Mode, p.Held);
             var opened = Owners(graph, p.Node).Where(p.Opened.Contains).ToList();
             return opened.Count > 0 && outcome.Moved
                 ? outcome with { State = outcome.State with { Expanded = new HashSet<NodeId>([.. outcome.State.Expanded, .. opened]) } }

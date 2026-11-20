@@ -445,8 +445,8 @@ public sealed partial class MainView
         Store.State.Selected is { } id ? ApplyMoveAsync(s => Moves.Step(s, id, by, mode)) : Task.CompletedTask;
 
     /// <summary>Moves the selected node into or out of a block (<see cref="Moves.In"/>, <see cref="Moves.Out"/>).</summary>
-    public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, MoveOutcome> move, MoveMode mode) =>
-        Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode)) : Task.CompletedTask;
+    public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, IReadOnlyList<NodeId>?, MoveOutcome> move, MoveMode mode) =>
+        Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode, null)) : Task.CompletedTask;
 
     /// <summary>
     /// Makes a move, asking first where it says to (F4 of docs/format-4.md): "Splice fillet1? fillet1 will round plate;
@@ -486,7 +486,7 @@ public sealed partial class MainView
             if (outcome.Note is { } note)
             {
                 // What came with it is news; a carry that stopped short is a warning.
-                ShowMessage(note, error: false, warning: outcome.Carried.Count == 0);
+                ShowMessage(note, error: false, warning: outcome.Stopped);
             }
 
             return;
