@@ -30,7 +30,7 @@ public sealed class AssistantToolsTests
         Assert.Contains("solid, 32000 mm³", said);
 
         await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "6 mm")), cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "7"), ("height", "60")), name: "bore", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "14"), ("height", "60")), name: "bore", cancellationToken: Token);
         var cut = await tools.Add("op.cut", Args(("target", "@2"), ("tool", "@bore")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", cut);
 
@@ -78,7 +78,7 @@ public sealed class AssistantToolsTests
         await tools.Add("Box", cancellationToken: Token);
         var before = w.State.Graph;
 
-        var bad = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Cylinder", Args(("radius", "5 mm"), ("height", "tall")), cancellationToken: Token));
+        var bad = await Assert.ThrowsAsync<AssistException>(() => tools.Add("Cylinder", Args(("diameter", "10 mm"), ("height", "tall")), cancellationToken: Token));
         Assert.Contains("a length, such as 40 mm", bad.Message);
         Assert.Same(before, w.State.Graph); // the cylinder wasn't added half-made
 
@@ -140,7 +140,7 @@ public sealed class AssistantToolsTests
         // D17: in a form an assistant can act on. The fillet's error, its code, what to try, the edges by number and
         // place, Kerf's words marked as Kerf's, and the node that waits on it.
         var (_, tools) = Empty();
-        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20"), ("origin", "centre")), cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges()"), ("radius", "20 mm")), name: "round", cancellationToken: Token);
         await tools.Add("op.move", Args(("by", "(1, 0, 0)")), name: "moved", cancellationToken: Token);
         var check = (await tools.Check(Token)).Split('\n');
@@ -179,13 +179,13 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30"), ("width", "30"), ("height", "10")), cancellationToken: Token);
-        var made = tools.NewFunction("Peg", ["shape:solid", "radius:length=3"]);
-        Assert.Contains("inputs shape (a solid, no default), radius (a number, a length, default 3 mm)", made);
-        await tools.Add("Cylinder", Args(("radius", "input(radius)"), ("height", "20")), into: "peg:", cancellationToken: Token);
+        var made = tools.NewFunction("Peg", ["shape:solid", "diameter:length=6"]);
+        Assert.Contains("inputs shape (a solid, no default), diameter (a number, a length, default 6 mm)", made);
+        await tools.Add("Cylinder", Args(("diameter", "input(diameter)"), ("height", "20")), into: "peg:", cancellationToken: Token);
         await tools.Add("Join", Args(("target", "input(shape)"), ("tool", "above")), into: "peg:", cancellationToken: Token);
-        var called = await tools.Add("Peg", Args(("radius", "4 mm")), cancellationToken: Token);
+        var called = await tools.Add("Peg", Args(("diameter", "8 mm")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", called);
-        // The peg is centred as the box is: 5 mm of it stands out above, and 5 mm below.
+        // The peg stands on the XY plane as the box does: 10 mm of it stands out above.
         Assert.Equal(9000 + Math.PI * 16 * 10, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
     }
 
@@ -195,7 +195,7 @@ public sealed class AssistantToolsTests
         // Found by a trial run: a cut of the wrong node passed without a word (wrong must be loud).
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "20"), ("width", "20"), ("height", "10")), name: "block", cancellationToken: Token);
-        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "4"), ("height", "4")), name: "far", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("by", "(50, 0, 0)")), cancellationToken: Token);
         var cut = await tools.Add("Cut", Args(("target", "@block"), ("tool", "above")), cancellationToken: Token);
         Assert.Contains("WARNING The tool doesn't touch the target: nothing was cut", cut);
@@ -206,7 +206,7 @@ public sealed class AssistantToolsTests
         var (_, joined) = Empty();
         await joined.Add("Box", Args(("length", "60"), ("width", "40"), ("height", "5")), name: "base", cancellationToken: Token);
         await joined.Add("Box", Args(("length", "60"), ("width", "5"), ("height", "35")), cancellationToken: Token);
-        await joined.Add("op.move", Args(("by", "(0, -17.5, 20)")), name: "upright", cancellationToken: Token);
+        await joined.Add("op.move", Args(("by", "(0, -17.5, 5)")), name: "upright", cancellationToken: Token);
         var bracket = await joined.Add("Join", Args(("target", "@base"), ("tool", "@upright")), cancellationToken: Token);
         Assert.Contains("No errors or warnings", bracket);
     }
@@ -326,19 +326,19 @@ public sealed class AssistantToolsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-        await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
+        await tools.Add("Sphere", Args(("diameter", "6 mm")), cancellationToken: Token);
 
         // Faces of the plate, given: the target follows them, not the sphere above that a new node would have guessed.
-        var joined = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm")), cancellationToken: Token);
+        var joined = await tools.Add("op.extrude", Args(("profile", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm")), cancellationToken: Token);
         Assert.Contains("joined to plate", joined);
         Assert.Equal(30 * 20 * 14, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
 
-        var cut = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "Cut")),
+        var cut = await tools.Add("op.extrude", Args(("profile", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "Cut")),
                                   cancellationToken: Token);
         Assert.Contains("cut from plate", cut);
         Assert.Equal(30 * 20 * 6, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
 
-        var kept = await tools.Add("op.extrude", Args(("faces", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "New solid")),
+        var kept = await tools.Add("op.extrude", Args(("profile", "faces(@plate: .GroupBy(Axis.Z).Last())"), ("distance", "4 mm"), ("result", "New solid")),
                                    cancellationToken: Token);
         Assert.Equal(30 * 20 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         Assert.Contains("target: not used", await tools.Describe(w.State.Graph.Nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Token));
@@ -414,7 +414,7 @@ public sealed class AssistantToolsTests
     {
         // D10, D19: a standard plane, one moved along its normal, a flat face; a standard axis, a round face's.
         var (w, tools) = Empty();
-        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "20 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "20 mm"), ("origin", "centre")), name: "block", cancellationToken: Token);
         await tools.Add("op.split", Args(("plane", "XY + 5 mm"), ("keep", "Top")), name: "lid", cancellationToken: Token);
         Assert.Equal(20 * 20 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         Assert.Contains("plane = XY + 5 mm", await tools.Describe("lid", Token));
@@ -443,7 +443,7 @@ public sealed class AssistantToolsTests
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("sketch.drawn", Args(("drawing", "\"point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b\"")), name: "points", cancellationToken: Token);
         await tools.Add("sketch.place", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "placed", cancellationToken: Token);
-        await tools.Add("Sphere", Args(("radius", "3 mm")), cancellationToken: Token);
+        await tools.Add("Sphere", Args(("diameter", "6 mm")), cancellationToken: Token);
 
         // The placed points, given: the solid follows them, not the sphere above that a new node would have guessed.
         await tools.Add("op.hole", Args(("sketch", "@placed"), ("size", "M4")), cancellationToken: Token);

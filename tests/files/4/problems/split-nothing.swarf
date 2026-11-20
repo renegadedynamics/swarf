@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -9,29 +9,35 @@
   },
   "nodes": [
     {
-      "id": "2wzv9rycs8",
+      "id": "j8ev74zger",
       "operation": "part.box",
       "arguments": {
         "length": {
-          "number": 10,
+          "number": 40,
           "unit": "mm"
         },
         "width": {
-          "number": 10,
+          "number": 30,
           "unit": "mm"
         },
         "height": {
-          "number": 10,
+          "number": 20,
           "unit": "mm"
         }
       }
     },
     {
-      "id": "s9w9v6gq9n",
-      "operation": "op.union-all",
+      "id": "fp4crinnns",
+      "operation": "op.split",
       "arguments": {
-        "target": {
-          "node": "2wzv9rycs8"
+        "shape": {
+          "node": "j8ev74zger"
+        },
+        "plane": {
+          "plane": "XY"
+        },
+        "keep": {
+          "choice": "top"
         }
       }
     }

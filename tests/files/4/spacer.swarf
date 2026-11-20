@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -87,11 +87,11 @@
           "nodes": [
             {
               "id": "uydj5983np",
-              "name": "hole_radius",
+              "name": "bore_length",
               "operation": "value.number",
               "arguments": {
                 "value": {
-                  "call": "math.divide",
+                  "call": "math.add",
                   "arguments": {
                     "a": {
                       "path": {
@@ -99,12 +99,13 @@
                           "node": "htc47iknbc"
                         },
                         "steps": [
-                          "hole"
+                          "thickness"
                         ]
                       }
                     },
                     "b": {
-                      "number": 2
+                      "number": 15,
+                      "unit": "mm"
                     }
                   }
                 }
@@ -173,8 +174,8 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [60, 30, 5]},
-            "elements": [{"type": "line", "at": [-30, -15, 0], "size": [0, 0, 5]},{"type": "line", "at": [-30, 15, 0], "size": [0, 0, 5]},{"type": "line", "at": [30, -15, 0], "size": [0, 0, 5]},{"type": "line", "at": [30, 15, 0], "size": [0, 0, 5]}
+            "shape": {"at": [0, 0, 2.5], "size": [60, 30, 5]},
+            "elements": [{"type": "line", "at": [-30, -15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [-30, 15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [30, -15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [30, 15, 2.5], "size": [0, 0, 5]}
             ]
           }
         },
@@ -195,19 +196,28 @@
       "name": "bore",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
+        "diameter": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "hole"
+            ]
+          }
+        },
+        "height": {
           "path": {
             "root": {
               "node": "qzxs9msq3f"
             },
             "steps": [
-              "hole_radius"
+              "bore_length"
             ]
           }
         },
-        "height": {
-          "number": 20,
-          "unit": "mm"
+        "origin": {
+          "choice": "centre"
         }
       }
     },

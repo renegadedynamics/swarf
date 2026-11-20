@@ -51,13 +51,13 @@ public sealed class RowTextTests
     {
         var outline = Node.Create("sketch.regions", 1).WithName("outline");
         var slot = Node.Create("sketch.regions", 1).WithName("slot");
-        Node SketchCut(Node sketch, Node tool) => Node.Create("sketch.cut", 1, ("sketch", Ref(sketch.Id)), ("tool", Ref(tool.Id)));
+        Node SketchCut(Node sketch, Node tool) => Node.Create("op.cut", 1, ("target", Ref(sketch.Id)), ("tool", Ref(tool.Id)));
 
         var a = SketchCut(slot, outline);
         var b = SketchCut(outline, slot);
         // The tool leads, as a Cut's does (F3b): where it is the node before, it is the one left out.
-        Assert.Equal("Sketch cut: sketch slot, tool outline", Row(Graph.Of(outline, slot, a), a));
-        Assert.Equal("Sketch cut: sketch outline", Row(Graph.Of(outline, slot, b), b));
+        Assert.Equal("Cut: target slot, tool outline", Row(Graph.Of(outline, slot, a), a));
+        Assert.Equal("Cut: target outline", Row(Graph.Of(outline, slot, b), b));
     }
 
     [Fact]
@@ -95,11 +95,11 @@ public sealed class RowTextTests
         var (box, extrusion) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         Assert.Equal(Ref(box), s.Graph[extrusion].Arguments["target"]);
         Assert.Null(s.Graph[box].Name); // the node before needs no name
-        Assert.Equal("Extrude: top faces, 5 mm, joined to the node before", Row(s.Graph, s.Graph[extrusion]));
+        Assert.Equal("Extrude: top faces, 10 mm, joined to the node before", Row(s.Graph, s.Graph[extrusion]));
 
         // Named, it reads by its name.
         s = Commands.Rename(s, box, "plate");
-        Assert.Equal("Extrude: top faces, 5 mm, joined to plate", Row(s.Graph, s.Graph[extrusion]));
+        Assert.Equal("Extrude: top faces, 10 mm, joined to plate", Row(s.Graph, s.Graph[extrusion]));
     }
 
     [Fact]

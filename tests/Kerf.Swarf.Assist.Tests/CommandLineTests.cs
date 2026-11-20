@@ -21,7 +21,7 @@ public sealed class CommandLineTests : IDisposable
         Assert.StartsWith("Made an empty graph", await Program.Run(["new", graph]));
         await Program.Run(["add", graph, "Box", "length=80 mm", "width=50", "height=8", "--name", "plate"]);
         await Program.Run(["add", graph, "op.fillet", "edges=edges(.ParallelTo(Axis.Z))", "radius=6"]);
-        await Program.Run(["add", graph, "Cylinder", "radius=7", "height=60", "--name", "bore"]);
+        await Program.Run(["add", graph, "Cylinder", "diameter=14", "height=60", "--name", "bore"]);
         var cut = await Program.Run(["add", graph, "Cut", "target=@2", "tool=@bore"]);
         Assert.Contains("No errors or warnings", cut);
 
@@ -46,7 +46,7 @@ public sealed class CommandLineTests : IDisposable
         var graph = File("plate.swarf");
         await Program.Run(["new", graph]);
         await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
-        await Program.Run(["add", graph, "Cylinder", "radius=3 mm", "height=20 mm", "--name", "pin"]);
+        await Program.Run(["add", graph, "Cylinder", "diameter=6 mm", "height=20 mm", "--name", "pin"]);
         var bytes = await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken);
         await System.IO.File.WriteAllBytesAsync(graph, [0xEF, 0xBB, 0xBF, .. bytes], TestContext.Current.CancellationToken);
 

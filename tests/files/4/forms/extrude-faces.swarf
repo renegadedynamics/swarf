@@ -1,0 +1,84 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "f564zsjenf",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "tswv35fp98",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "select": "faces",
+          "of": {
+            "node": "f564zsjenf"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
+            "elements": [{"type": "plane", "at": [0, 0, 10], "size": [30, 20, 0]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "distance": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "f564zsjenf"
+        }
+      }
+    }
+  ]
+}

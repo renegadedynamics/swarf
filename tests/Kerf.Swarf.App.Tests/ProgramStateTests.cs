@@ -273,11 +273,11 @@ public sealed class ProgramStateTests
         var f = pumped.State.Graph.Function(pumped.State.Editing!)!;
         pumped.Dispatch(s => Commands.SetFunction(s, f with
         {
-            Inputs = [new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(2, Dimension.Length)))],
+            Inputs = [new FunctionInput("diameter", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(4, Dimension.Length)))],
         }));
         pumped.Dispatch(s => Commands.AddNode(s, Registry, "part.cylinder"));
         var cylinder = pumped.State.Selected!.Value;
-        pumped.Dispatch(s => Commands.SetArgument(s, cylinder, "radius", new Input("radius")));
+        pumped.Dispatch(s => Commands.SetArgument(s, cylinder, "diameter", new Input("diameter")));
         await pumped.Settle();
         var part = Assert.IsType<PartValue>(pumped.State.ResultOf(cylinder)).Part;
         Assert.Equal(Math.PI * 4 * 10, part.Volume, 3);

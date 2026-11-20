@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "qd8769w5xt",
+      "operation": "part.box",
+      "arguments": {
+        "origin": {
+          "choice": "centre"
+        }
+      }
+    }
+  ]
+}

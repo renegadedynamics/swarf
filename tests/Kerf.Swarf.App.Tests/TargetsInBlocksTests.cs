@@ -42,15 +42,15 @@ public sealed class TargetsInBlocksTests
     }
 
     [Theory]
-    // Each pass adds 5 mm (an extrusion) or 2 mm (a thickening) to the top of the last pass's result: 1000 mm³ and three
+    // Each pass adds 10 mm (an extrusion) or 2 mm (a thickening) to the top of the last pass's result: 1000 mm³ and three
     // slabs of 10 × 10, as main gives. Joined to the box instead, only the last slab stays, floating above it.
-    [InlineData("op.extrude", 2500)]
+    [InlineData("op.extrude", 4000)]
     [InlineData("op.thicken", 1600)]
     public async Task In_a_loop_a_new_features_target_is_the_running_result_not_the_first_passs_solid(string operation, double volume)
     {
         var (s, box, loop, added) = InALoop(operation);
         var node = s.Graph[added];
-        Assert.Equal(Ref(loop), Sel.Of(node, "faces"));
+        Assert.Equal(Ref(loop), Sel.Of(node, operation == "op.extrude" ? "profile" : "faces"));
         Assert.Equal(Ref(loop), node.Arguments["target"]); // the running result, as its faces are
         Assert.Equal("join", Assert.IsType<ChoiceValue>(((Literal)node.Arguments["result"]).Value).Choice);
         Assert.Null(s.Graph[box].Name); // nothing refers to the box from the body
@@ -84,7 +84,7 @@ public sealed class TargetsInBlocksTests
     }
 
     [Theory]
-    [InlineData("op.extrude-sketch", "target")]
+    [InlineData("op.extrude", "target")]
     [InlineData("op.revolve", "target")]
     [InlineData("op.hole", "shape")]
     public void In_a_loop_a_node_made_from_a_sketch_on_the_running_results_face_targets_the_running_result(string operation, string target)
@@ -93,7 +93,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, operation, loop, "body");
         var node = s.Graph[s.Selected!.Value];
         Assert.Equal(operation, node.Operation);
-        Assert.Equal(Ref(placed), node.Arguments["sketch"]);
+        Assert.Equal(Ref(placed), node.Arguments[operation == "op.extrude" ? "profile" : "sketch"]);
         Assert.Equal(Ref(loop), node.Arguments[target]);
     }
 
@@ -121,14 +121,14 @@ public sealed class TargetsInBlocksTests
         Assert.Equal(Ref(test), s.Graph[extrusion].Arguments["target"]); // what the if works on, not the box by name
 
         var settled = await Settled(s);
-        Assert.Equal(1000 + 10 * 10 * 5, Volume(settled, extrusion), 6);
+        Assert.Equal(1000 + 10 * 10 * 10, Volume(settled, extrusion), 6);
 
         // The if is given the cylinder to work on: the extrusion grows the cylinder's top and is joined to it.
         s = Commands.SetArgument(s, test, Flow.From, Ref(cylinder));
         settled = await Settled(s);
         var made = Volume(settled, cylinder);
         var radius = Math.Sqrt(made / (Math.PI * 10)); // the cylinder's own sizes, whatever its defaults
-        Assert.Equal(made + Math.PI * radius * radius * 5, Volume(settled, extrusion), 6);
+        Assert.Equal(made + Math.PI * radius * radius * 10, Volume(settled, extrusion), 6);
         Assert.Empty(Assert.IsType<PartValue>(settled.ResultOf(extrusion)).Warnings);
     }
 
@@ -140,7 +140,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, "op.extrude", loop, "body");
         var extrusion = s.Graph[loop].Blocks[0].Nodes[1].Id;
         s = Commands.SetArgument(s, extrusion, "target", null);
-        s = Commands.SetArgument(s, extrusion, "faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(loop)), Registry);
+        s = Commands.SetArgument(s, extrusion, "profile", Selectors.Make(Selects.Faces, Selectors.Top, Ref(loop)), Registry);
         Assert.Equal(Ref(loop), s.Graph[extrusion].Arguments["target"]);
         Assert.NotNull(s.Graph[loop].Name);
     }

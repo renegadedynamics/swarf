@@ -54,7 +54,7 @@ public sealed class SeeingUiTests
     {
         var (_, view) = Open();
         await Bracket(view);
-        var cut = view.Store.State.Graph.Nodes[10]; // the bracket: node 8 cut by the slot
+        var cut = view.Store.State.Graph.Nodes[9]; // the bracket: node 7 cut by the slot
         view.Store.Dispatch(s => Commands.Select(s, cut.Id));
         await Settle(view);
 

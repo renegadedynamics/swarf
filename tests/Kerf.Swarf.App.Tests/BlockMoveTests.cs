@@ -23,7 +23,7 @@ public sealed class BlockMoveTests
 
     private static Node Box(string? name, double size = 20) => Make("part.box", name, ("length", Mm(size)), ("width", Mm(size)), ("height", Mm(size)));
 
-    private static Node Cylinder(string? name) => Make("part.cylinder", name, ("radius", Mm(4)), ("height", Mm(50)));
+    private static Node Cylinder(string? name) => Make("part.cylinder", name, ("diameter", Mm(8)), ("height", Mm(50)));
 
     // A node that uses nothing and that nothing uses, to stand between a node and one that uses it.
     private static Node Between() => Make("value.number", "between", ("value", Mm(1)));

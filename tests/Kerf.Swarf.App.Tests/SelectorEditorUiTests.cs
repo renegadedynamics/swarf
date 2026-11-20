@@ -377,10 +377,13 @@ public sealed class SelectorEditorUiTests
         Assert.DoesNotContain(of.Items.Cast<object>(), i => i.ToString()!.Contains("Sketch", StringComparison.OrdinalIgnoreCase));
         Assert.Single(of.Items.Cast<object>());
 
-        // An Extrude's faces may be a sketch's regions: there the sketch is offered, and the list says so.
+        // An Extrude's profile may be faces of a sketch's regions: given a selector, the sketch is offered, and the list says so.
         view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, sketch), registry, "op.extrude"));
         await Settle(view);
-        var faces = Find<ComboBox>(view, "Source.faces.shape");
+        var profile = Find<ComboBox>(view, "Source.profile");
+        profile.SelectedItem = profile.Items.Cast<object>().Single(i => i.ToString() == "A selector");
+        await Settle(view);
+        var faces = Find<ComboBox>(view, "Source.profile.shape");
         Assert.Equal("Choose a solid or a sketch…", faces.PlaceholderText);
         Assert.Equal(2, faces.Items.Count);
     }

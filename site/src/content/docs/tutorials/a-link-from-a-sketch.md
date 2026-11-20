@@ -30,16 +30,18 @@ You can also click **Draw in the view** in the inspector and change the sketch t
 ## The hole
 
 3. Add a **Circle** from the palette, and set its `diameter` to `10`. It's centred on the origin. Name it `circle`.
-4. Add a **Move sketch**, **By** `25`, `0`, `0`, named `hole`: the centre of the slot's right end.
-5. Add a **Sketch cut**. Its **Tool** is the node before it, the moved circle (marked ↑ in the Tool list), and its
-   **Sketch** the nearest sketch above that the tool wasn't made from: the outline (node 1). Neither needs choosing.
+4. Add a **Move**, **By** `25`, `0`, `0`, named `hole`: the centre of the slot's right end. Move works on a
+   sketch as it does on a solid, and gives a sketch.
+5. Add a **Cut**. Its **Tool** is the node before it, the moved circle (marked ↑ in the Tool list), and its
+   **Target** the nearest sketch above that the tool wasn't made from: the outline (node 1). Neither needs choosing:
+   a Cut of sketches is the same node as a Cut of solids.
    Name it `profile`. The result is the outline with a hole, **1,236 mm²**.
 
-![The link's face with its hole, the sketch cut selected.](../../../assets/generated/screens/link-profile.png)
+![The link's face with its hole, the cut selected.](../../../assets/generated/screens/link-profile.png)
 
 ## Make it solid
 
-6. Add an **Extrude sketch**, **Distance** `8`, named `link`. The sketch becomes a solid 8 mm thick:
+6. Add an **Extrude**, **Distance** `8`, named `link`. Its **Profile** is the node before it, the sketch. The sketch becomes a solid 8 mm thick:
    **9,885 mm³**.
 
 ![The link extruded 8 mm, with its hole through it.](../../../assets/generated/screens/link-extruded.png)
@@ -54,7 +56,7 @@ To sketch on a face, Swarf needs to know which face. Picking it and keeping the 
    and its `radius` to `3`.
 9. Add a **Place**: its **Sketch** is the node before it, and its **Plane** the selector node (node 6). The
    rectangle moves onto the top face, over the model's origin: the middle of the slot, between its two ends.
-10. Add an **Extrude sketch**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
+10. Add an **Extrude**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.
 
 ![The finished link, its boss on top, with every node of the graph.](../../../assets/generated/screens/link-finished.png)
@@ -65,7 +67,7 @@ The finished part is **10,414 mm³**.
 
 - Starter sketches: a shape, finished and sized by named dimensions you change in the graph.
 - Sketches can be moved, joined, cut and intersected, as solids can.
-- **Extrude sketch** makes them solid, and can join, cut or intersect a target in the same node:
+- **Extrude** makes them solid, and can join, cut or intersect a target in the same node:
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).
 - A selector node keeps a pick as a rule: [picking and selectors](/swarf/concepts/picking-and-selectors/).
 

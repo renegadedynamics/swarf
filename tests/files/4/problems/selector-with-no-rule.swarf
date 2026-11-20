@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -74,7 +74,7 @@
       "id": "cqnufv8d5q",
       "operation": "op.extrude",
       "arguments": {
-        "faces": {
+        "profile": {
           "select": "faces",
           "of": {
             "node": "8g4ypgnfn5"

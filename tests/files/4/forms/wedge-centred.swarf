@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "qf2punyini",
+      "operation": "part.wedge",
+      "arguments": {
+        "origin": {
+          "choice": "centre"
+        }
+      }
+    }
+  ]
+}

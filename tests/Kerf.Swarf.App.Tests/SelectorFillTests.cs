@@ -41,7 +41,7 @@ public sealed class SelectorFillTests
 
     private static Node Box(string name) => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName(name);
 
-    private static Node Bore(string name) => N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40))).WithName(name);
+    private static Node Bore(string name) => N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName(name);
 
     private static Node Named(AppState s, string name) => s.Graph.EveryNode().Single(n => n.Name == name);
 
@@ -52,7 +52,7 @@ public sealed class SelectorFillTests
         N("op.fillet", ("edges", Sel.Edges(Ref(of), steps)), ("radius", Mm(1))).WithName(name);
 
     /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
-    private static readonly Expectation TopEdges = Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()");
+    private static readonly Expectation TopEdges = Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()"); // the box stands on the XY plane (D13)
 
     private static AppState Ruled(AppState s) => Sel.Ruled(s);
 
@@ -1016,10 +1016,10 @@ public sealed class SelectorFillTests
             Assert.Null(made.Expect);
         }
 
-        // An Extrude's faces may be a sketch's: the nearest shape, which is the sketch.
+        // An Extrude's profile may be faces of a sketch: the nearest shape, which is the sketch.
         var extrude = Node.Create("op.extrude", 1);
         var state = AppState.Empty with { Graph = Graph.Of(plate, sketch, extrude) };
-        Assert.Equal(Ref(sketch), Selectors.New(state, Registry, extrude.Id, Registry.Find("op.extrude")!.Parameter("faces")!)!.Of);
+        Assert.Equal(Ref(sketch), Selectors.New(state, Registry, extrude.Id, Registry.Find("op.extrude")!.Parameter("profile")!)!.Of);
         // With only a sketch above, a Fillet has no solid to select of: there is no selector to make.
         var alone = Node.Create("op.fillet", 1);
         Assert.Null(Selectors.New(AppState.Empty with { Graph = Graph.Of(sketch, alone) }, Registry, alone.Id, Registry.Find("op.fillet")!.Parameter("edges")!));

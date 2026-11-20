@@ -6,16 +6,15 @@ namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
 /// The operations the graph as a program needs (roadmap step 9, C8): vectors, lists and groups (built functionally, as
-/// loops build them), testing for an error, and Booleans of a whole list. Arithmetic, comparisons and logic are
+/// loops build them), and testing for an error. Arithmetic, comparisons and logic are
 /// expressions (BuiltIn.Expressions), written in any number or condition. Each exports as plain C#; lists and groups as System.Collections.Immutable's.
 /// </summary>
 public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Program() =>
     [
+        // Union all and Cut all are Join and Cut with a list for their tool (D12 of docs/format-4.md).
         Vector(), IsError(), ListPush(), ListCount(),
-        AllOf("op.union-all", "Union all", "squares-unite", "Joins every solid in a list to the target.", (a, b) => a.Add(b), "Add"),
-        AllOf("op.cut-all", "Cut all", "squares-subtract", "Cuts every solid in a list from the target.", (a, b) => a.Subtract(b), "Subtract"),
     ];
 
     // ----- Numbers
@@ -113,48 +112,5 @@ public static partial class BuiltIn
         Chain = Chain.Leads("list", carriesOn: null),
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),
         Export = e => $"(double){e["list"]}.Count",
-    };
-
-    // ----- Booleans of a whole list
-
-    private static Operation AllOf(string id, string display, string icon, string documentation, Func<Part, Part, Result<Part>> apply, string method) => new()
-    {
-        Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = display.Split(' ')[0].ToLowerInvariant(), Documentation = documentation,
-        Parameters =
-        [
-            Solid("target", "Target") with
-            {
-                Documentation = method == "Add" ? "The solid the list's solids are joined to." : "The solid the list's solids are cut from.",
-            },
-            new Parameter("tools", "Tools", ValueKind.List)
-            {
-                Documentation = method == "Add" ? "A list of solids, each joined to the target." : "A list of solids, each cut from the target.",
-            },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("target", carriesOn: "target"),
-        Evaluate = i =>
-        {
-            var part = i.Part("target");
-            var items = ((ListValue)i["tools"]).Items;
-            for (var n = 0; n < items.Count; n++)
-            {
-                if (items[n] is not PartValue tool)
-                {
-                    return new ErrorValue("swarf.wrong-argument", $"Tools must all be solids; item {n} is {items[n].Summary}.");
-                }
-
-                var result = Results.From(apply(part, tool.Part));
-                if (result is not PartValue next)
-                {
-                    return result;
-                }
-
-                part = next.Part;
-            }
-
-            return new PartValue(part);
-        },
-        Export = e => $"{e["tools"]}.Cast<Part>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)",
     };
 }

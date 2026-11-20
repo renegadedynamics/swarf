@@ -158,7 +158,7 @@ public static class Selectors
     public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter) =>
         s.Graph.Find(node) is { } place &&
         Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
-            ? Make(Selecting(parameter.Kind), null, shape.Reference) // no rule chosen for the maker (D7): the editor offers some
+            ? Make(Selecting(parameter.Kind is ValueKind.Edges or ValueKind.Faces ? parameter.Kind : ValueKind.Faces), null, shape.Reference) // no rule chosen for the maker (D7): the editor offers some; an Extrude's profile selects faces (D12)
             : null;
 
     /// <summary>
@@ -487,7 +487,9 @@ public static class Selectors
         var relayed = new List<Notice>();
         foreach (var warning in reference?.Warnings.Where(Remembering) ?? [])
         {
-            var own = selections.SelectMany(v => v.Warnings).Select(w => w.Message).FirstOrDefault(m => m.Length > 0 && warning.Message.EndsWith(m, StringComparison.Ordinal)) ?? warning.Message;
+            // The selection's own words, which are Swarf's (a selection's warnings are made by Swarf, never Kerf's).
+            var own = selections.SelectMany(v => v.Warnings).Select(w => w is { Message: var said } ? said : "")
+                .FirstOrDefault(m => m.Length > 0 && warning.Message.EndsWith(m, StringComparison.Ordinal)) ?? warning.Message;
             relayed.Add(warning with
             {
                 Message = $"{warning.Message[..^own.Length]}{said}, {char.ToLowerInvariant(own[0])}{own[1..]}",
@@ -498,9 +500,10 @@ public static class Selectors
 
         if (relayed.Count == 0)
         {
-            foreach (var error in owed.OfType<ErrorValue>())
+            // A selector's error is Swarf's words (a rule that selects nothing, a shape that failed, said by Swarf).
+            foreach (var because in owed.OfType<ErrorValue>().Select(e => e is { Message: var m } ? m : ""))
             {
-                relayed.Add(new Notice(BuiltIn.NotRemembered, $"{said}, this selector gives no selection ({error.Message}), so what it selects isn't recorded, and it can't warn if that changes.")
+                relayed.Add(new Notice(BuiltIn.NotRemembered, $"{said}, this selector gives no selection ({because}), so what it selects isn't recorded, and it can't warn if that changes.")
                 {
                     Try = "Mend it there (preview that case to see it); what it selects there is what it remembers.",
                 });

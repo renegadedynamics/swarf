@@ -106,187 +106,17 @@ public static partial class BuiltIn
         Export = e => e["value"],
     };
 
-    // ----- Primitives (centred on the origin, as Kerf's are)
-
-    private static Operation Box() => new()
-    {
-        Id = "part.box", DisplayName = "Box", Category = "Primitives", Icon = "box", NameStem = "box",
-        Documentation = "A box centred on the origin.",
-        Parameters =
-        [
-            Length("length", "Length", 10) with { Documentation = "The size along X." },
-            Length("width", "Width", 10) with { Documentation = "The size along Y." },
-            Length("height", "Height", 10) with { Documentation = "The size along Z." },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => new PartValue(new Box(i.Number("length"), i.Number("width"), i.Number("height"))),
-        Export = e => $"new Box({e["length"]}, {e["width"]}, {e["height"]})",
-    };
-
-    private static Operation Cylinder() => new()
-    {
-        Id = "part.cylinder", DisplayName = "Cylinder", Category = "Primitives", Icon = "cylinder", NameStem = "cylinder",
-        Documentation = "A cylinder along Z, centred on the origin.",
-        Parameters =
-        [
-            Length("radius", "Radius", 5) with { Documentation = "The radius of its round faces." },
-            Length("height", "Height", 10) with { Documentation = "The size along Z." },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => new PartValue(new Cylinder(i.Number("radius"), i.Number("height"))),
-        Export = e => $"new Cylinder({e["radius"]}, {e["height"]})",
-    };
-
-    private static Operation Sphere() => new()
-    {
-        Id = "part.sphere", DisplayName = "Sphere", Category = "Primitives", Icon = "circle", NameStem = "sphere",
-        Documentation = "A sphere centred on the origin.",
-        Parameters = [Length("radius", "Radius", 5) with { Documentation = "The sphere's radius." }],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
-        Export = e => $"new Sphere({e["radius"]})",
-    };
-
-    private static Operation Cone() => new()
-    {
-        Id = "part.cone", DisplayName = "Cone", Category = "Primitives", Icon = "cone", NameStem = "cone",
-        Documentation = "A cone along Z, centred on the origin: a top radius of 0 comes to a point; more makes a frustum.",
-        Parameters =
-        [
-            Length("bottom", "Bottom radius", 10) with { Documentation = "The radius at the bottom." },
-            SignedLength("top", "Top radius", 0) with { Minimum = 0, Documentation = "The radius at the top: 0 comes to a point." },
-            Length("height", "Height", 20) with { Documentation = "The size along Z." },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
-            ? new ErrorValue("swarf.wrong-argument", "A cone needs a radius at one end at least.")
-            : new PartValue(new Kerf.Modeling.Cone(i.Number("bottom"), i.Number("top"), i.Number("height"))),
-        Export = e => $"new Cone({e["bottom"]}, {e["top"]}, {e["height"]})",
-    };
-
-    private static Operation Torus() => new()
-    {
-        Id = "part.torus", DisplayName = "Torus", Category = "Primitives", Icon = "donut", NameStem = "torus",
-        Documentation = "A ring round Z, centred on the origin: the major radius to the middle of the tube, the minor radius the tube's.",
-        Parameters =
-        [
-            Length("major", "Major radius", 20) with { Documentation = "From the centre to the middle of the tube." },
-            Length("minor", "Minor radius", 4) with { Documentation = "The tube's radius, less than the major radius." },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => i.Number("minor") >= i.Number("major")
-            ? new ErrorValue("swarf.wrong-argument", "The tube's radius must be less than the ring's, or the ring would pass through itself.")
-            : new PartValue(new Kerf.Modeling.Torus(i.Number("major"), i.Number("minor"))),
-        Export = e => $"new Torus({e["major"]}, {e["minor"]})",
-    };
-
-    /// <summary>A ramp, centred on the origin, Z up: Kerf's Wedge, which narrows along Y, turned so it narrows towards Z.</summary>
-    private static Operation Wedge() => new()
-    {
-        Id = "part.wedge", DisplayName = "Wedge", Category = "Primitives", Icon = "triangle-right", NameStem = "wedge",
-        Documentation = "A ramp centred on the origin: length along X, width along Y, height along Z, its top the top length long, from the -X end " +
-                        "(0 for a sharp ramp, the length for a box).",
-        Parameters =
-        [
-            Length("length", "Length", 40) with { Documentation = "The size along X: the bottom's length." },
-            Length("width", "Width", 10) with { Documentation = "The size along Y." },
-            Length("height", "Height", 20) with { Documentation = "The size along Z." },
-            SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.None,
-        Evaluate = i => i.Number("top") > i.Number("length")
-            ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
-            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
-                new Rotation(90, 0, 0))),
-        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, new Rotation(90, 0, 0))",
-    };
-
-    // ----- Placing
-
-    private static Operation Move() => new()
-    {
-        Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid by a vector.",
-        Parameters =
-        [
-            Solid("shape", "Shape") with { Verb = "move", Documentation = "The solid to move." },
-            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i =>
-        {
-            var o = i.Vector("by");
-            return new PartValue(new Location(o.ToVector()) * i.Part("shape"));
-        },
-        Export = e => $"new Location({e["by"]}) * {e["shape"]}",
-    };
-
-    private static Operation Rotate() => new()
-    {
-        Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
-        Documentation = "Rotates a solid about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round face's axis " +
-                        "(turn a part about a hole). " + Turning,
-        Parameters =
-        [
-            Solid("shape", "Shape") with { Verb = "rotate", Documentation = "The solid to rotate." },
-            AxisInput("axis", "Axis", "Z") with
-            {
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",
-            },
-            new Parameter("angle", "Angle", ValueKind.Number)
-            {
-                Documentation = "How far it turns: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
-                Dimension = Dimension.Angle,
-                Default = new NumberValue(90, Dimension.Angle),
-            },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => new PartValue(i.Part("shape").Rotate(i.Axis("axis"), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
-    };
-
-    // ----- Booleans
-
-    private static Operation Boolean(string id, string display, string icon, string stem, string documentation,
-                                     Func<Part, Part, Result<Part>> apply, string method) => new()
-    {
-        Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
-        Parameters =
-        [
-            Solid("target", "Target") with { Verb = method switch { "Add" => "join to", "Subtract" => "cut from", _ => "intersect with" }, Documentation = method switch
-            {
-                "Add" => "The solid the tool is joined to.",
-                "Subtract" => "The solid the tool is cut from.",
-                _ => "One of the two solids; what they share is kept.",
-            } },
-            Solid("tool", "Tool") with { Documentation = method switch
-            {
-                "Add" => "The solid joined to the target.",
-                "Subtract" => "The solid cut from the target.",
-                _ => "The other solid.",
-            } },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("tool", carriesOn: "target"),
-        Evaluate = i => Checked(id, i.Part("target"), i.Part("tool"), Results.From(apply(i.Part("target"), i.Part("tool"))),
-                                "tool", "target", "Is the tool the right node, in the right place?"),
-        Export = e => $"{e["target"]}.{method}({e["tool"]}).Value",
-    };
 
     /// <summary>
     /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
     /// nothing, an intersection with nothing in common, a join of solids that don't touch. Often the tool is the
     /// wrong node, or in the wrong place.
     /// </summary>
-    private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint)
+    private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint) =>
+        Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint);
+
+    // The same, where the tool may have been several (a list of them): the most solids any one of them had.
+    private static Value Checked(string id, Part target, int toolSolids, Value result, string toolName, string targetName, string hint)
     {
         if (result is not PartValue { Part: var part })
         {
@@ -295,26 +125,80 @@ public static partial class BuiltIn
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
 
-        // A cut that leaves nothing is an error, not an empty solid passed on: it was silent, and is almost always a
-        // target that's the wrong solid, such as a pattern's copies cut from the solid they copy (the guide's how-to
-        // pages found it, 16 November 2026).
-        if (id == "op.cut" && part.Solids().Count == 0 || id == "op.cut" && Same(part.Volume, 0))
+        // A Boolean that leaves nothing is an error, not an empty solid passed on (D13 of docs/format-4.md): a cut that
+        // was silent was almost always a target that's the wrong solid, such as a pattern's copies cut from the solid
+        // they copy (the guide's how-to pages found it, 16 November 2026), and an intersection of solids that don't
+        // overlap gave an empty solid that every node below then failed on, far from the cause.
+        if (part.Solids().Count == 0 || Same(part.Volume, 0))
         {
-            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {targetName} leaves nothing.") { Try = hint };
+            return Empty(id, toolName, targetName, hint);
         }
 
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
                 new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
-            "op.intersect" when Same(part.Volume, 0) =>
-                new Notice("swarf.intersect-empty", $"The {targetName} and the {toolName} have nothing in common: the result is empty."),
-            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
+            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
                 new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
+            // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
+            // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
+            "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
+                new Notice(id == "op.cut" ? CutApart : IntersectApart,
+                    $"{(id == "op.cut" ? $"Cutting the {toolName} from" : $"Intersecting the {toolName} with")} the {targetName} leaves {part.Solids().Count} " +
+                    $"separate solids, where the {targetName} was {Solids(target.Solids().Count)}.")
+                {
+                    Try = $"If the {toolName} should make a hole or a notch, check its size and place: one that reaches right across the " +
+                          $"{targetName} divides it. If the pieces are meant, nothing is wrong.",
+                },
             _ => null,
         };
-        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = hint }] };
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = warning.Try ?? hint }] };
     }
+
+    private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+
+    /// <summary>The warning of a cut that leaves the target in more pieces than it was.</summary>
+    public const string CutApart = "swarf.cut-apart";
+
+    /// <summary>The warning of an intersection that leaves more pieces than the target was.</summary>
+    public const string IntersectApart = "swarf.intersect-apart";
+
+    /// <summary>The error of a Boolean, of solids or of sketches, whose result is empty: it says what didn't overlap, or
+    /// what took everything away (D13).</summary>
+    private static ErrorValue Empty(string id, string toolName, string targetName, string hint) => id switch
+    {
+        "op.cut" => new ErrorValue(EmptyCut, $"Cutting the {toolName} from the {targetName} leaves nothing.") { Try = hint },
+        "op.intersect" => new ErrorValue(EmptyIntersection, $"The {targetName} and the {toolName} don't overlap, so intersecting them leaves nothing.")
+        {
+            Try = hint + " An intersection keeps only where the two overlap.",
+        },
+        _ => new ErrorValue("swarf.empty-join", $"Joining the {toolName} to the {targetName} leaves nothing: both are empty.") { Try = hint },
+    };
+
+    /// <summary>
+    /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
+    /// revolved about Z gave a part of volume 0, shown as though it were one). Every operation's result passes here,
+    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
+    /// </summary>
+    public static Value WithVolume(Operation operation, Value value) =>
+        value is PartValue { Part: var part } && (part.Solids().Count == 0 || part.Volume < 1e-9)
+            ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
+            {
+                Try = operation.Id == "op.revolve"
+                    ? "A sketch turned about an axis that isn't in its plane only turns within that plane, as a circle on XY does about Z. " +
+                      "Draw or place the sketch on a plane that holds the axis (XZ or YZ, for Z), to one side of it."
+                    : "Check its sizes, and that what it works on has a volume.",
+            }
+            : value;
+
+    /// <summary>The error of an operation whose solid has no volume.</summary>
+    public const string NoVolume = "swarf.no-volume";
+
+    /// <summary>The error of a cut that leaves nothing.</summary>
+    public const string EmptyCut = "swarf.empty-cut";
+
+    /// <summary>The error of an intersection of shapes that don't overlap (D13): never an empty shape passed on.</summary>
+    public const string EmptyIntersection = "swarf.empty-intersection";
 
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
     // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same node.
@@ -409,15 +293,6 @@ public static partial class BuiltIn
     private static ErrorValue? NotZero(Inputs i, string name) =>
         i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
 
-    private static Operation Join() => Boolean("op.join", "Join", "squares-unite", "join",
-        "Joins the tool to the target.", (a, b) => a.Add(b), "Add");
-
-    private static Operation Cut() => Boolean("op.cut", "Cut", "squares-subtract", "cut",
-        "Cuts the tool from the target.", (a, b) => a.Subtract(b), "Subtract");
-
-    private static Operation Intersect() => Boolean("op.intersect", "Intersect", "squares-intersect", "intersection",
-        "Keeps what the target and the tool share.", (a, b) => a.Common(b), "Common");
-
     // ----- Features
 
     // Fillet, Chamfer, Shell and Draft take a selection and no shape besides (D4 of docs/format-4.md): the selection knows
@@ -502,30 +377,6 @@ public static partial class BuiltIn
                 new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
         Export = e => $"Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
-    };
-
-    private static Operation Extrude() => new()
-    {
-        Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes faces along their normals: a new solid, or joined to the target, cut from it or intersected with it. " +
-                        "Cutting or intersecting goes into the material; a negative distance goes the other way.",
-        Parameters =
-        [
-            new Parameter("faces", "Faces", ValueKind.Faces)
-            {
-                Documentation = "The faces to extrude: pick them in the view, or write a selector.",
-            },
-            SignedLength("distance", "Distance", 5) with
-            {
-                Documentation = "How far, along each face's normal; negative goes the other way. Cut and intersect go into the material.",
-            },
-            .. Combining("extrusion"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("faces", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NotZero(i, "distance") ??
-                        Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, Into(i) ? -i.Number("distance") : i.Number("distance"))),
-        Export = e => Combined(e, $"Extrude({e["faces"]}, {(Into(e) ? Negated(e["distance"]) : e["distance"])}).Value"),
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked

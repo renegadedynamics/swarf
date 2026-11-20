@@ -55,9 +55,6 @@ public static class OperationPictures
         ["op.join"] = r => Boolean(r, "op.join"),
         ["op.cut"] = r => Boolean(r, "op.cut"),
         ["op.intersect"] = r => Boolean(r, "op.intersect"),
-        ["sketch.union"] = r => SketchBoolean(r, "sketch.union"),
-        ["sketch.cut"] = r => SketchBoolean(r, "sketch.cut"),
-        ["sketch.intersect"] = r => SketchBoolean(r, "sketch.intersect"),
         ["op.draft"] = r =>
         {
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
@@ -68,7 +65,7 @@ public static class OperationPictures
         ["op.revolve"] = r =>
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
-            s = Add(s, r, "sketch.move", ("by", new Literal(new VectorValue(15, 0, 0))));
+            s = Add(s, r, "op.move", ("by", Literals.Vector(15, 0, 0)));
             s = Add(s, r, "sketch.place", ("plane", new Literal(PlaneValue.Named("XZ")!)));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
@@ -85,7 +82,7 @@ public static class OperationPictures
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
-            s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("radius", Mm(10)));
+            s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("diameter", Mm(20)));
             return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
         },
     };
@@ -96,16 +93,9 @@ public static class OperationPictures
     private static AppState Boolean(Registry r, string op)
     {
         var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        s = Add(s, r, "part.cylinder", ("radius", Mm(7)), ("height", Mm(20)));
+        // Centred, so it goes through the box, which stands on the XY plane (D13).
+        s = Add(s, r, "part.cylinder", ("diameter", Mm(14)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
         return Add(s, r, op);
-    }
-
-    private static AppState SketchBoolean(Registry r, string op)
-    {
-        var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(30, 20));
-        s = Sketch(s, r, Core.Sketching.Starters.Circle(18));
-        s = Add(s, r, "sketch.move", ("by", Literals.Vector(15, 10, 0)));
-        return Add(s, r, op); // the moved circle is the tool; the rectangle, which it wasn't made from, the sketch
     }
 
     /// <summary>The operations that have a recipe.</summary>
@@ -130,7 +120,7 @@ public static class OperationPictures
     /// an error (it needs a list, say). A recipe that fails is a fault in the recipe, and throws.</summary>
     public static async Task<byte[]?> Draw(Registry registry, Operation op)
     {
-        if (op.Output is not (ValueKind.Part or ValueKind.Sketch or ValueKind.Faces or ValueKind.Edges) || Base(op) == "unsupported")
+        if (!op.Makes.Any(kind => kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Faces or ValueKind.Edges) || Base(op) == "unsupported")
         {
             return null;
         }

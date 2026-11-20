@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,13 +30,16 @@
       "id": "vwmki9f6r8",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
-          "number": 3,
+        "diameter": {
+          "number": 6,
           "unit": "mm"
         },
         "height": {
           "number": 40,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "centre"
         }
       }
     },
@@ -85,8 +88,8 @@
                   "types": [
                     "plane"
                   ],
-                  "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
-                  "elements": [{"type": "plane", "at": [0, 0, 5], "size": [30, 20, 0]}
+                  "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
+                  "elements": [{"type": "plane", "at": [0, 0, 10], "size": [30, 20, 0]}
                   ],
                   "frame": {
                     "x": [
@@ -110,8 +113,8 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
-            "elements": [{"type": "line", "at": [-15, 0, 5], "size": [0, 20, 0]},{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0]},{"type": "line", "at": [0, 10, 5], "size": [30, 0, 0]},{"type": "line", "at": [15, 0, 5], "size": [0, 20, 0]}
+            "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
+            "elements": [{"type": "line", "at": [-15, 0, 10], "size": [0, 20, 0]},{"type": "line", "at": [0, -10, 10], "size": [30, 0, 0]},{"type": "line", "at": [0, 10, 10], "size": [30, 0, 0]},{"type": "line", "at": [15, 0, 10], "size": [0, 20, 0]}
             ]
           }
         },

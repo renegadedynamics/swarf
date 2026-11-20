@@ -20,13 +20,19 @@
     "edges": 4,
     "area": 800,
     "bounds": [
-      10,
+      100,
       0,
       0,
-      50,
+      140,
       20,
       0
     ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "error",
+    "code": "swarf.empty-intersection",
+    "cause": "3",
     "warnings": []
   }
 }

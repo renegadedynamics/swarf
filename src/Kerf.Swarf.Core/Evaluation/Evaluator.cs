@@ -612,6 +612,23 @@ public sealed class Evaluator
                 }, false);
             }
 
+            // No rule chosen yet for what an operation that carries another shape on works with (an Extrude or a Thicken of
+            // faces, joined to its target): the shape it carries on, unchanged, and said, as for a Fillet (D7).
+            if (operation.Base(arguments) is { } carried && Chain.IsShape(carried.Kind) && values[operation.Parameters.ToList().IndexOf(carried)] is PartValue kept)
+            {
+                for (var p = 0; p < values.Length; p++)
+                {
+                    if (values[p] is SelectionValue { NoRule: true } unchosen && Carried(operation, arguments, p))
+                    {
+                        var what = unchosen is EdgesValue ? "edges" : "faces";
+                        return (kept with
+                        {
+                            Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {operation.Parameters[p].NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
+                        }, false);
+                    }
+                }
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
@@ -721,7 +738,8 @@ public sealed class Evaluator
                 // A selector with no rule yet (D7): where the operation carries the selection's shape on, the node gives
                 // that shape unchanged (Operation, above); anywhere else nothing was chosen for an input that needs
                 // something, which is the missing input it would be with no selector at all.
-                if (values[p] is SelectionValue { NoRule: true } unchosen && operation.Base(arguments)?.Name != operation.Parameters[p].Name)
+                if (values[p] is SelectionValue { NoRule: true } unchosen && operation.Base(arguments)?.Name != operation.Parameters[p].Name &&
+                    !Carried(operation, arguments, p))
                 {
                     var what = unchosen is EdgesValue ? "edges" : "faces";
                     return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {operation.Parameters[p].DisplayName}: no {what} are chosen yet.")
@@ -1069,7 +1087,7 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => operation.Evaluate(inputs), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => BuiltIn.WithVolume(operation, operation.Evaluate(inputs)), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
     }
 
@@ -1267,4 +1285,10 @@ public sealed class Evaluator
             return hash.ToHashCode();
         }
     }
+
+    /// <summary>Whether an input with no rule chosen is one whose operation then gives the shape it carries on unchanged
+    /// (D7): a lead that says what the node doesn't do while nothing is chosen, the operation carrying another shape on
+    /// (an Extrude or a Thicken joined to its target).</summary>
+    private static bool Carried(Operation operation, IReadOnlyDictionary<string, Argument> arguments, int p) =>
+        operation.Parameters[p] is { Lead: true, NothingChosen: not null } && operation.Base(arguments) is { } carried && Chain.IsShape(carried.Kind);
 }

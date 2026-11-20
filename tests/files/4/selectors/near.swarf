@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -60,15 +60,7 @@
               }
             }
           ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "line"
-            ],
-            "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
-            "elements": [{"type": "line", "at": [15, 0, 5], "size": [0, 20, 0]}
-            ]
-          }
+          "expect": "unset"
         },
         "radius": {
           "number": 2,

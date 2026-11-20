@@ -19,7 +19,7 @@ public sealed class MoveToolTests
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(above: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
         var before = w.State.Graph;
 
         // The plate down: the fillet uses it, so it goes down with it, past the pin.

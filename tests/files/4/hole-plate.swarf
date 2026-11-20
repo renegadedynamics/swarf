@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -195,11 +195,11 @@
           }
         },
         {
-          "name": "radius",
+          "name": "diameter",
           "kind": "number",
           "unit": "mm",
           "default": {
-            "number": 3,
+            "number": 6,
             "unit": "mm"
           }
         }
@@ -209,12 +209,15 @@
           "id": "4gcpiwtbb3",
           "operation": "part.cylinder",
           "arguments": {
-            "radius": {
-              "input": "radius"
+            "diameter": {
+              "input": "diameter"
             },
             "height": {
               "number": 30,
               "unit": "mm"
+            },
+            "origin": {
+              "choice": "centre"
             }
           }
         },

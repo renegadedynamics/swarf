@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -374,9 +374,9 @@
     {
       "id": "hiz9rs8tmf",
       "name": "link",
-      "operation": "op.extrude-sketch",
+      "operation": "op.extrude",
       "arguments": {
-        "sketch": {
+        "profile": {
           "node": "ugsyrzbdry"
         },
         "distance": {

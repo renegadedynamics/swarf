@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,17 +12,20 @@
       "id": "snejvh9fbn",
       "operation": "part.cone",
       "arguments": {
-        "bottom": {
-          "number": 10,
+        "diameter": {
+          "number": 20,
           "unit": "mm"
         },
-        "top": {
+        "tip": {
           "number": 0,
           "unit": "mm"
         },
         "height": {
           "number": 20,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
         }
       }
     }

@@ -14,7 +14,11 @@ public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Shaping() => [Draft(), Thicken(), Split()];
 
-    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new("both-ways", "Both ways")];
+    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new(EachSide, "Each side")];
+
+    /// <summary>Thicken's choice that puts the whole thickness on each side of the faces: named for what it does (F10's
+    /// review), where "both ways" sat beside Extrude's Symmetric, which puts half on each side.</summary>
+    public const string EachSide = "each-side";
 
     private static ChoiceOption[] Keeps => [new("top", "Top"), new("bottom", "Bottom"), new("both", "Both")];
 
@@ -52,7 +56,8 @@ public static partial class BuiltIn
             },
             PlaneInput("plane", "Neutral plane", "XY") with
             {
-                Documentation = "Where the faces keep their place: they turn about it. XY, moved up or down (XY - 5 mm), or the solid's bottom face.",
+                Documentation = "Where the faces keep their place: they turn about it. XY, the bottom of a part standing on the bed, so the part " +
+                                "narrows from its base; moved up (XY + 5 mm) to keep the faces' place higher; or a flat face of the solid.",
             },
         ],
         Output = ValueKind.Part,
@@ -90,20 +95,21 @@ public static partial class BuiltIn
     private static Operation Thicken() => new()
     {
         Id = "op.thicken", DisplayName = "Thicken", Category = "Features", Icon = "layers-2", NameStem = "thickened",
-        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, or both ways (the thickness " +
-                        "each way): a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
+        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, or the thickness on each " +
+                        "side (so twice as thick in all): a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
                         "the target, cut from it or intersected with it.",
         Parameters =
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Sketch],
+                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened",
                 Documentation = "A sketch, or faces picked on a solid.",
             },
-            Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; both ways, this much on each side." },
+            Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
             ChoiceOf("direction", "Direction", Thickenings, "out") with
             {
-                Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or both ways.",
+                Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or each side: the thickness " +
+                                "on each side, unlike Extrude's Symmetric, which puts half its distance on each side.",
             },
             .. Combining("thickening"),
         ],
@@ -113,7 +119,7 @@ public static partial class BuiltIn
         {
             var direction = i.Choice("direction");
             var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == "both-ways" };
+            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == EachSide };
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;
@@ -133,26 +139,28 @@ public static partial class BuiltIn
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == "both-ways" ? "true" : "false")} }}).Value");
+            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }}).Value");
         },
     };
 
     /// <summary>
     /// A solid cut in two by a plane, keeping one side or both: Kerf's Split. Nothing on the side kept is an error, not
-    /// an empty solid.
+    /// an empty solid; a plane that doesn't cross the solid at all is a warning, as the whole solid comes back.
     /// </summary>
     private static Operation Split() => new()
     {
         Id = "op.split", DisplayName = "Split", Category = "Features", Icon = "scissors", NameStem = "split",
         Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face) and keeps " +
                         "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y " +
-                        "for XZ, +X for YZ, out of the solid for a face.",
+                        "for XZ, +X for YZ, out of the solid for a face. A new Split's plane starts through the middle of the solid.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
             PlaneInput("plane", "Plane", "XY") with
             {
-                Documentation = "The plane that cuts it: XY moved up (XY + 2 mm) cuts a lid off a box; a plane node, or a flat face, cuts there.",
+                Documentation = "The plane that cuts it: XY moved up (XY + 18 mm cuts the top 2 mm off a 20 mm tall box standing on the bed); " +
+                                "a plane node, or a flat face, cuts there. A new node's starts through the middle of the solid.",
+                StartsThroughMiddle = true,
             },
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],
@@ -161,12 +169,61 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var keep = KeepOf(i.Choice("keep"));
-            var part = Kerf.Modeling.Operations.Split(i.Part("shape"), i.Plane("plane"), keep);
+            var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
+            var part = Kerf.Modeling.Operations.Split(shape, plane, keep);
             // A plane that misses the solid on the side kept leaves nothing: say so rather than show an empty solid.
-            return part.Solids().Count == 0
-                ? new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
+            if (part.Solids().Count == 0)
+            {
+                return new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
+                {
+                    Try = MoveThePlane,
+                };
+            }
+
+            // A plane that doesn't cross the solid gives it back whole: right, but never what a split is for. Both keeps
+            // every piece, so it is told by the pieces; one side, by what is left (D13's review: XY is the bottom face of
+            // every primitive standing on the bed, and a split there gave the whole box back without a word).
+            static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+            var missed = keep == Keep.Both ? part.Solids().Count <= shape.Solids().Count : Same(part.Volume, shape.Volume);
+            return missed
+                ? new PartValue(part)
+                {
+                    Warnings =
+                    [
+                        new Notice(SplitNothing, $"The plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, doesn't cross the solid, so nothing was split off: " +
+                                                 (keep == Keep.Both ? "it is still one piece, not two." : "the whole solid is kept."))
+                        {
+                            Try = MoveThePlane,
+                        },
+                    ],
+                }
                 : new PartValue(part);
         },
         Export = e => $"Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
     };
+
+    /// <summary>The warning of a split whose plane doesn't cross the solid, so the whole of it comes back.</summary>
+    public const string SplitNothing = "swarf.split-nothing";
+
+    private const string MoveThePlane =
+        "Move the plane through the part: XY is the bottom of a part standing on the bed, and XY + 5 mm goes through the middle of one " +
+        "10 mm tall. Or pick a plane node or a face to cut along.";
+
+    /// <summary>
+    /// How far a plane must be moved along its normal to pass through the middle of a solid, across its extent along the
+    /// normal: where a new split's plane starts (<see cref="Parameter.StartsThroughMiddle"/>), as the view's section
+    /// starts through the middle of the model. Null for a solid with nothing in it.
+    /// </summary>
+    public static double? ThroughMiddle(Plane plane, Part part)
+    {
+        var box = part.Shape.Bounds();
+        if (box.IsEmpty)
+        {
+            return null;
+        }
+
+        var (n, o) = (plane.ZDir, plane.Origin);
+        var centre = box.Centre;
+        return (centre.X - o.X) * n.X + (centre.Y - o.Y) * n.Y + (centre.Z - o.Z) * n.Z;
+    }
 }

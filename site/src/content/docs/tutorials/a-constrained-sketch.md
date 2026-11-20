@@ -52,7 +52,7 @@ line follows it, and it stays there.
    selected. Type `length` and press **Enter**. The sketch is now 50 mm wide. The box reads what you type as the
    inspector does, so you could set the new **Length** node's **Value** there instead. Name the node `width` if
    you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside if the sketch is named `outline`.
-7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
+7. Click **Finish**, then add an **Extrude**, **Distance** `4`.
 
 Now select `length`, at the top, and change it to `70`: the sketch and the solid follow.
 

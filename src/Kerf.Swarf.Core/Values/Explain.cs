@@ -33,14 +33,13 @@ public static class Explain
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
         ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
-        ["op.loft"] = "loft", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion", ["op.extrude-sketch"] = "extrusion",
-        ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join", ["op.union-all"] = "join",
-        ["op.cut"] = "cut", ["op.cut-all"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
+        ["op.loft"] = "loft", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
+        ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
+        ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern",
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["curve.helix"] = "helix", ["sketch.text"] = "text",
-        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.offset"] = "offset",
-        ["sketch.union"] = "join of sketches", ["sketch.cut"] = "cut of sketches", ["sketch.intersect"] = "intersection of sketches",
-        [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane", ["sketch.move"] = "moved sketch",
+        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
+        [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
         ["export"] = "export",
     };
 
@@ -54,6 +53,22 @@ public static class Explain
     private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes)
     {
         public bool Has(string code) => Codes.Any(c => Matches(code, c));
+
+        /// <summary>Whether a Join, a Cut or an Intersect was given sketches, not solids (D12): its target says.</summary>
+        public bool Sketches
+        {
+            get
+            {
+                try
+                {
+                    return Inputs?["target"] is SketchValue;
+                }
+                catch (KeyNotFoundException)
+                {
+                    return false;
+                }
+            }
+        }
 
         public double? Number(string name)
         {
@@ -89,13 +104,11 @@ public static class Explain
     /// <summary>One row: for these operations (any, if empty), when Kerf gave one of these codes, Swarf's message and what to try.</summary>
     private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)> Say);
 
-    private static readonly string[] Booleans = ["op.join", "op.union-all", "op.cut", "op.cut-all", "op.intersect", "op.split", "op.hole",
-                                                 "op.mirror", "op.pattern-line", "op.pattern-circle", "op.extrude", "op.extrude-sketch",
+    private static readonly string[] Booleans = ["op.join", "op.cut", "op.intersect", "op.split", "op.hole",
+                                                 "op.mirror", "op.pattern-line", "op.pattern-circle", "op.extrude",
                                                  "op.revolve", "op.loft", "op.sweep", "op.thicken"];
 
-    private static readonly string[] Sketches = ["sketch.union", "sketch.cut", "sketch.intersect"];
-
-    private static readonly string[] Faceless = ["op.extrude", "op.extrude-sketch", "op.revolve", "op.sweep", "op.thicken", "op.loft"];
+    private static readonly string[] Faceless = ["op.extrude", "op.revolve", "op.sweep", "op.thicken", "op.loft"];
 
     // The errors, first match first: the specific codes before their families, the operations' own before any.
     private static readonly Row[] Errors =
@@ -124,7 +137,7 @@ public static class Explain
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
             ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
              "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
-        new(["sketch.offset"], ["modeling.offset-failed", "offset.*"], c =>
+        new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
              "Offset by less: inwards, the outline can't shrink past its narrowest part.")),
 
@@ -146,12 +159,12 @@ public static class Explain
              "Close the sketch's outline so it encloses a face: a sketch of points or open curves has none.")),
 
         // The Booleans, and the features and patterns that join, cut or intersect.
-        new(Booleans, ["boolean.*"], c =>
-            ($"Kerf couldn't {Verb(c.Operation)} these solids.",
-             "Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part.")),
-        new(Sketches, ["boolean.*"], c =>
-            ($"Kerf couldn't make the {c.Noun}.",
-             "Move the tool sketch a little, so its edges clearly cross the sketch's or clearly part from them.")),
+        // Join, Cut and Intersect take two solids or two sketches (D12): which, by the target.
+        new(Booleans, ["boolean.*"], c => c.Sketches
+            ? ($"Kerf couldn't {Verb(c.Operation)} these sketches.",
+               "Move the tool sketch a little, so its edges clearly cross the target's or clearly part from them.")
+            : ($"Kerf couldn't {Verb(c.Operation)} these solids.",
+               "Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part.")),
 
         // The sketch's solve.
         new([Operations.Flow.Sketch], ["sketching.conflicting"], c =>
@@ -299,7 +312,7 @@ public static class Explain
 
     private static string Verb(string operation) => operation switch
     {
-        "op.cut" or "op.cut-all" or "op.hole" => "cut",
+        "op.cut" or "op.hole" => "cut",
         "op.intersect" => "intersect",
         "op.split" => "split",
         _ => "join",

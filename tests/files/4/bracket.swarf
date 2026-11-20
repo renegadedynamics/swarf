@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -49,8 +49,8 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [80, 50, 8]},
-            "elements": [{"type": "line", "at": [-40, -25, 0], "size": [0, 0, 8]},{"type": "line", "at": [-40, 25, 0], "size": [0, 0, 8]},{"type": "line", "at": [40, -25, 0], "size": [0, 0, 8]},{"type": "line", "at": [40, 25, 0], "size": [0, 0, 8]}
+            "shape": {"at": [0, 0, 4], "size": [80, 50, 8]},
+            "elements": [{"type": "line", "at": [-40, -25, 4], "size": [0, 0, 8]},{"type": "line", "at": [-40, 25, 4], "size": [0, 0, 8]},{"type": "line", "at": [40, -25, 4], "size": [0, 0, 8]},{"type": "line", "at": [40, 25, 4], "size": [0, 0, 8]}
             ]
           }
         },
@@ -65,89 +65,66 @@
       "name": "boss",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
-          "number": 13,
+        "diameter": {
+          "number": 26,
           "unit": "mm"
         },
         "height": {
-          "number": 14,
+          "number": 18,
           "unit": "mm"
         }
       }
     },
     {
       "id": "a5ypnj2waj",
-      "operation": "op.move",
-      "arguments": {
-        "shape": {
-          "node": "gvmudj787j"
-        },
-        "by": {
-          "call": "value.vector",
-          "arguments": {
-            "x": {
-              "number": 0,
-              "unit": "mm"
-            },
-            "y": {
-              "number": 0,
-              "unit": "mm"
-            },
-            "z": {
-              "number": 7,
-              "unit": "mm"
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "7xm5bzf7sj",
       "operation": "op.join",
       "arguments": {
         "target": {
           "node": "7ctygm8ig2"
         },
         "tool": {
-          "node": "a5ypnj2waj"
+          "node": "gvmudj787j"
         }
       }
     },
     {
-      "id": "8pke6fv29y",
+      "id": "7xm5bzf7sj",
       "name": "bore",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
-          "number": 7,
+        "diameter": {
+          "number": 14,
           "unit": "mm"
         },
         "height": {
           "number": 60,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "8pke6fv29y",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "a5ypnj2waj"
+        },
+        "tool": {
+          "node": "7xm5bzf7sj"
         }
       }
     },
     {
       "id": "n8xcziaisj",
-      "operation": "op.cut",
-      "arguments": {
-        "target": {
-          "node": "7xm5bzf7sj"
-        },
-        "tool": {
-          "node": "8pke6fv29y"
-        }
-      }
-    },
-    {
-      "id": "ba3yfqwi9x",
       "operation": "op.fillet",
       "arguments": {
         "edges": {
           "select": "edges",
           "of": {
-            "node": "n8xcziaisj"
+            "node": "8pke6fv29y"
           },
           "steps": [
             {
@@ -155,7 +132,7 @@
               "faces": {
                 "select": "faces",
                 "of": {
-                  "node": "n8xcziaisj"
+                  "node": "8pke6fv29y"
                 },
                 "steps": [
                   {
@@ -173,8 +150,8 @@
                   "types": [
                     "plane"
                   ],
-                  "shape": {"at": [0, 0, 5], "size": [80, 50, 18]},
-                  "elements": [{"type": "plane", "at": [0, 0, 14], "size": [26, 26, 0]}
+                  "shape": {"at": [0, 0, 9], "size": [80, 50, 18]},
+                  "elements": [{"type": "plane", "at": [0, 0, 18], "size": [26, 26, 0]}
                   ],
                   "frame": {
                     "x": [
@@ -198,8 +175,8 @@
             "types": [
               "circle"
             ],
-            "shape": {"at": [0, 0, 5], "size": [80, 50, 18]},
-            "elements": [{"type": "circle", "at": [0, 0, 14], "size": [26, 26, 0]}
+            "shape": {"at": [0, 0, 9], "size": [80, 50, 18]},
+            "elements": [{"type": "circle", "at": [0, 0, 18], "size": [26, 26, 0]}
             ]
           }
         },
@@ -210,7 +187,7 @@
       }
     },
     {
-      "id": "ucwh9muh94",
+      "id": "ba3yfqwi9x",
       "name": "slot",
       "operation": "part.box",
       "arguments": {
@@ -225,15 +202,18 @@
         "height": {
           "number": 20,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "centre"
         }
       }
     },
     {
-      "id": "xrzxvmbzdg",
+      "id": "ucwh9muh94",
       "operation": "op.move",
       "arguments": {
         "shape": {
-          "node": "ucwh9muh94"
+          "node": "ba3yfqwi9x"
         },
         "by": {
           "call": "value.vector",
@@ -255,15 +235,15 @@
       }
     },
     {
-      "id": "eqg9cn68mh",
+      "id": "xrzxvmbzdg",
       "name": "bracket",
       "operation": "op.cut",
       "arguments": {
         "target": {
-          "node": "ba3yfqwi9x"
+          "node": "n8xcziaisj"
         },
         "tool": {
-          "node": "xrzxvmbzdg"
+          "node": "ucwh9muh94"
         }
       }
     }

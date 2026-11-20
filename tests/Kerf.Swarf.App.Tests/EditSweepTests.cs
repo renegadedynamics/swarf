@@ -67,18 +67,20 @@ public sealed class EditSweepTests
     /// <summary>The kinds of node added after every node and into every block: a value, a source, steps that carry a
     /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
     /// that take one; and, since F5, each of the four whose base is the shape its selection is of (D4): Fillet, Chamfer,
-    /// Shell and Draft, the last two by faces.</summary>
+    /// Shell and Draft, the last two by faces; and, since F10's review, Join, Intersect and Offset, whose result's kind
+    /// follows what they are given.</summary>
     private static readonly string[] Kinds =
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
-        "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft",
+        "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "planed" => Planed(),
+        "merged" => Merged(),
         "selected" => Selected(),
         "driven" => Driven(),
         "ruled" => Ruled(),
@@ -107,7 +109,7 @@ public sealed class EditSweepTests
         s = Commands.Rename(Commands.SetArgument(s, choice, "value", new Literal(new TextValue("a"))), choice, "chosen");
         s = Commands.AddCase(s, choice, "a");
         s = Commands.AddInto(s, Registry, "part.cylinder", choice, Flow.CasePrefix + "a");
-        s = Commands.SetArgument(Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(2)), s.Selected!.Value, "height", Mm(60));
+        s = Commands.SetArgument(Commands.SetArgument(s, s.Selected!.Value, "diameter", Mm(4)), s.Selected!.Value, "height", Mm(60));
         s = Commands.AddInto(s, Registry, "op.cut", choice, Flow.CasePrefix + "a");
         s = Commands.AddInto(s, Registry, "op.move", choice, Flow.Default);
         s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 2));
@@ -133,10 +135,10 @@ public sealed class EditSweepTests
         static Argument Path(Node root, PathStep step) => new PathReference(Ref(root), [step]);
 
         // The function: bore a hole of a radius through a shape.
-        var drill = N("part.cylinder", ("radius", new Input("radius")), ("height", Mm(40)));
+        var drill = N("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(40)));
         var bore = N("op.cut", ("target", new Input("shape")), ("tool", Ref(drill)));
         var hole = new Function("fn.hole", "Hole",
-            [new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(2))], [drill, bore]);
+            [new FunctionInput("shape", ValueKind.Part), new FunctionInput("diameter", ValueKind.Number, Dimension.Length, Mm(4))], [drill, bore]);
 
         var size = N("value.number", ("value", Mm(8))).WithName("size");
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Ref(size))).WithName("plate");
@@ -147,19 +149,19 @@ public sealed class EditSweepTests
 
         var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(choice))).WithName("drilled");
         var at = N("value.vector", ("x", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(12)))))).WithName("at");
-        var pin = N("part.cylinder", ("radius", Mm(2)), ("height", Mm(40)));
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(40)));
         var placed = N("op.move", ("shape", Ref(pin)), ("by", Ref(at)));
         var pass = N("op.cut", ("target", Ref(loop)), ("tool", Ref(placed))).WithName("pass");
         loop = loop.WithBlocks(Block.Of("body", at, pin, placed, pass));
 
-        var bored = N("fn.hole", ("shape", Ref(loop)), ("radius", Mm(3))).WithName("bored");
+        var bored = N("fn.hole", ("shape", Ref(loop)), ("diameter", Mm(6))).WithName("bored");
 
         var blank = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(4))).WithName("blank");
         var rounded = N("op.fillet", ("edges", Edges(Ref(blank), ".ParallelTo(Axis.Z)")), ("radius", Mm(2)));
         var lid = N(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", blank, rounded));
 
         var raised = N("op.move", ("shape", Ref(lid)), ("by", Literals.Vector(0, 0, 6))).WithName("raised");
-        var post = N("part.cylinder", ("radius", Mm(1.5)), ("height", Mm(30)));
+        var post = N("part.cylinder", ("diameter", Mm(3)), ("height", Mm(30)));
         var spare = N("op.move", ("shape", Path(lid, new NameStep("blank"))), ("by", Literals.Vector(0, 30, 0)));
         var parts = N(Flow.List).WithName("parts").WithBlocks(Block.Of("items", post, spare));
 
@@ -167,6 +169,49 @@ public sealed class EditSweepTests
         var pegged = N("op.join", ("target", Ref(body)), ("tool", Path(parts, new IndexStep(0)))).WithName("pegged");
         var last = N("op.move", ("shape", Ref(pegged)), ("by", Literals.Vector(0, 0, 1)));
         return Graph.Of(size, plate, choice, loop, bored, lid, raised, parts, body, pegged, last) with { Functions = [hole] };
+    }
+
+    /// <summary>
+    /// The merged operations (D12; pull request F10) in each of their forms: a circle moved and turned, both sketches; a
+    /// Cut of sketches, and its Offset; an Extrude of that, symmetric; a plate standing on the bed, and pins centred on
+    /// the origin in a list, cut from it at once; an Intersect of the plate with the extrusion; and an Extrude of the
+    /// result's top faces, joined. So every edit is swept over a node whose result's kind follows its input, and over a
+    /// tool that is a list.
+    /// </summary>
+    public static Graph Merged()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+
+        var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(40, 20)).WithName("outline");
+        var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(8)).WithName("circle");
+        var moved = N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(12, 0, 0))).WithName("moved");
+        var turned = N("op.rotate", ("shape", Ref(moved)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", new Literal(new NumberValue(180, Dimension.Angle))));
+        var profile = N("op.cut", ("target", Ref(outline)), ("tool", Ref(turned))).WithName("profile");
+        var grown = N("op.offset", ("shape", Ref(profile)), ("distance", Mm(1))).WithName("grown");
+        var slab = N("op.extrude", ("profile", Ref(grown)), ("distance", Mm(30)), ("extent", Choice("symmetric"))).WithName("slab");
+        var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre"))).WithName("pin");
+        var pins = N(Flow.List).WithName("pins").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(pin)), ("by", Literals.Vector(-20, 0, 0))),
+                                                                         N("op.move", ("shape", Ref(pin)), ("by", Literals.Vector(20, 0, 0)))));
+        var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))).WithName("drilled");
+        var common = N("op.intersect", ("target", Ref(drilled)), ("tool", Ref(slab))).WithName("common");
+        var top = Sel.Faces(Ref(common), ".GroupBy(Axis.Z).Last()");
+        var raised = N("op.extrude", ("profile", top), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(common))).WithName("raised");
+
+        // Since F10's review: a list of tools for each Boolean, and of sketches. The pins joined to the plate as studs;
+        // the plate kept inside a block and a disc, both at once; two circles cut from the outline at once.
+        var studded = N("op.join", ("target", Ref(plate)), ("tool", Ref(pins))).WithName("studded");
+        var bounds = N(Flow.List).WithName("bounds").WithBlocks(Block.Of("items",
+            N("part.box", ("length", Mm(50)), ("width", Mm(40)), ("height", Mm(40)), ("origin", Choice("centre"))),
+            N("part.cylinder", ("diameter", Mm(50)), ("height", Mm(40)), ("origin", Choice("centre")))));
+        var trimmed = N("op.intersect", ("target", Ref(studded)), ("tool", Ref(bounds))).WithName("trimmed");
+        var holes = N(Flow.List).WithName("holes").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(-6, 0, 0))),
+                                                                           N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(6, 0, 0)))));
+        var perforated = N("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))).WithName("perforated");
+        return Graph.Of(outline, circle, moved, turned, profile, grown, slab, plate, pin, pins, drilled, common, raised, studded, bounds, trimmed, holes, perforated);
     }
 
     /// <summary>
@@ -183,14 +228,14 @@ public sealed class EditSweepTests
         static Selector Faces(Argument of, string steps) => Sel.Faces(of, steps);
 
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
-        var drill = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
+        var drill = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)));
         var placed = N("op.move", ("shape", Ref(drill)), ("by", Literals.Vector(10, 0, 0)));
         var bored = N("op.cut", ("target", Ref(plate)), ("tool", Ref(placed))).WithName("bored");
         var work = N("plane.of-face", ("face", Faces(Ref(bored), ".GroupBy(Axis.Z).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("work");
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(6)).WithName("boss");
         var onTop = N("sketch.place", ("sketch", Ref(boss)),
             ("plane", new Call("plane.offset", 1, Node.Args(("plane", Ref(work)), ("distance", Mm(-1))))));
-        var raised = N("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(bored)));
+        var raised = N("op.extrude", ("profile", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(bored)));
         var mirrored = N("op.mirror", ("shape", Ref(raised)), ("plane", Faces(Ref(raised), ".GroupBy(Axis.X).First()")),
             ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(raised))).WithName("doubled");
         var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
@@ -222,7 +267,7 @@ public sealed class EditSweepTests
         var block = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
         var drafted = N("op.draft", ("faces", Sel.Faces(Ref(block), ".GroupBy(Axis.Z)[1]")), ("angle", new Literal(new NumberValue(3, Dimension.Angle)))).WithName("drafted");
         var top = N("select.faces", ("select", Sel.Faces(Ref(drafted), ".GroupBy(Axis.Z).Last()"))).WithName("top");
-        var raised = N("op.extrude", ("faces", Ref(top)), ("distance", Mm(2)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(drafted))).WithName("raised");
+        var raised = N("op.extrude", ("profile", Ref(top)), ("distance", Mm(2)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(drafted))).WithName("raised");
         var lifted = N("op.move", ("shape", Ref(raised)), ("by", Literals.Vector(0, 0, 20)));
         var stacked = N("op.join", ("target", Ref(bevelled)), ("tool", Ref(lifted))).WithName("stacked");
         var whole = N("op.join", ("target", Ref(stacked)), ("tool", Ref(aside))).WithName("whole");
@@ -260,7 +305,7 @@ public sealed class EditSweepTests
         var aside = N("op.move", ("shape", Ref(lighter)), ("by", Literals.Vector(0, 50, 0))).WithName("aside");
         // Each pass raises the top face of the running result by a millimetre.
         var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(eased))).WithName("stepped");
-        loop = loop.WithBlocks(Block.Of("body", N("op.extrude", ("faces", Sel.Faces(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(1)),
+        loop = loop.WithBlocks(Block.Of("body", N("op.extrude", ("profile", Sel.Faces(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(1)),
             ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(loop))).WithName("pass")));
         var soft = N("fn.soften", ("shape", Ref(loop))).WithName("soft");
         var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
@@ -282,7 +327,7 @@ public sealed class EditSweepTests
         static Core.Selection.SelectorSteps Steps(params Core.Selection.SelectorStep[] steps) => Core.Selection.SelectorSteps.Of(steps);
 
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
-        var bore = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40))).WithName("bore");
+        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName("bore");
         var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
         var outer = new Selector(Core.Selection.Selects.Edges, Ref(drilled),
             Steps(new Core.Selection.OfStep(Sel.Faces(Ref(drilled), ".GroupBy(Axis.Z).Last()"), Core.Selection.EdgeLoop.Outer)), null);
@@ -372,8 +417,30 @@ public sealed class EditSweepTests
         // In the graph, in the loop's body and in the function's body: none is left owed.
         Assert.Equal(3, Selectors.All(graph).Count());
         Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
-        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 6, not the plate's 5.
-        Assert.Equal([0, 0, 6], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.At);
+        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
+        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.At);
+    }
+
+    [Fact]
+    public async Task The_merged_graph_works_and_each_merged_operation_gives_what_it_was_given()
+    {
+        var graph = await Sel.Filled(Merged());
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        foreach (var node in graph.Nodes)
+        {
+            Assert.False(results[node.Id] is ErrorValue, $"{node.Name ?? node.Operation}: {results[node.Id].Summary}");
+            Assert.Empty(results[node.Id].Warnings);
+        }
+
+        ValueKind Kind(string name) => results[graph.Nodes.Single(n => n.Name == name).Id].Kind;
+        Assert.Equal(ValueKind.Sketch, Kind("moved"));
+        Assert.Equal(ValueKind.Sketch, Kind("profile"));
+        Assert.Equal(ValueKind.Sketch, Kind("grown"));
+        Assert.Equal(ValueKind.Part, Kind("drilled"));
+        Assert.Equal(ValueKind.Part, Kind("raised"));
+        Assert.Equal(ValueKind.Part, Kind("trimmed"));
+        Assert.Equal(ValueKind.Sketch, Kind("perforated"));
     }
 
     [Fact]

@@ -199,7 +199,7 @@ public static class Reference
             text.Append($"![{Md(op.DisplayName)}, as a new node makes it with its defaults{after}.]({picture})\n\n");
         }
 
-        text.Append($"**Makes:** {Parameter.Describe(op.Output)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
+        text.Append($"**Makes:** {Makes(op)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
             .Append($"**Its id**, for the command line and the assistants: `{op.Id}`.\n");
         if (op.Parameters.Count > 0)
         {
@@ -266,7 +266,7 @@ public static class Reference
                 $"the selection the node before it gives, if it gives {what}; else a selector of {of}, with no {what} chosen yet (pick them, or choose a rule{offered})",
             { Lead: true } => "the node before it (the nearest above that fits)",
             _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
-                $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
+                p.AlsoAccepts.Contains(ValueKind.Sketch) ? "the nearest solid or sketch above the tool, of its kind, that the tool wasn't made from" : $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",
             { OnlyWhen: not null } => "found for you",
             _ => "none: give one",
@@ -278,6 +278,13 @@ public static class Reference
 
     // What the C# sample calls the solid a selection is of, where Kerf's call takes it beside the selection.
     private const string SolidOfSelection = "solid";
+
+    /// <summary>What an operation makes, in words: its fixed kind, or, where that follows an input (D12), what it makes of
+    /// each kind it takes: "a solid or a sketch, as its Target is".</summary>
+    private static string Makes(Operation op) =>
+        op.OutputFollows is { } follows && op.Parameter(follows) is { } input
+            ? $"{string.Join(" or ", op.Makes.Select(Parameter.Describe))}, as its {Md(input.DisplayName)} is"
+            : Parameter.Describe(op.Output);
 
     /// <summary>The operation's C# with its parameters' names for values, or null where it's written as statements.</summary>
     private static string? Exported(Operation op)

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -51,8 +51,8 @@
             "types": [
               "plane"
             ],
-            "shape": {"at": [0, 0, 0], "size": [40, 30, 20]},
-            "elements": [{"type": "plane", "at": [0, 0, 10], "size": [40, 30, 0]}
+            "shape": {"at": [0, 0, 10], "size": [40, 30, 20]},
+            "elements": [{"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0]}
             ],
             "frame": {
               "x": [

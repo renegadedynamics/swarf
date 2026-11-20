@@ -23,10 +23,9 @@ public static partial class BuiltIn
         // Tangent arc to and Close, went with release 0.2.0: a sketch draws them, and the palette's starters begin one
         // (docs/sketch-nodes.md, part 3).
         Text(), Helix(), Regions(),
-        SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
-        SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
-        SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
-        MoveSketch(), OffsetSketch(), RoundCorners(), Place(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
+        // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
+        // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
+        Offset(), RoundCorners(), Place(), Revolve(), Loft(), Sweep(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
@@ -107,7 +106,8 @@ public static partial class BuiltIn
     };
 
     // Kerf spells it Center; the maker reads Centre, and the key is the maker's word.
-    private const string Centre = "centre";
+    /// <summary>The key of a centred choice: a primitive's Origin, a text's alignment.</summary>
+    public const string Centre = "centre";
 
     private static Kerf.Fonts.FontStyle StyleOf(string key) => key switch
     {
@@ -224,80 +224,6 @@ public static partial class BuiltIn
 
     // ----- Working on sketches
 
-    private static Operation SketchBoolean(string id, string display, string icon, string stem, string documentation,
-                                           Func<Sketch, Sketch, Result<Sketch>> apply, string method) => new()
-    {
-        Id = id, DisplayName = display, Category = "Sketches", Icon = icon, NameStem = stem, Documentation = documentation,
-        Parameters =
-        [
-            SketchInput("sketch", "Sketch") with { Documentation = method switch
-            {
-                "Add" => "The sketch the tool is joined to.",
-                "Subtract" => "The sketch the tool is cut from.",
-                _ => "One of the two sketches; what they share is kept.",
-            } },
-            SketchInput("tool", "Tool") with { Documentation = method switch
-            {
-                "Add" => "The sketch joined to the first.",
-                "Subtract" => "The sketch cut from the first.",
-                _ => "The other sketch.",
-            } },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.Leads("tool", carriesOn: "sketch"),
-        Evaluate = i =>
-        {
-            if ((HasPoints(i.Sketch("sketch"), "sketch", display) ?? HasPoints(i.Sketch("tool"), "tool sketch", display)) is { } points)
-            {
-                return points;
-            }
-
-            // As for solids: a cut that removed nothing, or an intersection with nothing in common, is worth a look.
-            var result = From(apply(i.Sketch("sketch"), i.Sketch("tool")));
-            static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-            var warning = (id, result) switch
-            {
-                ("sketch.cut", SketchValue k) when Same(k.Sketch.Area, i.Sketch("sketch").Area) =>
-                    new Notice("swarf.cut-nothing", "The tool doesn't touch the sketch: nothing was cut.") { Try = "Is the tool the right node, in the right place?" },
-                ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) =>
-                    new Notice("swarf.intersect-empty", "The sketch and the tool have nothing in common: the result is empty.") { Try = "Is the tool the right node, in the right place?" },
-                _ => null,
-            };
-            return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
-        },
-        Export = e => $"{e["sketch"]}.{method}({e["tool"]}).Value",
-    };
-
-    private static Operation MoveSketch() => new()
-    {
-        Id = "sketch.move", DisplayName = "Move sketch", Category = "Sketches", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a sketch by a vector: to put a shape, which is drawn centred on the origin, where it belongs.",
-        Parameters =
-        [
-            SketchInput("sketch", "Sketch") with { Documentation = "The sketch to move." },
-            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i => new SketchValue(new Location(i.Vector("by").ToVector()) * i.Sketch("sketch")),
-        Export = e => $"new Location({e["by"]}) * {e["sketch"]}",
-    };
-
-    private static Operation OffsetSketch() => new()
-    {
-        Id = "sketch.offset", DisplayName = "Offset sketch", Category = "Sketches", Icon = "square-dashed", NameStem = "offset",
-        Documentation = "Grows a sketch outwards by a distance, rounding its outside corners; a negative distance shrinks it.",
-        Parameters =
-        [
-            SketchInput("sketch", "Sketch") with { Documentation = "The sketch to grow or shrink." },
-            SignedLength("distance", "Distance", 2) with { Documentation = "How far outwards; negative shrinks it." },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("sketch"), i.Number("distance"))),
-        Export = e => $"Offset({e["sketch"]}, {e["distance"]}).Value",
-    };
-
     private static Operation RoundCorners() => new()
     {
         Id = "sketch.round-corners", DisplayName = "Round corners", Category = "Sketches", Icon = "square-round-corner", NameStem = "rounded",
@@ -357,42 +283,6 @@ public static partial class BuiltIn
     };
 
     // ----- Into solids
-
-    private static Operation ExtrudeSketch() => new()
-    {
-        Id = "op.extrude-sketch", DisplayName = "Extrude sketch", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes a sketch along its plane's normal: a new solid, or joined to the target, cut from it or intersected with it. " +
-                        "Both ways, it goes the distance each way. Cutting or intersecting goes against the normal, into the face the sketch " +
-                        "is on; a negative distance goes the other way.",
-        Parameters =
-        [
-            SketchInput("sketch", "Sketch") with
-            {
-                Documentation = "The sketch to extrude, placed where the solid should start (on a plane or a face).",
-            },
-            SignedLength("distance", "Distance", 10) with { Documentation = "How far, along the sketch's normal; negative goes the other way." },
-            new Parameter("both", "Both ways", ValueKind.Boolean)
-            {
-                Documentation = "The distance each way from the sketch, so the solid is twice as long.",
-                Default = new BooleanValue(false),
-            },
-            .. Combining("extrusion"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i =>
-        {
-            var both = ((BooleanValue)i["both"]).Boolean;
-            var distance = Into(i) && !both ? -i.Number("distance") : i.Number("distance");
-            return NotZero(i, "distance") ?? NoFaces(i.Sketch("sketch"), "extrude") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Sketch("sketch"), distance,
-                new Kerf.Modeling.Operations.ExtrudeOptions { Both = both }));
-        },
-        Export = e =>
-        {
-            var distance = Into(e) && (e.Literal("both") as BooleanValue)?.Boolean != true ? Negated(e["distance"]) : e["distance"];
-            return Combined(e, $"Extrude({e["sketch"]}, {distance}, new ExtrudeOptions {{ Both = {e["both"]} }}).Value");
-        },
-    };
 
     /// <summary>
     /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.

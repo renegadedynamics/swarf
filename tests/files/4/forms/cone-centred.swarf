@@ -1,0 +1,21 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "wnvw62ai2k",
+      "operation": "part.cone",
+      "arguments": {
+        "origin": {
+          "choice": "centre"
+        }
+      }
+    }
+  ]
+}

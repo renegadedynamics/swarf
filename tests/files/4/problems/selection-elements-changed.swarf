@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -51,8 +51,8 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [40, 30, 20]},
-            "elements": [{"type": "line", "at": [-20, 0, 10], "size": [0, 30, 0]},{"type": "line", "at": [20, 0, 10], "size": [0, 30, 0]},{"type": "line", "at": [0, -15, 10], "size": [40, 0, 0]},{"type": "line", "at": [0, 15, 10], "size": [40, 0, 0]}
+            "shape": {"at": [0, 0, 10], "size": [40, 30, 20]},
+            "elements": [{"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0]},{"type": "line", "at": [20, 0, 20], "size": [0, 30, 0]},{"type": "line", "at": [0, -15, 20], "size": [40, 0, 0]},{"type": "line", "at": [0, 15, 20], "size": [40, 0, 0]}
             ]
           }
         },

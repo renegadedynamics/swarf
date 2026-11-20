@@ -70,7 +70,7 @@ public sealed class SaidOrAskedTests
         s = Add(s, Flow.Switch, "switch1", ("value", new Literal(new TextValue("a"))));
         var id = Id(s, "switch1");
         s = Commands.AddCase(s, id, "a");
-        s = AddInto(s, id, Flow.CasePrefix + "a", "part.cylinder", "pin", ("radius", Mm(3)), ("height", Mm(20)));
+        s = AddInto(s, id, Flow.CasePrefix + "a", "part.cylinder", "pin", ("diameter", Mm(6)), ("height", Mm(20)));
         return AddInto(s, id, Flow.CasePrefix + "a", "op.cut", "hole");
     }
 
@@ -222,7 +222,7 @@ public sealed class SaidOrAskedTests
         // plate, pin, moved (a Move of pin); a Cut given pin as its tool, after moved: the pin is cut from the plate,
         // never from a moved copy of itself.
         var s = Plate(AppState.Empty);
-        s = Add(s, "part.cylinder", "pin", ("radius", Mm(3)), ("height", Mm(20)));
+        s = Add(s, "part.cylinder", "pin", ("diameter", Mm(6)), ("height", Mm(20)));
         s = Add(s, "op.move", "moved", ("shape", new NodeReference(Id(s, "pin"))));
         var cut = Registry.Find("op.cut")!;
         var place = s.Graph.Find(Id(s, "moved"))!;
@@ -239,7 +239,7 @@ public sealed class SaidOrAskedTests
     // tool, the pin its target, so moved is re-pointed to it.
     private static AppState WrongWayRound()
     {
-        var s = Add(AppState.Empty, "part.cylinder", "pin", ("radius", Mm(3)), ("height", Mm(20)));
+        var s = Add(AppState.Empty, "part.cylinder", "pin", ("diameter", Mm(6)), ("height", Mm(20)));
         s = Plate(s);
         s = Add(s, "op.move", "moved", ("shape", new NodeReference(Id(s, "pin"))));
         s = Add(s, "op.move", "lifted", ("shape", new NodeReference(Id(s, "plate"))));
@@ -306,21 +306,21 @@ public sealed class SaidOrAskedTests
         var without = hole with { Inputs = [hole.Inputs[0]] };
         var plan = Commands.PlanFunction(s.Graph, Registry, without)!;
         Assert.True(plan.Asks); // bored gives it
-        Assert.Equal("Remove Hole's input radius? Hole, node 1's radius will be missing; bored's radius will be missing (it was 3 mm).",
+        Assert.Equal("Remove Hole's input diameter? Hole, node 1's diameter will be missing; bored's diameter will be missing (it was 6 mm).",
                      Deleting.Question(s.Graph, Registry, plan));
 
         var after = Commands.SetFunction(s, without, Registry);
-        Assert.Equal("2 inputs are missing, as Hole's input radius was removed: Hole, node 1's radius, bored's radius.", Said(after));
+        Assert.Equal("2 inputs are missing, as Hole's input diameter was removed: Hole, node 1's diameter, bored's diameter.", Said(after));
         Saves(after);
 
         // An input no call gives: not asked, but said.
         var program = EditSweepTests.Program();
         var unused = program.Replace(program.Nodes.Single(n => n.Name == "bored") with
         {
-            Arguments = program.Nodes.Single(n => n.Name == "bored").Arguments.Remove("radius"),
+            Arguments = program.Nodes.Single(n => n.Name == "bored").Arguments.Remove("diameter"),
         });
         Assert.False(Commands.PlanFunction(unused, Registry, without)!.Asks);
-        Assert.Equal("1 input is missing, as Hole's input radius was removed: Hole, node 1's radius.",
+        Assert.Equal("1 input is missing, as Hole's input diameter was removed: Hole, node 1's diameter.",
                      Said(Commands.SetFunction(s with { Graph = unused }, without, Registry)));
     }
 

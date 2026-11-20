@@ -18,7 +18,7 @@ public sealed class GroupViewTests
     private static Node Box(string name, double size) =>
         Node.Create("part.box", 1, ("length", Mm(size)), ("width", Mm(size)), ("height", Mm(size))).WithName(name);
 
-    private static Node Cylinder(string name) => Node.Create("part.cylinder", 1, ("radius", Mm(5)), ("height", Mm(10))).WithName(name);
+    private static Node Cylinder(string name) => Node.Create("part.cylinder", 1, ("diameter", Mm(10)), ("height", Mm(10))).WithName(name);
 
     private static Node Number(string name) => Node.Create("value.number", 1, ("value", Mm(3))).WithName(name);
 

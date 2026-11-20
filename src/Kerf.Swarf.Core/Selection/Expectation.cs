@@ -228,7 +228,8 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
     internal static string Point(double[] p, string separator = ", ") =>
-        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => Math.Round(x, 2).ToString(CultureInfo.InvariantCulture))) + (separator == ", " ? ")" : "");
+        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => (Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(CultureInfo.InvariantCulture))) +
+        (separator == ", " ? ")" : "");
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
@@ -351,7 +352,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             var claims = matches.Where(m => m.Best >= 0).GroupBy(m => m.Best).ToDictionary(g => g.Key, g => g.Count());
-            var good = matches.Select(m => m.Best >= 0 && selected.Contains(m.Best) && claims[m.Best] == 1 && (frame.Exact || m.Plain)).ToArray();
+            var good = matches.Select(m => m.Best >= 0 && selected.Contains(m.Best) && claims[m.Best] == 1 && m.Alike && (frame.Exact || m.Plain)).ToArray();
             return new Outcome(frame, matches, good);
         }
 
@@ -381,7 +382,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
 
                 var e = now.All[now.Selected[j]];
-                if (Matches[i].Best == now.Selected[j])
+                if (Matches[i].Best == now.Selected[j] && !Matches[i].Alike)
+                {
+                    // Its best match is selected, but isn't of the size it was: another face or edge where it was.
+                    said.Add($"the {e.Type} at {Point(e.At)} mm of {Point(e.Size, " × ")} mm, where the one there was {Point(was.Size, " × ")} mm");
+                }
+                else if (Matches[i].Best == now.Selected[j])
                 {
                     // Its best match is selected, but isn't plainly the nearest: another like it is about as near.
                     said.Add($"the {e.Type} at {Point(e.At)} mm, which may not be the one that was at {Point(was.At)} mm (another like it is about as near)");
@@ -397,14 +403,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
             }
 
-            return new Verdict(said.Count <= 3 ? said : [.. said.Take(3), $"and {said.Count - 3} more unlike when it was made"], pairs);
+            return new Verdict(said.Count <= 3 ? said : [.. said.Take(3), $"and {said.Count - 3} more"], pairs);
         }
     }
 
     // A remembered element's best match in a frame: the element of the shape now nearest the place it maps to, of its type;
     // of those at that place within tolerance, the nearest in size; of those as near in size, one selected if one is. -1
-    // where the shape now has none of its type.
-    private sealed record Match(double[] Place, int Best, bool Exact, bool Plain)
+    // where the shape now has none of its type. It is alike where its size is within a half of the size it maps to: a
+    // face at the bottom a third the size of the one that was there is another face.
+    private sealed record Match(double[] Place, int Best, bool Exact, bool Plain, bool Alike)
     {
         public static Match Of(Frame frame, Element was, Present now, HashSet<int> selected, double tolerance)
         {
@@ -420,12 +427,13 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
             if (double.IsPositiveInfinity(nearest))
             {
-                return new Match(place, -1, false, false);
+                return new Match(place, -1, false, false, false);
             }
 
             // Those at the nearest's own place (the shared centre of a shoulder's two circles): sizes tell them apart. One
             // as near but elsewhere is no tie to break: it is the next nearest, and the match isn't plain.
-            var first = Array.IndexOf(distances, nearest);
+            // Of several as near, at different places, a selected one is the one compared (and the match isn't plain).
+            var first = Enumerable.Range(0, now.All.Length).Where(j => distances[j] <= nearest + tolerance).OrderBy(j => selected.Contains(j) ? 0 : 1).First();
             var there = Enumerable.Range(0, now.All.Length)
                 .Where(j => !double.IsPositiveInfinity(distances[j]) && Expectation.Distance(now.All[j].At, now.All[first].At) <= tolerance).ToList();
             for (var j = 0; j < now.All.Length; j++)
@@ -440,7 +448,8 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             var closest = sized.Min(s => s.Off);
             var alike = sized.Where(s => s.Off <= closest + tolerance).Select(s => s.j).ToList();
             var best = alike.FirstOrDefault(selected.Contains, alike[0]);
-            return new Match(place, best, nearest <= tolerance, 2 * nearest + tolerance < next);
+            var mapped = Math.Sqrt(size.Sum(x => x * x));
+            return new Match(place, best, nearest <= tolerance, 2 * nearest + tolerance < next, Expectation.Distance(now.All[best].Size, size) <= mapped / 2 + tolerance);
         }
     }
 

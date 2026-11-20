@@ -62,7 +62,7 @@ public sealed class RulesAndRememberingUiTests
         // A drilled plate: its top edges are the four lines and the bore's mouth, which a chosen-for-you "top edges"
         // rounded together (D7's case).
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
-        var bore = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40))).WithName("bore");
+        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName("bore");
         var drilled = N("op.cut", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(bore.Id))).WithName("drilled");
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, bore, drilled), "rules.swarf"));
         await Settle(view);
@@ -108,7 +108,7 @@ public sealed class RulesAndRememberingUiTests
 
         var warning = Assert.Single(view.Store.State.ResultOf(fillet.Id)!.Warnings);
         Assert.Equal(BuiltIn.SelectionChanged, warning.Code);
-        Assert.Contains("now at", warning.Message);
+        Assert.Contains("in place of the one at", warning.Message); // what is selected in place of what, never "moved"
         Assert.Equal(4, warning.Where.Count(p => p.Source == PlaceSource.WasSelected));
         Assert.Equal(4, warning.Where.Count(p => p.Source == PlaceSource.NowSelected));
 

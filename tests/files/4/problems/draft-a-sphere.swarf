@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,8 +12,8 @@
       "id": "79ksruf9jc",
       "operation": "part.sphere",
       "arguments": {
-        "radius": {
-          "number": 5,
+        "diameter": {
+          "number": 10,
           "unit": "mm"
         }
       }
@@ -33,8 +33,8 @@
             "types": [
               "sphere"
             ],
-            "shape": {"at": [0, 0, 0], "size": [10, 10, 10]},
-            "elements": [{"type": "sphere", "at": [0, 0, 0], "size": [10, 10, 10]}
+            "shape": {"at": [0, 0, 5], "size": [10, 10, 10]},
+            "elements": [{"type": "sphere", "at": [0, 0, 5], "size": [10, 10, 10]}
             ]
           }
         },

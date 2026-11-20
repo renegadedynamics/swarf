@@ -77,8 +77,8 @@ A **[List](/swarf/reference/operations/structure/value-list/)** holds items, rea
 build one as it goes: start from an empty list, and in each pass
 **[Push](/swarf/reference/operations/lists/list-push/)** a value onto the running list.
 **[Count](/swarf/reference/operations/lists/list-count/)** says how many items there are, and
-**[Cut all](/swarf/reference/operations/booleans/op-cut-all/)** and
-**[Union all](/swarf/reference/operations/booleans/op-union-all/)** take a whole list of solids at once.
+**[Cut](/swarf/reference/operations/booleans/op-cut/)** and **[Join](/swarf/reference/operations/booleans/op-join/)**
+take a whole list of solids as their tool, cutting or joining each in turn.
 
 Select a List node and the view shows **all its items together**, each where it is: nothing is moved apart. Exporting
 with the list selected writes them all into one file. To pick faces or edges, select one item's node: picking works on

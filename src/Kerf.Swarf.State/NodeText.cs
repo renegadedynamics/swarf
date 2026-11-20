@@ -141,6 +141,7 @@ public static class NodeText
         // written, so two rows that read alike use the same nodes the same way. Where an operation takes two shapes (a
         // cut's target and tool), each is labelled with its parameter's name, so neither can be read as the other.
         var before = Tree.Before(graph, node.Id);
+        string? after = null; // said last: a primitive centred, an extrusion symmetric
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
         var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
@@ -181,6 +182,18 @@ public static class NodeText
                 continue;
             }
 
+            // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
+            // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
+            if (p.Name is "origin" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
+            {
+                if (placed.Choice != (p.Default as ChoiceValue)?.Choice)
+                {
+                    after = placed.Choice == BuiltIn.Centre ? "centred" : (p.Option(placed.Choice)?.Name ?? placed.Choice).ToLowerInvariant();
+                }
+
+                continue;
+            }
+
             if (a is Literal { Value: BooleanValue b } && op.Parameters.Count > 1)
             {
                 // A yes-or-no reads as its name when yes ("both ways"), and not at all when no.
@@ -218,12 +231,18 @@ public static class NodeText
             System.Globalization.CultureInfo.InvariantCulture, out _) && NumberUnit.Find(unit) is { Dimension: Dimension.Length } ? unit : null;
         if (op.Id == "part.box" && parts.Count == 3 && UnitOf(parts[0]) is { } shared && parts.All(p => UnitOf(p) == shared))
         {
-            return $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p[..^(shared.Length + 1)]))} {shared}";
+            return $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p[..^(shared.Length + 1)]))} {shared}{(after is null ? "" : ", " + after)}";
         }
 
         // A box's sizes read as length × width × height, so a size that's a sum is bracketed: "inner × (inner ÷ 2) × 4 mm".
-        return parts.Count == 0 ? op.DisplayName
-            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null && !p.StartsWith("(missing:", StringComparison.Ordinal) ? $"({p})" : p))}"
+        if (after is not null && op.Id != "part.box")
+        {
+            parts.Add(after);
+        }
+
+        var box = op.Id == "part.box" && after is not null ? ", " + after : "";
+        return parts.Count == 0 ? op.DisplayName + (after is null ? "" : ": " + after)
+            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null && !p.StartsWith("(missing:", StringComparison.Ordinal) ? $"({p})" : p))}{box}"
             : $"{op.DisplayName}: {string.Join(", ", parts)}";
     }
 

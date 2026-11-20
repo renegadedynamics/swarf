@@ -95,6 +95,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool FilledFromSketch { get; init; }
 
+    /// <summary>
+    /// For a plane: a new node moves its default plane along its normal to the middle of the solid its lead gives, where
+    /// that solid is known, so it starts through the part (a split's plane). Left as the default, a standard plane through
+    /// the origin is the bottom face of every primitive standing on the bed, and cuts nothing.
+    /// </summary>
+    public bool StartsThroughMiddle { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 
@@ -282,7 +289,40 @@ public sealed class Operation
         init => _given = value;
     }
 
+    /// <summary>What a node of it makes, where that is fixed. Where the result's kind follows an input
+    /// (<see cref="OutputFollows"/>), it is <see cref="ValueKind.Any"/>, and what a node makes is <see cref="Gives"/>'s to
+    /// say: the registry checks, so nothing can read a fixed kind that isn't so.</summary>
     public required ValueKind Output { get; init; }
+
+    /// <summary>
+    /// The input whose kind the result has (D12 of docs/format-4.md), or null where <see cref="Output"/> is fixed: a Move
+    /// of a sketch is a sketch, a Join of solids a solid. Stated once, here; the evaluator, the chain's rules
+    /// (<c>Chains.Gives</c>, <see cref="Flow.ShapeOf"/>), the inspector's sources and the export's typing all read it,
+    /// through <see cref="Makes"/> and <see cref="Gives"/>, and none works it out again.
+    /// </summary>
+    public string? OutputFollows { get; init; }
+
+    /// <summary>Every kind a node of it can make: <see cref="Output"/>; or, where the result follows an input, each kind of
+    /// shape that input takes (a list it may take, as a Join's tool, is never the result).</summary>
+    public IReadOnlyList<ValueKind> Makes => OutputFollows is { } follows && Parameter(follows) is { } p
+        ? [.. p.AlsoAccepts.Prepend(p.Kind).Where(k => k is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve).Distinct()]
+        : [Output];
+
+    /// <summary>
+    /// What a node with these arguments makes, as far as can be told without running it: <see cref="Output"/>; or, where
+    /// the result follows an input, the kind that input's argument gives (<paramref name="kindOf"/>), where it is one of
+    /// <see cref="Makes"/>. <see cref="ValueKind.Any"/> where it can't be told: never a guess.
+    /// </summary>
+    public ValueKind Gives(IReadOnlyDictionary<string, Argument> arguments, Func<Argument, ValueKind> kindOf)
+    {
+        if (OutputFollows is not { } follows)
+        {
+            return Output;
+        }
+
+        var given = arguments.TryGetValue(follows, out var argument) ? kindOf(argument) : ValueKind.Any;
+        return Makes.Contains(given) ? given : ValueKind.Any;
+    }
 
     /// <summary>Its lead and its base (D1 of docs/format-4.md), or that it has none: required, so an operation can't be
     /// written without saying. The registry checks that the names are its parameters'.</summary>
@@ -363,7 +403,7 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 
 /// <summary>An operation's inputs as C# expressions, by parameter name, for export (C9).</summary>
 public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions, IReadOnlyDictionary<string, Value>? literals = null,
-                                 IReadOnlyDictionary<string, string>? shapes = null)
+                                 IReadOnlyDictionary<string, string>? shapes = null, IReadOnlyDictionary<string, ValueKind>? kinds = null)
 {
     public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
 
@@ -373,6 +413,10 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a node.</summary>
     public Value? Literal(string name) => literals?.GetValueOrDefault(name);
+
+    /// <summary>What an input's C# is, as far as the exporter can tell: a solid, a sketch, a list; Any where it can't. A Join's tool
+    /// that is a list is folded into its target, one at a time (D12).</summary>
+    public ValueKind Kind(string name) => kinds?.GetValueOrDefault(name, ValueKind.Any) ?? ValueKind.Any;
 }
 
 /// <summary>Turns Kerf's results into values, and literals into C#.</summary>

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -444,9 +444,9 @@
     {
       "id": "fccp2rtda8",
       "name": "hole",
-      "operation": "sketch.move",
+      "operation": "op.move",
       "arguments": {
-        "sketch": {
+        "shape": {
           "node": "txc9a2yg9f"
         },
         "by": {
@@ -471,9 +471,9 @@
     {
       "id": "zxkii6pr2u",
       "name": "profile",
-      "operation": "sketch.cut",
+      "operation": "op.cut",
       "arguments": {
-        "sketch": {
+        "target": {
           "node": "a53p5aewkx"
         },
         "tool": {
@@ -484,9 +484,9 @@
     {
       "id": "34ja46k4fn",
       "name": "link",
-      "operation": "op.extrude-sketch",
+      "operation": "op.extrude",
       "arguments": {
-        "sketch": {
+        "profile": {
           "node": "zxkii6pr2u"
         },
         "distance": {
@@ -1235,9 +1235,9 @@
     {
       "id": "zpdhtvqc76",
       "name": "part",
-      "operation": "op.extrude-sketch",
+      "operation": "op.extrude",
       "arguments": {
-        "sketch": {
+        "profile": {
           "node": "2zwjp9qr9i"
         },
         "distance": {

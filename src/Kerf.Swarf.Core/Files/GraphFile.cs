@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 9;
+    public const int Draft = 10;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 

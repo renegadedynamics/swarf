@@ -2,6 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -60,7 +61,7 @@ public sealed class ShapingTests
         Assert.Equal("swarf.zero-angle", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 0))).Code);
         // The top faces up, along the pull: it can't be tilted about the plane it's parallel to.
         Assert.Equal("modeling.draft-failed", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 5, ".GroupBy(Axis.Z).Last()"))).Code);
-        var ball = Node("part.sphere", ("radius", Mm(5)));
+        var ball = Node("part.sphere", ("diameter", Mm(10)));
         var round = await Last(ball, DraftNode(ball, 5, ""));
         var refused = Assert.IsType<ErrorValue>(round);
         Assert.Equal("Those faces can't be drafted.", refused.Message);
@@ -68,7 +69,7 @@ public sealed class ShapingTests
     }
 
     [Fact]
-    public async Task A_thickened_sketch_is_a_plate_out_in_or_both_ways()
+    public async Task A_thickened_sketch_is_a_plate_out_in_or_on_each_side()
     {
         var circle = Disc(5);
         var outwards = PartOf(await Last(circle, ThickenNode(Up, 3)));
@@ -76,7 +77,7 @@ public sealed class ShapingTests
         Assert.Equal((0, 3), (outwards.Shape.Bounds().Min.Z, outwards.Shape.Bounds().Max.Z));
         var inwards = PartOf(await Last(circle, ThickenNode(Up, 3, "in")));
         Assert.Equal((-3, 0), (inwards.Shape.Bounds().Min.Z, inwards.Shape.Bounds().Max.Z));
-        var both = PartOf(await Last(circle, ThickenNode(Up, 3, "both-ways")));
+        var both = PartOf(await Last(circle, ThickenNode(Up, 3, "each-side")));
         Assert.Equal(150 * Math.PI, both.Volume, 6); // the thickness each way
     }
 
@@ -84,7 +85,7 @@ public sealed class ShapingTests
     public async Task A_solids_faces_thickened_make_a_skin_or_join_it()
     {
         // A cylinder's round face 1 mm outwards: a tube of radii 5 and 6, 10 tall.
-        var cylinder = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10)));
+        var cylinder = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre")));
         var skin = PartOf(await Last(cylinder, ThickenNode(FacesOf(cylinder, ".Where(GeomType.Cylinder)"), 1)));
         Assert.Equal(Math.PI * (36 - 25) * 10, skin.Volume, 6);
 
@@ -117,6 +118,27 @@ public sealed class ShapingTests
         Assert.Equal("Nothing of the solid is on the top side of the plane.", Assert.IsType<ErrorValue>(value).Message);
     }
 
+    [Theory]
+    [InlineData("top")]
+    [InlineData("both")]
+    public async Task A_split_whose_plane_misses_the_solid_says_so(string keep)
+    {
+        // A box standing on the bed, split at XY, its bottom face: the whole box comes back, or one piece where both
+        // sides were asked for. Right, but never what a split is for, so it warns, naming the plane (D13's review).
+        var box = Node("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10)));
+        var split = Node("op.split", ("shape", Ref(box)), ("plane", PlaneOf("XY")), ("keep", Choice(keep)));
+        var value = Assert.IsType<PartValue>(await Last(box, split));
+        Assert.Equal(4000, value.Part.Volume, 6);
+        var warning = Assert.Single(value.Warnings);
+        Assert.Equal(BuiltIn.SplitNothing, warning.Code);
+        Assert.StartsWith("The plane, XY, doesn't cross the solid", warning.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Move the plane through the part", warning.Try, StringComparison.Ordinal);
+
+        // Through the middle, it splits, and says nothing.
+        var through = Node("op.split", ("shape", Ref(box)), ("plane", PlaneOf("XY", 5)), ("keep", Choice(keep)));
+        Assert.Empty(Assert.IsType<PartValue>(await Last(box, through)).Warnings);
+    }
+
     [Fact]
     public async Task They_export_as_Kerfs_calls_and_give_the_graphs_results()
     {
@@ -124,7 +146,7 @@ public sealed class ShapingTests
         var drafted = DraftNode(box, 4);
         var circle = Disc(5);
         var plate = ThickenNode(Up, 2, "in");
-        var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "both-ways", "join", drafted);
+        var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "each-side", "join", drafted);
         var halves = Node("op.split", ("shape", Ref(skin)), ("plane", PlaneOf("YZ", 3)), ("keep", Choice("both")));
         var graph = Linked(box, drafted, circle, plate, skin, halves);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);

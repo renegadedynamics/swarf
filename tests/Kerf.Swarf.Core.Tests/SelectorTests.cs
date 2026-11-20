@@ -287,7 +287,7 @@ public sealed class SelectorTests
     public async Task Anywhere_else_a_selector_with_no_rule_is_a_missing_input()
     {
         var box = Box(30, 20, 10);
-        var extrude = Node("op.extrude", ("faces", Select("select.faces", Ref(box), null)), ("distance", Mm(4)));
+        var extrude = Node("op.extrude", ("profile", Select("select.faces", Ref(box), null)), ("distance", Mm(4)));
         var edges = Selecting("select.edges", Ref(box), null);
         var mirror = Node("op.mirror", ("shape", Ref(box)), ("plane", Select("select.faces", Ref(box), null)));
         var turned = Node("op.rotate", ("shape", Ref(box)), ("axis", Select("select.edges", Ref(box), null)));
@@ -301,7 +301,7 @@ public sealed class SelectorTests
             Assert.Equal("Pick them in the view, or choose a rule for the selector.", error.Try);
         }
 
-        Missing(results[extrude.Id], "Extrude needs Faces: no faces are chosen yet.");
+        Missing(results[extrude.Id], "Extrude needs Profile: no faces are chosen yet.");
         Missing(results[edges.Id], "Edges needs Selector: no edges are chosen yet.");
         Missing(results[mirror.Id], "Mirror needs Plane: no faces are chosen yet.");
         Missing(results[turned.Id], "Rotate needs Axis: no edges are chosen yet.");
@@ -615,7 +615,7 @@ public sealed class SelectorTests
                 // A loop whose running result is a selection: each pass selects the top edges of a taller box.
                 var start = Selecting("select.edges", Ref(box), Top).Named("start");
                 var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(start)));
-                var taller = Node("op.extrude", ("faces", Select("select.faces", Ref(box), Top)), ("distance", Mm(5)), ("result", Choice("join")), ("target", Ref(box)));
+                var taller = Node("op.extrude", ("profile", Select("select.faces", Ref(box), Top)), ("distance", Mm(5)), ("result", Choice("join")), ("target", Ref(box)));
                 var edges = Selecting("select.edges", Up, Top);
                 loop = loop.WithBlocks(Block.Of("body", taller, edges));
                 return Linked(box, start, loop, Node("op.fillet", ("edges", Ref(loop)), ("radius", Mm(2))));
@@ -676,7 +676,7 @@ public sealed class SelectorTests
         Assert.Equal(expected.Part.Volume, Assert.IsType<Part>(ExportTests.Run(code), exactMatch: false).Volume, 9);
 
         // Anywhere else nothing was chosen for an input that needs something, in the code as in the graph.
-        var extrude = Node("op.extrude", ("faces", Select("select.faces", Ref(box), null)), ("distance", Mm(4)));
+        var extrude = Node("op.extrude", ("profile", Select("select.faces", Ref(box), null)), ("distance", Mm(4)));
         var e = Assert.Throws<ExportException>(() => CSharpExport.Export(Linked(box, extrude)));
         Assert.Contains("no faces are chosen yet", e.Message);
     }

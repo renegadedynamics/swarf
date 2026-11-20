@@ -30,6 +30,7 @@ public sealed class Registry
         }
 
         CheckChoices(operation);
+        CheckOutput(operation);
         if (!_operations.TryAdd(operation.Id, operation))
         {
             throw new ArgumentException($"{operation.Id} is registered already.", nameof(operation));
@@ -120,6 +121,29 @@ public sealed class Registry
             {
                 throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
             }
+        }
+    }
+
+    /// <summary>
+    /// What an operation makes is stated once (D12 of docs/format-4.md): fixed, as its Output; or following one of its
+    /// inputs, which must take a shape, and then its Output is Any, so that nothing reads a fixed kind that isn't so.
+    /// </summary>
+    private static void CheckOutput(Operation operation)
+    {
+        if (operation.OutputFollows is not { } follows)
+        {
+            return;
+        }
+
+        if (operation.Parameter(follows) is null)
+        {
+            throw new ArgumentException($"{operation.Id}: its output follows \"{follows}\", which isn't one of its parameters.", nameof(operation));
+        }
+
+        if (operation.Output != Values.ValueKind.Any || operation.Makes.Count == 0)
+        {
+            throw new ArgumentException($"{operation.Id}: its output follows \"{follows}\", so its Output must be Any and \"{follows}\" must take a shape.",
+                nameof(operation));
         }
     }
 

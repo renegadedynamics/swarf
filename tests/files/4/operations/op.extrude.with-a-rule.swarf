@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -23,6 +23,9 @@
         "height": {
           "number": 10,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
         }
       }
     },
@@ -30,7 +33,7 @@
       "id": "b36vx8d8rk",
       "operation": "op.extrude",
       "arguments": {
-        "faces": {
+        "profile": {
           "select": "faces",
           "of": {
             "node": "sbyvidm475"
@@ -51,8 +54,8 @@
             "types": [
               "plane"
             ],
-            "shape": {"at": [0, 0, 0], "size": [10, 10, 10]},
-            "elements": [{"type": "plane", "at": [0, 0, 5], "size": [10, 10, 0]}
+            "shape": {"at": [0, 0, 5], "size": [10, 10, 10]},
+            "elements": [{"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0]}
             ],
             "frame": {
               "x": [
@@ -69,8 +72,11 @@
           }
         },
         "distance": {
-          "number": 5,
+          "number": 10,
           "unit": "mm"
+        },
+        "extent": {
+          "choice": "distance"
         },
         "result": {
           "choice": "join"

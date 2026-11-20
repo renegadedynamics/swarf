@@ -28,7 +28,7 @@ public sealed class AboveShorthandTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40"), ("width", "20"), ("height", "10")), name: "plate", cancellationToken: Token);
-        await tools.Add("Cylinder", Args(("radius", "3"), ("height", "30")), cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "6"), ("height", "30")), cancellationToken: Token);
         var cut = await tools.Add("Cut", Args(("target", "@plate"), ("tool", "above")), cancellationToken: Token);
         var graph = w.State.Graph;
         Assert.Equal(new NodeReference(graph.Nodes[1].Id), graph.Nodes[2].Arguments["tool"]);
@@ -52,7 +52,7 @@ public sealed class AboveShorthandTests
         var box = w.State.Graph.Nodes[0].Id;
         var volume = Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[1].Id)).Part.Volume;
 
-        var added = await tools.Add("Sphere", Args(("radius", "2")), after: "1", cancellationToken: Token);
+        var added = await tools.Add("Sphere", Args(("diameter", "4")), after: "1", cancellationToken: Token);
         var moved = w.State.Graph.Nodes[2];
         Assert.Equal("moved", moved.Name);
         Assert.Equal(new NodeReference(box), moved.Arguments["shape"]); // still the box: once it would have been the sphere
@@ -116,7 +116,7 @@ public sealed class AboveShorthandTests
         Assert.Equal(new NodeReference(box), Assert.IsType<Selector>(w.State.Graph.Nodes[1].Arguments["edges"]).Of);
         Assert.DoesNotContain("above", GraphFile.Write(w.State.Graph), StringComparison.Ordinal);
 
-        await tools.Add("Sphere", Args(("radius", "2")), after: "1", cancellationToken: Token);
+        await tools.Add("Sphere", Args(("diameter", "4")), after: "1", cancellationToken: Token);
         var rounded = w.State.Graph.Nodes[2];
         Assert.Equal(new NodeReference(box), Assert.IsType<Selector>(rounded.Arguments["edges"]).Of); // still the box
         Assert.Equal("box1", w.State.Graph.Nodes[0].Name); // named in the same step, as the fillet's row must now name it
@@ -146,7 +146,7 @@ public sealed class AboveShorthandTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40"), ("width", "20"), ("height", "10")), name: "plate", cancellationToken: Token);
-        await tools.Add("Cylinder", Args(("radius", "3"), ("height", "30")), name: "bore", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "6"), ("height", "30")), name: "bore", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("by", "(5, 0, 0)")), name: "placed", cancellationToken: Token);
         var deleted = await tools.Delete("bore", Token);
         Assert.Contains("Deleted 2 bore", deleted, StringComparison.Ordinal);

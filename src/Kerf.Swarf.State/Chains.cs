@@ -61,7 +61,8 @@ public static class Chains
             return graph.Function(node.Operation) is { Body.Count: > 0 } f ? Gives(graph, registry, f.Body[^1], depth + 1) : ValueKind.Any;
         }
 
-        return registry.Find(node.Operation)?.Output ?? ValueKind.Any;
+        // What the operation says it makes, following the input its result's kind follows (Operation.OutputFollows).
+        return registry.Find(node.Operation)?.Gives(node.Arguments, argument => Gives(graph, registry, node.Id, argument, depth + 1)) ?? ValueKind.Any;
     }
 
     /// <summary>The kind of what an if, a switch or a loop works on: what its From gives, where that can be told.</summary>
@@ -148,7 +149,12 @@ public static class Chains
             ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Any ||
               gives == ValueKind.Sketch && operation.Chain.Base != lead.Name
         : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Any
-        : gives == ValueKind.Any || lead.Accepts(gives);
+        : gives == ValueKind.Any || lead.Accepts(gives) || SelectsFaces(lead, gives);
+
+    /// <summary>Whether a lead that takes faces besides its own kind (an Extrude's profile, a sketch or faces: D12) is given
+    /// a solid, of which a new node selects faces, as it would for a lead of faces.</summary>
+    public static bool SelectsFaces(Parameter lead, ValueKind gives) =>
+        gives == ValueKind.Part && lead.Kind != ValueKind.Faces && lead.AlsoAccepts.Contains(ValueKind.Faces);
 
     /// <summary>
     /// A new node's lead (D2, rule 1): the nearest thing above its place that gives what the lead takes. Numbers and
@@ -289,13 +295,37 @@ public static class Chains
     /// </summary>
     public static Argument? Target(Graph graph, Registry registry, Parameter target, Argument tool, Spot spot)
     {
-        var (nodes, inputs) = ChainOf(graph, registry, tool);
+        var (chain, inputsOf) = ChainOf(graph, registry, tool);
+        var (nodes, inputs) = (new HashSet<NodeId>(chain), new HashSet<string>(inputsOf, StringComparer.Ordinal));
         var reached = References.Resolve(graph, tool) is { Left.Count: 0 } r ? r.Target : (NodeId?)null;
+        var tools = reached is { } t0 ? new List<NodeId> { t0 } : [];
 
-        // A later version of the tool: its own chain runs back through the tool.
-        bool Later(NodeId node) => reached is { } t && ChainOf(graph, registry, new NodeReference(node)).Nodes.Contains(t);
+        // Of the tool's own kind (D12): a sketch is joined to a sketch, a solid to a solid. One whose kind can't be told
+        // takes whatever the target takes.
+        var like = reached is { } at && graph.Find(at) is { } place ? Gives(graph, registry, place.Node) : ValueKind.Any;
+
+        // A list of tools (F10's review): each item's own chain is the tool's too, so the pin two moved copies of it were
+        // made from is never what they are cut from; and the items' kind, where they share one, is the tool's.
+        if (reached is { } listed && graph.Find(listed)?.Node is { Operation: Flow.List } list)
+        {
+            var kinds = new HashSet<ValueKind>();
+            foreach (var item in list.Block(Flow.BlocksOf(Flow.List)[0])?.Nodes ?? [])
+            {
+                var (itemNodes, itemInputs) = ChainOf(graph, registry, new NodeReference(item.Id));
+                nodes.UnionWith(itemNodes);
+                inputs.UnionWith(itemInputs);
+                tools.Add(item.Id);
+                kinds.Add(Gives(graph, registry, item));
+            }
+
+            like = kinds.Count == 1 && kinds.Single() is ValueKind.Part or ValueKind.Sketch ? kinds.Single() : ValueKind.Any;
+        }
+
+        // A later version of the tool, or of one of its items: its own chain runs back through it.
+        bool Later(NodeId node) => tools.Count > 0 && ChainOf(graph, registry, new NodeReference(node)).Nodes.Overlaps(tools);
+        bool Suits(ValueKind gives) => like is ValueKind.Part or ValueKind.Sketch ? gives == like : target.Accepts(gives);
         return Above(graph, registry, spot)
-            .FirstOrDefault(c => (c.Gives == ValueKind.Any || target.Accepts(c.Gives)) &&
+            .FirstOrDefault(c => (c.Gives == ValueKind.Any || Suits(c.Gives)) &&
                                  (c.Node is { } node ? !nodes.Contains(node) && !Later(node) : c.Reference is Input input && !inputs.Contains(input.Name)))
             ?.Reference;
     }

@@ -230,6 +230,40 @@ how to use it all.
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
 
+### One operation per idea, and defaults that don't surprise
+
+- **A new Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the XY plane,** centred over the origin, as a part
+  stands on a printer's bed, where half of it was below. Set its **Origin** to **Centre** to centre it on the origin, as
+  for a tool that should go right through a part.
+- **Round things are sized by diameter,** the size callipers measure and screws are named by: a Cylinder's and a
+  Sphere's **Diameter**, a Cone's **Diameter** at the bottom and **Tip diameter** at the top, a Torus's outside
+  **Diameter** and **Tube diameter**, a Helix's **Diameter**. Fillets and rounded corners keep their radius. A size
+  whose meaning changed changed its name, so an old one (a Cylinder's `radius`, a Cone's `bottom`) is refused, saying
+  what it is now, never read as half the size.
+- **Move, Rotate, Join, Cut and Intersect work on sketches as on solids:** Move sketch, Sketch union, Sketch cut and
+  Sketch intersection have gone into them. The result is what they were given: a Move of a sketch is a sketch. Typing
+  an old name in the palette still finds the operation.
+- **A Join, a Cut or an Intersect takes a list as its tool,** joining or cutting each in turn, or keeping what is
+  inside all of them: Union all and Cut all have gone into them. An item that misses is named ("Item 1 of the tool cut
+  nothing"); an empty list is said, and intersecting with one is an error. A new Cut after a list of moved pins cuts
+  them from the plate, never from the pin they were copied from.
+- **One Extrude,** of a sketch or of faces picked on a solid: its **Profile**. Extrude sketch has gone into it. Its
+  **Extent** is One way or **Symmetric**, which goes half the distance each side, so the solid is the distance long,
+  where Both ways went the distance each way and made it twice as long.
+- **Offset sketch is Offset.** Thicken's **Both ways** is **Each side**: the whole thickness on each side, where
+  Extrude's Symmetric puts half on each side.
+- **A new Split cuts through the middle of the solid,** where XY, the bottom of every part on the bed, cut nothing; a
+  Split whose plane misses the solid warns, naming the plane.
+- **Results that were quietly wrong say so:** a solid with no volume is an error (a circle on XY revolved about Z); a
+  Mirror that lands on the solid itself warns; a Cut or an Intersect that leaves the part in pieces warns, as a Join of
+  solids that don't touch already did.
+- **An assistant using an old operation's name** (Union all, Extrude sketch, Move sketch) is told what does its work now
+  and how to give it, and the tools' search finds the merged operations by their old names.
+- **An intersection that leaves nothing is an error** that says the two don't overlap, for solids, sketches and an
+  extrusion's Intersect alike, where it was an empty shape passed on with a warning.
+- **Files from an earlier development build aren't opened** (draft 9 of format 4); one naming an operation that has
+  gone says which does its work now.
+
 ### Selectors
 
 - **A selector knows the shape it selects of, and Fillet, Chamfer, Shell and Draft have no Shape.** A selector, the
@@ -268,7 +302,9 @@ how to use it all.
   inspector's "A selector", and a node an assistant adds without saying which, start with no rule. The inspector
   offers rules, each with how many it would select: "Outer edges of the top faces · 4", "Top edges · 5", "All edges ·
   15". Before, a new fillet rounded "the top edges", which after a through hole took the hole's rim too. The bracket
-  example's second fillet now rounds the boss's outer edge only, as it always meant to.
+  example's second fillet now rounds the boss's outer edge only, as it always meant to. An Extrude or a Thicken added after a sketch
+  takes the sketch; after a solid it chooses none of its faces, offers the top ones first, and, joined to its
+  target with nothing chosen, gives the target unchanged and says so.
 - **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
   the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`; several faces taken together, so an
   edge between two of them is neither outer nor a hole's), a chain (`.Chain()`: each edge

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -48,8 +48,8 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
-            "elements": [{"type": "line", "at": [-15, -10, 0], "size": [0, 0, 10]},{"type": "line", "at": [-15, 10, 0], "size": [0, 0, 10]},{"type": "line", "at": [15, -10, 0], "size": [0, 0, 10]},{"type": "line", "at": [15, 10, 0], "size": [0, 0, 10]}
+            "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
+            "elements": [{"type": "line", "at": [-15, -10, 5], "size": [0, 0, 10]},{"type": "line", "at": [-15, 10, 5], "size": [0, 0, 10]},{"type": "line", "at": [15, -10, 5], "size": [0, 0, 10]},{"type": "line", "at": [15, 10, 5], "size": [0, 0, 10]}
             ]
           }
         },
@@ -101,8 +101,8 @@
               "circle",
               "line"
             ],
-            "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
-            "elements": [{"type": "line", "at": [-15, 0, 5], "size": [0, 14, 0]},{"type": "line", "at": [15, 0, 5], "size": [0, 14, 0]},{"type": "line", "at": [0, -10, 5], "size": [24, 0, 0]},{"type": "line", "at": [0, 10, 5], "size": [24, 0, 0]},{"type": "circle", "at": [-13.5, -8.5, 5], "size": [3, 3, 0]},{"type": "circle", "at": [-13.5, 8.5, 5], "size": [3, 3, 0]},{"type": "circle", "at": [13.5, -8.5, 5], "size": [3, 3, 0]},{"type": "circle", "at": [13.5, 8.5, 5], "size": [3, 3, 0]}
+            "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
+            "elements": [{"type": "line", "at": [-15, 0, 10], "size": [0, 14, 0]},{"type": "line", "at": [15, 0, 10], "size": [0, 14, 0]},{"type": "line", "at": [0, -10, 10], "size": [24, 0, 0]},{"type": "line", "at": [0, 10, 10], "size": [24, 0, 0]},{"type": "circle", "at": [-13.5, -8.5, 10], "size": [3, 3, 0]},{"type": "circle", "at": [-13.5, 8.5, 10], "size": [3, 3, 0]},{"type": "circle", "at": [13.5, -8.5, 10], "size": [3, 3, 0]},{"type": "circle", "at": [13.5, 8.5, 10], "size": [3, 3, 0]}
             ]
           }
         },

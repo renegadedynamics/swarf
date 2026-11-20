@@ -30,7 +30,7 @@ public sealed class SelectorTextTests
         var w = new FileWorkspace(Graph.Empty with { Settings = new Settings(unit) });
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "10 mm")), name: "bore", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "10 mm")), name: "bore", cancellationToken: Token);
         await tools.Add("value.group", name: "design", cancellationToken: Token);
         await tools.Add("Box", Args(("length", "12 mm"), ("width", "8 mm"), ("height", "4 mm")), into: "design.nodes", name: "body", cancellationToken: Token);
         await tools.Add("value.list", name: "parts", cancellationToken: Token);
@@ -43,7 +43,7 @@ public sealed class SelectorTextTests
         await tools.Add("op.chamfer", Args(("edges", upright), ("length", "1 mm")), name: "bevelled", cancellationToken: Token);
         await tools.Add("op.shell", Args(("openings", top), ("thickness", "1 mm")), name: "hollow", cancellationToken: Token);
         await tools.Add("op.draft", Args(("faces", "faces(@block: .GroupBy(Axis.Z)[1])")), name: "drafted", cancellationToken: Token);
-        await tools.Add("op.extrude", Args(("faces", top), ("distance", "2 mm")), name: "raised", cancellationToken: Token);
+        await tools.Add("op.extrude", Args(("profile", top), ("distance", "2 mm")), name: "raised", cancellationToken: Token);
         await tools.Add("op.thicken", Args(("faces", top), ("thickness", "1 mm")), name: "skin", cancellationToken: Token);
         await tools.Add("sketch.place", Args(("sketch", "@disc"), ("plane", top)), name: "placed", cancellationToken: Token);
         await tools.Add("op.split", Args(("shape", "@block"), ("plane", top + " - 2 mm")), name: "halved", cancellationToken: Token);
@@ -132,8 +132,8 @@ public sealed class SelectorTextTests
         { "hollow", "openings", "faces(@block: .GroupBy(Axis.Z).First())", "faces(@block: .GroupBy(Axis.Z).First())" },
         { "hollow", "openings", "faces(@block: unset)", "faces(@block: unset)" },
         { "drafted", "faces", "faces(@block: .Where(GeomType.Plane).GroupBy(Axis.Z)[1])", "faces(@block: .Where(GeomType.Plane).GroupBy(Axis.Z)[1])" },
-        { "raised", "faces", "faces(@block: .GroupBy(Axis.X).Last())", "faces(@block: .GroupBy(Axis.X).Last())" },
-        { "raised", "faces", "faces(@block: unset)", "faces(@block: unset)" },
+        { "raised", "profile", "faces(@block: .GroupBy(Axis.X).Last())", "faces(@block: .GroupBy(Axis.X).Last())" },
+        { "raised", "profile", "faces(@block: unset)", "faces(@block: unset)" },
         { "skin", "faces", "faces(@bore: .Where(GeomType.Cylinder))", "faces(@bore: .Where(GeomType.Cylinder))" },
         { "placed", "plane", "faces(@block: .GroupBy(Axis.Y).Last())", "faces(@block: .GroupBy(Axis.Y).Last())" },
         { "placed", "plane", "faces(@block: .GroupBy(Axis.Y).Last()) + 2 mm", "faces(@block: .GroupBy(Axis.Y).Last()) + 2 mm" },
@@ -303,7 +303,9 @@ public sealed class SelectorTextTests
 
         // Remembering anew is its own act, and says what changed.
         var remembered = await tools.Remember("rounded", cancellationToken: Token);
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line at (0, -10, -5) mm now at", remembered, StringComparison.Ordinal);
+        // What is selected in place of what (D6, as changed with the review of F7): never that an edge moved.
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line at", remembered, StringComparison.Ordinal);
+        Assert.Contains("in place of the one at", remembered, StringComparison.Ordinal);
         Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
         Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
         // Again, there is nothing to do, and it says so; no undo step is made of nothing.
@@ -338,7 +340,7 @@ public sealed class SelectorTextTests
         // file was saved remembering five.
         var block = Node.Create("part.box", 1, ("length", Literal.Number(30, NumberUnit.Millimetre)), ("width", Literal.Number(20, NumberUnit.Millimetre)),
             ("height", Literal.Number(10, NumberUnit.Millimetre))).WithName("block");
-        var bore = Node.Create("part.cylinder", 1, ("radius", Literal.Number(2, NumberUnit.Millimetre)), ("height", Literal.Number(30, NumberUnit.Millimetre))).WithName("bore");
+        var bore = Node.Create("part.cylinder", 1, ("diameter", Literal.Number(4, NumberUnit.Millimetre)), ("height", Literal.Number(30, NumberUnit.Millimetre))).WithName("bore");
         var rounded = Node.Create("op.fillet", 1,
             ("edges", new Selector(Selects.Edges, new NodeReference(block.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)),
             ("radius", Literal.Number(1, NumberUnit.Millimetre))).WithName("rounded");
@@ -378,7 +380,7 @@ public sealed class SelectorTextTests
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
         await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
         Assert.Equal(4, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
 
@@ -402,7 +404,7 @@ public sealed class SelectorTextTests
         await tools.Add("op.draft", Args(("faces", "faces(@plate: .GroupBy(Axis.Z)[1])"), ("plane", "faces(@plate: .GroupBy(Axis.Z).First())")), name: "drafted", cancellationToken: Token);
         // A post joined under the plate, put in before the draft, takes the plate's place (D2, rule 3): the middle group
         // along Z is now the plate's underside alone, and the bottom face is the post's, far smaller than the plate's.
-        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm")), after: "plate", name: "post", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm"), ("origin", "centre")), after: "plate", name: "post", cancellationToken: Token);
         await tools.Add("op.join", Args(("target", "@plate"), ("tool", "@post")), after: "post", name: "joined", cancellationToken: Token);
         Selector Held(string parameter) => Selectors.In(Named(w, "drafted"), parameter)!;
         var before = (Faces: Held("faces").Expect, Plane: Held("plane").Expect);
@@ -460,7 +462,7 @@ public sealed class SelectorTextTests
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-        var bored = await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
+        var bored = await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
         Assert.DoesNotContain("Nothing uses", bored, StringComparison.Ordinal); // a new solid begun: nothing was passed over
         await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@plate")), name: "drilled", cancellationToken: Token);
 
@@ -494,7 +496,7 @@ public sealed class SelectorTextTests
         {
             var tools = new AssistantTools(new FileWorkspace(Graph.Empty));
             await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-            await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
+            await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
             await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@plate")), name: "drilled", cancellationToken: Token);
             var begun = await tools.Add(then, sized, name: "peg", cancellationToken: Token);
             Assert.DoesNotContain("Nothing uses", begun, StringComparison.Ordinal); // a new solid or sketch: nothing was taken from the cut
@@ -539,10 +541,11 @@ public sealed class SelectorTextTests
         Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
         Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size); // the last pass's, not the first's 30 × 20
 
-        // One more pass: what the last pass selects is a little smaller again, within what a selector lets pass; and
-        // remembering anew takes the last pass's, saying so.
-        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
+        // One more pass: what the last pass selects is a little smaller again. Each old top edge's place is now as near
+        // the edge an earlier bevel left as the new top's, so which it is can't be told: it warns, loud, and remembering
+        // anew takes the last pass's, saying so.
+        Assert.Contains("This selector now selects", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
         Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
     }
 
@@ -649,9 +652,10 @@ public sealed class SelectorTextTests
         Assert.Contains($"({BuiltIn.NothingChosen})", check, StringComparison.Ordinal);
         Assert.Contains("Try: Pick them in the view, or choose a rule.", check, StringComparison.Ordinal);
 
-        // Anywhere else, nothing chosen is the missing input it would be with no selector at all.
-        Assert.Contains("ERROR Extrude needs Faces: no faces are chosen yet. (swarf.missing-argument)",
-            await tools.Set("raised", Args(("faces", "faces(@block: unset)")), Token), StringComparison.Ordinal);
+        // An Extrude joined to its target carries that on unchanged, and says so, as a Fillet does (D7, with F10's one
+        // Extrude); anywhere else nothing chosen is the missing input it would be with no selector at all.
+        Assert.Contains("WARNING No faces chosen yet: nothing is extruded.",
+            await tools.Set("raised", Args(("profile", "faces(@block: unset)")), Token), StringComparison.Ordinal);
         Assert.Contains("ERROR Edges needs Selector: no edges are chosen yet. (swarf.missing-argument)",
             await tools.Set("uprights", Args(("select", "edges(@block: unset)")), Token), StringComparison.Ordinal);
         Assert.Contains("(swarf.missing-argument)", await tools.Set("halved", Args(("plane", "faces(@block: unset)")), Token), StringComparison.Ordinal);

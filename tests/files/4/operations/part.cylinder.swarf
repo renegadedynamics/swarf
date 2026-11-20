@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,13 +12,16 @@
       "id": "zpjgdj7zg6",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
-          "number": 5,
+        "diameter": {
+          "number": 10,
           "unit": "mm"
         },
         "height": {
           "number": 10,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
         }
       }
     }

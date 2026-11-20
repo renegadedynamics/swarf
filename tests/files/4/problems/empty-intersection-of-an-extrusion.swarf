@@ -1,0 +1,110 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "9dbm2jgw8e",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "5my8qsivyu",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "9dbm2jgw8e"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "msgkpec5e3",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "select": "faces",
+          "of": {
+            "node": "9dbm2jgw8e"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"at": [0, 0, 10], "size": [40, 30, 20]},
+            "elements": [{"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "distance": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "intersect"
+        },
+        "target": {
+          "node": "5my8qsivyu"
+        }
+      }
+    }
+  ]
+}

@@ -12,17 +12,18 @@ keep only the half you need.
 
 1. Start from the solid to split: the last node of your part, or a **Box** of 20 × 20 × 10 mm to try it.
 2. With that node selected, add a **Split** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac). Its Shape is that node, the one before it.
-3. Choose the Plane: **XY** cuts across Z (a horizontal cut), **XZ** across Y, **YZ** across X. Each goes through the
-   origin. Or pick a flat face in the view and choose **Use for Split's Plane**, to cut along that face (see
-   [planes and axes](/swarf/concepts/planes-and-axes/)).
-4. Set the plane's distance along its normal to move it. For the 10 mm box, which runs from Z −5 to 5, XY moved 2 mm
-   (written `XY + 2 mm`) cuts 3 mm off the top.
+3. A new Split's Plane starts through the middle of the solid, so it cuts at once: for the 10 mm box, which stands on
+   the XY plane and runs from Z 0 to 10, it is `XY + 5 mm`. To cut elsewhere, choose the plane: **XY** cuts across Z
+   (a horizontal cut), **XZ** across Y, **YZ** across X, each through the origin. Or pick a flat face in the view and
+   choose **Use for Split's Plane**, to cut along that face (see [planes and axes](/swarf/concepts/planes-and-axes/)).
+4. Set the plane's distance along its normal to move it. For the 10 mm box, XY moved 7 mm (written `XY + 7 mm`) cuts
+   3 mm off the top.
 5. Choose what to Keep:
    - **Top**: the side the plane faces, +Z for XY, −Y for XZ, +X for YZ.
    - **Bottom**: the other side.
    - **Both**: the two pieces, as two solids in one result.
 
-![A 20 × 20 × 10 mm box split by the XY plane at 2 mm, kept both, the two pieces showing the cut.](../../../assets/generated/screens/split-box-both.png)
+![A 20 × 20 × 10 mm box split by the XY plane at 7 mm, kept both, the two pieces showing the cut.](../../../assets/generated/screens/split-box-both.png)
 
 ## What you should see
 
@@ -43,7 +44,8 @@ To print one piece on its own, keep Top or Bottom. To print it the other way up,
 
 - **"Nothing of the solid is on the top side of the plane":** the plane misses the solid, or the whole solid is on the
   other side. Check the plane's distance against the solid's Size in the inspector.
-- **The cut is in the wrong place:** remember the box primitives are centred on the origin, so XY with no distance
-  cuts through the middle.
+- **"The plane, XY, doesn't cross the solid":** a warning: the plane is outside the solid, or along one of its faces,
+  so the whole solid came back (or one piece, where you asked for both). XY with no distance is the bottom of a part
+  standing on the bed. Move the plane through the part.
 
 The [Split reference](/swarf/reference/operations/features/op-split/) lists every parameter.

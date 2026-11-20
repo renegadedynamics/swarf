@@ -1,0 +1,94 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "e64y3qbkic",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "v7at76wrrk",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "e64y3qbkic"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bgeeewgtkk",
+      "operation": "op.intersect",
+      "arguments": {
+        "target": {
+          "node": "e64y3qbkic"
+        },
+        "tool": {
+          "node": "v7at76wrrk"
+        }
+      }
+    },
+    {
+      "id": "uf7krtk5kw",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "bgeeewgtkk"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
