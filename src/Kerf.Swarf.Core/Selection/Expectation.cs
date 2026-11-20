@@ -50,6 +50,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         Box ?? Extent.Spanning((Elements ?? []).SelectMany(e => new[] { e.At.Select((x, i) => x - e.Size[i] / 2).ToArray(), e.At.Select((x, i) => x + e.Size[i] / 2).ToArray() }))
             .Rounded();
 
+    /// <summary>
+    /// The mean of the places of the shape's vertices, when it was made, in millimetres; null for one built in code
+    /// without it, or a shape with none. It turns with the part, and is off its box's centre wherever the part has one
+    /// way round, so it tells which of the quarter turns that carry the box's sizes is the one the part made (D6), where
+    /// the box alone can't. Cheap (a sum of the vertices), where the centre of the solid's volume costs a quarter of a
+    /// second on a plate of 400 holes.
+    /// </summary>
+    public double[]? Mean { get; init; }
+
     /// <summary>The frame's X, for a selection of one flat face; null otherwise.</summary>
     public double[]? FrameX { get; init; }
 
@@ -71,6 +80,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         var expect = new Expectation(shapes.Count, types)
         {
             Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()).Rounded(),
+            Mean = MeanOf(shape) is { } mean ? [.. mean.Select(Round)] : null,
             Elements = many ? null : [.. shapes.Select(s => Measured(s).Rounded())],
             Box = many ? Extent.Round(shapes.Select(s => s.Bounds())).Rounded() : null,
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
@@ -85,6 +95,23 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     {
         var e = Extent.Of(s.Bounds());
         return new Element(TypeOf(s), e.At, e.Size);
+    }
+
+    // The mean of a shape's vertices' places; null for a shape with none.
+    private static double[]? MeanOf(ModelShape shape)
+    {
+        if (shape.IsEmpty)
+        {
+            return null;
+        }
+
+        var (sum, n) = (new double[3], 0);
+        foreach (var v in shape.Vertices())
+        {
+            (sum[0], sum[1], sum[2], n) = (sum[0] + v.X, sum[1] + v.Y, sum[2] + v.Z, n + 1);
+        }
+
+        return n == 0 ? null : [sum[0] / n, sum[1] / n, sum[2] / n];
     }
 
     private static string TypeOf(Shape s)
@@ -104,16 +131,30 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>In short, for a test's message or a debugger: never stored.</summary>
     public override string ToString() =>
-        $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Box is { } box ? $";box={box}" : "") +
+        $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") + (Box is { } box ? $";box={box}" : "") +
         (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Elements is { } elements ? $";e={elements.Count}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
 
     /// <summary>
-    /// Why a selection now differs from what was remembered, or null if it doesn't (see <see cref="Changes"/>).
+    /// Why a selection now differs from what was remembered, or null if it doesn't (see <see cref="Changes"/>). Where the
+    /// change fits more than one reading, naming different elements, it says that this may not be what was chosen.
     /// </summary>
-    public string? Differences(Expectation now, string what) =>
-        Changes(now, what) is { Count: > 0 } changes ? $"This selector now selects {string.Join(", ", changes)}, unlike when it was made." : null;
+    public string? Differences(Expectation now, string what)
+    {
+        if (Unclear(now) is { } unclear)
+        {
+            var rest = Changes(now, what).Skip(1).ToList();
+            return $"This may not be what was chosen: the part changed in a way that fits more than one of its {what}, so which was meant can't be told " +
+                   $"({string.Join("; ", unclear.Said)})." + (rest.Count > 0 ? $" And it now selects {string.Join(", ", rest)}." : "");
+        }
+
+        return Changes(now, what) is { Count: > 0 } changes ? $"This selector now selects {string.Join(", ", changes)}, unlike when it was made." : null;
+    }
+
+    // The comparison, where it found that the change fits more than one reading; null otherwise.
+    private Verdict? Unclear(Expectation now) =>
+        now.Count == Count && now.Types.SequenceEqual(Types) && Elements is not null && Compared(now) is { Ambiguous.Count: > 0 } verdict ? verdict : null;
 
     /// <summary>
     /// Each way a selection now differs from what was remembered, as a phrase: "5 edges instead of 4", "the circle at
@@ -137,11 +178,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
         if (now.Count == Count && now.Types.SequenceEqual(Types))
         {
-            if (Elements is not null && Compared(now) is { } verdict)
+            if (Elements is not null && Compared(now) is { Ambiguous.Count: > 0 } unclear)
+            {
+                changes.Add($"what may not be what was chosen (the part changed in a way that fits more than one of its {what}: {string.Join("; ", unclear.Said)})");
+            }
+            else if (Elements is not null && Compared(now) is { } verdict)
             {
                 changes.AddRange(verdict.Said);
             }
-            else if (Box is { } box && now.Box is { } nowBox && !Frames.Of(Shape, now.Shape).Any(f => f.Holds(box, nowBox)))
+            else if (Box is { } box && now.Box is { } nowBox && !Frames.Of(Shape, now.Shape, Mean, now.Mean).Any(f => f.Holds(box, nowBox)))
             {
                 changes.Add($"{what} spanning {Point(nowBox.Size, " × ")} mm around {Point(nowBox.At)} mm, not {Point(box.Size, " × ")} mm around {Point(box.At)} mm");
             }
@@ -184,6 +229,25 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
         var kind = what[..^1];
         var places = new List<Values.Place>();
+        var present = now.PresentOrOwn();
+        foreach (var (was, could) in verdict.Ambiguous)
+        {
+            // Where the change fits more than one reading: where the element was, and every element it could now be.
+            places.Add(new Values.Place($"where a {was.Type} it selected was when it was made, {Where(was)}")
+            {
+                Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
+            });
+            foreach (var j in could)
+            {
+                var e = present.All[j];
+                places.Add(new Values.Place($"a {e.Type} {Where(e)} that the change fits as well")
+                {
+                    Kind = kind, Shape = present.Shapes is { } shapes ? shapes[j] : null, At = new Kerf.Geometry.Point3D(e.At[0], e.At[1], e.At[2]),
+                    Source = Values.PlaceSource.Candidate,
+                });
+            }
+        }
+
         foreach (var (was, inPlace) in verdict.Pairs)
         {
             places.Add(new Values.Place($"where a {was.Type} it selected was when it was made, at {Point(was.At)} mm")
@@ -220,10 +284,13 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     private Verdict? Compared(Expectation now)
     {
         var present = now.PresentOrOwn();
-        return present.Cached(this, () => Verdict.Of(this, present, Frames.Of(Shape, now.Shape ?? present.Shape)));
+        return present.Cached(this, () => Verdict.Of(this, present, Frames.Of(Shape, now.Shape ?? present.Shape, Mean, now.Mean ?? present.Mean)));
     }
 
     private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
+
+    // Where an element is, in words: "at (12, 0, 2.5) mm".
+    private static string Where(Element e) => $"at {Point(e.At)} mm";
 
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
@@ -233,6 +300,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
+        (Mean ?? []).SequenceEqual(other.Mean ?? []) && (Mean is null) == (other.Mean is null) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []);
 
@@ -248,6 +316,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public required int[] Selected { get; init; }
 
         public required Extent Shape { get; init; }
+
+        /// <summary>The mean of the shape's vertices (<see cref="Expectation.Mean"/>); null where it has none.</summary>
+        public double[]? Mean { get; init; }
+
+        /// <summary>Kerf's own shape for each of <see cref="All"/>, so a mark can draw it; null for one built in code.</summary>
+        public Shape[]? Shapes { get; init; }
 
         private (Expectation Then, Verdict? Verdict)? _last;
         private readonly Lock _gate = new();
@@ -285,59 +359,96 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                     // Not one of the shape's own (it can't be, a selection being of its shape): compared as it is.
                     at[k] = measured.Count;
                     measured.Add(Measured(selected[k]));
+                    all.Add(selected[k]);
                 }
             }
 
-            return new Present { All = [.. measured], Selected = at, Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()) };
+            return new Present
+            {
+                All = [.. measured], Selected = at, Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()), Mean = MeanOf(shape), Shapes = [.. all],
+            };
         }
 
         // An expectation built in code, with nothing of the shape: its own elements are all there is.
         public static Present Own(Expectation e) => new()
         {
-            All = [.. e.Elements ?? []], Selected = [.. Enumerable.Range(0, e.Elements?.Count ?? 0)], Shape = e.Shape ?? new Extent([0, 0, 0], [0, 0, 0]),
+            All = [.. e.Elements ?? []], Selected = [.. Enumerable.Range(0, e.Elements?.Count ?? 0)], Shape = e.Shape ?? new Extent([0, 0, 0], [0, 0, 0]), Mean = e.Mean,
         };
     }
 
     // ----- The comparison
 
+    // What the comparison found where the selection isn't plainly the same: what to say, the pairs to mark (each remembered
+    // element not given back, and what is selected in its place), and, where the change fits more than one reading, each
+    // remembered element with the elements it could now be (Ambiguous).
     private sealed record Verdict(IReadOnlyList<string> Said, IReadOnlyList<(Element Was, int? InPlace)> Pairs)
     {
+        /// <summary>Where frames that each explain the change name different elements: each remembered element they
+        /// disagree on, with every element of the shape now that one of them names for it. Empty otherwise.</summary>
+        public IReadOnlyList<(Element Was, IReadOnlyList<int> Could)> Ambiguous { get; init; } = [];
+
         public static Verdict? Of(Expectation then, Present now, IReadOnlyList<Frame> frames)
         {
             var remembered = then.Elements!;
             var selected = now.Selected.ToHashSet();
             var tolerance = frames[0].Tolerance;
-            Outcome? best = null;
+            // Every frame is worked out, not just the first that agrees (D6, as changed with the second review of F7):
+            // "any one frame will do" resolved an ambiguous change to silence.
+            var outcomes = new List<Outcome>();
             foreach (var frame in frames)
             {
-                var outcome = Outcome.In(frame, remembered, now, selected, tolerance);
-                if (outcome is null)
+                // Null for a frame that must give every element back exactly, and doesn't.
+                if (Outcome.In(frame, remembered, now, selected, tolerance) is { } outcome)
                 {
-                    continue; // a frame that must give every element back exactly, and doesn't
-                }
-
-                if (outcome.Same)
-                {
-                    return null;
-                }
-
-                if (best is null || outcome.Kept > best.Kept)
-                {
-                    best = outcome;
+                    outcomes.Add(outcome);
                 }
             }
 
-            return best!.Said(remembered, now);
+            var explaining = outcomes.Where(o => o.Explains).ToList();
+            if (explaining.Count == 0)
+            {
+                // Nothing explains the change: said in the frame that gives most back (in millimetres as they are, where
+                // the only frames were turns that fit none of it).
+                return (outcomes.Count > 0 ? outcomes.MaxBy(o => o.Kept)! : Outcome.In(Frames.Kept(tolerance), remembered, now, selected, tolerance)!).Said(remembered, now);
+            }
+
+            var names = explaining[0].Names;
+            if (explaining.All(o => o.Names.SetEquals(names)))
+            {
+                // One reading: the same if it names exactly the selection; else what is selected in place of what.
+                return names.SetEquals(selected) ? null : explaining[0].Said(remembered, now);
+            }
+
+            // Several readings, naming different elements: which was meant can't be told, so it is said, never chosen.
+            var could = new List<(Element Was, IReadOnlyList<int> Could)>();
+            for (var i = 0; i < remembered.Count; i++)
+            {
+                var named = explaining.Select(o => o.Matches[i].Best).Distinct().ToList();
+                if (named.Count > 1)
+                {
+                    could.Add((remembered[i], named));
+                }
+            }
+
+            var said = could.Take(3).Select(c => $"the {c.Was.Type} that was {Expectation.Where(c.Was)} could now be " +
+                                                   string.Join(" or ", c.Could.Select(j => "the one " + Expectation.Where(now.All[j])))).ToList();
+            if (could.Count > 3)
+            {
+                said.Add($"and {could.Count - 3} more");
+            }
+
+            return new Verdict(said, []) { Ambiguous = could };
         }
     }
 
     // One frame's answer: each remembered element's best match, whether it is selected and no other's, and whether it is
     // plainly the nearest.
-    private sealed record Outcome(Frame Frame, Match[] Matches, bool[] Good)
+    private sealed record Outcome(Frame Frame, Match[] Matches, bool[] Good, bool Explains)
     {
-        public bool Same => Good.All(g => g);
-
         public int Kept => Good.Count(g => g);
+
+        /// <summary>The elements this frame names, one for each remembered element.</summary>
+        public HashSet<int> Names { get; } = [.. Matches.Select(m => m.Best)];
 
         public static Outcome? In(Frame frame, IReadOnlyList<Element> remembered, Present now, HashSet<int> selected, double tolerance)
         {
@@ -351,9 +462,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
             }
 
+            // A frame explains the change where it carries every remembered element onto one like it, each a different
+            // one, plainly (an exact frame, exactly).
             var claims = matches.Where(m => m.Best >= 0).GroupBy(m => m.Best).ToDictionary(g => g.Key, g => g.Count());
-            var good = matches.Select(m => m.Best >= 0 && selected.Contains(m.Best) && claims[m.Best] == 1 && m.Alike && (frame.Exact || m.Plain)).ToArray();
-            return new Outcome(frame, matches, good);
+            var told = matches.Select(m => m.Best >= 0 && claims[m.Best] == 1 && m.Alike && (frame.Exact || m.Plain)).ToArray();
+            var good = matches.Select((m, i) => told[i] && selected.Contains(m.Best)).ToArray();
+            return new Outcome(frame, matches, good, told.All(t => t));
         }
 
         // In words, each remembered element not given back, with what is selected in its place: a selected element no
@@ -492,7 +606,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         /// (one choice for each axis); and, where the box's sizes are those it had in another order, each quarter turn
         /// about its centre that carries them so.
         /// </summary>
-        public static IReadOnlyList<Frame> Of(Extent? then, Extent? now)
+        public static IReadOnlyList<Frame> Of(Extent? then, Extent? now, double[]? meanThen, double[]? meanNow)
         {
             var tolerance = Fine + 1e-6 * Math.Max(Length(then?.Size), Length(now?.Size));
             var keep = new Frame(Identity(), [0, 0, 0], false, tolerance);
@@ -502,6 +616,22 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             var slack = Enumerable.Range(0, 3).Select(i => Math.Max(Fine, now.Size[i] / 100)).ToArray();
+            // A part turned a quarter as a whole: where a turn carries the box's sizes, and the mean of the part's
+            // vertices too, the part was turned, and only the turns that fit are how it changed (another frame, reading
+            // the turned box as one made longer and narrower, would name other elements, and the turn would no longer be
+            // told). Where several fit (a part the same each way round), they are all the readings there are.
+            var turns = Turned(then, now, tolerance, slack);
+            if (meanThen is not null && meanNow is not null)
+            {
+                var fit = turns.Where(t => Distance(t.Place(meanThen), meanNow) <= tolerance).ToList();
+                if (fit.Count > 0)
+                {
+                    return fit;
+                }
+
+                turns = []; // none turns the part's vertices onto where they are: it wasn't turned as a whole
+            }
+
             var options = Enumerable.Range(0, 3).Select(i => Along(then, now, i, tolerance)).ToArray();
             var frames = new List<Frame> { keep with { Slack = slack } };
             var scaled = options.Select(o => o[^1]).ToArray();
@@ -523,6 +653,17 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
             }
 
+            frames.AddRange(turns);
+            return frames;
+        }
+
+        /// <summary>The frame that keeps every place as it is, in millimetres, looking for the nearest.</summary>
+        public static Frame Kept(double tolerance) => new(Identity(), [0, 0, 0], false, tolerance);
+
+        // Where the box's sizes are those it had in another order, each quarter turn about its centre that carries them so.
+        private static List<Frame> Turned(Extent then, Extent now, double tolerance, double[] slack)
+        {
+            var turns = new List<Frame>();
             var ordered = Enumerable.Range(0, 3).All(i => Math.Abs(then.Size[i] - now.Size[i]) <= tolerance);
             foreach (var turn in ordered ? [] : QuarterTurns)
             {
@@ -531,11 +672,11 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 {
                     // About the boxes' centres: p' = c1 + R (p - c0).
                     var o = Enumerable.Range(0, 3).Select(i => now.At[i] - (turn[i, 0] * then.At[0] + turn[i, 1] * then.At[1] + turn[i, 2] * then.At[2])).ToArray();
-                    frames.Add(new Frame(turn, o, true, tolerance) { Slack = slack });
+                    turns.Add(new Frame(turn, o, true, tolerance) { Slack = slack });
                 }
             }
 
-            return frames;
+            return turns;
         }
 
         // Along one axis, the ways a place there may be carried: kept, its low end's, its centre's or its high end's offset,

@@ -344,7 +344,7 @@ public static class NodeText
     /// </summary>
     public static string WhereLabel(IReadOnlyList<Place> where) =>
         where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "Given (Kerf named none)"
-        : where.Count > 0 && where.All(p => p.Source is PlaceSource.WasSelected or PlaceSource.NowSelected) ? "Then and now"
+        : where.Count > 0 && where.All(p => p.Source is PlaceSource.WasSelected or PlaceSource.NowSelected or PlaceSource.Candidate) ? "Then and now"
         : "Where";
 
     /// <summary>

@@ -56,6 +56,12 @@ public sealed class ElementTests
         return plate;
     }
 
+    // Holes of radius 3 through a plate at each (x, y), cut at once.
+    private static Part DrilledAt(Part plate, IEnumerable<(double X, double Y)> at) =>
+        plate.Subtract(at.Select(p => (Part)(new Location(new Point3D(p.X, p.Y, 0)) * new Cylinder(3, 20)))).Value;
+
+    private static int RimAt(Part part, double x, double y, double z) => Assert.Single(Circles(part, x, y, z));
+
     private static void Warns(Expectation then, Expectation now, string what = "edges", string? saying = null)
     {
         var difference = then.Differences(now, what);
@@ -171,25 +177,110 @@ public sealed class ElementTests
 
     // ----- Ordinary changes that warned falsely: each is quiet now
 
-    [Theory]
-    [InlineData(210.0)]
-    [InlineData(260.0)]
-    public void A_row_of_12_holes_at_a_15_mm_pitch_from_one_end_is_quiet_when_the_plate_grows(double length)
+    // Twelve holes 15 mm apart, dimensioned from the plate's left end (x = -L/2 + 15k, k = 1 to 12), on a plate L long.
+    private static Part Row(double length) => Drilled(new Box(length, 50, 5), [.. Enumerable.Range(1, 12).Select(k => -length / 2 + 15 * k)]);
+
+    private static int[] RowRims(Part part, double length, IEnumerable<int> ks) => [.. ks.Select(k => Rim(part, -length / 2 + 15 * k, 2.5))];
+
+    [Fact]
+    public void A_row_of_12_holes_at_a_15_mm_pitch_from_one_end_is_quiet_when_the_plate_grows_by_less_than_a_pitch()
     {
-        // Twelve holes 15 mm apart, dimensioned from the plate's left end (x = -L/2 + 15k, k = 1 to 12), on a 200 mm plate
-        // made 210 or 260 mm: each hole keeps its place from that end. At 260 every hole has moved 30 mm, two pitches, so
-        // the hole two along now stands where each was: the frame that keeps the left end gives each back exactly.
-        static Part Row(double l) => Drilled(new Box(l, 50, 5), [.. Enumerable.Range(1, 12).Select(k => -l / 2 + 15 * k)]);
-        var (before, after) = (Row(200), Row(length));
-        int[] Rims(Part part, double l, IEnumerable<int> ks) => [.. ks.Select(k => Rim(part, -l / 2 + 15 * k, 2.5))];
+        // The plate made 210 mm from 200: each hole keeps its place from the left end, 5 mm further left. Only the frame
+        // that keeps the left end, and the plate's fractions, explain it (the centre kept, or the right end, carries no
+        // hole onto a hole), and both name each hole itself.
+        var (before, after) = (Row(200), Row(210));
         for (var k = 1; k <= 12; k++)
         {
-            Quiet(Of(before, Selects.Edges, Rims(before, 200, [k])), Of(after, Selects.Edges, Rims(after, length, [k])), label: $"hole {k}");
+            Quiet(Of(before, Selects.Edges, RowRims(before, 200, [k])), Of(after, Selects.Edges, RowRims(after, 210, [k])), label: $"hole {k}");
         }
 
-        Quiet(Of(before, Selects.Edges, Rims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, Rims(after, length, Enumerable.Range(1, 12))));
+        Quiet(Of(before, Selects.Edges, RowRims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, RowRims(after, 210, Enumerable.Range(1, 12))));
         // A neighbour still warns.
-        Warns(Of(before, Selects.Edges, Rims(before, 200, [5])), Of(after, Selects.Edges, Rims(after, length, [6])));
+        Warns(Of(before, Selects.Edges, RowRims(before, 200, [5])), Of(after, Selects.Edges, RowRims(after, 210, [6])));
+    }
+
+    // ----- Ambiguity is loud: where frames that each explain the change name different elements, it can't be told
+
+    [Theory]
+    [InlineData(215.0, new[] { 5, 6 })]
+    [InlineData(230.0, new[] { 5, 6, 7 })]
+    [InlineData(260.0, new[] { 5, 7, 9 })]
+    public void A_row_whose_plate_grows_so_that_another_hole_lands_where_one_was_warns_that_it_cant_be_told(double length, int[] picks)
+    {
+        // Hole 5 (x = -25 on the 200 mm plate) remembered. At 215 mm, keeping the left end gives hole 5 back (-32.5) and
+        // keeping the right end gives hole 6 (-17.5); at 230, the left end hole 5 (-40), the centre hole 6 (-25), the
+        // right end hole 7 (-10); at 260, the left end hole 5 (-55), the centre hole 7 (-25), the right end hole 9 (5).
+        // Each of those frames carries every remembered hole exactly onto a hole: geometry can't tell which was meant, so
+        // every pick warns, the true one too, saying so (D6: a known and deliberate warning).
+        var (before, after) = (Row(200), Row(length));
+        var then = Of(before, Selects.Edges, RowRims(before, 200, [5]));
+        foreach (var k in picks)
+        {
+            Warns(then, Of(after, Selects.Edges, RowRims(after, length, [k])), saying: "may not be what was chosen");
+        }
+
+        // The whole row is told: only the left end carries all twelve onto holes.
+        Quiet(Of(before, Selects.Edges, RowRims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, RowRims(after, length, Enumerable.Range(1, 12))));
+    }
+
+    [Theory]
+    [InlineData(4, 5)]
+    [InlineData(5, 6)]
+    public void A_pair_in_the_row_shifted_along_on_a_plate_made_230_mm_warns(int first, int second)
+    {
+        // Holes 3 and 4 (x = -55 and -40) remembered; at 230 mm the centre kept carries them onto 4 and 5, the right end
+        // onto 5 and 6, the left end onto 3 and 4.
+        var (before, after) = (Row(200), Row(230));
+        var then = Of(before, Selects.Edges, RowRims(before, 200, [3, 4]));
+        Warns(then, Of(after, Selects.Edges, RowRims(after, 230, [first, second])));
+        Warns(then, Of(after, Selects.Edges, RowRims(after, 230, [3, 4])), saying: "may not be what was chosen");
+    }
+
+    [Theory]
+    [InlineData(-20.0)]
+    [InlineData(-10.0)]
+    [InlineData(0.0)]
+    public void A_centred_pattern_that_gains_holes_warns_whichever_is_picked(double pick)
+    {
+        // Holes 10 mm apart and 10 from each end, n of them on a plate 10 (n + 1) long: five (x = -20 to 20) on 60 mm, then
+        // seven (x = -30 to 30) on 80. The hole at -10 remembered: the left end kept carries it to -20, the centre to -10,
+        // the right end to 0, each exactly onto a hole.
+        static Part Pattern(int n) => Drilled(new Box(10 * (n + 1), 50, 5), [.. Enumerable.Range(1, n).Select(k => -5.0 * (n + 1) + 10 * k)]);
+        var (before, after) = (Pattern(5), Pattern(7));
+        Warns(Of(before, Selects.Edges, [Rim(before, -10, 2.5)]), Of(after, Selects.Edges, [Rim(after, pick, 2.5)]), saying: "may not be what was chosen");
+    }
+
+    [Fact]
+    public void A_grid_from_the_corner_on_a_plate_grown_both_ways_warns_for_every_pick()
+    {
+        // A 4 × 4 grid at a 20 mm pitch from the plate's low corner, (-50 + 20i, -50 + 20j) on a 100 mm square plate, then
+        // (-60 + 20i, -60 + 20j) on 120. The hole (2, 2) remembered: the low end kept in X with the high end kept in Y, and
+        // the other three such choices, each carry it onto another hole; every one of the sixteen picks warns.
+        static Part Grid(double size) =>
+            DrilledAt(new Box(size, size, 5), [.. from i in Enumerable.Range(1, 4) from j in Enumerable.Range(1, 4) select (-size / 2 + 20 * i, -size / 2 + 20 * j)]);
+        var (before, after) = (Grid(100), Grid(120));
+        var then = Of(before, Selects.Edges, [RimAt(before, -10, -10, 2.5)]);
+        foreach (var (x, y) in from i in Enumerable.Range(1, 4) from j in Enumerable.Range(1, 4) select (-60.0 + 20 * i, -60.0 + 20 * j))
+        {
+            Warns(then, Of(after, Selects.Edges, [RimAt(after, x, y, 2.5)]));
+        }
+    }
+
+    [Fact]
+    public void A_grid_of_64_rims_on_a_plate_lengthened_by_a_pitch_warns_for_the_true_holes_and_those_one_along()
+    {
+        // Eight rows of holes every 10 mm across a plate, 10 mm from each end: 8 columns on 90 mm (x = -35 to 35), 9 on 100
+        // (x = -40 to 40). Their 64 top rims remembered. Keeping the low end gives back the first eight columns, keeping the
+        // high end the last eight: both carry every rim onto a rim.
+        static Part Plate(int columns) =>
+            DrilledAt(new Box(10 * (columns + 1), 90, 5), [.. from i in Enumerable.Range(1, columns) from j in Enumerable.Range(1, 8) select (-5.0 * (columns + 1) + 10 * i, -45.0 + 10 * j)]);
+        var (before, after) = (Plate(8), Plate(9));
+        int[] Rims(Part part, int columns, int first) =>
+            [.. from i in Enumerable.Range(first, 8) from j in Enumerable.Range(1, 8) select RimAt(part, -5.0 * (columns + 1) + 10 * i, -45.0 + 10 * j, 2.5)];
+        var then = Of(before, Selects.Edges, Rims(before, 8, 1));
+        Warns(then, Of(after, Selects.Edges, Rims(after, 9, 1)), saying: "may not be what was chosen");
+        Warns(then, Of(after, Selects.Edges, Rims(after, 9, 2)), saying: "may not be what was chosen");
+        Quiet(then, Of(before, Selects.Edges, Rims(before, 8, 1)));
     }
 
     [Fact]
@@ -314,12 +405,61 @@ public sealed class ElementTests
             {
                 Quiet(Of(plate, Selects.Faces, pair), Of(after, Selects.Faces, pair), "faces", $"{what}, faces {string.Join(",", pair)}");
             }
+
+            // And every other element in its place warns. Four quarter turns carry the box's sizes so (about Z: Z kept or
+            // turned over, X and Y swapped either way); one edge alone fits each of them, so the box can't say which. The
+            // mean of the part's vertices, off its box's centre where the hole is, turns with it and fits only one.
+            for (var i = 0; i < plate.Edges().Count; i++)
+            {
+                for (var j = 0; j < after.Edges().Count; j++)
+                {
+                    if (i != j)
+                    {
+                        Warns(Of(plate, Selects.Edges, [i]), Of(after, Selects.Edges, [j]));
+                    }
+                }
+            }
+
+            for (var i = 0; i < plate.Faces().Count; i++)
+            {
+                for (var j = 0; j < after.Faces().Count; j++)
+                {
+                    if (i != j)
+                    {
+                        Warns(Of(plate, Selects.Faces, [i]), Of(after, Selects.Faces, [j]), "faces");
+                    }
+                }
+            }
         }
 
         // Turned about X, "the top edges" are other edges of the part: a rule that now selects them warns, as it should.
         var turned = plate.Rotate(Axis.X, -90);
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
         Warns(Expectation.Of(top.Edges(plate), plate), Expectation.Of(top.Edges(turned), turned));
+    }
+
+    [Fact]
+    public void A_square_plate_with_a_hole_at_each_corner_turned_a_quarter_warns_for_every_rim_since_it_cant_be_told()
+    {
+        // 60 × 60 × 8 (z from -4 to 4), holes r4 at (±20, ±20): eight rims. Turned a quarter about X its box is 60 × 8 × 60,
+        // and eight quarter turns carry the box so; the part is the same each way round, so its vertices' mean (its box's
+        // centre) fits them all, and each carries a rim onto another. Any rim picked for any other warns (56 of 56), a top
+        // rim for a bottom one among them; and so does each rim for itself, as which was meant can't be told (D6).
+        Part plate = new Box(60, 60, 8);
+        plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(new Location(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
+        var turned = plate.Rotate(Axis.X, 90);
+        var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Circle).Select(p => p.i).ToArray();
+        Assert.Equal(8, rims.Length);
+        foreach (var i in rims)
+        {
+            foreach (var j in rims)
+            {
+                Warns(Of(plate, Selects.Edges, [i]), Of(turned, Selects.Edges, [j]), saying: i == j ? "may not be what was chosen" : null);
+            }
+        }
+
+        // All eight together are told: every turn that fits names the same eight.
+        Quiet(Of(plate, Selects.Edges, rims), Of(turned, Selects.Edges, rims));
     }
 
     [Fact]
@@ -390,7 +530,7 @@ public sealed class ElementTests
         Assert.Equal(4, then.Elements!.Count);
         Assert.Equal(new Extent([0, 0, 0], [30, 20, 10]), then.Shape);
         var json = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then)));
-        Assert.Contains("\"shape\": {\"at\": [0, 0, 0], \"size\": [30, 20, 10]}", json);
+        Assert.Contains("\"shape\": {\"at\": [0, 0, 0], \"size\": [30, 20, 10], \"mean\": [0, 0, 0]}", json);
         Assert.Contains("{\"type\": \"line\", \"at\": [0, -10, 5], \"size\": [30, 0, 0]}", json);
         Assert.DoesNotContain("margin", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);

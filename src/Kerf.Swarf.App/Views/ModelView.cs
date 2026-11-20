@@ -642,7 +642,7 @@ public sealed partial class ModelView : UserControl
 
                 // A changed selection's places (D6) are of the shape it selects of, not always the one shown (a
                 // fillet shows its result): where one isn't there, it is drawn at its point, which is where it is.
-                if (index is null && place.Source is not (Core.Values.PlaceSource.WasSelected or Core.Values.PlaceSource.NowSelected))
+                if (index is null && place.Source is not (Core.Values.PlaceSource.WasSelected or Core.Values.PlaceSource.NowSelected or Core.Values.PlaceSource.Candidate))
                 {
                     off.Add((place, kind));
                 }
@@ -696,6 +696,7 @@ public sealed partial class ModelView : UserControl
                 (_, Core.Values.PlaceSource.Named) => "what Kerf warns of",
                 (_, Core.Values.PlaceSource.NowSelected) => "what its selector selects now, unlike when it was made",
                 (_, Core.Values.PlaceSource.WasSelected) => "where that selection was when its selector was made",
+                (_, Core.Values.PlaceSource.Candidate) => "what the change fits as well: which was meant can't be told",
                 _ => $"given to the {noun} (a warning)",
             };
             lines.Add(new LegendLine($"{Things(places)}: {what}", colour(places[0], group.Key.Kind),

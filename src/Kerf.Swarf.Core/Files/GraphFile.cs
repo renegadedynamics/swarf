@@ -395,8 +395,9 @@ public static class GraphFile
             // each on a line of its own, so 64 elements cost 64 lines.
             if (expect.Shape is { } shape)
             {
+                // With the mean of its vertices, which tells which quarter turn a turned part made.
                 w.WritePropertyName("shape");
-                w.WriteRawValue(Compact(shape.At, shape.Size));
+                w.WriteRawValue(expect.Mean is { } mean ? $"{Compact(shape.At, shape.Size)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape.At, shape.Size));
             }
 
             if (expect.Elements is { } elements)
@@ -435,11 +436,9 @@ public static class GraphFile
     private const string Unset = "unset";
 
     // A box on one line, as JSON writes its numbers: {"at": [0, 0, 5], "size": [30, 20, 10]}.
-    private static string Compact(double[] at, double[] size)
-    {
-        static string Numbers(double[] xs) => "[" + string.Join(", ", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]";
-        return $"{{\"at\": {Numbers(at)}, \"size\": {Numbers(size)}}}";
-    }
+    private static string Compact(double[] at, double[] size) => $"{{\"at\": {Numbers(at)}, \"size\": {Numbers(size)}}}";
+
+    private static string Numbers(double[] xs) => "[" + string.Join(", ", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]";
 
     private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
     {
@@ -1108,7 +1107,8 @@ public static class GraphFile
 
         var expect = new Selection.Expectation(Int(e, "count", where), types)
         {
-            Shape = Extent(Property(e, "shape", where, JsonValueKind.Object), $"{where}, its shape"),
+            Shape = Extent(Property(e, "shape", where, JsonValueKind.Object), $"{where}, its shape", "mean"),
+            Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
         };
@@ -1145,9 +1145,9 @@ public static class GraphFile
     }
 
     // A box an expectation holds (D6): its centre and its size, in millimetres.
-    private static Selection.Extent Extent(JsonElement e, string where)
+    private static Selection.Extent Extent(JsonElement e, string where, params string[] also)
     {
-        Fields(e, where, "at", "size");
+        Fields(e, where, ["at", "size", .. also]);
         return new Selection.Extent(Three(e, "at", where), Three(e, "size", where));
     }
 

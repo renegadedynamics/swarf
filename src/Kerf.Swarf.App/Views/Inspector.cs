@@ -696,6 +696,7 @@ public sealed partial class Inspector : UserControl
             PlaceSource.Given => "Given to the node: Kerf didn't say this one is at fault. Drawn dashed in the view.",
             PlaceSource.WasSelected => "Where the selection was when its selector was made. Drawn dashed in the view, at that point.",
             PlaceSource.NowSelected => "What the selector selects now in its place. Drawn solid in the view.",
+            PlaceSource.Candidate => "One of the elements the change fits as well, so which was meant can't be told. Drawn solid in the view.",
             _ => "Named by Kerf. Drawn solid in the view.",
         });
         row.PointerEntered += (_, _) =>

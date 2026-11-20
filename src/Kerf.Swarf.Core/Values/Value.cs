@@ -422,6 +422,10 @@ public enum PlaceSource
     /// <summary>Where an element a selector selected when made was then (D6), beside where the selection is now: a point
     /// in millimetres, which may be on no shape now.</summary>
     WasSelected,
+
+    /// <summary>An element of the shape now that a change fitting more than one reading could make of one a selector
+    /// selected when made (D6): one of those it can't tell between, selected or not.</summary>
+    Candidate,
 }
 
 /// <summary>

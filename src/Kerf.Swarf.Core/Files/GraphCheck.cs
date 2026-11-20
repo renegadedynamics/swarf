@@ -439,9 +439,10 @@ internal static class GraphCheck
             }
 
             // The shape's box, always (D6), so a place can be compared as a fraction of it.
-            if (expect.Shape is not { } shape || !Box(shape))
+            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
             {
-                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of: at, three finite numbers, and size, three from 0.");
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (at, three finite numbers, and size, three from 0) " +
+                                             "and the mean of the shape's vertices (mean, three finite numbers).");
             }
 
             // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
