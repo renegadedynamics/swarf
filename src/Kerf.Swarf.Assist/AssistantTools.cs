@@ -947,9 +947,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var changed = false;
         _notes.Clear();
         _said = null;
+        // A mistake in the request is the tools' answer, not a fault in Swarf: taken out of the command before the store
+        // sees it (which would say it to the maker as a fault), and thrown here once nothing has changed.
+        AssistException? refused = null;
         workspace.Apply(s =>
         {
-            var a = command(s);
+            AppState a;
+            try
+            {
+                a = command(s);
+            }
+            catch (AssistException e)
+            {
+                refused = e;
+                return s;
+            }
+
             changed = !ReferenceEquals(a.Graph, s.Graph);
             if (!changed)
             {
@@ -959,7 +972,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.
             if (GraphFile.Fault(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
             {
-                throw new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
+                refused = new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
+                return s;
             }
 
             // What this call said, if anything: an account left from an earlier edit isn't this call's to report. A call
@@ -986,6 +1000,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 History = new History(Commands.Pushed(s.History.Undo, new Step(s.Graph, s.Told)), Schematiq.Collections.SchematiqList.Empty<Step>()),
             };
         });
+        if (refused is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refused);
+        }
+
         if (!changed && mustChange is not null)
         {
             throw new AssistException(mustChange);

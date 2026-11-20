@@ -18,7 +18,8 @@ public interface IWorkspace
 
     AppState State { get; }
 
-    /// <summary>Runs a command against the state.</summary>
+    /// <summary>Runs a command against the state. A fault in Swarf's own code while it runs is said by the store and
+    /// thrown here as a <see cref="SwarfFaultException"/>, saying what it left changed, so a tool's reply can say so.</summary>
     void Apply(Func<AppState, AppState> command);
 
     /// <summary>Finishes when every node's result (and each function's preview) has been worked out.</summary>
@@ -49,7 +50,13 @@ public sealed class FileWorkspace : IWorkspace
 
     public AppState State => _store.State;
 
-    public void Apply(Func<AppState, AppState> command) => _store.Dispatch(command);
+    public void Apply(Func<AppState, AppState> command)
+    {
+        if (_store.Dispatch(command) is { } fault)
+        {
+            throw new SwarfFaultException(fault);
+        }
+    }
 
     public async Task Settle(CancellationToken cancellationToken = default)
     {

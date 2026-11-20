@@ -293,6 +293,11 @@ public static class McpTools
         {
             return Error(e.Message);
         }
+        catch (SwarfFaultException e)
+        {
+            // A fault in Swarf while the tool's command ran: its words say what the model was left as, with the detail.
+            return Error(e.Message);
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Not a mistake in the request but Swarf failing: loud, with what failed, never a bare "an error occurred".

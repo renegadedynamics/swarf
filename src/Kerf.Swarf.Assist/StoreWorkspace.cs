@@ -17,7 +17,17 @@ public sealed class StoreWorkspace(AppStore store, Action<Action> onUi) : IWorks
     // The state is immutable, so reading it from the assistant's thread is safe; changing it is the UI thread's.
     public AppState State => store.State;
 
-    public void Apply(Func<AppState, AppState> command) => onUi(() => store.Dispatch(command));
+    public void Apply(Func<AppState, AppState> command)
+    {
+        // The fault is caught and said on the UI thread, by the store; it is thrown here, on the assistant's own thread,
+        // so the reply says it, whatever the UI thread's dispatcher does with an exception thrown inside it.
+        SwarfFault? fault = null;
+        onUi(() => fault = store.Dispatch(command));
+        if (fault is not null)
+        {
+            throw new SwarfFaultException(fault);
+        }
+    }
 
     public async Task Settle(CancellationToken cancellationToken = default)
     {

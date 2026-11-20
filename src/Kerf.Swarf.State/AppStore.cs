@@ -24,7 +24,21 @@ public sealed class AppStore
     /// <param name="time">The clock <see cref="Patience"/> is measured by: the system's, but for tests.</param>
     public AppStore(Action<Action> post, Registry? registry = null, Evaluator? evaluator = null, TimeProvider? time = null)
     {
-        _post = post;
+        // Everything the store posts to the UI thread (results arriving, what selectors remember being given to them,
+        // patience running out) passes the same boundary as a command: a fault in it is said, not left to end the app.
+        _post = action => post(() =>
+        {
+            // A command dispatched by that work (the results put in the state) is part of it, and said as it is.
+            _posting++;
+            try
+            {
+                Guarded(FaultDuring.Results, action);
+            }
+            finally
+            {
+                _posting--;
+            }
+        });
         _time = time ?? TimeProvider.System;
         Registry = registry ?? Registry.Default;
         _evaluator = evaluator ?? new Evaluator(Registry);
@@ -41,28 +55,102 @@ public sealed class AppStore
     public event Action<string>? Refused;
 
     /// <summary>
-    /// Whether a store throws on an edit that would leave a graph that can't be saved, rather than refusing it and
-    /// saying so: set by the tests, so that every test that edits through a store is also a test that no edit can do that.
+    /// Raised, on the UI thread, when a fault in Swarf's own code is caught at the store's boundary: a command that threw
+    /// (nothing changed), something that threw just after a change, or the store's own work between commands. The app
+    /// says it to the maker and writes it to its log (C23).
+    /// </summary>
+    public event Action<SwarfFault>? Faulted;
+
+    /// <summary>
+    /// Whether a store throws, rather than refusing and saying so, on an edit that would leave a graph that can't be
+    /// saved, and on a fault in Swarf's own code (a command that throws): set by the tests, so that every test that edits
+    /// through a store is also a test that no edit can do either, and fails loudly where one does, as before the net.
     /// </summary>
     public static bool StrictByDefault { get; set; }
 
-    /// <summary>Whether this store throws on such an edit (<see cref="StrictByDefault"/>), or refuses it and raises
-    /// <see cref="Refused"/>, as the app's does.</summary>
+    /// <summary>Whether this store throws on such an edit or fault (<see cref="StrictByDefault"/>), or refuses the edit
+    /// and raises <see cref="Refused"/>, and catches the fault and raises <see cref="Faulted"/>, as the app's does.</summary>
     public bool Strict { get; init; } = StrictByDefault;
 
     /// <summary>Finishes when the latest evaluation has finished (for tests and for saving thumbnails later).</summary>
     public Task Idle => _idle.Task;
 
-    /// <summary>Runs a command. One that returns the same state changes nothing and raises nothing.</summary>
-    public void Dispatch(Func<AppState, AppState> command)
+    /// <summary>
+    /// Runs a command. One that returns the same state changes nothing and raises nothing. This is the boundary for
+    /// faults in Swarf's own code (C23): a command that throws leaves the state exactly as it was (the same object, no
+    /// undo step), and the fault is raised as <see cref="Faulted"/> and returned, never thrown (unless the store is
+    /// <see cref="Strict"/>). A caller that answers someone else (an assistant's tool) reads what is returned; the rest
+    /// can ignore it, as the fault has been said.
+    /// </summary>
+    /// <returns>The fault, if the command or what followed it threw; null otherwise.</returns>
+    public SwarfFault? Dispatch(Func<AppState, AppState> command)
     {
         var before = State;
+        AppState after;
+        try
+        {
+            // Everything that can be worked out before the state changes is, so that a throw anywhere in it changes nothing.
+            if (Next(before, command) is not { } next)
+            {
+                return null;
+            }
+
+            after = next;
+        }
+        catch (Exception e) when (Catches(e))
+        {
+            return Fault(e, _posting > 0 ? FaultDuring.Results : FaultDuring.Command);
+        }
+
+        return Guarded(_posting > 0 ? FaultDuring.Results : FaultDuring.AfterChange, () => Commit(before, after));
+    }
+
+    // How deep the store is in its own posted work (see the constructor).
+    private int _posting;
+
+    // Whether the store catches a throw: never in a strict store (the tests'), where it must fail what caused it; never
+    // cancellation, which is its caller's to handle; never a fault that leaves nothing sound to carry on with.
+    private bool Catches(Exception e) => !Strict && e is not OperationCanceledException && !SwarfFault.Fatal(e);
+
+    // Runs the store's own work, catching a fault in it (see Dispatch).
+    private SwarfFault? Guarded(FaultDuring during, Action work)
+    {
+        try
+        {
+            work();
+            return null;
+        }
+        catch (Exception e) when (Catches(e))
+        {
+            // Nothing may then wait for ever on what didn't finish: an assistant's call waiting for the results, say. If
+            // the run that shows results has finished, what it was owed is given up on (each selector still owed warns
+            // that nothing is remembered, as when patience runs out), and Idle finishes.
+            if (_finished)
+            {
+                (_patience, _patient) = (Stop(_patience), null);
+                _idle.TrySetResult();
+            }
+
+            return Fault(e, during);
+        }
+    }
+
+    private SwarfFault Fault(Exception e, FaultDuring during)
+    {
+        var fault = new SwarfFault(e, during, _time.GetUtcNow());
+        Faulted?.Invoke(fault);
+        return fault;
+    }
+
+    // The next state, and nothing else changed: null if the command changes nothing (or the edit is refused).
+    private AppState? Next(AppState before, Func<AppState, AppState> command)
+    {
         // Whatever the command, the selected node stays in sight: a node selected inside a collapsed block, or moved
         // into one, expands what holds it (C8, folding).
         var after = Commands.Reveal(command(before));
         if (ReferenceEquals(before, after))
         {
-            return;
+            return null;
         }
 
         var edited = !ReferenceEquals(before.Graph, after.Graph);
@@ -102,13 +190,27 @@ public sealed class AppStore
                 }
 
                 Refused?.Invoke(said);
-                return;
+                return null;
             }
         }
 
         if (edited)
         {
-            after = Commands.WithResults(after, after.Graph, new Dictionary<NodeId, Value>(), evaluating: true, new Dictionary<SelectorPlace, Value>());
+            return Commands.WithResults(after, after.Graph, new Dictionary<NodeId, Value>(), evaluating: true, new Dictionary<SelectorPlace, Value>());
+        }
+
+        // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
+        return before.Editing != after.Editing || before.PreviewWith != after.PreviewWith
+            ? Commands.WithResults(after, after.Graph, after.Results, evaluating: true)
+            : after;
+    }
+
+    // The next state made the state, and what follows from it started and said.
+    private void Commit(AppState before, AppState after)
+    {
+        var edited = !ReferenceEquals(before.Graph, after.Graph);
+        if (edited)
+        {
             State = after;
             if (!ReferenceEquals(before.Document, after.Document))
             {
@@ -120,8 +222,6 @@ public sealed class AppStore
         }
         else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
         {
-            // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
-            after = Commands.WithResults(after, after.Graph, after.Results, evaluating: true);
             State = after;
             Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
         }
