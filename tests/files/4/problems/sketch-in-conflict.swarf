@@ -1,0 +1,117 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 2,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "ik5uw6jkma",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "35asnez9sj",
+              "name": "a",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "vector": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    10,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "irnm8fmzhq",
+              "name": "b",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "vector": [
+                    10,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    10,
+                    10,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "ca8agaizwm",
+              "name": "c",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "vector": [
+                    10,
+                    10,
+                    0
+                  ],
+                  "unit": "mm"
+                },
+                "end": {
+                  "vector": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4jj6t3krka",
+              "operation": "dimension.angle",
+              "arguments": {
+                "a": {
+                  "node": "35asnez9sj"
+                },
+                "b": {
+                  "node": "irnm8fmzhq"
+                },
+                "value": {
+                  "number": 80,
+                  "unit": "deg"
+                }
+              }
+            },
+            {
+              "id": "qy3ghvnmz8",
+              "operation": "constraint.perpendicular",
+              "arguments": {
+                "a": {
+                  "node": "35asnez9sj"
+                },
+                "b": {
+                  "node": "irnm8fmzhq"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

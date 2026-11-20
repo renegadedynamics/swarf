@@ -1,0 +1,98 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 2,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "h9f85wwtcj",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "uwh4u37t7c",
+      "operation": "op.fillet",
+      "arguments": {
+        "shape": {
+          "node": "h9f85wwtcj"
+        },
+        "edges": {
+          "call": "select.edges",
+          "arguments": {
+            "shape": {
+              "node": "h9f85wwtcj"
+            },
+            "steps": {
+              "text": ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()"
+            }
+          }
+        },
+        "radius": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "pmvfm8rzfh",
+      "operation": "op.fillet",
+      "arguments": {
+        "shape": {
+          "node": "uwh4u37t7c"
+        },
+        "edges": {
+          "call": "select.edges",
+          "arguments": {
+            "shape": {
+              "node": "uwh4u37t7c"
+            },
+            "steps": {
+              "text": ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"
+            }
+          }
+        },
+        "radius": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "qi5fb8t3w7",
+      "operation": "op.fillet",
+      "arguments": {
+        "shape": {
+          "node": "pmvfm8rzfh"
+        },
+        "edges": {
+          "call": "select.edges",
+          "arguments": {
+            "shape": {
+              "node": "pmvfm8rzfh"
+            },
+            "steps": {
+              "text": ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()"
+            }
+          }
+        },
+        "radius": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

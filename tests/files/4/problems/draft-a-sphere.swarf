@@ -1,0 +1,42 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 2,
+  "settings": {},
+  "nodes": [
+    {
+      "id": "79ksruf9jc",
+      "operation": "part.sphere",
+      "arguments": {
+        "radius": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "rzdsgjgk3y",
+      "operation": "op.draft",
+      "arguments": {
+        "shape": {
+          "node": "79ksruf9jc"
+        },
+        "faces": {
+          "call": "select.faces",
+          "arguments": {
+            "shape": {
+              "node": "79ksruf9jc"
+            },
+            "steps": {
+              "text": ""
+            }
+          }
+        },
+        "angle": {
+          "number": 5,
+          "unit": "deg"
+        }
+      }
+    }
+  ]
+}
