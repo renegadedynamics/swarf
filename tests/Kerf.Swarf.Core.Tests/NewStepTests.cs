@@ -250,7 +250,7 @@ public sealed class NewStepTests
     [MemberData(nameof(Refused))]
     public void A_step_the_app_and_the_tools_could_not_have_made_is_refused_saying_where(string selector, string expected)
     {
-        var file = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "{{(selector.Contains("\"faces\", \"of\"", StringComparison.Ordinal) && selector.StartsWith("{ \"select\": \"faces\"", StringComparison.Ordinal) ? "select.faces" : "select.edges")}}", "arguments": { "select": {{selector}} } } ] }""";
+        var file = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "{{(selector.Contains("\"faces\", \"of\"", StringComparison.Ordinal) && selector.StartsWith("{ \"select\": \"faces\"", StringComparison.Ordinal) ? "select.faces" : "select.edges")}}", "arguments": { "select": {{selector}} } } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(file));
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
     }
