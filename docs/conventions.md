@@ -200,12 +200,16 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     node below onto the step added, where its input can take what that step gives. That an added step takes its base's
     place for everything below, said, is D2's, with F3b.)
   - **A display.** Where a node's lead, or another solid or sketch it takes, refers to the node directly before it, the
-    list joins the two by its rail and leaves that input out of the node's text; every other input, and any path, is
-    named (`Tree.Joined`, `Tree.Joins`). The inspector always names the input, with an arrow at the node before; it
+    list joins the two by its rail (`Tree.Joined`, `Tree.Joins`). Only the lead is left out of the node's text; every
+    other input, and any path, is written, and where an operation takes two shapes each is labelled with its
+    parameter's name (`Cut: tool cyl`; `Cut: target cyl, tool plate`), so two rows that read alike use the same nodes
+    in the same places. An unnamed node before reads "the node before", never its place (`joined to the node before`),
+    and a selector whose solid was taken away reads `top edges of (no solid)`. The inspector always names the input, with an arrow at the node before; it
     has no "The node above" source. A run is adjacent nodes joined so, read from the references, and moves together.
     The rail is for the lead and for solids and sketches, not the lead alone as D1 has it, until each operation's lead
     is the right one (F3b, F5): a Cut's tool, and a selector's solid, are joined today and stay so.
-  - **Names on demand.** A reference to the node directly before, in an input the rail shows, needs no name. When an
+  - **Names on demand.** A reference to the node directly before, in an input the rail shows, needs no name: the row
+    writes it "the node before". When an
     edit leaves any other reference to an unnamed node, the node is named in the same undo step (`Names.OnDemand`).
   - **Delete** hands nothing on: each input that used the deleted node is taken away, and its node says what it needs.
     An input whose parameter has a default would then use the default unseen, so that input keeps its reference, and

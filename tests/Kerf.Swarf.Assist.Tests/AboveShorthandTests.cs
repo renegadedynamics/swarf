@@ -36,7 +36,7 @@ public sealed class AboveShorthandTests
         Assert.DoesNotContain("above", GraphFile.Write(graph), StringComparison.Ordinal);
 
         // What the tools print names the node: by its place, as it has no name.
-        Assert.Contains("Cut: plate, node 2", cut, StringComparison.Ordinal);
+        Assert.Contains("Cut: target plate, tool node 2", cut, StringComparison.Ordinal);
         Assert.DoesNotContain("the node above", await tools.Show(Token), StringComparison.Ordinal);
         var described = await tools.Describe("3", Token);
         Assert.Contains("tool = node 2", described, StringComparison.Ordinal);

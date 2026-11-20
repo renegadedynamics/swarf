@@ -37,8 +37,11 @@ how to use it all.
   something else), and **deleting a node** leaves each input that used it missing, with its node saying what it needs,
   never pointed at the node before. An input with a default (a size, a condition) keeps its reference and says the node
   has gone, since it would otherwise go back to its default unseen. Where a node works on the one directly before it,
-  the list joins them with the rail and leaves the input out of the node's text; otherwise the text names it, and
-  Swarf names the node if it had no name. The inspector always names an input, with an arrow at the node before:
+  the list joins them with the rail and leaves that input out of the node's text, if it is what the node mainly works
+  on; anything else is written, and a node taking two shapes says which is which (`Cut: tool cyl`). An unnamed node
+  before is written "the node before"; a node further up is named, and Swarf names it if it had no name. Inside an if
+  or a loop, a new extrusion, hole or other feature is joined to what the block works on (in a loop, each pass's
+  result), not to the solid the first pass started from. The inspector always names an input, with an arrow at the node before:
   "The node above" is no longer in its lists. A reference to the node directly before now counts as joined however it
   was made, so such nodes move together, and moved on their own (Shift) follow the new order, asked first as before.
 - **If, Switch and the loops take From:** what they work on, said by the node and no longer found by its place. An empty
