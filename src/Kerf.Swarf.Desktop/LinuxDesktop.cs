@@ -11,10 +11,10 @@ namespace Kerf.Swarf.Desktop;
 /// </summary>
 internal static class LinuxDesktop
 {
-    /// <summary>The AppImage Swarf is running from: $APPIMAGE, which the AppImage's runtime sets to its real path (also
-    /// when it's extracted and run, without FUSE); null when Swarf isn't an AppImage.</summary>
+    /// <summary>The AppImage Swarf is running from, or null when Swarf isn't running from one of its own: not $APPIMAGE
+    /// alone, which a program started from inside another AppImage inherits (RunningAppImage says how it's told).</summary>
     public static string? AppImage() =>
-        OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } path && File.Exists(path) ? path : null;
+        OperatingSystem.IsLinux() ? RunningAppImage.Find(Environment.GetEnvironmentVariable, Environment.ProcessPath) : null;
 
     public static LinuxDesktopEntry Entry(string appImage) => new(
         LinuxDesktopEntry.DataHomeFrom(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), appImage);
