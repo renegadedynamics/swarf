@@ -93,11 +93,11 @@ public static partial class BuiltIn
                 textAlign: (AlignOf(i.Choice("across")), AlignOf(i.Choice("down"))));
             if (!result.TryGetValue(out var sketch))
             {
-                return ErrorValue.From(result.Error!);
+                return ErrorValue.From(result);
             }
 
             // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong).
-            return new SketchValue(sketch) { Warnings = [.. result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message)] };
+            return new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) };
         },
         Export = e => $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
                       $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
@@ -149,7 +149,7 @@ public static partial class BuiltIn
             : null;
 
     private static Value From(Result<Sketch> result) =>
-        result.TryGetValue(out var sketch) ? new SketchValue(sketch) : ErrorValue.From(result.Error!);
+        result.TryGetValue(out var sketch) ? new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) } : ErrorValue.From(result);
 
     private static Operation Regions() => new()
     {
@@ -178,11 +178,11 @@ public static partial class BuiltIn
             var result = Kerf.Modeling.Operations.MakeRegions(curves);
             if (!result.TryGetValue(out var sketch))
             {
-                return ErrorValue.From(result.Error!);
+                return ErrorValue.From(result);
             }
 
             // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong).
-            var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message).ToList();
+            var warnings = Notice.Of(result.Diagnostics);
             return new SketchValue(sketch) { Warnings = warnings };
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
@@ -255,11 +255,12 @@ public static partial class BuiltIn
             var warning = (id, result) switch
             {
                 ("sketch.cut", SketchValue k) when Same(k.Sketch.Area, i.Sketch("sketch").Area) =>
-                    "The tool doesn't touch the sketch: nothing was cut. Is the tool the right node, in the right place?",
-                ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) => "The sketch and the tool have nothing in common: the result is empty.",
+                    new Notice("swarf.cut-nothing", "The tool doesn't touch the sketch: nothing was cut.") { Try = "Is the tool the right node, in the right place?" },
+                ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) =>
+                    new Notice("swarf.intersect-empty", "The sketch and the tool have nothing in common: the result is empty.") { Try = "Is the tool the right node, in the right place?" },
                 _ => null,
             };
-            return warning is null ? result : result with { Warnings = [warning] };
+            return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
         },
         Export = e => $"{e["sketch"]}.{method}({e["tool"]}).Value",
     };
@@ -313,7 +314,7 @@ public static partial class BuiltIn
             var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
             if (!result.TryGetValue(out var shape))
             {
-                return ErrorValue.From(result.Error!);
+                return ErrorValue.From(result);
             }
 
             // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
@@ -454,9 +455,13 @@ public static partial class BuiltIn
             }
             catch (ArgumentException e)
             {
-                // Sections with different numbers of holes, which a maker's sketches can easily have: Kerf's words, as the
-                // node's error.
-                return new ErrorValue("swarf.loft", $"The sections can't be lofted: {e.Message}");
+                // Sections with different numbers of holes, which a maker's sketches can easily have, and which Kerf
+                // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17).
+                return new ErrorValue("swarf.loft", "The sections can't be lofted.")
+                {
+                    Try = "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.",
+                    Detail = e.Message,
+                };
             }
         },
         Export = e => Combined(e, $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),

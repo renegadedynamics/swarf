@@ -31,7 +31,7 @@ public static class Pictures
         var mesh = s.Mesh(Renderer.DefaultMeshOptions(s));
         if (!mesh.TryGetValue(out var m))
         {
-            throw new AssistException($"Kerf couldn't mesh the result to draw it: {mesh.Error!.Message}");
+            throw new AssistException($"Kerf couldn't mesh the result to draw it. Kerf: {mesh.Error!.Message}");
         }
 
         var item = new SceneItem(m, Face);
@@ -49,14 +49,14 @@ public static class Pictures
         var image = Renderer.Render(new Kerf.Drawing.Scene(item), camera, new RenderOptions { Width = width, Height = height });
         if (!image.TryGetValue(out var picture))
         {
-            throw new AssistException($"Kerf couldn't draw the result: {image.Error!.Message}");
+            throw new AssistException($"Kerf couldn't draw the result. Kerf: {image.Error!.Message}");
         }
 
         using var stream = new MemoryStream();
         var written = Kerf.Drawing.Png.Write(picture, stream);
         if (written.IsFailure)
         {
-            throw new AssistException($"Kerf couldn't write the picture: {written.Error!.Message}");
+            throw new AssistException($"Kerf couldn't write the picture. Kerf: {written.Error!.Message}");
         }
 
         return stream.ToArray();

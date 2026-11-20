@@ -99,6 +99,6 @@ public sealed class SketchModeUiTests
         var node = view.Store.State.Graph.Nodes[1];
         Assert.DoesNotContain("horizontal top", Kerf.Swarf.Core.Sketching.SketchNodes.Text(node).Text);
         // Without it the slot can turn: said.
-        Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.StartsWith("Not fully constrained", StringComparison.Ordinal));
+        Assert.Contains(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal));
     }
 }

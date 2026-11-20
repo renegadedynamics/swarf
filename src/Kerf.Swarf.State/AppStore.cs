@@ -146,7 +146,11 @@ public sealed class AppStore
                 {
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(node.Id, new ErrorValue("swarf.evaluator-failed", $"Swarf couldn't work this out: {e.Message}"));
+                        results.TryAdd(node.Id, new ErrorValue("swarf.evaluator-failed", "Swarf couldn't work this out.")
+                        {
+                            Try = "This is a fault in Swarf: please report it, with the file.",
+                            Detail = e.Message,
+                        });
                     }
                 }
 

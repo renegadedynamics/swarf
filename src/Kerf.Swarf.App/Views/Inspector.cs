@@ -379,6 +379,14 @@ public sealed partial class Inspector : UserControl
                     Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
                     Children = { Icons.Create(Icons.CircleAlert, 16, Tokens.Error), message },
                 });
+
+                // What to try, where, and Kerf's own words under the message (D17); a "not run" names its cause.
+                if (e.IsNotRun && e.Cause is { } cause && S.Graph.Find(cause) is { } failed)
+                {
+                    _properties.Children.Add(Property("Cause", failed.Node.Name ?? Tree.Label(S.Graph, cause)));
+                }
+
+                Explanation(e.Try, e.Where, e.Detail, "Result.error");
                 _properties.Children.Add(Property("Code", e.Code));
                 break;
             }
@@ -441,21 +449,50 @@ public sealed partial class Inspector : UserControl
         }
     }
 
+    /// <summary>Under an error's or a warning's message (D17): what to try, the places it concerns, and Kerf's own words,
+    /// smaller and muted, so they're there to read but the message is what reads first.</summary>
+    private void Explanation(string? tryThis, IReadOnlyList<Place> where, string? detail, string name)
+    {
+        void Line(string text, string part)
+        {
+            var line = Ui.Text(text, Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = $"{name}.{part}";
+            _properties.Children.Add(line);
+        }
+
+        if (tryThis is not null)
+        {
+            Line($"Try: {tryThis}", "try");
+        }
+
+        if (where.Count > 0)
+        {
+            Line($"Where: {NodeText.Places(where)}.", "where");
+        }
+
+        if (detail is not null)
+        {
+            Line($"Kerf: {detail}", "detail");
+        }
+    }
+
     /// <summary>The result's warnings (loud, not wrong), and for a selection that has changed, a way to accept it.</summary>
     private void Warnings(Node node, Value value)
     {
         foreach (var warning in value.Warnings)
         {
-            var text = Ui.Text(warning, Tokens.TextBody, Tokens.Warning);
+            var text = Ui.Text(warning.Message, Tokens.TextBody, Tokens.Warning);
             text.TextWrapping = TextWrapping.Wrap;
             text.Name = "Result.warning";
             var icon = Icons.Create(Icons.CircleAlert, 16, Tokens.Warning);
             icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
             DockPanel.SetDock(icon, Dock.Left);
             _properties.Children.Add(new DockPanel { Children = { icon, text } });
+            Explanation(warning.Try, warning.Where, warning.Detail, "Result.warning");
         }
 
-        if (value.Warnings.Any(w => w.Contains("unlike when it was made", StringComparison.Ordinal)))
+        if (value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
         {
             var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, node.Id)));
             remember.Name = "Remember";

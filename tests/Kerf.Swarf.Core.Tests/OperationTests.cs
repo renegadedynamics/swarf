@@ -182,7 +182,7 @@ public sealed class OperationTests
     {
         var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(".Numbered(3, 7)"))));
         var edges = Assert.IsType<EdgesValue>(v);
-        Assert.Contains("Picked by number (edge 3, 7)", Assert.Single(edges.Warnings));
+        Assert.Contains("Picked by number (edge 3, 7)", Assert.Single(edges.Warnings).Message);
     }
 
     [Theory]
@@ -190,7 +190,7 @@ public sealed class OperationTests
     [InlineData(".Where(GeomType.Square)", "\"Square\" isn't a geometry type Kerf knows")]
     [InlineData(".Numbered(99)", "There is no edge 99: the solid has 12")]
     [InlineData(".ParallelTo(Axis.Z).Numbered(1)", "must be the selector's only step")]
-    [InlineData(".GroupBy(ShapeKey.Radius).Last()", "Kerf can't apply these steps to the solid's edges")]
+    [InlineData(".GroupBy(ShapeKey.Radius).Last()", "The step .GroupBy(ShapeKey.Radius).Last() can't be applied to the solid's edges")]
     public async Task A_selector_that_cant_be_read_or_applied_says_why(string steps, string expected)
     {
         var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(steps))));

@@ -50,7 +50,7 @@ public sealed class PatternTests
     {
         var half = Half(from: 3);
         var value = await Last([.. half, MirrorNode("join", half[1])]);
-        Assert.Contains("The mirror doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings));
+        Assert.Contains("The mirror doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings).Message);
     }
 
     [Fact]
@@ -133,6 +133,6 @@ public sealed class PatternTests
         var results = await new Evaluator().Evaluate(Graph.Of(cylinder, pattern), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[pattern.Id]);
         Assert.Equal("swarf.empty-cut", error.Code);
-        Assert.Contains("not the one the pattern copies", error.Message, StringComparison.Ordinal);
+        Assert.Contains("not the one the pattern copies", error.Try, StringComparison.Ordinal);
     }
 }

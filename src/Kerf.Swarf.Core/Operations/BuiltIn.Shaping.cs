@@ -70,8 +70,13 @@ public static partial class BuiltIn
             }
             catch (ArgumentException e)
             {
-                // A sphere's or a spline's face, or faces of another solid: Kerf's words, as the node's error.
-                return new ErrorValue("swarf.draft", $"Those faces can't be drafted: {e.Message}");
+                // A sphere's or a spline's face, or faces of another solid, which Kerf 0.8.0 refuses with an exception
+                // and no code: said in Swarf's words, Kerf's kept as the detail (D17).
+                return new ErrorValue("swarf.draft", "Those faces can't be drafted.")
+                {
+                    Try = "Draft only flat faces and the sides of cylinders and cones, selected from the solid this node drafts.",
+                    Detail = e.Message,
+                };
             }
         },
         Export = e => $"Draft({e["shape"]}, {e["faces"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}), {e["angle"]}).Value",

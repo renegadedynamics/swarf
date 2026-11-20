@@ -460,9 +460,9 @@ public sealed partial class Drawing
     /// <summary>
     /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension node's, by name, or one written in
     /// the drawing. Or why not, naming the line: a value of the wrong kind, a node that isn't there, an id Kerf doesn't
-    /// know.
+    /// know; with Kerf's own words as the detail where it was Kerf that refused.
     /// </summary>
-    public (ConstrainedSketch? Sketch, string? Problem) Build(IReadOnlyDictionary<string, Value> nodes)
+    public (ConstrainedSketch? Sketch, string? Problem, string? Detail) Build(IReadOnlyDictionary<string, Value> nodes)
     {
         var sketch = new ConstrainedSketch(Plane.XY);
         foreach (var line in Lines)
@@ -470,7 +470,7 @@ public sealed partial class Drawing
             var (next, problem) = Shape(line);
             if (problem is not null)
             {
-                return (null, $"Line {line.Number}: {problem}");
+                return (null, $"Line {line.Number}: {problem}", null);
             }
 
             try
@@ -478,19 +478,20 @@ public sealed partial class Drawing
                 var (added, refused) = Add(sketch, line, next!, nodes);
                 if (refused is not null)
                 {
-                    return (null, $"Line {line.Number}: {refused}");
+                    return (null, $"Line {line.Number}: {refused}", null);
                 }
 
                 sketch = added!;
             }
             catch (ArgumentException e)
             {
-                // Kerf's word for misuse: an id it doesn't know, the wrong kind of entity, a negative length.
-                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): {e.Message}");
+                // Kerf's word for misuse (an id it doesn't know, the wrong kind of entity, a negative length): the line
+                // named in Swarf's words, Kerf's kept as the detail (D17).
+                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): Kerf can't add this to the sketch.", e.Message);
             }
         }
 
-        return (sketch, null);
+        return (sketch, null, null);
     }
 
     // A line's points and numbers, read and counted; or what's wrong with them.

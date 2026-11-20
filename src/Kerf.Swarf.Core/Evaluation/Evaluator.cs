@@ -192,6 +192,12 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
+            // A failure is this node's own until it is given to another (D17): what waits on it names it as the cause.
+            if (result.Value is ErrorValue { Cause: null, IsNotRun: false, Code: not "swarf.not-taken" } failed)
+            {
+                result = (failed with { Cause = node.Id }, result.FromCache);
+            }
+
             if (scope.Reported)
             {
                 Results[node.Id] = result.Value;
@@ -222,7 +228,7 @@ public sealed class Evaluator
             var (values, failure) = await Arguments(operation, node.Arguments, scope, index).ConfigureAwait(false);
             if (failure is not null)
             {
-                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input"));
+                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", failure, node.Id));
                 return failure;
             }
 
@@ -257,7 +263,7 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
-                            return new ErrorValue(e.Code, $"Its node \"{name}\" failed: {e.Message}");
+                            return e with { Message = $"Its node \"{name}\" failed: {e.Message}" };
                         }
 
                         named = named.SetItem(name, value);
@@ -272,7 +278,7 @@ public sealed class Evaluator
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
-                            return new ErrorValue(e.Code, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
+                            return e with { Message = $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}" };
                         }
                     }
 
@@ -313,7 +319,7 @@ public sealed class Evaluator
                     var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name);
                     foreach (var (id, done) in waiting)
                     {
-                        var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve");
+                        var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);
                         if (scope.Reported)
                         {
                             Results[id] = value;
@@ -338,7 +344,7 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
-                            return new ErrorValue(e.Code, $"Item {i} failed: {e.Message}");
+                            return e with { Message = $"Item {i} failed: {e.Message}" };
                         }
 
                         items.Add(value);
@@ -373,7 +379,7 @@ public sealed class Evaluator
                     var count = ((NumberValue)values[0]).Number;
                     if (count < 0 || count != Math.Floor(count))
                     {
-                        Mark(node.Blocks, ErrorValue.NotRun("the count"));
+                        Mark(node.Blocks, ErrorValue.NotRun("the count", null, node.Id));
                         return new ErrorValue("swarf.bad-count", $"A loop's count must be a whole number, 0 or more; it is {NumberValue.Format(count)}.");
                     }
 
@@ -473,7 +479,7 @@ public sealed class Evaluator
         }
 
         private static ErrorValue Failed(ErrorValue e, int pass, string what = "") =>
-            new(e.Code, $"Pass {pass + 1}{(what.Length > 0 ? $"'s {what}" : "")}: {e.Message}");
+            e with { Message = $"Pass {pass + 1}{(what.Length > 0 ? $"'s {what}" : "")}: {e.Message}" };
 
         // ----- Functions (C8)
 
@@ -511,7 +517,9 @@ public sealed class Evaluator
             var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
             var result = await Block(body).ConfigureAwait(false);
             return result is ErrorValue e && !e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal)
-                ? new ErrorValue(e.Code, $"In {function.Name}: {e.Message}")
+                // A failure in the body is the call's own, as the body's nodes aren't the graph's; one that came in
+                // through an input keeps the graph's node it started at.
+                ? e with { Message = $"In {function.Name}: {e.Message}", Cause = e.Cause is { } c && graph.Contains(c) ? c : null }
                 : result;
         }
 
@@ -542,12 +550,12 @@ public sealed class Evaluator
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
-            var inline = new List<string>();
+            var inline = new List<Notice>();
             for (var p = 0; p < values.Length; p++)
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call)
                 {
-                    inline.AddRange(values[p].Warnings.Select(w => $"{operation.Parameters[p].DisplayName}: {w}"));
+                    inline.AddRange(values[p].Warnings.Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
                 }
             }
 
@@ -611,8 +619,9 @@ public sealed class Evaluator
 
                 if (values[p] is ErrorValue error && !operation.Parameters[p].AcceptsErrors)
                 {
-                    // A failed input: an inline call's own error says what failed; another node's says not run (C10).
-                    return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p]));
+                    // A failed input: an inline call's own error says what failed; another node's says not run (C10),
+                    // naming the failure's root as its cause (D17).
+                    return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p], error));
                 }
 
                 // A group goes where a shape goes as its shape (Flow.ShapeOf); one with none says so.
@@ -729,7 +738,7 @@ public sealed class Evaluator
             var value = await root.ConfigureAwait(false);
             if (value is ErrorValue failed)
             {
-                return source == "" ? failed : ErrorValue.NotRun(source);
+                return source == "" ? failed : ErrorValue.NotRun(source, failed);
             }
 
             var at = "";
@@ -897,12 +906,25 @@ public sealed class Evaluator
         }
     }
 
-    // An operation's result, with any failure as an error value rather than an exception (C10). Cancellation passes.
+    // An operation's result, with any failure as an error value rather than an exception (C10), and Kerf's codes said
+    // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
     private static Value Safely(Operation operation, Inputs inputs)
     {
+        Value value;
         try
         {
-            return operation.Evaluate(inputs);
+            // Kerf's warnings about work that went ahead despite a problem (a sweep's frame, say), which reach a caller
+            // only through a scope: kept as the node's warnings, not dropped. Kerf 0.8.0 gives a scope's text but not
+            // its codes (WarningScope.Raised is internal), so they're Swarf's general warning, Kerf's words the detail.
+            using var raised = Kerf.Modeling.Warnings.Capture();
+            value = operation.Evaluate(inputs);
+            var said = value.Warnings.Select(w => w.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var more = raised.Messages.Where(said.Add)
+                             .Select(m => new Notice(Explain.KerfWarning, Explain.GeneralWarning) { Detail = m, Unexplained = true }).ToList();
+            if (more.Count > 0)
+            {
+                value = value with { Warnings = [.. value.Warnings, .. more] };
+            }
         }
         catch (OperationCanceledException)
         {
@@ -910,12 +932,18 @@ public sealed class Evaluator
         }
         catch (ModelingException e)
         {
-            return ErrorValue.From(e.Error);
+            value = ErrorValue.From(e.Diagnostics);
         }
         catch (Exception e)
         {
-            return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed: {e.Message}");
+            value = new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
+            {
+                Detail = e.Message,
+                Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
+            };
         }
+
+        return Explain.Value(operation.Id, operation.DisplayName, inputs, value);
     }
 
     /// <summary>A computation in progress, how many runs want it (read and written under the evaluator's lock), and

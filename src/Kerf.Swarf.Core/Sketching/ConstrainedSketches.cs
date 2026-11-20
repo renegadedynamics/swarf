@@ -19,7 +19,14 @@ public static class ConstrainedSketches
     /// failed solve stopped, if it did), so each of the sketch's nodes can be given its part.</summary>
     public sealed record Outcome(Value Result, Drawing? Drawing = null, SketchSolution? Solution = null, bool Failed = false);
 
+    /// <summary>A drawing worked out, its errors and warnings said in Swarf's words, Kerf's kept as their detail (D17).</summary>
     public static Outcome Solve(string text, IReadOnlyDictionary<string, Value> nodes)
+    {
+        var outcome = Solved(text, nodes);
+        return outcome with { Result = Explain.Value(Operations.Flow.Sketch, "Sketch", null, outcome.Result) };
+    }
+
+    private static Outcome Solved(string text, IReadOnlyDictionary<string, Value> nodes)
     {
         var (drawing, unreadable) = Drawing.Read(text);
         if (drawing is null)
@@ -33,32 +40,43 @@ public static class ConstrainedSketches
                                                    "that aren't construction either."), drawing);
         }
 
-        var (sketch, problem) = drawing.Build(nodes);
+        var (sketch, problem, detail) = drawing.Build(nodes);
         if (sketch is null)
         {
-            return new(new ErrorValue("swarf.drawing", problem!), drawing);
+            return new(new ErrorValue("swarf.drawing", problem!) { Detail = detail }, drawing);
         }
 
         var solved = sketch.Solve();
         if (!solved.TryGetValue(out var solution))
         {
             // Where it stopped, if Kerf says, so the nodes in conflict can be told.
-            return new(ErrorValue.From(solved.Error!), drawing, solved.TryGetInvalid(out var stopped) ? stopped : null, Failed: true);
+            // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
+            var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
+            var named = at?.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal).Select(Explain.Sketch).ToList() ?? [];
+            return new(ErrorValue.From(solved) with { Where = named }, drawing, at, Failed: true);
         }
 
-        var warnings = new List<string>();
-        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(i => i.Message));
+        var warnings = new List<Notice>();
+        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
         if (!solution.IsFullyConstrained)
         {
             var free = solution.FreeEntities.Select(f => $"{f.Id} ({string.Join(", ", f.Coordinates.Select(c => c.StartsWith(f.Id + ".", StringComparison.Ordinal) ? c[(f.Id.Length + 1)..] : c))})");
-            warnings.Add($"Not fully constrained: {solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left. " +
-                         $"Free: {string.Join("; ", free)}.");
+            warnings.Add(new Notice(NotFullyConstrained, $"Not fully constrained: {solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left. " +
+                                                       $"Free: {string.Join("; ", free)}.")
+            {
+                Try = "Add dimensions or constraints until nothing is free: a Fix holds a point where it is.",
+                Where = [.. solution.FreeEntities.Select(f => Explain.Sketch(f.Id))],
+            });
         }
 
         var unused = nodes.Keys.Except(drawing.DimensionNames, StringComparer.Ordinal).ToList();
         if (unused.Count > 0)
         {
-            warnings.Add($"The dimension node{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.");
+            warnings.Add(new Notice("swarf.unused-dimension", $"The dimension node{(unused.Count == 1 ? "" : "s")} {string.Join(", ", unused)} {(unused.Count == 1 ? "isn't" : "aren't")} used by the drawing.")
+            {
+                Try = "Use it in the drawing, or delete it.",
+                Where = [.. unused.Select(Explain.Sketch)],
+            });
         }
 
         // Its open curves (decision 2): a sketch of nothing else is a path, kept as its edges with no faces and nothing
@@ -73,10 +91,10 @@ public static class ConstrainedSketches
             var regions = Faces(drawing, solution);
             if (!regions.TryGetValue(out var made))
             {
-                return new(ErrorValue.From(regions.Error!), drawing, solution);
+                return new(ErrorValue.From(regions), drawing, solution);
             }
 
-            warnings.AddRange(regions.Diagnostics.Where(d => d.Severity == Severity.Warning).Select(d => d.Message));
+            warnings.AddRange(Notice.Of(regions.Diagnostics));
             if (drawing.Points.Count == 0 && edges.Count == 0)
             {
                 return new(new SketchValue(made) { Warnings = warnings }, drawing, solution);
@@ -91,6 +109,26 @@ public static class ConstrainedSketches
         var points = drawing.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
         return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, drawing, solution);
     }
+
+    /// <summary>The warning on a sketch with freedom left (C20).</summary>
+    public const string NotFullyConstrained = "swarf.sketch-free";
+
+    /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
+    public static Notice NoticeOf(SketchIssue issue) => new(issue.Code.Value, Explain.GeneralWarning)
+    {
+        Detail = issue.Message,
+        Where = [.. issue.Ids.Select(Explain.Sketch)],
+        Unexplained = true,
+    };
+
+    /// <summary>One of the solver's errors, as the error of the node it names: its code, its words as the detail.</summary>
+    public static ErrorValue ErrorOf(SketchIssue issue) => Explain.Error(Operations.Flow.Sketch, "Sketch", null, new ErrorValue(issue.Code.Value, Explain.General)
+    {
+        Detail = issue.Message,
+        Where = [.. issue.Ids.Select(Explain.Sketch)],
+        KerfCodes = [issue.Code.Value],
+        Unexplained = true,
+    });
 
     /// <summary>
     /// The faces a solution's curves enclose, construction left out: the node's result, and the faces sketch mode shows

@@ -796,10 +796,10 @@ public static partial class SketchNodes
         {
             foreach (var node in all)
             {
-                parts[node.Id] = node.Id == at ? error : ErrorValue.NotRun("the sketch's " + code);
+                parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(new ErrorValue(error.Code, $"{Label(sketch, at)}: {error.Message}"), parts);
+            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
         if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
@@ -867,11 +867,11 @@ public static partial class SketchNodes
                 ? byLine[k - 1] : (NodeId?)null;
             foreach (var node in all)
             {
-                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim())
-                    : ErrorValue.NotRun("the sketch's drawing");
+                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim()) { Cause = at }
+                    : ErrorValue.NotRun("the sketch's drawing", null, at ?? sketch.Id);
             }
 
-            return new Solved(outcome.Result is ErrorValue failure ? new ErrorValue(failure.Code, Named(failure.Message)) { Warnings = failure.Warnings } : outcome.Result, parts);
+            return new Solved(outcome.Result is ErrorValue failure ? failure with { Message = Named(failure.Message), Detail = failure.Detail is { } d ? Named(d) : null } : outcome.Result, parts);
         }
 
         var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
@@ -886,7 +886,7 @@ public static partial class SketchNodes
             var error = errors.FirstOrDefault(x => x.Ids.Contains(kerf));
             if (outcome.Failed)
             {
-                parts[id] = error is not null ? new ErrorValue("sketching.conflicting", error.Message) : ErrorValue.NotRun("the sketch's solve");
+                parts[id] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = id } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
                 continue;
             }
 
@@ -896,15 +896,15 @@ public static partial class SketchNodes
                 _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
-            var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(x => x.Message).ToList();
-            parts[id] = said.Count > 0 ? value with { Warnings = [.. said] } : value;
+            var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(ConstrainedSketches.NoticeOf).ToList();
+            parts[id] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
             if (nodes.First(n => n.Id == id).Name is { } name)
             {
                 named[name] = parts[id];
             }
         }
 
-        var result = outcome.Result is ErrorValue bad2 ? new ErrorValue(bad2.Code, Named(bad2.Message)) { Warnings = bad2.Warnings }
+        var result = outcome.Result is ErrorValue bad2 ? bad2 with { Message = Named(bad2.Message), Detail = bad2.Detail is { } d2 ? Named(d2) : null }
             : outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result;
         return new Solved(result, parts);
     }
