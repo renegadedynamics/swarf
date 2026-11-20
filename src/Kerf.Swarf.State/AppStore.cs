@@ -26,19 +26,7 @@ public sealed class AppStore
     {
         // Everything the store posts to the UI thread (results arriving, what selectors remember being given to them,
         // patience running out) passes the same boundary as a command: a fault in it is said, not left to end the app.
-        _post = action => post(() =>
-        {
-            // A command dispatched by that work (the results put in the state) is part of it, and said as it is.
-            _posting++;
-            try
-            {
-                Guarded(FaultDuring.Results, action);
-            }
-            finally
-            {
-                _posting--;
-            }
-        });
+        _post = action => post(() => Guarded(FaultDuring.Results, action));
         _time = time ?? TimeProvider.System;
         Registry = registry ?? Registry.Default;
         _evaluator = evaluator ?? new Evaluator(Registry);
@@ -57,7 +45,8 @@ public sealed class AppStore
     /// <summary>
     /// Raised, on the UI thread, when a fault in Swarf's own code is caught at the store's boundary: a command that threw
     /// (nothing changed), something that threw just after a change, or the store's own work between commands. The app
-    /// says it to the maker and writes it to its log (C23).
+    /// says it to the maker and writes it to its log (C23); a workspace on a file keeps it and throws it to the tool that
+    /// called. A store that isn't strict must have a listener: with none, the fault is thrown, never swallowed.
     /// </summary>
     public event Action<SwarfFault>? Faulted;
 
@@ -79,11 +68,15 @@ public sealed class AppStore
     /// Runs a command. One that returns the same state changes nothing and raises nothing. This is the boundary for
     /// faults in Swarf's own code (C23): a command that throws leaves the state exactly as it was (the same object, no
     /// undo step), and the fault is raised as <see cref="Faulted"/> and returned, never thrown (unless the store is
-    /// <see cref="Strict"/>). A caller that answers someone else (an assistant's tool) reads what is returned; the rest
+    /// <see cref="Strict"/>, or nothing listens to <see cref="Faulted"/>, when it would otherwise go unsaid). A caller that answers someone else (an assistant's tool) reads what is returned; the rest
     /// can ignore it, as the fault has been said.
     /// </summary>
     /// <returns>The fault, if the command or what followed it threw; null otherwise.</returns>
-    public SwarfFault? Dispatch(Func<AppState, AppState> command)
+    public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
+
+    // A fault is worded by what was being done: the store's own putting of results in the state is said as results, and
+    // every other dispatch as the change it is, even one made from a handler of that work's Changed (a real edit).
+    private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results)
     {
         var before = State;
         AppState after;
@@ -99,14 +92,11 @@ public sealed class AppStore
         }
         catch (Exception e) when (Catches(e))
         {
-            return Fault(e, _posting > 0 ? FaultDuring.Results : FaultDuring.Command);
+            return Fault(e, results ? FaultDuring.Results : FaultDuring.Command);
         }
 
-        return Guarded(_posting > 0 ? FaultDuring.Results : FaultDuring.AfterChange, () => Commit(before, after));
+        return Guarded(results ? FaultDuring.Results : FaultDuring.AfterChange, () => Commit(before, after));
     }
-
-    // How deep the store is in its own posted work (see the constructor).
-    private int _posting;
 
     // Whether the store catches a throw: never in a strict store (the tests'), where it must fail what caused it; never
     // cancellation, which is its caller's to handle; never a fault that leaves nothing sound to carry on with.
@@ -122,23 +112,34 @@ public sealed class AppStore
         }
         catch (Exception e) when (Catches(e))
         {
-            // Nothing may then wait for ever on what didn't finish: an assistant's call waiting for the results, say. If
-            // the run that shows results has finished, what it was owed is given up on (each selector still owed warns
-            // that nothing is remembered, as when patience runs out), and Idle finishes.
-            if (_finished)
+            try
             {
-                (_patience, _patient) = (Stop(_patience), null);
-                _idle.TrySetResult();
+                // Said first: whoever waits on Idle (an assistant's call) must find the fault already raised when it
+                // wakes, or it would reply as if nothing had gone wrong.
+                return Fault(e, during);
             }
-
-            return Fault(e, during);
+            finally
+            {
+                // Nothing may then wait for ever on what didn't finish: an assistant's call waiting for the results, say.
+                // If the run that shows results has finished, what it was owed is given up on (each selector still owed
+                // warns that nothing is remembered, as when patience runs out), and Idle finishes.
+                if (_finished)
+                {
+                    (_patience, _patient) = (Stop(_patience), null);
+                    _idle.TrySetResult();
+                }
+            }
         }
     }
 
     private SwarfFault Fault(Exception e, FaultDuring during)
     {
         var fault = new SwarfFault(e, during, _time.GetUtcNow());
-        Faulted?.Invoke(fault);
+        // A store that catches a fault and tells no one would turn a loud failure into a quiet one, which is the whole
+        // danger of a net: so a store nobody listens to throws it instead. Forgetting to listen is then loud too.
+        var faulted = Faulted ?? throw new InvalidOperationException(
+            $"Swarf met a fault in its own code, and nothing was listening for it (AppStore.Faulted), so it couldn't be said: {e.GetType().FullName}: {e.Message}", e);
+        faulted(fault);
         return fault;
     }
 
@@ -566,7 +567,7 @@ public sealed class AppStore
         {
             // The shown graph has settled and nothing it holds is waited for any longer: its results, held back while
             // the answer was on its way, are shown as they are, warning where nothing is remembered.
-            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections));
+            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections), results: true);
         }
 
         Idled();
@@ -619,6 +620,8 @@ public sealed class AppStore
     // debts).
     private void Settle(Owing owing)
     {
+        // Not awaited, and needn't be: it catches everything it meets and posts its answer, failure included, to the UI
+        // thread, where the store's boundary says any fault in what follows (C23).
         _ = Task.Run(async () =>
         {
             Selectors.Evaluation? evaluation = null;
@@ -852,7 +855,7 @@ public sealed class AppStore
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected));
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -860,6 +863,8 @@ public sealed class AppStore
             });
         }
 
+        // Not awaited, and needn't be: a failure of the evaluator is caught and said on every node, and what it gives is
+        // posted to the UI thread, under the store's boundary (C23).
         _ = Task.Run(async () =>
         {
             try

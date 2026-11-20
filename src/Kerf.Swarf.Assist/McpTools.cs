@@ -282,11 +282,9 @@ public static class McpTools
                 return Text(await work(new AssistantTools(workspace)).ConfigureAwait(false));
             }
 
-            var files = new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
-            var before = files.State.Graph;
-            var said = await work(new AssistantTools(files)).ConfigureAwait(false);
-            // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6).
-            var note = await GraphFiles.SaveIfEdited(file, files, before).ConfigureAwait(false);
+            // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6). A fault
+            // in Swarf is thrown before anything is saved, saying the file wasn't written.
+            var (said, note) = await GraphFiles.Work(file, files => work(new AssistantTools(files))).ConfigureAwait(false);
             return Text(note is null ? said : $"{said.TrimEnd()}\n{note}");
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
@@ -295,7 +293,7 @@ public static class McpTools
         }
         catch (SwarfFaultException e)
         {
-            // A fault in Swarf while the tool's command ran: its words say what the model was left as, with the detail.
+            // A fault in Swarf while the tool worked: its words say what the model, or the file, was left as, with the detail.
             return Error(e.Message);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -329,6 +327,11 @@ public static class McpTools
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
         {
             return Error(e.Message);
+        }
+        catch (SwarfFaultException e)
+        {
+            // A picture never writes its file; the fault's words say so of the file, or of the open graph.
+            return Error(file is null || e.File is not null ? e.Message : new SwarfFaultException(e.Fault, Path.GetFullPath(file)).Message);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

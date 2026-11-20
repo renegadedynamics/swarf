@@ -30,10 +30,19 @@ public interface IWorkspace
 /// A graph in memory, evaluated by the app's own store (C12, C15), so results and functions' previews are exactly as
 /// the app shows them. The store's posted work runs when <see cref="Settle"/> pumps it, as a UI thread would.
 /// </summary>
+/// <remarks>
+/// Nobody watches this store but the tool that made it (the command line, or <c>swarf mcp</c> on a file): there is no
+/// banner and no maker. So every fault in Swarf's own code that its store raises, opening the graph, in a command, or in
+/// the work <see cref="Settle"/> pumps, is kept here and thrown to the tool (<see cref="SwarfFaultException"/>), from the
+/// constructor, <see cref="Apply"/> and <see cref="Settle"/>; and once one has been, the workspace's state can't be
+/// trusted, so every later call throws it again and <see cref="GraphFiles.SaveIfEdited"/> refuses to save it. A tool's
+/// reply is then the fault, and the maker's file is never written over with what a fault left.
+/// </remarks>
 public sealed class FileWorkspace : IWorkspace
 {
     private readonly ConcurrentQueue<Action> _posted = new();
     private readonly AppStore _store;
+    private readonly List<SwarfFault> _faults = [];
 
     /// <param name="graph">The graph.</param>
     /// <param name="fileName">Its file's name, if it has one.</param>
@@ -41,25 +50,46 @@ public sealed class FileWorkspace : IWorkspace
     /// <param name="evaluator">An evaluator to share, so results already worked out elsewhere (by another workspace on the
     /// same graph) are served from its cache rather than worked out again; a new one if null.</param>
     public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null)
+        : this(graph, fileName, registry, evaluator, AppStore.StrictByDefault)
     {
-        _store = new AppStore(_posted.Enqueue, registry, evaluator);
-        _store.Dispatch(_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName });
+    }
+
+    /// <param name="graph">The graph.</param>
+    /// <param name="fileName">Its file's name, if it has one.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="evaluator">An evaluator to share.</param>
+    /// <param name="strict">Whether the store throws a fault's own exception on (the tests' stores, by default) or catches
+    /// it and raises it, as on the command line: the tests of that net make one that isn't, without changing the rest.</param>
+    /// <param name="open">The command that opens the graph, for those tests to make throw; Swarf's own otherwise.</param>
+    internal FileWorkspace(Graph graph, string? fileName, Registry? registry, Evaluator? evaluator, bool strict, Func<AppState, AppState>? open = null)
+    {
+        _store = new AppStore(_posted.Enqueue, registry, evaluator) { Strict = strict };
+        _store.Faulted += _faults.Add;
+        _store.Dispatch(open ?? (_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName }));
+        // A graph that couldn't be opened is never left as an empty one for a tool to add to and save over the file.
+        ThrowIfFaulted();
     }
 
     public Registry Registry => _store.Registry;
 
     public AppState State => _store.State;
 
+    /// <summary>The faults in Swarf's own code this workspace's store has raised: none, unless the workspace is broken.</summary>
+    public IReadOnlyList<SwarfFault> Faults => _faults;
+
+    /// <summary>The store, for the tests of the net, which reach into its work.</summary>
+    internal AppStore Store => _store;
+
     public void Apply(Func<AppState, AppState> command)
     {
-        if (_store.Dispatch(command) is { } fault)
-        {
-            throw new SwarfFaultException(fault);
-        }
+        ThrowIfFaulted();
+        _store.Dispatch(command);
+        ThrowIfFaulted();
     }
 
     public async Task Settle(CancellationToken cancellationToken = default)
     {
+        ThrowIfFaulted();
         while (!_store.Idle.IsCompleted || !_posted.IsEmpty)
         {
             while (_posted.TryDequeue(out var action))
@@ -67,12 +97,22 @@ public sealed class FileWorkspace : IWorkspace
                 action();
             }
 
+            // Results arriving, a fill or giving up that met a fault: the tool must not reply with what is left.
+            ThrowIfFaulted();
             if (!_store.Idle.IsCompleted)
             {
                 await Task.WhenAny(_store.Idle, Task.Delay(5, cancellationToken)).ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    private void ThrowIfFaulted()
+    {
+        if (_faults.Count > 0)
+        {
+            throw new SwarfFaultException(_faults[0]);
         }
     }
 

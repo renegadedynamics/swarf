@@ -73,8 +73,10 @@ public static class Program
             Console.WriteLine(await Run(args).ConfigureAwait(false));
             return 0;
         }
-        catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
+        catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException
+                                       or State.SwarfFaultException)
         {
+            // A fault in Swarf's own code says it's Swarf's, that the file wasn't written, and the detail.
             // Kerf's words, where Kerf couldn't write a file, after Swarf's (D17).
             await Console.Error.WriteLineAsync(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message).ConfigureAwait(false);
             return 1;
@@ -145,10 +147,14 @@ public static class Program
             return $"Made an empty graph, {path}.";
         }
 
-        var workspace = new FileWorkspace(await GraphFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
-        var tools = new AssistantTools(workspace);
-        var before = workspace.State.Graph;
-        var said = command switch
+        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6). A
+        // fault in Swarf is thrown before anything is saved, saying the file wasn't written.
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options)).ConfigureAwait(false);
+        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
+    }
+
+    private static async Task<string> Command(string command, AssistantTools tools, FileWorkspace workspace, List<string> rest, Dictionary<string, string> options) =>
+        command switch
         {
             "show" => await tools.Show().ConfigureAwait(false),
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -173,11 +179,6 @@ public static class Program
             "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
-
-        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6).
-        var note = await GraphFiles.SaveIfEdited(path, workspace, before).ConfigureAwait(false);
-        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
-    }
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
     {
