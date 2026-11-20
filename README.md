@@ -8,7 +8,7 @@ A CAD application for makers, built on [Kerf](https://github.com/renegadedynamic
 kernel. It runs on the desktop, with the aim of running in the browser through WebAssembly too.
 
 A Swarf model is a **graph**: a list of nodes, each holding an optional name, an operation and its result. A node works
-on the node above unless it names another, so a model reads top to bottom like a recipe and branches only where you ask
+on the node before it unless it names another, so a model reads top to bottom like a recipe and branches only where you ask
 it to. Because Kerf's values never change, every node's result is kept: you can look at the model as it was at any node,
 and editing a node recalculates only what depends on it. A graph can be exported as readable C# using Kerf.Modeling.
 

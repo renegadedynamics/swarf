@@ -39,6 +39,13 @@ beneath it. It runs one of them, and its result is the last node of the branch t
 taken", in grey, not as a failure. A **[Switch](/swarf/reference/operations/flow/flow-switch/)** runs the case whose
 value matches, or its *default*.
 
+An If, a Switch and each of the loops has an input called **From**: what it works on. A new one is given the node
+before it, like any node's first input, and you can choose another. An empty branch gives From as it is, so an If with
+an empty *else* reads "do this, or leave it alone". Inside the branches, a node that refers to the If itself means its
+From: the first node you add to a branch is given that. With no From, an empty branch is an error that says so, and so
+is a node inside that refers to the If. Groups and lists have no From: the nodes inside them refer to the nodes outside
+directly.
+
 **[Is error](/swarf/reference/operations/logic/value-is-error/)** is true when a node failed, so an If can try something
 else: a smaller fillet when the larger one doesn't fit, say.
 
@@ -46,8 +53,8 @@ else: a smaller fillet when the larger one doesn't fit, say.
 
 **[Repeat](/swarf/reference/operations/flow/flow-repeat/)** runs its nodes a number of times. Its variable counts the passes
 from 0, and nodes inside can use it by name ("pass of `drilled`") to place each copy. Each pass works on the last pass's
-result: on the first pass, the node above the loop; then whatever the last pass made. So a loop that cuts one hole a pass
-gives a plate with all the holes.
+result: on the first pass, the loop's **From**; then whatever the last pass made. Inside the loop, a node refers to the
+loop itself to mean that running result. So a loop that cuts one hole a pass gives a plate with all the holes.
 
 **[While](/swarf/reference/operations/flow/flow-while/)** tests a condition before each pass and
 **[Until](/swarf/reference/operations/flow/flow-until/)** after it. Both stop at a limit of passes (1,000 unless you
@@ -76,8 +83,8 @@ A **function** is a block of nodes with named inputs, which you can then use as 
 **Back to the graph** returns. While you edit it, its nodes show a preview worked out with its inputs' defaults (or a
 call's inputs, if you choose one).
 
-A function's nodes see only its inputs, not the graph's other nodes, so it works the same wherever it's used. Its first
-input takes the node above, as a built-in operation's solid does, so a call fits into a chain.
+A function's nodes see only its inputs, not the graph's other nodes, so it works the same wherever it's used. A new
+call's first input is given the node before it, as a built-in operation's solid is, so a call fits into a chain.
 
 ## Collapsing and expanding
 

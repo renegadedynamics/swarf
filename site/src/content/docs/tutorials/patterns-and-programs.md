@@ -32,7 +32,7 @@ Read it from the top:
 - **`pitch`** and **`half`** are worked out from them: the length divided by the number of holes, and half the length.
 - **`plate`** is a box whose length is `length`.
 - **`drilled`** is a **Repeat** node: it runs the nodes in its **body** `holes` times. Each pass works on the last
-  pass's result, starting from the node above, the plate, and its variable counts the passes from 0.
+  pass's result, starting from its **From**, the plate, and its variable counts the passes from 0.
 - In the body, a **Number**, `x`, works out the hole's x as an expression, `(pass + 0.5) × pitch − half`, so the holes
   are spread evenly about the middle; a **Vector** makes it a position.
 - The last node calls **Hole**, a function of this graph's: a cylinder of a radius, moved to a position, cut from a

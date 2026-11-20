@@ -17,6 +17,11 @@ keep it in Git if you use it.
 It doesn't hold results. When you open a file, Swarf works every node out again with Kerf, so what you see is always
 what the nodes make now.
 
+**Every input that is another node's result is written as a reference to that node,** by an id the node keeps for good
+(`"shape": { "node": "mcqe73p2a6" }`), whether it is the node before or one far above. Nothing in the file means "the
+node above". So comparing two versions shows every change of input: put a node between two others, and the new node is
+all that differs.
+
 **A graph saved by Swarf 0.1 opens in every 0.1 release, and gives the same results.** Swarf's tests keep graphs
 saved by 0.1 (every example, and every operation as a new node makes it), and every 0.1 build must open them and get
 the same solids, sketches and numbers.
@@ -90,8 +95,9 @@ again. Closing the tab with unsaved changes asks first; save to keep your work.
 ## Exporting as C#
 
 **Export as C#…** in the palette writes the graph as a C# file using Kerf.Modeling, the library Swarf is built on. It's
-meant to be read: one node is one line of code, named as the node is; a block is a C# block; a function is a method; the
-graph's parameters are the method's arguments, with their values as defaults. A named graph might export as:
+meant to be read: one node is one line of code, named as the node is, with each input written by the name of the node
+it uses; a block is a C# block, and a loop a `for` loop over a variable that starts as the loop's From; a function is a
+method; the graph's parameters are the method's arguments, with their values as defaults. A named graph might export as:
 
 ```csharp
 double width = 40.0;

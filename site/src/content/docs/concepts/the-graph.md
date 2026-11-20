@@ -42,35 +42,43 @@ nothing changes until it reads.
 
 Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's.
 
-## The node above
+## What a node works on
 
-Most nodes work on **the node above**. A fillet rounds the solid above it; a move moves it. That's why most models need
-no wiring at all: they read like a recipe, each step taking what the last one made.
+Most nodes work on **the node before them**. A fillet rounds the solid before it; a move moves it. A new node is given
+the node it's added after as what it works on (a fillet's Shape, an extrusion's Sketch), so most models need no wiring
+at all: they read like a recipe, each step taking what the last one made.
 
-"The node above" means whatever node is above now. If you insert a node between two others, the lower one now takes the
-new node. That's deliberate: it's how a recipe reads. When a node must keep its input whatever you insert, give that
-input a name instead.
+That input is a reference to the node itself, kept like any other, and not to "whatever is above". So **adding a node
+changes no other node**: put a Number, or a Cylinder for a hole, between a plate and its fillet, and the fillet still
+rounds the plate. **Deleting a node** never hands the nodes that used it something else: each is left with that input
+missing, and says what it needs ("Fillet needs Shape.") until you choose one. A size or a condition that used the
+deleted node says that the node has gone, rather than quietly going back to its default.
 
-Nodes joined this way form a **run**, and a run moves together. A thin rail in the left gutter joins its nodes, and
-turns purple for the run of the node you're on. A short bar at the top of a rail means the run's first node takes what
-its block starts from, so it stays first in its block.
+Where a node works on the node directly before it, the list joins the two with a thin **rail** in the left gutter and
+the node's text leaves that input out: `Fillet: top edges, 2 mm`. Where it works on a node further up, there's no rail
+and the text names the node: `Fillet: plate, top edges of plate, 2 mm`. The inspector always names it, with an arrow (↑)
+beside the node before. If a node that now has to be named has no name, Swarf gives it one (`box1`) in the same step.
+
+Nodes joined by the rail form a **run**, and a run moves together. The rail turns purple for the run of the node
+you're on. A short bar at the top of a rail means the run's first node works on what its block starts from (inside a
+loop, the loop's running result), so it stays first in its block.
 
 ## Moving nodes
 
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
 changes what any node uses, so the model stays exactly as it was. Instead, what has to move with the node comes too:
-going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes that use it; and a
-node joined to it as the node above comes either way.
+going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes that use it; and the
+nodes joined to it by the rail come either way.
 
-Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to move the node **on its own**, one place. Nodes that take the
-node above then take whichever node is above them now, so their results may change. If any would, Swarf asks first,
-naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
+Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to move the node **on its own**, one place. A node that worked
+on the node before it then works on whichever node is before it now: its input is changed to that node, so results may
+change. If any would, Swarf asks first, naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
 turns the question back on. If nothing changes, it just moves.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a
-little push to get past each node. While you drag, the nodes it's related to are tinted: **purple** for nodes joined
-to it as the node above, **blue** for what it uses by name, **green** for what uses it, fainter when that's through
+little push to get past each node. While you drag, the nodes it's related to are tinted: **purple** for the nodes
+joined to it by the rail, **blue** for what else it uses, **green** for what uses it, fainter when that's through
 other nodes. If it can't go further, the node in the way turns red and a note at the bottom says why.
 
 - **Into a block:** pushing past an expanded node takes it inside. To go into a collapsed one, move the pointer over
@@ -85,8 +93,8 @@ other nodes. If it can't go further, the node in the way turns red and a note at
 
 Dragged into a group, the nodes that come with it go in too. Hold **Shift** while dragging (you can press or let go
 of it at any point) to move the node **on its own**: nodes that would take a different input turn **amber**, and
-Swarf asks about them when you let go. A named reference still can't end up below what it names, so that's where it
-stops, in red.
+Swarf asks about them when you let go. Any other reference still can't end up below what it names, so that's where
+it stops, in red.
 
 **Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
 to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to move it
@@ -96,18 +104,20 @@ again. Moving into or out of a list, an if or a loop changes what that node make
 **Shift** to move it on its own. Inside an if or a loop there's no way to reach a node from outside, so nodes
 outside that used it use the if's or the loop's output instead, which Swarf asks about first.
 
-No move can put a node below a node that uses it by name: that would leave the graph unable to work out, so it's
-refused whichever keys you use.
+No move can put a node below a node that uses it from further away: that would leave the graph unable to work out, so
+it's refused whichever keys you use.
 
 ## Names and references
 
-Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, rather than
-the node above. In the inspector, each argument has a list of where its value can come from: a value typed in, the node
-above, or any named node above it that gives the right kind of thing. In the bracket, a Join joins `plate`'s rounded
-version to the raised boss, two nodes that aren't next to each other.
+Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, wherever
+above it the node is. In the inspector, each input has a list of where it can come from: a value typed in, or any node
+above it that gives the right kind of thing, with the node before marked by an arrow (↑). Inside an If or a loop, the
+list also has what that node works on. In the bracket, a Join joins `plate`'s rounded version to the raised boss, two
+nodes that aren't next to each other.
 
 The graph shows references by name, so renaming a node is safe: everything that uses it follows. If you refer to a node
-that has no name, Swarf gives it one (`box1`), which you can change. When nodes are written as text, by the
+further up that has no name, Swarf gives it one (`box1`), which you can change. The node directly before needs none:
+the rail shows it. When nodes are written as text, by the
 [command line](/swarf/reference/command-line/) or an assistant, a reference is written with an at sign: `@plate`.
 
 A node can only use nodes **above** it. That keeps the graph free of loops, and means you can always read it from the top.

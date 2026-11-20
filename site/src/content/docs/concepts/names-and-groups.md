@@ -44,7 +44,8 @@ vectors and selections don't count, so a group can end with its sizes. A part bu
 so the group is the finished part:
 
 - **By name:** a Cut whose tool is `lid` cuts the lid's finished shape, while `lid.wall` still reaches inside.
-- **As the node above:** a node after the group, such as a Move, works on its shape, as after any other node.
+- **As the node before another:** a node added after the group, such as a Move, works on its shape, as after any
+  other node.
 - **In the view and in exports:** select the group's node and the view shows its shape, as that node's, so you can pick
   on it. The inspector says what it is.
 

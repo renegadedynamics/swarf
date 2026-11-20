@@ -11,7 +11,7 @@ Swarf's window has four parts.
 
 - **The graph,** top left: your model as a list of nodes. Each node is one step (a box, a fillet, a cut), with its
   name if it has one, its operation, and its result: a solid's volume, a sketch's area, a number. Nodes work top to
-  bottom, and most take the node above as what they work on. Click a node to select it; **Up** and **Down** move
+  bottom, and most work on the node before them. Click a node to select it; **Up** and **Down** move
   between nodes.
 - **The inspector,** below the graph: the selected node's parameters, each with what it means. Type a value and press
   **Enter**; a length without a unit is in millimetres. The **?** beside the operation's name opens its page in this
