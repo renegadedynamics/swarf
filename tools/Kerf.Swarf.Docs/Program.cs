@@ -248,27 +248,26 @@ public static class Reference
     }
 
     /// <summary>What a new node starts with: as Commands.AddNode fills it in (D2 of docs/format-4.md). Its lead is a
-    /// reference to the node before it, or the nearest above that gives what it takes; a selector of that node's top
-    /// for edges and faces; and a Join's, a Cut's or an Intersect's target, the nearest solid above its tool that the
-    /// tool wasn't made from.</summary>
+    /// reference to the node before it, or the nearest above that gives what it takes; for edges and faces, a selector of
+    /// that node with no rule chosen (D7), and the rules the inspector offers; and a Join's, a Cut's or an Intersect's
+    /// target, the nearest solid above its tool that the tool wasn't made from.</summary>
     private static string Default(Operation op, Parameter p)
     {
         var what = p.Kind == ValueKind.Edges ? "edges" : "faces";
         // A fillet's edges, a shell's openings (D4): the solid is the selector's, so a sketch above is stepped over.
         var of = op.Chain.Base == p.Name ? "the nearest solid above it" : "the nearest solid or sketch above it";
+        var offered = p.Suggestions is [var first, ..] ? $"; the {Selectors.Describe(first, p.Kind == ValueKind.Edges ? Core.Selection.Selects.Edges : Core.Selection.Selects.Faces)} are offered first" : "";
         return p switch
         {
             { Default: { } value } => p.Shown(value),
             // An Edges or a Faces node holds its own selector, never another node's selection.
-            _ when BuiltIn.IsSelectorNode(op.Id) && Chain.IsSelection(p.Kind) => $"a selector of all the {what} of {of}",
-            { Lead: true, DefaultSteps: { } steps } when Chain.IsSelection(p.Kind) =>
-                $"the selection the node before it gives, if it gives {what}; else a selector of the {what} of {of} by `{steps}`",
-            { Lead: true } when Chain.IsSelection(p.Kind) => $"the selection the node before it gives, if it gives {what}; else a selector of the top {what} of {of}",
+            _ when BuiltIn.IsSelectorNode(op.Id) && Chain.IsSelection(p.Kind) => $"a selector of {of}, with no {what} chosen yet",
+            { Lead: true } when Chain.IsSelection(p.Kind) =>
+                $"the selection the node before it gives, if it gives {what}; else a selector of {of}, with no {what} chosen yet (pick them, or choose a rule{offered})",
             { Lead: true } => "the node before it (the nearest above that fits)",
             _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
                 $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
-            { DefaultSteps: { } steps } => $"a selector of the {what} of the node before it by `{steps}`",
-            { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the top {what} of the node before it",
+            { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",
             { OnlyWhen: not null } => "found for you",
             _ => "none: give one",
         };
