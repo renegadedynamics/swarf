@@ -1047,6 +1047,17 @@ each older format version is kept, with tests.
   now the bottom of the box they work on, which stands on it); every other change is a solid moved up by the
   amount D13's Origin moves it, half its height, and the bracket, the hole plate and the spacer by half their
   plate's thickness, where the example was rebuilt to keep its shape.
+
+  *With F10's review* (the same draft, 9; owner, 20 November 2026), the kept files were written again: 96 files where
+  there were 94, `problems/split-nothing` and `problems/split-into-one-piece` new (a split at XY of a box on the bed,
+  each with `swarf.split-nothing`). Of the rest only these changed, each for a reason: `operations/op.split`, whose new
+  node's plane is now `XY + 5 mm`, so it keeps the top half (500 mm³, where it kept the whole box, 1,000, in silence);
+  `operations/op.revolve`, a circle on XY revolved about Z, now the error `swarf.no-volume` where it was a solid of
+  volume 0; `operations/op.mirror`, the same box, now warning `swarf.mirror-same`; `operations/part.cone` and
+  `operations/part.torus`, whose parameters are written by their new names (`diameter` and `tip`; `diameter` 48 and
+  `tube`), with the same solids; and `bracket`, whose boss stands 18 mm tall on the bed where it was 14 mm lifted 4 by
+  a Move, so it has one node fewer and every other node's volume, area and counts as they were. Every other result is
+  identical. Thicken's `each-side` is in no kept file: a new Thicken goes Out.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and

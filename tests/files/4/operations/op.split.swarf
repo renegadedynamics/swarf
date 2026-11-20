@@ -37,7 +37,16 @@
           "node": "xb6diiy9pb"
         },
         "plane": {
-          "plane": "XY"
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XY"
+            },
+            "distance": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
         },
         "keep": {
           "choice": "top"

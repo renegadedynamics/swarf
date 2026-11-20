@@ -31,6 +31,8 @@
       5,
       10
     ],
-    "warnings": []
+    "warnings": [
+      "swarf.mirror-same"
+    ]
   }
 }

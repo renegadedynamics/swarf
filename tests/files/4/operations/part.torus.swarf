@@ -12,8 +12,8 @@
       "id": "9d8vt5htbq",
       "operation": "part.torus",
       "arguments": {
-        "ring": {
-          "number": 40,
+        "diameter": {
+          "number": 48,
           "unit": "mm"
         },
         "tube": {

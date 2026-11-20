@@ -79,51 +79,25 @@
           "unit": "mm"
         },
         "height": {
-          "number": 14,
+          "number": 18,
           "unit": "mm"
         }
       }
     },
     {
       "id": "a5ypnj2waj",
-      "operation": "op.move",
-      "arguments": {
-        "shape": {
-          "node": "gvmudj787j"
-        },
-        "by": {
-          "call": "value.vector",
-          "arguments": {
-            "x": {
-              "number": 0,
-              "unit": "mm"
-            },
-            "y": {
-              "number": 0,
-              "unit": "mm"
-            },
-            "z": {
-              "number": 4,
-              "unit": "mm"
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "7xm5bzf7sj",
       "operation": "op.join",
       "arguments": {
         "target": {
           "node": "7ctygm8ig2"
         },
         "tool": {
-          "node": "a5ypnj2waj"
+          "node": "gvmudj787j"
         }
       }
     },
     {
-      "id": "8pke6fv29y",
+      "id": "7xm5bzf7sj",
       "name": "bore",
       "operation": "part.cylinder",
       "arguments": {
@@ -141,25 +115,25 @@
       }
     },
     {
-      "id": "n8xcziaisj",
+      "id": "8pke6fv29y",
       "operation": "op.cut",
       "arguments": {
         "target": {
-          "node": "7xm5bzf7sj"
+          "node": "a5ypnj2waj"
         },
         "tool": {
-          "node": "8pke6fv29y"
+          "node": "7xm5bzf7sj"
         }
       }
     },
     {
-      "id": "ba3yfqwi9x",
+      "id": "n8xcziaisj",
       "operation": "op.fillet",
       "arguments": {
         "edges": {
           "select": "edges",
           "of": {
-            "node": "n8xcziaisj"
+            "node": "8pke6fv29y"
           },
           "steps": [
             {
@@ -198,7 +172,7 @@
       }
     },
     {
-      "id": "ucwh9muh94",
+      "id": "ba3yfqwi9x",
       "name": "slot",
       "operation": "part.box",
       "arguments": {
@@ -220,11 +194,11 @@
       }
     },
     {
-      "id": "xrzxvmbzdg",
+      "id": "ucwh9muh94",
       "operation": "op.move",
       "arguments": {
         "shape": {
-          "node": "ucwh9muh94"
+          "node": "ba3yfqwi9x"
         },
         "by": {
           "call": "value.vector",
@@ -246,15 +220,15 @@
       }
     },
     {
-      "id": "eqg9cn68mh",
+      "id": "xrzxvmbzdg",
       "name": "bracket",
       "operation": "op.cut",
       "arguments": {
         "target": {
-          "node": "ba3yfqwi9x"
+          "node": "n8xcziaisj"
         },
         "tool": {
-          "node": "xrzxvmbzdg"
+          "node": "ucwh9muh94"
         }
       }
     }

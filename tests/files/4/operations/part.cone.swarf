@@ -12,11 +12,11 @@
       "id": "snejvh9fbn",
       "operation": "part.cone",
       "arguments": {
-        "bottom": {
+        "diameter": {
           "number": 20,
           "unit": "mm"
         },
-        "top": {
+        "tip": {
           "number": 0,
           "unit": "mm"
         },
