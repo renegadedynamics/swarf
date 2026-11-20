@@ -1200,13 +1200,15 @@ public sealed partial class ModelView : UserControl
     private void UpdateSketchMode()
     {
         var mode = _store.State.Sketching is { } m && _store.State.Graph.Find(m.Node) is not null ? m : null;
-        if (mode is not null)
+        // On the sketch's own plane (D11), wherever it is: a face's, a plane moved off XY. Not known yet (sketch mode
+        // entered before the model was first worked out), there is no plane to draw on, and nothing is guessed.
+        var frame = mode is null ? null : SketchCommands.Frame(_store.State, mode.Node);
+        if (frame is { } known)
         {
-            // On the sketch's own plane (D11), wherever it is: a face's, a plane moved off XY.
-            OnFrame(SketchCommands.Frame(_store.State, mode.Node));
+            OnFrame(known);
         }
 
-        Session.DrawingPlane = mode is null ? null : DrawingPlane();
+        Session.DrawingPlane = frame is null ? null : DrawingPlane();
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
@@ -1214,10 +1216,11 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        if (_sketchNode != mode.Node || _sketchFrame is not { } was || !SameFrame(was, _frame))
+        if (frame is not null && (_sketchNode != mode.Node || _sketchFrame is not { } was || !SketchCommands.SamePlane(was, _frame)))
         {
             // Looking square at the sketch's plane, against its normal, as a maker draws on paper: straight down on XY;
-            // on a face, at the face. Again when the plane moves (a face picked again, the solid under it changed).
+            // on a face, at the face. Again only when the plane really moves (the solid under it changed): sketch mode
+            // keeps the plane it knew while an edit is worked out, so the camera stays put.
             (_sketchNode, _sketchFrame) = (mode.Node, _frame);
             Session.LookAlong(-_frameZ);
         }
@@ -1230,7 +1233,7 @@ public sealed partial class ModelView : UserControl
         _construction.IsChecked = mode.Construction;
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
-        _sketchHint.Text = mode.Said?.Text ?? mode.Hint;
+        _sketchHint.Text = frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint;
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
@@ -1242,9 +1245,7 @@ public sealed partial class ModelView : UserControl
     // The plane sketch mode last turned the camera to: it turns again only when the plane does.
     private Kerf.Modeling.Plane? _sketchFrame;
 
-    private static bool SameFrame(Kerf.Modeling.Plane a, Kerf.Modeling.Plane b) =>
-        Math.Abs(a.Origin.X - b.Origin.X) + Math.Abs(a.Origin.Y - b.Origin.Y) + Math.Abs(a.Origin.Z - b.Origin.Z) < 1e-6 && Math.Abs(a.XDir.X - b.XDir.X) + Math.Abs(a.XDir.Y - b.XDir.Y) + Math.Abs(a.XDir.Z - b.XDir.Z) < 1e-9 &&
-        Math.Abs(a.ZDir.X - b.ZDir.X) + Math.Abs(a.ZDir.Y - b.ZDir.Y) + Math.Abs(a.ZDir.Z - b.ZDir.Z) < 1e-9;
+
     private SketchMode? _sketchMode;
 
     /// <summary>
@@ -1267,9 +1268,16 @@ public sealed partial class ModelView : UserControl
         _sketchMode = s.Sketching;
 
         _sketchKey = key;
-        // Its marks on its own plane (D11), in sketch mode or not.
-        OnFrame(s.Sketching is { } m && s.Graph.Find(m.Node) is not null ? SketchCommands.Frame(s, m.Node) : target is { } on ? SketchCommands.Frame(s, on) : Kerf.Modeling.Plane.XY);
-        var view = target is { } id ? SketchView.Of(s, id) : null;
+        // Its marks on its own plane (D11), in sketch mode or not; none while that plane isn't known, rather than marks
+        // somewhere it may not be.
+        var shown = s.Sketching is { } m && s.Graph.Find(m.Node) is not null ? m.Node : target;
+        var frame = shown is { } on ? SketchCommands.Frame(s, on) : null;
+        if (frame is { } known)
+        {
+            OnFrame(known);
+        }
+
+        var view = target is { } id && frame is not null ? SketchView.Of(s, id) : null;
         ShowFreedom(s.Sketching is not null ? view : null);
         if (view is null)
         {

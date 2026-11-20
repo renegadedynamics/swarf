@@ -91,4 +91,116 @@ public sealed class SketchTakesStateTests
         Assert.False(new Views.PicksPanel.Picks(id, box, Core.Selection.Selects.Faces, [0, 1]).OneFlatFace);
         Assert.False(new Views.PicksPanel.Picks(id, box, Core.Selection.Selects.Edges, [0]).OneFlatFace);
     }
+
+    // ----- Item 1: sketch mode keeps its plane while an edit is worked out
+
+    private static Literal Mm(double x) => new(new Core.Values.NumberValue(x, Core.Values.Dimension.Length));
+
+    private static Node Box() =>
+        Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+
+    // The face's plane: y = −10, facing −Y, X along the model's X.
+    private static void OnTheFront(Kerf.Modeling.Plane? frame)
+    {
+        Assert.NotNull(frame);
+        Assert.Equal(-1, frame!.ZDir.Y, 9);
+        Assert.Equal(-10, frame.Origin.Y, 9);
+        Assert.Equal(1, frame.XDir.X, 9);
+    }
+
+    private static async Task<(PumpedStore Store, NodeId Sketch)> Drawing(Func<Node, Argument> plane, params Node[] before)
+    {
+        var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center\nradius c = 3 mm");
+        var store = new PumpedStore();
+        var nodes = before.ToList();
+        sketch = sketch.WithArgument("plane", plane(before[^1]));
+        nodes.Add(sketch);
+        store.Dispatch(_ => Commands.Opened(Graph.Of([.. nodes]), "drawing.swarf"));
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        return (store, sketch.Id);
+    }
+
+    [Fact]
+    public async Task On_a_face_sketch_mode_keeps_its_plane_while_an_edit_is_worked_out()
+    {
+        var (store, sketch) = await Drawing(box => Sel.Faces(new NodeReference(box.Id), ".GroupBy(Axis.Y).First()"), Box());
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+
+        // A point clicked: the results are now of the graph before it, and stay so until the evaluation is let through.
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(12, 7), 0.5, snapping: false, adding: false));
+        Assert.Null(store.State.ResultOf(sketch));
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+
+        // A second click in that time is read on the face too: it is taken, not held back.
+        var before = SketchNodes.NodesOf(store.State.Graph[sketch]).Count;
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-12, 7), 0.5, snapping: false, adding: false));
+        Assert.Equal(before + 1, SketchNodes.NodesOf(store.State.Graph[sketch]).Count);
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+
+        await store.Settle();
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+    }
+
+    [Fact]
+    public async Task On_a_plane_node_sketch_mode_keeps_its_plane_while_an_edit_is_worked_out()
+    {
+        var box = Box();
+        var front = Node.Create("plane.of-face", 1, ("face", Sel.Faces(new NodeReference(box.Id), ".GroupBy(Axis.Y).First()"))).WithName("front");
+        var (store, sketch) = await Drawing(plane => new NodeReference(plane.Id), box, front);
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(12, 7), 0.5, snapping: false, adding: false));
+        Assert.Null(store.State.ResultOf(front.Id));
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+        await store.Settle();
+    }
+
+    [Fact]
+    public async Task A_sketch_in_conflict_on_a_face_keeps_its_plane()
+    {
+        // Its own result is no sketch, so its plane comes from the face it is on, or as it was last known.
+        var (store, sketch) = await Drawing(box => Sel.Faces(new NodeReference(box.Id), ".GroupBy(Axis.Y).First()"), Box());
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point));
+        var conflict = SketchNodes.Add(store.State.Graph[sketch], ["radius c = 4 mm"]).Sketch!;
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(conflict), s.Selected));
+        await store.Settle();
+        Assert.IsType<Core.Values.ErrorValue>(store.State.ResultOf(sketch));
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+
+        // Entered afresh while it is in conflict: its face still says where it is.
+        store.Dispatch(SketchCommands.Exit);
+        store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        OnTheFront(SketchCommands.Frame(store.State, sketch));
+    }
+
+    [Fact]
+    public async Task Entered_before_the_model_is_worked_out_a_click_is_held_back_and_the_bar_says_why()
+    {
+        var box = Box();
+        var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", Sel.Faces(new NodeReference(box.Id), ".GroupBy(Axis.Y).First()"));
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(box, sketch), "drawing.swarf"));
+        store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, sketch.Id), SketchTool.Point));
+        Assert.Null(SketchCommands.Frame(store.State, sketch.Id));
+
+        var graph = store.State.Graph;
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(12, 7), 0.5, snapping: false, adding: false));
+        Assert.Same(graph, store.State.Graph);
+        Assert.Equal(SketchCommands.Working, store.State.Sketching!.Said!.Text);
+
+        await store.Settle();
+        OnTheFront(SketchCommands.Frame(store.State, sketch.Id));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(12, 7), 0.5, snapping: false, adding: false));
+        Assert.NotSame(graph, store.State.Graph);
+    }
+
+    [Fact]
+    public void On_a_plane_written_in_the_plane_is_known_with_no_results_at_all()
+    {
+        var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", new Literal(Core.Values.PlaneValue.Named("XZ")!));
+        var s = SketchCommands.Enter(Commands.Opened(Graph.Of(sketch), "drawing.swarf"), sketch.Id);
+        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDir.Y, 9);
+    }
 }

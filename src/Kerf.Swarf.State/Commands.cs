@@ -1712,11 +1712,11 @@ public static class Commands
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
                                        IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
         ReferenceEquals(graph, s.Graph)
-            ? s with
+            ? SketchCommands.KeepingFrame(s with
             {
                 Results = results, ResultsOf = graph, Evaluating = evaluating,
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-            }
+            }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)
