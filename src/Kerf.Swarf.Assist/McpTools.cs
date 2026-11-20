@@ -37,7 +37,8 @@ public static class McpTools
         target) where it has that and the kind fits, and leaves every other input that used it missing, saying what
         it was, never a default. And adding, deleting or duplicating the last node of a block changes what its if,
         loop, group or function gives. `duplicate` copies a node with its blocks; nothing uses the copy until you set
-        an input to it. `move` never changes an input: what the node uses comes up with it and what uses it goes down
+        an input to it. `move` moves the one node named (the app's own moves take its whole run of joined steps; yours
+        don't) and never changes an input: what the node uses comes up with it and what uses it goes down
         with it, the reply lists them, and a move that can't keep every input is refused saying why; to change an input,
         `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a fillet's edges, a loop's From), the nearest node above
         it that gives what the lead takes, unless you give that input. A Number between is stepped over, and so is a
@@ -241,7 +242,7 @@ public static class McpTools
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Duplicate(node)));
-        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
+        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It moves the one node named, not the whole run of joined steps the app's own moves take. It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

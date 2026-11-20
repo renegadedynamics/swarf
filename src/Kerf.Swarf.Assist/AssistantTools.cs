@@ -591,9 +591,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     /// <summary>
-    /// Moves a node, plainly, as the app's Alt+arrows do (F4 of docs/format-4.md): up or down in its block, in (into the
-    /// block shown above it) or out (after its block's owner). It never changes an input: what the node uses comes up
-    /// with it and what uses it goes down with it, and the reply lists them. A move that would change what a node uses
+    /// Moves a node, plainly (F4 of docs/format-4.md): up or down in its block, in (into the block shown above it) or out
+    /// (after its block's owner). It never changes an input: what the node uses comes up with it and what uses it goes
+    /// down with it, and the reply lists them. It moves the one node named, not the whole run it is in as the app's
+    /// Alt+arrows and drag do (owner, 20 November 2026): an assistant names nodes, not what the list draws, and nothing
+    /// moves for it that it didn't ask for or isn't told of. A move that would change what a node uses
     /// is refused, saying why; to change an input, set it. Where the move changes what a block's owner gives (a branch's
     /// last node, a list's items, a group's shape), the reply says so.
     /// </summary>

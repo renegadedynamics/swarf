@@ -77,6 +77,7 @@ public sealed class PaletteUiTests
     [InlineData("save as", "Save as…", "Ctrl+Shift+S")]
     [InlineData("move the node up", "Move the node up", "Alt+Up")]
     [InlineData("splice the node down", "Splice the node down", "Alt+Shift+Down")]
+    [InlineData("move the node alone down", "Move the node alone down", "Ctrl+Shift+Down")]
     [InlineData("copy the node", "Copy the node", "Ctrl+C")]
     [InlineData("cut the node", "Cut the node", "Ctrl+X")]
     [InlineData("paste", "Paste", "Ctrl+V")]

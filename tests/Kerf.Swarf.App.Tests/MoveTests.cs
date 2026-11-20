@@ -427,16 +427,21 @@ public sealed class MoveUiTests
         var shift = alt | Avalonia.Input.RawInputModifiers.Shift;
         var ctrl = alt | (OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control);
 
-        // Plain Alt carries: the cylinder needs nothing, so it passes the fillet, then the box; and back down.
-        Press(window, Avalonia.Input.Key.Up, alt);
-        await Settle(view);
-        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[1].Id);
+        // Plain Alt carries: the cylinder needs nothing, so it passes the box and its fillet, a run, whole in one step
+        // (the review of #186); and back down.
         Press(window, Avalonia.Input.Key.Up, alt);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[0].Id);
         Press(window, Avalonia.Input.Key.Down, alt);
         await Settle(view);
-        Press(window, Avalonia.Input.Key.Down, alt);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
+
+        // Ctrl+Shift (Cmd+Shift) moves it as it is, one node at a time, so it can stand between the two.
+        var alone = (OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control) | Avalonia.Input.RawInputModifiers.Shift;
+        Press(window, Avalonia.Input.Key.Up, alone);
+        await Settle(view);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[1].Id);
+        Press(window, Avalonia.Input.Key.Down, alone);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
 

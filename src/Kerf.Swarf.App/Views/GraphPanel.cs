@@ -129,6 +129,22 @@ public sealed partial class GraphPanel : UserControl
                 (Tokens.Warning, _push.Mode == MoveMode.Splice ? "will take a different input: asked" : "will give something else: asked"),
                 (Tokens.Error, "in the way"),
             ];
+        // What's held, and how to hold the other: a newcomer finds Shift here, at the moment the run lifts whole.
+        if (_push is { } p)
+        {
+            items =
+            [
+                (Tokens.Selected, Ui.Keys(p.Mode switch
+                {
+                    MoveMode.Splice => "holding this node alone, spliced: Ctrl+Shift for it as it is; let go for its run",
+                    MoveMode.Carry => "holding this node alone, as it is: let go of Ctrl for it spliced; of both for its run",
+                    _ when p.Held.Count > 1 => $"holding the whole run of {p.Held.Count}: Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced",
+                    _ => "holding this node: Ctrl+Shift to pass one node at a time, as it is; Shift to splice it",
+                })),
+                .. items,
+            ];
+        }
+
         foreach (var (colour, text) in items)
         {
             var swatch = Swatch(colour, text);
@@ -204,9 +220,10 @@ public sealed partial class GraphPanel : UserControl
         }
 
         _dependencies = new Dependencies(s.Graph);
-        // What's held: the node. Its run is a picture (F4 of docs/format-4.md): what comes with it is what it uses, going
-        // up, and what uses it, going down, and those slide with the rest as the steps carry them.
-        _dragRun = _push is { } dragging ? [dragging.Node] : [];
+        // What's held: the whole run the node is in, lifted as one (owner, 20 November 2026), or with Shift the node
+        // alone, to splice it, so the preview shows which is about to move. What else comes (what it uses, going up, and
+        // what uses it, going down) slides with the rest as the steps carry it.
+        _dragRun = _push is { } dragging ? dragging.Mode == MoveMode.Run ? [.. dragging.Held] : [dragging.Node] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
         _rails.Clear();
