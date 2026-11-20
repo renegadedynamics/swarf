@@ -13,22 +13,24 @@ namespace Kerf.Swarf.State;
 public static class Rows
 {
     /// <summary>
-    /// Every row the graph's nodes name: each Hole's size, written in or by default, and each option of a Choice node that
-    /// drives one. Sizes typed by hand (<c>custom</c>) name none.
+    /// Every row the graph's nodes name, followed to where each size is used: a Hole's size, written in or by default;
+    /// each option of a Choice node that drives one; and a size given to a call of a function whose input reaches a
+    /// Hole's size inside it (<c>fn.drill(size="M5")</c>), written in, by default, or by a Choice node. Sizes typed by
+    /// hand (<c>custom</c>) name none.
     /// </summary>
     public static IReadOnlySet<(TableKind Kind, string Key)> Named(Graph graph, Registry registry)
     {
         var named = new HashSet<(TableKind, string)>();
         foreach (var node in graph.EveryNode())
         {
-            if (registry.Find(node.Operation) is not { } operation)
+            if (Commands.OperationOf(graph, registry, node.Operation) is not { } operation)
             {
                 continue;
             }
 
             foreach (var p in operation.Parameters)
             {
-                if (p.Table is not { } table)
+                if (Reached(graph, registry, node.Operation, p.Name) is not { Table: { } table } reads)
                 {
                     continue;
                 }
@@ -39,9 +41,10 @@ public static class Rows
                     Literal { Value: ChoiceValue c } => [c.Choice],
                     NodeReference r when graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } choice &&
                                          choice.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } } => of,
+                    // A function's own input: the calls name what it is given.
                     _ => [],
                 };
-                foreach (var key in keys.Where(k => p.Option(k) is null))
+                foreach (var key in keys.Where(k => reads.Option(k) is null))
                 {
                     named.Add((table, key));
                 }
@@ -49,6 +52,79 @@ public static class Rows
         }
 
         return named;
+    }
+
+    /// <summary>
+    /// The parameter that reads a table which a node's parameter reaches (D18): the parameter itself where it reads one (a
+    /// Hole's Size); for a call's input, the parameter inside the function that the input is given to, followed through
+    /// calls within calls; null where none reads a table. Its <see cref="Parameter.Table"/> is the table, and its
+    /// <see cref="Parameter.Choices"/> the options that aren't rows (<c>custom</c>).
+    /// </summary>
+    public static Parameter? Reached(Graph graph, Registry registry, string operation, string parameter) =>
+        Reached(graph, registry, operation, parameter, []);
+
+    private static Parameter? Reached(Graph graph, Registry registry, string operation, string parameter, HashSet<(string, string)> seen)
+    {
+        if (!seen.Add((operation, parameter)) || Commands.OperationOf(graph, registry, operation)?.Parameter(parameter) is not { } p)
+        {
+            return null;
+        }
+
+        if (p.Table is not null)
+        {
+            return p;
+        }
+
+        if (p.Kind != ValueKind.Choice || graph.Function(operation) is not { } function)
+        {
+            return null;
+        }
+
+        foreach (var node in Tree.Flatten(function.Body))
+        {
+            foreach (var (name, argument) in node.Arguments)
+            {
+                if (argument is Input input && input.Name == parameter && Reached(graph, registry, node.Operation, name, seen) is { } reached)
+                {
+                    return reached;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The key a node's choice has now, however it arrives (D15, D18): written in, by default, held by the Choice node it
+    /// refers to, or, for a function's input inside the function, what the call the function is previewed with gives it
+    /// (or the input's default, with no call); null where it can't be told (a node's output that isn't a Choice node's).
+    /// So the inspector offers the row of the size a Hole has now, and adds the one it hasn't.
+    /// </summary>
+    public static string? Now(AppState s, Registry registry, NodeId id, string parameter) => Now(s, registry, id, parameter, 0);
+
+    private static string? Now(AppState s, Registry registry, NodeId id, string parameter, int depth)
+    {
+        var graph = s.Graph;
+        if (depth > 16 || graph.Find(id)?.Node is not { } node || Commands.OperationOf(graph, registry, node.Operation)?.Parameter(parameter) is not { } p)
+        {
+            return null;
+        }
+
+        switch (node.Arguments.GetValueOrDefault(parameter))
+        {
+            case null:
+                return (p.Default as ChoiceValue)?.Choice;
+            case Literal { Value: ChoiceValue c }:
+                return c.Choice;
+            case NodeReference r when graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } choice:
+                return Now(s, registry, choice.Id, "value", depth + 1);
+            case Input input when Tree.FunctionOf(graph, id) is { } function:
+                var call = Tree.PreviewCall(graph, function.Id, function.Id == s.Editing ? s.PreviewWith : null);
+                return call is { } at ? Now(s, registry, at, input.Name, depth + 1)
+                    : (function.Inputs.FirstOrDefault(i => i.Name == input.Name)?.DefaultValue as ChoiceValue)?.Choice;
+            default:
+                return null;
+        }
     }
 
     /// <summary>What an edited row's source starts with (D18): "edited; was ISO 273 medium clearance; …".</summary>

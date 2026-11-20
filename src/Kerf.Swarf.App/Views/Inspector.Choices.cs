@@ -35,13 +35,15 @@ public sealed partial class Inspector
     /// </summary>
     private Control DrivenChoiceEditor(Node node, Parameter p, Argument? argument)
     {
+        // A call's input that reaches a Hole's size inside the function is a size too (D18): its options are the rows.
+        var reads = Rows.Reached(S.Graph, _store.Registry, node.Operation, p.Name);
         var items = new List<ChoiceItem>();
-        foreach (var option in p.Choices ?? [])
+        foreach (var option in p.Choices ?? reads?.Choices ?? [])
         {
             items.Add(new ChoiceItem(option.Name, new Literal(new ChoiceValue(option.Key))));
         }
 
-        if (p.Table is { } table)
+        if (reads?.Table is { } table)
         {
             // The document's rows first: what it holds. Then Swarf's and the maker's it hasn't, copied in when chosen (D18).
             var held = S.Graph.Table(table)?.Rows.Select(r => r.Key).ToList() ?? [];
@@ -54,18 +56,24 @@ public sealed partial class Inspector
         {
             if (!owner && visible.Operation == BuiltIn.ChoiceNode && visible.Name is { } name &&
                 visible.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } } &&
-                (p.Table is not null || of.All(k => p.Option(k) is not null)))
+                (reads?.Table is not null || p.Choices is null || of.All(k => p.Option(k) is not null)))
             {
                 items.Add(new ChoiceItem($"From {name} ({string.Join(", ", of.Select(k => p.Option(k)?.Name ?? k))})", new NodeReference(visible.Id)));
             }
         }
 
+        // Inside a function, its choice inputs: the call gives the choice (C8).
+        if (Tree.FunctionOf(S.Graph, node.Id) is { } function)
+        {
+            items.AddRange(function.Inputs.Where(i => i.Kind == ValueKind.Choice).Select(i => new ChoiceItem($"Input {i.Name}", new Input(i.Name))));
+        }
+
         var given = argument ?? (p.Default is { } d ? new Literal(d) : null);
-        var current = items.FirstOrDefault(i => Literals.Same(i.Argument, given));
+        var current = items.FirstOrDefault(i => given is Input ? Equals(i.Argument, given) : Literals.Same(i.Argument, given));
         if (current is null && given is Literal { Value: ChoiceValue missing })
         {
             // A key the list doesn't hold (a row the document hasn't): shown as it is, so the box never claims another.
-            current = new ChoiceItem($"{missing.Choice} (no row)", given);
+            current = new ChoiceItem(reads?.Table is null ? missing.Choice : $"{missing.Choice} (no row)", given);
             items.Insert(0, current);
         }
 
@@ -78,7 +86,9 @@ public sealed partial class Inspector
             }
         };
 
-        if (p.Table is not { } rows || given is not Literal { Value: ChoiceValue { Choice: var key } } || p.Option(key) is not null)
+        // The row of the size it has now, however it arrives: written in, from a Choice node, or through the call the
+        // function is previewed with; and where the document hasn't that row, the button that adds it.
+        if (reads?.Table is not { } rows || Rows.Now(S, _store.Registry, node.Id, p.Name) is not { } key || reads.Option(key) is not null)
         {
             return combo;
         }

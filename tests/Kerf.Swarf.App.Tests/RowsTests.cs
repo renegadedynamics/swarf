@@ -93,4 +93,64 @@ public sealed class RowsTests
         s = Commands.Undo(Commands.Undo(s));
         Assert.Equal(swarfs, s.Graph.Row(TableKind.Screws, "M3"));
     }
+
+    // ----- A size followed to where it is used (D18): through a call's input, and a Choice node feeding the call
+
+    private static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, Registry.Find(operation)?.Version ?? 1, arguments);
+
+    private static Literal Size(string key) => new(new ChoiceValue(key));
+
+    private static Literal Mm(double mm) => new(new NumberValue(mm, Dimension.Length));
+
+    /// <summary>A plate, and a function drill(shape, size) whose body is a Hole into the shape at the middle of its top,
+    /// sized by the input; and a call of it on the plate, with no size given yet. The document's table has no rows.</summary>
+    private static (AppState State, NodeId Call, NodeId Hole) Drill(params Node[] first)
+    {
+        var hole = N("op.hole", ("at", Literals.Vector(0, 0, 5)), ("target", new Input("shape")), ("size", new Input("size")));
+        var function = new Function("fn.drill", "drill", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("size", ValueKind.Choice)], [hole]);
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+        var call = N("fn.drill", ("shape", new NodeReference(plate.Id)));
+        var graph = Graph.Of([.. first, plate, call]) with { Functions = [function] };
+        return (Commands.Opened(graph, "drill.swarf"), call.Id, hole.Id);
+    }
+
+    [Fact]
+    public void A_size_given_to_a_call_whose_input_reaches_a_Holes_size_copies_its_row_in()
+    {
+        var (s, call, hole) = Drill();
+        s = Commands.SetArgument(s, call, "size", Size("M5"), Registry);
+        Assert.Equal(Swarfs("M5"), s.Graph.Row(TableKind.Screws, "M5"));
+        // Inside the function, the Hole's size is the size it has now: the call it is previewed with gives M5.
+        Assert.Equal("M5", Rows.Now(s, Registry, hole, "size"));
+        Assert.Same(TableKind.Screws, Rows.Reached(s.Graph, Registry, "fn.drill", "size")!.Table);
+    }
+
+    [Fact]
+    public void A_Choice_node_feeding_the_call_copies_in_every_size_it_offers()
+    {
+        var screw = N(BuiltIn.ChoiceNode, ("value", new Literal(new ChoiceValue("M4") { Of = ["M4", "M6"] }))) with { Name = "screw" };
+        var (s, call, hole) = Drill(screw);
+        Assert.Empty(s.Graph.Tables);
+        s = Commands.SetArgument(s, call, "size", new NodeReference(screw.Id), Registry);
+        Assert.NotNull(s.Graph.Row(TableKind.Screws, "M4"));
+        Assert.NotNull(s.Graph.Row(TableKind.Screws, "M6"));
+        Assert.Equal("M4", Rows.Now(s, Registry, hole, "size"));
+    }
+
+    [Fact]
+    public void A_Choice_node_given_a_size_the_document_hasnt_got_copies_it_in()
+    {
+        var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
+        s = Commands.AddNode(s, Registry, BuiltIn.ChoiceNode);
+        var screw = s.Selected!.Value;
+        s = Commands.SetArgument(s, screw, "value", new Literal(new ChoiceValue("M3") { Of = ["M3", "M4"] }), Registry);
+        s = Commands.AddNode(s, Registry, "op.hole");
+        var hole = s.Selected!.Value;
+        s = Commands.SetArgument(s, hole, "size", new NodeReference(screw), Registry);
+        Assert.Null(s.Graph.Row(TableKind.Screws, "M8"));
+
+        s = Commands.SetArgument(s, screw, "value", new Literal(new ChoiceValue("M8") { Of = ["M3", "M4", "M8"] }), Registry);
+        Assert.Equal(Swarfs("M8"), s.Graph.Row(TableKind.Screws, "M8"));
+        Assert.Equal("M8", Rows.Now(s, Registry, hole, "size"));
+    }
 }

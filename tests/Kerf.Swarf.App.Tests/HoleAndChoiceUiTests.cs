@@ -194,4 +194,24 @@ public sealed class HoleAndChoiceUiTests
         await Settle(view);
         Assert.Equal("M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.", Find<TextBlock>(view, "RowDoubt").Text);
     }
+
+    [AvaloniaFact]
+    public async Task A_Hole_whose_size_a_call_gives_offers_that_sizes_row_and_adds_it()
+    {
+        // drill(shape, size) is a Hole sized by its input; the call gives M5, and the document has no M5 (a file made so).
+        var hole = Core.Graphs.Node.Create("op.hole", 1, ("at", Core.Operations.Literals.Vector(0, 0, 5)), ("target", new Input("shape")), ("size", new Input("size")));
+        var function = new Function("fn.drill", "drill", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("size", ValueKind.Choice)], [hole]);
+        var mm = (double x) => new Literal(new NumberValue(x, Dimension.Length));
+        var plate = Core.Graphs.Node.Create("part.box", 1, ("length", mm(40)), ("width", mm(20)), ("height", mm(10)));
+        var call = Core.Graphs.Node.Create("fn.drill", 1, ("shape", new NodeReference(plate.Id)), ("size", new Literal(new ChoiceValue("M5"))));
+        var (_, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, call) with { Functions = [function] }, "drill.swarf"));
+        view.Store.Dispatch(s => Commands.Select(Commands.EditFunction(s, "fn.drill"), hole.Id));
+        await Settle(view);
+        Find<Button>(view, "AddRow").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal(Core.Graphs.TableLibrary.Swarf.Row(TableKind.Screws, "M5"), view.Store.State.Graph.Row(TableKind.Screws, "M5"));
+        Assert.Equal("This document's M5. Its source: " + view.Store.State.Graph.Row(TableKind.Screws, "M5")!.Source + ". A change here changes every hole of this size.",
+                     view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text?.StartsWith("This document's M5", StringComparison.Ordinal) == true).Text);
+    }
 }
