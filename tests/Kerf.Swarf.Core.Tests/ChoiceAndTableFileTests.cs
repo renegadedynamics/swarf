@@ -29,8 +29,8 @@ public sealed class ChoiceAndTableFileTests
         var graph = Linked(screw, plate, hole).WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "M3")!)
             .WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "M4")!);
         var json = GraphFile.Write(graph);
-        Assert.Contains("\"choice\": \"M4\",\n          \"of\": [\n            \"M3\",\n            \"M4\"\n          ]", json);
-        Assert.Contains("\"tables\": {\n    \"screws\": {\n      \"M3\": {\n        \"clearance\": {\n          \"number\": 3.4,\n          \"unit\": \"mm\"", json);
+        Assert.Contains("\"choice\": \"M4\",\n          \"of\": [\n            \"M3\",\n            \"M4\"\n          ]", json.ReplaceLineEndings("\n"));
+        Assert.Contains("\"tables\": {\n    \"screws\": {\n      \"M3\": {\n        \"clearance\": {\n          \"number\": 3.4,\n          \"unit\": \"mm\"", json.ReplaceLineEndings("\n"));
 
         var read = GraphFile.Read(json);
         Assert.Equal(json, GraphFile.Write(read));
@@ -44,7 +44,7 @@ public sealed class ChoiceAndTableFileTests
     {
         var graph = Graph.Empty.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "#8-32")!);
         var json = GraphFile.Write(graph);
-        Assert.Contains("\"#8-32\": {\n        \"clearance\": {\n          \"number\": 0.177,\n          \"unit\": \"in\"", json);
+        Assert.Contains("\"#8-32\": {\n        \"clearance\": {\n          \"number\": 0.177,\n          \"unit\": \"in\"", json.ReplaceLineEndings("\n"));
         Assert.Equal(0.177 * 25.4, GraphFile.Read(json).Row(TableKind.Screws, "#8-32")!.Number("clearance"), 12);
     }
 
@@ -55,7 +55,7 @@ public sealed class ChoiceAndTableFileTests
         var read = GraphFile.Read(json).Settings.Export;
         Assert.Equal(0.0254, read.Millimetres, 12);
         Assert.Equal(10, read.Degrees);
-        Assert.Contains("\"tolerance\": {\n        \"number\": 0.001,\n        \"unit\": \"in\"", json);
+        Assert.Contains("\"tolerance\": {\n        \"number\": 0.001,\n        \"unit\": \"in\"", json.ReplaceLineEndings("\n"));
     }
 
     public static TheoryData<string, string> Faults => new()
