@@ -105,7 +105,7 @@ public sealed class MissingReferenceTests
 
             Commands.DeleteNode(s, node.Id, Registry);
             Commands.Rename(s, node.Id, "renamed");
-            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
+            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Run, MoveMode.Splice })
             {
                 Moves.Step(s, node.Id, -1, mode);
                 Moves.Step(s, node.Id, 1, mode);

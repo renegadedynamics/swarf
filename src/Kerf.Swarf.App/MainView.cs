@@ -270,13 +270,27 @@ public sealed partial class MainView : UserControl
     // The window losing the focus with a key held (Alt+Tab) never sees its release: no key counts as held after.
     private void OnDeactivated(object? sender, EventArgs e) => Model.LetGoOfKeys();
 
-    // Shift pressed or let go while dragging a node changes how it moves, shown at once.
     private void OnKeyUp(object? sender, KeyEventArgs e)
     {
         Model.KeyHeld(e, down: false);
-        if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
+        DragKeys(e, down: false);
+    }
+
+    // Shift or Ctrl (Cmd) pressed or let go while dragging a node changes how it moves, shown at once. The key itself is
+    // counted as held or not from the event, not from the modifiers it reports, which some platforms give as they were
+    // before the key.
+    private void DragKeys(KeyEventArgs e, bool down)
+    {
+        var key = e.Key switch
         {
-            _graph.Alone(false);
+            Key.LeftShift or Key.RightShift => KeyModifiers.Shift,
+            Key.LeftCtrl or Key.RightCtrl => KeyModifiers.Control,
+            Key.LWin or Key.RWin => KeyModifiers.Meta,
+            _ => KeyModifiers.None,
+        };
+        if (_graph.Dragging && key != KeyModifiers.None)
+        {
+            _graph.Hold(down ? e.KeyModifiers | key : e.KeyModifiers & ~key);
         }
     }
 

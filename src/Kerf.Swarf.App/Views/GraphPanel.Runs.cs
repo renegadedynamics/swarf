@@ -9,8 +9,8 @@ namespace Kerf.Swarf.App.Views;
 
 public sealed partial class GraphPanel
 {
-    // ----- Runs: rows each working on the one before (owner, 18 November 2026; a picture of the references since D1, and
-    // only a picture since F4: a run doesn't move as one)
+    // ----- Runs: rows each working on the one before (owner, 18 November 2026; a picture of the references since D1). A
+    // plain move takes the whole run again (owner, 20 November 2026), now without changing any reference.
 
     /// <summary>
     /// Shows a row's place in a run, rows each working on the one before (<see cref="Moves.Joined"/>): a rail in the
