@@ -85,10 +85,10 @@ public sealed partial class ModelView : UserControl
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
         // What letting go here would join it to, a mark and a word, as a click shows it.
-        var tolerance = Session.WorldPerPixel(new System.Numerics.Vector3((float)to.X, (float)to.Y, 0)) * 8;
+        var tolerance = Session.WorldPerPixel(World(to)) * 8;
         var hover = Session.Colours.Hover;
         Session.Notes = [.. _sketchNotes, .. SketchCommands.DropWords(_store.State, _grab, to, tolerance, !AltHeld)
-                                                         .Select(w => new Note(new System.Numerics.Vector3((float)w.At.X, (float)w.At.Y, 0), w.Words, hover))];
+                                                         .Select(w => new Note(World(w.At), w.Words, hover))];
         _facesWanted = _grab;
         if (!_facesBusy)
         {
@@ -119,11 +119,13 @@ public sealed partial class ModelView : UserControl
                     continue; // points alone (a hole node's): no faces to follow the drag
                 }
 
+                var frame = _frame;
                 var (item, problem) = await Task.Run(() =>
                 {
                     var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
+                    // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
                     return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Node.Value, sketch.Triangulate()), (string?)null)
+                        ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)
                         : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
@@ -366,7 +368,7 @@ public sealed partial class ModelView : UserControl
             // dimension's value selects the dimension.
             var tolerance = Session.WorldPerPixel(point) * 8;
             var dimension = DimensionAt(point);
-            _store.Dispatch(st => SketchCommands.Click(st, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance, !modifiers.HasFlag(Modifiers.Alt),
+            _store.Dispatch(st => SketchCommands.Click(st, Local(point), tolerance, !modifiers.HasFlag(Modifiers.Alt),
                                                        modifiers.HasFlag(Modifiers.Shift), dimension));
         };
         // A double-click on a dimension's value opens it to type over, where it is.
@@ -381,7 +383,7 @@ public sealed partial class ModelView : UserControl
         // drag; letting go writes where it ended up, one undo step.
         Session.CanGrab = point =>
         {
-            var at = new Kerf.Geometry.Point2D(point.X, point.Y);
+            var at = Local(point);
             // A dimension's label first: it's drawn over the geometry, so a press on it is for it.
             _labelGrab = Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count
                 ? SketchCommands.GrabLabel(_store.State, _sketchNoteSources[note], at)
@@ -401,7 +403,7 @@ public sealed partial class ModelView : UserControl
             if (_labelGrab is { } label)
             {
                 // A label moves with the pointer, nothing solved: drawn where it would go, written back when let go.
-                _labelTo = new Kerf.Geometry.Point2D(point.X, point.Y);
+                _labelTo = Local(point);
                 if (SketchCommands.DraggingLabel(_store.State, label, _labelTo.Value) is { } dragged)
                 {
                     Draw(dragged);
@@ -413,7 +415,7 @@ public sealed partial class ModelView : UserControl
             // Pointer moves faster than frames: only the newest is solved, once the UI thread is free.
             PointerKeys();
             var first = _dragTo is null;
-            _dragTo = new Kerf.Geometry.Point2D(point.X, point.Y);
+            _dragTo = Local(point);
             if (first)
             {
                 Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
@@ -424,7 +426,7 @@ public sealed partial class ModelView : UserControl
             if (_labelGrab is { } label)
             {
                 _labelGrab = null;
-                var to = at is { } a ? new Kerf.Geometry.Point2D(a.X, a.Y) : _labelTo;
+                var to = at is { } a ? Local(a) : _labelTo;
                 _labelTo = null;
                 if (moved && to is { } placed)
                 {
@@ -445,7 +447,7 @@ public sealed partial class ModelView : UserControl
                 // Let go on a point (an end, a centre, a middle, a line): joined to it, as a click there would be, unless
                 // Alt is held or it would over-constrain the sketch.
                 _sketchKey = null; // drawn afresh from the node once it's worked out
-                var dropped = at is { } d ? new Kerf.Geometry.Point2D(d.X, d.Y) : (Kerf.Geometry.Point2D?)null;
+                var dropped = at is { } d ? Local(d) : (Kerf.Geometry.Point2D?)null;
                 var tolerance = at is { } p ? Session.WorldPerPixel(p) * 8 : 0;
                 _store.Dispatch(st => SketchCommands.Drop(st, grab, dropped, tolerance, !modifiers.HasFlag(Modifiers.Alt)));
             }
@@ -1198,19 +1200,26 @@ public sealed partial class ModelView : UserControl
     private void UpdateSketchMode()
     {
         var mode = _store.State.Sketching is { } m && _store.State.Graph.Find(m.Node) is not null ? m : null;
-        Session.DrawingPlane = mode is null ? null : new System.Numerics.Plane(System.Numerics.Vector3.UnitZ, 0);
+        if (mode is not null)
+        {
+            // On the sketch's own plane (D11), wherever it is: a face's, a plane moved off XY.
+            OnFrame(SketchCommands.Frame(_store.State, mode.Node));
+        }
+
+        Session.DrawingPlane = mode is null ? null : DrawingPlane();
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
-            (_sketchNode, _pointer) = (null, null);
+            (_sketchNode, _pointer, _sketchFrame) = (null, null, null);
             return;
         }
 
-        if (_sketchNode != mode.Node)
+        if (_sketchNode != mode.Node || _sketchFrame is not { } was || !SameFrame(was, _frame))
         {
-            // Looking straight down at the sketch, as a maker draws on paper.
-            _sketchNode = mode.Node;
-            Session.LookAlong(new System.Numerics.Vector3(0, 0, -1));
+            // Looking square at the sketch's plane, against its normal, as a maker draws on paper: straight down on XY;
+            // on a face, at the face. Again when the plane moves (a face picked again, the solid under it changed).
+            (_sketchNode, _sketchFrame) = (mode.Node, _frame);
+            Session.LookAlong(-_frameZ);
         }
 
         foreach (var (tool, button) in _tools)
@@ -1229,6 +1238,13 @@ public sealed partial class ModelView : UserControl
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
+
+    // The plane sketch mode last turned the camera to: it turns again only when the plane does.
+    private Kerf.Modeling.Plane? _sketchFrame;
+
+    private static bool SameFrame(Kerf.Modeling.Plane a, Kerf.Modeling.Plane b) =>
+        Math.Abs(a.Origin.X - b.Origin.X) + Math.Abs(a.Origin.Y - b.Origin.Y) + Math.Abs(a.Origin.Z - b.Origin.Z) < 1e-6 && Math.Abs(a.XDir.X - b.XDir.X) + Math.Abs(a.XDir.Y - b.XDir.Y) + Math.Abs(a.XDir.Z - b.XDir.Z) < 1e-9 &&
+        Math.Abs(a.ZDir.X - b.ZDir.X) + Math.Abs(a.ZDir.Y - b.ZDir.Y) + Math.Abs(a.ZDir.Z - b.ZDir.Z) < 1e-9;
     private SketchMode? _sketchMode;
 
     /// <summary>
@@ -1251,6 +1267,8 @@ public sealed partial class ModelView : UserControl
         _sketchMode = s.Sketching;
 
         _sketchKey = key;
+        // Its marks on its own plane (D11), in sketch mode or not.
+        OnFrame(s.Sketching is { } m && s.Graph.Find(m.Node) is not null ? SketchCommands.Frame(s, m.Node) : target is { } on ? SketchCommands.Frame(s, on) : Kerf.Modeling.Plane.XY);
         var view = target is { } id ? SketchView.Of(s, id) : null;
         ShowFreedom(s.Sketching is not null ? view : null);
         if (view is null)
@@ -1289,7 +1307,7 @@ public sealed partial class ModelView : UserControl
         _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
         _sketchLegend = SketchLegend(view, Colour);
         ShowLegend();
-        _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
+        _sketchNotes = [.. view.Notes.Select(n => new Note(World(n.At), n.Text, Colour(n.Kind)))];
         _sketchNoteSources = view.Notes;
         ShowPreview();
         ShowEntry();
@@ -1350,9 +1368,9 @@ public sealed partial class ModelView : UserControl
 
         foreach (var way in SketchCommands.FreeWays(view))
         {
-            var at = new System.Numerics.Vector3((float)way.At.X, (float)way.At.Y, 0);
-            var d = new System.Numerics.Vector3((float)way.Direction.X, (float)way.Direction.Y, 0);
-            var across = new System.Numerics.Vector3(-d.Y, d.X, 0);
+            var at = World(way.At);
+            var d = Along(way.Direction.X, way.Direction.Y);
+            var across = Along(-way.Direction.Y, way.Direction.X);
             var size = Session.WorldPerPixel(at) * 24;
             var (a, b) = (at - d * size, at + d * size);
             yield return new Mark(a, b, colour) { Width = 2.5f };
@@ -1377,10 +1395,10 @@ public sealed partial class ModelView : UserControl
 
         var tolerance = Session.WorldPerPixel(pointer) * 8;
         // Alt held: nothing inferred, as a click with it held infers nothing.
-        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: !AltHeld);
+        var (strokes, notes) = SketchCommands.Preview(_store.State, Local(pointer), tolerance, snapping: !AltHeld);
         var hover = Session.Colours.Hover;
         Session.Marks = [.. _sketchMarks, .. Styled(strokes, _ => hover)];
-        Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(n.At, n.Text, hover))];
+        Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(World(n.At), n.Text, hover))];
     }
 
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
@@ -1391,7 +1409,7 @@ public sealed partial class ModelView : UserControl
             // In sketch mode: the constraints and dimensions that fit what's selected, beside it.
             var offers = SketchCommands.Offers(_store.State).Select(o => new ToolbarItem(o.Id, o.Label)).ToList();
             var at = SketchCommands.Beside(sketch, sketching.Selected).Select(id => SketchCommands.Points(sketch).Where(p => p.Reference == id || p.Reference.StartsWith(id + ".", StringComparison.Ordinal)))
-                                       .SelectMany(p => p).Select(p => new System.Numerics.Vector3((float)p.At.X, (float)p.At.Y, 0)).ToList();
+                                       .SelectMany(p => p).Select(p => World(p.At)).ToList();
             var centre = at.Count > 0 ? at.Aggregate((a, b) => a + b) / at.Count : (System.Numerics.Vector3?)null;
             Session.SetToolbar(offers, centre);
             return;

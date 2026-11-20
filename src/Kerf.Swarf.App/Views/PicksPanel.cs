@@ -185,6 +185,12 @@ public sealed class PicksPanel : UserControl
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
             actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
+            if (picks.Part is not Sketch && picks.Numbers.Length == 1)
+            {
+                // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
+                actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
+            }
+
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
@@ -235,6 +241,27 @@ public sealed class PicksPanel : UserControl
         };
         var selected = Selectors.Picked(picks.Part, picks.Of, steps);
         store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
+    }
+
+    /// <summary>
+    /// A new Sketch on one picked face (D11 of docs/format-4.md): the face, by a selector of it, is the sketch's plane;
+    /// the sketch starts empty, and sketch mode opens on it. With no steps given, the simplest selector of the face, or
+    /// by number if none fits (which warns).
+    /// </summary>
+    public static void SketchOn(AppStore store, Picks picks, SelectorSteps? steps = null, Expectation? selected = null)
+    {
+        if (steps is null)
+        {
+            var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+            steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
+            selected = Selectors.Picked(picks.Part, picks.Of, steps);
+        }
+
+        store.Dispatch(s =>
+        {
+            var added = Commands.AddForSelection(s, store.Registry, Core.Operations.Flow.Sketch, picks.Of, steps, selected, picks.Source);
+            return added.Selected is { } id && !ReferenceEquals(added, s) ? SketchCommands.Enter(added, id) : added;
+        });
     }
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>

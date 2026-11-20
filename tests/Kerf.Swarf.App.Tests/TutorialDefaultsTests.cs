@@ -52,7 +52,7 @@ public sealed class TutorialDefaultsTests
         Assert.Equal(Ref(nodes[1]), nodes[3].Arguments["target"]);  // the rounded plate: not the boss
 
         // Steps 10 and 11: the bore, and a Cut.
-        s = Add(s, "part.cylinder", "bore", ("diameter", Mm(14)), ("height", Mm(60)), ("origin", new Literal(new ChoiceValue("centre"))));
+        s = Add(s, "part.cylinder", "bore", ("diameter", Mm(14)), ("height", Mm(60)), ("align", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.cut");
         nodes = s.Graph.Nodes;
         Assert.Equal(Ref(nodes[4]), nodes[5].Arguments["tool"]);
@@ -60,7 +60,7 @@ public sealed class TutorialDefaultsTests
 
         // Step 12: the top edges; 13 to 15: the slot, moved, and a Cut.
         s = Add(s, "op.fillet", null, ("radius", Mm(1.5)));
-        s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
+        s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.move", null, ("by", Literals.Vector(0, -18, 0)));
         s = Add(s, "op.cut", "bracket");
         nodes = s.Graph.Nodes;

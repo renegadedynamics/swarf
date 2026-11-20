@@ -133,7 +133,7 @@ public sealed class SketchModeUiTests
     {
         var (window, view) = Open();
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        view.Store.Dispatch(s => Drawings.Rectangle(Commands.AddNode(s, view.Store.Registry, "sketch.drawn")));
         await Settle(view);
         var sketch = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
@@ -167,7 +167,7 @@ public sealed class SketchModeUiTests
     {
         var (window, view) = Open();
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        view.Store.Dispatch(s => Drawings.Rectangle(Commands.AddNode(s, view.Store.Registry, "sketch.drawn")));
         await Settle(view);
         var sketch = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
@@ -210,7 +210,7 @@ public sealed class SketchModeUiTests
     {
         var (window, view) = Open();
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        view.Store.Dispatch(s => Drawings.Rectangle(Commands.AddNode(s, view.Store.Registry, "sketch.drawn")));
         await Settle(view);
         Assert.DoesNotContain(view.PaletteCommands(), c => c.Title == "Constrain: Parallel"); // only while drawing a sketch
         var sketch = view.Store.State.Selected!.Value;
@@ -312,7 +312,7 @@ public sealed class SketchModeUiTests
     public async Task A_size_typed_while_drawing_is_shown_in_the_view_and_its_keys_are_not_tools()
     {
         var (window, view) = Open();
-        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("point origin (0, 0)\nfix origin");
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("point o (0, 0)\nfix o");
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
         view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
         await Settle(view);
@@ -457,6 +457,58 @@ public sealed class SketchModeUiTests
         await Settle(view);
         Assert.Contains("\non p l", Text(view, sketch.Id));
         Assert.StartsWith("On: p on l was put back.", Find<TextBlock>(view, "BannerText").Text);
+        window.Close();
+    }
+
+    /// <summary>
+    /// Sketch mode on the sketch's plane (D11 of docs/format-4.md): on a box's front face, its normal −Y, the drawing
+    /// plane is the face's, the camera turns to look along +Y at it, the sketch's marks are drawn on the face, and a
+    /// click on the face is read in the sketch's own XY (the model's X across, its Z up), so the point lands where it was
+    /// clicked.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task On_a_face_sketch_mode_draws_and_reads_clicks_on_the_faces_plane_looking_square_at_it()
+    {
+        var (window, view) = Open();
+        var box = Kerf.Swarf.Core.Graphs.Node.Create("part.box", 1, ("length", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(40, Kerf.Swarf.Core.Values.Dimension.Length))),
+            ("width", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(20, Kerf.Swarf.Core.Values.Dimension.Length))), ("height", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(10, Kerf.Swarf.Core.Values.Dimension.Length))));
+        var front = Sel.Faces(new Kerf.Swarf.Core.Graphs.NodeReference(box.Id), ".GroupBy(Axis.Y).First()");
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("circle c (0, 5) 3\nfix c").WithArgument("plane", front);
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(box, sketch), "Example");
+        await Settle(view); // the model shown, as a maker sees it before drawing
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        var session = view.Model.Session;
+
+        // The face's plane: y = −10, facing −Y.
+        var plane = session.DrawingPlane!.Value;
+        Assert.Equal(-1, plane.Normal.Y, 5);
+        Assert.Equal(-10, -plane.D / plane.Normal.Y, 5);
+
+        // The circle's marks are on the face: every point at y = −10, its centre 5 mm up the model's Z.
+        var marks = session.Marks.SelectMany(m => new[] { m.From, m.To }).ToList();
+        Assert.NotEmpty(marks);
+        Assert.All(marks, p => Assert.Equal(-10, p.Y, 4));
+        Assert.Equal(5, marks.Average(p => p.Z), 1);
+
+        // The camera is turned to look at the face, along +Y: headless, nothing draws the move's frames, so it is finished.
+        Assert.True(session.Animating);
+        await Task.Delay(Kerf.Swarf.Viewer.ViewerSession.MoveTime * 1.5, TestContext.Current.CancellationToken);
+        session.Render();
+
+        Assert.Equal(1, session.Camera.Forward.Y, 3);
+
+        // A point clicked on the face, 12 mm along X and 7 mm up, is the sketch's (12, 7).
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point));
+        await Settle(view);
+        var at = session.Camera.Project(new System.Numerics.Vector3(12, -10, 7), session.Width, session.Height)!.Value;
+        session.PointerDown(at.X, at.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.Alt);
+        session.PointerUp(at.X, at.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.Alt);
+        await Settle(view);
+        var point = Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph[sketch.Id]).Single(n => n.Operation == "geometry.point");
+        var drawn = Assert.IsType<Kerf.Swarf.Core.Values.VectorValue>(Assert.IsType<Kerf.Swarf.Core.Graphs.Literal>(point.Arguments["at"]).Value);
+        Assert.Equal(12, drawn.X, 1);
+        Assert.Equal(7, drawn.Y, 1);
         window.Close();
     }
 

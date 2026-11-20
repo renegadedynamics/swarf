@@ -411,9 +411,11 @@ public sealed class DeleteAndDuplicateTests
         var (was, now) = (sketch.Blocks[0].Nodes, copy.Blocks[0].Nodes);
         Assert.Equal(was.Select(n => (n.Operation, n.Name)), now.Select(n => (n.Operation, n.Name))); // a sketch's names are its own
         var old = was.Select(n => n.Id).ToHashSet();
-        var mine = now.Select(n => n.Id).ToHashSet();
+        var mine = now.Select(n => n.Id).Append(copy.Id).ToHashSet();
         Assert.Empty(old.Intersect(mine));
-        // Every reference in the copy is to the copy's own nodes: none to the original's.
+        // Every reference in the copy is to the copy's own nodes, or to the copy itself (its origin, D11): none to the
+        // original's.
+        Assert.Contains(now.SelectMany(n => n.Arguments.Values).SelectMany(Roots), id => id == copy.Id);
         var referred = now.SelectMany(n => n.Arguments.Values).SelectMany(Roots).ToList();
         Assert.NotEmpty(referred);
         Assert.All(referred, id => Assert.Contains(id, mine));

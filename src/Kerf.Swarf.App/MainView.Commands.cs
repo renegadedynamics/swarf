@@ -34,6 +34,24 @@ public sealed partial class MainView
     private void Add(string operation)
     {
         var into = _into;
+        if (operation == Core.Operations.Flow.Sketch)
+        {
+            // A new sketch starts empty and opens in sketch mode (D11 of docs/format-4.md); with one face of a solid
+            // picked, on that face.
+            if (into is null && PicksPanel.Read(Store.State).Picks is { Of: Core.Selection.Selects.Faces, Numbers.Length: 1, Part: not Kerf.Modeling.Sketch } picks)
+            {
+                PicksPanel.SketchOn(Store, picks);
+                return;
+            }
+
+            Store.Dispatch(s =>
+            {
+                var added = into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation);
+                return added.Selected is { } id && added.Graph.Find(id)?.Node.Operation == Core.Operations.Flow.Sketch ? SketchCommands.Enter(added, id) : added;
+            });
+            return;
+        }
+
         Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation));
     }
 

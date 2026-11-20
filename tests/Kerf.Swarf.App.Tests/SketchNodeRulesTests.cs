@@ -82,11 +82,12 @@ public sealed class SketchNodeRulesTests
     }
 
     [Fact]
-    public void A_new_sketch_is_a_rectangle_of_nodes_and_starts_collapsed()
+    public void A_new_sketch_is_empty_on_XY_and_starts_collapsed()
     {
         var s = Commands.AddNode(AppState.Empty, Core.Operations.Registry.Default, "sketch.drawn");
         var sketch = s.Graph.Nodes[0];
-        Assert.Equal(4, SketchNodes.NodesOf(sketch).Count(SketchNodes.IsGeometry));
+        Assert.Empty(SketchNodes.NodesOf(sketch));
+        Assert.Equal(new Literal(Core.Values.PlaneValue.Named("XY")!), sketch.Arguments["plane"]);
         Assert.DoesNotContain(sketch.Id, s.Expanded);
     }
 }
