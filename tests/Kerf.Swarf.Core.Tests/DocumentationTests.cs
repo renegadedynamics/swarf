@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Kerf.Swarf.Core.Operations;
 using Xunit;
 
@@ -34,5 +35,26 @@ public sealed class DocumentationTests
             .Select(d => $"{d.Where}: \"{d.Text}\"")
             .ToList();
         Assert.True(unfinished.Count == 0, $"{unfinished.Count} not a sentence:\n" + string.Join("\n", unfinished));
+    }
+
+    /// <summary>Every text a maker reads about an operation, with where it is: its name and description, and each
+    /// parameter's name, description and choices.</summary>
+    private static IEnumerable<(string Where, string Text)> Shown() =>
+        Registry.Default.All.SelectMany(op =>
+            new[] { (op.Id, op.DisplayName), (op.Id, op.Documentation) }.Concat(op.Parameters.SelectMany(p =>
+                new[] { ($"{op.Id}: {p.Name}", p.DisplayName), ($"{op.Id}: {p.Name}", p.Documentation) }
+                    .Concat((p.Choices ?? []).Select(c => ($"{op.Id}: {p.Name}: {c.Key}", c.Name))))));
+
+    [Fact]
+    public void No_text_a_maker_reads_cites_a_convention()
+    {
+        // "(C8)" points into docs/conventions.md, which only someone working on Swarf reads: to a maker it's noise. The
+        // code's comments keep the codes, where they help.
+        // For now the Edges and Faces selectors are left out: their "Selected when made" still says "(C14)", and they are
+        // being rewritten in a change of their own, which is to fix that and take them out of this list.
+        string[] pending = ["select.edges", "select.faces"];
+        var cited = Shown().Where(d => !pending.Any(p => d.Where == p || d.Where.StartsWith(p + ":", StringComparison.Ordinal)))
+            .Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
+        Assert.True(cited.Count == 0, $"{cited.Count} cite a convention:\n" + string.Join("\n", cited));
     }
 }

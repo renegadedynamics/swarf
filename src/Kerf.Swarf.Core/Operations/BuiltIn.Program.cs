@@ -65,10 +65,11 @@ public static partial class BuiltIn
 
     // ----- Logic
 
+    // Errors are values (C10), so an if can test one and try something else (C8).
     private static Operation IsError() => new()
     {
         Id = "value.is-error", DisplayName = "Is error", Category = "Logic", Icon = "circle-alert", NameStem = "failed",
-        Documentation = "True if the value failed: an if can then try something else (C8, C10).",
+        Documentation = "True if the value failed: an if can then try something else.",
         Parameters =
         [
             new Parameter("value", "Value", ValueKind.Any)
