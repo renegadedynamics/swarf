@@ -39,7 +39,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
 
         if (said == "added")
         {
-            KeepRight();
+            await KeepRightAsync();
             return;
         }
 
@@ -47,7 +47,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
         if (entry.Check(out _) != LinuxDesktopEntry.Standing.Absent)
         {
             view.Preferences?.Set(Preference, "added");
-            KeepRight();
+            await KeepRightAsync();
             return;
         }
 
@@ -65,7 +65,11 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
         }
     }
 
-    private void KeepRight()
+    /// <summary>The preference that remembers the maker chose to keep the entry starting another copy: that copy's path.
+    /// While the entry still starts it, this copy doesn't ask again; if it comes to start a third, it does.</summary>
+    public const string KeptPreference = "linux.applications-menu.kept";
+
+    private async Task KeepRightAsync()
     {
         switch (entry.Check(out var points))
         {
@@ -76,20 +80,54 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
                 view.Preferences?.Set(Preference, "removed");
                 view.ShowMessage($"Swarf's applications-menu entry has gone from {Where}, so Swarf has left it so. The palette's \"{AddTitle}\" puts it back.", error: false, warning: true);
                 return;
-            case LinuxDesktopEntry.Standing.Elsewhere:
-                if (Write() is { } failed)
+            case LinuxDesktopEntry.Standing.Incomplete:
+                // The entry is this copy's: only files of its own are missing, so they're put back, and said as that.
+                var missing = entry.Missing().Select(Path.GetFileName);
+                Rewrite($"Swarf's menu entry was missing {string.Join(", ", missing)}, so Swarf has put {(entry.Missing().Count == 1 ? "it" : "them")} back.",
+                    "Swarf's menu entry is missing files, and they couldn't be put back");
+                return;
+            case LinuxDesktopEntry.Standing.Moved:
+                // The AppImage it started is gone: nothing else owns the entry, so this copy takes it, and says so.
+                Rewrite(points is null
+                        ? $"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage} (the entry named no AppImage)."
+                        : $"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}: the AppImage they started, {points}, is no longer there.",
+                    $"Swarf's menu entry starts {points ?? "no AppImage"}, which is no longer there, and couldn't be moved to this one ({entry.AppImage})");
+                return;
+            case LinuxDesktopEntry.Standing.OtherCopy:
+                // Another copy is still there and owns the entry: asked, never taken. "No" is remembered for as long as
+                // the entry starts that copy.
+                if (view.Preferences?.Get(KeptPreference) == points)
                 {
-                    view.ShowMessage($"Swarf's menu entry starts {points ?? "another copy"}, and couldn't be moved to this one ({entry.AppImage}): {failed}", error: false, warning: true);
+                    return;
+                }
+
+                if (await view.AskAsync($"Swarf's menu entry starts the copy at {points}. Start this one instead, at {entry.AppImage}?", "Start this one", "Keep that one"))
+                {
+                    view.Preferences?.Set(KeptPreference, "");
+                    Rewrite($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}, instead of the copy at {points}.",
+                        $"Swarf's menu entry still starts {points}: it couldn't be moved to this one ({entry.AppImage})");
                 }
                 else
                 {
-                    var warning = refresh();
-                    view.ShowMessage($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage} (they started {points ?? "another copy"}).{(warning is null ? "" : " But " + warning)}",
-                        error: false, warning: warning is not null);
+                    view.Preferences?.Set(KeptPreference, points!);
+                    view.ShowMessage($"Swarf's menu entry still starts the copy at {points}. This copy won't ask again while it does; the palette's \"{AddTitle}\" points it here whenever you like.", error: false);
                 }
 
                 return;
         }
+    }
+
+    /// <summary>Writes the files again, then says <paramref name="done"/>, or <paramref name="failed"/> and why.</summary>
+    private void Rewrite(string done, string failed)
+    {
+        if (Write() is { } problem)
+        {
+            view.ShowMessage($"{failed}: {problem}", error: false, warning: true);
+            return;
+        }
+
+        var warning = refresh();
+        view.ShowMessage($"{done}{(warning is null ? "" : " But " + warning)}", error: false, warning: warning is not null);
     }
 
     /// <summary>Adds the menu entry, the icons and the file type, and says so (or why it couldn't).</summary>
@@ -102,6 +140,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
         }
 
         view.Preferences?.Set(Preference, "added");
+        view.Preferences?.Set(KeptPreference, "");
         var warning = refresh();
         view.ShowMessage(warning is null
             ? $"Swarf is in your applications menu, and .swarf files open with it, starting {entry.AppImage}. If you move the AppImage, start it once from its new place and Swarf follows."

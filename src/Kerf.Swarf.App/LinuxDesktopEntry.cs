@@ -56,12 +56,19 @@ public sealed class LinuxDesktopEntry(string dataHome, string appImage)
         /// <summary>The entry is there and starts this AppImage.</summary>
         Current,
 
-        /// <summary>The entry is there but starts another path: the AppImage has moved, or another copy wrote it.</summary>
-        Elsewhere,
+        /// <summary>The entry starts this AppImage, but some of the other files (an icon, the file type) are missing.</summary>
+        Incomplete,
+
+        /// <summary>The entry starts an AppImage that is no longer there (or names none): this one has moved, or the
+        /// copy it started was deleted. Nothing else owns the entry.</summary>
+        Moved,
+
+        /// <summary>The entry starts another copy of Swarf, which is still there: that copy owns it.</summary>
+        OtherCopy,
     }
 
     /// <summary>Whether the menu entry is there, and whether it starts this AppImage; <paramref name="points"/> is the path
-    /// it starts, if it's there.</summary>
+    /// it starts, if it's there and names one.</summary>
     public Standing Check(out string? points)
     {
         points = null;
@@ -72,8 +79,18 @@ public sealed class LinuxDesktopEntry(string dataHome, string appImage)
 
         points = File.ReadLines(DesktopFile).Where(l => l.StartsWith(AppImageKey + "=", StringComparison.Ordinal))
             .Select(l => Unescape(l[(AppImageKey.Length + 1)..])).FirstOrDefault();
-        return points == AppImage && Files.All(File.Exists) ? Standing.Current : Standing.Elsewhere;
+        if (points == AppImage)
+        {
+            return Missing().Count == 0 ? Standing.Current : Standing.Incomplete;
+        }
+
+        // A path that's still there is another copy's, even if it's an older download: only one that has gone can be
+        // taken over without asking.
+        return points is { Length: > 0 } && File.Exists(points) ? Standing.OtherCopy : Standing.Moved;
     }
+
+    /// <summary>Which of the files <see cref="Write"/> writes aren't there.</summary>
+    public IReadOnlyList<string> Missing() => Files.Where(f => !File.Exists(f)).ToList();
 
     /// <summary>Writes the icons, the MIME type and the menu entry, replacing any earlier ones of Swarf's, and returns the
     /// files written. Each is written whole to a temporary file and moved into place, so a desktop reading the folder

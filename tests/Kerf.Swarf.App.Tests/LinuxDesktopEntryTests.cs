@@ -91,15 +91,40 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         var before = AppImage("Downloads/Swarf.AppImage");
         new LinuxDesktopEntry(DataHome, before).Write(Icon, DocumentIcon);
 
+        // Moved: the path the entry names has gone.
+        File.Delete(before);
         var after = AppImage("Applications/Swarf.AppImage");
         var entry = new LinuxDesktopEntry(DataHome, after);
-        Assert.Equal(LinuxDesktopEntry.Standing.Elsewhere, entry.Check(out var points));
+        Assert.Equal(LinuxDesktopEntry.Standing.Moved, entry.Check(out var points));
         Assert.Equal(before, points);
 
         entry.Write(Icon, DocumentIcon);
         Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out points));
         Assert.Equal(after, points);
         Assert.Single(Directory.GetFiles(Path.Combine(DataHome, "applications"))); // replaced, not added beside
+    }
+
+    [Fact]
+    public void An_entry_starting_a_copy_that_is_still_there_is_that_copys()
+    {
+        var other = AppImage("Downloads/Swarf.AppImage");
+        new LinuxDesktopEntry(DataHome, other).Write(Icon, DocumentIcon);
+
+        var entry = new LinuxDesktopEntry(DataHome, AppImage("Applications/Swarf.AppImage"));
+        Assert.Equal(LinuxDesktopEntry.Standing.OtherCopy, entry.Check(out var points));
+        Assert.Equal(other, points);
+    }
+
+    [Fact]
+    public void This_copys_entry_with_a_file_missing_is_incomplete_not_elsewhere()
+    {
+        var entry = new LinuxDesktopEntry(DataHome, AppImage("Swarf.AppImage"));
+        entry.Write(Icon, DocumentIcon);
+        File.Delete(entry.IconFile);
+
+        Assert.Equal(LinuxDesktopEntry.Standing.Incomplete, entry.Check(out var points));
+        Assert.Equal(entry.AppImage, points);
+        Assert.Equal([entry.IconFile], entry.Missing());
     }
 
     [Fact]
@@ -281,13 +306,14 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         var before = AppImage("Downloads/Swarf.AppImage");
         new LinuxDesktopEntry(DataHome, before).Write(Icon, DocumentIcon);
         preferences.Set(LinuxDesktopOffer.Preference, "added");
+        File.Delete(before); // moved: it isn't there any more
 
         var after = AppImage("Apps with spaces/Swarf.AppImage");
         var entry = new LinuxDesktopEntry(DataHome, after);
         await new LinuxDesktopOffer(view, entry, () => "update-mime-database failed, so your desktop may not know .swarf files yet.").StartAsync();
 
         Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out _));
-        Assert.Equal($"Swarf's menu entry and .swarf files now start this Swarf, at {after} (they started {before}). But update-mime-database failed, so your desktop may not know .swarf files yet.", Banner(view));
+        Assert.Equal($"Swarf's menu entry and .swarf files now start this Swarf, at {after}: the AppImage they started, {before}, is no longer there. But update-mime-database failed, so your desktop may not know .swarf files yet.", Banner(view));
         window.Close();
     }
 
@@ -307,18 +333,68 @@ public sealed class LinuxDesktopEntryTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task An_entry_another_copy_wrote_is_taken_over_without_asking()
+    public async Task An_entry_another_copy_still_owns_is_asked_about_and_no_is_remembered()
     {
         var (view, preferences, window) = Open();
         var other = AppImage("other/Swarf.AppImage");
         new LinuxDesktopEntry(DataHome, other).Write(Icon, DocumentIcon);
         var entry = new LinuxDesktopEntry(DataHome, AppImage("this/Swarf.AppImage"));
+        var offer = new LinuxDesktopOffer(view, entry, () => null);
+
+        // Found there already (the other copy added it): kept, but this copy asks before taking it.
+        var asking = offer.StartAsync();
+        Assert.Equal($"Swarf's menu entry starts the copy at {other}. Start this one instead, at {entry.AppImage}?", Banner(view));
+        Assert.Equal(LinuxDesktopEntry.Standing.OtherCopy, entry.Check(out _)); // nothing changed while it's asked
+        Click(Find<Button>(view, "BannerNo"));
+        await asking;
+
+        Assert.Equal("added", preferences.Get(LinuxDesktopOffer.Preference));
+        Assert.Equal(LinuxDesktopEntry.Standing.OtherCopy, entry.Check(out var points));
+        Assert.Equal(other, points);
+        Assert.StartsWith($"Swarf's menu entry still starts the copy at {other}.", Banner(view), StringComparison.Ordinal);
+
+        // The next start asks nothing while the entry still starts that copy.
+        var (again, _, second) = Open();
+        again.UsePreferences(preferences);
+        await new LinuxDesktopOffer(again, entry, () => null).StartAsync();
+        Assert.DoesNotContain(again.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible);
+        Assert.Equal(LinuxDesktopEntry.Standing.OtherCopy, entry.Check(out _));
+        window.Close();
+        second.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_entry_another_copy_owns_is_taken_only_on_yes()
+    {
+        var (view, preferences, window) = Open();
+        var other = AppImage("other/Swarf.AppImage");
+        new LinuxDesktopEntry(DataHome, other).Write(Icon, DocumentIcon);
+        preferences.Set(LinuxDesktopOffer.Preference, "added");
+        var entry = new LinuxDesktopEntry(DataHome, AppImage("this/Swarf.AppImage"));
+
+        var asking = new LinuxDesktopOffer(view, entry, () => null).StartAsync();
+        Click(Find<Button>(view, "BannerYes"));
+        await asking;
+
+        Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out _));
+        Assert.Equal($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}, instead of the copy at {other}.", Banner(view));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_missing_icon_is_put_back_and_said_as_that()
+    {
+        var (view, preferences, window) = Open();
+        preferences.Set(LinuxDesktopOffer.Preference, "added");
+        var entry = new LinuxDesktopEntry(DataHome, AppImage("Swarf.AppImage"));
+        entry.Write(Icon, DocumentIcon);
+        File.Delete(entry.IconFile);
 
         await new LinuxDesktopOffer(view, entry, () => null).StartAsync();
 
-        Assert.Equal("added", preferences.Get(LinuxDesktopOffer.Preference));
         Assert.Equal(LinuxDesktopEntry.Standing.Current, entry.Check(out _));
-        Assert.Contains($"(they started {other})", Banner(view), StringComparison.Ordinal);
+        Assert.Equal("Swarf's menu entry was missing uk.co.renegadedynamics.swarf.png, so Swarf has put it back.", Banner(view));
+        Assert.DoesNotContain(entry.AppImage, Banner(view), StringComparison.Ordinal);
         window.Close();
     }
 }
