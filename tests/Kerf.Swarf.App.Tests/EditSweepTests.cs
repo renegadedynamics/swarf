@@ -394,6 +394,8 @@ public sealed class EditSweepTests
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
         var (moved, spliced, pasted, refused, reasoned) = (0, 0, 0, 0, 0);
+        var (heads, middles, tails) = (0, 0, 0); // runs moved whole, by the node held
+        var held = new HashSet<string>(); // where in a run the nodes were that the sweep tried moving with their run
         var failures = new List<string>();
 
         // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
@@ -483,6 +485,14 @@ public sealed class EditSweepTests
             $"{compared} node results compared, {undos} undone and redone, {putBacks} put back.");
         // The constrained link has nothing to splice: its sketch and its extrusion each make something of their own.
         Assert.True(moved > 0 && pasted > 0 && (spliced > 0 || name == "constrained-link"), $"{name}: {moved} moves, {spliced} splices, {pasted} pastes.");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: runs moved whole by their head {heads}, middle {middles} and tail {tails} times.");
+        // Every graph with a run of two or more has it tried by its head and its tail, and one of three or more by its
+        // middle. Where a run is all there is to its block, it has nowhere to go; the graphs made for the sweep have runs
+        // with somewhere to go, and move them by all three.
+        var runs = Tree.AllNodes(graph).Where(n => Tree.SketchOf(graph, n.Id) is null).Select(n => Moves.Run(graph, n.Id).Count).DefaultIfEmpty(1).Max();
+        Assert.True(runs < 2 || (held.Contains("head") && held.Contains("tail") && (runs < 3 || held.Contains("middle"))), $"{name}: runs of up to {runs}, tried by {string.Join(", ", held)}.");
+        Assert.True(name is not ("program" or "selected" or "merged" or "switched") || (heads > 0 && middles > 0 && tails > 0),
+                    $"{name}: runs moved by their head {heads}, middle {middles}, tail {tails} times.");
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
                          IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null,
@@ -561,8 +571,21 @@ public sealed class EditSweepTests
         async Task Moving(string label, Node node, AppState at)
         {
             var place = graph.Find(node.Id)!;
-            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
+            // A run moves whole (owner, 20 November 2026): each node of one moved with its run, by its head, its middle
+            // or its tail, as well as alone, as the assistants' move takes it.
+            var run = Moves.Run(graph, node.Id);
+            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Run, MoveMode.Splice })
             {
+                if (mode == MoveMode.Run && run.Count < 2)
+                {
+                    continue; // the same as a move of the node alone, swept already
+                }
+
+                if (mode == MoveMode.Run)
+                {
+                    held.Add(run[0] == node.Id ? "head" : run[^1] == node.Id ? "tail" : "middle");
+                }
+
                 // Each with where the node alone would go (null where there is nowhere: first already, no block above).
                 var outcomes = new List<(string What, MoveOutcome Outcome, Slot? Alone)>();
                 foreach (var slot in Slots(graph, node.Id))
@@ -580,7 +603,7 @@ public sealed class EditSweepTests
                     outer is null ? null : new Slot(outer.Owners.Count > 0 ? outer.Owners[^1].Owner.Id : null, outer.Owners.Count > 0 ? outer.Owners[^1].Block : null, outer.Index + 1)));
                 foreach (var (what, outcome, alone) in outcomes)
                 {
-                    var edit = $"{(mode == MoveMode.Carry ? "move" : "splice")} {label} {what}";
+                    var edit = $"{mode switch { MoveMode.Carry => "move", MoveMode.Run => "move the run of", _ => "splice" }} {label} {what}";
                     if (!outcome.Moved || ReferenceEquals(outcome.State.Graph, at.Graph))
                     {
                         refused++;
@@ -605,10 +628,29 @@ public sealed class EditSweepTests
                         continue;
                     }
 
-                    // A plain move changes no input, ever; what any move changes is asked first.
-                    if (mode == MoveMode.Carry && References.InputsChanged(graph, outcome.State.Graph) is { Count: > 0 } inputs)
+                    // A plain move changes no input, ever, whether of the node or of its run; what any move changes is
+                    // asked first.
+                    if (mode != MoveMode.Splice && References.InputsChanged(graph, outcome.State.Graph) is { Count: > 0 } inputs)
                     {
                         failures.Add($"{edit}: a plain move changed what {Called(outcome.State.Graph, inputs[0])} uses.");
+                    }
+
+                    // A run moved stays whole and in its order, and every node of it is said to have moved with it.
+                    if (mode == MoveMode.Run)
+                    {
+                        var landed = outcome.State.Graph.Find(run[0]) is { } head
+                            ? head.Nodes.Skip(head.Index).Take(run.Count).Select(n => n.Id).ToList() : [];
+                        if (!landed.SequenceEqual(run))
+                        {
+                            failures.Add($"{edit}: its run didn't move whole, in its order.");
+                        }
+
+                        if (run.Any(r => r != node.Id && !outcome.Carried.Contains(r)))
+                        {
+                            failures.Add($"{edit}: not every node of its run is said to have moved.");
+                        }
+
+                        _ = run[0] == node.Id ? heads++ : run[^1] == node.Id ? tails++ : middles++;
                     }
 
                     if (References.Changed(graph, outcome.State.Graph).Count > 0 && outcome.Question is null)
@@ -617,7 +659,7 @@ public sealed class EditSweepTests
                     }
 
                     await Check(edit, outcome.State, words: outcome.Question ?? "", from: at, moved: [node.Id, .. outcome.Carried]);
-                    _ = mode == MoveMode.Carry ? moved++ : spliced++;
+                    _ = mode != MoveMode.Splice ? moved++ : spliced++;
                 }
             }
         }
