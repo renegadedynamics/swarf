@@ -1636,6 +1636,17 @@ public static class Commands
     private static (Value? Selection, string? From, string? Why) Remembered(AppState s, SelectorPlace at)
     {
         var shown = s.SelectionAt(at);
+        // A body previewed while its reference case can't be worked out (D6): said, whether the preview selected or failed.
+        if (shown is SelectionValue { Unreached: { } unreached })
+        {
+            return (null, null, $"{unreached}, so nothing can be remembered from it.");
+        }
+
+        if (shown?.Warnings.FirstOrDefault(w => w.Code == Selectors.Unchecked) is { } notChecked)
+        {
+            return (null, null, notChecked.Message);
+        }
+
         if (Tree.FunctionOf(s.Graph, at.Node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
         {
             return (shown, null, null);

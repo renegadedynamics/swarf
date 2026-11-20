@@ -285,7 +285,8 @@ public static class Selectors
         var payments = new List<(SelectorPlace, Owed, Expectation)>();
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now })
+            // Never from a body previewed while its reference case can't be worked out (D6).
+            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now, Unreached: null })
             {
                 payments.Add((place, selector.Owed, now));
             }
@@ -419,6 +420,11 @@ public static class Selectors
         var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
+            if (Unreached(graph, function, calls) is not null)
+            {
+                continue; // its reference case can't be worked out: its selectors stay owed, never paid from missing inputs
+            }
+
             var given = Tree.ReferenceCall(graph, function.Id) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
             foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected).ConfigureAwait(false))
             {
@@ -460,6 +466,48 @@ public static class Selectors
     /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As
     /// Ease is first called, by flat".
     /// </summary>
+    /// <summary>
+    /// Why a function's reference case can't be worked out, as said on its body's nodes, or null where it can (D6): its
+    /// reference case is its first call, and the graph's own run didn't reach that call (it sits in a branch not
+    /// taken, or a loop that runs no passes), so it has no inputs. Worked out with the defaults instead, some missing,
+    /// it would be another case under that call's name.
+    /// </summary>
+    /// <param name="calls">The inputs each call reached was given, in the graph's run.</param>
+    public static string? Unreached(Graph graph, Function function, IReadOnlyDictionary<NodeId, CallInputs> calls) =>
+        Tree.ReferenceCall(graph, function.Id) is { } call && !calls.ContainsKey(call)
+            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}, it can't be worked out: the graph doesn't reach that call " +
+              "(it sits in a branch not taken, or a loop that runs no passes), so its inputs aren't known"
+            : null;
+
+    /// <summary>The warning on a body's selector whose reference case can't be worked out (<see cref="Unreached"/>):
+    /// it can't be checked against what it remembers, nor remembered.</summary>
+    public const string Unchecked = "swarf.selection-unchecked";
+
+    /// <summary>
+    /// A function's body previewed while its reference case can't be worked out (D6): what the preview gives, without
+    /// what its selections say of remembering (they would be compared with, or paid from, another case), and, at a
+    /// node with a selector or a selector's own place, why nothing is checked or remembered there. A selection so
+    /// shown carries the reason (<see cref="SelectionValue.Unreached"/>), so it is never paid or remembered from.
+    /// </summary>
+    /// <param name="node">The node, for a node's result; null for a selector's own selection.</param>
+    public static Value Unworked(Graph graph, NodeId? node, Value shown, string why)
+    {
+        var without = Unremembered(shown);
+        var selecting = node is not { } id || graph.Find(id) is { } place && SelectorPlace.In(place.Node).Any();
+        var result = !selecting ? without : without with
+        {
+            Warnings =
+            [
+                .. without.Warnings,
+                new Notice(Unchecked, $"{why}. So this selector can't be checked against what it remembers, and nothing can be remembered from it.")
+                {
+                    Try = "Give each of the function's inputs a default (the defaults are then its reference case), or let the graph reach its first call.",
+                },
+            ],
+        };
+        return result is SelectionValue selection ? selection with { Unreached = why, ReferenceCase = null } : result;
+    }
+
     public static string ReferenceCase(Graph graph, Function function) =>
         Tree.ReferenceCall(graph, function.Id) is { } call
             ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}"

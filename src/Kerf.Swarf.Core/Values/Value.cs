@@ -250,6 +250,11 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// Null anywhere else.</summary>
     public SelectionValue? ReferenceCase { get; init; }
 
+    /// <summary>Where a function's body is previewed and its reference case can't be worked out (D6: its first call,
+    /// which the graph's run doesn't reach, so it has no inputs): why, as said on the body's node. Nothing is
+    /// remembered from such a preview, nor checked against what the selector remembers. Null anywhere else.</summary>
+    public string? Unreached { get; init; }
+
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }

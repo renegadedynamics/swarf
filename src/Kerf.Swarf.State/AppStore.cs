@@ -794,6 +794,16 @@ public sealed class AppStore
                 {
                     var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
                     var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
+                    if (Selectors.Unreached(graph, f, calls) is { } unreached)
+                    {
+                        // Its reference case can't be worked out (its first call isn't reached): the preview is shown as
+                        // it is, but nothing in it is checked against what its selectors remember or paid from, and
+                        // that is said, never another case under that call's name (D6).
+                        var unworked = await _evaluator.Preview(graph, f, given, run.Token, n => OnResult(n with { Value = Selectors.Unworked(graph, n.Node, n.Value, unreached) }),
+                            n => OnSelection(n with { Value = Selectors.Unworked(graph, null, n.Value, unreached) })).ConfigureAwait(false);
+                        return (IReadOnlyDictionary<NodeId, Value>)unworked.ToDictionary(n => n.Key, n => Selectors.Unworked(graph, n.Key, n.Value, unreached));
+                    }
+
                     if (Tree.PreviewsReference(graph, f.Id, editing, previewWith))
                     {
                         return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection).ConfigureAwait(false);

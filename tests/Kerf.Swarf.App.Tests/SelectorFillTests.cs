@@ -257,6 +257,47 @@ public sealed class SelectorFillTests
         Assert.Single(s.History.Undo); // the edit, and no more: the fill is none
     }
 
+    [Fact]
+    public async Task A_bodys_reference_case_the_graph_doesnt_reach_is_said_and_nothing_is_remembered_from_inputs_missing()
+    {
+        // The second review of F7, by reading the store: a function with no default for its input, first called inside a
+        // branch not taken (an If whose condition is false), then called again where the graph reaches it. Its
+        // reference case is that first call, which the graph's run never reaches, so it has no inputs; worked out with
+        // the defaults instead (the one input missing), it was still named "As Ease is first called, by flat". Now it is
+        // said that the case can't be worked out, whichever call is previewed, and nothing is paid or remembered from a
+        // case with inputs missing: the selector stays owed.
+        var plate = Box("plate");
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Any)], [round]);
+        var first = N("fn.ease", ("shape", Ref(plate))).WithName("flat");
+        var never = N(Flow.If, ("condition", new Literal(new BooleanValue(false))), ("from", Ref(plate))).WithName("never").WithBlocks(Block.Of("then", first), Block.Of("else"));
+        var second = N("fn.ease", ("shape", Ref(plate))).WithName("solid");
+        var graph = Graph.Of(plate, never, second) with { Functions = [function] };
+        Assert.Equal(first.Id, Tree.ReferenceCall(graph, function.Id));
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(graph, "ease.swarf") with { Editing = function.Id, PreviewWith = second.Id });
+        await store.Settle();
+
+        var s = store.State;
+        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
+        var said = s.ResultOf(round.Id)!.Warnings.Single(w => w.Code == Selectors.Unchecked).Message;
+        Assert.Contains("As Ease is first called, by flat, it can't be worked out: the graph doesn't reach that call", said);
+        Assert.DoesNotContain(s.ResultOf(round.Id)!.Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered);
+        Assert.Contains("can't be worked out", Commands.CanRemember(s, round.Id, "edges"));
+
+        // Previewed with that very call: the same, never the defaults' selection remembered under its name.
+        store.Dispatch(state => state with { PreviewWith = first.Id });
+        await store.Settle();
+        s = store.State;
+        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
+        Assert.Contains("can't be worked out", Commands.CanRemember(s, round.Id, "edges"));
+        Assert.Same(s.Graph, Commands.Remember(s, round.Id, "edges").Graph);
+        Assert.False(s.Dirty);
+
+        // And the tools' own evaluation leaves it owed too.
+        Assert.True(Sel.In((await Selectors.Filled(s.Graph, new Core.Evaluation.Evaluator(), TestContext.Current.CancellationToken)).Functions[0].Body[0]).IsOwed);
+    }
+
     // ----- 1. A fill belongs to the graph it was owed by
 
     [Fact]

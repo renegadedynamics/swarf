@@ -104,6 +104,49 @@ public sealed class NewStepTests
     }
 
     [Fact]
+    public void A_hole_touching_the_outside_at_a_corner_is_still_an_opening()
+    {
+        // A 40 × 40 × 5 plate (z from -2.5 to 2.5) with a diamond hole whose corner touches the plate's edge at (20, 0): its
+        // corners at (20, 0), (10, 10), (0, 0) and (10, -10). The top face's outer wire is five lines (the edge at x = 20
+        // split where the corner touches), its hole's four. Joined by shared end points, the two became one loop and the
+        // hole was outside; the face's own wires keep them apart at the corner where they touch.
+        Part plate = new Kerf.Modeling.Box(40, 40, 5);
+        var diamond = new Location(new Kerf.Geometry.Point3D(10, 0, 0)) * ((Part)new Kerf.Modeling.Box(10 * Math.Sqrt(2), 10 * Math.Sqrt(2), 20)).Rotate(Kerf.Modeling.Axis.Z, 45);
+        var touched = plate.Subtract(diamond).Value;
+        var top = touched.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 2.5) < 1e-6);
+        Assert.Equal(2, top.Wires().Count);
+        var outer = SwarfSteps.Region([top], EdgeLoop.Outer);
+        Assert.Equal(5, outer.Count);
+        Assert.All(outer, e => Assert.True(Math.Abs(Math.Abs(e.Center().X) - 20) < 1e-6 || Math.Abs(Math.Abs(e.Center().Y) - 20) < 1e-6));
+        var holes = SwarfSteps.Region([top], EdgeLoop.Holes);
+        Assert.Equal(4, holes.Count);
+        Assert.All(holes, e => Assert.True(e.Center().X > 4.9 && e.Center().X < 15.1));
+    }
+
+    [Theory]
+    [InlineData(EdgeLoop.Outer, 4, 0)]
+    [InlineData(EdgeLoop.Holes, 1, 1)]
+    [InlineData(EdgeLoop.All, 7, 2)]
+    public void A_plates_top_taken_with_a_holes_wall_has_the_holes_bottom_rim_for_its_opening(EdgeLoop loop, int count, int circles)
+    {
+        // A 40 × 30 × 10 box (z from -5 to 5) with a hole r3 through its middle: its top face and the hole's wall taken
+        // together. The hole's top rim lies between the two, so inside the region; its boundary is the top's four outer
+        // lines and the hole's bottom rim, at z = -5 (the wall's seam is inside it too). Judged by 3D boxes, the rim's,
+        // at the bottom, lay inside no other loop's (the top's is flat at z = 5), so it was outside. The loop of greatest
+        // extent is the outside, and the rest openings, on a region that isn't flat as on one that is.
+        Part part = ((Part)new Kerf.Modeling.Box(40, 30, 10)).Subtract(new Kerf.Modeling.Cylinder(3, 20)).Value;
+        var top = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        var wall = part.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var edges = SwarfSteps.Region([top, wall], loop);
+        Assert.Equal(count, edges.Count);
+        Assert.Equal(circles, edges.Count(e => e.GeomType == GeomType.Circle));
+        if (loop == EdgeLoop.Holes)
+        {
+            Assert.Equal(-5, edges[0].Center().Z, 6);
+        }
+    }
+
+    [Fact]
     public async Task Top_edges_but_not_the_holes_rim_round_the_plate()
     {
         // D5's own example: "top edges, but not the hole's rim" is of the top face with the outer loop.

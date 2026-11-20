@@ -51,42 +51,36 @@ public static class SwarfSteps
     }
 
     /// <summary>
-    /// The edges of some faces taken together (D5): all, each once; or the boundary of the region they make (each edge
-    /// of just one of them, a seam not counted), in loops of edges that meet end to end, sorted into the outside and the
-    /// openings. A loop with no edge of a face's own outer boundary is an opening. Of the loops that have one, within one
-    /// region (faces joined by edges between them), one whose box lies inside another's, and is smaller, is an opening
-    /// in it (a ring of faces round a gap); the rest are the outside (both rims of a cylinder's side).
+    /// The edges of some faces taken together (D5): all, each once; or the boundary of the region they make, sorted into
+    /// the outside and the openings. It goes by the faces' topology, never by where things happen to be. An edge is on
+    /// the region's boundary where just one of the faces has it, once (an edge between two of them, or a face's own seam,
+    /// which its face has twice, is inside). The boundary's loops follow the vertices the edges share, but a vertex where
+    /// two loops touch doesn't join them unless the faces round it say so: two of a face's edges join there only if they
+    /// are of the same wire (a hole touching the outside at a corner stays a hole), and two of different faces only if
+    /// those faces meet at that vertex through edges between them. Then, within each region (faces joined by edges
+    /// between them), the loop of greatest extent (the diagonal of the box round it) is the outside, and so is any as
+    /// great (both rims of a cylinder's side); the rest are openings. That holds of a region that isn't flat too: a
+    /// plate's top with a hole's wall has the hole's bottom rim for its opening.
     /// </summary>
     public static List<Shape> Region(IReadOnlyList<Face> faces, EdgeLoop loop)
     {
-        var seams = faces.SelectMany(f => f.Seams).Select(e => e.AsShape()).ToList();
+        // Every use of an edge by a face: by which face, and which of its wires. A seam is used twice by its face.
+        var uses = new Dictionary<Shape, List<(int Face, int Wire)>>(ShapeComparer.Same);
         var all = new List<Shape>();
-        var found = new List<(Shape Edge, List<int> Faces, bool Outer)>();
         for (var i = 0; i < faces.Count; i++)
         {
-            var outer = faces[i].OuterWire().Edges().Select(e => e.AsShape()).ToList();
-            foreach (var edge in faces[i].Edges().Select(e => e.AsShape()))
+            var wires = faces[i].Wires().ToList();
+            for (var w = 0; w < wires.Count; w++)
             {
-                if (!all.Any(a => a.IsSame(edge)))
+                foreach (var edge in wires[w].Edges().Select(e => e.AsShape()))
                 {
-                    all.Add(edge);
-                }
+                    if (!uses.TryGetValue(edge, out var used))
+                    {
+                        uses[edge] = used = [];
+                        all.Add(edge);
+                    }
 
-                if (seams.Any(seam => seam.IsSame(edge)))
-                {
-                    continue;
-                }
-
-                var k = found.FindIndex(x => x.Edge.IsSame(edge));
-                var onOuter = outer.Any(o => o.IsSame(edge));
-                if (k < 0)
-                {
-                    found.Add((edge, [i], onOuter));
-                }
-                else
-                {
-                    found[k].Faces.Add(i);
-                    found[k] = found[k] with { Outer = found[k].Outer || onOuter };
+                    used.Add((i, w));
                 }
             }
         }
@@ -96,29 +90,68 @@ public static class SwarfSteps
             return all;
         }
 
-        // The regions: faces joined by an edge between them.
+        // The regions: faces joined by an edge between two of them.
         var region = Enumerable.Range(0, faces.Count).ToArray();
         int Root(int i) => region[i] == i ? i : region[i] = Root(region[i]);
-        foreach (var (_, of, _) in found.Where(x => x.Faces.Count > 1))
+        foreach (var used in uses.Values)
         {
-            foreach (var other in of.Skip(1))
+            foreach (var (other, _) in used.Skip(1))
             {
-                region[Root(other)] = Root(of[0]);
+                region[Root(other)] = Root(used[0].Face);
             }
         }
 
-        // The boundary, in loops: edges that meet end to end.
-        var boundary = found.Where(x => x.Faces.Count == 1).ToList();
-        var ends = boundary.Select(x => EndsOf(x.Edge)).ToList();
+        // At each vertex, the faces that meet there through an edge between them (or a seam): which loops may join there.
+        var meeting = new Dictionary<Shape, List<(int, int)>>(ShapeComparer.Same);
+        var boundary = new List<(Shape Edge, int Face, int Wire)>();
+        var at = new Dictionary<Shape, List<int>>(ShapeComparer.Same);
+        foreach (var edge in all)
+        {
+            var used = uses[edge];
+            var ends = Vertices(edge);
+            if (used.Count > 1)
+            {
+                foreach (var v in ends)
+                {
+                    if (!meeting.TryGetValue(v, out var pairs))
+                    {
+                        meeting[v] = pairs = [];
+                    }
+
+                    pairs.AddRange(used.Skip(1).Select(u => (used[0].Face, u.Face)));
+                }
+
+                continue;
+            }
+
+            foreach (var v in ends)
+            {
+                if (!at.TryGetValue(v, out var here))
+                {
+                    at[v] = here = [];
+                }
+
+                here.Add(boundary.Count);
+            }
+
+            boundary.Add((edge, used[0].Face, used[0].Wire));
+        }
+
+        // The boundary, in loops.
         var loops = Enumerable.Range(0, boundary.Count).ToArray();
         int Loop(int i) => loops[i] == i ? i : loops[i] = Loop(loops[i]);
-        for (var i = 0; i < boundary.Count; i++)
+        foreach (var (v, here) in at)
         {
-            for (var j = i + 1; j < boundary.Count; j++)
+            var pairs = meeting.GetValueOrDefault(v) ?? [];
+            for (var a = 0; a < here.Count; a++)
             {
-                if (ends[i].Any(p => ends[j].Any(q => Apart(p, q) <= Meet)))
+                for (var b = a + 1; b < here.Count; b++)
                 {
-                    loops[Loop(j)] = Loop(i);
+                    var (x, y) = (boundary[here[a]], boundary[here[b]]);
+                    if (x.Face == y.Face ? x.Wire == y.Wire : MeetThere(x.Face, y.Face, pairs))
+                    {
+                        loops[Loop(here[b])] = Loop(here[a]);
+                    }
                 }
             }
         }
@@ -127,30 +160,37 @@ public static class SwarfSteps
         {
             var members = g.ToList();
             var box = Extent.Round(members.Select(i => boundary[i].Edge.Bounds()));
-            return (Edges: members.Select(i => boundary[i].Edge).ToList(), Region: Root(boundary[members[0]].Faces[0]), Outer: members.Any(i => boundary[i].Outer), Box: box);
+            return (Edges: members.Select(i => boundary[i].Edge).ToList(), Region: Root(boundary[members[0]].Face), Extent: Length(box.Size));
         }).ToList();
-
-        bool Inside(Extent a, Extent b) =>
-            Enumerable.Range(0, 3).All(i => a.Centre[i] - a.Size[i] / 2 >= b.Centre[i] - b.Size[i] / 2 - Meet && a.Centre[i] + a.Size[i] / 2 <= b.Centre[i] + b.Size[i] / 2 + Meet) &&
-            Length(a.Size) < Length(b.Size) - Meet;
-        var outside = grouped.Where(l => l.Outer && !grouped.Any(o => o.Outer && o.Region == l.Region && Inside(l.Box, o.Box))).ToList();
+        var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
+        var outside = grouped.Where(l => l.Extent >= greatest[l.Region] - Meet - 1e-9 * greatest[l.Region]).ToList();
         return [.. (loop == EdgeLoop.Outer ? outside : grouped.Except(outside)).SelectMany(l => l.Edges)];
     }
 
-    private static Point3D[] EndsOf(Shape edge)
+    // Whether two faces meet at a vertex through edges between faces there: joined, one to the next, by those edges.
+    private static bool MeetThere(int a, int b, List<(int, int)> pairs)
     {
-        try
+        var reached = new HashSet<int> { a };
+        for (var grew = true; grew && !reached.Contains(b);)
         {
-            var e = edge.As<Edge>();
-            return [e.PositionAt(0), e.PositionAt(1)];
+            grew = false;
+            foreach (var (x, y) in pairs)
+            {
+                if (reached.Contains(x) != reached.Contains(y))
+                {
+                    reached.Add(x);
+                    reached.Add(y);
+                    grew = true;
+                }
+            }
         }
-        catch (Exception x) when (x is InvalidOperationException or ArgumentException or NotSupportedException)
-        {
-            return [];
-        }
+
+        return reached.Contains(b);
     }
 
-    private static double Apart(Point3D p, Point3D q) => Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z));
+    // An edge's vertices, each once (a closed edge's one).
+    private static List<Shape> Vertices(Shape edge) =>
+        [.. edge.Vertices().Select(v => v.AsShape()).GroupBy(v => v, ShapeComparer.Same).Select(g => g.Key)];
 
     private static double Length(double[] v) => Math.Sqrt(v.Sum(x => x * x));
 
@@ -276,51 +316,91 @@ public static class SwarfSteps
             private static ShapeList<Edge> Round(ShapeList<Edge> edges, System.Collections.Generic.List<Edge> round) =>
                 new(edges.Where(e => round.Any(x => x.IsSame(e))));
 
-            // All the faces' edges (outer null); or the region's boundary (each edge of one face only, seams not counted),
-            // in loops meeting end to end: a loop with no edge of a face's outer wire, or whose box lies inside a larger
-            // one's of the same region, is an opening; the rest are the outside.
+            // All the faces' edges (outer null); or the region's boundary: each edge just one face has, once (a seam, twice
+            // in its face, is inside), in loops along shared vertices, two of a face's edges joining only within one wire
+            // and two of different faces only where those faces meet at that vertex through edges between them. In each
+            // region the loop of greatest extent is the outside (and any as great); the rest are openings.
             private static System.Collections.Generic.List<Edge> Region(ShapeList<Face> faces, bool? outer)
             {
+                var same = Kerf.Topology.ShapeComparer<Edge>.Same;
                 var list = faces.ToList();
-                var seams = list.SelectMany(f => f.Seams).ToList();
+                var uses = new System.Collections.Generic.Dictionary<Edge, System.Collections.Generic.List<(int Face, int Wire)>>(same);
                 var all = new System.Collections.Generic.List<Edge>();
-                var found = new System.Collections.Generic.List<(Edge Edge, System.Collections.Generic.List<int> Faces, bool Outer)>();
                 for (var i = 0; i < list.Count; i++)
                 {
-                    var own = list[i].OuterWire().Edges();
-                    foreach (var edge in list[i].Edges())
-                    {
-                        if (!all.Any(a => a.IsSame(edge))) all.Add(edge);
-                        if (seams.Any(s => s.IsSame(edge))) continue;
-                        var k = found.FindIndex(x => x.Edge.IsSame(edge));
-                        var onOuter = own.Any(o => o.IsSame(edge));
-                        if (k < 0) found.Add((edge, new System.Collections.Generic.List<int> { i }, onOuter));
-                        else { found[k].Faces.Add(i); found[k] = (found[k].Edge, found[k].Faces, found[k].Outer || onOuter); }
-                    }
+                    var wires = list[i].Wires().ToList();
+                    for (var w = 0; w < wires.Count; w++)
+                        foreach (var edge in wires[w].Edges())
+                        {
+                            if (!uses.TryGetValue(edge, out var used)) { uses[edge] = used = new(); all.Add(edge); }
+                            used.Add((i, w));
+                        }
                 }
 
                 if (outer is null) return all;
                 var region = Enumerable.Range(0, list.Count).ToArray();
                 int Root(int i) => region[i] == i ? i : region[i] = Root(region[i]);
-                foreach (var x in found.Where(x => x.Faces.Count > 1)) foreach (var other in x.Faces.Skip(1)) region[Root(other)] = Root(x.Faces[0]);
-                var boundary = found.Where(x => x.Faces.Count == 1).ToList();
+                foreach (var used in uses.Values) foreach (var u in used.Skip(1)) region[Root(u.Face)] = Root(used[0].Face);
+                var vertex = Kerf.Topology.ShapeComparer<Vertex>.Same;
+                var meeting = new System.Collections.Generic.Dictionary<Vertex, System.Collections.Generic.List<(int, int)>>(vertex);
+                var at = new System.Collections.Generic.Dictionary<Vertex, System.Collections.Generic.List<int>>(vertex);
+                var boundary = new System.Collections.Generic.List<(Edge Edge, int Face, int Wire)>();
+                foreach (var edge in all)
+                {
+                    var used = uses[edge];
+                    var ends = edge.Vertices().Distinct(vertex).ToList();
+                    foreach (var v in ends)
+                    {
+                        if (used.Count > 1)
+                        {
+                            if (!meeting.TryGetValue(v, out var pairs)) meeting[v] = pairs = new();
+                            pairs.AddRange(used.Skip(1).Select(u => (used[0].Face, u.Face)));
+                        }
+                        else
+                        {
+                            if (!at.TryGetValue(v, out var here)) at[v] = here = new();
+                            here.Add(boundary.Count);
+                        }
+                    }
+
+                    if (used.Count == 1) boundary.Add((edge, used[0].Face, used[0].Wire));
+                }
+
                 var loops = Enumerable.Range(0, boundary.Count).ToArray();
                 int Loop(int i) => loops[i] == i ? i : loops[i] = Loop(loops[i]);
-                static double Apart(Point3D p, Point3D q) => Math.Sqrt(Math.Pow(p.X - q.X, 2) + Math.Pow(p.Y - q.Y, 2) + Math.Pow(p.Z - q.Z, 2));
-                for (var i = 0; i < boundary.Count; i++)
-                    for (var j = i + 1; j < boundary.Count; j++)
-                        if (new[] { boundary[i].Edge.PositionAt(0), boundary[i].Edge.PositionAt(1) }.Any(p => new[] { boundary[j].Edge.PositionAt(0), boundary[j].Edge.PositionAt(1) }.Any(q => Apart(p, q) <= 1e-6)))
-                            loops[Loop(j)] = Loop(i);
+                foreach (var (v, here) in at)
+                {
+                    var pairs = meeting.TryGetValue(v, out var p) ? p : new();
+                    bool Meet(int a, int b)
+                    {
+                        var reached = new System.Collections.Generic.HashSet<int> { a };
+                        for (var grew = true; grew && !reached.Contains(b);)
+                        {
+                            grew = false;
+                            foreach (var (x, y) in pairs)
+                                if (reached.Contains(x) != reached.Contains(y)) { reached.Add(x); reached.Add(y); grew = true; }
+                        }
+
+                        return reached.Contains(b);
+                    }
+
+                    for (var a = 0; a < here.Count; a++)
+                        for (var b = a + 1; b < here.Count; b++)
+                        {
+                            var (x, y) = (boundary[here[a]], boundary[here[b]]);
+                            if (x.Face == y.Face ? x.Wire == y.Wire : Meet(x.Face, y.Face)) loops[Loop(here[b])] = Loop(here[a]);
+                        }
+                }
+
                 var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
                 {
                     var members = g.Select(i => boundary[i]).ToList();
                     var min = new[] { members.Min(m => m.Edge.Bounds().Min.X), members.Min(m => m.Edge.Bounds().Min.Y), members.Min(m => m.Edge.Bounds().Min.Z) };
                     var max = new[] { members.Max(m => m.Edge.Bounds().Max.X), members.Max(m => m.Edge.Bounds().Max.Y), members.Max(m => m.Edge.Bounds().Max.Z) };
-                    return (Edges: members.Select(m => m.Edge).ToList(), Region: Root(members[0].Faces[0]), Outer: members.Any(m => m.Outer), Min: min, Max: max);
+                    return (Edges: members.Select(m => m.Edge).ToList(), Region: Root(members[0].Face), Extent: Math.Sqrt(Enumerable.Range(0, 3).Sum(i => Math.Pow(max[i] - min[i], 2))));
                 }).ToList();
-                static double Diagonal(double[] min, double[] max) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => Math.Pow(max[i] - min[i], 2)));
-                var outside = grouped.Where(l => l.Outer && !grouped.Any(o => o.Outer && o.Region == l.Region &&
-                    Enumerable.Range(0, 3).All(i => l.Min[i] >= o.Min[i] - 1e-6 && l.Max[i] <= o.Max[i] + 1e-6) && Diagonal(l.Min, l.Max) < Diagonal(o.Min, o.Max) - 1e-6)).ToList();
+                var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
+                var outside = grouped.Where(l => l.Extent >= greatest[l.Region] - 1e-6 - 1e-9 * greatest[l.Region]).ToList();
                 return (outer.Value ? outside : grouped.Except(outside)).SelectMany(l => l.Edges).ToList();
             }
 
