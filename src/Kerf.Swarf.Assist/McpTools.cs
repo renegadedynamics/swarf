@@ -87,11 +87,16 @@ public static class McpTools
         it holds, then the options it offers), as @screw, each of whose options the choice must have; make the Choice
         node a parameter so one change sets every node using it. A Hole (op.hole) drills its target at a sketch's points,
         a point ((0 mm, 0 mm, 8 mm)) or a list of points, each on a face of the target, into that face; its size is a
-        screw (M3, #8-32), read from the document's own screw table, which giving a size copies Swarf's row into (`table`
-        shows and changes the rows), or custom with numbers typed; fit=tap is the tapping drill. A size the document has
-        no row for is the Hole's error. Kerf 0.9.0's holes cut both ways from where they start: a hole that takes
-        material away behind its start face (the far arm of a U, the roof over a slot) warns, swarf.hole-cuts-behind;
-        drill from the outside there. `settings` says what STL and 3MF exports are made to, and changes it.
+        screw (M3, #8-32), read from the document's own screw table, which giving a size copies a row into (the maker's
+        own rows first, then Swarf's; the reply says when a row was the maker's), whether given to the Hole, to a Choice
+        node it takes, or to a function's call that reaches it; or custom with numbers typed; fit=tap is the tapping
+        drill. `table` shows and changes the rows (an edited row's source says it was edited); `table` with a size alone
+        adds Swarf's row, which is what a Hole's swarf.no-row error needs; mine=keep or mine=forget keeps a row as the
+        maker's own, or forgets it. A row whose figures look like a slip warns, swarf.row-figures. Sizes and a Choice
+        node's options can't hold a comma or " of ", and are matched in any case. Kerf 0.9.0's holes cut both ways from
+        where they start: a hole that takes material away behind its start face (the far arm of a U, the roof over a
+        slot, a shoulder beside a cross-hole) warns, swarf.hole-cuts-behind; drill from the outside there. `settings`
+        says what STL and 3MF exports are made to, and changes it.
 
         Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
         is plate's vertical edges; faces(@plate: .GroupBy(Axis.Z).Last()) its top face. First the shape: @name, above

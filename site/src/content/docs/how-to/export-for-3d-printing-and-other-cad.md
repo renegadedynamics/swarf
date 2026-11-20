@@ -22,6 +22,21 @@ Run **Export as STL… (for 3D printing)** or **Export as 3MF… (for 3D printin
 meshes, in millimetres; 3MF also records the unit, so a slicer can't mistake it, and STL doesn't. Most slicers take
 either. When it's done, the banner says "Exported … as …".
 
+### How fine the mesh is
+
+A mesh is flat facets standing in for curved faces. Each document says how fine: a **tolerance**, how far a facet may
+stand off the true surface (0.02 mm, a fiftieth of a millimetre, to start), and an **angle**, how far the facets may
+turn from one to the next along a curve (15° to start). With no node selected, both are under **This document** in the
+inspector; changing one is an edit to the document, which Undo takes back, and every export of it, yours or an
+assistant's, is made to them.
+
+No facet stands further off than the tolerance. The version of Kerf this Swarf is built on can't be given a tolerance
+in millimetres, only one in proportion to the size of the part, so Swarf gives it the tolerance over the part's largest
+size. Large curves come out exactly fine enough; small ones come out much finer than they need: on a 1 m part, a 3 mm
+hole's rim is meshed with about 250 facets. So an STL or 3MF of a large part with small holes can be five to ten times
+the size it need be. Slicers take it, more slowly. If a file is too large, raise the tolerance (0.05 mm is still finer
+than a printer lays down).
+
 ![The palette open with "export" typed, showing the STL, 3MF, STEP and C# export commands.](../../../assets/generated/screens/export-palette.png)
 
 ## For other CAD programs: STEP

@@ -279,9 +279,16 @@ radius left = 8 mm                            # or a value written here
   on. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the
   document's own:** giving a size copies Swarf's row into the document's screw table, which is all a Hole reads, so the
   file means the same everywhere; `swarf table FILE` lists them, and `swarf table FILE M3 clearance=3.5mm` changes the
-  document's M3 for every M3 hole. A size the document has no row for is the Hole's error (`swarf.no-row`). **Kerf
-  0.9.0's holes cut both ways from their start:** a hole into the inside of one arm of a U goes through the other arm
-  too, and the node warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
+  document's M3 for every M3 hole (its source then says it was edited, and from what). A size given to a function's
+  call that reaches a Hole inside it copies its row in too. A size the document has no row for is the Hole's error
+  (`swarf.no-row`): `swarf table FILE M5` (the size alone) adds Swarf's row; choosing the size again doesn't. A row
+  whose figures look like a slip (a clearance wider than its counterbore) warns, `swarf.row-figures`. The maker's own
+  rows, kept in Swarf's preferences on this computer, are copied in ahead of Swarf's, and the reply says so;
+  `mine=keep` keeps a document's row as the maker's own, `mine=forget` forgets one. A new Hole starts at M3, or #8-32
+  in an inch document; a size's name and a Choice's options can't hold a comma or " of ", and are matched in any case
+  and written as spelled (`m3` is `M3`). **Kerf 0.9.0's holes cut both ways from their start:** a hole into the inside
+  of one arm of a U goes through the other arm too, and a cross-hole beside a shoulder notches the shoulder; the node
+  warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
   `result=Cut` to engrave.

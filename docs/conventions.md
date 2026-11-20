@@ -933,7 +933,12 @@ parameter is used for every option but these (a Hole's Fit, for any size but Cus
 (`Parameter.Table`): a Hole's Size is a row of the document's screw table, by its key (`M3`, `#8-32`, as the row is
 named, not lower case), or one of its own options (`custom`); the row goes to the operation with the key
 (`ChoiceValue.Row`), so a changed row is a changed input. The Hole's lead is `at` and its base `target` (D1's table):
-`sketch` and `shape` are refused, naming what they are now.
+`sketch` and `shape` are refused, naming what they are now. *Changed* (owner, with the review of F12): **a selector step's keys are not
+driven** (D5): a step's type, measure and loop stay plain choices, written in, while its numbers and references are
+arguments; accepting a reference there later would be an addition that changes nothing stored. **One rule for what a
+key may be**, a Choice node's options and a table's row keys alike (`TableKind.KeyRule`): no comma, no " of ", no
+spaces round it, no control character, at most 40 characters; stored and compared exactly. A choice that reaches a
+table through a function's input is followed to it (`Rows.Reached`), so a call's size copies its row in.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -1113,10 +1118,20 @@ defaults exports the same mesh. **`tables`**, written only when the document has
 `counterbore`, `counterbore-depth`, `countersink`, `countersink-angle`) and its `source`. Swarf's own rows are a data file,
 `src/Kerf.Swarf.Core/Tables/tables.json`, read as a document's tables are; a document reads only its own. A row is
 copied in by the edit that first names it (`Rows.CopiedIn`, in `Commands.Edit`: a Hole given a size, a Choice node
-offering one), never by opening a file, and a row the document has is never replaced but by an edit to it. A size with
-no row is the Hole's error, `swarf.no-row`, naming it. The reader refuses an unknown table, an unknown or missing
-column, a figure of the wrong kind or no more than nothing, a key a maker couldn't choose by, and a choice's `of`
-anywhere but a Choice node's value. Draft 10.
+offering one, a call whose input reaches a Hole's size), never by opening a file, and a row the document has is never
+replaced but by an edit to it. A size with no row is the Hole's error, `swarf.no-row`, naming it, with the button that
+adds it under it. The reader refuses an unknown table, an unknown or missing column, a figure of the wrong kind or no
+more than nothing, a key that breaks the one rule for keys (`TableKind.KeyRule`: no comma, no " of ", no spaces round
+it, below), and a choice's `of` anywhere but a Choice node's value. Draft DRAFTNUMBER.
+
+*Changed* (owner, with the review of F12, 20 November 2026; `docs/format-4.md`, D15 and D18): **what a document's rows
+are.** A row's **source is true of it**: an edit to a figure makes it say "edited; was …" and from what, in the same
+step. **What is copied carries the rows its nodes name**: a paste brings the copied document's rows where this one
+hasn't them, and where it has the size with other figures its own stands and the paste says so. **An unedited row**
+(Swarf's own, figure for figure and source) that an edit leaves named by nothing goes with that edit; an edited one, or
+the maker's own, stays until removed from the document's table. **One rule for keys**, a row's and a Choice node's
+option alike; keys are stored and compared exactly, and only typing matches them without regard to case. A new Hole's
+first size suits the document's unit (M3; #8-32 in inches or feet).
 
 ## Selectors
 
@@ -1648,7 +1663,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the preferences keep the maker's own table
 rows** (`tables`, written as a document's tables are), offered beside Swarf's in every document, theirs in place of
 Swarf's of the same key; a row is kept there by the inspector's "Keep as my own row", and rows that can't be read are
-said, and Swarf's alone offered.
+said, and Swarf's alone offered. *Changed* (owner, with the review of F12): "Forget my own row" is the way back, and
+documents holding the row keep it; and **every way into Swarf reads them from the same place** (`MakersRows`, with the
+preferences now in `Kerf.Swarf.State`): the command line and the MCP tools on a file read the desktop app's preferences
+file, so on one machine the same edit copies the same figures, and the reply says when a row was the maker's own.
+`SWARF_DATA`, where set, names Swarf's data folder in place of the user's (the tests set it, so none reads the maker's).
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -2300,9 +2319,14 @@ document's screw table** (D18), not a table in code (`Holes.Screws` is gone): Sw
 (the row's tapping drill). **Kerf 0.9.0's hole cuts both ways from its start**, so it can take material away behind
 the face it starts on (a through hole into the inside of one arm of a U goes through the other arm; a hole to a depth
 also cuts that depth into whatever stands above its face): the node warns, `swarf.hole-cuts-behind`, saying how much it
-took and that the next Kerf cuts one way. On a flat start face anything behind is counted; on a curved one only what
-stands clear of the start plane by a hundredth of the hole's radius, so a boss rising from the very rim of a hole's
-mouth on a curved face isn't said (the guide's page on holes says so).
+took and that the next Kerf cuts one way. *Changed* (the review of F12): what is left out is only what lies under the
+start face's own surface inside the hole's mouth (the face's patch there, swept down into the part: the sliver of a
+bore's inside that rises above its tangent plane, which is the hole's to cut); everything else behind counts, a
+shoulder or flange rising from the very rim of the mouth among it (an earlier rule left out every piece touching the
+start plane, and missed those), and material behind two overlapping holes counts once. A row whose figures give away a
+slip (a clearance no wider than the tapping hole, a head no wider than the clearance) warns, `swarf.row-figures`.
+Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
+figure and source.
 
 ## Assistants
 
@@ -2456,8 +2480,12 @@ Claude comes to them through an app the maker already has:
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **choices, tables and settings in the tools.** A choice is given by name or key, or by a Choice node,
 `@screw`; a Choice node's value is written `M3 of M3, M4` (the option it holds, and the options it offers), or the option
-alone where it offers it. A screw size is a row's key in any case (`m4` reads as `M4`); one copied in on the way through a
-call and named by nothing at its end is taken out again (`Rows.Unnamed`). `parameter` takes a Choice node. Two tools are
+alone where it offers it. A screw size, and each option typed for a Choice node, is matched in any case to a key
+offered and written as it is spelled (`m4` reads as `M4`; `m3 of m3, m4` as `M3 of M3, M4`); one copied in on the way
+through a call and named by nothing at its end is taken out again (`Rows.Unnamed`). *Changed* (the review of F12):
+`table` with a size alone adds that row (what `swarf.no-row` asks), and takes `mine=keep` or `mine=forget` for the
+maker's own rows; a reply says when a row was copied from the maker's own rows, which the command line and the tools on
+a file read as the app does. `parameter` takes a Choice node. Two tools are
 added: **`settings`**, the document's unit and what its exports are made to, which it changes given a tolerance or an
 angle; and **`table`**, the document's screw table, and one row of it set (Swarf's copied in, then changed, or a new size
 with every figure and its source). The command line has `swarf settings` and `swarf table`. A point is written where a

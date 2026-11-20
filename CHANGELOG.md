@@ -199,24 +199,37 @@ how to use it all.
 - **A Choice node:** a named choice, as a Number is a named number: "M3 or M4", "plain or countersunk". Give it to a
   node's choice from the list ("From screw"), make it a parameter of the graph, and one change sets every node that
   uses it; the exported C# takes it as an argument and switches on it. A Choice can drive only a choice that has every
-  one of its options, and one that arrives as something else is the node's error.
-- **The screw sizes are in your document.** A Hole's size is a row of the document's own screw table, copied in from
-  Swarf's when you first choose it, so a file makes the same holes on every machine whatever a later Swarf ships. Swarf's
-  table has M2 to M12 and #4-40 to 3/8-16, each figure citing its standard; a Hole's inspector shows its size's figures,
-  and changing one changes every hole of that size (open every M3 by a tenth for a printer that prints tight). **Keep
-  as my own row** offers your figures in later documents too. A size the document has no row for is the Hole's error,
-  with **Add M5 from Swarf's table** beside it.
+  one of its options, and one that arrives as something else is the node's error. Its options, like a size's name,
+  can't hold a comma or " of ", and typing matches them in any case (`m3, m4` is M3, M4).
+- **The screw sizes are in your document.** A Hole's size is a row of the document's own screw table, copied in when
+  you first choose it (from your own rows if you've kept one, else Swarf's), so a file makes the same holes on every
+  machine whatever a later Swarf ships. A size given to a function's call, or by a Choice, copies its row in the same
+  way. Swarf's table has M2 to M12 and #4-40 to 3/8-16, each figure checked against the standard or chart it cites
+  (#4-40's free-fit clearance is #30, 0.1285 in; inch counterbores are a 64th of an inch deeper than the head). A
+  Hole's inspector shows its size's figures, and changing one changes every hole of that size (open every M3 by a
+  tenth for a printer that prints tight); the row's source then says it was edited, and from what. A figure that looks
+  like a slip, a clearance wider than its counterbore, warns. **Keep as my own row** offers your figures in later
+  documents too, and to Claude and the command line on this computer; **Forget my own row** takes that back. A size the
+  document has no row for is the Hole's error, with **Add M5 from Swarf's table** under it. A row Swarf copied in goes
+  again once nothing uses it; one you edited stays until you remove it from the document's table. A new Hole starts at
+  M3, or #8-32 in an inch document.
+- **Pasting holes brings their rows.** Holes pasted into another document bring the rows they use. Where that document
+  has the size already with other figures, its own stand, and the message after the paste names each figure that
+  differs, with a button to keep the copied figures for the pasted holes.
 - **A Hole's inputs are At and Target:** where the holes go (a sketch's points, a point, or a list of points) and the
   solid it drills. **Fit** gives a tapping hole, the drill for a thread, as well as a clearance hole.
 - **A hole that cuts behind where it starts says so.** The Kerf Swarf is built on cuts a hole as far behind its start
-  as in front: a through hole into the inside of one arm of a U goes through the other arm too. The Hole warns
-  (`swarf.hole-cuts-behind`), saying how much it cut there; the next Kerf cuts one way, and your file won't need to
-  change.
+  as in front: a through hole into the inside of one arm of a U goes through the other arm too, and a cross-hole beside
+  a shoulder notches the shoulder. The Hole warns (`swarf.hole-cuts-behind`), saying how much it cut there; the next
+  Kerf cuts one way, and your file won't need to change.
 - **Exports are made to the document's own settings:** an STL's or a 3MF's facets stand no further than 0.02 mm off the
   true surface, and turn no more than 15° from one to the next along a curve, where Swarf used Kerf's coarser
   defaults. Both are in the document, set with nothing selected in the inspector, so the same file exports the same
-  mesh from the app, the command line and Claude.
-- **For assistants:** `settings` and `table` tools (and `swarf settings`, `swarf table`); `parameter` takes a Choice.
+  mesh from the app, the command line and Claude. The Kerf Swarf is built on can't take a tolerance in millimetres, so
+  small holes on a large part are meshed much finer than they need, and the file can be five to ten times larger: the
+  guide's export page says so, and raising the tolerance makes it smaller.
+- **For assistants:** `settings` and `table` tools (and `swarf settings`, `swarf table`, with `mine=keep|forget`);
+  `parameter` takes a Choice.
 
 ### Planes and axes
 
