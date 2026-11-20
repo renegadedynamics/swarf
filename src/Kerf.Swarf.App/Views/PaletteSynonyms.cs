@@ -155,6 +155,7 @@ public static class PaletteSynonyms
         ["Isolate the picked faces"] = ["solo", "hide others"],
         ["Show all faces and shapes"] = ["unhide", "show hidden", "reveal"],
         ["Focus on the selected shape"] = ["solo", "ghost the rest"],
+        ["Pin the measurement"] = ["measure", "ruler", "inspect", "distance"],
         ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
         ["Select similar"] = ["select same", "select like", "matching"],
         ["Dark theme"] = ["dark mode", "night"],

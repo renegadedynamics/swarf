@@ -65,6 +65,9 @@ public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool 
 public sealed record ProblemFrame(IReadOnlyList<ProblemMark> Marks, IReadOnlyList<Vector3> Anchors, PixelRect?[] Labels, int? Hovered,
                                   IReadOnlyList<LegendLine> Legend, IReadOnlyList<bool> Shown);
 
+/// <summary>Measurements, as one frame draws them: the marks, and each label's pill on screen (null: behind the camera).</summary>
+public sealed record MeasureFrame(IReadOnlyList<MeasureMark> Marks, PixelRect?[] Labels);
+
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
     SceneModel Scene,
@@ -120,6 +123,9 @@ public sealed record FrameState(
 
     /// <summary>The places the selected node's problems concern, or none.</summary>
     public ProblemFrame? Problems { get; init; }
+
+    /// <summary>Measurements drawn over the model, or none.</summary>
+    public MeasureFrame? Measures { get; init; }
 }
 
 /// <summary>
@@ -584,7 +590,7 @@ public sealed class Renderer
     private readonly int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText;
     private readonly int _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed, _quad;
     private readonly LabelArtist? _labelArtist;
-    private readonly FrameTextures _labelTextures, _problemTextures; // the overlays' labels; the problems' labels and legend
+    private readonly FrameTextures _labelTextures, _problemTextures, _measureTextures; // the overlays' labels; the problems' labels and legend; the measurements'
 
     // The ground, and the lines round it (the bed's, the axes'), with their geometry, rebuilt when the bed or the colours
     // change.
@@ -605,7 +611,7 @@ public sealed class Renderer
     {
         _gl = gl;
         _labelArtist = labels;
-        (_labelTextures, _problemTextures) = (new FrameTextures(gl, labels), new FrameTextures(gl, labels));
+        (_labelTextures, _problemTextures, _measureTextures) = (new FrameTextures(gl, labels), new FrameTextures(gl, labels), new FrameTextures(gl, labels));
         _mesh = gl.Program(MeshVs, MeshFs);
         (_uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha) =
             (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "alpha"));
@@ -811,6 +817,14 @@ public sealed class Renderer
 
         DrawSurroundings(s, view, mvp);
         DrawGhosts(s, visible, mvp, view, clip);
+        if (s.Measures is { } measures)
+        {
+            DrawMeasures(s, measures, mvp);
+        }
+        else
+        {
+            FreeMeasureGeometry(); // the last marks have gone: their lines go with them, as their labels' textures do
+        }
 
         if (s.Pivot is { } pivot)
         {
@@ -841,6 +855,7 @@ public sealed class Renderer
         _gl.BindVertexArray(0);
         _labelTextures.Sweep();
         _problemTextures.Sweep();
+        _measureTextures.Sweep();
     }
 
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
@@ -1221,7 +1236,7 @@ public sealed class Renderer
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null)
+            s.Remark is null && s.Problems is null && s.Measures is null)
         {
             return;
         }
@@ -1268,6 +1283,11 @@ public sealed class Renderer
         {
             DrawProblemLabels(s, problems);
             DrawLegend(s, problems.Legend);
+        }
+
+        if (s.Measures is { } measures)
+        {
+            DrawMeasureLabels(s, measures);
         }
 
         foreach (var handle in s.Handles)
@@ -1509,7 +1529,7 @@ public sealed class Renderer
         _labelTextures.Get(labels, cellWidth, cellHeight, pixels);
 
     /// <summary>How many textures of labels are alive now: the overlays', the problem labels' and the legend's (for tests).</summary>
-    internal int LabelTextureCount => _labelTextures.Count + _problemTextures.Count;
+    internal int LabelTextureCount => _labelTextures.Count + _problemTextures.Count + _measureTextures.Count;
 
     /// <summary>
     /// Textures of labels, each made once for the labels, cell size and text size it shows, and deleted after the first
@@ -1882,6 +1902,148 @@ public sealed class Renderer
 
             var cell = new PixelRect(panel.X + pad + swatch + gap, top, cellWidth, line);
             OverlayRect(s, cell, c.CubeFace, 0, texture, i, legend.Count, text: c.CubeText);
+        }
+    }
+
+    // ----- Measurements
+
+    /// <summary>A measurement's line, its halo (in the background's colour, so it reads over a face of any colour in
+    /// either theme), and how long an arm's dashes are, in device-independent pixels.</summary>
+    private const float MeasureWidth = 2, MeasureHalo = 5, MeasureDash = 5;
+
+    // The measurements' lines as thick-line triangles in white (each draw tints them), each mark's solid run and dashed
+    // run; and its points. Made again only when the marks change, not every frame.
+    private int _measureLines, _measurePoints;
+    private (int First, int Solid, int Dashed)[] _measureRuns = [];
+    private (int First, int Count)[] _measurePointRuns = [];
+    private object? _measureKey;
+
+    /// <summary>
+    /// Measurements, over everything (a distance through a solid is still seen): each line twice, a wide halo in the
+    /// background's colour and then the line in its own, so it reads against the model and the background alike; an
+    /// arm dashed; the points measured between as dots. Writes no depth, so it hides nothing.
+    /// </summary>
+    private void DrawMeasures(FrameState s, MeasureFrame m, Matrix4x4 mvp)
+    {
+        UpdateMeasureGeometry(m);
+        _gl.Disable(Gl.DepthTest);
+        _gl.DepthMask(false);
+        if (_measureLines != 0)
+        {
+            _gl.BindVertexArray(_measureLines);
+            foreach (var halo in new[] { true, false })
+            {
+                for (var i = 0; i < m.Marks.Count; i++)
+                {
+                    var (first, solid, dashed) = _measureRuns[i];
+                    var tint = halo ? s.Colours.Background : m.Marks[i].Colour;
+                    ThickProgram(s, mvp, Matrix4x4.Identity, halo ? MeasureHalo : MeasureWidth, tint, NoClips);
+                    if (solid > 0)
+                    {
+                        _gl.DrawArrays(Gl.Triangles, first, solid);
+                    }
+
+                    if (dashed > 0)
+                    {
+                        // The halo unbroken under the dashes: dashed too, the two read as a ladder of light and dark.
+                        _gl.Uniform1f(_uThickDashed, halo ? 0 : (float)Math.Round(MeasureDash * s.Scale));
+                        _gl.DrawArrays(Gl.Triangles, first + solid, dashed);
+                        _gl.Uniform1f(_uThickDashed, 0);
+                    }
+                }
+            }
+        }
+
+        if (_measurePoints != 0)
+        {
+            _gl.UseProgram(_point);
+            _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
+            SetClips(_uPointClip, NoClips);
+            _gl.BindVertexArray(_measurePoints);
+            _gl.Uniform1f(_uPointSize, (float)(7 * s.Scale));
+            _gl.DrawArrays(Gl.Points, 0, _measurePointRuns.Sum(r => r.Count));
+        }
+
+        _gl.DepthMask(true);
+        _gl.Enable(Gl.DepthTest);
+    }
+
+    private void UpdateMeasureGeometry(MeasureFrame m)
+    {
+        if (ReferenceEquals(m.Marks, _measureKey))
+        {
+            return;
+        }
+
+        FreeMeasureGeometry();
+        _measureKey = m.Marks;
+        var lines = new List<float>();
+        var points = new List<float>();
+        _measureRuns = new (int, int, int)[m.Marks.Count];
+        _measurePointRuns = new (int, int)[m.Marks.Count];
+        for (var i = 0; i < m.Marks.Count; i++)
+        {
+            var mark = m.Marks[i];
+            var first = lines.Count / ThickStride;
+            foreach (var line in mark.Lines.Where(l => !l.Dashed))
+            {
+                AddThick(lines, line.From, line.To, Vector3.One);
+            }
+
+            var solid = lines.Count / ThickStride - first;
+            foreach (var line in mark.Lines.Where(l => l.Dashed))
+            {
+                AddThick(lines, line.From, line.To, Vector3.One);
+            }
+
+            _measureRuns[i] = (first, solid, lines.Count / ThickStride - first - solid);
+            _measurePointRuns[i] = (points.Count / 6, mark.Points.Count);
+            foreach (var p in mark.Points)
+            {
+                points.AddRange([p.X, p.Y, p.Z, mark.Colour.X, mark.Colour.Y, mark.Colour.Z]);
+            }
+        }
+
+        if (lines.Count > 0)
+        {
+            _measureLines = _gl.VertexArray(Bytes([.. lines]), [], ThickLayout);
+        }
+
+        if (points.Count > 0)
+        {
+            _measurePoints = _gl.VertexArray(Bytes([.. points]), [], [3, 3]);
+        }
+    }
+
+    private void FreeMeasureGeometry()
+    {
+        foreach (var vao in new[] { _measureLines, _measurePoints }.Where(v => v != 0))
+        {
+            _gl.DeleteVertexArray(vao);
+        }
+
+        (_measureLines, _measurePoints, _measureKey) = (0, 0, null);
+    }
+
+    /// <summary>Each measurement's value in a pill edged in its colour, over everything, so it can always be read. The
+    /// text is drawn at exactly the pill's size on whole pixels (a texel to a pixel), in textures made once for the labels
+    /// they show and deleted after the first frame that doesn't draw them (FrameTextures).</summary>
+    private void DrawMeasureLabels(FrameState s, MeasureFrame m)
+    {
+        var c = s.Colours;
+        var labelled = Enumerable.Range(0, m.Marks.Count).Where(i => m.Labels[i] is not null).ToList();
+        foreach (var group in labelled.GroupBy(i => (int)m.Labels[i]!.Value.Width))
+        {
+            var indices = group.ToList();
+            var texts = indices.Select(i => m.Marks[i].Label).Distinct().ToList();
+            var first = m.Labels[indices[0]]!.Value;
+            var labels = _measureTextures.Get(texts, (int)first.Width, (int)first.Height, MeasureLayout.TextSize * s.Scale);
+            foreach (var i in indices)
+            {
+                var rect = m.Labels[i]!.Value;
+                OverlayPanel(s, rect, m.Marks[i].Colour, c.CubeFace, rect.Height / 2);
+                OverlayRect(s, rect, c.CubeFace, rect.Height / 2, labels, texts.IndexOf(m.Marks[i].Label), texts.Count, text: c.CubeText);
+            }
         }
     }
 

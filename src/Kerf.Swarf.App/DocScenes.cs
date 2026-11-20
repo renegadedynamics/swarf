@@ -1,4 +1,5 @@
 using Avalonia.Styling;
+using Kerf.Modeling;
 using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Graphs;
@@ -211,6 +212,9 @@ public static class DocScenes
             v.ShowPalette("fillet");
         },
 
+        // Measuring (the roadmap's "Measure and context"): two holes picked, centre to centre, as a maker checks a bolt pattern.
+        ["measure-holes"] = v => Measure(v, "measure-holes"),
+
         // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
         ["view-bed"] = async v =>
         {
@@ -307,6 +311,132 @@ public static class DocScenes
         ], 2),
     };
 
+    // ----- Measuring
+
+    /// <summary>A 40 × 30 × 20 block.</summary>
+    private static readonly string[] BlockSteps = ["part.box | length=40 mm; width=30 mm; height=20 mm | block"];
+
+    /// <summary>A plate 60 × 30 × 10 with two holes of diameter 6, 25 apart centre to centre: a bolt pattern.</summary>
+    private static readonly string[] PlateSteps =
+    [
+        "part.box | length=60 mm; width=30 mm; height=10 mm | plate",
+        "part.cylinder | radius=3 mm; height=20 mm | pin",
+        "op.move | by=(-12.5, 0, 0)",
+        "op.pattern-line | step=(25, 0, 0); count=2; result=Cut; target=@plate | drilled",
+    ];
+
+    private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
+
+    /// <summary>A flat face whose normal is this one.</summary>
+    private static Func<Kerf.Topology.Shape, bool> Facing(double x, double y, double z) => s =>
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
+
+    private static Func<Kerf.Topology.Shape, bool> Hole(bool left) => s =>
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Cylinder && (f.Center().X < 0) == left;
+
+    /// <summary>
+    /// Scenes of measuring, for the guide's picture and for looking at in both themes: each a recipe, the node selected
+    /// (by its place, from 1), and the picks to make in turn, each set kept on screen (as M does) before the next, the last
+    /// left picked; none to show the shape's overall size.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (string[] Steps, int Select, (ElementKind Kind, Func<Kerf.Topology.Shape, bool> Which)[][] Picks)> Measures { get; } =
+        new Dictionary<string, (string[], int, (ElementKind, Func<Kerf.Topology.Shape, bool>)[][])>(StringComparer.Ordinal)
+        {
+            // One edge: its length.
+            ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeomType == GeomType.Line &&
+                                                                               Near(Math.Abs(e.EndPoint().X - e.StartPoint().X), 40) && Near(e.Center().Z, 10) && Near(e.Center().Y, -15))]]),
+            // Two holes, centre to centre.
+            ["measure-holes"] = (PlateSteps, 4, [[(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))]]),
+            // Two faces, parallel: their distance.
+            ["measure-faces-distance"] = (BlockSteps, 1, [[(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))]]),
+            // Two faces at 60°: a ramp whose slope rises 60° from its base.
+            ["measure-faces-angle"] = (["part.wedge | length=20 mm; width=30 mm; height=34.64102 mm; top=0 mm | ramp"], 1,
+                                       [[(ElementKind.Face, Facing(0, 0, -1)), (ElementKind.Face, s => s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane &&
+                                                                                                         f.NormalAt() is var n && n.X > 0.1 && n.Z > 0.1)]]),
+            // Three kept: the holes centre to centre, a hole's axis from the side, and the plate's thickness; a fourth picked.
+            ["measure-pinned"] = (PlateSteps, 4,
+            [
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))],
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Facing(-1, 0, 0))],
+                [(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))],
+                [(ElementKind.Face, Facing(0, 1, 0))],
+            ]),
+            // The three kept, then the plate made thicker: its faces made afresh, the pins followed by their numbers, so
+            // shown as warnings.
+            ["measure-followed"] = (PlateSteps, 4,
+            [
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))],
+                [(ElementKind.Face, Hole(true)), (ElementKind.Face, Facing(-1, 0, 0))],
+                [(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))],
+                [],
+            ]),
+            // Nothing picked: the bracket's overall size.
+            ["measure-overall"] = ([], 0, []),
+        };
+
+    /// <summary>Measuring scenes that end with an edit, made after their picks: the plate's height, 10 mm to 14 mm.</summary>
+    private static readonly Dictionary<string, (string Node, string Parameter, double Value)> EditedAfter = new(StringComparer.Ordinal)
+    {
+        ["measure-followed"] = ("plate", "height", 14),
+    };
+
+    /// <summary>A measuring scene: its recipe built, its node selected, and each set of picks made, all but the last kept
+    /// on screen.</summary>
+    public static async Task Measure(MainView view, string name)
+    {
+        var (steps, select, picks) = Measures[name];
+        if (steps.Length == 0)
+        {
+            await view.OpenExampleAsync();
+            view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[^1].Id));
+            await Settled(view);
+            return;
+        }
+
+        await view.OpenExampleAsync(Graph.Empty, "Example");
+        await Steps(view, accept: true, steps);
+        var node = view.Store.State.Graph.Nodes[select - 1];
+        view.Store.Dispatch(s => Commands.Select(s, node.Id));
+        await Settled(view);
+        var shape = Shown.ShapeOf(view.Store.State.ResultOf(node.Id)) ?? throw new InvalidOperationException($"Node {select} has no shape to measure.");
+        for (var i = 0; i < picks.Length; i++)
+        {
+            var set = picks[i].Select(p => new ElementRef(node.Id.Value, p.Kind, Index(shape, p.Kind, p.Which))).ToHashSet();
+            view.Store.Dispatch(s => Commands.Pick(s, set));
+            await Settled(view);
+            if (i < picks.Length - 1 && view.Model.PinMeasurement() is { } problem)
+            {
+                throw new InvalidOperationException($"The scene couldn't keep its measurement: {problem}");
+            }
+        }
+
+        if (EditedAfter.TryGetValue(name, out var edit))
+        {
+            var edited = view.Store.State.Graph.Nodes.Single(n => n.Name == edit.Node);
+            view.Store.Dispatch(s => Commands.SetArgument(s, edited.Id, edit.Parameter, new Literal(new NumberValue(edit.Value, Dimension.Length))));
+            await Settled(view);
+        }
+    }
+
+    private static int Index(Kerf.Modeling.ModelShape shape, ElementKind kind, Func<Kerf.Topology.Shape, bool> which)
+    {
+        IReadOnlyList<Kerf.Topology.Shape> all = kind switch
+        {
+            ElementKind.Edge => [.. shape.Edges()],
+            ElementKind.Face => [.. shape.Faces()],
+            _ => [.. shape.Vertices()],
+        };
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (which(all[i]))
+            {
+                return i;
+            }
+        }
+
+        throw new InvalidOperationException("The scene's pick isn't on the shape.");
+    }
+
     /// <summary>A failure's recipe built in a new graph, its node selected, and its places framed when asked.</summary>
     public static async Task Failure(MainView view, string name, bool open = false)
     {
@@ -360,15 +490,22 @@ public static class DocScenes
         name = dark ? name[..^"-dark".Length] : name;
         if (!Scenes.TryGetValue(name, out var scene) && !Looks.TryGetValue(name, out scene))
         {
-            if (!Failures.ContainsKey(name))
+            if (Measures.ContainsKey(name))
             {
-                Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys))}.");
+                var measure = name;
+                scene = v => Measure(v, measure);
+            }
+            else if (!Failures.ContainsKey(name))
+            {
+                Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys).Concat(Measures.Keys))}.");
                 return;
             }
-
-            // The problems list open where there's more than one node's worth to see in it.
-            var failure = name;
-            scene = v => Failure(v, failure, open: failure is "failure-chain" or "failure-several" or "failure-none");
+            else
+            {
+                // The problems list open where there's more than one node's worth to see in it.
+                var failure = name;
+                scene = v => Failure(v, failure, open: failure is "failure-chain" or "failure-several" or "failure-none");
+            }
         }
 
         MainView.ApplyTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
@@ -454,7 +591,7 @@ public static class DocScenes
     {
         for (var i = 0; i < 3; i++)
         {
-            await Task.WhenAll(view.Store.Idle, view.Model.Shown);
+            await Task.WhenAll(view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
             await Task.Delay(200);
         }
     }

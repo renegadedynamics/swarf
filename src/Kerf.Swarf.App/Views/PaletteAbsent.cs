@@ -22,10 +22,6 @@ public static class PaletteAbsent
             "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
             ["Open…", "Open the guide"]),
-        new(["measure", "measuring", "ruler", "inspect"],
-            "Swarf has no measuring tool. A node's result shows a solid's volume or a sketch's area, and in a sketch " +
-            "the dimensions (Distance, Length, Radius…) set sizes rather than read them.",
-            []),
         new(["trim", "extend"],
             "Swarf's sketches have no trim or extend tool: draw lines and arcs to where they end, held by constraints. " +
             "Regions makes faces of what crossing curves enclose, without trimming them.",

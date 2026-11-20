@@ -345,6 +345,19 @@ how to use it all.
   size of your own, with a warning in the view when the model is too big for it. **Grid**, **Origin** and **Bed** under the
   view, and the palette, show or hide each; Swarf remembers them, and your printer, between runs. The VS Code viewer
   shows the grid and the origin too, with switches to hide them.
+- **The view measures what you pick:** an edge's length, and a circle's or an arc's diameter, radius and angle; a
+  face's area, a cylinder's diameter and a rectangle's sides; a corner's position; between two things the distance and
+  what kind it is (straight, square to parallel faces or edges, **centre to centre** between two holes, from a hole's
+  axis, or nearest) and the angle between faces or edges; several things' totals; and with nothing picked, the
+  selected node's overall size, volume and area. It's in the sidebar, each number copied with its unit by a click, and
+  in a few words under the view; a distance is drawn in the view as a line, an angle as an arc. Two holes on one axis
+  give their diameters and say they share it. Measuring is worked out off the UI thread, so a large part never stalls
+  the window: until it's done the sidebar says so, with no number. **M** pins a measurement, or with nothing picked the
+  node's size, while you pick other things (up to five, each with a ×; **Shift+M** clears them); a pinned one is
+  measured again as the model changes, says what it read before when its number changes, and says plainly when what it
+  measured is gone. One followed into a changed part by its face's number is shown as a warning, in the sidebar and in
+  the view, until it's pinned again. Pins go when another document is opened. Every value is in the document's unit,
+  from the model's exact shape, never its mesh. Nothing of it is saved in the file.
 - **Memory stays in bounds in a long session:** results kept to make edits fast are let go once the last 25 runs haven't
   used them, so undoing recent edits is still instant.
 
@@ -355,7 +368,7 @@ how to use it all.
   "bevel" Chamfer, "hollow" Shell, "array" the patterns, "round" Fillet ("matches ‘round’"). Words match anywhere in a
   title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
   are searched last ("funnel" finds Loft). An exact title still comes first.
-- **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
+- **It says what Swarf hasn't got.** "thread", "import", "spline", "scale", "assembly" and a few more say
   plainly that Swarf has none, with the ways round it where there are some (a Helix and a Sweep make a thread),
   rather than a near-match that isn't the answer. A search that finds nothing says what to try.
 - **What you used recently comes first** when the box is empty, remembered between launches.
