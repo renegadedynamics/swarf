@@ -92,7 +92,7 @@ public sealed partial class Inspector
 
         // What it refuses: a curved face for a plane, a curved edge for an axis, several faces. The node's own error says
         // it; it is said here too, under the input it is about.
-        var refused = Problem($"Refused.{p.Name}");
+        var refused = Editors.Problem($"Refused.{p.Name}");
         if (S.ResultOf(node.Id) is ErrorValue { Code: "swarf.not-a-plane" or "swarf.not-an-axis" } error && error.Message.StartsWith(p.DisplayName, StringComparison.Ordinal))
         {
             Say(refused, error.Message + (error.Try is { } tryThis ? $" {tryThis}" : ""));
@@ -112,7 +112,7 @@ public sealed partial class Inspector
             Text = shown, Name = $"Edit.{p.Name}.distance", MinWidth = 80, PlaceholderText = "0: on the plane itself",
             InnerLeftContent = Ui.Text("along its normal", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, Tokens.SpaceXs, 0)),
         };
-        var problem = Problem($"Problem.{p.Name}.distance");
+        var problem = Editors.Problem($"Problem.{p.Name}.distance");
         Ui.OnCommit(box, () =>
         {
             if ((box.Text ?? "") == shown || start is null)
