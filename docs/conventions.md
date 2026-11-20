@@ -444,6 +444,48 @@ prefers another.
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
   .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
 
+**C23. The maker's work and choices are kept.** *Settled* (20 November 2026, with the desktop's safety nets, by the
+session directing "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude
+the day before). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.
+
+- **Autosave writes a recovery copy, never the maker's file.** Saving stays the maker's act. `Autosave` (in the app,
+  shared by both heads) writes a copy of a graph with unsaved changes a second after the last change, under a key of
+  its own for each open document (from its file's path, or "untitled"), and removes it on a clean save, or when the
+  changes are discarded. A save that ends with changes still unsaved (Save as… while the graph changed) writes the copy
+  at once under the new file's key, with its path, and removes the old file's. The store is the head's
+  (`IRecoveryStore`).
+- **On the desktop** (`FileRecoveryStore`) copies are files in `recovery` beside `preferences.json`. A write is a
+  temporary file, flushed to the disk (`F_FULLFSYNC` on a Mac), then moved over the copy, so a kill or a power cut
+  leaves the copy before or the new one, never half of one. A run holds each key by keeping its `key.lock` open and
+  unshared; the system lets go of it when the run ends, however it ends, so a copy whose lock can be taken was left by a
+  run that's gone. Lock files are never deleted (deleting one as it's let go could let two runs hold one key). At start,
+  copies another run holds are counted and said, not offered; temporary files left by a dead run are removed; a
+  folder where an unshared open doesn't keep a second one out (some network folders) is said once, as copies there
+  can't be protected from another Swarf.
+- **In the browser** (`WebRecoveryStore`, over local storage and Web Locks) each tab has an id, holds a Web Lock named
+  for it until the tab closes or crashes, and writes only keys ending with its id, so two tabs never write one copy. A
+  copy whose tab's lock can be taken was left by a closed tab, and the tab offering it takes that lock, so no third tab
+  offers it too. Setting an item is atomic. A browser without Web Locks still keeps each tab's writes apart, but can't
+  tell an open tab's copy from a closed one's, and says so once. The web app's older single copy (`swarf.autosave`)
+  is moved to a key of its own when first found.
+- **A copy left by an earlier run is offered, never restored or discarded unasked:** in a panel of its own at the top
+  of the sidebar (not the banner, which other messages replace), with the file's name, when it was last changed, and
+  whether the file has changed on disk since or gone (a SHA-256 of the file's bytes as Swarf last read or wrote them).
+  A restored graph's file is the copy's own, or none if that can't be opened or read (said): never the document open
+  before. **Discard** moves the copy aside for 30 days (`discarded` beside the recovery folder; `swarf.discarded.*` in
+  the browser) and says where. A copy that can't be read says why, and on the desktop offers to show its file.
+- **A copy that can't be written** (a graph the file's checks refuse, a full disk, a folder that can't be written)
+  leaves the last good one, and the maker is told, once for each reason, and again when it works. The graph becoming
+  clean starts afresh, so a later failure is never hidden behind an earlier one.
+- **Closing with unsaved changes asks:** Save, Don't save, or Cancel, after making the copy current. On a Mac, Cmd+Q,
+  log-out and shut-down reach the window's Closing (Avalonia's `applicationShouldTerminate`), so they ask too.
+- **Preferences** are one JSON object of strings, written whole and atomically. Each change is made under a short lock
+  to the file as it is then, re-read, so two Swarfs running at once keep each other's changes. One that can't be read
+  is moved aside (`preferences.unreadable-<date>.json`), Swarf starts with the defaults, and says so once; one that
+  can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
+  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask
+  again".
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.

@@ -264,7 +264,7 @@ public static class DocScenes
             return;
         }
 
-        MainView.SetTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        MainView.ApplyTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
         if (WithoutOrigin.Contains(name))
         {
             view.Model.Surroundings = view.Model.Surroundings with { Origin = false };
