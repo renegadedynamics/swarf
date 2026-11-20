@@ -547,6 +547,28 @@ facing and place now, not size; the identical hole added 12 mm away; the neighbo
 the post joined under the Draft's plate, whose own bottom face is still there and is the best match). Every other
 case kept its result.
 
+*As changed with the third round of F11 (20 November 2026).* A sketch on a 60 × 40 × 10 plate's top, a boss 12 mm
+across and 18 tall joined in before it: its plane now selected the boss's top, and nothing was said. The frame that
+keeps the box's high end in Z carried the remembered point exactly onto the boss's top, and nothing asked whether that
+face had the remembered extent; the frame of the box's fractions, stretched only in Z, did the same. So:
+
+- **An exact frame gives an element back only with its extent.** It says how the whole part changed: along a kept end
+  or centre things moved without changing size, along a kept fraction they were scaled by the box's ratio, and a quarter
+  turn turns the axes. So the match must have the remembered `size` carried that way (to the tolerance a place is held
+  to), and a `measure` that agrees: unchanged where no axis it spans is scaled; a line's by how its box's diagonal
+  scales; a flat face's by how the frame scales an area in its plane; a curve or curved face scaled is held by its
+  extent alone.
+- **The fractions' frame holds extent along the axes it doesn't stretch.** Where the box is the same size along an
+  axis, that frame reads the part as unchanged that way, so a match whose extent changed along such an axis isn't
+  clear in it. Along a stretched axis size is still no veto (a hole keeps its size on a plate made longer), and in
+  millimetres as they are size is no veto at all (a boss resized in place is still that boss). The boss's top now
+  warns: "the plane of 12 × 12 × 0 mm through (0, 0, 18) mm in place of the one of 60 × 40 × 0 mm through (0, 0, 10)
+  mm". A block as large as the plate joined on top stays quiet: its top has the plate's extent, and the solid is the
+  plate made thicker in all but its history.
+
+Every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
+narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).
+
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
 `"expect": "unset"`. The file reader refuses a selector with no `expect`.
 

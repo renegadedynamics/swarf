@@ -277,13 +277,13 @@ public sealed class SketchTakesStateTests
 
     // ----- Item 4: a sketch on a face that a change above moves to another face says so
 
-    // Skipped, and loud in every run's list, rather than written to pass: under the rule F7 (#182) merged with, this
-    // selection is judged the same. It remembered a plane at (0, 0, 10), 60 × 40 mm, area 2,400 mm², of a shape
-    // 60 × 40 × 10; it now selects one at (0, 0, 18), 12 × 12 mm, area 113 mm², of a shape 60 × 40 × 18, and
-    // Expectation.Differences says nothing, though the plate's own top (area 2,287 mm², at z = 10) is still there. So the
-    // sketch moves to the boss's top in silence. Reported to the owner; the selectors' rule is F7's, not this pull
-    // request's to change.
-    [Fact(Skip = "F7's rule judges the boss's top the same as the plate's top it remembered: the sketch moves in silence (reported).")]
+    // Skipped while F7's rule (#182) judged this selection the same: it remembered a plane at (0, 0, 10), 60 × 40 mm,
+    // area 2,400 mm², of a shape 60 × 40 × 10, and now selects one at (0, 0, 18), 12 × 12 mm, area 113 mm², of a shape
+    // 60 × 40 × 18, though the plate's own top (2,287 mm² at z = 10) is still there. The frame that keeps the box's high
+    // end in Z carried the remembered point exactly onto the boss's top, and nothing asked whether that face had the same
+    // extent; the frame of the box's fractions did the same. With the third round of F11 an exact frame gives an element
+    // back only with its extent, and the fractions' frame holds extent along the axes it doesn't stretch (D6).
+    [Fact]
     public async Task A_sketch_on_a_face_moved_to_another_face_by_a_step_above_warns_and_is_not_moved_in_silence()
     {
         // A sketch on the plate's top, remembering that face. A cylinder boss, standing on the bed and 18 mm tall, is
@@ -314,6 +314,64 @@ public sealed class SketchTakesStateTests
         // remembers.
         Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
         var warning = Assert.Single(store.State.ResultOf(marks.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
-        Assert.Contains("face", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("the plane of 12 × 12 × 0 mm through (0, 0, 18) mm in place of the one of 60 × 40 × 0 mm through (0, 0, 10) mm", warning.Message,
+            StringComparison.Ordinal);
+    }
+
+    // Beside it, what the stricter rule leaves quiet and what it still warns of, judged as the sketch's plane is: the top
+    // group of faces along Z. Plates stand on the bed, as a Box node's do.
+
+    private static readonly Core.Selection.SelectorSteps Top = Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+
+    private static Part Block(double length, double width, double height) =>
+        new Location(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Part)new Box(length, width, height);
+
+    private static Core.Selection.Expectation TopOf(Part part) => Core.Selection.Expectation.Of(Top.Faces(part), part);
+
+    [Fact]
+    public void A_plates_top_face_is_quiet_when_the_plate_is_made_thicker()
+    {
+        // The same face moved up 8 mm, its extent and area as they were: the box's high end kept in Z gives it back exactly.
+        Assert.Null(TopOf(Block(60, 40, 10)).Differences(TopOf(Block(60, 40, 18)), "faces"));
+    }
+
+    [Fact]
+    public void A_plates_top_face_is_quiet_when_the_plate_is_made_longer()
+    {
+        // 60 mm made 100: the face is stretched along X with the part, as the box's fractions read it; its width, along
+        // the axis the part wasn't stretched, is as it was.
+        Assert.Null(TopOf(Block(60, 40, 10)).Differences(TopOf(Block(100, 40, 10)), "faces"));
+    }
+
+    [Fact]
+    public void A_pockets_floor_warns_when_a_deeper_narrower_pocket_inside_it_becomes_the_lowest_face()
+    {
+        // A 30 × 20 pocket 4 mm deep in a 60 × 40 × 10 plate, its floor (z = 6) remembered as "the lowest face looking
+        // up" inside the plate; then a 10 × 6 pocket cut 4 mm further inside it, whose floor (z = 2) is now the lowest.
+        // The first floor is still there, 30 × 20 with a hole in it: the selection has moved to another face.
+        var pocketed = Block(60, 40, 10).Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 8)) * new Box(30, 20, 4)).Value;
+        var deeper = pocketed.Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 4)) * new Box(10, 6, 4)).Value;
+        var then = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(pocketed)]), pocketed);
+        var now = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(deeper)]), deeper);
+        var warning = then.Differences(now, "faces");
+        Assert.NotNull(warning);
+        Assert.Contains("the plane of 10 × 6 × 0 mm through (0, 0, 2) mm in place of the one of 30 × 20 × 0 mm through (0, 0, 6) mm", warning, StringComparison.Ordinal);
+
+        // The lowest of the plate's flat faces that face up, the bed's side not counted.
+        static Kerf.Topology.Face LowestUp(Part part) =>
+            part.Faces().Where(f => f.GeomType == GeomType.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Min.Z)!;
+    }
+
+    [Fact]
+    public void A_plates_top_face_is_quiet_when_a_block_as_large_as_the_plate_is_joined_on_top()
+    {
+        // A 60 × 40 × 8 block joined onto the plate's top: the new top has the remembered extent and area, 8 mm up, so the
+        // box's high end kept in Z gives it back exactly, and it is quiet. That is right: the joined solid is the plate made
+        // 18 mm thick in all but its history, nothing in the shape can tell the two apart, and "the top face" of either is
+        // the new top. (A block smaller than the plate is the boss above, and warns.)
+        var joined = Block(60, 40, 10).Add(new Location(new Kerf.Geometry.Point3D(0, 0, 14)) * new Box(60, 40, 8)).Value;
+        var now = TopOf(joined);
+        Assert.Null(TopOf(Block(60, 40, 10)).Differences(now, "faces"));
+        Assert.Equal(18, Assert.Single(now.Elements!).At[2], 6);
     }
 }

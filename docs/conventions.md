@@ -1357,10 +1357,15 @@ written inline in an argument.
     had in another order and a quarter turn about its centre carries the vertices' mean too, the part was turned as a
     whole, and the turns that fit are the only frames. In a frame, an element's best match is, of all the shape's
     elements **like** it (its type, facing the same ways within 10° once turned with the frame), the one nearest the
-    place it maps to; of several at one place, the nearest in measure. Size is no veto: a feature resized is still that
-    feature. A frame **explains** the change where each remembered element's best match is a different element, exactly
-    at its place (the exact frames) or **clear** (the other two: along the line between it and any other like it, the
-    place is less than half as far from it, so what both moved by together, a radius changed, say, doesn't count). If
+    place it maps to; of several at one place, the nearest in measure. In millimetres as they are size is no veto: a
+    feature resized is still that feature. **An exact frame gives an element back only with its extent** (F11's third
+    round): its `size` carried as the frame carries it (unchanged along a kept end or centre, scaled along a kept
+    fraction, turned with a quarter turn), and a `measure` that agrees, so a 12 mm boss's top where a 60 × 40 plate's top
+    is carried to is another face. **The fractions' frame holds extent along the axes it doesn't stretch** (along a
+    stretched one a hole still keeps its size). A frame **explains** the change where each remembered element's best
+    match is a different element, exactly at its place (the exact frames) or **clear** (the other two: along the line
+    between it and any other like it, the place is less than half as far from it, so what both moved by together, a
+    radius changed, say, doesn't count). If
     no frame explains it, it differs. If those that do all name the same elements, it is the same exactly when those are
     what is selected; otherwise it says what is selected in place of what. **If frames that each explain it name
     different elements, it warns that this may not be what was chosen** ("the part changed in a way that fits more than
