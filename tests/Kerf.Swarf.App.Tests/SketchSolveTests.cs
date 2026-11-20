@@ -534,14 +534,14 @@ public sealed partial class SketchSolveTests
     {
         var nodes = SketchNodes.NodesOf(c.Sketch);
         var text = new StringBuilder();
-        text.Append("sketch: ").AppendLine(Describe(solved.Result));
+        text.Append("sketch: ").Append(Describe(solved.Result)).Append('\n'); // \n, not the platform's line end, to match the record
         foreach (var node in nodes.Where(n => SketchNodes.InSketchOnly(n.Operation)))
         {
             text.Append(node.Name ?? "-").Append(' ').Append(node.Operation).Append(": ")
-                .AppendLine(solved.Nodes.TryGetValue(node.Id, out var value) ? Describe(value) : "(nothing)");
+                .Append(solved.Nodes.TryGetValue(node.Id, out var value) ? Describe(value) : "(nothing)").Append('\n');
         }
 
-        text.Append("results for ").Append(solved.Nodes.Count).AppendLine(" nodes");
+        text.Append("results for ").Append(solved.Nodes.Count).Append(" nodes\n");
         var printed = text.ToString();
         for (var i = 0; i < nodes.Count; i++)
         {
