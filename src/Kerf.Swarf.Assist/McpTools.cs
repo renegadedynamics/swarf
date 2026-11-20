@@ -128,7 +128,7 @@ public static class McpTools
           design. Before the parts, the inputs and derived groups.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
-          (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes above it, in its
+          (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its
           block or the blocks around it.
         """;
 

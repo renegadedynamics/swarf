@@ -6,6 +6,22 @@ using Avalonia.Media;
 
 namespace Kerf.Swarf.Theme;
 
+/// <summary>Which keys the focused control keeps for itself (<see cref="Ui.KeysOf"/>).</summary>
+public enum FocusKeys
+{
+    /// <summary>None: the focus is on something about the node (the graph, the view, the problems list), or nowhere.
+    /// Every key that acts on the node does.</summary>
+    None,
+
+    /// <summary>Enter and Space, which press it: a plain push button. It holds nothing to delete, cut, copy or paste, so
+    /// those keys act on the node, as they would have before the button was clicked.</summary>
+    Press,
+
+    /// <summary>All of them: a control that holds a value of its own (a text box, selectable text, a checkbox, a radio
+    /// button, a toggle, a combo box or its open list, a slider), or any control the rule doesn't know.</summary>
+    All,
+}
+
 /// <summary>Small builders for the app's controls, so every view uses the tokens (C16) the same way.</summary>
 public static class Ui
 {
@@ -48,7 +64,6 @@ public static class Ui
 
     public static Border Rule() => new Border { Height = 1 }.Token(Border.BackgroundProperty, Tokens.Border);
 
-    /// <summary>Whether a key press should go to a text box rather than act as a shortcut.</summary>
     /// <summary>Runs <paramref name="commit"/> when a text box's edit is done: Enter, or the focus leaving it.</summary>
     public static void OnCommit(TextBox box, Action commit)
     {
@@ -63,11 +78,38 @@ public static class Ui
         box.LostFocus += (_, _) => commit();
     }
 
+    /// <summary>Whether a key press should go to a text box rather than act as a shortcut.</summary>
     public static bool Typing(TopLevel? top) => top?.FocusManager?.GetFocusedElement() is TextBox;
 
-    /// <summary>Whether a control does its own cut, copy and paste: a text box, or text that can be selected (people copy
-    /// errors into bug reports). Clicking such text gives it the focus, so the focus says whose the keys are.</summary>
-    public static bool CopiesItself(object? focused) => focused is TextBox or SelectableTextBlock;
+    /// <summary>
+    /// Marks a control whose keys are the selected node's: the graph, the view, a row of the problems list. Each is
+    /// about the node, and holds nothing of its own that Delete or Ctrl+C could mean.
+    /// </summary>
+    public static readonly AttachedProperty<bool> AboutTheNodeProperty =
+        AvaloniaProperty.RegisterAttached<InputElement, bool>("AboutTheNode", typeof(Ui));
+
+    /// <summary>Marks <paramref name="control"/> as about the node (<see cref="AboutTheNodeProperty"/>).</summary>
+    public static T AboutTheNode<T>(this T control) where T : InputElement
+    {
+        control.SetValue(AboutTheNodeProperty, true);
+        return control;
+    }
+
+    /// <summary>
+    /// Whose keys are whose: which of the keys that act on the selected node the focused control keeps for itself. The
+    /// app's shortcuts are handled at the window, before the focused control sees a key, so they must stand aside for a
+    /// control that has a use for it. The rule is by kind, and fails safe: only the controls that are plainly about the
+    /// node, nothing focused, and a plain push button give the node its keys; every other control, of any kind, now or
+    /// added later, keeps them. A checkbox, a radio button and a toggle are buttons to Avalonia, so "is a Button" would
+    /// hand them over; a plain push button is exactly a <see cref="Button"/>.
+    /// </summary>
+    public static FocusKeys KeysOf(object? focused) => focused switch
+    {
+        null or TopLevel => FocusKeys.None,
+        AvaloniaObject o when o.GetValue(AboutTheNodeProperty) => FocusKeys.None,
+        Button b when b.GetType() == typeof(Button) => FocusKeys.Press,
+        _ => FocusKeys.All,
+    };
 
     // Either key counts, so a Mac's Cmd and a PC keyboard's Ctrl both work wherever Swarf runs.
     public static bool Ctrl(KeyEventArgs e) => e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);

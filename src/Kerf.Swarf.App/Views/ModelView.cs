@@ -141,7 +141,8 @@ public sealed class ModelView : UserControl
     {
         _store = store;
         Session = ViewerControls.NewSession();
-        var viewer = ViewerControls.Create(Session);
+        // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
+        var viewer = ViewerControls.Create(Session).AboutTheNode();
         _status = Ui.Text("");
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
@@ -1156,7 +1157,7 @@ public sealed class ModelView : UserControl
         {
             // In sketch mode: the constraints and dimensions that fit what's selected, beside it.
             var offers = SketchCommands.Offers(_store.State).Select(o => new ToolbarItem(o.Id, o.Label)).ToList();
-            var at = sketching.Selected.Select(id => SketchCommands.Points(sketch).Where(p => p.Reference == id || p.Reference.StartsWith(id + ".", StringComparison.Ordinal)))
+            var at = SketchCommands.Beside(sketch, sketching.Selected).Select(id => SketchCommands.Points(sketch).Where(p => p.Reference == id || p.Reference.StartsWith(id + ".", StringComparison.Ordinal)))
                                        .SelectMany(p => p).Select(p => new System.Numerics.Vector3((float)p.At.X, (float)p.At.Y, 0)).ToList();
             var centre = at.Count > 0 ? at.Aggregate((a, b) => a + b) / at.Count : (System.Numerics.Vector3?)null;
             Session.SetToolbar(offers, centre);

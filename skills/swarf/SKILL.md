@@ -60,7 +60,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
   and nothing uses the copy until you `set` an input to it.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
-- **A node can use only nodes above it** (in its block, or the blocks around it).
+- **A node can use only nodes before it** (in its block, or the blocks around it).
 - **Nodes are named by name or place**: `3`, `6.body.2` (node 2 of node 6's block "body"), `hole:1` (node 1 of the
   function hole). `swarf show` prints each node's place first.
 - **Shapes are centred on the origin**, Z up, in millimetres. Move them with `op.move` (solids) or `sketch.move`.
@@ -164,7 +164,7 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
 - **Names belong to their group:** each part can have its own `body`, reached from outside as `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
   (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
-  nodes above it, in its block or the blocks around it.
+  nodes before it, in its block or the blocks around it.
 
 ## Sketches with constraints
 

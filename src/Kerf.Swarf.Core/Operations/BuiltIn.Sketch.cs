@@ -401,7 +401,7 @@ public static partial class BuiltIn
     private static Operation Loft() => new()
     {
         Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
-        Documentation = "A solid through a list of sketches, in order, each placed where it belongs (sketch.place with an offset): a funnel, a " +
+        Documentation = "A solid through a list of sketches, in order, each placed where it belongs with Place, on a plane such as XY + 15 mm: a funnel, a " +
                         "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
                         "number of holes.",
         Parameters =

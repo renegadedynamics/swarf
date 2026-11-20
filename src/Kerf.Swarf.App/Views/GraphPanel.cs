@@ -314,7 +314,8 @@ public sealed partial class GraphPanel : UserControl
         var title = Icons.Create(Icons.SlidersHorizontal, 14, Tokens.Accent);
         title.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
         title.VerticalAlignment = VerticalAlignment.Center;
-        ToolTip.SetTip(title, "The graph's parameters: the arguments of the exported method (C8)");
+        // A graph's parameters are its exported method's arguments (C8).
+        ToolTip.SetTip(title, "The graph's parameters: the arguments of the exported method");
         _parameters.Children.Add(title);
         foreach (var node in parameters)
         {
@@ -443,7 +444,7 @@ public sealed partial class GraphPanel : UserControl
         if (node.IsParameter)
         {
             var mark = Icons.Create(Icons.SlidersHorizontal, 12, Tokens.Accent);
-            ToolTip.SetTip(mark, "A parameter of the graph: exported as an argument, with this as its default (C8)");
+            ToolTip.SetTip(mark, "A parameter of the graph: exported as an argument, with this as its default");
             mark.Name = $"Parameter{path}";
             name.Children.Add(mark);
         }

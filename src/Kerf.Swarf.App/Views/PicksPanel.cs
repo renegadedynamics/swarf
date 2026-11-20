@@ -65,7 +65,7 @@ public sealed class PicksPanel : UserControl
         if (kinds is not [ElementKind.Edge] and not [ElementKind.Face])
         {
             return (null, kinds.Contains(ElementKind.Vertex)
-                ? "Vertices can't be selected yet; pick edges or faces."
+                ? "No selector selects vertices: pick edges or faces."
                 : "Pick only edges or only faces: a selector selects one kind.");
         }
 
