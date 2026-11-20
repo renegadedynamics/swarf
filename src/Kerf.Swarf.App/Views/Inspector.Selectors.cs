@@ -29,12 +29,15 @@ public sealed partial class Inspector
     private Control SelectorEditor(Node node, string? parameter, Selector selector)
     {
         var holder = parameter ?? "select";
-        var what = selector.Selects == SelectorOf.Edges ? "edges" : "faces";
+        var what = selector.Selects == Selects.Edges ? "edges" : "faces";
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
         // Of: any solid or sketch the node can see, as every input's list has them: a node, a named node or an item of a
-        // group or a list, what the if or the loop it is in works on, a function's input.
-        var options = Sources(node, ValueKind.Part, [ValueKind.Sketch]);
+        // group or a list, what the if or the loop it is in works on, a function's input. For a Fillet, a Chamfer, a
+        // Shell and a Draft, which reshape the solid their selection is of, solids only: a sketch there would be the
+        // node's error, so it isn't offered, and the list says why it is shorter.
+        var solidsOnly = !Selectors.Takes(S.Graph, Registry, node, parameter is null ? null : Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter), ValueKind.Sketch);
+        var options = Sources(node, ValueKind.Part, solidsOnly ? [] : [ValueKind.Sketch]);
         var selected = selector.Of switch
         {
             NodeReference r => options.FirstOrDefault(o => o.Node == r.Node && o.Path is null),
@@ -45,8 +48,9 @@ public sealed partial class Inspector
         var combo = new ComboBox
         {
             ItemsSource = options, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Source.{holder}.shape",
-            PlaceholderText = "Choose a solid or a sketch…",
+            PlaceholderText = solidsOnly ? "Choose a solid…" : "Choose a solid or a sketch…",
         };
+        Named(combo, $"{Label(node, parameter)}: the {(solidsOnly ? "solid" : "solid or sketch")} it selects {what} of");
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is not Source chosen || chosen == selected)
@@ -54,8 +58,8 @@ public sealed partial class Inspector
                 return;
             }
 
-            // The maker chose the shape, so what the rule selects of it now is what the selector remembers; a node is
-            // named in the same undo step if the row must name it (D1).
+            // The maker chose the shape: it is another selector now, owed what its rule selects of that shape by the
+            // graph this makes (D6); a node is named in the same undo step if the row must name it (D1).
             if (chosen is { Node: { } target, Path: null })
             {
                 _store.Dispatch(s => Commands.SelectOf(s, Registry, node.Id, parameter, target));
@@ -65,26 +69,30 @@ public sealed partial class Inspector
             Argument? of = chosen is { Node: { } root, Path: { Count: > 0 } steps } ? new PathReference(new NodeReference(root), steps.ToSchematiqList()) : chosen.Make?.Invoke();
             if (of is not null)
             {
-                var updated = selector with { Of = of, Expect = null };
+                var updated = Selectors.Make(selector.Selects, selector.Steps, of);
                 _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.With(place.Node, parameter, updated) is { } changed
                     ? Commands.SetArgument(s, node.Id, holder, changed.Arguments[holder], Registry)
                     : s);
             }
         };
-        panel.Children.Add(Field("Of", combo, $"The solid or sketch whose {what} it selects. An operation that works on the selection works on this shape."));
+        panel.Children.Add(Field("Of", combo, solidsOnly
+            ? $"The solid whose {what} it selects, which is the solid this node works on. To work on another solid, choose it here."
+            : $"The solid or sketch whose {what} it selects. An operation that works on the selection works on this shape."));
 
         if (selector.Of is Missing gone)
         {
-            // What it selected of was deleted (D2): said here with what it was, beside the place to choose another.
-            var missing = Ui.Text($"Its shape is missing: {gone.Deleted} was deleted. It was {gone.Was}. Choose another to select of.", Tokens.TextSmall, Tokens.Error);
+            // What it selected of was deleted (D2): said here, once, beside the place to choose another.
+            var missing = Ui.Text(Gone(gone, "Its shape") + " Choose another to select of.", Tokens.TextSmall, Tokens.Error);
             missing.TextWrapping = TextWrapping.Wrap;
             missing.Name = $"Missing.{holder}.shape";
             panel.Children.Add(missing);
         }
 
-        var shape = Selectors.ShapeOf(S, node.Id, selector.Of);
-        panel.Children.Add(StepsEditor(node, parameter, selector, shape));
-        Remembered(panel, node, parameter, selector, shape);
+        // What it selects is what the graph's own evaluation said it gave (in a loop's body, the last pass's): the
+        // editor never works a selector out a second time and risks another answer.
+        var selection = Selectors.Selection(S, node.Id, parameter);
+        panel.Children.Add(StepsEditor(node, parameter, selector, selection));
+        Remembered(panel, node, parameter, selector, selection);
 
         if (parameter is null)
         {
@@ -112,11 +120,11 @@ public sealed partial class Inspector
     /// <summary>
     /// An Edges or a Faces node that holds no selector yet (there was no shape above it when it was made): it says what
     /// it needs, and choosing a shape makes its selector, of all that shape's edges or faces, to narrow step by step.
-    /// Made by <see cref="Selectors.Make(AppState, NodeId, SelectorOf, SelectorSteps?, Argument)"/>, the one way there is.
+    /// Made by <see cref="Selectors.Make"/>, the one way there is.
     /// </summary>
-    private Control NewSelector(Node node, SelectorOf of)
+    private Control NewSelector(Node node, Selects of)
     {
-        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        var what = of == Selects.Edges ? "edges" : "faces";
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         var needs = Ui.Text($"Needs a solid or a sketch to select {what} of.", Tokens.TextSmall, Tokens.Error);
         needs.Name = "Count.steps";
@@ -126,6 +134,7 @@ public sealed partial class Inspector
         {
             ItemsSource = options, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "Source.select.shape", PlaceholderText = "Choose a solid or a sketch…",
         };
+        Named(combo, $"{Label(node, null)}: the solid or sketch it selects {what} of");
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is not Source chosen)
@@ -141,7 +150,7 @@ public sealed partial class Inspector
             };
             if (shape is not null)
             {
-                _store.Dispatch(s => Commands.SetArgument(s, node.Id, "select", Selectors.Make(s, node.Id, of, SelectorSteps.All, shape), Registry));
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, "select", Selectors.Make(of, SelectorSteps.All, shape), Registry));
             }
         };
         panel.Children.Add(Field("Of", combo, $"The solid or sketch whose {what} it selects."));
@@ -149,26 +158,22 @@ public sealed partial class Inspector
     }
 
     /// <summary>
-    /// What a selector selected when it was made, where that isn't what it selects now, or isn't recorded (D6): said,
-    /// with "Remember this selection", which accepts what it selects now so that it warns only if that changes again.
-    /// Nothing is shown where the two agree, or where what it selects now can't be worked out (the steps say why).
+    /// "Remember this selection", where the selector warns: what it selects now is unlike what it selected when made,
+    /// or nothing is remembered though the graph has settled (D6). The one button that accepts it, beside the
+    /// selector it is about, with the reason beside it where it can't be pressed. Where what it selects is as it was
+    /// made but for a harmless change (a box made taller moves its top edges up), nothing is said and nothing is asked
+    /// of the maker: the selector is doing its job. While the answer is on its way, nothing is said either.
     /// </summary>
-    private void Remembered(StackPanel panel, Node node, string? parameter, Selector selector, ModelShape? shape)
+    private void Remembered(StackPanel panel, Node node, string? parameter, Selector selector, Value? selection)
     {
-        if (shape is null || selector.Steps is not { } steps || Selectors.ExpectOf(shape, selector.Selects, steps) is not { } now || Equals(now, selector.Expect))
+        if (selection is not SelectionValue { NoRule: false } selected ||
+            selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered) is not { } warning)
         {
             return;
         }
 
         var name = parameter ?? "steps";
-        var what = selector.Selects == SelectorOf.Edges ? "edges" : "faces";
-        var (words, colour) = selector.Expect switch
-        {
-            null => ($"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.", Tokens.Warning),
-            var expect when expect.Differences(now, what) is { } difference => (difference, Tokens.Warning),
-            _ => ("Not exactly what it selected when it was made, though near enough not to warn.", Tokens.Muted),
-        };
-        var note = Ui.Text(words, Tokens.TextSmall, colour);
+        var note = Ui.Text(warning.Message, Tokens.TextSmall, Tokens.Warning);
         note.TextWrapping = TextWrapping.Wrap;
         note.Name = $"Remembered.{name}";
         panel.Children.Add(note);
@@ -177,8 +182,41 @@ public sealed partial class Inspector
         remember.Name = $"Remember.{name}";
         remember.HorizontalAlignment = HorizontalAlignment.Left;
         ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
+        Named(remember, $"{Label(node, parameter)}: remember this selection");
         panel.Children.Add(remember);
+        if (Commands.CanRemember(S, node.Id, parameter) is { } why)
+        {
+            // Unavailable, and it says why beside it, as an action that needs a result does.
+            remember.IsEnabled = false;
+            var reason = Ui.Text(why, Tokens.TextSmall, Tokens.Muted);
+            reason.TextWrapping = TextWrapping.Wrap;
+            reason.Name = $"Remember.{name}.why";
+            panel.Children.Add(reason);
+        }
     }
+
+    // What became of something an input used, said once: "Its shape is missing: post was deleted." Where the input was
+    // more than the deleted node's name (a path into it), that is said too: "…: it was parts[0], and parts was deleted."
+    private static string Gone(Missing gone, string what) =>
+        gone.Was == gone.Deleted ? $"{what} is missing: {gone.Deleted} {gone.Gone}." : $"{what} is missing: it was {gone.Was}, and {gone.Deleted} {gone.Gone}.";
+
+    // What a selector's controls are called for assistive technology: the node and the input it is written in.
+    private string Label(Node node, string? parameter) =>
+        parameter is null
+            ? node.Name ?? Tree.Label(S.Graph, node.Id)
+            : $"{node.Name ?? Tree.Label(S.Graph, node.Id)}'s {Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter)?.DisplayName.ToLowerInvariant() ?? parameter}";
+
+    // A control's name for assistive technology (a screen reader reads it where a sighted maker reads the label beside
+    // it or the picture on it).
+    private static T Named<T>(T control, string name) where T : Control
+    {
+        Avalonia.Automation.AutomationProperties.SetName(control, name);
+        return control;
+    }
+
+    // The steps a maker typed that couldn't be read, with what was wrong, by the selector they were typed for: kept
+    // across rebuilds (a result arriving, a selector filled) until the maker mends the text or gives it up.
+    private readonly Dictionary<(NodeId Node, string Name), (string Typed, string Problem, string For)> _typed = [];
 
     /// <summary>
     /// A selector's steps, edited step by step with a live count (C14: the wizard): what they select and how many; each
@@ -187,10 +225,12 @@ public sealed partial class Inspector
     /// is read into steps and never stored. Every edit remembers anew what is selected, since the maker meant the new
     /// selection. With no rule yet (D7) it says so, and choosing a step, or all of them, is choosing a rule.
     /// </summary>
-    private Control StepsEditor(Node node, string? parameter, Selector selector, ModelShape? shape)
+    private Control StepsEditor(Node node, string? parameter, Selector selector, Value? selection)
     {
+        // The shape the selector was given, for counting what a step added would leave.
+        var shape = (selection as SelectionValue)?.Of;
         var of = selector.Selects;
-        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        var what = of == Selects.Edges ? "edges" : "faces";
         var name = parameter ?? "steps";
         var steps = selector.Steps;
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
@@ -221,18 +261,18 @@ public sealed partial class Inspector
         {
             (summary, colour) = ($"No {what} chosen yet: pick them in the view, or choose a rule here.", Tokens.Warning);
         }
-        else if (shape is null)
-        {
-            (summary, colour) = (selector.Of is Missing ? "It has no shape to select of." : "The shape it selects of isn't worked out yet.", Tokens.Muted);
-        }
         else
         {
-            (summary, colour) = Count(steps) switch
+            (summary, colour) = selection switch
             {
-                null => ("These steps can't be applied to the shape.", Tokens.Error),
-                0 => ($"Selects no {what}.", Tokens.Error),
-                1 => ($"Selects 1 {what[..^1]}.", Tokens.Text),
-                var n => ($"Selects {n} {what}.", Tokens.Text),
+                _ when selector.Of is Missing => ("It has no shape to select of.", Tokens.Muted),
+                null => ("Being worked out…", Tokens.Muted),
+                SelectionValue { Count: 1 } => ($"Selects 1 {what[..^1]}.", Tokens.Text),
+                SelectionValue chosen => ($"Selects {chosen.Count} {what}.", Tokens.Text),
+                ErrorValue { IsNotRun: true } => ("The shape it selects of failed, so nothing is selected.", Tokens.Muted),
+                ErrorValue { Code: "swarf.selects-nothing" } => ($"Selects no {what}.", Tokens.Error),
+                ErrorValue failed => (failed.Message, Tokens.Error),
+                _ => ("These steps can't be applied to the shape.", Tokens.Error),
             };
         }
 
@@ -271,10 +311,11 @@ public sealed partial class Inspector
                 var at = i;
                 var line = new DockPanel();
                 var remove = Ui.IconButton(Icons.X, "Remove this step", () => Set(SelectorSteps.Of(start.Steps.Where((_, j) => j != at))), $"Remove.{name}.{i + 1}");
+                Named(remove, $"Remove step {i + 1}: {Selectors.Describe(start.Steps[i])}");
                 DockPanel.SetDock(remove, Dock.Right);
                 line.Children.Add(remove);
                 line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(start.Steps[i])}"));
-                ToolTip.SetTip(line, "." + start.Steps[i].Text);
+                ToolTip.SetTip(line, Selectors.Text(S.Graph, node.Id, SelectorSteps.Of([start.Steps[i]])));
                 panel.Children.Add(line);
             }
 
@@ -285,6 +326,7 @@ public sealed partial class Inspector
                 ItemsSource = candidates, PlaceholderText = steps is null ? "Choose a first step…" : "Add a step…", HorizontalAlignment = HorizontalAlignment.Stretch,
                 Name = $"AddStep.{name}",
             };
+            Named(add, $"{Label(node, parameter)}: add a step");
             add.SelectionChanged += (_, _) =>
             {
                 if (add.SelectedItem is StepChoice chosen)
@@ -295,39 +337,56 @@ public sealed partial class Inspector
             panel.Children.Add(add);
         }
 
-        // The steps as text, as the assistants' tools and the C# export write them: for typing a step the list doesn't
-        // offer (the second group of five). Read into steps, which are what is stored; "unset" is no rule.
-        var text = steps?.ToString() ?? "";
+        // The steps as text, as the assistants' tools write them: for typing a step the list doesn't offer (the second
+        // group of five, or a group a loop's pass chooses). Read into steps, which are what is stored, by the rule the
+        // tools read by (Selectors.Read): "unset", in any case, is no rule.
+        var text = steps is null ? "" : Selectors.Text(S.Graph, node.Id, steps);
+        var key = (node.Id, name);
+        // Text typed that couldn't be read stays, with what was wrong, until it is mended or given up: a rebuild (a
+        // result arriving) must not throw away what the maker is in the middle of. Steps changed some other way end it.
+        if (_typed.TryGetValue(key, out var kept) && kept.For != text)
+        {
+            _typed.Remove(key);
+        }
+
+        foreach (var other in _typed.Keys.Where(k => k.Node != node.Id).ToList())
+        {
+            _typed.Remove(other);
+        }
+
+        var unread = _typed.TryGetValue(key, out var held) ? held : ((string Typed, string Problem, string For)?)null;
         var box = new TextBox
         {
-            Text = text, FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = Tokens.TextSmall, Name = $"StepsText.{name}",
+            Text = unread?.Typed ?? text, FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = Tokens.TextSmall, Name = $"StepsText.{name}",
             PlaceholderText = steps is null ? "(no rule yet)" : $"(all {what})",
         };
-        ToolTip.SetTip(box, $"The steps as the assistants and the C# export write them, such as .ParallelTo(Axis.Z). Type {Selectors.Unset} for no rule.");
-        var problem = Ui.Text("", Tokens.TextSmall, Tokens.Error);
+        Named(box, $"{Label(node, parameter)}: its steps, as text");
+        ToolTip.SetTip(box, $"The steps as the assistants write them, such as .ParallelTo(Axis.Z). The C# export writes the same, except {what} picked by number, " +
+                            $"which it writes as .Where((_, i) => i is 3 or 7).ToShapeList(). Type {Selectors.Unset} for no rule.");
+        var problem = Ui.Text(unread?.Problem ?? "", Tokens.TextSmall, Tokens.Error);
         problem.TextWrapping = TextWrapping.Wrap;
-        problem.IsVisible = false;
+        problem.IsVisible = unread is not null;
+        problem.Name = $"StepsText.{name}.problem";
         Ui.OnCommit(box, () =>
         {
             var typed = (box.Text ?? "").Trim();
             problem.IsVisible = false;
+            _typed.Remove(key);
             if (typed == text)
             {
-                return; // as it was: an empty box under no rule stays no rule, never "all"
-            }
-
-            if (typed == Selectors.Unset)
-            {
-                Set(null);
-                return;
+                return; // as it was (or given up): an empty box under no rule stays no rule, never "all"
             }
 
             try
             {
-                Set(SelectorSteps.Parse(typed));
+                // A group's place that isn't a number is read as the tools read one, from this node: what the box shows
+                // (it is written by the same rule) reads back.
+                var read = Selectors.Read(typed, written => Assist.ArgumentText.GroupPlace(S.Graph, written, node.Id, node.Arguments.GetValueOrDefault(parameter ?? "select")));
+                Set(read);
             }
-            catch (SelectorException e)
+            catch (Exception e) when (e is SelectorException or Assist.AssistException)
             {
+                _typed[key] = (typed, e.Message, text);
                 problem.Text = e.Message;
                 problem.IsVisible = true;
             }
@@ -343,9 +402,9 @@ public sealed partial class Inspector
         public override string ToString() => Count is { } n ? $"{Selectors.Describe(Step)}  (→ {n})" : Selectors.Describe(Step);
     }
 
-    private static IEnumerable<SelectorStep> Candidates(SelectorOf of)
+    private static IEnumerable<SelectorStep> Candidates(Selects of)
     {
-        if (of == SelectorOf.Edges)
+        if (of == Selects.Edges)
         {
             yield return new TypeStep(GeomType.Line);
             yield return new TypeStep(GeomType.Circle);
@@ -367,7 +426,7 @@ public sealed partial class Inspector
             yield return GroupStep.AlongAxis(SelectorStep.Axis(axis), 0);
         }
 
-        var size = of == SelectorOf.Edges ? ShapeKey.Length : ShapeKey.Area;
+        var size = of == Selects.Edges ? ShapeKey.Length : ShapeKey.Area;
         yield return GroupStep.ByMeasure(size, -1);
         yield return GroupStep.ByMeasure(size, 0);
         yield return GroupStep.ByMeasure(ShapeKey.Radius, -1);

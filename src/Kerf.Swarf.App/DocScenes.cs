@@ -36,7 +36,7 @@ public static class DocScenes
         ["bracket-corners-picked"] = async v =>
         {
             await Example(v, Examples.Bracket(), nodes: 1, select: 1);
-            Pick(v, 1, SelectorOf.Edges, ".ParallelTo(Axis.Z)");
+            Pick(v, 1, Selects.Edges, ".ParallelTo(Axis.Z)");
         },
         ["bracket-corners"] = v => Example(v, Examples.Bracket(), nodes: 2, select: 2),
         ["bracket-boss"] = v => Example(v, Examples.Bracket(), nodes: 5, select: 5),
@@ -158,7 +158,7 @@ public static class DocScenes
         ["picks-panel"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
-            Pick(v, 1, SelectorOf.Edges, ".GroupBy(Axis.Z).Last()");
+            Pick(v, 1, Selects.Edges, ".GroupBy(Axis.Z).Last()");
         },
         ["errors-and-warnings"] = v => Script(v,
             "part.box | length=30 mm; width=20 mm; height=10 mm",
@@ -453,7 +453,7 @@ public static class DocScenes
 
     /// <summary>Picks a node's edges or faces in the view by a selector, as clicking them does: the picks panel shows
     /// what's picked and what can be done with it.</summary>
-    private static void Pick(MainView view, int place, SelectorOf of, string steps)
+    private static void Pick(MainView view, int place, Selects of, string steps)
     {
         var node = view.Store.State.Graph.Nodes[place - 1];
         if (view.Store.State.ResultOf(node.Id) is not PartValue { Part: var part })
@@ -462,10 +462,10 @@ public static class DocScenes
         }
 
         var selector = SelectorSteps.Parse(steps);
-        var numbers = of == SelectorOf.Edges
+        var numbers = of == Selects.Edges
             ? part.Edges().Select((e, i) => (Picked: selector.Edges(part).Any(x => x.IsSame(e)), i)).Where(x => x.Picked).Select(x => x.i)
             : part.Faces().Select((f, i) => (Picked: selector.Faces(part).Any(x => x.IsSame(f)), i)).Where(x => x.Picked).Select(x => x.i);
-        var kind = of == SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
+        var kind = of == Selects.Edges ? ElementKind.Edge : ElementKind.Face;
         view.Store.Dispatch(s => Commands.Pick(s, numbers.Select(n => new ElementRef(node.Id.Value, kind, n)).ToHashSet()));
     }
 

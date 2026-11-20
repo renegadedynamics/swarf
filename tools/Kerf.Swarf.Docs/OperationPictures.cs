@@ -62,7 +62,7 @@ public static class OperationPictures
         {
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
             var box = Last(s);
-            var sides = Selectors.Make(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]"), new NodeReference(box));
+            var sides = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]"), new NodeReference(box));
             return Add(s, r, "op.draft", ("faces", sides), ("angle", new Literal(new NumberValue(10, Dimension.Angle))));
         },
         ["op.revolve"] = r =>
@@ -77,7 +77,7 @@ public static class OperationPictures
             var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
             var box = Last(s);
             s = Sketch(s, r, "point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b");
-            var top = Selectors.Make(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
             s = Add(s, r, "sketch.place", ("plane", top));
             return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("m5"))));
         },

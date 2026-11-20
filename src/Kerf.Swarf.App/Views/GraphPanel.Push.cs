@@ -635,17 +635,19 @@ public sealed partial class GraphPanel
         }
 
         // A node it was pushed into stays open, so it's seen where it went; any other opened while pushing closes. The
-        // drop is the preview's graph, so if the graph changed while dragging (an assistant's edit, say), dropping would
-        // undo that change: that's refused, saying so (wrong must be loud).
+        // drop is the preview's graph, so if the graph was edited while dragging (an assistant's edit, say), dropping
+        // would undo that edit: that's refused, saying so (wrong must be loud). A fill is not an edit (it gives a
+        // selector what it was owed, and counts no edit): the drag goes on, and the preview, made before the fill, is
+        // given what was paid before it is dropped, so the drop takes nothing back.
         MoveOutcome Drop(AppState s)
         {
-            if (!ReferenceEquals(s.Graph, p.Start.Graph))
+            if (s.Edits != p.Start.Edits)
             {
                 return new MoveOutcome(s, "The graph changed while you were dragging, so nothing moved. Drag it again.", []);
             }
 
             // One move from where the drag began to where it was let go, with one account and one question.
-            var outcome = Moves.Dropped(s, p.Node, graph, p.Mode);
+            var outcome = Moves.Dropped(s, p.Node, _store.Filled(graph), p.Mode);
             var opened = Owners(graph, p.Node).Where(p.Opened.Contains).ToList();
             return opened.Count > 0 && outcome.Moved
                 ? outcome with { State = outcome.State with { Expanded = new HashSet<NodeId>([.. outcome.State.Expanded, .. opened]) } }

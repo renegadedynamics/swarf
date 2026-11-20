@@ -146,12 +146,12 @@ public sealed partial class Inspector
             }), null));
         }
 
-        // A selector written here (D4): made by Selectors.New, the one way the app makes one, of the nearest solid or
-        // sketch above. Offered only where there is such a shape, or the input holds a selector already: with nothing to
+        // A selector written here (D4): made by Selectors.New, the one way the app makes one, of the nearest shape above
+        // that this input can work on (a solid for a Fillet, a Chamfer, a Shell or a Draft; a solid or a sketch else). Offered only where there is such a shape, or the input holds a selector already: with nothing to
         // select of there is no selector to make, and the input says what it needs instead.
-        if (selector && (argument is Selector || Selectors.New(S, Registry, node.Id, p.Kind) is not null))
+        if (selector && (argument is Selector || Selectors.New(S, Registry, node.Id, p) is not null))
         {
-            sources.Add(new Source("A selector", () => Selectors.New(_store.State, Registry, node.Id, p.Kind) ?? argument, null));
+            sources.Add(new Source("A selector", () => Selectors.New(_store.State, Registry, node.Id, p) ?? argument, null));
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
@@ -215,6 +215,22 @@ public sealed partial class Inspector
             case Selector written:
                 panel.Children.Add(SelectorEditor(node, p.Name, written));
                 break;
+            // A named selection (an Edges or a Faces node) given to a Fillet, a Chamfer, a Shell or a Draft: the solid it
+            // works on is the one that node selects of (D4), which isn't this node's to change. Said here, with where
+            // to change it, since nothing in this node's own inputs would otherwise say which solid it is.
+            case NodeReference or PathReference
+                when Chain.IsSelection(p.Kind) && Commands.OperationOf(S.Graph, Registry, node.Operation)?.Base(node.Arguments)?.Name == p.Name &&
+                     References.Resolve(S.Graph, argument) is { Left.Count: 0 } reached && S.Graph.Find(reached.Target)?.Node is { } named &&
+                     Selectors.In(named, null) is { } its:
+            {
+                var selection = named.Name ?? Tree.Label(S.Graph, named.Id);
+                var note = Ui.Text($"It works on the solid {selection} selects of: {NodeText.Argument(S.Graph, Registry, named.Id, its.Of)}. " +
+                                   $"To work on another solid, change {selection}'s Of.", Tokens.TextSmall, Tokens.Muted);
+                note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+                note.Name = $"Via.{p.Name}";
+                panel.Children.Add(note);
+                break;
+            }
             case null when p.Optional:
                 panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
                 break;

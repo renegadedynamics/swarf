@@ -195,13 +195,13 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(swap);
         }
 
-        var selectorNode = Selectors.OfOperation(op.Id);
+        var selectorNode = Selectors.SelectedBy(op.Id);
         foreach (var p in op.Parameters)
         {
             if (node.Arguments.GetValueOrDefault(p.Name) is Missing gone && op.Uses(p, node.Arguments))
             {
                 // What this input used was deleted (D2): said here with what it was, beside the place to give it something else.
-                var note = Ui.Text($"{p.DisplayName} is missing: {gone.Deleted} was deleted. It was {gone.Was}.", Tokens.TextSmall, Tokens.Error);
+                var note = Ui.Text(Gone(gone, p.DisplayName), Tokens.TextSmall, Tokens.Error);
                 note.TextWrapping = TextWrapping.Wrap;
                 note.Name = $"Missing.{p.Name}";
                 _parameters.Children.Add(note);
@@ -724,7 +724,7 @@ public sealed partial class Inspector : UserControl
         }
     }
 
-    /// <summary>The result's warnings (loud, not wrong), and for a selection that has changed, a way to accept it.</summary>
+    /// <summary>The result's warnings (loud, not wrong).</summary>
     private void Warnings(Node node, Value value)
     {
         foreach (var warning in value.Warnings)
@@ -733,37 +733,8 @@ public sealed partial class Inspector : UserControl
                     ProblemKind.Warning, () => ProblemText.Of(warning));
         }
 
-        // A selection unlike what its selector selected when made, or a selector that recorded nothing (D6): one press
-        // accepts what the node's selectors select now.
-        if (value.Warnings.Any(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered))
-        {
-            var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, node.Id)));
-            remember.Name = "Remember";
-            ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
-            _properties.Children.Add(remember);
-        }
-    }
-
-    /// <summary>Has each of a node's selectors (its own, one written into an input, or a face's that a plane is moved
-    /// along the normal of: D10) remember what it selects now, as one undo step. One that can't be worked out is left as
-    /// it is; with none changed, nothing is.</summary>
-    private static AppState Remember(AppState s, NodeId id)
-    {
-        if (s.Graph.Find(id) is not { } place)
-        {
-            return s;
-        }
-
-        var changed = place.Node;
-        foreach (var name in place.Node.Arguments.Keys)
-        {
-            if (Selectors.In(changed, name) is { } selector && Selectors.Remembering(s, id, selector) is var now && !Equals(now, selector))
-            {
-                changed = Selectors.With(changed, name, now) ?? changed;
-            }
-        }
-
-        return ReferenceEquals(changed, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(changed));
+        // A selection unlike what its selector selected when made is accepted beside the selector it is about, in its
+        // editor above ("Remember this selection"): one button, where the maker can see which selector it means.
     }
 
     private void PartProperties(Part part)

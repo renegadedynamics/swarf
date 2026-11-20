@@ -232,8 +232,9 @@ public sealed partial class MainView
             var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
-                // The graph saved is the one written, even if it changed while the dialog was open.
-                Store.Dispatch(now => ReferenceEquals(now.Graph, s.Graph) ? Commands.Saved(now, name) : now with { FileName = name });
+                // The graph saved is the one written, even if it was edited while the dialog was open. A selector filled
+                // meanwhile is no edit: the document is as saved, and the next save writes what it now remembers.
+                Store.Dispatch(now => now.Edits == s.Edits ? Commands.Saved(now, name) : now with { FileName = name });
                 Watch(data);
                 _autosave?.Saved(); // changed while the dialog was open: the copy follows the file
                 RememberRecent();

@@ -1175,16 +1175,16 @@ public sealed class ModelView : UserControl
             return;
         }
 
-        var kind = picks.Of == Core.Selection.SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
+        var kind = picks.Of == Core.Selection.Selects.Edges ? ElementKind.Edge : ElementKind.Face;
         var bounds = Scene.Bounds.Empty;
         foreach (var n in picks.Numbers.Where(n => n < _item.Count(kind)))
         {
             bounds = bounds.Union(_item.BoundsOf(kind, n));
         }
 
-        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.SelectorOf.Edges && picks.Part is Sketch
+        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.Selects.Edges && picks.Part is Sketch
             ? [new("selector", "Selector"), new("similar", "Similar")]
-            : picks.Of == Core.Selection.SelectorOf.Edges
+            : picks.Of == Core.Selection.Selects.Edges
             ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
             : picks.Part is Sketch
             ? [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")]

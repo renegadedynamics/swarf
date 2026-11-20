@@ -43,7 +43,7 @@ public sealed class PicksPanel : UserControl
     }
 
     /// <summary>The picks, made sense of: on which node's solid or sketch, edges or faces, and their numbers.</summary>
-    public sealed record Picks(NodeId Source, ModelShape Part, SelectorOf Of, int[] Numbers);
+    public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers);
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
@@ -69,7 +69,7 @@ public sealed class PicksPanel : UserControl
                 : "Pick only edges or only faces: a selector selects one kind.");
         }
 
-        var of = kinds[0] == ElementKind.Edge ? SelectorOf.Edges : SelectorOf.Faces;
+        var of = kinds[0] == ElementKind.Edge ? Selects.Edges : Selects.Faces;
         return (new Picks(new NodeId(items[0]), shape, of, [.. s.Picked.Select(p => p.Index).Order()]), null);
     }
 
@@ -95,7 +95,7 @@ public sealed class PicksPanel : UserControl
             return;
         }
 
-        var what = picks.Of == SelectorOf.Edges ? "edge" : "face";
+        var what = picks.Of == Selects.Edges ? "edge" : "face";
         _panel.Children.Add(Ui.Text($"{picks.Numbers.Length} {what}{(picks.Numbers.Length == 1 ? "" : "s")} picked on {Tree.Label(s.Graph, picks.Source)}", Tokens.TextBody, weight: FontWeight.SemiBold));
         var choices = new StackPanel { Spacing = 2, Name = "Suggestions" };
         choices.Children.Add(Ui.Text("Finding selectors…", Tokens.TextSmall, Tokens.Muted));
@@ -150,7 +150,7 @@ public sealed class PicksPanel : UserControl
                 Content = Selectors.Describe(option, picks.Of), GroupName = $"picks{_version}", IsChecked = option == chosen,
                 FontSize = Tokens.TextBody, Name = $"Suggestion{buttons.Count + 1}",
             };
-            ToolTip.SetTip(radio, option.CSharp("shape", picks.Of)); // the C# it writes
+            ToolTip.SetTip(radio, option.CSharp("shape", picks.Of, _ => "…")); // the C# it writes: a pick's steps are all written in
             radio.IsCheckedChanged += (_, _) =>
             {
                 if (radio.IsChecked == true)
@@ -165,23 +165,23 @@ public sealed class PicksPanel : UserControl
         var registry = _store.Registry;
         // What the chosen rule selects of the picked shape now: what the new selector remembers (D6), so it is never made
         // without it.
-        Expectation? Selected() => Selectors.ExpectOf(picks.Part, picks.Of, chosen);
+        Expectation? Selected() => Selectors.Picked(picks.Part, picks.Of, chosen);
         void Add(string operation) =>
             _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Selected(), picks.Source));
 
         // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
-        if (picks.Of == SelectorOf.Edges && picks.Part is not Sketch)
+        if (picks.Of == Selects.Edges && picks.Part is not Sketch)
         {
             actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
             actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
         }
 
-        if (picks.Of == SelectorOf.Edges)
+        if (picks.Of == Selects.Edges)
         {
             // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
             actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
         }
-        else if (picks.Of == SelectorOf.Faces)
+        else if (picks.Of == Selects.Faces)
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
             actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
@@ -193,13 +193,13 @@ public sealed class PicksPanel : UserControl
             }
         }
 
-        actions.Children.Add(Action("Selector node", "mouse-pointer-click", () => Add(Selectors.OperationOf(picks.Of))));
+        actions.Children.Add(Action("Selector node", "mouse-pointer-click", () => Add(Selectors.NodeOperation(picks.Of))));
 
         // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
         var s = _store.State;
         if (s.SelectedNode is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Graph, selected.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
         {
-            var kind = picks.Of == SelectorOf.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
+            var kind = picks.Of == Selects.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
             foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
             {
                 actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
@@ -231,9 +231,9 @@ public sealed class PicksPanel : UserControl
             "chamfer" => "op.chamfer",
             "extrude" => "op.extrude",
             "shell" => "op.shell",
-            _ => Selectors.OperationOf(picks.Of),
+            _ => Selectors.NodeOperation(picks.Of),
         };
-        var selected = Selectors.ExpectOf(picks.Part, picks.Of, steps);
+        var selected = Selectors.Picked(picks.Part, picks.Of, steps);
         store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
     }
 
@@ -241,7 +241,7 @@ public sealed class PicksPanel : UserControl
     public static void SelectSimilar(AppStore store, Picks picks)
     {
         var similar = SelectorSearch.Similar(picks.Part, picks.Of, picks.Numbers);
-        var kind = picks.Of == SelectorOf.Edges ? ElementKind.Edge : ElementKind.Face;
+        var kind = picks.Of == Selects.Edges ? ElementKind.Edge : ElementKind.Face;
         store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.Source.Value, kind, i)).ToHashSet()));
     }
 
