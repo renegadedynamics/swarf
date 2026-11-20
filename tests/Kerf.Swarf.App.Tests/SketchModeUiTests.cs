@@ -427,6 +427,40 @@ public sealed class SketchModeUiTests
     }
 
     /// <summary>
+    /// A constraint taken away because the one chosen holds what it held is said in the banner, named by what it held, and
+    /// the banner keeps it, past clicks on the view that take away what the bar said, until it's dismissed; its button puts
+    /// the constraint back, and what that did is said in its place.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_constraint_taken_away_waits_in_the_banner_and_can_be_put_back()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("line l (0, 0) (20, 0)\nfix l\npoint p (5, 0)\non p l");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        view.Store.Dispatch(s => SketchCommands.Apply(s, view.Store.Registry, "fix"));
+        await Settle(view);
+        Assert.DoesNotContain("on p l", Text(view, sketch.Id));
+        Assert.StartsWith("On: p on l was taken away when you added Fix", Find<TextBlock>(view, "BannerText").Text);
+
+        var session = view.Model.Session;
+        var empty = session.Camera.Project(new System.Numerics.Vector3(10, 40, 0), session.Width, session.Height)!.Value;
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Said); // the bar's words go at the click; the banner's stay
+        Assert.True(Find<Border>(view, "Banner").IsVisible);
+        Assert.StartsWith("On: p on l was taken away", Find<TextBlock>(view, "BannerText").Text);
+
+        Click(Find<Button>(view, "SketchPutBack"));
+        await Settle(view);
+        Assert.Contains("\non p l", Text(view, sketch.Id));
+        Assert.StartsWith("On: p on l was put back.", Find<TextBlock>(view, "BannerText").Text);
+        window.Close();
+    }
+
+    /// <summary>
     /// The commonest way out of the dimension's box, a click on the view, keeps the bar's "Nothing was changed": the press
     /// closes the box and says so, and the click it begins mustn't take that away at once (it did). The click after it
     /// does, as any click takes away what the bar said.

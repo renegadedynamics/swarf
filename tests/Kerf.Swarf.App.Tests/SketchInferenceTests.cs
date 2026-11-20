@@ -161,7 +161,7 @@ public sealed class SketchInferenceTests
         var text = Text(store.State);
         Assert.Contains("coincident r a.end", text);
         Assert.DoesNotContain("horizontal a", text);
-        Assert.StartsWith("Coincident added; Horizontal (horizontal1) was taken away", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Coincident added; Horizontal: a was taken away", store.State.Sketching!.Said!.Text);
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 

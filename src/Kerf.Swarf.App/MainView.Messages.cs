@@ -152,15 +152,30 @@ public sealed partial class MainView
     }
 
     /// <summary>Shows a message in the banner. An error waits its turn, as does a warning said with
-    /// <paramref name="waits"/> (one that reports a failure); other notices pass.</summary>
+    /// <paramref name="waits"/> (one that reports a failure, or that something was taken away); other notices pass.</summary>
     /// <param name="dismissed">Run when the maker dismisses it.</param>
-    public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null)
+    /// <param name="action">A button under it that deals with it as it acts ("Put back On: p on l"), named for tests.</param>
+    public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
+        (string Label, string Name, Action Run)? action = null)
     {
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
         BannerMessage? said = null;
+        Control body = text;
+        if (action is var (label, name, run))
+        {
+            var act = Ui.Button(label, () =>
+            {
+                Dealt(said);
+                run();
+            });
+            act.Name = name;
+            act.HorizontalAlignment = HorizontalAlignment.Left;
+            body = new StackPanel { Spacing = Tokens.SpaceS, Children = { text, act } };
+        }
+
         var content = new DockPanel
         {
             Children =
@@ -170,10 +185,41 @@ public sealed partial class MainView
                     Dealt(said);
                     dismissed?.Invoke();
                 }, "BannerDismiss").Also(b => DockPanel.SetDock(b, Dock.Right)),
-                text,
+                body,
             },
         };
         said = Say(new BannerMessage(message, content, waits ?? error));
+    }
+
+    /// <summary>
+    /// A constraint sketch mode took away because one the maker chose holds what it held (C20): said in the banner, in the
+    /// warning colour, waiting until it's dismissed, as what was taken from the maker's sketch mustn't go unseen when the
+    /// bar's words go at the next click; with a button to put it back. What putting it back did is said in its place.
+    /// </summary>
+    private void ShowTaken(AppState before, AppState after)
+    {
+        if (after.Sketching?.Said is not { Taken.Count: > 0 } said || ReferenceEquals(said.Taken, before.Sketching?.Said?.Taken))
+        {
+            return;
+        }
+
+        foreach (var taken in said.Taken)
+        {
+            ShowMessage(SketchCommands.TakenText(taken), error: false, warning: true, waits: true, action: ($"Put back {taken.Held}", "SketchPutBack", () =>
+            {
+                string? told = null;
+                var (problem, warns) = (false, false);
+                Store.Dispatch(s =>
+                {
+                    (var back, told, problem, warns) = SketchCommands.PutBack(s, taken);
+                    return back;
+                });
+                if (told is not null)
+                {
+                    ShowMessage(told, error: problem, warning: warns);
+                }
+            }));
+        }
     }
 
     /// <summary>A question or an offer. One Swarf asks by itself (<paramref name="unprompted"/>: at start, or because

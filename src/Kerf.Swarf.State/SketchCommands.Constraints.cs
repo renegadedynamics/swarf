@@ -293,8 +293,76 @@ public static partial class SketchCommands
         }
 
         var added = Change(s, m.Node, judged.Removed, judged.Lines);
-        var said = judged.Said is { } words ? new SketchSaid($"{relation.Name} added{words}", Problem: false) : null;
+        var said = judged.Said is { } words ? new SketchSaid($"{relation.Name} added{words}", Problem: false) { Taken = judged.Taken } : null;
         return added.Sketching is { } after ? added with { Sketching = after with { Said = said } } : added;
+    }
+
+    /// <summary>What the banner says of a constraint taken away (<see cref="SketchSaid.Taken"/>), until it's dismissed:
+    /// what it held, why it went, and what putting it back does.</summary>
+    public static string TakenText(SketchTaken taken) =>
+        $"{taken.Held} was taken away when you added {taken.Added}, as {taken.Added} holds what it held. Put it back to keep both: " +
+        "the sketch then warns that part of what they hold is held twice. Or undo, to have neither.";
+
+    /// <summary>
+    /// A constraint taken away (<see cref="SketchSaid.Taken"/>) put back as it was, one undo step, and what to say of it: put
+    /// back, and whether the sketch now warns of what's held twice; or, where it can't be (its sketch gone, what it held
+    /// changed since) or needn't be (it's there again: undone), why, the sketch left as it is. Whether that's a problem (it
+    /// couldn't be), or the sketch now warns.
+    /// </summary>
+    public static (AppState State, string Said, bool Problem, bool Warns) PutBack(AppState s, SketchTaken taken)
+    {
+        if (s.Graph.Find(taken.Sketch) is not { } place)
+        {
+            return (s, $"{taken.Held} can't be put back: its sketch has gone.", true, false);
+        }
+
+        if (SketchText.Of(s.Graph, place.Node).Text.Split('\n').Contains(taken.Line, StringComparer.Ordinal))
+        {
+            return (s, $"{taken.Held} is in the sketch already, so nothing was put back.", false, false);
+        }
+
+        var before = SketchView.Of(s, taken.Sketch);
+        var back = Change(s, taken.Sketch, [], [taken.Line]);
+        if (ReferenceEquals(back, s))
+        {
+            return (s, $"{taken.Held} can't be put back: what it held has changed since, so it can't be written into the sketch. Undo to go back to it.", true, false);
+        }
+
+        var warns = before is not null && Trial(s, taken.Sketch, [], [taken.Line]) is { } after && Redundant(after) > Redundant(before);
+        return (back, warns
+            ? $"{taken.Held} was put back. With {taken.Added}, part of what it holds is held twice, so the sketch warns that it's redundant: take one of them away to clear it."
+            : $"{taken.Held} was put back.", false, warns);
+    }
+
+    /// <summary>
+    /// What a constraint holds, in words, by its name and what it's on ("On: p on l", "Horizontal: a", "Midpoint: p of l"):
+    /// how a constraint taken away is named, never by Kerf's id, which is its kind and a count, so once it's gone the next
+    /// of its kind takes that id and the words would name a constraint that's still there.
+    /// </summary>
+    private static string Held(SketchConstraint c)
+    {
+        var r = c.References;
+        var what = (c.Kind, r.Length) switch
+        {
+            (SketchConstraintKind.On, 2) => $"{r[0]} on {r[1]}",
+            (SketchConstraintKind.Midpoint, 2) => $"{r[0]} at the middle of {r[1]}",
+            (SketchConstraintKind.Symmetric, 3) => $"{r[0]} and {r[1]} about {r[2]}",
+            _ => string.Join(" and ", r),
+        };
+        return $"{Named(c)}: {what}";
+    }
+
+    // A constraint's line in the sketch's drawing, by Kerf's id: to put it back as it was. Null if it isn't there.
+    private static string? LineOf(AppState s, NodeId node, string id)
+    {
+        if (s.Graph.Find(node) is not { } place || !SketchText.Ids(s.Graph, place.Node).TryGetValue(id, out var constraint))
+        {
+            return null;
+        }
+
+        var written = SketchText.Of(s.Graph, place.Node);
+        var at = written.Lines.ToList().IndexOf(constraint);
+        return at < 0 ? null : written.Text.Split('\n')[at];
     }
 
     /// <summary>
@@ -315,7 +383,7 @@ public static partial class SketchCommands
     /// </summary>
     private static Judged Judge(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> with, string line)
     {
-        var fine = new Judged(null, [line], [], null);
+        var fine = new Judged(null, [line], [], null, []);
         if (Trial(s, node, removing, with) is not { } before)
         {
             return fine;
@@ -342,7 +410,7 @@ public static partial class SketchCommands
                                      Redundant(v) <= Redundant(before) && v.Solution.DegreesOfFreedom == after.Solution.DegreesOfFreedom;
         if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, removing, [.. with, weaker])))
         {
-            return new Judged(null, [weaker], [], why);
+            return new Judged(null, [weaker], [], why, []);
         }
 
         var had = before.Solution.Sketch.Constraints.ToDictionary(c => c.Id, StringComparer.Ordinal);
@@ -351,13 +419,20 @@ public static partial class SketchCommands
             // Never a join (taking it away would part what's drawn joined) or a dimension (the maker's size): those stay,
             // and the warning with them.
             if (had.TryGetValue(id, out var c) && !c.IsDimension && c.Kind != SketchConstraintKind.Coincident &&
-                Clean(Trial(s, node, [.. removing, id], [.. with, line])))
+                LineOf(s, node, id) is { } written && Clean(Trial(s, node, [.. removing, id], [.. with, line])))
             {
-                return new Judged(null, [line], [id], $"; {Named(c)} ({id}) was taken away, as what's added now holds what it held.");
+                // Named by what it held, never by its id (Held), and kept to be put back (SketchSaid.Taken).
+                var added = Called(line);
+                return new Judged(null, [line], [id], $"; {Held(c)} was taken away, as {added} holds what it held. The message above the graph can put it back.",
+                                  [new SketchTaken(node, Held(c), written, added)]);
             }
         }
 
-        return fine with { Said = $"; part of it already holds, so the sketch warns that it's partly redundant. Kerf: {issue.Message}" };
+        return fine with
+        {
+            Said = "; part of it already holds, and nothing could be taken away in its place without changing the sketch (a join or a dimension " +
+                   $"is never taken away), so Kerf's warning that it's partly redundant stands. Kerf: {issue.Message}",
+        };
     }
 
     /// <summary>
@@ -394,8 +469,9 @@ public static partial class SketchCommands
     }
 
     /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
-    /// to take away (by Kerf's id), and what to say of it, said after "Collinear added".</summary>
-    private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said);
+    /// to take away (by Kerf's id, true of the sketch it was judged on), what to say of it, said after "Collinear added",
+    /// and what was taken away, by what it held, to be put back.</summary>
+    private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said, IReadOnlyList<SketchTaken> Taken);
 
     private const string Redundancy = "sketching.redundant";
 

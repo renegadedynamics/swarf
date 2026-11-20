@@ -70,7 +70,16 @@ public sealed record SketchSaid(string Text, bool Problem)
     /// <summary>Whether it outlasts the next click on the view: it was said because of the press that click began with (a
     /// press on the view closing the dimension's box, "Nothing was changed"), so the click mustn't take it away at once.</summary>
     public bool OutlastsClick { get; init; }
+
+    /// <summary>Constraints taken away by what was done, for the app to say until the maker dismisses it, with a way to put
+    /// each back (<see cref="SketchCommands.PutBack"/>): what's said in the bar goes at the next click.</summary>
+    public IReadOnlyList<SketchTaken> Taken { get; init; } = [];
 }
+
+/// <summary>A constraint taken away because one added holds what it held: its sketch, what it held in words ("On: p on
+/// l", never Kerf's id, which another constraint has once it's gone), its line of the drawing to put back, and the name of
+/// the constraint added ("Fix").</summary>
+public sealed record SketchTaken(NodeId Sketch, string Held, string Line, string Added);
 
 /// <summary>A size being typed while a shape is drawn: the text as it stands, the sizes already typed for it (a
 /// rectangle's width, kept with Tab while its height is typed), and why what was typed couldn't be taken.</summary>

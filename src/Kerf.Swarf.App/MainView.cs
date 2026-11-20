@@ -169,7 +169,11 @@ public sealed partial class MainView : UserControl
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 
-        store.Changed += (_, _) => ShowState();
+        store.Changed += (before, after) =>
+        {
+            ShowState();
+            ShowTaken(before, after);
+        };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);
         ShowState();

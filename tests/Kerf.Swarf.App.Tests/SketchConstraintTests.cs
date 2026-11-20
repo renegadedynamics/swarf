@@ -261,7 +261,8 @@ public sealed class SketchConstraintTests
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Fix added; On (on1) was taken away", said.Text);
+        Assert.StartsWith("Fix added; On: p on l was taken away", said.Text);
+        Assert.Equal([new SketchTaken(store.State.Graph.Nodes[0].Id, "On: p on l", "on p l", "Fix")], said.Taken);
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
         var text = Text(store.State);
         Assert.Contains("\nfix p", text);
@@ -269,6 +270,45 @@ public sealed class SketchConstraintTests
         var view = SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!;
         Assert.Equal(0, view.Solution.DegreesOfFreedom);
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>
+    /// A constraint taken away is named by what it held, never by Kerf's id: ids are a kind and a count, so once on1 is
+    /// gone the On that was on2 is on1, and "On (on1) was taken away" named a constraint that was still there. Put back,
+    /// it's as it was, one undo step, and the sketch warns of what's now held twice, said.
+    /// </summary>
+    [Fact]
+    public async Task A_constraint_taken_away_is_named_by_what_it_held_and_can_be_put_back()
+    {
+        var store = await Sketching("line l (0, 0) (20, 0)\nfix l\npoint p (5, 0)\non p l\nline k (0, 5) (20, 5)\nfix k\npoint q (10, 5)\non q k");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
+        await store.Settle();
+        var said = store.State.Sketching!.Said!;
+        Assert.DoesNotContain("on1", said.Text, StringComparison.Ordinal);
+        Assert.Contains("On: p on l was taken away", said.Text, StringComparison.Ordinal);
+        var taken = Assert.Single(said.Taken);
+        Assert.Equal("On: p on l was taken away when you added Fix, as Fix holds what it held. Put it back to keep both: " +
+                     "the sketch then warns that part of what they hold is held twice. Or undo, to have neither.", SketchCommands.TakenText(taken));
+        var text = Text(store.State);
+        Assert.Contains("on q k", text); // the other On, now Kerf's on1, is still there
+        Assert.DoesNotContain("on p l", text);
+
+        var undos = store.State.History.Undo.Count;
+        var (back, words, problem, warns) = SketchCommands.PutBack(store.State, taken);
+        Assert.False(problem, words);
+        Assert.True(warns);
+        Assert.StartsWith("On: p on l was put back. With Fix, part of what it holds is held twice", words);
+        store.Dispatch(_ => back);
+        await store.Settle();
+        Assert.Contains("\non p l", Text(store.State));
+        Assert.Equal(undos + 1, store.State.History.Undo.Count);
+        Assert.Contains(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+
+        // Again, once it's back (or undone): nothing to put back.
+        var (again, twice, _, _) = SketchCommands.PutBack(store.State, taken);
+        Assert.Same(store.State, again);
+        Assert.Equal("On: p on l is in the sketch already, so nothing was put back.", twice);
     }
 
     /// <summary>A constraint wholly redundant is still refused, and what's said is true: it takes away nothing, as what's
