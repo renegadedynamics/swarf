@@ -252,7 +252,7 @@ public sealed partial class MainView
                 Description: $"{r.Symbol} {r.Name}, on {r.Needs} selected in the sketch.");
         }
 
-        yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, Model.EditSelectedDimension,
+        yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).");
     }
 
