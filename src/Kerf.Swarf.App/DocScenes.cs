@@ -128,6 +128,25 @@ public static class DocScenes
             v.Store.Dispatch(SketchCommands.ShowFree);
         },
 
+        // The sketch tools every rival has (concepts/sketches): each with what its next click will do, drawn dotted.
+        ["sketch-three-point-arc"] = v => ToolScene(v, null, SketchTool.ThreePointArc, [new(0, 20), new(40, 20)], new(22, 31), new(-5, -5), new(45, 36)),
+        ["sketch-centre-rectangle"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.CentreRectangle, [new(0, 0)], new(18, 11), new(-28, -28), new(28, 28)),
+        ["sketch-polygon"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.Polygon, [new(0, 0)], new(17, 5), new(-28, -28), new(28, 28), sides: 8),
+        ["sketch-fillet"] = v => ToolScene(v, null, SketchTool.Fillet, [new(40, 0)], new(32, 0), new(-5, -5), new(45, 25)),
+        ["sketch-mirror"] = async v =>
+        {
+            await Script(v, "sketch.drawn | drawing=\"line axis (0, -20) (0, 25) construction\nfix axis\nline a (0, 0) (25, 0)\nline b (25, 0) (15, 15)\nline c (15, 15) (0, 15)\ncircle h (10, 6) 3\ncoincident a.end b.start\ncoincident b.end c.start\non a.start axis\non c.end axis\" | half");
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[0].Id));
+            await Settled(v);
+            v.Store.Dispatch(s => SketchCommands.Tool(SketchCommands.Selecting(s, s.Sketching!, ["a", "b", "c", "h"]), SketchTool.Mirror));
+            v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 20), 0.5, snapping: true, adding: false));
+            await Settled(v);
+            v.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [])); // the copies seen as drawn, not selected
+            v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3(-30, -22, 0), new System.Numerics.Vector3(30, 27, 0)), animate: false);
+        },
+        ["sketch-trim"] = v => ToolScene(v, "line top (-5, 20) (40, 20)\nline bottom (-5, 0) (40, 0)\nline left (0, -5) (0, 25)\nline right (30, -5) (30, 25)\nfix left\nfix right", SketchTool.Trim, [], new(36, 20), new(-8, -8), new(43, 28)),
+        ["sketch-extend"] = v => ToolScene(v, "line a (0, 0) (15, 0)\nline wall (35, -10) (35, 10)\nfix wall\nfix a.start\nhorizontal a", SketchTool.Extend, [], new(14, 0), new(-5, -12), new(40, 12)),
+
         // Tutorial 4, make it parametric (Examples.Spacer).
         ["spacer"] = v => Example(v, Examples.Spacer(), nodes: 6, select: 6),
         ["spacer-longer"] = async v =>
@@ -516,7 +535,8 @@ public static class DocScenes
     private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
     {
         "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
-        "sketch-dimension", "sketch-size", "sketch-free",
+        "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
+        "sketch-mirror", "sketch-trim", "sketch-extend",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
@@ -588,6 +608,25 @@ public static class DocScenes
         }
 
         Console.WriteLine($"{Ready} {full}");
+    }
+
+    /// <summary>A sketch (a drawing, or a new sketch's rectangle for null) in sketch mode with a tool chosen (a polygon's
+    /// sides set), its clicks so far made, framed, and the pointer where its next click would go, so the preview shows what
+    /// that click will do.</summary>
+    private static async Task ToolScene(MainView v, string? drawing, SketchTool tool, Kerf.Geometry.Point2D[] clicks, Kerf.Geometry.Point2D pointer,
+        Kerf.Geometry.Point2D from, Kerf.Geometry.Point2D to, int sides = 6)
+    {
+        await Script(v, drawing is null ? "sketch.drawn | | sketch" : $"sketch.drawn | drawing=\"{drawing}\" | sketch");
+        v.Store.Dispatch(s => SketchCommands.Sides(SketchCommands.Tool(SketchCommands.Enter(s, s.Graph.Nodes[0].Id), tool), sides));
+        await Settled(v);
+        foreach (var click in clicks)
+        {
+            v.Store.Dispatch(s => SketchCommands.Click(s, click, 0.5, snapping: true, adding: false));
+            await Settled(v);
+        }
+
+        v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3((float)from.X, (float)from.Y, 0), new System.Numerics.Vector3((float)to.X, (float)to.Y, 0)), animate: false);
+        v.Model.Point(new System.Numerics.Vector3((float)pointer.X, (float)pointer.Y, 0));
     }
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>

@@ -134,6 +134,48 @@ public sealed class SketchToolsUiTests
         window.Close();
     }
 
+    /// <summary>The guide's pictures of the tools (concepts/sketches) show each tool in sketch mode on a sketch that solved,
+    /// with what its next click will do; the mirror's, the copies made.</summary>
+    [AvaloniaTheory]
+    [InlineData("sketch-three-point-arc", SketchTool.ThreePointArc, 26, 13)]
+    [InlineData("sketch-centre-rectangle", SketchTool.CentreRectangle, 20, 10)]
+    [InlineData("sketch-polygon", SketchTool.Polygon, 15, 4)]
+    [InlineData("sketch-fillet", SketchTool.Fillet, 34, 0)]
+    [InlineData("sketch-mirror", SketchTool.Select, 0, 0)]
+    [InlineData("sketch-trim", SketchTool.Trim, 36, 0)]
+    [InlineData("sketch-extend", SketchTool.Extend, 14, 0)]
+    public async Task The_guides_pictures_of_the_tools_show_them_at_work(string scene, SketchTool tool, double x, double y)
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var run = DocScenes.Run(view, scene);
+        var deadline = DateTime.UtcNow.AddSeconds(120);
+        while (!run.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.True(DateTime.UtcNow < deadline, $"The scene {scene} didn't finish.");
+        }
+
+        await run;
+        var m = view.Store.State.Sketching!;
+        Assert.Equal(tool, m.Tool);
+        Assert.Null(m.Said is { Problem: true } said ? said.Text : null);
+        Assert.DoesNotContain("Not solved", SketchView.Of(view.Store.State, m.Node)!.State, StringComparison.Ordinal);
+        if (tool == SketchTool.Select)
+        {
+            Assert.Contains("symmetric h.center circle1.center about axis", Core.Sketching.SketchNodes.Text(view.Store.State.Graph.Nodes[0]).Text, StringComparison.Ordinal);
+        }
+        else
+        {
+            // What the next click there will do (the headless view has no size, so it's asked at a few pixels' reach).
+            Assert.NotEmpty(SketchCommands.Preview(view.Store.State, new Kerf.Geometry.Point2D(x, y), 0.5, snapping: true).Strokes);
+        }
+
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void The_palette_finds_each_tool_by_the_words_other_programs_use()
     {

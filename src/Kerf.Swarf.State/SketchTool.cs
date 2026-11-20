@@ -24,7 +24,8 @@ public enum SketchTool
     /// <summary>A point.</summary>
     Point,
 
-    /// <summary>The centre, then a corner: six equal sides, corners on a construction circle (part 3, a starter's shape).</summary>
+    /// <summary>The centre, then a corner (or a side's middle, round its circle): equal sides, as many as SketchMode.Sides, held
+    /// regular by a construction circle.</summary>
     Polygon,
 
     /// <summary>One end's centre, the other's, then how wide: two lines and two tangent arcs.</summary>

@@ -59,10 +59,12 @@ constraint says it holds, or is red if it can't. Select a node in the graph and 
 something in the view and its node is selected in the graph.
 
 Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
-tools: Select (S), Line (L), Rectangle (R), Circle (C), Arc (A), Tangent arc (T), Point (P), and the starters'
-shapes, Polygon (G), Slot (O) and Rounded rectangle (U), with Construction for helper lines that aren't part of the
-faces, and **Finish**. The starters' shapes are drawn where you click, held in shape (a slot's arcs tangent, a
-polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
+tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
+(Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
+what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), with Construction for helper lines that aren't part of
+the faces, and **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
+palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
+arcs tangent, a polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
 beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores
 them. A tangent arc starts at the end of a line or an arc and leaves it smoothly: click the end, then where the arc
 should finish, and it's joined and held tangent there. It carries on from its own end, so a run of lines and arcs can
@@ -135,6 +137,100 @@ sketch, a link** to see this. A number worked out from the sketch's own solved l
 the solve would depend on itself, so that's an error, saying so.
 
 ![The constrained link example in sketch mode, the solved outline with constraint symbols and the centres dimension shown, the inspector listing what's free.](../../../assets/generated/screens/sketch-mode.png)
+
+## The drawing and editing tools
+
+Each tool shows what its next click will do, dotted, before you click. Each finished shape or change is one step to
+undo, and the bar says what it added. A tool that can't do what you asked says why in the bar, and leaves the sketch
+as it was.
+
+### Three-point arc
+
+Click where the arc starts, where it ends, then a point it passes through: it runs from the first to the second by way
+of the third. With its ends placed, type a radius and press **Enter** for the arc of that radius through both ends,
+bulging towards the pointer, held by a radius dimension. Its ends join what they snap to, as a line's do. (**Arc**, A,
+is the other way: its centre, its start, then its end.)
+
+![A rectangle in sketch mode, a three-point arc from its top left corner to its top right drawn dotted over the top.](../../../assets/generated/screens/sketch-three-point-arc.png)
+
+### Centre rectangle
+
+Click the centre, then a corner. The rectangle is held symmetric about a construction point at its centre, so a width
+or height you give it later keeps it centred where you put it. Type its width, **Tab**, then its height, as for a
+rectangle from a corner.
+
+![A centre rectangle being drawn from the middle of a circle, dotted.](../../../assets/generated/screens/sketch-centre-rectangle.png)
+
+### Polygon
+
+Before clicking its centre, type how many sides (3 to 64) and press **Enter**, or press **+** and **−**, or use **Sides**
+in the bar. Click the centre, then a corner. It's regular, and held so by what you can see and delete: its sides
+**Equal**, its corners **On** a construction circle. Choose **Round the circle** in the bar for a polygon whose sides
+touch its circle instead, as a nut's flats do: then the second click is the middle of a side, and a second construction
+circle, inside, is the one its sides touch. Type a size after the centre for the circle's diameter: across the corners,
+or round the circle across the flats. Where it is, how big and which way round are yours to hold, so a new polygon has
+four freedoms (two fewer if its centre snapped to a point).
+
+![An eight-sided polygon being drawn inside a circle, its construction circle and sides dotted.](../../../assets/generated/screens/sketch-polygon.png)
+
+### Fillet
+
+Rounds a corner where two lines meet. Click the corner (or click one line, then the other), then click as far from the
+corner as the arc should start, or type its radius and press **Enter**. The corner becomes an arc tangent to both lines,
+joined to them, the lines shortened to meet it, and its radius held by a dimension. The sketch stays as held as it was.
+
+The old corner has gone, so whatever held it is kept deliberately, never left pointing at nothing:
+
+- The join between the two lines is the arc now.
+- Anything else on the corner point, a dimension to it, say, or a **Fix**, is moved to a construction point where the
+  lines' extensions meet, so the dimension still measures to the corner as it was.
+- What meant a whole line (its length, its being equal to another, a point at its middle) is kept on a construction line
+  that is the line as it was, from its far end to that corner. So a 40 mm side whose corner is rounded still has a
+  40 mm construction line beside it, and the dimension still says 40.
+
+The bar says what went where. A radius too big for the lines, or two lines that cross or are parallel, is refused,
+saying why.
+
+![A rectangle's bottom right corner about to be rounded, the arc and the shortened sides dotted.](../../../assets/generated/screens/sketch-fillet.png)
+
+### Mirror
+
+Select what to mirror (Shift adds to the selection), choose **Mirror**, then click the line to mirror about, which may
+be a construction line, or choose **About the X axis** or **About the Y axis** in the bar, which draws a fixed
+construction line there. Each copy is held **Symmetric** to its original about the line, a circle's by its centre and
+**Equal**, so moving or resizing one moves the other; dimensions aren't copied, as the copies take their sizes from
+the originals. An arc's copy is held whole where Kerf can do that cleanly; for a half circle it can't without holding
+part of it twice, so the copy is held by its centre and one end, its sweep left free, and the bar says so.
+
+![Half a trapezoid with a hole, mirrored about a construction line: both halves, held by S symbols on the line.](../../../assets/generated/screens/sketch-mirror.png)
+
+### Trim
+
+Click the piece of a line, arc or circle to take away: it goes up to where the curve crosses its neighbours. A line or
+an arc cut at one side of the piece is shortened; cut at both sides, it's split in two, the part beyond held in line with
+the first (or on the same circle). A circle becomes the arc that's left, keeping its name, its radius and what holds its
+centre. A curve that crosses nothing goes whole. Where a new end lands on what cut it, it's joined there.
+
+What still means something is kept: a direction, a radius, a point on the line, a dimension to an end that's still
+there (moved to the part that has that end now). What can't mean anything any more is taken away: a constraint on an
+end that has gone, a line's whole length, two lengths made equal, a midpoint, an arc's angle. Each is said by what it
+held (**Length: h = 40 mm**) in a message above the graph that stays until you dismiss it, with **Undo the trim** to
+put everything back. A curve that's fixed stays fixed, its new ends held where they are rather than joined.
+
+![A hash of four lines, the piece of the top line beyond the right one about to be trimmed, dotted.](../../../assets/generated/screens/sketch-trim.png)
+
+### Extend
+
+Click near the end of a line or an arc: it's carried on to the next thing it meets (round its circle, for an arc), and
+joined there. An end something holds can't be carried on without parting it from what holds it, so that's refused,
+naming what holds it, as is a line whose length a dimension holds: take that away first.
+
+![A line about to be extended to a wall, the extension dotted.](../../../assets/generated/screens/sketch-extend.png)
+
+### What sketch mode hasn't got
+
+A sketch has no ellipses or splines, and sketch mode no offset or pattern tool. To offset a whole sketch's faces, or
+repeat a solid, use the **Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
 
 ## Degrees of freedom: what's free
 
