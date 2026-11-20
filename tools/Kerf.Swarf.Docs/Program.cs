@@ -182,7 +182,7 @@ public static class Reference
             text.Append("\n## Parameters\n\n| Parameter | Takes | Default | Description |\n| --- | --- | --- | --- |\n");
             foreach (var p in op.Parameters)
             {
-                text.Append($"| {Md(p.DisplayName)} (`{p.Name}`) | {Md(Takes(p))} | {Md(Default(p))} | {Md(p.Documentation)}{Md(When(op, p))} |\n");
+                text.Append($"| {Md(p.DisplayName)} (`{p.Name}`) | {Md(Takes(p))} | {Md(Default(op, p))} | {Md(p.Documentation)}{Md(When(op, p))} |\n");
             }
         }
 
@@ -218,12 +218,16 @@ public static class Reference
         return range.Count == 0 ? kind : $"{kind}, {string.Join(" and ", range)}";
     }
 
-    /// <summary>What a new node starts with: as Commands.AddNode fills it in (its lead a reference to the node before it,
-    /// and a selector of that node's top for edges and faces).</summary>
-    private static string Default(Parameter p) => p switch
+    /// <summary>What a new node starts with: as Commands.AddNode fills it in (D2 of docs/format-4.md). Its lead is a
+    /// reference to the node before it, or the nearest above that gives what it takes; a selector of that node's top
+    /// for edges and faces; and a Join's, a Cut's or an Intersect's target, the nearest solid above its tool that the
+    /// tool wasn't made from.</summary>
+    private static string Default(Operation op, Parameter p) => p switch
     {
         { Default: { } value } => p.Shown(value),
-        { Lead: true } => "the node before it",
+        { Lead: true } => "the node before it (the nearest above that fits)",
+        _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
+            $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
         { DefaultSteps: { } steps } => $"the {(p.Kind == ValueKind.Edges ? "edges" : "faces")} of the node before it by `{steps}`",
         { Kind: ValueKind.Edges } => "the top edges of the node before it",
         { Kind: ValueKind.Faces } => "the top faces of the node before it",
