@@ -74,6 +74,8 @@ public static class Keys
                 P("Show all faces and shapes", "Show the faces peeled away, and every shape round a focused one."),
                 P("Focus on the selected shape", "Focus on the shape under the pointer (or the selected one) among several; again to show them all."),
                 P("List everything under the cursor", "List everything under the pointer, to pick one that's hidden; the wheel with Alt steps through it."),
+                P("Pin the measurement", "Pin what the picks measure, so it stays in the view while you pick other things (up to five)."),
+                P("Clear the pinned measurements", "Unpin every measurement."),
                 H("Esc", "Close that list; then let go of the picks; then stop focusing on a shape."),
             ],
             "With the mouse: drag with the left button to orbit, the right or middle to pan, and turn the wheel to zoom " +
