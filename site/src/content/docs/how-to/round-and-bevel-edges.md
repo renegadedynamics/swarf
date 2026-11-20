@@ -32,10 +32,13 @@ The box with rounded corners and a narrow bevel round its top, following the rou
 
 ## The most that fits
 
-A radius or length too large for the edges is an error that says how large it can be, and why:
+A radius or length too large for the edges is an error naming the edges, with Kerf's own words beneath saying how
+large it can be, and why:
 
-> The fillet with a radius of 50 is too large for these 4 edges: the most that fits is 10, where it uses up the whole
-> width of a face beside the edge.
+> A fillet of radius 50 mm is too large for all 4 of its edges (edges 1, 5, 9 and 11).
+>
+> Kerf: The fillet with a radius of 50 is too large for these 4 edges: the most that fits is 10, where it uses up the
+> whole width of a face beside the edge. …
 
 That's the box's top edges with a 50 mm radius: the box is only 10 mm tall, so 10 mm is the limit, and 10 mm works.
 After the 3 mm fillet, a 20 mm chamfer says the most that fits is 3, the radius of the rounded corners. Use the number

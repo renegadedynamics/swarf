@@ -23,7 +23,8 @@ public static class Program
           swarf show FILE                      every node, with its place, name, operation and result
           swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
           swarf ops [WORDS...]                 the operations there are, with their parameters
-          swarf check FILE                     every error and warning, and the graph's result
+          swarf check FILE                     every error and warning (code, what to try, where, Kerf's
+                                               words, what waits on it), and the graph's result
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph

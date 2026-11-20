@@ -43,7 +43,7 @@ just still happens, and attach that.
 > Swarf 0.1.0, Windows 11. File attached (`box.swarf.txt`).
 >
 > 1. Open the file. Node 4 is a fillet of the top edges, 1 mm.
-> 2. Its error ends "the most that fits is 0.5" (`modeling.fillet-failed`).
+> 2. It fails (`modeling.fillet-failed`), and Kerf's words under the error say "the most that fits is 0.5".
 >
 > I expected 1 mm to fit, because the wall is 2 mm thick.
 

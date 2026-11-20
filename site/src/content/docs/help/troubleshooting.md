@@ -51,8 +51,8 @@ graph to keep it.
 
 ## A fillet or chamfer refuses
 
-A fillet or chamfer that's too large for its edges fails, and its error says **the most that fits**, such as "the most
-that fits is 10". The other nodes after it then say "Not run". To fix it:
+A fillet or chamfer that's too large for its edges fails, naming the edges, and Kerf's words beneath its error say **the
+most that fits**, such as "the most that fits is 10". The other nodes after it then say "Not run". To fix it:
 
 - **Make the radius or length smaller** than the most that fits. A rounding can't be wider than the faces either side
   of the edge.

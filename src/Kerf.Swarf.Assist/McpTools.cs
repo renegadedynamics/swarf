@@ -24,7 +24,9 @@ public static class McpTools
 
         Habit: `show` the graph; `operations` for what there is and each parameter (don't guess names); add or change a
         few nodes; `picture` to look at the result, and `describe` to check sizes; `check` at the end. An ERROR or
-        WARNING is never noise: fix its cause.
+        WARNING is never noise: fix its cause. Each has its code in brackets, then Try: (what to do), Where: (the edges
+        or faces, by number as .Numbered(…) counts them, and place) and Kerf: (Kerf's own words, which may say more,
+        such as the most a fillet can be).
 
         Nodes run top to bottom, and most operations take the node above as their shape. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, a choice by its name
@@ -91,11 +93,11 @@ public static class McpTools
         Add("operations", "The operations there are, by category, with each parameter's kind, unit, default and choices. Give words to search.",
             ([Description("Words to search for in names, ids and categories; leave out for all.")] string? words = null) =>
                 Text(new AssistantTools(new FileWorkspace(Core.Graphs.Graph.Empty)).Operations(words)));
-        Add("describe", "One node in full: its parameters and what each is given, its result in detail, and the nodes it can refer to.",
+        Add("describe", "One node in full: its parameters and what each is given, its result in detail (an error's or warning's code, what to try, every edge or face it concerns, and Kerf's words), and the nodes it can refer to.",
             ([Description("The node: its name, or its place (3, 6.body.2, hole:1).")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Describe(node)));
-        Add("check", "Every error and warning, with each node's place, and the graph's result.",
+        Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words, and under each failure the nodes not run until it's fixed; and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end.",

@@ -128,7 +128,7 @@ to export that instead.
 ## Errors and warnings on nodes
 
 A node that fails shows its **error** in red in its output column, in plain words: a fillet too large for its edges says
-so, and says the most that fits. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
+so, naming them, with what to try and Kerf's own words (the most that fits) beneath, in the inspector or on hover. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
 quieter grey, so the red node is the one to fix.
 
 A node that worked but deserves a look shows a **warning** in amber: a selector that now picks something quite
