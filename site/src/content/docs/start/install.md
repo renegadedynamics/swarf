@@ -58,9 +58,10 @@ If it won't start and says it needs FUSE, install your distribution's FUSE 2 lib
 
 ### New: Linux and Intel Macs
 
-The Linux and Intel Mac packages are new. They have been tried only by the release's automatic checks, which build
-them, run them and make sure they open a graph and draw it, not yet by anyone on a real Intel Mac or Linux desktop. If
-something is wrong, please [report it](/swarf/help/reporting-a-problem/).
+The Linux and Intel Mac packages are new, and have been tried only by the release's automatic checks, not yet by
+anyone on a real Linux desktop or Intel Mac. The checks start the AppImage, and make sure it opens a graph and draws
+it; for the Intel Mac they build the package and run its command line, but can't open its window, as the build
+machines have no graphics for it. If something is wrong, please [report it](/swarf/help/reporting-a-problem/).
 
 ### Updates
 

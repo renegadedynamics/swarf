@@ -45,8 +45,10 @@ An installed Swarf offers to update itself when a newer release comes out, each 
 files on a release (`releases.*.json`, `RELEASES*`, `assets.*.json` and the `.nupkg` files) are what those updates
 read. An AppImage updates by replacing its own file, so it says so, rather than try, if its folder can't be written.
 
-The Linux and Intel Mac packages are new: so far they have been tried only by the release's automatic checks, which
-build them, run them, and start the app and make it draw a graph, not yet on a real Intel Mac or Linux desktop.
+The Linux and Intel Mac packages are new: so far they have been tried only by the release's automatic checks, not yet
+on a real Linux desktop or Intel Mac. The checks start the AppImage and make it open and draw a graph (as they do the
+Windows program); for the Intel Mac they build and inspect the package and run its command line under Rosetta, but
+GitHub's Macs have no OpenGL to open its window with.
 
 ## Building
 

@@ -117,6 +117,9 @@ The line at the foot of the view says what it's showing, or why it's showing not
 - **The model is out of sight.** Press **F** to fit it in the view.
 - **Something is hidden.** A section plane may be cutting it away (choose **No section** in the palette), or faces may
   be peeled away (press **A** to show all faces). [Every key](/swarf/reference/shortcuts/) lists the view's others.
+- **Swarf says its 3D view can't draw,** because your system gave it no OpenGL it could use: the desktop app draws the
+  view with OpenGL 3.3 or later. Install or update your graphics driver. On Linux, `glxinfo -B` (from `mesa-utils`)
+  says which driver is in use; with none, Swarf draws through Mesa's software renderer, slowly but completely.
 - **The solid couldn't be drawn.** The line at the foot of the view says so in red ("The solid couldn't be meshed for
   the view", or "The viewer can't draw"). Please [report it](/swarf/help/reporting-a-problem/), with the file.
 

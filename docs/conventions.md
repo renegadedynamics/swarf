@@ -132,10 +132,13 @@ OpenGL control, so the view stayed blank and only Avalonia's trace said why. The
 3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
 warnings now go to standard error, not only to the trace.
 
-*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's default rendering, X11 with GLX first and software
-after (Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
-OpenGL, which `DesktopGl` already serves, so nothing is set; the release workflow's start-up check proves it under
-Mesa's software OpenGL.
+*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
+(Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
+OpenGL, which `DesktopGl` already serves. One setting: Avalonia refuses GLX from Mesa's software renderer, llvmpipe,
+and draws in software instead, which can't host the view, so on a machine without a graphics driver the view was blank.
+The desktop head empties `GlxRendererBlacklist`, so such a machine draws everything through llvmpipe, slowly but
+completely, and on every platform a view still without an OpenGL context fifteen seconds after the window opened is
+said (`BlankViewWatch`). The release workflow's start-up check found both, and proves the AppImage draws on llvmpipe.
 
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for

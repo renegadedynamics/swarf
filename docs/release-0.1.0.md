@@ -98,10 +98,15 @@ with each feed's `.nupkg`, `RELEASES*` and `assets.*.json`, and the `swarf` comm
   inside is mounted at a new path each run.
 - **A start-up check** in the release workflow (`StartupCheck`, set by `SWARF_STARTUP_CHECK`): the packed app is
   started with `tests/files/4/bracket.swarf`, and must show its window, get an OpenGL context, open and work out the
-  graph and draw it, then quits, 0 or 1, writing what it saw. On Linux it runs the AppImage itself under Xvfb with
-  Mesa's software OpenGL, extracting and running (no FUSE on runners).
+  graph and draw it, then quits, 0 or 1, writing what it saw. It runs for Windows (the program the installer packs, on
+  ANGLE over Microsoft's software Direct3D) and Linux, not macOS: GitHub's macOS runners give Avalonia no OpenGL, so
+  the view can't get a context there for any build (tried on both kinds of Mac). On Linux it runs the AppImage itself
+  under Xvfb with
+  Mesa's software OpenGL, extracting and running (no FUSE on runners). Its first run found that Avalonia refuses
+  llvmpipe, leaving the view blank and silent; the desktop head now allows it, and says when a view has no OpenGL
+  (`BlankViewWatch`, C4).
 - **New, and tried only by the workflow** until the owner has tried them on a real Intel Mac and a real Linux desktop;
-  the guide and the README say so.
+  the guide and the README say so. The Intel Mac's window has never been opened anywhere yet.
 
 ## The work: four tracks
 

@@ -14,8 +14,11 @@ how to use it all.
 - **Intel Macs:** `Swarf-osx-x64-Setup.pkg`, a package of its own beside Apple silicon's, signed and notarised the same
   way, updating from a feed of its own. The Intel app run on Apple silicon (through Rosetta) says it's the wrong
   package. The `swarf` command line comes for Intel Macs too, as `swarf-osx-x64.tar.gz`.
-- **Both are new,** and tried so far only by the release's automatic checks, which start each package and make it open
-  and draw a graph, not yet on a real Intel Mac or Linux desktop. Reports are welcome.
+- **Both are new,** and tried so far only by the release's automatic checks, not yet on a real Linux desktop or Intel
+  Mac: the AppImage is started there and made to open and draw a graph; the Intel Mac's package is built and its
+  command line run, but its window can't be opened on the build machines. Reports are welcome.
+- **A 3D view with no OpenGL says so,** rather than stay blank, and on Linux a machine without a graphics driver draws
+  through Mesa's software renderer instead of leaving the view empty.
 - **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
   AppImage moves each time it starts.
 
