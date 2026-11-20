@@ -81,6 +81,7 @@ public sealed class EditSweepTests
     {
         ["constrained-link"] = (false, "its one run, the outline and its extrusion, needs the length above it and is last"),
         ["hole-plate"] = (false, "the plate and its loop need every number above them and are last, and the hole's body is one run filling its function"),
+        ["sketched-link"] = (false, "the profile's run, from the circle to the link's top face, needs the outline above it and the boss drawn on that face below it; the boss and its extrusion need the face above them and are last"),
         ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
     };
 
@@ -259,6 +260,8 @@ public sealed class EditSweepTests
     /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
     /// 3), and deleting, duplicating and moving a sketch whose constraints hold things to its origin are swept; and Text on
     /// the plate's front face, engraved. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
+    /// The hole's depth is a number at the top, so the plate, the boss drawn on it and its extrusion, a run of three, can
+    /// be moved above it, by its head, its middle and its tail: a run with a sketch on a face in its middle.
     /// </summary>
     public static Graph Sketched()
     {
@@ -266,18 +269,19 @@ public sealed class EditSweepTests
         static NodeReference Ref(Node node) => new(node.Id);
         static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
 
+        var depth = N("value.number", ("value", Mm(10))).WithName("depth");
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(20, 4))
             .WithArgument("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()")).WithName("boss");
         var raised = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(3)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(plate))).WithName("raised");
         var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
         var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");
-        var cut = N("op.extrude", ("profile", Ref(hole)), ("distance", Mm(10)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(raised)));
+        var cut = N("op.extrude", ("profile", Ref(hole)), ("distance", Ref(depth)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(raised)));
         // Text on the plate's front face by a selector of it, engraved: a Text's plane is followed as a Sketch's is.
         var label = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(4)),
             ("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Y).First()"))).WithName("label");
         var engraved = N("op.extrude", ("profile", Ref(label)), ("distance", Mm(0.5)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(cut)));
-        return Graph.Of(plate, boss, raised, side, hole, cut, label, engraved);
+        return Graph.Of(depth, plate, boss, raised, side, hole, cut, label, engraved);
     }
 
     /// <summary>
