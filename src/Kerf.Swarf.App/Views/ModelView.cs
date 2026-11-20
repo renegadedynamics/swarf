@@ -215,11 +215,21 @@ public sealed class ModelView : UserControl
             ItemsAlignment = WrapPanelItemsAlignment.End,
             Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
         };
-        var barContent = new DockPanel { Name = "ViewBar" };
-        DockPanel.SetDock(options, Dock.Right);
-        barContent.Children.Add(options);
+        var barContent = new StatusBarPanel { Name = "ViewBar" };
+        // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
+        // in reach).
+        Problems = new ProblemsPanel(store, FrameProblem);
+        _count = new Button
+        {
+            Padding = new Thickness(6, 2), Margin = new Thickness(0, 0, Tokens.SpaceS, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "ProblemsCount",
+        };
+        _count.Click += (_, _) => Problems.Toggle();
+        barContent.Children.Add(_count);
         barContent.Children.Add(_status);
-        barContent.SizeChanged += (_, e) => options.MaxWidth = Math.Max(200, e.NewSize.Width - StatusRoom);
+        barContent.Children.Add(options);
+        Problems.Changed += ShowCount;
+        ShowCount();
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
@@ -259,14 +269,17 @@ public sealed class ModelView : UserControl
 
         var dock = new DockPanel();
         DockPanel.SetDock(bar, Dock.Bottom);
+        DockPanel.SetDock(Problems, Dock.Bottom);
         DockPanel.SetDock(_sketchBar, Dock.Top);
         dock.Children.Add(bar);
+        dock.Children.Add(Problems);
         dock.Children.Add(_sketchBar);
         dock.Children.Add(viewer);
         Content = dock;
 
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
+        Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
         Session.Picked += (pick, modifiers) =>
         {
             // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
@@ -405,8 +418,207 @@ public sealed class ModelView : UserControl
 
     public ViewerSession Session { get; }
 
-    /// <summary>How much of the bar the status line always keeps, in device-independent pixels.</summary>
-    private const double StatusRoom = 220;
+
+    // ----- The places a failure concerns (the roadmap's "Legible failure")
+
+    /// <summary>The model's problems, listed under the view.</summary>
+    public ProblemsPanel Problems { get; }
+
+    private readonly Button _count;
+
+    // The shape the item in the view was meshed from, so marks are only put on the shape they were numbered against.
+    private ModelShape? _itemShape;
+
+    /// <summary>A place's mark in the view is hovered, by its number as Problems.PlacesOf numbers the selected node's
+    /// places (null: none), so the inspector can show its mention.</summary>
+    public event Action<int?>? PlaceHovered;
+
+    /// <summary>Shows a place's mark hovered, by its number as Problems.PlacesOf numbers them: its mention is hovered.</summary>
+    public void HoverPlace(int? place) =>
+        Session.HoveredMark = place is { } p && p >= 0 && p < _markOf.Count && _markOf[p] >= 0 ? _markOf[p] : null;
+
+    /// <summary>How many places are labelled with their numbers in the view; more would be unreadable, and the legend
+    /// says so (the inspector lists them all).</summary>
+    public const int MostLabels = 12;
+
+    // The marks as drawn, and how they map to the selected node's places: a place the view can't draw (a sketch's
+    // entity) has no mark.
+    private IReadOnlyList<int> _markOf = [], _placeOf = [];
+    private object? _marksKey;
+
+    // Framing asked for, for this node, to be done once its places are drawn.
+    private Core.Graphs.NodeId? _frameFor;
+
+    /// <summary>
+    /// Frames the view on the selected node's problem's places (choosing a problem, F8, "Show on the model"): now if
+    /// they're drawn, else as soon as the shape they're on is.
+    /// </summary>
+    public void FrameProblem()
+    {
+        _frameFor = _store.State.Selected;
+        ShowMarks();
+    }
+
+    /// <summary>
+    /// The selected node's problems' places as marks on the shape shown: each found among the shape's own edges, faces
+    /// and vertices by Kerf's shape (so a mark is exactly the edge the message names); one the shape hasn't got marked at
+    /// its centre, and said so. Kerf's named places in the error's colour (the warning's for a warning), solid; given ones
+    /// quieter and dashed. Labelled as the message numbers them while few enough to read. Worked out again only when the
+    /// result, the shape shown or the theme changes.
+    /// </summary>
+    private void ShowMarks()
+    {
+        var s = _store.State;
+        var node = s.SelectedNode;
+        var value = node is null ? null : s.ResultOf(node.Id);
+        // The marks go on the shape as it's drawn: while a new one is still being meshed, none, rather than the old shape's
+        // edges by the new one's numbers.
+        var loading = _shown is { IsWhole: false } one && !(_item is { } drawn && drawn.Id == one.Node.Value && ReferenceEquals(_itemShape, one.Shape));
+        var shape = _shown is { IsWhole: false } shown && !loading ? shown.Shape : null;
+        // On a shape that isn't the one the message numbers the places in, their numbers aren't this shape's: not shown.
+        var renumbered = _shown is { Renumbered: true };
+        string? Label(Core.Values.Place p) => renumbered && p.Input is null ? null : State.Problems.Short(p);
+        var key = (value, shape, _item, ActualThemeVariant, loading, renumbered);
+        if (!Equals(key, _marksKey))
+        {
+            _marksKey = key;
+            var places = loading ? [] : State.Problems.PlacesOf(value);
+            var marks = new List<ProblemMark>();
+            var markOf = new List<int>();
+            var placeOf = new List<int>();
+            var labelled = places.Count(p => Label(p.Place) is not null) <= MostLabels;
+            var c = Tokens.ViewerColours(ActualThemeVariant);
+            var muted = Tokens.ViewerColour(Tokens.Muted, ActualThemeVariant);
+            System.Numerics.Vector3 Colour(Core.Values.Place p, ProblemKind kind)
+            {
+                var full = Tokens.ViewerColour(kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning, ActualThemeVariant);
+                return p.Source == Core.Values.PlaceSource.Given ? System.Numerics.Vector3.Lerp(full, muted, 0.3f) : full;
+            }
+
+            var off = new List<(Core.Values.Place Place, ProblemKind Kind)>();
+            foreach (var (place, kind) in places)
+            {
+                var index = shape is null ? null : State.Shown.IndexIn(shape, place);
+                var at = place.At is { } a ? new System.Numerics.Vector3((float)a.X, (float)a.Y, (float)a.Z) : (System.Numerics.Vector3?)null;
+                if (index is null && at is null)
+                {
+                    markOf.Add(-1); // nothing to draw it by: the inspector names it
+                    continue;
+                }
+
+                if (index is null)
+                {
+                    off.Add((place, kind));
+                }
+
+                markOf.Add(marks.Count);
+                placeOf.Add(markOf.Count - 1);
+                var element = index is { } i ? new ElementRef(_item!.Id, place.Kind switch { "edge" => ElementKind.Edge, "face" => ElementKind.Face, _ => ElementKind.Vertex }, i) : (ElementRef?)null;
+                marks.Add(new ProblemMark(at ?? System.Numerics.Vector3.Zero, Colour(place, kind), place.Source == Core.Values.PlaceSource.Given)
+                {
+                    Element = element, Label = labelled ? Label(place) : null,
+                });
+            }
+
+            (_markOf, _placeOf) = (markOf, placeOf);
+            Session.ProblemMarks = marks;
+            Session.Legend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
+                // A failure of its own with nowhere to mark: said, so an unmarked model isn't read as "nothing wrong here".
+                : !loading && value is Core.Values.ErrorValue { IsNotRun: false, Code: not "swarf.not-taken" } && places.Count == 0
+                ? [new LegendLine("Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
+                : [];
+        }
+
+        if (_frameFor is { } frame && (frame != s.Selected || (value is not null && !loading)))
+        {
+            // Framed once the places are drawn; forgotten if another node was selected first, so it can't happen later.
+            _frameFor = null;
+            if (frame == s.Selected)
+            {
+                Session.FitMarks();
+            }
+        }
+    }
+
+    /// <summary>The legend in the view: a line for each kind of mark drawn, saying what it is in words, with the swatch it's
+    /// drawn with (solid or dashed), so colour is never all that tells them apart.</summary>
+    private IReadOnlyList<LegendLine> LegendFor(Core.Graphs.Node node, List<(Core.Values.Place Place, ProblemKind Kind)> drawn,
+                                                List<(Core.Values.Place Place, ProblemKind Kind)> off, bool labelled, bool renumbered,
+                                                System.Numerics.Vector3 muted, Func<Core.Values.Place, ProblemKind, System.Numerics.Vector3> colour)
+    {
+        string Things(IReadOnlyList<Core.Values.Place> places) => ModelView.Things(places, numbered: !renumbered);
+        var noun = Core.Values.Explain.Noun(node.Operation, _store.Registry.Find(node.Operation)?.DisplayName);
+        var lines = new List<LegendLine>();
+        foreach (var group in drawn.Where(d => !off.Contains(d)).GroupBy(d => (d.Kind, d.Place.Source)).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.Source))
+        {
+            var places = group.Select(g => g.Place).ToList();
+            var what = group.Key switch
+            {
+                (ProblemKind.Error, Core.Values.PlaceSource.Named) => $"where Kerf says the {noun} failed",
+                (ProblemKind.Error, _) => $"given to the {noun}; Kerf didn't say which failed",
+                (_, Core.Values.PlaceSource.Named) => "what Kerf warns of",
+                _ => $"given to the {noun} (a warning)",
+            };
+            lines.Add(new LegendLine($"{Things(places)}: {what}", colour(places[0], group.Key.Kind), group.Key.Source == Core.Values.PlaceSource.Given));
+        }
+
+        if (off.Count > 0)
+        {
+            lines.Add(new LegendLine($"{Things([.. off.Select(o => o.Place)])}: not on the shape shown, marked at its centre", colour(off[0].Place, off[0].Kind),
+                                     off[0].Place.Source == Core.Values.PlaceSource.Given));
+        }
+
+        if (renumbered && drawn.Any(d => d.Place.Number is not null && d.Place.Input is null))
+        {
+            lines.Add(new LegendLine("Numbered in the shape the node was given, not this one: the inspector lists each", muted, false) { Swatch = false });
+        }
+        else if (!labelled)
+        {
+            lines.Add(new LegendLine("Too many to number here: the inspector lists each", muted, false));
+        }
+
+        return lines;
+    }
+
+    /// <summary>Places as a few words: "edges 9 and 11", "face 2", "edges 1, 5 and 9, and face 2", "14 edges".</summary>
+    /// <param name="places">The places.</param>
+    /// <param name="numbered">Whether their numbers may be said: not where the shape shown numbers them otherwise.</param>
+    internal static string Things(IReadOnlyList<Core.Values.Place> places, bool numbered = true)
+    {
+        var parts = new List<string>();
+        foreach (var kind in places.GroupBy(p => p.Kind))
+        {
+            var noun = kind.Key == "vertex" ? "corner" : kind.Key;
+            var numbers = kind.Where(p => p.Number is not null && (numbered || p.Input is not null)).Select(p => p.Number!.Value).Distinct().Order().ToList();
+            var count = kind.Count();
+            parts.Add(numbers.Count == count && count <= 6
+                ? $"{(count == 1 ? noun : noun + "s")} {And(numbers.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList())}"
+                : $"{count} {(count == 1 ? noun : noun + "s")}");
+        }
+
+        var text = And(parts);
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static string And(IReadOnlyList<string> items) =>
+        items.Count <= 1 ? string.Concat(items) : $"{string.Join(", ", items.Take(items.Count - 1))} and {items[^1]}";
+
+    /// <summary>The count on the status line: errors in the error colour, else warnings in the warning's, else quietly
+    /// none; while the model is still worked out with nothing found, quietly that.</summary>
+    private void ShowCount()
+    {
+        var p = Problems.Current;
+        var (text, colour) = p.Items.Count > 0 ? (p.Counted.Replace(" and ", ", ", StringComparison.Ordinal), p.Errors > 0 ? Tokens.Error : Tokens.Warning)
+            : p.Working ? ("Working…", Tokens.Muted)
+            : ("No problems", Tokens.Muted);
+        var label = Ui.Text(text, Tokens.TextSmall, colour, p.Items.Count > 0 ? FontWeight.SemiBold : FontWeight.Normal);
+        label.Name = "ProblemsCountText";
+        _count.Content = p.Items.Count > 0
+            ? new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.CircleAlert, 12, colour), label } }
+            : label;
+        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
+                               $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
+    }
 
     // ----- What's drawn round the model
 
@@ -827,6 +1039,7 @@ public sealed class ModelView : UserControl
         ApplyView();
         Explode();
         Highlight();
+        ShowMarks();
         UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
@@ -1012,6 +1225,7 @@ public sealed class ModelView : UserControl
             }
 
             _item = item;
+            _itemShape = shown.Shape;
             Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
             Session.Scene = new SceneModel([item, .. ghosted]);
             Session.Ghosts = Ghosts(shown, tool);
@@ -1032,6 +1246,7 @@ public sealed class ModelView : UserControl
             }
 
             Highlight();
+            ShowMarks();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
             Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {item.FaceCount} faces");
         }
@@ -1082,6 +1297,7 @@ public sealed class ModelView : UserControl
         }
 
         Highlight();
+        ShowMarks();
         Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {items.Count} shapes together");
         ShowStatus();
     }

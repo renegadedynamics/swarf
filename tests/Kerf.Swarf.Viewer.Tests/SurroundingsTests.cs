@@ -378,7 +378,7 @@ public sealed class SurroundingsTests
     public void The_warning_is_drawn_in_the_view_and_its_texture_replaced_not_kept_when_it_changes()
     {
         var gl = new RecordingGl();
-        var session = new ViewerSession(labels: (labels, w, h, _) => (new byte[w * labels.Count * h * 4], w * labels.Count, h), time: new ManualTime());
+        var session = new ViewerSession(labels: (labels, w, h, _, _) => (new byte[w * labels.Count * h * 4], w * labels.Count, h), time: new ManualTime());
         session.Resize(W, H, 1);
         session.GlReady(gl);
         session.Scene = _session.Scene;

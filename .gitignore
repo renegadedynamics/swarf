@@ -7,3 +7,8 @@ artifacts/
 TestResults/
 node_modules/
 .claude/worktrees/
+
+# Research working files (the deep-research skill writes these beside the repository's files). They hold
+# unchecked quotes and are not for the public repository: a sweeping `git add` once committed some by accident.
+research_notes/
+reports/
