@@ -130,13 +130,35 @@ it changes on disk).
 
 ## Building with a changed Kerf
 
-Swarf is Apache 2.0; it uses Kerf.Kernel, which is LGPL 2.1 with the Open CASCADE exception (see [NOTICE](NOTICE)).
-To run Swarf with a Kerf you have changed:
+Swarf is Apache 2.0; it uses Kerf.Kernel, which is LGPL 2.1 with the Open CASCADE exception (see [NOTICE](NOTICE) and
+[licences/](licences)). The desktop app keeps Kerf's assemblies as separate files. The browser builds that are
+published are compiled ahead of time, so Kerf.Kernel's code is inside their one runtime binary (`dotnet.native.wasm`).
+Either way, a changed Kerf goes in by building Swarf from source against it. About Swarf, in the app, links to the
+commit it was built from and to Kerf's source at the version it uses. To run Swarf with a Kerf you have changed:
 
-1. Pack your Kerf as NuGet packages, with a version of your own: in Kerf's repository,
-   `kernel/tools/pack-nuget.ps1 -Suffix local.1 -Out <folder>`.
-2. Add that folder as a package source (`dotnet nuget add source <folder> --name local-kerf`, or a `nuget.config`).
-3. Set `Kerf.Modeling`'s version in [Directory.Packages.props](Directory.Packages.props) to yours, and build as above.
+1. **Get the source.** Swarf at the commit About shows, and [Kerf](https://github.com/renegadedynamics/kerf) at the tag
+   for the version in [Directory.Packages.props](Directory.Packages.props) (`v0.8.0` for `Kerf.Modeling` 0.8.0), then
+   make your change to Kerf.
+2. **Pack your Kerf as NuGet packages, with a version of its own.** You need the .NET SDK and PowerShell (`pwsh`, on any
+   platform). In Kerf's repository, after committing your change (the script packs the committed `HEAD`):
+   `kernel/tools/pack-nuget.ps1 -Suffix local.1 -SketchingSuffix local.1 -Out <folder>`. This gives
+   `Kerf.Modeling` and `Kerf.Sketching` version `0.8.0-local.1`, and the kernel's four packages beside them. Outside
+   Windows add `-SkipVerify`: the script's own checks run Windows programs. The packages are checked either way.
+3. **Point Swarf at them.** In Swarf's folder, `dotnet nuget add source <folder> --name local-kerf` (or a
+   `nuget.config`), and set both `Kerf.Modeling`'s and `Kerf.Sketching`'s versions in `Directory.Packages.props` to yours
+   (`0.8.0-local.1`).
+4. **Build.** The desktop app as above. The browser build as it is published, compiled ahead of time, needs the
+   `wasm-tools` workload (`dotnet workload install wasm-tools`) and takes 5 to 12 minutes:
 
-The desktop app and the browser build keep Kerf's assemblies as separate files, so the result uses your Kerf
-throughout.
+   ```
+   dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/web -p:WasmEnableThreads=true -p:RunAOTCompilation=true
+   ```
+
+   That is the web app's build; leave out `-p:WasmEnableThreads=true` for the single-threaded one under `/basic/`, and
+   publish each from a clean folder (`obj/` removed). Serve `artifacts/web/wwwroot` with the
+   `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers
+   (`tools/web/serve.mjs` does). About then shows your Kerf's version.
+
+Swarf's CI follows these steps on every push to `main` and the release branches: it packs Kerf at the tag Swarf uses with a version of its own,
+publishes the web app's build against it, checks the build holds that version, and starts it
+(`.github/workflows/ci.yml`, "Rebuilt with a changed Kerf").

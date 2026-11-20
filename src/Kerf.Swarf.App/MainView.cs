@@ -27,6 +27,8 @@ public sealed partial class MainView : UserControl
     private readonly Border _banner;
     private readonly Border _assistants;
     private readonly Border _welcome;
+    private readonly Border _recovery;
+    private readonly Grid _layout, _panels;
     private readonly Button _undo, _redo;
 
     public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
@@ -87,6 +89,12 @@ public sealed partial class MainView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Welcome",
         }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
 
+        _recovery = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Recovery",
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Warning);
+
         _assistants = new Border
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
@@ -95,9 +103,10 @@ public sealed partial class MainView : UserControl
 
         // The graph and the inspector share the sidebar's height, with a splitter between; the palette's results
         // drop down over the graph.
-        var panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
+        var panels = _panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
         panels.Children.Add(_graph);
         var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+        split.DragCompleted += (_, _) => RememberPanels();
         Grid.SetRow(split, 1);
         panels.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, Tokens.Border).Also(b => Grid.SetRow(b, 1)));
         panels.Children.Add(split);
@@ -111,7 +120,7 @@ public sealed partial class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _welcome, _banner, _assistants })
+        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, _banner, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -121,9 +130,10 @@ public sealed partial class MainView : UserControl
         var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
+        var layout = _layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
         layout.Children.Add(sidebarBorder);
         var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        sideSplit.DragCompleted += (_, _) => RememberPanels();
         Grid.SetColumn(sideSplit, 1);
         layout.Children.Add(sideSplit);
         Grid.SetColumn(Model, 2);
@@ -288,10 +298,15 @@ public sealed partial class MainView : UserControl
 
     private const string WelcomeSeen = "welcome-seen";
 
-    /// <summary>Keeps preferences, and shows the welcome if this is the first run.</summary>
+    /// <summary>Keeps preferences, puts back the theme and the panels' sizes as the maker left them, and shows the
+    /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
     {
         Preferences = preferences;
+        // Only where files have paths to open again by: the browser's have none (RecentFiles).
+        Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
+        RestoreTheme();
+        RestorePanels();
         Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {
@@ -324,7 +339,7 @@ public sealed partial class MainView : UserControl
         var close = Ui.IconButton(Icons.X, "Close the welcome", CloseWelcome, "WelcomeClose");
         DockPanel.SetDock(close, Dock.Right);
         var head = new DockPanel { Children = { close, heading } };
-        _welcome.Child = new StackPanel
+        var welcome = new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children =
@@ -340,16 +355,61 @@ public sealed partial class MainView : UserControl
                 Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => _ = OpenGuideAsync("claude/the-chat-panel/")),
             },
         };
+        if (RecentSection() is { } recent)
+        {
+            welcome.Children.Add(recent);
+        }
+
+        _welcome.Child = welcome;
         _welcome.IsVisible = true;
     }
 
     /// <summary>About Swarf (release-0.1.0.md, B1): the version and Kerf's, with the guide and a way to report a problem;
-    /// in the banner, so it can be copied into a report.</summary>
-    public void ShowAbout()
+    /// in the banner, so it can be copied into a report. And the source it was built from, Kerf's at its tag, and the
+    /// licences (C2): the browser build has Kerf.Kernel compiled in, so a changed Kerf goes in by rebuilding Swarf.</summary>
+    public void ShowAbout() => ShowAbout(About.Current);
+
+    /// <summary>About for a given build's facts (tests show a build with a commit and one without).</summary>
+    public void ShowAbout(AboutInfo about)
     {
-        var text = new SelectableTextBlock { Text = About.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var text = new SelectableTextBlock { Text = about.Text, TextWrapping = TextWrapping.Wrap, Name = "AboutText" };
+        var kernel = new SelectableTextBlock
+        {
+            Text = string.Join(' ', new[] { about.KernelText, about.NoCommitText, about.ChangedKerfText }.OfType<string>()),
+            TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
+        };
         var guide = Ui.Button("The guide", () => _ = OpenGuideAsync(""));
-        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(About.Issues));
+        var report = Ui.Button("Report a problem", () => _ = OpenAddressAsync(AboutInfo.Issues));
+        Button Link(string label, Uri address, string name)
+        {
+            var button = Ui.Button(label, () => _ = OpenAddressAsync(address.AbsoluteUri));
+            button.Name = name;
+            ToolTip.SetTip(button, address.AbsoluteUri);
+            return button;
+        }
+
+        var links = new WrapPanel { Name = "AboutLinks" };
+        if (about.Source is { } source)
+        {
+            links.Children.Add(Link($"Swarf's source ({about.Version})", source, "AboutSource"));
+        }
+
+        if (about.KerfSource is { } kerfSource)
+        {
+            links.Children.Add(Link($"Kerf {about.KerfVersion}'s source", kerfSource, "AboutKerfSource"));
+        }
+
+        links.Children.Add(Link("Rebuilding with a changed Kerf", about.Rebuilding, "AboutRebuilding"));
+        foreach (var (name, address) in about.Licences)
+        {
+            links.Children.Add(Link(name, address, "AboutLicence" + name.Replace(" ", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal)));
+        }
+
+        foreach (var child in links.Children.OfType<Control>())
+        {
+            child.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceS);
+        }
+
         var close = Ui.IconButton(Icons.X, "Close", () => _banner.IsVisible = false);
         DockPanel.SetDock(close, Dock.Right);
         _banner.Child = new DockPanel
@@ -360,7 +420,7 @@ public sealed partial class MainView : UserControl
                 new StackPanel
                 {
                     Spacing = Tokens.SpaceS,
-                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } } },
+                    Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } }, kernel, links },
                 },
             },
         };

@@ -15,10 +15,15 @@
     <a href="https://github.com/renegadedynamics/swarf">GitHub</a>.</p>
   <p>It uses libraries that keep their own licences, listed in full in <a href="/NOTICE.txt">NOTICE</a>:</p>
   <ul>
-    <li><strong>Kerf.Kernel</strong>, a port of Open CASCADE Technology: the GNU Lesser General Public License 2.1,
-      with the Open CASCADE exception. This web app runs it as separate WebAssembly files, interpreted, not compiled
-      into Swarf. To use a changed Kerf.Kernel, build Swarf from its source against it, as its README says ("Building
-      with a changed Kerf").</li>
+    <li><strong>Kerf.Kernel</strong>, a port of Open CASCADE Technology: the
+      <a href="/licences/LGPL-2.1.txt">GNU Lesser General Public License 2.1</a>, with the
+      <a href="/licences/OCCT_LGPL_EXCEPTION.txt">Open CASCADE exception</a>. This web app is compiled ahead of time:
+      Kerf.Kernel's code is inside its runtime binary, <code>dotnet.native.wasm</code>, with the rest of Swarf. Its
+      complete source, and Swarf's, is on GitHub: <strong>About Swarf</strong>, in the app's palette, links to the
+      commit this app was built from and to <a href="https://github.com/renegadedynamics/kerf">Kerf</a> at the version
+      it uses. To use a changed Kerf.Kernel, build Swarf from its source against it, as its README says
+      (<a href="https://github.com/renegadedynamics/swarf#building-with-a-changed-kerf">"Building with a changed
+      Kerf"</a>).</li>
     <li><strong>Kerf.Modeling</strong>, a port of build123d: Apache License 2.0.</li>
     <li><strong>Avalonia, SkiaSharp and HarfBuzzSharp:</strong> MIT.</li>
     <li><strong>Inter</strong>, the typeface: SIL Open Font License 1.1.</li>
