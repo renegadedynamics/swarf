@@ -1091,9 +1091,10 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask
   again".
 
-**C24. Failure is shown where it is, and listed root first.** *Proposed* (Claude, 20 November 2026, with the roadmap's
-"Legible failure", for the owner to settle). On D17's data (C10), in both heads; the command line's and the assistants'
-tools are unchanged but for `check`, which counts as the list does.
+**C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
+"Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
+"Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command
+line's and the assistants' tools are unchanged but for `check`, which counts as the list does.
 
 - **On the model.** A failed node has no result, so the view shows the input it was given that its message numbers
   the places in (a fillet's `shape`; a place that names its input, a Boolean's tool, says so in its label), with "the
@@ -1121,8 +1122,8 @@ tools are unchanged but for `check`, which counts as the list does.
   view). Each entry is reached by keyboard: Enter or Space chooses it, Up and Down move, Right and Left unfold and fold
   what waits on it, Escape takes the focus back; opened by key, the focus goes to the selected node's entry. **F8** and
   **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio; accepted by the owner, 20
-  November 2026). *Proposed, for the owner to settle:* **Ctrl+'** and **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next
-  issue) do the same, since F8 is a media key on a Mac without fn. Both are shown in the palette, and neither acts
+  November 2026). **Ctrl+'** and **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next issue) do the same, since F8 is a
+  media key on a Mac without fn (accepted by the owner, 20 November 2026). Both are shown in the palette, and neither acts
   while a text box is typed in. From a node waiting on a failure, either goes to
   the failure. Choosing selects the node and frames its places. **Check the model** (the palette) is `check` in the
   app: the list, with the graph's result and the assistant's unaccepted nodes. `check` itself counts exactly as the
