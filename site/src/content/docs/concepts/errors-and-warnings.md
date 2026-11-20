@@ -105,6 +105,10 @@ Some you'll meet:
   can't be seen from outside; or, inside an If or a loop, to what that works on when it has no From.
 - **A selector that selects nothing**: the edges or faces it describes aren't there any more. Or a **selector step
   that can't be applied**, such as grouping straight edges by radius, which names the step.
+- **A selector whose shape was deleted**: "The selector's shape needs a solid or a sketch: plate was deleted." The
+  selector keeps its steps; choose another solid under **Of** in the inspector, or undo the delete.
+- **Nothing chosen where something is needed**: "Extrude needs Faces: no faces are chosen yet." The selector has a
+  shape but no rule yet. Pick the faces, or choose steps.
 - **A loop that reached its limit**, or a failed pass, which says which pass.
 - **Constraints that can't all hold**, in a sketch, naming them.
 
@@ -128,6 +132,12 @@ may not be what you meant:
 - **A selector now selects something quite different** from when it was made. Check it; click **Remember this
   selection** if it's right. See [picking and selectors](/swarf/concepts/picking-and-selectors/).
 - **Edges or faces picked by number**, which can mean other ones after a change above. Use a selector if you can.
+- **Nothing chosen yet**: "No edges chosen yet: nothing is rounded." A Fillet, a Chamfer, a Shell or a Draft whose
+  selector has no rule yet gives its solid unchanged, so the nodes after it still work. Pick the edges or faces, or
+  choose steps.
+- **A selector that doesn't hold what it selected when made**, so it couldn't warn of a change. Swarf fills this in
+  itself as soon as the selector's solid works; if you see it, check the selection and click **Remember this
+  selection**.
 - **A join that doesn't touch its target**, a **cut that removes nothing**, or an **intersection that's empty**. Often
   the wrong node, the wrong place, or a depth the wrong way round. See
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).

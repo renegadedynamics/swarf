@@ -82,8 +82,8 @@ Every operation has a page in the [reference](/swarf/reference/operations/), and
 ## What a node works on
 
 Most nodes work on **the node before them**. A fillet rounds the solid before it; a move moves it. A new node is given
-the node it's added after as what it works on (a fillet's Shape, an extrusion's Sketch), so most models need no wiring
-at all: they read like a recipe, each step taking what the last one made.
+the node it's added after as what it works on (a move's Shape, an extrusion's Sketch, the solid a fillet's edges are
+selected of), so most models need no wiring at all: they read like a recipe, each step taking what the last one made.
 
 That input is a reference to the node itself, kept like any other, and not to "whatever is above". So no node ever
 comes to use something else just because of where it sits. When an edit does change what a node uses, it's because
@@ -92,7 +92,9 @@ that is what the edit means, and Swarf **says so**, or **asks first**: see [addi
 
 Where a node works on the node directly before it, the list joins the two with a thin **rail** in the left gutter and
 the node's text leaves that input out: `Fillet: top edges, 2 mm`. Where it works on a node further up, there's no rail
-and the text names the node: `Fillet: plate, top edges of plate, 2 mm`. Only what the node mainly works on is left
+and the text names the node: `Fillet: top edges of plate, 2 mm`. (A Fillet, a Chamfer, a Shell and a Draft work on
+the solid their edges or faces are selected of, so naming it there says it all:
+[picking and selectors](/swarf/concepts/picking-and-selectors/).) Only what the node mainly works on is left
 out; anything else it uses is written, even the node before. A node that takes two shapes says which is which: a Cut
 mainly works on its tool, so one whose tool is the node before and whose target is `plate` reads `Cut: target plate`.
 The node before, if it has no name, is
@@ -110,7 +112,8 @@ A new node goes after the selected node (or at the end of a block, from the bloc
 
 - **What it works on** is the node before it, if that gives what the node takes. If not, it's the nearest node above
   that does: a Number or a selector node in the way is stepped over, so a Fillet added after a Number still rounds the
-  solid above it. As the first node of a group or a list, the search carries on above the group; in a branch or a
+  solid above it. (A node that takes edges or faces takes a selector node's, if that is the node before and selects
+  the right kind: a Fillet added after an Edges node rounds those edges.) As the first node of a group or a list, the search carries on above the group; in a branch or a
   loop's body it's what the block works on; in a function's body, the function's first input. If nothing fits, the
   input is left empty and the node says what it needs.
 - **A Join, a Cut or an Intersect** takes the node before as its **Tool**, and as its **Target** the nearest solid above
@@ -219,7 +222,8 @@ back on; then what changed is said afterwards instead, in the same words: "Splic
 cut1 now cuts from fillet1." Inside an If or a loop, a node that works on what the block works on is said to: "e2 will
 bevel what test works on (plate)", never just "test", which outside the If means its output. Only a node that carries a shape on (a Fillet, a Move, a Cut,
 an Extrude that joins) can be spliced; a Box or a Number has nothing to hand on, and Swarf says so. Nor can a node be
-spliced where nothing above it gives what it works on.
+spliced where nothing above it gives what it works on, nor a Fillet whose edges are a selector node's, since which
+solid those are of is the selector node's to say.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a

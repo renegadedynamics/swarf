@@ -47,6 +47,42 @@ read as two different sizes. The document's length unit is in its `"settings"`. 
 a number is, so any of them can be an expression; a sketch's points, where you drew them, are two numbers in
 millimetres on its plane.
 
+**A selector is written as what it is:** whether it selects edges or faces, the shape it selects them of, its steps,
+and what it selected when it was made ([picking and selectors](/swarf/concepts/picking-and-selectors/)). A Fillet of
+a plate's upright edges:
+
+```json
+{ "id": "j6dfdd3zv5", "name": "rounded", "operation": "op.fillet",
+  "arguments": {
+    "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
+               "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
+               "expect": { "count": 4, "types": ["line"],
+                           "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } },
+    "radius": { "number": 6, "unit": "mm" } } }
+```
+
+The Fillet has no `"shape"`: it works on the solid its edges are of, the selector's `"of"`, so the two can't
+disagree. The steps are data, each an object (`type`, `parallel`, `group` or `numbered`), not text. `"expect"` is what
+the selector selected when made: how many, of which kinds, and the box round them; for one flat face, its frame too.
+Neither `"steps"` nor `"expect"` is ever left out: a selector with no rule yet has `"steps": "unset"`, and one that
+remembers nothing has `"expect": "unset"`, which Swarf fills in as soon as it can work the selector out. An Edges or a
+Faces node holds one selector, under `"select"`.
+
+Until this build's draft of format 4, the same Fillet held its solid twice, once as its own shape and once inside the
+selector, with the steps as text and what it selected often empty:
+
+```json
+"arguments": {
+  "shape": { "node": "mcqe73p2a6" },
+  "edges": { "call": "select.edges", "arguments": {
+               "shape": { "node": "mcqe73p2a6" },
+               "steps": { "text": ".ParallelTo(Axis.Z)" },
+               "fingerprint": { "text": "" } } },
+  "radius": { "number": 6, "unit": "mm" } }
+```
+
+A file written that way is from an earlier development build, and is refused as any other draft is.
+
 A file in a newer format than your Swarf reads says so, and asks you to update, rather than opening wrongly.
 
 ## Saving
@@ -110,7 +146,12 @@ method; the graph's parameters are the method's arguments, with their values as 
 double width = 40.0;
 Part basePlate = new Box(width, 20.0, 10.0);
 ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();
+Part rounded = Fillet(basePlate, topEdges, 2.0).Value;
 ```
+
+Kerf's `Fillet` takes the solid and its edges; the graph's Fillet takes only the edges, which know their solid, and
+the export writes that solid for it. Where a selection passes through a function, a list, a group, a branch of an If
+or a loop, the code carries the solid with it, as a pair, `(ModelShape Of, ShapeList<Edge> Items)`.
 
 Numbers are in millimetres and degrees, as Kerf takes them, whatever unit you typed: a length typed as `2 in` is written
 `50.8 /* 2 in */`, with what you typed beside it.
