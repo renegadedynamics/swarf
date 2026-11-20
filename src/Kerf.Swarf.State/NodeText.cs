@@ -407,7 +407,13 @@ public static class NodeText
             return text; // of the node before, which the rail shows
         }
 
-        return (BeforeText(graph, before, shape, nameBefore) ?? Argument(graph, registry, from, shape)) is { Length: > 0 } s ? $"{text} of {s}" : text;
+        if ((BeforeText(graph, before, shape, nameBefore) ?? Argument(graph, registry, from, shape)) is not { Length: > 0 } s)
+        {
+            return text;
+        }
+
+        // With no rule yet (D7) the shape is said before "chosen yet": "no edges of plate chosen yet".
+        return selector.Steps is null ? $"no {(selector.Selects == Core.Selection.SelectorOf.Edges ? "edges" : "faces")} of {s} chosen yet" : $"{text} of {s}";
     }
 
     // A plain reference to the node before, written where it has no name: "the node before", never its place in the list,

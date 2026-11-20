@@ -380,7 +380,11 @@ public static class Telling
             var change = changes[0];
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What this input will use: as the edit writes it for this node (a case's nodes may hand on different bases).
-            var given = change.Now is { } now ? Given(graph, registry, change.Node, now)
+            // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
+            // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
+            var given = change.Now is Selector selected && parameter?.Verb is null
+                ? $"{Selectors.Describe(selected.Steps, selected.Selects)} of {Argument(graph, registry, change.Node, selected.Of)}"
+                : change.Now is { } now ? Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
             var name = Name(graph, change.Node);
             sentences.Add(parameter?.Verb is { } verb
