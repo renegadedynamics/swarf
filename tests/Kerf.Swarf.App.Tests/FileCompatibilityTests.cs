@@ -307,7 +307,7 @@ public sealed class FileCompatibilityTests
         static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
         static Call Select(string selector, Argument of, string steps) => new(selector, 1, Node.Args(("shape", of), ("steps", Text(steps))));
         static Node Box() => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(20)));
-        static Literal By(double x) => new(new VectorValue(x, 0, 0));
+        static Argument By(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 0);
 
         {
             var box = Box();

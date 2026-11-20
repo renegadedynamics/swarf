@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "csbjujmnxj",
@@ -54,12 +58,21 @@
           "node": "jmcpciwhxv"
         },
         "by": {
-          "vector": [
-            1,
-            0,
-            0
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
         }
       }
     },

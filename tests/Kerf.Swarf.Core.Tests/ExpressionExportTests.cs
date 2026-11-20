@@ -17,13 +17,13 @@ public sealed class ExpressionExportTests
     [Fact]
     public async Task A_box_sized_by_expressions_exports_as_the_same_sums()
     {
-        // wall 2 mm; inner = 60 − 2 × wall; a box inner × floor(inner ÷ 7 mm) mm × (wall + 2) with the bare 2 in mm.
+        // wall 2 mm; inner = 60 − 2 × wall; a box inner × floor(inner ÷ 7 mm) mm × (wall + 2 mm).
         var wall = Node("value.number", ("value", Mm(2))).Named("wall");
         var inner = Node("value.number", ("value", C("math.subtract", ("a", Mm(60)), ("b", C("math.multiply", ("a", Plain(2)), ("b", Ref(wall))))))).Named("inner");
         var box = Node("part.box",
             ("length", Ref(inner)),
             ("width", C("math.multiply", ("a", C("math.floor", ("a", C("math.divide", ("a", Ref(inner)), ("b", Mm(7)))))), ("b", Mm(1)))),
-            ("height", C("math.add", ("a", Ref(wall)), ("b", Plain(2)), ("bare", Steps("b")))));
+            ("height", C("math.add", ("a", Ref(wall)), ("b", Mm(2)))));
         var angled = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", C("math.atan2", ("a", Plain(1)), ("b", Plain(1)))));
         var graph = Graph.Of(wall, inner, box, angled);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
@@ -41,7 +41,7 @@ public sealed class ExpressionExportTests
     {
         var wall = Node("value.number", ("value", Mm(size))).Named("wall");
         var condition = C("math.and",
-            ("a", C("math.greater", ("a", Ref(wall)), ("b", Plain(2)), ("bare", Steps("b")))),
+            ("a", C("math.greater", ("a", Ref(wall)), ("b", Mm(2)))),
             ("b", C("math.not", ("a", C("math.equal", ("a", Ref(wall)), ("b", Mm(5)))))));
         var choose = Node(Operations.Flow.If, ("condition", condition)).WithBlocks(Block.Of("then", Box(10, 10, 10)), Block.Of("else", Box(20, 20, 20)));
         var graph = Graph.Of(wall, choose);

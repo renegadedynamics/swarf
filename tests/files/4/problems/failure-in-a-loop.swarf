@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "c2nxeg7s4e",
@@ -27,8 +31,7 @@
       "operation": "flow.repeat",
       "arguments": {
         "count": {
-          "number": 2,
-          "unit": ""
+          "number": 2
         }
       },
       "blocks": [
@@ -71,12 +74,21 @@
           "node": "a9dkqejw6u"
         },
         "by": {
-          "vector": [
-            1,
-            0,
-            0
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
         }
       }
     }
