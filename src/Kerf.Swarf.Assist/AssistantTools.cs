@@ -88,7 +88,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private static string Inputs(Function f) =>
         f.Inputs.Count == 0 ? "none" : string.Join(", ", f.Inputs.Select(i =>
-            $"{i.Name} ({Parameter.Describe(i.Kind)}{(i.Dimension is { } d && i.Kind == ValueKind.Number ? $", {Parameter.Describe(d)}" : "")}{(i.Default is { } v ? $", default {v.Summary}" : ", no default")})"));
+            $"{i.Name} ({Parameter.Describe(i.Kind)}{(i.Dimension is { } d && i.Kind == ValueKind.Number ? $", {Parameter.Describe(d)}" : "")}{(i.Default is { } v ? $", default {Expressions.Write(Core.Graphs.Graph.Empty, null, v)}" : ", no default")})"));
 
     private static int Count(IEnumerable<Node> nodes) => nodes.Sum(r => 1 + r.Blocks.Sum(b => Count(b.Nodes)));
 
@@ -455,7 +455,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
     {
-        var parsed = inputs.Select(Input).ToList();
+        var parsed = inputs.Select(t => Input(Graph, t)).ToList();
         // Inputs are used by name, so each needs one of its own (Commands.SetFunction refuses others, and so would a file).
         if (parsed.FirstOrDefault(i => i.Name.Length == 0) is not null)
         {
@@ -479,7 +479,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Graph.Function(id)!)}. Add its nodes with into \"{id[Function.Prefix.Length..]}:\".";
     }
 
-    private static FunctionInput Input(string text)
+    private static FunctionInput Input(Graph graph, string text)
     {
         var (head, def) = text.Split('=', 2) is [var h, var d] ? (h, d.Trim()) : (text, null);
         var (name, kindText) = head.Split(':', 2) is [var n, var k] ? (n.Trim(), k.Trim().ToLowerInvariant()) : (head.Trim(), "length");
@@ -497,12 +497,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "group" => (ValueKind.Group, null),
             _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group."),
         };
-        Value? value = null;
+        Argument? value = null;
         if (def is not null)
         {
+            // Any argument that refers to nothing (D9 of docs/format-4.md): a number with its unit, a vector.
             var probe = new Parameter(name, name, kind.Kind) { Dimension = kind.Dimension };
-            value = ArgumentText.Parse(Core.Graphs.Graph.Empty, probe, def) is { Argument: Literal l } ? l.Value
-                : throw new AssistException($"The default of {name} must be a value, such as 3 mm; not \"{def}\".");
+            value = ArgumentText.Parse(graph, probe, def) is { Argument: { } given } && Literals.RefersToNothing(given) ? given
+                : throw new AssistException($"The default of {name} must be written in, such as 3 mm or (0, 0, 5); not \"{def}\".");
         }
 
         return new FunctionInput(name, kind.Kind, kind.Dimension, value);
@@ -519,7 +520,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (given.Argument is Literal { Value: NumberValue { Dimension: Dimension.None } n } && p.Dimension is null &&
                 p.Default is NumberValue { Dimension: not Dimension.None } usual)
             {
-                _notes.Add($"Note: {p.Name}={text.Trim()} is a plain number. For a length or an angle, write the unit, as {NumberValue.Format(n.Number)} {(usual.Dimension == Dimension.Length ? "mm" : "°")}.");
+                _notes.Add($"Note: {p.Name}={text.Trim()} is a plain number. For a length or an angle, write the unit, as " +
+                           $"{(usual.Dimension == Dimension.Length ? s.Graph.Settings.Length.Show(n.Number) : NumberUnit.Degree.Show(n.Number))}.");
             }
 
             if (given.Target is { } target)
