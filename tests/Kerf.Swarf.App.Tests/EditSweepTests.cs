@@ -25,7 +25,14 @@ namespace Kerf.Swarf.App.Tests;
 /// calls a function the edit reported.</item>
 /// </list>
 /// What is reported is what the app says after an add or a duplicate and asks before a delete, and what the assistants'
-/// tools reply: one record, <see cref="Told"/>.
+/// tools reply: one record, <see cref="Told"/>. And what it says is true: each input it names is what it says it now is.
+/// <para>
+/// Since the review of F3b the sweep covers the other edits that can change what a node uses: a switch's case removed
+/// and added; each function's input removed; a node deleted that a sketch's dimension or constraint uses (the switched
+/// graph's sketch is driven by a number); Swap on every Boolean; each input an add said it changed, put back; the
+/// assistants' add, delete, duplicate and set on every node; and every edit undone and redone, the graph returning
+/// exactly, with what was said of it.
+/// </para>
 /// </summary>
 public sealed class EditSweepTests
 {
@@ -36,7 +43,7 @@ public sealed class EditSweepTests
     private static readonly string[] Kinds =
         ["value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group"];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched"];
 
     private static Graph GraphOf(string name) => name switch
     {
@@ -45,8 +52,35 @@ public sealed class EditSweepTests
         "constrained-link" => Examples.ConstrainedLink(),
         "hole-plate" => Examples.HolePlate(),
         "spacer" => Examples.Spacer(),
+        "switched" => Switched(),
         _ => Program(),
     };
+
+    /// <summary>
+    /// The program graph and two more things the review of F3b found edits could change in silence: a switch on a text
+    /// whose case "a" holds a pin and a Cut, beside a default that lifts what it is given; and a sketch, a circle, whose
+    /// radius dimension is driven by the plate's height number.
+    /// </summary>
+    public static Graph Switched()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        var s = AppState.Empty with { Graph = Program() };
+        var size = s.Graph.Nodes[0].Id;
+        var plate = s.Graph.Nodes[1].Id;
+        s = Commands.AddNode(s with { Selected = s.Graph.Nodes[^1].Id }, Registry, Flow.Switch);
+        var choice = s.Selected!.Value;
+        s = Commands.Rename(Commands.SetArgument(s, choice, "value", new Literal(new TextValue("a"))), choice, "chosen");
+        s = Commands.AddCase(s, choice, "a");
+        s = Commands.AddInto(s, Registry, "part.cylinder", choice, Flow.CasePrefix + "a");
+        s = Commands.SetArgument(Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(2)), s.Selected!.Value, "height", Mm(60));
+        s = Commands.AddInto(s, Registry, "op.cut", choice, Flow.CasePrefix + "a");
+        s = Commands.AddInto(s, Registry, "op.move", choice, Flow.Default);
+        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 2));
+        s = Commands.AddStarter(s with { Selected = plate }, Registry, "Circle");
+        var dimension = s.Graph.EveryNode().Single(n => Core.Sketching.SketchNodes.IsDimension(n));
+        s = Commands.SetArgument(s, dimension.Id, "value", new NodeReference(size));
+        return s.Graph;
+    }
 
     /// <summary>
     /// A graph with an if, a group, a loop, a list and a function, each used by what follows it, and each block's last
@@ -120,24 +154,39 @@ public sealed class EditSweepTests
         var evaluator = new Evaluator();
         var before = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var start = AppState.Empty with { Graph = graph };
-        var (edits, compared) = (0, 0);
+        var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
         var failures = new List<string>();
 
-        // Every node, in the graph and its functions' bodies; what is inside a sketch is its drawing, edited in sketch mode.
-        foreach (var node in Tree.AllNodes(graph).Where(n => Tree.SketchOf(graph, n.Id) is null))
+        // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
+        // mode: only what something else in it uses is deleted here (a point a constraint holds, a dimension another names).
+        var uses = new Dependencies(graph);
+        foreach (var node in Tree.AllNodes(graph))
         {
             var place = graph.Find(node.Id)!;
             var at = start with { Selected = node.Id, Editing = place.Function?.Id };
             var label = $"{name}, {node.Name ?? Tree.Label(graph, node.Id)} ({node.Operation})";
+            var sketch = Tree.SketchOf(graph, node.Id);
+            var inSketch = sketch is not null;
+            if (inSketch && !uses.UsedBy(node.Id).Any(u => u != sketch))
+            {
+                continue;
+            }
 
             // A delete is asked about first, when it changes anything else: the question is where it is said.
             var plan = Deleting.Plan(graph, Registry, node.Id)!;
             await Check($"delete {label}", Commands.DeleteNode(at, node.Id, Registry), deleted: node.Id,
                         question: plan.Asks ? Deleting.Question(graph, Registry, plan) : "");
+            if (inSketch)
+            {
+                continue;
+            }
+
             await Check($"duplicate {label}", Commands.Duplicate(at, Registry, node.Id));
             foreach (var kind in Kinds)
             {
-                await Check($"add {kind} after {label}", Commands.AddNode(at, Registry, kind));
+                var added = Commands.AddNode(at, Registry, kind);
+                await Check($"add {kind} after {label}", added);
+                await PutBacks($"add {kind} after {label}", added);
                 if (node.Operation != Flow.Sketch)
                 {
                     foreach (var block in node.Blocks)
@@ -146,20 +195,157 @@ public sealed class EditSweepTests
                     }
                 }
             }
+
+            // A Boolean's Swap, from the graph as it is (what took the old target's place, if anything, is found by
+            // rule 3's account; here there is none, so only the new target's place is taken).
+            if (Commands.Swappable(Commands.OperationOf(graph, Registry, node.Operation)) is not null)
+            {
+                await Check($"swap {label}", Commands.Swap(at, Registry, node.Id), about: [node.Id]);
+            }
+
+            // A switch's cases, removed and added: removing is asked, adding said.
+            if (node.Operation == Flow.Switch)
+            {
+                foreach (var block in node.Blocks.Where(b => b.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal)))
+                {
+                    var removal = Deleting.PlanCase(graph, Registry, node.Id, block.Name)!;
+                    await Check($"remove {block.Name} of {label}", Commands.RemoveBlock(at, node.Id, block.Name, Registry), gone: block.Nodes.SelectMany(Deleting.Inside).ToHashSet(),
+                                question: removal.Asks ? Deleting.Question(graph, Registry, removal) : "");
+                }
+
+                await Check($"add a case to {label}", Commands.AddCase(at, node.Id, "new"));
+            }
+
+            // The assistants' tools, on a workspace of their own: what they reply is what is said.
+            await Tools(label, node);
+        }
+
+        // Each function's inputs, removed one at a time: asked where a call gives it, said always.
+        foreach (var function in graph.Functions)
+        {
+            foreach (var input in function.Inputs)
+            {
+                var without = function with { Inputs = [.. function.Inputs.Where(i => i != input)] };
+                var removal = Commands.PlanFunction(graph, Registry, without)!;
+                await Check($"remove {function.Name}'s input {input.Name}", Commands.SetFunction(start, without, Registry),
+                            question: removal.Asks ? Deleting.Question(graph, Registry, removal) : null);
+            }
         }
 
         Assert.True(failures.Count == 0, $"{failures.Count} of {edits} edits changed something unsaid:\n{string.Join("\n", failures.Take(40))}");
         Assert.True(edits > 30 && compared > edits, $"{name}: only {edits} edits, {compared} nodes compared.");
         // How much was covered, in the test's output (dotnet test --logger "console;verbosity=detailed").
-        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {edits} edits, {compared} node results compared.");
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{name}: {edits} edits ({tooled} by the assistants' tools), {compared} node results compared, {undos} undone and redone, {putBacks} put back.");
 
-        async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null)
+        async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
+                         IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null)
         {
             edits++;
             Assert.NotSame(graph, after.Graph);
-            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question);
+            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone);
             compared += nodes;
             failures.AddRange(problems.Select(p => $"{edit}: {p}"));
+
+            // Undone, the graph is exactly as it was, with what was said of it; redone, exactly as the edit left it, and
+            // what it said is said again.
+            var undone = Commands.Undo(after);
+            var origin = from ?? start;
+            if (!ReferenceEquals(undone.Graph, origin.Graph) || !ReferenceEquals(undone.Told, origin.Told))
+            {
+                failures.Add($"{edit}: undo doesn't bring back the graph before, with what was said of it.");
+            }
+
+            var redone = Commands.Redo(undone);
+            if (!ReferenceEquals(redone.Graph, after.Graph) || !ReferenceEquals(redone.Told, after.Told))
+            {
+                failures.Add($"{edit}: redo doesn't bring back the graph the edit made, with what it said.");
+            }
+
+            undos++;
+        }
+
+        // Each input an add said it changed, put back from what was said: only that input changes, and what is left said
+        // is still true.
+        async Task PutBacks(string edit, AppState added)
+        {
+            if (added.Told is not { Node: not null, Copy: false } told)
+            {
+                return;
+            }
+
+            foreach (var (label, changes) in Telling.Labels(added.Graph, Registry, told.Changes))
+            {
+                var back = Commands.PutBack(added, Registry, changes[0].Node, [.. changes.Select(c => c.Parameter)]);
+                var wrong = changes.Where(c => !Equals(back.Graph[c.Node].Arguments.GetValueOrDefault(c.Parameter), c.Was)).ToList();
+                if (wrong.Count > 0)
+                {
+                    failures.Add($"{edit}, put back {label}: {Called(back.Graph, wrong[0].Node)}'s {wrong[0].Parameter} isn't what it was.");
+                }
+
+                var others = References.Changed(added.Graph, back.Graph).Where(n => n != changes[0].Node).ToList();
+                if (others.Count > 0)
+                {
+                    failures.Add($"{edit}, put back {label}: {Called(back.Graph, others[0])} changed too.");
+                }
+
+                failures.AddRange(Untrue(back).Select(p => $"{edit}, put back {label}: {p}"));
+                if (!ReferenceEquals(Commands.Undo(back).Graph, added.Graph))
+                {
+                    failures.Add($"{edit}, put back {label}: undo doesn't bring back the graph before.");
+                }
+
+                putBacks++;
+            }
+        }
+
+        // The assistants' add, delete, duplicate and set on a node, each on its own copy of the graph: no question is
+        // asked, and the reply is where what changed is said.
+        async Task Tools(string label, Node node)
+        {
+            if (graph.Find(node.Id)!.Owners.Any(o => o.Owner.Operation == Flow.Sketch))
+            {
+                return;
+            }
+
+            var address = Assist.Addresses.Of(graph, node.Id);
+            async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null)
+            {
+                var w = new Assist.FileWorkspace(graph);
+                var tools = new Assist.AssistantTools(w);
+                var at = w.State;
+                string reply;
+                try
+                {
+                    reply = await call(tools);
+                }
+                catch (Assist.AssistException)
+                {
+                    Assert.Same(graph, w.State.Graph); // refused: nothing changed
+                    return;
+                }
+
+                if (!ReferenceEquals(graph, w.State.Graph))
+                {
+                    await Check($"the tools' {what} {label}", w.State, deleted, question: "", words: reply, about: about, from: at);
+                    tooled++;
+                }
+            }
+
+            await Call("delete", t => t.Delete(address, TestContext.Current.CancellationToken), deleted: node.Id);
+            await Call("duplicate", t => t.Duplicate(address, TestContext.Current.CancellationToken));
+            foreach (var kind in new[] { "op.fillet", "op.cut", "part.cylinder" })
+            {
+                await Call($"add {kind} after", t => t.Add(kind, after: address, cancellationToken: TestContext.Current.CancellationToken));
+            }
+
+            // set: an input of the node given the node before it, where it takes one (a plain reference: rule 3 doesn't run).
+            var operation = Commands.OperationOf(graph, Registry, node.Operation);
+            if (operation?.Lead is { } lead && Tree.Before(graph, node.Id) is { } before)
+            {
+                await Call($"set {lead.Name} of", t => t.Set(address, new Dictionary<string, string> { [lead.Name] = "@" + Assist.Addresses.Of(graph, before) }, TestContext.Current.CancellationToken),
+                           about: [node.Id]);
+            }
         }
     }
 
@@ -206,19 +392,38 @@ public sealed class EditSweepTests
         Assert.Contains(await Of(deleted, corners.Id, ""), p => p.StartsWith("not asked, though it changes something", StringComparison.Ordinal));
         // And a question that names none of them.
         Assert.Contains(await Of(deleted, corners.Id, "Delete it?"), p => p.Contains("doesn't name it", StringComparison.Ordinal));
+
+        // What is said must be true: an account naming the fillet as now using the chamfer, where it doesn't.
+        var untrue = added with { Graph = added.Graph.Replace(added.Graph[corners.Id].WithArgument("shape", new NodeReference(plate.Id))) };
+        Assert.Contains(await Of(untrue), p => p.StartsWith("it says corners's shape is now", StringComparison.Ordinal) || p.Contains("and it isn't.", StringComparison.Ordinal));
+
+        // A switch's case removed in silence: the review of F3b's find.
+        var switched = Switched();
+        var switchedBefore = await evaluator.Evaluate(switched, TestContext.Current.CancellationToken);
+        var choice = switched.EveryNode().Single(n => n.Name == "chosen");
+        var removed = Commands.RemoveBlock(AppState.Empty with { Graph = switched }, choice.Id, Flow.CasePrefix + "a", Registry) with { Told = null };
+        var quiet = (await Problems(switched, switchedBefore, evaluator, removed, null, null, gone: choice.Blocks[0].Nodes.SelectMany(Deleting.Inside).ToHashSet())).Problems;
+        Assert.Contains(quiet, p => p.StartsWith("chosen changed from", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// What an edit changed without saying, and how many nodes' results were compared: the three checks of this class.
+    /// What an edit changed without saying, and how many nodes' results were compared: the three checks of this class,
+    /// and that what was said is true of the graph the edit left.
     /// </summary>
     /// <param name="graph">The graph before the edit.</param>
     /// <param name="before">Its results.</param>
     /// <param name="evaluator">What works the results out (kept across edits, for its cache).</param>
     /// <param name="after">The state after the edit, with what it reported.</param>
     /// <param name="deleted">The node deleted, if the edit was a delete.</param>
-    /// <param name="question">For a delete: the question asked first, or "" if none was.</param>
+    /// <param name="question">For a delete: the question asked first, or "" if none was; for an assistant's tool, "".</param>
+    /// <param name="words">What the maker or the assistant reads afterwards, where it isn't what the app says (a tool's
+    /// reply).</param>
+    /// <param name="about">Nodes the edit was about, which may use something else unsaid (the node set, swapped or put
+    /// back).</param>
+    /// <param name="gone">Every node the edit removed (a case's nodes), as well as <paramref name="deleted"/>.</param>
     private static async Task<(List<string> Problems, int Compared)> Problems(Graph graph, IReadOnlyDictionary<NodeId, Value> before, Evaluator evaluator, AppState after,
-                                                                              NodeId? deleted, string? question)
+                                                                              NodeId? deleted, string? question, string? words = null,
+                                                                              IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null)
     {
         var failures = new List<string>();
 
@@ -232,10 +437,11 @@ public sealed class EditSweepTests
             return ([$"the graph can't be saved: {e.Message}"], 0);
         }
 
-        // What the edit reported by name: an input changed or left missing, an owner whose result changed.
+        // What the edit reported by name: an input changed or left missing, an owner whose result changed, a switch
+        // whose case was added or removed. An account kept from before the edit isn't this edit's.
         var told = after.Told;
         var reported = new HashSet<NodeId>();
-        foreach (var change in (told?.Changes ?? []).Concat(told?.Missing ?? []))
+        foreach (var change in told?.Inputs ?? [])
         {
             reported.Add(change.Node);
         }
@@ -245,45 +451,56 @@ public sealed class EditSweepTests
             reported.Add(owner);
         }
 
-        // Reported in words: each is named in what the maker reads, the question before a delete or the message after an
-        // add or a duplicate. (A node with no name is called by its place, as it was before a delete.)
-        var words = question ?? (told is null ? "" : Telling.Text(after.Graph, Registry, told) ?? "");
-        foreach (var said in reported)
+        if (told?.Case?.Switch is { } @switch)
         {
-            var called = Called(question is null ? after.Graph : graph, said);
-            if (!words.Contains(called, StringComparison.Ordinal))
+            reported.Add(@switch);
+        }
+
+        // Reported in words: each is named in what the maker reads, the question before a delete or the message after an
+        // add or a duplicate, or the tool's reply. (A node with no name is called by its place, as it was before a delete.)
+        var said = words ?? (question is { Length: > 0 } ? question : told is null ? "" : Telling.Text(after.Graph, Registry, told) ?? "");
+        foreach (var node in reported)
+        {
+            var called = Called(question is { Length: > 0 } ? graph : after.Graph, node);
+            // A tool's reply names a node by its address, with its name ("4 (rounded)"), and may start a sentence with it.
+            var address = words is null || after.Graph.Find(node) is null ? null : Assist.Addresses.Of(after.Graph, node);
+            if (!said.Contains(called, StringComparison.Ordinal) && !(words is not null && (said.Contains(char.ToUpperInvariant(called[0]) + called[1..], StringComparison.Ordinal) ||
+                                                                                          address is not null && said.Contains(address, StringComparison.Ordinal))))
             {
-                failures.Add($"{called} is changed, and \"{words}\" doesn't name it.");
+                failures.Add($"{called} is changed, and \"{said}\" doesn't name it.");
             }
         }
 
         // A function isn't a node: one whose result changed is reported by its name.
-        if (told?.Owner?.Function is { } function && !words.Contains(graph.Function(function)!.Name, StringComparison.Ordinal))
+        if (told?.Owner?.Function is { } function && !said.Contains(graph.Function(function)!.Name, StringComparison.Ordinal))
         {
-            failures.Add($"the function {function} gives something else, and \"{words}\" doesn't name it.");
+            failures.Add($"the function {function} gives something else, and \"{said}\" doesn't name it.");
         }
 
-        if (question is not null && (question.Length > 0) != (reported.Count > 0 || told?.Owner is not null))
+        if (question is not null && words is null && (question.Length > 0) != (reported.Count > 0 || told?.Owner is not null))
         {
             failures.Add($"{(question.Length > 0 ? "asked, with nothing to ask about" : "not asked, though it changes something")}: \"{question}\".");
         }
 
-        // 2. Every node that uses something different is one of those.
+        // What was said is true: each input it names is what it says it now is.
+        failures.AddRange(Untrue(after));
+
+        // 2. Every node that uses something different is one of those, or one the edit was about.
         foreach (var changed in References.Changed(graph, after.Graph))
         {
-            if (!reported.Contains(changed))
+            if (!reported.Contains(changed) && about?.Contains(changed) != true)
             {
                 failures.Add($"{Called(after.Graph, changed)} uses something different, and it wasn't said.");
             }
         }
 
         // 3. Every node whose result changed is one of those, or follows from one.
-        var follows = Follows(after.Graph, reported, told?.Node, told?.Owner?.Function);
+        var follows = Follows(after.Graph, [.. reported, .. about ?? []], told?.Node, told?.Owner?.Function);
         var results = await evaluator.Evaluate(after.Graph, TestContext.Current.CancellationToken);
         var compared = 0;
         foreach (var (id, was) in before)
         {
-            if (id == deleted || !results.TryGetValue(id, out var now) || graph.Find(id) is not { Function: null })
+            if (id == deleted || gone?.Contains(id) == true || !results.TryGetValue(id, out var now) || graph.Find(id) is not { Function: null })
             {
                 continue; // gone with the delete (a node inside it), or not a node of the graph itself
             }
@@ -297,6 +514,55 @@ public sealed class EditSweepTests
 
         return (failures, compared);
     }
+
+    /// <summary>
+    /// What an account says that isn't so in the graph it is of: an input it names that isn't what it says it now is
+    /// ("fillet1 will round plate instead" where fillet1 doesn't), an added node's input that doesn't now use it, or a
+    /// block's owner that doesn't give what it says.
+    /// </summary>
+    private static IEnumerable<string> Untrue(AppState s)
+    {
+        if (s.Told is not { } told)
+        {
+            yield break;
+        }
+
+        foreach (var change in told.Inputs.Where(c => !Commands.Applies(s.Graph, c)))
+        {
+            yield return $"it says {Called(s.Graph, change.Node)}'s {change.Parameter} is now {change.Now?.ToString() ?? "nothing"}, and it isn't.";
+        }
+
+        // After an add (not a swap's going back): each input said to use the new node does, plainly or by a selector of it.
+        var added = told.Node ?? default;
+        foreach (var change in told.Node is null ? [] : told.Changes)
+        {
+            var uses = change.Now switch
+            {
+                NodeReference r => r.Node == added,
+                Call c => c.Arguments.GetValueOrDefault("shape") is NodeReference { } r && r.Node == added,
+                _ => false,
+            };
+            if (!uses)
+            {
+                yield return $"it says {Called(s.Graph, change.Node)}'s {change.Parameter} now uses {Called(s.Graph, added)}, and it doesn't.";
+            }
+        }
+
+        if (told.Owner is { Owner: { } owner, Now: var now, Gives: var gives, Block: var block } && s.Graph.Find(owner)?.Node.Block(block) is { } inside)
+        {
+            var gave = gives switch
+            {
+                OwnerGives.Items => (NodeId?)null,
+                OwnerGives.Shape => Flow.ShapeOf(s.Graph[owner], Registry.Find)?.Id,
+                _ => inside.Nodes.Count > 0 ? inside.Nodes[^1].Id : null,
+            };
+            if (gives == OwnerGives.Items ? inside.Nodes.Count != told.Owner.Items : gave != now)
+            {
+                yield return $"it says what {Called(s.Graph, owner)} gives, and it doesn't.";
+            }
+        }
+    }
+
     private static string Called(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
 
     /// <summary>
