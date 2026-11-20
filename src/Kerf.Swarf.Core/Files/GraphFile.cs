@@ -34,12 +34,14 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 4;
+    public const int Draft = 5;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
     // ----- Writing
 
+    /// <summary>The graph as its file's text. No byte-order mark is ever written, here or to a stream: a .swarf file is
+    /// plain UTF-8, and the same bytes on every platform.</summary>
     public static string Write(Graph graph, Registry? registry = null)
     {
         using var stream = new MemoryStream();
@@ -240,6 +242,15 @@ public static class GraphFile
             case Literal l:
                 WriteLiteral(w, l);
                 break;
+            case Missing m:
+                // {"missing": {"was": "plate.length", "deleted": "plate"}}: an input whose source was deleted (D2).
+                w.WriteStartObject();
+                w.WriteStartObject("missing");
+                w.WriteString("was", m.Was);
+                w.WriteString("deleted", m.Deleted);
+                w.WriteEndObject();
+                w.WriteEndObject();
+                break;
             default:
                 throw new InvalidOperationException($"An argument of an unknown kind: {argument.GetType().Name}.");
         }
@@ -296,7 +307,9 @@ public static class GraphFile
 
     // ----- Reading
 
-    public static Graph Read(string json, Registry? registry = null) => Read(Encoding.UTF8.GetBytes(json), registry);
+    /// <summary>The graph a file's text holds. Text read from a file that began with a byte-order mark still starts with
+    /// it (U+FEFF), which is stepped over as it is in the bytes.</summary>
+    public static Graph Read(string json, Registry? registry = null) => Read(Encoding.UTF8.GetBytes(json.StartsWith('\uFEFF') ? json[1..] : json), registry);
 
     public static Graph Read(Stream stream, Registry? registry = null)
     {
@@ -326,8 +339,18 @@ public static class GraphFile
         }
     }
 
+    // A UTF-8 byte-order mark, which some editors (Notepad, older Visual Studio) put at the start of a file they save.
+    private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+
     private static Graph ReadChecked(ReadOnlyMemory<byte> utf8, Registry registry)
     {
+        // A file that begins with a byte-order mark is the same file: JSON's parser refuses the mark, so it is stepped
+        // over here, once, for every way a file is opened. Swarf never writes one (Write, above).
+        if (utf8.Span.StartsWith(ByteOrderMark))
+        {
+            utf8 = utf8[ByteOrderMark.Length..];
+        }
+
         JsonDocument document;
         try
         {
@@ -596,6 +619,19 @@ public static class GraphFile
         {
             Fields(e, where, "node");
             return new NodeReference(new NodeId(String(e, "node", where)));
+        }
+
+        if (e.TryGetProperty("missing", out var missing))
+        {
+            // An input whose source was deleted (D2 of docs/format-4.md): what it was, and what was deleted.
+            Fields(e, where, "missing");
+            if (missing.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}: \"missing\" must be an object, saying what the input was and what was deleted.");
+            }
+
+            Fields(missing, $"{where}, its missing input", "was", "deleted");
+            return new Missing(String(missing, "was", $"{where}, its missing input"), String(missing, "deleted", $"{where}, its missing input"));
         }
 
         if (e.TryGetProperty("call", out _))
