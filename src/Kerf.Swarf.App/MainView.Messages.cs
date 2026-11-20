@@ -380,6 +380,22 @@ public sealed partial class MainView
             panel.Children.Add(buttons);
         }
 
+        // A pasted size whose row here differs: the pasted holes can keep the figures they were copied with, as typed sizes.
+        if (told.Rows.Any(r => r.Holes.Count > 0))
+        {
+            var keep = new WrapPanel { Name = "ToldKeepCopied" };
+            foreach (var differs in told.Rows.Where(r => r.Holes.Count > 0))
+            {
+                var button = Ui.Button($"Keep the copied {differs.Key} for the pasted holes", () => Store.Dispatch(st => Rows.KeepCopied(st, Store.Registry, differs)));
+                button.Name = $"KeepCopied.{differs.Key}";
+                button.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs);
+                ToolTip.SetTip(button, $"The pasted holes of {differs.Key} are given the copied figures as typed (Custom) sizes. This document's {differs.Key}, and its other holes, are unchanged.");
+                keep.Children.Add(button);
+            }
+
+            panel.Children.Add(keep);
+        }
+
         _told.Child = new DockPanel
         {
             Children =

@@ -216,4 +216,20 @@ public sealed class HoleAndChoiceUiTests
         Assert.Equal("This document's M5. Its source: " + view.Store.State.Graph.Row(TableKind.Screws, "M5")!.Source + ". A change here changes every hole of this size.",
                      view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text?.StartsWith("This document's M5", StringComparison.Ordinal) == true).Text);
     }
+
+    [AvaloniaFact]
+    public async Task A_paste_whose_size_differs_here_says_which_figures_and_offers_to_keep_the_copied_ones()
+    {
+        // Copied from a document whose M3 is opened to 3.6 mm, into this one, whose M3 is Swarf's.
+        var (_, view, hole, _) = await Drilled();
+        var opened = view.Store.State.Graph.Row(TableKind.Screws, "M3")!.With("clearance", new Literal(new NumberValue(3.6, Dimension.Length)));
+        var clip = Clip.Of(view.Store.State.Graph.WithRow(TableKind.Screws, opened), hole)!;
+        view.Store.Dispatch(s => Commands.Paste(s, view.Store.Registry, clip).State);
+        await Settle(view);
+        Assert.Contains("its clearance hole is 3.4 mm here and 3.6 mm in the copy", Find<TextBlock>(view, "ToldText").Text);
+        Find<Button>(view, "KeepCopied.M3").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        var pasted = view.Store.State.Graph.Nodes[^1];
+        Assert.Equal(3.6, ((NumberValue)((Literal)pasted.Arguments["diameter"]).Value).Number);
+    }
 }

@@ -718,10 +718,13 @@ public static class Commands
             bool Held(NodeId owner) => References.Holds(clip.From, owner, back[id]);
         }
 
+        // The rows the pasted nodes name come with them, as they were where they were copied (D18); where this document
+        // has the size with other figures, its own stands, and that is said.
+        (graph, var differ) = Rows.Brought(graph, registry, [.. inside, .. brought.SelectMany(f => Tree.Flatten(f.Body)).Select(n => n.Id)], clip.From);
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
-        if (missing.Count > 0 || broughtSaid.Count > 0)
+        if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
         {
-            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid };
+            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
         return (ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy), null);

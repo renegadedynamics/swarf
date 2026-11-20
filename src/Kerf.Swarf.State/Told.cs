@@ -104,6 +104,10 @@ public sealed record Told
     /// <summary>After a paste: the functions brought with it.</summary>
     public IReadOnlyList<BroughtFunction> Functions { get; init; } = [];
 
+    /// <summary>After a paste: the sizes whose row here has other figures than where the nodes were copied from; this
+    /// document's stands (D18), and that is said, with a way to keep the copied figures.</summary>
+    public IReadOnlyList<RowDiffers> Rows { get; init; } = [];
+
     /// <summary>The nodes nothing uses now, and that aren't the last of their block: the new node, or what only a
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
@@ -115,7 +119,7 @@ public sealed record Told
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -270,6 +274,17 @@ public static class Telling
                 {
                     sentences.Add(said + ".");
                 }
+            }
+        }
+
+        // A pasted size whose row here differs from the copied one: this document's row stands, and the figures that
+        // differ are named, since the pasted holes are now drilled to them (D18).
+        foreach (var differs in told.Rows)
+        {
+            if (graph.Row(differs.Kind, differs.Key) is { } here)
+            {
+                sentences.Add($"The pasted {differs.Key} takes this document's {differs.Key}, whose figures differ: " +
+                              $"{Kerf.Swarf.State.Rows.Differences(graph, differs.Kind, here, differs.Copied)}. A size means one thing in a document.");
             }
         }
 

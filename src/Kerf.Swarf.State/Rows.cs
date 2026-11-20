@@ -18,10 +18,13 @@ public static class Rows
     /// Hole's size inside it (<c>fn.drill(size="M5")</c>), written in, by default, or by a Choice node. Sizes typed by
     /// hand (<c>custom</c>) name none.
     /// </summary>
-    public static IReadOnlySet<(TableKind Kind, string Key)> Named(Graph graph, Registry registry)
+    public static IReadOnlySet<(TableKind Kind, string Key)> Named(Graph graph, Registry registry) => Named(graph, registry, graph.EveryNode());
+
+    /// <summary>The rows these nodes of the graph name, as <see cref="Named(Graph, Registry)"/> finds them.</summary>
+    public static IReadOnlySet<(TableKind Kind, string Key)> Named(Graph graph, Registry registry, IEnumerable<Node> nodes)
     {
         var named = new HashSet<(TableKind, string)>();
-        foreach (var node in graph.EveryNode())
+        foreach (var node in nodes)
         {
             if (Commands.OperationOf(graph, registry, node.Operation) is not { } operation)
             {
@@ -127,6 +130,82 @@ public static class Rows
         }
     }
 
+    /// <summary>
+    /// Pasted nodes and the rows they name (D18, as the review of F12 found): what is copied carries the rows its nodes
+    /// name, so a size means on paste what it meant where it was copied. Where this document hasn't the row, the copied
+    /// document's comes with them, as it was. Where this document has a row of that key with other figures, this
+    /// document's stands, since a size means one thing in a document, and the difference is returned to be said, with the
+    /// Holes pasted with that size written in, which can keep the copied figures as typed sizes
+    /// (<see cref="KeepCopied"/>). A row the copied document hadn't either is left to the edit, which copies the app's.
+    /// </summary>
+    public static (Graph Graph, IReadOnlyList<RowDiffers> Differ) Brought(Graph graph, Registry registry, IReadOnlyCollection<NodeId> pasted, Graph from)
+    {
+        var nodes = graph.EveryNode().Where(n => pasted.Contains(n.Id)).ToList();
+        var differ = new List<RowDiffers>();
+        foreach (var (kind, key) in Named(graph, registry, nodes).OrderBy(n => n.Key, StringComparer.Ordinal))
+        {
+            if (from.Row(kind, key) is not { } copied)
+            {
+                continue;
+            }
+
+            if (graph.Row(kind, key) is not { } here)
+            {
+                graph = graph.WithRow(kind, copied);
+            }
+            else if (!SameFigures(here, copied))
+            {
+                var holes = nodes.Where(n => Commands.OperationOf(graph, registry, n.Operation)?.Parameters
+                                                 .Any(p => p.Table == kind && n.Arguments.GetValueOrDefault(p.Name) is Literal { Value: ChoiceValue c } && c.Choice == key) == true)
+                                 .Select(n => n.Id).ToList();
+                differ.Add(new RowDiffers(kind, key, copied, holes));
+            }
+        }
+
+        return (graph, differ);
+    }
+
+    /// <summary>
+    /// The figures in which two rows of a key differ, as a message says them: "its clearance hole is 3.4 mm here and 3.6 mm
+    /// in the copy". Lengths in the document's unit.
+    /// </summary>
+    public static string Differences(Graph graph, TableKind kind, TableRow here, TableRow copied) =>
+        Telling.Listed([.. kind.Columns.Where(c => here.Values.TryGetValue(c.Key, out var a) && copied.Values.TryGetValue(c.Key, out var b) && !Literals.Same(a, b))
+            .Select(c => $"its {c.Name.ToLowerInvariant()} is {Expressions.Number(here.Values[c.Key])} here and {Expressions.Number(copied.Values[c.Key])} in the copy")])
+            .Replace(" or ", " and ", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Keeps the copied figures for the pasted Holes of a size whose row here differs (<see cref="Brought"/>): each is given
+    /// them as typed sizes (Custom), its hole's and its head's for the kind and fit it has now, one undo step. The
+    /// document's row is unchanged: other holes of the size keep it.
+    /// </summary>
+    public static AppState KeepCopied(AppState s, Registry registry, RowDiffers differs)
+    {
+        var graph = s.Graph;
+        foreach (var id in differs.Holes)
+        {
+            if (graph.Find(id)?.Node is not { } node || Commands.OperationOf(graph, registry, node.Operation)?.Parameters.FirstOrDefault(p => p.Table == differs.Kind) is not { } size ||
+                node.Arguments.GetValueOrDefault(size.Name) is not Literal { Value: ChoiceValue c } || c.Choice != differs.Key)
+            {
+                continue; // changed since: left as it is now
+            }
+
+            var row = differs.Copied;
+            var kind = Now(s, registry, id, "kind");
+            var fit = Now(s, registry, id, "fit");
+            node = node.WithArgument(size.Name, new Literal(new ChoiceValue(TableKind.Custom)))
+                       .WithArgument("diameter", row.Values[fit == "tap" ? "tap" : "clearance"])
+                       .WithArgument("head", row.Values[kind == "countersunk" ? "countersink" : "counterbore"])
+                       .WithArgument("bore", row.Values["counterbore-depth"])
+                       .WithArgument("angle", row.Values["countersink-angle"]);
+            graph = graph.Replace(node);
+        }
+
+        var left = s.Told is { } told ? told with { Rows = [.. told.Rows.Where(r => r != differs)] } : null;
+        var edited = Commands.Edit(s, graph, s.Selected, left);
+        return left is { Any: true } ? edited : edited with { Told = null };
+    }
+
     /// <summary>What an edited row's source starts with (D18): "edited; was ISO 273 medium clearance; …".</summary>
     public const string Edited = "edited; was ";
 
@@ -185,3 +264,11 @@ public static class Rows
         return after;
     }
 }
+
+/// <summary>
+/// A size pasted into a document whose row of that key has other figures than the copied document's (D18): the
+/// document's row stands, and this is said, with the copied row, and the pasted Holes that have the size written in,
+/// which can keep the copied figures as typed sizes.
+/// </summary>
+public sealed record RowDiffers(TableKind Kind, string Key, TableRow Copied, IReadOnlyList<NodeId> Holes);
+
