@@ -412,11 +412,64 @@ public sealed class ModelView : UserControl
             Update();
         };
         Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
+        Measures.Changed += () =>
+        {
+            ShowMeasures();
+            ShowStatus();
+        };
         ShowSurroundings();
         Update();
     }
 
     public ViewerSession Session { get; }
+
+    // ----- Measuring (the roadmap's "Measure and context")
+
+    /// <summary>What's picked, measured, and the measurements kept on screen: the view's, never the document's.</summary>
+    public ViewMeasures Measures { get; } = new();
+
+    private IReadOnlyList<MeasureMark> _measureMarks = [];
+
+    /// <summary>
+    /// The measurements in the view: the current one's line or arc, and each kept one's, numbered as the sidebar lists
+    /// them. Drawn only on the shape they measured, where it's drawn (an exploded view moves a shape, and its measurement
+    /// with it): never on another node's shape, or a shape still being meshed, as if it were that one's.
+    /// </summary>
+    private void ShowMeasures()
+    {
+        var colour = Tokens.ViewerColour(Tokens.Text, ActualThemeVariant);
+        MeasureMark? Placed(Core.Graphs.NodeId node, ModelShape shape, MeasureMark mark) =>
+            _item is { } item && item.Id == node.Value && ReferenceEquals(_itemShape, shape) && Session.Scene.Find(item.Id) is not null
+                ? mark.Moved(Session.Scene.OffsetOf(item.Id)) with { Colour = colour }
+                : null;
+
+        var marks = new List<MeasureMark>();
+        var pins = Measures.Pinned.Where(p => p.State == PinState.Current).ToList();
+        if (Measures.Current is { Mark: { } current } && Measures.CurrentOf is { } of &&
+            !pins.Any(p => p.Node == of.Node && p.Picks.SequenceEqual(of.Picks) && ReferenceEquals(p.Shape, of.Shape)) &&
+            Placed(of.Node, of.Shape, current) is { } drawn)
+        {
+            marks.Add(drawn);
+        }
+
+        foreach (var pin in pins.OrderBy(p => p.Number))
+        {
+            if (pin.Measured.Mark is { } mark && Placed(pin.Node, pin.Shape, mark with { Label = $"{pin.Number}: {mark.Label}" }) is { } kept)
+            {
+                marks.Add(kept);
+            }
+        }
+
+        // Set only when it changes, so the renderer builds the lines again only then.
+        if (!marks.SequenceEqual(_measureMarks))
+        {
+            _measureMarks = marks;
+            Session.Measures = marks;
+        }
+    }
+
+    /// <summary>Keeps the current measurement on screen (M); what's wrong, if it can't be.</summary>
+    public string? PinMeasurement() => Measures.Pin();
 
 
     // ----- The places a failure concerns (the roadmap's "Legible failure")
@@ -1040,6 +1093,8 @@ public sealed class ModelView : UserControl
         Explode();
         Highlight();
         ShowMarks();
+        Measures.Update(_store.State, Explosion() > 0);
+        ShowMeasures();
         UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
@@ -1247,6 +1302,7 @@ public sealed class ModelView : UserControl
 
             Highlight();
             ShowMarks();
+            ShowMeasures();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
             Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {item.FaceCount} faces");
         }
@@ -1381,6 +1437,17 @@ public sealed class ModelView : UserControl
         if (s.Picked.Count > 0)
         {
             parts.Add($"picked: {s.Picked.Count}");
+        }
+
+        // What's measured, in a few words (the sidebar has it in full, each figure to copy).
+        if (Measures.Current is { } measured)
+        {
+            parts.Add(measured.Problem ?? measured.Headline);
+        }
+
+        if (Measures.Pinned.Count is var pinned and > 0)
+        {
+            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned ({Ui.Keys("Shift+M")} clears)");
         }
 
         if (_surroundings.Problem is { } kept)

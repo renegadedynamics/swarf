@@ -52,7 +52,7 @@ public sealed partial class MainView : UserControl
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
-        var inspector = _inspector = new Inspector(store)
+        var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace,

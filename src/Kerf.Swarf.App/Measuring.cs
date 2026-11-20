@@ -67,19 +67,21 @@ public static class Measuring
 
     // ----- Numbers as the document shows them
 
-    private static double Clean(double x)
+    private static double Clean(double x, int places = Places)
     {
-        var r = Math.Round(x, Places);
+        var r = Math.Round(x, places);
         return r == 0 ? 0 : r; // never "-0"
     }
 
     internal static string Length(Settings settings, double mm) => NumberValue.Format(Clean(settings.Length.FromValue(mm))) + settings.Length.Written;
 
+    // Areas and volumes to two places: nobody types one back into a size, and four places of a volume is noise. In an
+    // inch document a square inch is 645 mm², so two places still tell a few square millimetres apart.
     internal static string Area(Settings settings, double mm2) =>
-        $"{NumberValue.Format(Clean(mm2 / (settings.Length.Size * settings.Length.Size)))} {settings.Length.Key}²";
+        $"{NumberValue.Format(Clean(mm2 / (settings.Length.Size * settings.Length.Size), 2))} {settings.Length.Key}²";
 
     internal static string Volume(Settings settings, double mm3) =>
-        $"{NumberValue.Format(Clean(mm3 / Math.Pow(settings.Length.Size, 3)))} {settings.Length.Key}³";
+        $"{NumberValue.Format(Clean(mm3 / Math.Pow(settings.Length.Size, 3), 2))} {settings.Length.Key}³";
 
     internal static string Degrees(double radians) => NumberValue.Format(Clean(radians * 180 / Math.PI)) + "°";
 
