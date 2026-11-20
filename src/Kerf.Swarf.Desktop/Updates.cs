@@ -10,6 +10,11 @@ namespace Kerf.Swarf.Desktop;
 /// start, in the background, only in an installed Swarf (a build being run from source has nothing to update); a newer
 /// release is offered in a banner, and nothing is downloaded until the maker says so. A release candidate follows
 /// release candidates; a release, releases.
+///
+/// No channel is named here: Velopack's UpdateManager reads the channel the package was packed with from the install's
+/// own manifest (sq.version) when none is given (Velopack 1.2.161, UpdateManager.DefaultChannel and the locators). So
+/// Windows reads releases.win.json, Apple silicon releases.osx.json (as 0.1 did), an Intel Mac releases.osx-x64.json
+/// and Linux releases.linux.json, each from the same GitHub release (release-0.1.0.md, "The platforms").
 /// </summary>
 internal static class Updates
 {
@@ -32,6 +37,15 @@ internal static class Updates
             }
 
             var version = update.TargetFullRelease.Version.ToString();
+
+            // An AppImage is updated by moving the new one over it, which its folder must allow: if it can't, say so
+            // now, rather than offer an update that would fail after Swarf had quit.
+            if (LinuxDesktop.AppImage() is { } appImage && AppImageUpdates.Problem(appImage) is { } problem)
+            {
+                Dispatcher.UIThread.Post(() => view.ShowMessage(AppImageUpdates.Refusal(version, manager.CurrentVersion?.ToString() ?? "this one", problem), error: false, warning: true));
+                return;
+            }
+
             Dispatcher.UIThread.Post(() => view.ShowOffer($"Swarf {version} is out: you have {manager.CurrentVersion}.", "Update and restart",
                 () => _ = Apply(view, manager, update), "Update"));
         }

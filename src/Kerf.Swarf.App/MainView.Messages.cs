@@ -48,7 +48,7 @@ public sealed partial class MainView
     }
 
     /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
-    public Task<bool> AskAsync(string question, string yes)
+    public Task<bool> AskAsync(string question, string yes, string no = "Cancel")
     {
         var answer = new TaskCompletionSource<bool>();
         void Answer(bool said)
@@ -65,7 +65,7 @@ public sealed partial class MainView
         _banner.Child = new StackPanel
         {
             Spacing = Tokens.SpaceS,
-            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button("Cancel", () => Answer(false)) } } },
+            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button(no, () => Answer(false)).Also(b => b.Name = "BannerNo") } } },
         };
         _banner.IsVisible = true;
         return answer.Task;
