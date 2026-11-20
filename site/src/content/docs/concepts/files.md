@@ -41,15 +41,51 @@ A file saved by a newer Swarf than yours says so, and asks you to update, rather
 ## Saving
 
 **Save** (Ctrl+S, Cmd+S on a Mac) writes to the file you opened or last saved; **Save as…** (Ctrl+Shift+S) asks where.
-Before **New graph** or **Open…** throws away unsaved changes, Swarf asks first.
+Before **New graph** or **Open…** throws away unsaved changes, Swarf asks first. Closing Swarf with unsaved changes
+asks whether to **Save** them, **Don't save**, or **Cancel** and keep working.
+
+## Recent files
+
+On the desktop, the ten files you last opened or saved are kept, newest first. The palette has each as **Open recent:**
+and the file's name, with its folder beside it so two files of one name can be told apart; type "recent" to see them.
+The welcome panel (**Welcome** in the palette) lists the latest five. A file that has been moved, renamed or deleted
+is marked missing; choosing it says so and offers to take it off the list, as does the **×** beside it on the welcome.
+
+The web app has no recent files: a browser doesn't give Swarf a file's place to open it by again.
+
+## If Swarf closes without saving
+
+While a graph has unsaved changes, Swarf keeps a **recovery copy** of it, a second after you stop changing it. It never
+writes to your own file: only **Save** does that. Saving, or closing and choosing **Don't save**, removes the copy.
+
+If Swarf crashes, or the power goes, it offers the copy back the next time it starts, under **Recovered work** at the
+top of the sidebar: the file's name, when it was last changed, and **Restore it**, **Discard it** or **Decide next
+time**. Nothing is restored or thrown away until you choose. A restored graph is unsaved, as it was, and saving it writes
+to its file. If the file has changed on disk since (another program, or the `swarf` command line, saved it), the offer
+says so in amber, since restoring and saving would replace those changes; **Save as…** keeps both. If the file has
+gone, or can't be read, the copy opens as a new graph, to save somewhere, and Swarf says why.
+
+**Discard it** doesn't delete the copy straight away: it moves it to a `discarded` folder (in the web app, your
+browser's storage) for 30 days, and says where, in case you change your mind. A copy this Swarf can't read (one saved
+by a newer Swarf, say) says why, and **Show the file** opens its folder.
+
+On the desktop the copies are files in the `recovery` folder beside Swarf's preferences: `~/Library/Application
+Support/Swarf/recovery` on a Mac, `%LOCALAPPDATA%\Swarf\recovery` on Windows, `~/.local/share/Swarf/recovery` on Linux.
+Each open graph has its own, so two Swarf windows never write over each other's, and a Swarf starting while another
+runs says how many copies the other is using rather than offering them. In the web app each tab keeps its own copies
+in your browser, and a tab still open keeps its copies from being offered in another; a browser too old for this is
+said to share them.
+
+If a copy can't be written (the disk is full, the folder can't be written to, or the graph can't be written as a file),
+Swarf says so in amber, with the reason, and keeps the last copy it could write. It says it once for each reason, and
+again once it works. Save your work to a file then.
 
 On the desktop, Swarf watches the open file. If something else changes it, such as the `swarf` command line or Claude
 working on the file, Swarf offers to **Reload** it (undo takes you back) or **Keep mine**.
 
 In the web app, Open and Save use your browser's own file dialogs. Firefox and Safari have no dialog for saving:
 there, Save and the exports download the file, to wherever your browser puts downloads, and saving again downloads it
-again. While a graph has unsaved changes, the web app keeps a copy in your browser and offers it back on your next
-visit, and closing the tab asks first; save to keep your work.
+again. Closing the tab with unsaved changes asks first; save to keep your work.
 
 ## Exporting as C#
 

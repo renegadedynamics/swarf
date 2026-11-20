@@ -63,8 +63,19 @@ internal static class Program
             view.GuideAddress = () => Task.Run(guide.Address);
         }
 
-        // Preferences in the user's application data, and the welcome on the first run.
-        view.UsePreferences(new FilePreferences());
+        // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
+        // were set aside, and Swarf says so.
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swarf");
+        var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true) };
+        view.UsePreferences(preferences);
+        if (preferences.Problem is { } problem)
+        {
+            view.ShowMessage(problem, error: false, warning: true);
+        }
+
+        // Recovery copies of unsaved changes beside the preferences, and any an earlier run left offered back. The store
+        // lives as long as the process: its locks tell another Swarf that these copies are in use.
+        view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
 
         // A newer release, offered (only in an installed Swarf).
         Updates.CheckInBackground(view);
