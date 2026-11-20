@@ -969,7 +969,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   (packaging/linux-and-intel-mac, 20 November 2026, by the session directing that work). An error, a warning that
   reports a failure, a question or an offer waits its turn: what is said meanwhile waits behind it, the banner says how
   many wait, and the next shows when it's dismissed or answered (`MainView.Messages`). A passing notice ("Copied box1.")
-  is replaced by the next message, as before. So a failed update's report is no longer wiped by the offer of the same
+  is replaced by the next message, as before. A question the maker's own action has just asked for (closing the
+  window, New or Open with unsaved changes, deleting, moving or splicing what others use) doesn't wait, as a click
+  must get a visible answer: it's shown at once, and what it displaces waits at the front, to be shown again once the
+  question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
+  questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
   update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
   once dismissed.
 - **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*

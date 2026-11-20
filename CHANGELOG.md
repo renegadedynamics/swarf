@@ -28,7 +28,9 @@ how to use it all.
   and uninstalling removes Swarf's own `.swarf` registration whatever you chose, so nothing is left pointing at a
   program that's gone.
 - **A failure or a question in the banner stays until you've dealt with it:** what's said meanwhile waits its turn,
-  and the banner says how many messages wait. An update that didn't happen is said in the offer to try it again.
+  and the banner says how many messages wait. A question your own click asks for (Save before closing? Delete
+  plate?) is shown at once, and the message it covers comes back once you've answered. An update that didn't happen
+  is said in the offer to try it again.
 - **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
   AppImage moves each time it starts.
 

@@ -17,9 +17,12 @@ public sealed partial class MainView
     /// One message for the banner: what it shows, and whether it waits its turn. A message that reports a failure or asks
     /// a question waits: nothing replaces it before the maker has dismissed or answered it, and anything said meanwhile
     /// waits behind it, the banner saying how many. An ordinary passing notice ("Copied box1.") is replaced by whatever
-    /// comes next, as it always was, and a newer one takes the place of one still waiting.
+    /// comes next, as it always was, and a newer one takes the place of one still waiting. A question the maker's own
+    /// action has just asked for (<paramref name="Now"/>: "Save the changes before closing?") doesn't wait: to the maker,
+    /// a click that waits behind an error did nothing. It's shown at once, and what it displaces waits at the front, to
+    /// come back when the question is answered.
     /// </summary>
-    private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false);
+    private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false);
 
     private BannerMessage? _bannerShown;
     private readonly List<BannerMessage> _bannerWaiting = [];
@@ -35,6 +38,16 @@ public sealed partial class MainView
         var showing = _banner.IsVisible ? _bannerShown : null;
         if (showing is not { Waits: true })
         {
+            Put(message);
+            return message;
+        }
+
+        // Asked for by the maker just now: shown at once. The one it displaces isn't dealt with, so it goes back to
+        // waiting, ahead of the rest, and is the next shown. A second such question (closing the window while a delete
+        // question is showing) displaces the first in the same way: the newest click is answered, then the older one.
+        if (message.Now)
+        {
+            _bannerWaiting.Insert(0, showing);
             Put(message);
             return message;
         }
@@ -114,7 +127,7 @@ public sealed partial class MainView
     }
 
     /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later. It
-    /// waits its turn, as a question does.</summary>
+    /// waits its turn, as a question Swarf asks by itself does: the update is offered unasked.</summary>
     /// <param name="later">Run when the maker chooses Later.</param>
     public void ShowOffer(string message, string action, Action run, string name, Action? later = null)
     {
@@ -135,7 +148,7 @@ public sealed partial class MainView
         });
         notNow.Name = $"Offer.{name}.Later";
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, notNow } };
-        said = Ask(message, new StackPanel { Children = { text, buttons } });
+        said = Ask(message, new StackPanel { Children = { text, buttons } }, unprompted: true);
     }
 
     /// <summary>Shows a message in the banner. An error waits its turn, as does a warning said with
@@ -163,9 +176,11 @@ public sealed partial class MainView
         said = Say(new BannerMessage(message, content, waits ?? error));
     }
 
-    /// <summary>A question or an offer: it waits its turn. What the banner keeps for it, so its answer can say it's dealt
-    /// with.</summary>
-    private BannerMessage Ask(string text, Control content) => Say(new BannerMessage(text, content, Waits: true, Question: true));
+    /// <summary>A question or an offer. One Swarf asks by itself (<paramref name="unprompted"/>: at start, or because
+    /// something changed outside it) waits its turn; one the maker's action has just asked for is shown at once (see
+    /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with.</summary>
+    private BannerMessage Ask(string text, Control content, bool unprompted) =>
+        Say(new BannerMessage(text, content, Waits: true, Question: true, Now: !unprompted));
 
     /// <summary>Takes a message out of the banner if it's still there, shown or waiting (it was true when said, and no
     /// longer is); anything else is left.</summary>
@@ -182,8 +197,11 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Asks a question in the banner, with a button for yes and one for no. It waits its turn.</summary>
-    public Task<bool> AskAsync(string question, string yes, string no = "Cancel")
+    /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
+    /// <param name="unprompted">True when Swarf asks by itself, not because of something the maker has just done: the
+    /// question then waits its turn behind a failure already shown. Otherwise it's shown at once, as the answer to the
+    /// maker's click.</param>
+    public Task<bool> AskAsync(string question, string yes, string no = "Cancel", bool unprompted = false)
     {
         var answer = new TaskCompletionSource<bool>();
         BannerMessage? asked = null;
@@ -202,7 +220,7 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button(no, () => Answer(false)).Also(b => b.Name = "BannerNo") } } },
-        });
+        }, unprompted);
         return answer.Task;
     }
 
@@ -499,7 +517,7 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, cancel, again } } },
-        });
+        }, unprompted: false); // a delete, move or splice the maker has just chosen
         return await answer.Task;
     }
 

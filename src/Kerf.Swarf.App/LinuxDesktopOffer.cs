@@ -54,7 +54,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
 
         var yes = await view.AskAsync(
             $"Add Swarf to your applications menu, and open .swarf files with it? Swarf writes a menu entry, its icon and the .swarf file type in {entry.DataHome}, starting {entry.AppImage}. The palette's \"{RemoveTitle}\" takes them out again.",
-            "Add to the menu", "No, thanks");
+            "Add to the menu", "No, thanks", unprompted: true);
         if (yes)
         {
             await AddAsync();
@@ -158,7 +158,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
                     return;
                 }
 
-                if (await view.AskAsync($"Swarf's menu entry starts the copy at {points}. Start this one instead, at {entry.AppImage}?", "Start this one", "Keep that one"))
+                if (await view.AskAsync($"Swarf's menu entry starts the copy at {points}. Start this one instead, at {entry.AppImage}?", "Start this one", "Keep that one", unprompted: true))
                 {
                     view.Preferences?.Set(KeptPreference, "");
                     await RewriteAsync($"Swarf's menu entry and .swarf files now start this Swarf, at {entry.AppImage}, instead of the copy at {points}.",
