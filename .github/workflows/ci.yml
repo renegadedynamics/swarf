@@ -55,6 +55,11 @@ jobs:
         run: dotnet test tests/Kerf.Swarf.Core.Tests -c Release --no-build
       - name: Test App
         run: dotnet test tests/Kerf.Swarf.App.Tests -c Release --no-build
+      # The registry work behind .swarf (FileTypeRegistryTests) runs only on Windows, and returns at once elsewhere: run
+      # again by name here, with its output, so the log shows it ran against a real registry rather than passing empty.
+      - name: The .swarf registry test, by name (Windows)
+        if: runner.os == 'Windows'
+        run: dotnet test tests/Kerf.Swarf.App.Tests -c Release --no-build --filter "FullyQualifiedName~FileTypeRegistryTests" --logger "console;verbosity=detailed"
       - name: Test the assistant tools and the command line
         run: dotnet test tests/Kerf.Swarf.Assist.Tests -c Release --no-build
       - name: Test the scene and the viewer

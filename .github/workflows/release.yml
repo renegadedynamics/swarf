@@ -167,6 +167,42 @@ jobs:
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
           ./.tools/vpk pack --packId Swarf --packVersion ${RELEASE_VERSION#v} --packDir publish --mainExe Swarf.exe \
             --packTitle Swarf --packAuthors "Swarf contributors" --icon assets/logo/swarf.ico --runtime win-x64 --outputDir releases
+      # The installer's and uninstaller's real hooks (Program's Velopack callbacks, FileType): the packed installer run
+      # silently on the runner, as a maker's would run it, and the uninstaller after it. Velopack 1.2.161's switches:
+      # Setup.exe --silent installs to %LOCALAPPDATA%\Swarf and, silent, doesn't start the app (setup.rs, install.rs);
+      # Update.exe --silent uninstall runs the uninstall hook and removes the install (update.rs, uninstall.rs). Before
+      # uninstalling, the maker is made to have chosen another program in Open with (Explorer's UserChoice): Swarf's own
+      # classes must still go, as they'd open a program that's gone (C23).
+      - name: Install it, check .swarf is registered, and uninstall it
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $classes = 'HKCU:\Software\Classes'
+          $choice = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.swarf'
+          if ((Test-Path "$classes\.swarf") -or (Test-Path "$classes\Swarf.Graph")) { throw "The runner already has .swarf registered: the check would prove nothing." }
+          $install = Start-Process -FilePath (Resolve-Path releases\Swarf-win-Setup.exe) -ArgumentList '--silent' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "The installer failed (exit $($install.ExitCode)); its log is in %LOCALAPPDATA%\Swarf." }
+          $program = Join-Path $env:LOCALAPPDATA 'Swarf\current\Swarf.exe'
+          if (-not (Test-Path $program)) { throw "Swarf isn't installed at $program." }
+          $progId = (Get-ItemProperty -Path "$classes\.swarf" -ErrorAction Stop).'(default)'
+          $command = (Get-ItemProperty -Path "$classes\Swarf.Graph\shell\open\command" -ErrorAction Stop).'(default)'
+          $icon = (Get-ItemProperty -Path "$classes\Swarf.Graph\DefaultIcon" -ErrorAction Stop).'(default)'
+          "Installed at $program"
+          "HKCU\Software\Classes\.swarf: $progId"
+          "HKCU\Software\Classes\Swarf.Graph\shell\open\command: $command"
+          "HKCU\Software\Classes\Swarf.Graph\DefaultIcon: $icon"
+          if ($progId -ne 'Swarf.Graph') { throw ".swarf isn't Swarf.Graph's after installing." }
+          if ($command -ne "`"$program`" `"%1`"") { throw "Swarf.Graph's open command doesn't start the installed Swarf." }
+          if (-not (Test-Path $icon)) { throw "Swarf.Graph's icon isn't there: $icon" }
+          New-Item -Path "$choice\UserChoice" -Force | Out-Null
+          Set-ItemProperty -Path "$choice\UserChoice" -Name ProgId -Value 'Applications\notepad.exe'
+          $uninstall = Start-Process -FilePath (Join-Path $env:LOCALAPPDATA 'Swarf\Update.exe') -ArgumentList '--silent', 'uninstall' -PassThru -Wait
+          "Uninstaller's exit: $($uninstall.ExitCode)"
+          Remove-Item -Path $choice -Recurse -Force
+          if ($uninstall.ExitCode -ne 0) { throw "The uninstaller failed (exit $($uninstall.ExitCode))." }
+          if (Test-Path "$classes\.swarf") { throw ".swarf is still registered after uninstalling." }
+          if (Test-Path "$classes\Swarf.Graph") { throw "Swarf.Graph is still registered after uninstalling." }
+          "After uninstalling: .swarf and Swarf.Graph are gone from HKCU\Software\Classes; Swarf's program still there: $(Test-Path $program)."
       - uses: actions/upload-artifact@v7
         with:
           name: swarf-windows
@@ -286,6 +322,7 @@ jobs:
           cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
           [ "$status" = 0 ] || exit $status
           grep -q '^STARTED; the view was not checked: this runner has no OpenGL' "$SWARF_STARTUP_CHECK"
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view's scene didn't hold $STARTUP_SHOWN."; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
@@ -322,7 +359,6 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends squashfs-tools xvfb xauth libgl1-mesa-dri libglx-mesa0 libegl1 libice6 libsm6 libfontconfig1
-          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view's scene didn't hold $STARTUP_SHOWN."; exit 1; }
       - name: Pack
         run: |
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
@@ -358,6 +394,7 @@ jobs:
           cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
           [ "$status" = 0 ] || exit $status
           grep -q "; AppImage: $PWD/releases/Swarf.AppImage\$" "$SWARF_STARTUP_CHECK" || { echo "Swarf didn't take itself for this AppImage."; exit 1; }
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view didn't show $STARTUP_SHOWN."; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: swarf-linux
@@ -394,7 +431,6 @@ jobs:
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           if draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null); then
-          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view didn't show $STARTUP_SHOWN."; exit 1; }
             if [ "$draft" != "true" ]; then
               echo "::error::The release $TAG is already published, and published releases are immutable: its files can't be added. Release under a new tag."
               exit 1

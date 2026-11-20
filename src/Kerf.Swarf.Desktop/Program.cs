@@ -44,13 +44,7 @@ internal static class Program
     /// update, only if they're still this Swarf's (its icon's path and command refreshed) or nothing claims them: one the
     /// maker has pointed elsewhere since is left so.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void Associate(bool afterUpdate) => Quietly(() =>
-    {
-        if (!afterUpdate || FileType.Standing() != FileTypeClaim.Standing.Elsewhere)
-        {
-            FileType.Register();
-        }
-    });
+    private static void Associate(bool afterUpdate) => Quietly(() => FileType.Associate(afterUpdate));
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void Quietly(Action registryWork)
