@@ -2,7 +2,10 @@
 
 `tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples; in `operations/` a
 graph for every operation as a new node makes it; and in `problems/` graphs that fail or warn as makers' do (a failure
-and what waits on it, solids that don't touch, an input whose node was deleted). Beside each is `<name>.results.json`, the result of every top-level
+and what waits on it, solids that don't touch, an input whose node was deleted, a selector with no rule yet, a selector
+whose shape was deleted); and in `selectors/` graphs whose selectors take which group from a number node and from a
+loop's pass, the file's form for an argument inside a step. Every selector in them holds what it selected when made, as the app's do: the writer fills
+each from a first evaluation, and one that can't be worked out says `"unset"`. Beside each is `<name>.results.json`, the result of every top-level
 node when the file was written: its kind and its measures (counts of solids, faces and edges; volume, area and bounds;
 a number's value; an error's code and the node that is its cause; each warning's code).
 

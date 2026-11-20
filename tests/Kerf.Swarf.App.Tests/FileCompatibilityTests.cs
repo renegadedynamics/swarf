@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -271,6 +272,12 @@ public sealed class FileCompatibilityTests
             await Save(folder, Path.Combine("problems", name), graph);
         }
 
+        Directory.CreateDirectory(Path.Combine(folder, "selectors"));
+        foreach (var (name, graph) in Driven())
+        {
+            await Save(folder, Path.Combine("selectors", name), graph);
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
@@ -295,6 +302,38 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>
+    /// Graphs whose selectors take what a step is given from elsewhere (D5 of docs/format-4.md): which group, from a
+    /// number node and from a loop's pass. They hold the file's form for an argument inside a step, which no example
+    /// and no new node writes.
+    /// </summary>
+    public static IEnumerable<(string Name, Graph Graph)> Driven()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Node Box() => N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Selector Uprights(Argument of, Argument take) => new(Selects.Edges, of,
+            SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), take)]), null);
+
+        {
+            // The upright edges at one end of a box, the end a Number says: the last group along X.
+            var box = Box();
+            var which = N("value.number", ("kind", new Literal(new ChoiceValue("number"))), ("value", new Literal(new NumberValue(-1, Dimension.None))));
+            yield return ("group-by-a-number", Graph.Of(box, which, N("op.fillet", ("edges", Uprights(Ref(box), Ref(which))), ("radius", Mm(2)))));
+        }
+
+        {
+            // Each pass of a loop rounds one end's upright edges of its running result: the first group along X on the
+            // first pass (0), the last on the second (0 − 1, counted from the end).
+            var box = Box();
+            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(box)));
+            var take = new Call("math.subtract", 1, Node.Args(("a", new Literal(new NumberValue(0, Dimension.None))), ("b", new LoopVariable(loop.Id))));
+            loop = loop.WithBlocks(Block.Of("body", N("op.fillet", ("edges", Uprights(Ref(loop), take)), ("radius", Mm(2)))));
+            yield return ("group-by-a-loops-pass", Graph.Of(box, loop));
+        }
+    }
+
+    /// <summary>
     /// Graphs that fail or warn as makers' do (D17): a failure with what waits on it, solids that don't touch, a warning
     /// of Kerf's on a result that worked, a failure inside a loop and inside a function, and the failures makers hit.
     /// </summary>
@@ -305,13 +344,12 @@ public sealed class FileCompatibilityTests
         static Literal Text(string x) => new(new TextValue(x));
         static NodeReference Ref(Node n) => new(n.Id);
         static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
-        static Call Select(string selector, Argument of, string steps) => new(selector, 1, Node.Args(("shape", of), ("steps", Text(steps))));
         static Node Box() => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(20)));
         static Argument By(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 0);
 
         {
             var box = Box();
-            var fillet = N("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), "")), ("radius", Mm(20)));
+            var fillet = N("op.fillet", ("edges", Sel.Edges(Ref(box), "")), ("radius", Mm(20)));
             var moved = N("op.move", ("shape", Ref(fillet)), ("by", By(1)));
             var turned = N("op.rotate", ("shape", Ref(moved)), ("angle", Deg(90)));
             yield return ("fillet-and-what-waits", Graph.Of(box, fillet, moved, turned));
@@ -330,14 +368,14 @@ public sealed class FileCompatibilityTests
             var box = Box();
             // The loop's body rounds the loop's running result (the box, its From, on the first pass) too far.
             var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(box)));
-            var round = N("op.fillet", ("shape", Ref(loop)), ("edges", Select("select.edges", Ref(loop), "")), ("radius", Mm(50)));
+            var round = N("op.fillet", ("edges", Sel.Edges(Ref(loop), "")), ("radius", Mm(50)));
             loop = loop.WithBlocks(Block.Of("body", round));
             yield return ("failure-in-a-loop", Graph.Of(box, loop, N("op.move", ("shape", Ref(loop)), ("by", By(1)))));
         }
 
         {
             var shape = new Input("shape");
-            var round = N("op.fillet", ("shape", shape), ("edges", Select("select.edges", shape, "")), ("radius", Mm(50)));
+            var round = N("op.fillet", ("edges", Sel.Edges(shape, "")), ("radius", Mm(50)));
             var function = new Function("fn.round", "Round", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
                                         Schematiq.Collections.SchematiqList.Create(round));
             var box = Box();
@@ -350,30 +388,30 @@ public sealed class FileCompatibilityTests
 
         {
             var box = Box();
-            yield return ("chamfer-too-large", Graph.Of(box, N("op.chamfer", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), "")), ("length", Mm(20)))));
+            yield return ("chamfer-too-large", Graph.Of(box, N("op.chamfer", ("edges", Sel.Edges(Ref(box), "")), ("length", Mm(20)))));
         }
 
         {
             var box = Box();
-            yield return ("shell-too-thick", Graph.Of(box, N("op.shell", ("shape", Ref(box)), ("openings", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")),
+            yield return ("shell-too-thick", Graph.Of(box, N("op.shell", ("openings", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")),
                                                              ("thickness", Mm(16)), ("side", new Literal(new ChoiceValue("inside"))))));
         }
 
         {
             var ball = N("part.sphere", ("radius", Mm(5)));
-            yield return ("draft-a-sphere", Graph.Of(ball, N("op.draft", ("shape", Ref(ball)), ("faces", Select("select.faces", Ref(ball), "")), ("angle", Deg(5)))));
+            yield return ("draft-a-sphere", Graph.Of(ball, N("op.draft", ("faces", Sel.Faces(Ref(ball), "")), ("angle", Deg(5)))));
         }
 
         {
             var box = Box();
-            yield return ("selector-by-radius", Graph.Of(box, N("select.edges", ("shape", Ref(box)), ("steps", Text(".GroupBy(ShapeKey.Radius).Last()")))));
+            yield return ("selector-by-radius", Graph.Of(box, N("select.edges", ("select", Sel.Edges(Ref(box), ".GroupBy(ShapeKey.Radius).Last()")))));
         }
 
         {
             var box = Box();
-            var first = N("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(8)));
-            var second = N("op.fillet", ("shape", Ref(first)), ("edges", Select("select.edges", Ref(first), ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(6)));
-            var third = N("op.fillet", ("shape", Ref(second)), ("edges", Select("select.edges", Ref(second), ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
+            var first = N("op.fillet", ("edges", Sel.Edges(Ref(box), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(8)));
+            var second = N("op.fillet", ("edges", Sel.Edges(Ref(first), ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(6)));
+            var third = N("op.fillet", ("edges", Sel.Edges(Ref(second), ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
             yield return ("three-fillets-at-a-corner", Graph.Of(box, first, second, third));
         }
 
@@ -384,11 +422,33 @@ public sealed class FileCompatibilityTests
             yield return ("input-missing", Graph.Of(box, N("op.move", ("shape", Ref(box)), ("by", By(1)))));
         }
 
+        {
+            // A selector with no rule yet (D7; pull request F5): the fillet gives its solid unchanged and warns, and what
+            // follows works on that; where nothing carries the shape on (an extrusion), it is a missing input.
+            var box = Box();
+            var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, null, Ref(box))), ("radius", Mm(2)));
+            var moved = N("op.move", ("shape", Ref(fillet)), ("by", By(1)));
+            var raised = N("op.extrude", ("faces", Selectors.Make(Core.Selection.Selects.Faces, null, Ref(moved))), ("distance", Mm(2)));
+            yield return ("selector-with-no-rule", Graph.Of(box, fillet, moved, raised));
+        }
+
+        {
+            // A selector whose shape was deleted (D2, D4): its steps and what it selected kept, its shape a missing input,
+            // which is the node's error by its code, and what waits on it.
+            var remembered = new Core.Selection.Expectation(4, ["line"], [0, 0, 0], [40, 30, 20]);
+            var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"),
+                                                                 new Missing("plate", "plate"), remembered)), ("radius", Mm(2)));
+            yield return ("selector-shape-deleted", Graph.Of(fillet, N("op.move", ("shape", Ref(fillet)), ("by", By(1)))));
+        }
+
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
     }
 
     private static async Task Save(string folder, string name, Graph graph)
     {
+        // As the app holds a graph: each selector with what it selected when made, which the store fills at the first
+        // good result (D6). A selector whose shape fails, or with no rule, keeps none, and the file says "unset".
+        graph = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
         var path = Path.Combine(folder, name + ".swarf");
         var json = StableIds(GraphFile.Write(graph), graph, name);
         await File.WriteAllTextAsync(path, json);

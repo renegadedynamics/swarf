@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -45,17 +45,28 @@
               "id": "qi8ax92jdq",
               "operation": "op.fillet",
               "arguments": {
-                "shape": {
-                  "node": "a9dkqejw6u"
-                },
                 "edges": {
-                  "call": "select.edges",
-                  "arguments": {
-                    "shape": {
-                      "node": "a9dkqejw6u"
-                    },
-                    "steps": {
-                      "text": ""
+                  "select": "edges",
+                  "of": {
+                    "node": "a9dkqejw6u"
+                  },
+                  "steps": [],
+                  "expect": {
+                    "count": 12,
+                    "types": [
+                      "line"
+                    ],
+                    "box": {
+                      "centre": [
+                        0,
+                        0,
+                        0
+                      ],
+                      "size": [
+                        40,
+                        30,
+                        20
+                      ]
                     }
                   }
                 },

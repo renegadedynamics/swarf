@@ -30,6 +30,7 @@ public static class Program
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
+          swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
@@ -53,7 +54,7 @@ public static class Program
 
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
+        edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
         A number keeps the unit written (mm, cm, m, in, ft, °); a bare length is in the document's unit. No decimal commas.
         """;
 
@@ -155,6 +156,7 @@ public static class Program
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -172,12 +174,9 @@ public static class Program
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
-        if (!ReferenceEquals(before, workspace.State.Graph))
-        {
-            await GraphFiles.Save(path, workspace.State.Graph).ConfigureAwait(false);
-        }
-
-        return said.TrimEnd();
+        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6).
+        var note = await GraphFiles.SaveIfEdited(path, workspace, before).ConfigureAwait(false);
+        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)

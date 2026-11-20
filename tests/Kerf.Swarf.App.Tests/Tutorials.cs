@@ -140,20 +140,20 @@ internal static class Tutorials
 
         // Step 4: one upright corner edge clicked; step 5, Select similar, and the first description chosen.
         var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[plate]).Part;
-        var upright = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
+        var upright = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
         s = Commands.Pick(s, Edges(plate, [upright]));
         at["4"] = s;
-        var similar = SelectorSearch.Similar(part, SelectorOf.Edges, [upright]);
+        var similar = SelectorSearch.Similar(part, Selects.Edges, [upright]);
         s = Commands.Pick(s, Edges(plate, similar));
         at["5"] = s;
         page.States($"all {Word(similar.Length)} upright edges are picked");
-        var described = SelectorSearch.Suggest(part, SelectorOf.Edges, similar, count: 1)[0];
-        page.States($"the first description, {Selectors.Describe(described, SelectorOf.Edges)}, is chosen");
+        var described = SelectorSearch.Suggest(part, Selects.Edges, similar, count: 1)[0];
+        page.States($"the first description, {Selectors.Describe(described, Selects.Edges)}, is chosen");
 
         // Step 6: Fillet, after the plate, "rounding those edges by 1 mm"; step 7, its radius.
-        s = Commands.AddForSelection(s, Registry, "op.fillet", SelectorOf.Edges, described, "", plate);
+        s = Commands.AddForSelection(s, Registry, "op.fillet", Selects.Edges, described, null, plate);
         var fillet = s.Selected!.Value;
-        Assert.Equal(plate, Assert.IsType<NodeReference>(s.Graph[fillet].Arguments["shape"]).Node);
+        Assert.Equal(new NodeReference(plate), Sel.Of(s.Graph[fillet])); // the solid its edges are of: a fillet has no Shape of its own
         page.States($"A fillet node is added after the plate, rounding those edges by {Mm(Number(s.Graph[fillet], "radius"))}.");
         at["6"] = s;
         s = Type(s, fillet, "radius", "6");
@@ -266,12 +266,12 @@ internal static class Tutorials
         // Steps 7 to 10: the top face picked and kept as a Selector node; a Rounded rectangle; Place on the selector; an
         // Extrude sketch, which starts as Join with the link as its target.
         var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[link]).Part;
-        var top = SelectorSearch.Selected(part, SelectorOf.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
-        var described = SelectorSearch.Suggest(part, SelectorOf.Faces, top, count: 1)[0];
-        s = Commands.AddForSelection(s, Registry, "select.faces", SelectorOf.Faces, described, "", link);
+        var top = SelectorSearch.Selected(part, Selects.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+        var described = SelectorSearch.Suggest(part, Selects.Faces, top, count: 1)[0];
+        s = Commands.AddForSelection(s, Registry, "select.faces", Selects.Faces, described, null, link);
         at["7"] = s;
         var selector = s.Selected!.Value;
-        page.States($"A node appears that selects {Capital(Selectors.Describe(described, SelectorOf.Faces))}");
+        page.States($"A node appears that selects {Capital(Selectors.Describe(described, Selects.Faces))}");
         s = Starter(s, "Rounded rectangle", "boss", ("width", "14"), ("height", "10"), ("radius", "3"));
         at["8"] = s;
         s = Add(s, "sketch.place");
@@ -440,10 +440,10 @@ internal static class Tutorials
 
         // Step 7: one upright edge picked, Select similar, Fillet, its radius inputs.corner.
         var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[plate]).Part;
-        var upright = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
-        var similar = SelectorSearch.Similar(part, SelectorOf.Edges, [upright]);
-        var described = SelectorSearch.Suggest(part, SelectorOf.Edges, similar, count: 1)[0];
-        s = Commands.AddForSelection(Commands.Pick(s, Edges(plate, similar)), Registry, "op.fillet", SelectorOf.Edges, described, "", plate);
+        var upright = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
+        var similar = SelectorSearch.Similar(part, Selects.Edges, [upright]);
+        var described = SelectorSearch.Suggest(part, Selects.Edges, similar, count: 1)[0];
+        s = Commands.AddForSelection(Commands.Pick(s, Edges(plate, similar)), Registry, "op.fillet", Selects.Edges, described, null, plate);
         s = Type(s, s.Selected!.Value, "radius", "inputs.corner");
         at["7"] = s;
 

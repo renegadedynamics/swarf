@@ -51,7 +51,7 @@ public sealed class WorkedCaseTests
 
     private static string Row(AppState s, string name) => NodeText.Describe(s.Graph, Registry, Named(s, name));
 
-    private static Argument SolidOf(AppState s, string name, string parameter) => Assert.IsType<Call>(Named(s, name).Arguments[parameter]).Arguments["shape"];
+    private static Argument SolidOf(AppState s, string name, string parameter) => Sel.Of(Named(s, name), parameter);
 
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Results(AppState s) =>
         await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
@@ -82,10 +82,10 @@ public sealed class WorkedCaseTests
         s = Saves(AddAfter(s, Id(s, "plate"), "value.number"));
         Assert.Equal(["part.box", "value.number", "op.fillet"], s.Graph.Nodes.Select(n => n.Operation));
         // It has no base (D2, rule 5): nothing below changes. Today the Fillet would have been handed a number.
-        Assert.Equal(Ref(Id(s, "plate")), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "plate")), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(Id(s, "plate")), SolidOf(s, "fillet1", "edges"));
         // No longer directly after the plate, so its row names its input.
-        Assert.Equal("Fillet: plate, top edges of plate, 1 mm", Row(s, "fillet1"));
+        Assert.Equal("Fillet: top edges of plate, 1 mm", Row(s, "fillet1"));
         // The number's result is used by nothing, and it isn't the last of its block: that is said (rule 4).
         Assert.Equal("Nothing uses number1.", Said(s));
         var after = await Results(s);
@@ -110,7 +110,7 @@ public sealed class WorkedCaseTests
 
         // Select plate, add a Cylinder: no base, nothing changes.
         s = Saves(AddAfter(s, Id(s, "plate"), "part.cylinder"));
-        Assert.Equal(Ref(Id(s, "plate")), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "plate")), Sel.Of(Named(s, "fillet1")));
         Assert.Equal("Nothing uses cylinder1.", Said(s));
 
         // Select the cylinder, add Cut. Its tool is the cylinder (rule 1); its target is the nearest solid above the tool
@@ -121,7 +121,7 @@ public sealed class WorkedCaseTests
         Assert.Equal(Ref(Id(s, "cylinder1")), cut.Arguments["tool"]);
         Assert.Equal(Ref(Id(s, "plate")), cut.Arguments["target"]);
         // Cut's base is its target, so it takes plate's place below (rule 3): fillet1 is now of cut1.
-        Assert.Equal(Ref(cut.Id), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(cut.Id), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(cut.Id), SolidOf(s, "fillet1", "edges"));
         Assert.Equal("1 input now uses cut1: fillet1.", Said(s));
         Assert.Equal([Id(s, "fillet1")], s.Told!.Marked); // marked in its row until the next edit
@@ -148,7 +148,7 @@ public sealed class WorkedCaseTests
         var graph = s.Graph;
         s = Saves(Commands.DeleteNode(s, cut, Registry));
         Assert.Null(s.Graph.Find(cut));
-        Assert.Equal(Ref(Id(s, "plate")), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "plate")), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(Id(s, "plate")), SolidOf(s, "fillet1", "edges"));
         // Afterwards: "nothing uses cylinder1." (What the question said isn't said again.)
         Assert.Equal("Nothing uses cylinder1.", Said(s, asked: true));
@@ -171,7 +171,7 @@ public sealed class WorkedCaseTests
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "part");
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "part").Arguments["target"]); // joined to the solid its sketch is on (C22)
         Assert.Equal(Choice("join"), Named(s, "part").Arguments["result"]);
@@ -179,7 +179,7 @@ public sealed class WorkedCaseTests
         // Select plate, add Fillet. It is of plate, and that is its base.
         s = Saves(AddAfter(s, Id(s, "plate"), "op.fillet"));
         var fillet = Named(s, "fillet1");
-        Assert.Equal(Ref(Id(s, "plate")), fillet.Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "plate")), Sel.Of(fillet));
         // Below it, every plain reference to plate changes: the solid of boss's face, and part's target.
         Assert.Equal(Ref(fillet.Id), SolidOf(s, "boss", "plane"));
         Assert.Equal(Ref(fillet.Id), Named(s, "part").Arguments["target"]);
@@ -201,7 +201,7 @@ public sealed class WorkedCaseTests
         Assert.Null(Said(s)); // built at the end, in the order makers build in: nothing to say
 
         s = Saves(AddAfter(s, Id(s, "cylinder1"), "op.fillet"));
-        Assert.Equal(Ref(Id(s, "cylinder1")), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "cylinder1")), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(Id(s, "fillet1")), Named(s, "cut1").Arguments["tool"]);
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "cut1").Arguments["target"]); // not touched
         Assert.Equal("1 input now uses fillet1: cut1.", Said(s));
@@ -222,7 +222,7 @@ public sealed class WorkedCaseTests
         // Select plate, add Chamfer. Both change, and that is said by name.
         s = Saves(AddAfter(s, Id(s, "plate"), "op.chamfer"));
         var chamfer = Id(s, "chamfer1");
-        Assert.Equal(Ref(chamfer), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(chamfer), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(chamfer), Named(s, "mirror1").Arguments["shape"]);
         Assert.Equal("2 inputs now use chamfer1: fillet1, mirror1.", Said(s));
 
@@ -233,7 +233,7 @@ public sealed class WorkedCaseTests
         var changed = s.Graph;
         s = Saves(Commands.PutBack(s, Registry, mirror.Changes[0].Node, [.. mirror.Changes.Select(c => c.Parameter)]));
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "mirror1").Arguments["shape"]);
-        Assert.Equal(Ref(chamfer), Named(s, "fillet1").Arguments["shape"]); // the other stays
+        Assert.Equal(Ref(chamfer), Sel.Of(Named(s, "fillet1"))); // the other stays
         Assert.Equal("1 input now uses chamfer1: fillet1.", Said(s));
         Assert.Same(changed, Commands.Undo(s).Graph); // putting back is a step of its own
     }
@@ -247,7 +247,7 @@ public sealed class WorkedCaseTests
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "post");
         s = Commands.SetArgument(s, Id(s, "post"), "result", Choice("new"));
 
@@ -294,7 +294,8 @@ public sealed class WorkedCaseTests
     [Fact]
     public async Task Case_8_a_new_fillet_takes_cut1s_place_below_at_once_and_the_nodes_below_work_on_it()
     {
-        // (That it rounds nothing until edges are picked is D7, with F5: a new Fillet still takes the top edges.)
+        // A new Fillet from the palette still takes the top edges (that it starts with no rule is D7, with F7). What a
+        // fillet with no rule does, the rest of this case as written, is SelectorStateTests.Case_8_a_fillet_with_no_rule….
         var s = Sized(Add(AppState.Empty, "part.box", "plate"), "plate");
         s = Sized(Add(s, "part.cylinder", "cylinder1"), "cylinder1");
         s = Add(s, "op.cut", "cut1");
@@ -302,8 +303,7 @@ public sealed class WorkedCaseTests
         Assert.Equal(Ref(Id(s, "cut1")), Named(s, "moved1").Arguments["shape"]);
 
         s = Saves(AddAfter(s, Id(s, "cut1"), "op.fillet"));
-        Assert.Equal(Ref(Id(s, "cut1")), Named(s, "fillet1").Arguments["shape"]);
-        Assert.Equal(Ref(Id(s, "cut1")), SolidOf(s, "fillet1", "edges")); // its edges are its own solid's
+        Assert.Equal(Ref(Id(s, "cut1")), SolidOf(s, "fillet1", "edges")); // its edges are cut1's, and so is its solid
         Assert.Equal(Ref(Id(s, "fillet1")), Named(s, "moved1").Arguments["shape"]);
         Assert.Equal("1 input now uses fillet1: moved1.", Said(s));
         var results = await Results(s);
@@ -323,8 +323,7 @@ public sealed class WorkedCaseTests
         var inner = s.Selected!.Value;
         s = Saves(Commands.AddInto(s, Registry, "op.fillet", inner, "nodes"));
         var fillet = s.Graph[s.Selected!.Value];
-        Assert.Equal(Ref(Id(s, "plate")), fillet.Arguments["shape"]);
-        Assert.Equal(Ref(Id(s, "plate")), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(Ref(Id(s, "plate")), Sel.Of(fillet));
         Assert.False(Named(s, "outer").Arguments.ContainsKey("from")); // a group has no From
     }
 
@@ -347,7 +346,7 @@ public sealed class WorkedCaseTests
         // A Fillet after the number: its lead is the loop, meaning its running result, and that is its base; the move
         // below, which worked on the running result, now works on the fillet.
         s = Saves(AddAfter(s, number, "op.fillet"));
-        Assert.Equal(Ref(loop), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(loop), Sel.Of(Named(s, "fillet1")));
         Assert.Equal(Ref(Id(s, "fillet1")), Named(s, "moved1").Arguments["shape"]);
         Assert.Equal("1 input now uses fillet1: moved1.", Said(s));
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "loop1").Arguments["from"]); // outside the block: never changed
@@ -364,7 +363,7 @@ public sealed class WorkedCaseTests
         s = Add(s, flow, Registry[flow].NameStem + "1");
         var owner = s.Selected!.Value;
         s = Saves(Commands.AddInto(s, Registry, "op.fillet", owner, block));
-        Assert.Equal(Ref(owner), Named(s, "fillet1").Arguments["shape"]);
+        Assert.Equal(Ref(owner), Sel.Of(Named(s, "fillet1")));
         // The last node of a block is its owner's result: adding one changes what the owner gives, and that is said.
         Assert.Equal(said, Said(s));
     }
@@ -375,8 +374,7 @@ public sealed class WorkedCaseTests
         var s = Commands.NewFunction(AppState.Empty, "Round");
         s = Saves(Commands.AddNode(s, Registry, "op.fillet"));
         var fillet = Tree.Nodes(s)[0];
-        Assert.Equal(new Input("shape"), fillet.Arguments["shape"]);
-        Assert.Equal(new Input("shape"), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(new Input("shape"), Sel.Of(fillet));
         Assert.Equal("Round now gives fillet1.", Said(s)); // a function's last node is what every call of it gives
 
         // A second node, and then one put between them: it takes the first's place for the one below.
@@ -389,7 +387,6 @@ public sealed class WorkedCaseTests
         var numbers = Commands.NewFunction(AppState.Empty, "Twice");
         numbers = Commands.SetFunction(numbers, numbers.Graph.Functions[0] with { Inputs = [new FunctionInput("x", ValueKind.Number, Dimension.Length)] });
         numbers = Commands.AddNode(numbers, Registry, "op.fillet");
-        Assert.False(Tree.Nodes(numbers)[0].Arguments.ContainsKey("shape"));
         Assert.False(Tree.Nodes(numbers)[0].Arguments.ContainsKey("edges"));
     }
 
@@ -407,14 +404,16 @@ public sealed class WorkedCaseTests
         s = Add(s, "op.cut", "cut1");
         s = Add(s, "op.fillet", "fillet1");
         var steps = SelectorSteps.Parse(".Where(GeomType.Circle)");
-        s = Commands.SetSteps(s, Id(s, "fillet1"), "edges", steps, "n=2;t=Circle");
-        var before = Assert.IsType<Call>(Named(s, "fillet1").Arguments["edges"]);
+        var remembered = new Expectation(2, ["circle"], [0, 0, 0], [10, 10, 10]);
+        s = Commands.SetSteps(s, Id(s, "fillet1"), "edges", steps, remembered);
+        var before = Sel.In(Named(s, "fillet1"));
+        Assert.Equal(remembered, before.Expect);
 
         s = Saves(AddAfter(s, Id(s, "cut1"), "op.chamfer"));
-        var after = Assert.IsType<Call>(Named(s, "fillet1").Arguments["edges"]);
-        Assert.Equal(Ref(Id(s, "chamfer1")), after.Arguments["shape"]);
-        Assert.Equal(before.Arguments["steps"], after.Arguments["steps"]);
-        Assert.Equal(before.Arguments["fingerprint"], after.Arguments["fingerprint"]);
+        var after = Sel.In(Named(s, "fillet1"));
+        Assert.Equal(Ref(Id(s, "chamfer1")), after.Of);
+        Assert.Equal(before.Steps, after.Steps);
+        Assert.Equal(before.Expect, after.Expect);
         Assert.Equal("1 input now uses chamfer1: fillet1.", Said(s));
     }
 

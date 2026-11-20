@@ -36,7 +36,7 @@ public sealed class ProgramExportTests
                 var width = Node("value.number", ("value", Mm(40))).Named("width");
                 var wide = Compare(Ref(width), ">", Mm(30));
                 var box = Box(30, 20, 10);
-                var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+                var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
                 var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
                 return Linked(width, wide, box, test);
             }
@@ -44,8 +44,8 @@ public sealed class ProgramExportTests
             case "a switch":
             {
                 var box = Box(30, 20, 10);
-                var round = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
-                var bevel = Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
+                var round = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+                var bevel = Node("op.chamfer", ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
                 var pick = Node("flow.switch", ("value", Text("square")))
                     .WithBlocks(Block.Of(Flow.CasePrefix + "round", round), Block.Of(Flow.Default, bevel));
                 return Linked(box, pick);
@@ -112,9 +112,9 @@ public sealed class ProgramExportTests
             case "is error":
             {
                 var box = Box(30, 20, 10).Named("block");
-                var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
+                var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
                 var failed = Node("value.is-error", ("value", Up));
-                var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
+                var smaller = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
                 var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
                 return Linked(box, fillet, failed, Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep)));
             }

@@ -24,7 +24,7 @@ public sealed class MoveTests
 
     private static Node Cylinder(string? name = null) => Make("part.cylinder", name, ("radius", Mm(4)), ("height", Mm(10)));
 
-    private static Node Fillet(Node of) => Make("op.fillet", null, ("shape", new NodeReference(of.Id)), ("radius", Mm(1)));
+    private static Node Fillet(Node of) => Make("op.fillet", null, ("edges", Sel.Edges(new NodeReference(of.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
 
     private static Node Move(Node of) => Make("op.move", null, ("shape", new NodeReference(of.Id)));
 
@@ -84,7 +84,7 @@ public sealed class MoveTests
         Assert.True(outcome.Moved);
         Assert.Equal(["plate", "boss", "op.fillet"], Order(outcome.State));
         Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
-        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), Sel.Of(outcome.State.Graph[fillet.Id]));
         Assert.Equal([plate.Id], Moves.Run(outcome.State.Graph, plate.Id)); // the rail is a picture: it goes
     }
 
@@ -97,7 +97,8 @@ public sealed class MoveTests
         var fillet = Fillet(plate);
         var outcome = Moves.Step(State(plate, fillet), fillet.Id, -1, MoveMode.Splice);
         Assert.False(outcome.Moved);
-        Assert.Contains("nothing above it there gives what its shape takes", outcome.Refused);
+        // Rewritten for F5: a fillet's base is the solid its edges are of (D4), so that is what must be above it.
+        Assert.Contains("nothing above it there gives a solid for its edges to be of", outcome.Refused);
     }
 
     [Fact]
@@ -183,7 +184,7 @@ public sealed class MoveTests
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal(["cylinder1", "plate", "fillet1", "cut1"], Order(outcome.State));
         var graph = outcome.State.Graph;
-        Assert.Equal(new NodeReference(plate.Id), graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), Sel.Of(graph[fillet.Id]));
         Assert.Equal(new NodeReference(fillet.Id), graph[cut.Id].Arguments["target"]);
         Assert.Equal(new NodeReference(cylinder.Id), graph[cut.Id].Arguments["tool"]);
         Assert.True(outcome.Spliced);
@@ -261,8 +262,8 @@ public sealed class MoveTests
         // branch, test means what it works on (the plate); outside it, its output.
         var plate = Box("plate");
         var test = Node.Create(Flow.If, 1, ("condition", new Literal(new BooleanValue(true))), ("from", new NodeReference(plate.Id))).WithName("test");
-        var e1 = Make("op.fillet", "e1", ("shape", new NodeReference(test.Id)), ("radius", Mm(1)));
-        var e2 = Make("op.chamfer", "e2", ("shape", new NodeReference(e1.Id)), ("distance", Mm(1)));
+        var e1 = Make("op.fillet", "e1", ("edges", Sel.Edges(new NodeReference(test.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
+        var e2 = Make("op.chamfer", "e2", ("edges", Sel.Edges(new NodeReference(e1.Id), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(1)));
         test = test.WithBlocks(Block.Of("then", e1, e2), Block.Of("else"));
         var after = Make("op.move", "after", ("shape", new NodeReference(test.Id)));
         var outcome = Moves.Out(State(plate, test, after), e1.Id, MoveMode.Splice);
@@ -337,7 +338,7 @@ public sealed class MoveTests
         var outcome = Moves.To(State(plate, fillet, raised), fillet.Id, 2, MoveMode.Splice);
         Assert.Equal(["plate", "raised", "eased"], Order(outcome.State));
         Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
-        Assert.Equal(new NodeReference(raised.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(raised.Id), Sel.Of(outcome.State.Graph[fillet.Id]));
         Assert.Equal("Splice eased? eased will round raised; raised will move plate.", outcome.Question);
     }
 
@@ -457,7 +458,7 @@ public sealed class MoveUiTests
         Find<Avalonia.Controls.Button>(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
         await Settle(view);
         Assert.Equal(fillet, view.Store.State.Graph.Nodes[2].Id);
-        Assert.Equal(new NodeReference(cylinder), view.Store.State.Graph[fillet].Arguments["shape"]);
+        Assert.Equal(new NodeReference(cylinder), Sel.Of(view.Store.State.Graph[fillet]));
 
         // Not asked again: the next splice happens straight away, and what it changed is said instead, in the question's
         // words (since the review of F4).
@@ -720,7 +721,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Runs_show_a_rail_an_anchor_where_they_hang_from_the_start_and_fold_when_long_while_dragging()
     {
-        Node Fillet(Node of) => Node.Create("op.fillet", 1, ("shape", new NodeReference(of.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
+        Node Fillet(Node of) => Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(of.Id), ".GroupBy(Axis.Z).Last()")), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -805,7 +806,7 @@ public sealed class DragUiTests
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var plate = Node.Create("part.box", 1).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length)))).WithName("eased");
+        var fillet = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()")), ("radius", new Literal(new NumberValue(1, Dimension.Length)))).WithName("eased");
         var raised = Node.Create("op.move", 1, ("shape", new NodeReference(fillet.Id))).WithName("raised");
         view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, fillet, raised) });
         await Settle(view);

@@ -88,7 +88,7 @@ public sealed class ShapeExportTests
         Assert.Contains("needs a solid", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sketch, sketchResults, ShapeFormat.Stl, token)).Message);
         Assert.NotEmpty(ShapeExport.Write(sketch, sketchResults, ShapeFormat.Step, token).Data); // STEP takes a sketch's faces
 
-        var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         Assert.Contains("failed", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(failed, failedResults, ShapeFormat.Step, token)).Message);
 
         var notYet = Linked(Box(10, 10, 10));

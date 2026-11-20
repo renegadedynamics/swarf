@@ -66,18 +66,21 @@ public sealed class EditSweepTests
 
     /// <summary>The kinds of node added after every node and into every block: a value, a source, steps that carry a
     /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
-    /// that take one.</summary>
+    /// that take one; and, since F5, each of the four whose base is the shape its selection is of (D4): Fillet, Chamfer,
+    /// Shell and Draft, the last two by faces.</summary>
     private static readonly string[] Kinds =
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
-        "plane.offset", "axis.of-face", "op.mirror", "op.rotate",
+        "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "planed" => Planed(),
+        "selected" => Selected(),
+        "driven" => Driven(),
         "bracket" => Examples.Bracket(),
         "sketched-link" => Examples.SketchedLink(),
         "constrained-link" => Examples.ConstrainedLink(),
@@ -125,8 +128,7 @@ public sealed class EditSweepTests
         static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
         static NodeReference Ref(Node node) => new(node.Id);
         static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
-        static Call Edges(Argument of, string steps) =>
-            Selectors.Inline(Core.Selection.SelectorOf.Edges, Core.Selection.SelectorSteps.Parse(steps), of);
+        static Selector Edges(Argument of, string steps) => Sel.Edges(of, steps);
         static Argument Path(Node root, PathStep step) => new PathReference(Ref(root), [step]);
 
         // The function: bore a hole of a radius through a shape.
@@ -139,7 +141,7 @@ public sealed class EditSweepTests
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Ref(size))).WithName("plate");
 
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(plate))).WithName("eased");
-        var ease = N("op.fillet", ("shape", Ref(choice)), ("edges", Edges(Ref(choice), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
+        var ease = N("op.fillet", ("edges", Edges(Ref(choice), ".ParallelTo(Axis.Z)")), ("radius", Mm(3)));
         choice = choice.WithBlocks(Block.Of("then", ease), Block.Of("else"));
 
         var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(choice))).WithName("drilled");
@@ -152,7 +154,7 @@ public sealed class EditSweepTests
         var bored = N("fn.hole", ("shape", Ref(loop)), ("radius", Mm(3))).WithName("bored");
 
         var blank = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(4))).WithName("blank");
-        var rounded = N("op.fillet", ("shape", Ref(blank)), ("edges", Edges(Ref(blank), ".ParallelTo(Axis.Z)")), ("radius", Mm(2)));
+        var rounded = N("op.fillet", ("edges", Edges(Ref(blank), ".ParallelTo(Axis.Z)")), ("radius", Mm(2)));
         var lid = N(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", blank, rounded));
 
         var raised = N("op.move", ("shape", Ref(lid)), ("by", Literals.Vector(0, 0, 6))).WithName("raised");
@@ -177,8 +179,7 @@ public sealed class EditSweepTests
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static NodeReference Ref(Node node) => new(node.Id);
         static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
-        static Call Faces(Argument of, string steps) =>
-            Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(steps), of);
+        static Selector Faces(Argument of, string steps) => Sel.Faces(of, steps);
 
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
         var drill = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
@@ -194,6 +195,103 @@ public sealed class EditSweepTests
         var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
         var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
         return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
+    }
+
+    /// <summary>
+    /// Selections and the four operations that work on one (D4; pull request F5): a plate whose upright edges are a
+    /// named selection, an Edges node, which a Fillet takes by name, so its solid is the one that node selects of; a
+    /// Chamfer of that, by a selector written into it; a second solid shelled, and moved aside; a third drafted; and a
+    /// Faces node of the drafted solid's top, which an Extrude takes and joins to it. So deleting, duplicating, moving,
+    /// splicing and pasting each of them, and adding beside them, are swept.
+    /// </summary>
+    public static Graph Selected()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        var corners = N("select.edges", ("select", Sel.Edges(Ref(plate), ".ParallelTo(Axis.Z)"))).WithName("corners");
+        var eased = N("op.fillet", ("edges", Ref(corners)), ("radius", Mm(3))).WithName("eased");
+        var bevelled = N("op.chamfer", ("edges", Sel.Edges(Ref(eased), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("bevelled");
+        var tray = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("tray");
+        var hollow = N("op.shell", ("openings", Sel.Faces(Ref(tray), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)),
+                       ("side", new Literal(new ChoiceValue("inside")))).WithName("hollow");
+        var aside = N("op.move", ("shape", Ref(hollow)), ("by", Literals.Vector(60, 0, 0))).WithName("aside");
+        var block = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
+        var drafted = N("op.draft", ("faces", Sel.Faces(Ref(block), ".GroupBy(Axis.Z)[1]")), ("angle", new Literal(new NumberValue(3, Dimension.Angle)))).WithName("drafted");
+        var top = N("select.faces", ("select", Sel.Faces(Ref(drafted), ".GroupBy(Axis.Z).Last()"))).WithName("top");
+        var raised = N("op.extrude", ("faces", Ref(top)), ("distance", Mm(2)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(drafted))).WithName("raised");
+        var lifted = N("op.move", ("shape", Ref(raised)), ("by", Literals.Vector(0, 0, 20)));
+        var stacked = N("op.join", ("target", Ref(bevelled)), ("tool", Ref(lifted))).WithName("stacked");
+        var whole = N("op.join", ("target", Ref(stacked)), ("tool", Ref(aside))).WithName("whole");
+        return Graph.Of(plate, corners, eased, bevelled, tray, hollow, aside, block, drafted, top, raised, lifted, stacked, whole);
+    }
+
+    /// <summary>
+    /// What the review of F5 found no graph here held: a selector whose step takes a reference (which group, from a
+    /// number node); an Edges node used by two operations, one of them a branch; a selector in a loop's body, of the
+    /// loop's running result; and a selector in a function's body, of the function's input. So every edit is swept
+    /// over references inside a selector's steps, over a selection shared by two nodes, and over selectors whose
+    /// shape is what a block works on.
+    /// </summary>
+    public static Graph Driven()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        // The function: round the bottom edges of what it is given.
+        var soften = new Function("fn.soften", "Soften", [new FunctionInput("shape", ValueKind.Part)],
+            [N("op.fillet", ("edges", Sel.Edges(new Input("shape"), ".GroupBy(Axis.Z).First()")), ("radius", Mm(0.5)))]);
+
+        var which = N("value.number", ("kind", new Literal(new ChoiceValue("number"))), ("value", Plain(1))).WithName("which");
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        // One end's upright edges, the end the number says: a step that takes a reference.
+        var uprights = new Selector(Core.Selection.Selects.Edges, Ref(plate),
+            Core.Selection.SelectorSteps.Of([new Core.Selection.ParallelStep(Core.Selection.SelectorStep.Axis("Z")),
+                                             Core.Selection.GroupStep.AlongAxis(Core.Selection.SelectorStep.Axis("X"), Ref(which))]), null);
+        var corners = N("select.edges", ("select", uprights)).WithName("corners");
+        // Two operations take the one selection: the chain's fillet, and a lighter one that branches off and is moved aside.
+        var eased = N("op.fillet", ("edges", Ref(corners)), ("radius", Mm(3))).WithName("eased");
+        var lighter = N("op.fillet", ("edges", Ref(corners)), ("radius", Mm(1))).WithName("lighter");
+        var aside = N("op.move", ("shape", Ref(lighter)), ("by", Literals.Vector(0, 50, 0))).WithName("aside");
+        // Each pass raises the top face of the running result by a millimetre.
+        var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(eased))).WithName("stepped");
+        loop = loop.WithBlocks(Block.Of("body", N("op.extrude", ("faces", Sel.Faces(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(1)),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(loop))).WithName("pass")));
+        var soft = N("fn.soften", ("shape", Ref(loop))).WithName("soft");
+        var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
+        var last = N("op.move", ("shape", Ref(whole)), ("by", Literals.Vector(0, 0, 1)));
+        return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
+    }
+
+    [Fact]
+    public async Task The_driven_graph_works_and_every_selector_in_it_remembers_what_it_selects()
+    {
+        var graph = await Sel.Filled(Driven());
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+        Assert.All(graph.Nodes.Where(n => n.Operation != "op.join"), n => Assert.Empty(results[n.Id].Warnings));
+        // In the graph, in the loop's body and in the function's body: none is left owed.
+        Assert.Equal(3, Selectors.All(graph).Count());
+        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 6, not the plate's 5.
+        Assert.Equal([0, 0, 6], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Centre);
+    }
+
+    [Fact]
+    public async Task The_selected_graph_works_and_has_each_of_the_four_operations_and_both_selector_nodes()
+    {
+        var graph = await Sel.Filled(Selected());
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+        // The solids are joined apart, which is said; no selector warns: each remembers what it selected.
+        Assert.All(graph.Nodes.Where(n => n.Operation != "op.join"), n => Assert.Empty(results[n.Id].Warnings));
+        Assert.Subset(graph.Nodes.Select(n => n.Operation).ToHashSet(), new HashSet<string> { "op.fillet", "op.chamfer", "op.shell", "op.draft", "select.edges", "select.faces" });
     }
 
     [Fact]
@@ -220,8 +318,11 @@ public sealed class EditSweepTests
     [MemberData(nameof(Graphs))]
     public async Task After_any_add_delete_duplicate_move_or_paste_no_node_uses_something_different_unsaid(string name)
     {
-        var graph = GraphOf(name);
+        // Each graph as the app holds one: every selector with what it selected when made (D6), which the store fills
+        // at the first good result. Without it every selector would warn that it remembers nothing, and the first tool
+        // to settle the graph would fill them all, which is no edit's doing.
         var evaluator = new Evaluator();
+        var graph = await Sel.Filled(GraphOf(name), evaluator);
         var before = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
@@ -322,7 +423,18 @@ public sealed class EditSweepTests
         {
             edits++;
             Assert.NotSame(graph, after.Graph);
-            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
+            IReadOnlyList<string> problems;
+            int nodes;
+            try
+            {
+                (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
+            }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException)
+            {
+                // What the sweep was doing when it couldn't go on, so a failure deep in a measure names its edit.
+                throw new Xunit.Sdk.XunitException($"{name}, {edit}: {e.Message}");
+            }
+
             compared += nodes;
             failures.AddRange(problems.Select(p => $"{edit}: {p}"));
 
@@ -604,7 +716,7 @@ public sealed class EditSweepTests
 
         // "The node above", as it once was: a node put between two others hands the one below something else, in silence.
         var cylinder = Node.Create("part.cylinder", 1);
-        var arguments = corners.Arguments.SetItem("shape", new NodeReference(cylinder.Id));
+        var arguments = corners.Arguments.SetItem("edges", Sel.In(corners) with { Of = new NodeReference(cylinder.Id) });
         var relinked = graph.InsertAfter(plate.Id, cylinder).Replace(corners with { Arguments = arguments });
         Assert.Contains(await Of(at with { Graph = relinked }), p => p.EndsWith("uses something different, and it wasn't said.", StringComparison.Ordinal));
 
@@ -627,8 +739,8 @@ public sealed class EditSweepTests
         Assert.Contains(await Of(deleted, corners.Id, "Delete it?"), p => p.Contains("doesn't name it", StringComparison.Ordinal));
 
         // What is said must be true: an account naming the fillet as now using the chamfer, where it doesn't.
-        var untrue = added with { Graph = added.Graph.Replace(added.Graph[corners.Id].WithArgument("shape", new NodeReference(plate.Id))) };
-        Assert.Contains(await Of(untrue), p => p.StartsWith("it says corners's shape is now", StringComparison.Ordinal) || p.Contains("and it isn't.", StringComparison.Ordinal));
+        var untrue = added with { Graph = added.Graph.Replace(added.Graph[corners.Id].WithArgument("edges", Sel.In(added.Graph[corners.Id]) with { Of = new NodeReference(plate.Id) })) };
+        Assert.Contains(await Of(untrue), p => p.StartsWith("it says corners's edges is now", StringComparison.Ordinal) || p.Contains("and it isn't.", StringComparison.Ordinal));
 
         // A plain move refused for no reason: moved alone, a node nothing uses and that uses nothing harms nothing, and the
         // check says so; one moved below what uses it is harm, and the check finds the reason.
@@ -817,7 +929,7 @@ public sealed class EditSweepTests
             var uses = change.Now switch
             {
                 NodeReference r => r.Node == added,
-                Call c => c.Arguments.GetValueOrDefault("shape") is NodeReference { } r && r.Node == added,
+                Selector selector => selector.Of is NodeReference { } r && r.Node == added,
                 _ => false,
             };
             if (!uses)

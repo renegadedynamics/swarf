@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,11 +30,21 @@
       "id": "htmf24yaye",
       "operation": "select.edges",
       "arguments": {
-        "shape": {
-          "node": "m4pma7t6pv"
-        },
-        "steps": {
-          "text": ".GroupBy(ShapeKey.Radius).Last()"
+        "select": {
+          "select": "edges",
+          "of": {
+            "node": "m4pma7t6pv"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "by": "radius",
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": "unset"
         }
       }
     }

@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 7;
+    public const int Draft = 8;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -259,6 +259,9 @@ public static class GraphFile
                 WriteArguments(w, c.Operation, c.Arguments, registry);
                 w.WriteEndObject();
                 break;
+            case Selector s:
+                WriteSelector(w, s, registry);
+                break;
             case Literal l:
                 WriteLiteral(w, l);
                 break;
@@ -280,6 +283,127 @@ public static class GraphFile
             default:
                 throw new InvalidOperationException($"An argument of an unknown kind: {argument.GetType().Name}.");
         }
+    }
+
+    /// <summary>
+    /// A selector (D4 to D6 of docs/format-4.md): what it selects, the shape it selects of, its steps as data, and what
+    /// it selected when made. All four are always written: a selector with no rule yet has <c>"steps": "unset"</c>, and
+    /// one that remembers nothing <c>"expect": "unset"</c>, so neither is ever simply absent.
+    /// <code>{"select": "edges", "of": {"node": "…"}, "steps": [{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}],
+    ///  "expect": {"count": 4, "types": ["line"], "box": {"centre": [0, 0, 0], "size": [30, 20, 10]}}}</code>
+    /// </summary>
+    private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
+    {
+        w.WriteStartObject();
+        w.WriteString("select", selector.Selects == Selection.Selects.Edges ? "edges" : "faces");
+        w.WritePropertyName("of");
+        WriteArgument(w, selector.Of, registry);
+        if (selector.Steps is not { } steps)
+        {
+            w.WriteString("steps", Unset);
+        }
+        else
+        {
+            w.WriteStartArray("steps");
+            if (steps.Numbers is { } numbers)
+            {
+                w.WriteStartObject();
+                w.WriteString("step", "numbered");
+                w.WriteStartArray("numbers");
+                foreach (var n in numbers)
+                {
+                    w.WriteNumberValue(n);
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+
+            foreach (var step in steps.Steps)
+            {
+                w.WriteStartObject();
+                switch (step)
+                {
+                    case Selection.TypeStep type:
+                        w.WriteString("step", "type");
+                        w.WriteString("is", Selection.SelectorKeys.Of(type.Is));
+                        break;
+                    case Selection.ParallelStep parallel:
+                        w.WriteString("step", "parallel");
+                        w.WritePropertyName("to");
+                        WriteArgument(w, parallel.To, registry);
+                        break;
+                    case Selection.GroupStep group:
+                        w.WriteString("step", "group");
+                        if (group.Along is { } along)
+                        {
+                            w.WritePropertyName("along");
+                            WriteArgument(w, along, registry);
+                        }
+                        else
+                        {
+                            w.WriteString("by", Selection.SelectorKeys.Of(group.By!.Value));
+                        }
+
+                        w.WritePropertyName("take");
+                        WriteArgument(w, group.Take, registry);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
+        if (selector.Expect is not { } expect)
+        {
+            w.WriteString("expect", Unset);
+        }
+        else
+        {
+            w.WriteStartObject("expect");
+            w.WriteNumber("count", expect.Count);
+            w.WriteStartArray("types");
+            foreach (var type in expect.Types)
+            {
+                w.WriteStringValue(type);
+            }
+
+            w.WriteEndArray();
+            w.WriteStartObject("box");
+            WriteNumbers(w, "centre", expect.Centre);
+            WriteNumbers(w, "size", expect.Size);
+            w.WriteEndObject();
+            if (expect is { FrameX: { } x, FrameNormal: { } normal })
+            {
+                // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
+                w.WriteStartObject("frame");
+                WriteNumbers(w, "x", x);
+                WriteNumbers(w, "normal", normal);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
+    private const string Unset = "unset";
+
+    private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
+    {
+        w.WriteStartArray(name);
+        foreach (var x in numbers)
+        {
+            w.WriteNumberValue(x);
+        }
+
+        w.WriteEndArray();
     }
 
     private static void WriteLiteral(Utf8JsonWriter w, Literal literal)
@@ -687,6 +811,11 @@ public static class GraphFile
             return new Call(String(e, "call", where), version, Arguments(e, where));
         }
 
+        if (e.TryGetProperty("select", out _))
+        {
+            return Selector(e, where);
+        }
+
         if (e.TryGetProperty("number", out var number))
         {
             // As typed, with its unit (D8); a number with no unit is a plain one: a count, a factor.
@@ -748,6 +877,173 @@ public static class GraphFile
 
         var fields = string.Join(", ", e.EnumerateObject().Select(f => $"\"{f.Name}\""));
         throw new GraphFileException($"{where}: not an argument Swarf knows{(fields.Length > 0 ? $" (it has {fields})" : "")}.");
+    }
+
+    /// <summary>
+    /// A selector (D4 to D6): its four fields, all required. One with no <c>"expect"</c> is refused: a selector is never
+    /// stored without what it selected when made, or the word that it has none (<c>"unset"</c>), and the same for its
+    /// steps. A step this Swarf doesn't know is refused by name, as anything unknown is.
+    /// </summary>
+    private static Selector Selector(JsonElement e, string where)
+    {
+        Fields(e, where, "select", "of", "steps", "expect");
+        var selects = String(e, "select", where) switch
+        {
+            "edges" => Selection.Selects.Edges,
+            "faces" => Selection.Selects.Faces,
+            var other => throw new GraphFileException($"{where}: a selector selects \"edges\" or \"faces\", not \"{other}\"."),
+        };
+        var of = e.TryGetProperty("of", out var shape)
+            ? Argument(shape, $"{where}, the selector's shape")
+            : throw new GraphFileException($"{where}: a selector needs \"of\", the shape it selects of.");
+
+        if (!e.TryGetProperty("steps", out var stepsElement))
+        {
+            throw new GraphFileException($"{where}: a selector needs \"steps\": a list of steps, or \"unset\" where no rule is chosen yet.");
+        }
+
+        Selection.SelectorSteps? steps;
+        if (stepsElement.ValueKind == JsonValueKind.String && stepsElement.GetString() == Unset)
+        {
+            steps = null;
+        }
+        else if (stepsElement.ValueKind == JsonValueKind.Array)
+        {
+            steps = Steps(stepsElement, where);
+        }
+        else
+        {
+            throw new GraphFileException($"{where}: a selector's \"steps\" is a list of steps, or \"unset\" where no rule is chosen yet.");
+        }
+
+        if (!e.TryGetProperty("expect", out var expectElement))
+        {
+            throw new GraphFileException(
+                $"{where}: a selector needs \"expect\", what it selected when it was made, or \"unset\" where that isn't recorded: it is never left out.");
+        }
+
+        Selection.Expectation? expect;
+        if (expectElement.ValueKind == JsonValueKind.String && expectElement.GetString() == Unset)
+        {
+            expect = null;
+        }
+        else if (expectElement.ValueKind == JsonValueKind.Object)
+        {
+            expect = Expect(expectElement, $"{where}, what it selected when made");
+        }
+        else
+        {
+            throw new GraphFileException($"{where}: a selector's \"expect\" is an object (what it selected when made), or \"unset\".");
+        }
+
+        return new Selector(selects, of, steps, expect);
+    }
+
+    private static Selection.SelectorSteps Steps(JsonElement list, string where)
+    {
+        var steps = new List<Selection.SelectorStep>();
+        int[]? numbers = null;
+        var n = 0;
+        foreach (var step in list.EnumerateArray())
+        {
+            n++;
+            var here = $"{where}, step {n}";
+            if (step.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: a step is an object, such as {{\"step\": \"type\", \"is\": \"line\"}}.");
+            }
+
+            var kind = String(step, "step", here);
+            if (numbers is not null || kind == "numbered" && steps.Count > 0)
+            {
+                throw new GraphFileException($"{where}: a \"numbered\" step stands alone: it is the selector's only step.");
+            }
+
+            switch (kind)
+            {
+                case "type":
+                    Fields(step, here, "step", "is");
+                    var type = String(step, "is", here);
+                    steps.Add(new Selection.TypeStep(Selection.SelectorKeys.Type(type) ?? throw new GraphFileException(
+                        $"{here}: \"{type}\" isn't a geometry type ({Selection.SelectorKeys.Types}).")));
+                    break;
+                case "parallel":
+                    Fields(step, here, "step", "to");
+                    steps.Add(new Selection.ParallelStep(Argument(Property(step, "to", here, JsonValueKind.Object), $"{here}, its axis")));
+                    break;
+                case "group":
+                    Fields(step, here, "step", "along", "by", "take");
+                    // Which group is an argument, written as arguments are anywhere (D5), so it can be a loop's pass.
+                    if (!step.TryGetProperty("take", out var taken) || taken.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new GraphFileException($"{here}: a group step needs \"take\", which group, written as an argument: {{\"number\": -1}} is the last.");
+                    }
+
+                    var take = Argument(taken, $"{here}, its place");
+                    var (along, by) = (step.TryGetProperty("along", out var a), step.TryGetProperty("by", out _));
+                    if (along == by)
+                    {
+                        throw new GraphFileException($"{here}: a group is taken \"along\" an axis or \"by\" a measure: one of them, not {(along ? "both" : "neither")}.");
+                    }
+
+                    if (along)
+                    {
+                        steps.Add(Selection.GroupStep.AlongAxis(Argument(a, $"{here}, its axis"), take));
+                    }
+                    else
+                    {
+                        var measure = String(step, "by", here);
+                        steps.Add(Selection.GroupStep.ByMeasure(Selection.SelectorKeys.Measure(measure) ?? throw new GraphFileException(
+                            $"{here}: \"{measure}\" isn't a measure ({Selection.SelectorKeys.Measures})."), take));
+                    }
+
+                    break;
+                case "numbered":
+                    Fields(step, here, "step", "numbers");
+                    numbers = [.. Property(step, "numbers", here, JsonValueKind.Array).EnumerateArray().Select(x =>
+                        x.ValueKind == JsonValueKind.Number && x.TryGetInt32(out var i) && i >= 0
+                            ? i
+                            : throw new GraphFileException($"{here}: a number is an edge's or a face's place in the solid, a whole number from 0."))];
+                    if (numbers.Length == 0)
+                    {
+                        throw new GraphFileException($"{here}: a \"numbered\" step needs at least one number.");
+                    }
+
+                    break;
+                default:
+                    throw new GraphFileException($"{here}: unknown step \"{kind}\".");
+            }
+        }
+
+        return numbers is not null ? Selection.SelectorSteps.Numbered(numbers) : Selection.SelectorSteps.Of(steps);
+    }
+
+    private static Selection.Expectation Expect(JsonElement e, string where)
+    {
+        Fields(e, where, "count", "types", "box", "frame");
+        var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
+            .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
+        var box = Property(e, "box", where, JsonValueKind.Object);
+        Fields(box, $"{where}, its box", "centre", "size");
+        var expect = new Selection.Expectation(Int(e, "count", where), types, Three(box, "centre", $"{where}, its box"), Three(box, "size", $"{where}, its box"));
+        if (!e.TryGetProperty("frame", out var frame))
+        {
+            return expect;
+        }
+
+        if (frame.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: \"frame\" must be an object, with the frame's x and normal.");
+        }
+
+        Fields(frame, $"{where}, its frame", "x", "normal");
+        return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
+    }
+
+    private static double[] Three(JsonElement owner, string name, string where)
+    {
+        var numbers = Property(owner, name, where, JsonValueKind.Array).EnumerateArray().Select(x => Number(x, where)).ToArray();
+        return numbers.Length == 3 ? numbers : throw new GraphFileException($"{where}: \"{name}\" is three numbers, [x, y, z].");
     }
 
     /// <summary>

@@ -39,9 +39,11 @@ public static class McpTools
         loop, group or function gives. `duplicate` copies a node with its blocks; nothing uses the copy until you set
         an input to it. `move` never changes an input: what the node uses comes up with it and what uses it goes down
         with it, the reply lists them, and a move that can't keep every input is refused saying why; to change an input,
-        `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a loop's From), the nearest node above
-        it that gives what the lead takes (a Number or a selector node between is stepped over), unless you give that
-        input; `above` in an argument is shorthand for the node before, read once, when you give it. A Join, Cut or
+        `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a fillet's edges, a loop's From), the nearest node above
+        it that gives what the lead takes, unless you give that input. A Number between is stepped over, and so is a
+        selector node, except by a node whose lead is a selection: a Fillet, a Chamfer, a Shell or a Draft added after
+        an Edges or a Faces node takes that node as its edges or faces, works on the solid that node selects of, and
+        can't be spliced (to change the solid, set the Edges node's select); `above` in an argument is shorthand for the node before, read once, when you give it. A Join, Cut or
         Intersect leads from its tool: leave the tool to the node before, or give it, and its target is the nearest
         solid above it that the tool wasn't made from; give both when in doubt, and read them back in the reply. An if,
         a switch and a loop work on their From: an empty branch gives
@@ -56,7 +58,7 @@ public static class McpTools
         If's condition, or a value.boolean, Yes or no, node),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. A plane is XY, XZ or YZ
+        edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default. A plane is XY, XZ or YZ
         (normals +Z, -Y, +X, as Kerf has them), moved along its normal as XY + 5 mm, a plane node (@plane1), or one flat
         face (faces(@plate: .GroupBy(Axis.Z).Last())), whose frame is Swarf's: origin the model's dropped onto it, X
         along the model's X on a face nearer flat than upright, else Y up the model's Z. An axis is X, Y or Z, one moved
@@ -69,9 +71,28 @@ public static class McpTools
         number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
         angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
         width * width, 1/2 in, rounding a length) are refused, saying what to write. Never write a decimal comma:
-        (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
-        (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
-        edges); `selection` gives selectors for what the maker has picked in Swarf's view.
+        (2,5, 0, 1) is four numbers.
+
+        Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
+        is plate's vertical edges; faces(@plate: .GroupBy(Axis.Z).Last()) its top face. First the shape: @name, above
+        (the node before), a path (@parts[0]) or input(name); with none named it is the node before. Then a colon and
+        the steps, which are Kerf's: .Where(GeomType.Line), .ParallelTo(Axis.Z), .GroupBy(Axis.Z).Last() (or .First(),
+        [1], [^2]; or by a measure, .GroupBy(ShapeKey.Length).Last()), and .Numbered(3, 7), alone, which always warns.
+        No steps, edges(@plate), is all of them. Which group is taken may be a number from elsewhere, in the brackets:
+        .GroupBy(Axis.X)[pass(@holes)] is a loop's pass, [@count] a number node. A Fillet, a Chamfer, a Shell and a
+        Draft have no shape of their own: they work on the solid their edges, openings or faces are selected of. That
+        is the step before, as for any step: leave the selector out, or write edges(above: .ParallelTo(Axis.Z)).
+        Name an earlier solid (edges(@plate: …)) only when you mean to work on that one: every step after it is then
+        left out of the result, and the reply says nothing uses it. shape= is refused. An Edges or a Faces node is a
+        named selector (select=edges(@plate: .ParallelTo(Axis.Z))), used by name (edges=@uprights). A selector is
+        printed exactly as it is read, so what a reply shows can be set back, and setting it back as printed changes
+        nothing. It remembers what it selected when it was first worked out: if a change above makes it select
+        something quite different, its node warns (swarf.selection-changed); look (`picture`, `describe`), and if the
+        new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
+        it remembered 4). Nothing else replaces what a selector remembers. edges(@plate: unset) is a selector with
+        no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
+        and warns (swarf.nothing-chosen), and anything else says it needs them. `selection` gives selectors for what
+        the maker has picked in Swarf's view.
 
         Real objects: find their true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF,
         which you can read, drawings and all) beats a description; use the maker's own pictures or drawings when they give
@@ -134,19 +155,24 @@ public static class McpTools
             "Then the counts (as Swarf's problems list counts them) and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Check()));
-        Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (Numbers and selector nodes are stepped over); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, and when it changes what an if, a loop, a group, a list or a function gives.",
+        Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (a Number is stepped over, and so is a selector node, except by a node that takes a selection: a Fillet added after an Edges node takes that node as its edges); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, when it leaves an earlier step with nothing using it (a Fillet of an earlier solid passes over every step since: \"Nothing uses drilled now: rounded works on plate, the step before it\"), and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
-             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
+             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(@plate: .GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
              [Description("Add it after this node (name or place).")] string? after = null,
              [Description("Add it at the end of this block (6.body) or function body (hole:).")] string? into = null,
              [Description("A name for the node, for other nodes to refer to.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Add(operation, arguments, after, into, name)));
-        Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default.",
+        Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default. A selector given another shape or other steps is another selector: the reply says what it selects, and it remembers that. One set again as it is printed is the selector it was, and keeps what it remembers: to accept a selection that has changed, use `remember`.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Set(node, arguments)));
+        Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
+            ([Description("The node: its name, or its place.")] string node,
+             [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.Remember(node, parameter)));
         Add("name", "Names a node, or clears its name.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The new name; leave out to clear it.")] string? name = null,
@@ -232,12 +258,9 @@ public static class McpTools
             var files = new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
             var before = files.State.Graph;
             var said = await work(new AssistantTools(files)).ConfigureAwait(false);
-            if (!ReferenceEquals(before, files.State.Graph))
-            {
-                await GraphFiles.Save(file, files.State.Graph).ConfigureAwait(false);
-            }
-
-            return Text(said);
+            // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6).
+            var note = await GraphFiles.SaveIfEdited(file, files, before).ConfigureAwait(false);
+            return Text(note is null ? said : $"{said.TrimEnd()}\n{note}");
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
         {
@@ -307,10 +330,10 @@ public static class McpTools
         lines.Add($"Picked: {kinds[0].ToString().ToLowerInvariant()}{(numbers.Length == 1 ? "" : "s")} {string.Join(", ", numbers.Select(x => x.ToString(CultureInfo.InvariantCulture)))} of {where}.");
         if (source is { } from && kinds is [ElementKind.Edge] or [ElementKind.Face] && Shown.ShapeOf(s.ResultOf(from)) is Kerf.Modeling.Part or Kerf.Modeling.Sketch)
         {
-            var of = kinds[0] == ElementKind.Edge ? SelectorOf.Edges : SelectorOf.Faces;
+            var of = kinds[0] == ElementKind.Edge ? Selects.Edges : Selects.Faces;
             var shape = Shown.ShapeOf(s.ResultOf(from))!;
             var found = SelectorSearch.Suggest(shape, of, numbers, count: 3);
-            var word = of == SelectorOf.Edges ? "edges" : "faces";
+            var word = of == Selects.Edges ? "edges" : "faces";
             lines.Add(found.Count == 0
                 ? $"No selector picks exactly these; by number (which Swarf warns about): {word}(@{Addresses.Of(s.Graph, from)}: .Numbered({string.Join(", ", numbers)}))."
                 : $"Selectors for exactly these: {string.Join("; ", found.Select(f => $"{word}(@{Addresses.Of(s.Graph, from)}: {f})"))}.");

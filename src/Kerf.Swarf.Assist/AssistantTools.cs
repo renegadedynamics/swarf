@@ -153,6 +153,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         var parts = new List<string> { kind };
+        // Edges or faces are given by a selector, which names the shape it selects of (D4 of docs/format-4.md).
+        if (Chain.IsSelection(p.Kind))
+        {
+            var word = p.Kind == ValueKind.Edges ? "edges" : "faces";
+            parts.Add(BuiltIn.IsSelectorNode(op.Id)
+                ? $"a selector, which names the shape and then its steps: {word}(@plate: .GroupBy(Axis.Z).Last())"
+                : $"a selector, which names the shape and then its steps, {word}(@plate: .GroupBy(Axis.Z).Last()), or a selector node by name (@{word}1)" +
+                  (op.Chain.Base == p.Name ? "; the solid they are selected of is the one this works on" : ""));
+        }
+
         if (p.Choices is { Count: > 0 } choices)
         {
             parts.Add($"one of {string.Join(", ", choices.Select(o => o.Name))}");
@@ -169,7 +179,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         else if (p.Lead)
         {
-            parts.Add("a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
+            parts.Add(Chain.IsSelection(p.Kind)
+                ? "a new node is given a selection of the nearest shape above it (the node before it, as a rule), unless you give another"
+                : "a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
         }
         else if (Commands.Swappable(op) is var (_, target) && target == p.Name)
         {
@@ -376,6 +388,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Add(string operation, IReadOnlyDictionary<string, string>? arguments = null, string? after = null, string? into = null,
                                   string? name = null, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         // A starter sketch by its name (docs/sketch-nodes.md, part 3): a sketch holding the shape, its sizes from the arguments.
         string? drawing = null;
         if (Starter(operation) is { } starter)
@@ -463,6 +476,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>Sets some of a node's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>
     public async Task<string> Set(string node, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         var op = Commands.OperationOf(Graph, Registry, Graph[id].Operation) ?? throw new AssistException($"Swarf doesn't know node {node}'s operation.");
         Edit(s => SetAll(s, id, op, arguments));
@@ -482,6 +496,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// The reply lists every input changed or left missing (Commands.DeleteNode).</summary>
     public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         var said = Line(Graph[id]);
         Edit(s => Commands.DeleteNode(s, id, Registry));
@@ -493,6 +508,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// copy and its references outwards kept (D2 of docs/format-4.md). Nothing uses the copy until an input is set to it.</summary>
     public async Task<string> Duplicate(string node, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         NodeId? copy = null;
         Edit(s =>
@@ -554,10 +570,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
         }
 
-        var unused = told.Unused.Where(id => Graph.Find(id) is not null).Select(Named).ToList();
-        if (unused.Count > 0)
+        // As the app says it: what the call left with a result nothing uses, and where a step just added is why.
+        if (Telling.Unused(Graph, Registry, told, Named) is { } unused)
         {
-            lines.Add($"Nothing uses {Telling.Listed(unused)}.");
+            lines.Add(unused);
         }
 
         if (Telling.Parameters(Graph, told) is { } order)
@@ -577,6 +593,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         IReadOnlyList<NodeId> carried = [];
         var before = Graph;
@@ -729,7 +746,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         foreach (var (parameter, text) in ordered)
         {
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
+                    ?? throw new AssistException(NoParameter(op, parameter));
+            // A selector written again with the shape and steps it has is the selector it was, and keeps what it
+            // remembers (Commands.SetArgument): to accept a changed selection an assistant says so, with `remember`.
             var given = ArgumentText.Parse(s.Graph, p, text, id);
 
             if (given.Target is { } target)
@@ -755,6 +774,24 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return s;
+    }
+
+    // What the tools say of a parameter an operation hasn't got. A Fillet, a Chamfer, a Shell and a Draft have no shape
+    // of their own (D4 of docs/format-4.md): they work on the solid their selection is of, so a shape given to one is
+    // refused saying where the solid goes, never dropped.
+    private static string NoParameter(Operation op, string parameter)
+    {
+        var parameters = $"its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}";
+        if (parameter.Equals("shape", StringComparison.OrdinalIgnoreCase) && op.Chain.Base is { } name && op.Parameter(name) is { } selection &&
+            Chain.IsSelection(selection.Kind))
+        {
+            var word = selection.Kind == ValueKind.Edges ? "edges" : "faces";
+            return $"{op.DisplayName} has no shape of its own: it works on the solid its {selection.DisplayName.ToLowerInvariant()} are selected of, " +
+                   $"which is the step before unless you say otherwise: {selection.Name}={word}(above: .GroupBy(Axis.Z).Last()), or leave {selection.Name} out. " +
+                   $"Naming an earlier solid ({word}(@plate: …)) works on that one, and leaves every step after it out of the result; {parameters}.";
+        }
+
+        return $"{op.DisplayName} has no parameter \"{parameter}\"; {parameters}.";
     }
 
     // What a Number's value says it is, without a kind to go by: a number's unit, or what a sum or a name measures; null
@@ -915,8 +952,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 throw new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
             }
 
-            // What this call said, if anything: an account left from an earlier edit isn't this call's to report.
-            _said = ReferenceEquals(a.Told, s.Told) ? null : a.Told;
+            // What this call said, if anything: an account left from an earlier edit isn't this call's to report. A call
+            // is several commands, and the last to say something would hide what an earlier one left unused: so what the
+            // whole call left with a result nothing uses is worked out here, across it (D2, rule 4).
+            var told = ReferenceEquals(a.Told, s.Told) ? null : a.Told;
+            // Of what the commands said was left unused, only a node the call made is the call's (a new node nothing
+            // uses); what a command left unused halfway (the node a new fillet led from before its edges were set) isn't.
+            var left = Deleting.LeftUnused(s.Graph, a.Graph, Registry);
+            var unused = (told?.Unused ?? []).Where(id => s.Graph.Find(id) is null).Union(left.Unused).ToList();
+            if (unused.Count > 0 || told?.Unused.Count > 0)
+            {
+                told = (told ?? new Told()) with { Unused = unused, Passing = left.By };
+                told = told.Any ? told : null;
+                a = a with { Told = told ?? s.Told };
+            }
+
+            (_said, _before) = (told, s.Graph);
 
             // The commands inside a call each push an undo step; the call is one, back to the graph before it.
             return a with
@@ -931,15 +982,131 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
-    // What the last call said (Commands' Told), or null if it said nothing.
+    // What the last call said (Commands' Told), or null if it said nothing; and the graph before that call.
     private Told? _said;
+    private Graph? _before;
+
+    /// <summary>
+    /// Before any edit, the graph as it stands is worked out, and with it what each selector that remembers nothing is
+    /// owed (D6 of docs/format-4.md): so the edit is made to a graph whose selectors remember what they selected
+    /// before it, and a selection the edit changes warns in the reply. (The store holds to this whatever is
+    /// dispatched when; settling first makes the reply say it.)
+    /// </summary>
+    private Task Settled(CancellationToken cancellationToken) => workspace.Settle(cancellationToken);
 
     private async Task<string> Report(string did, NodeId id, CancellationToken cancellationToken)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var notes = string.Concat(_notes.Select(n => n + "\n"));
-        return $"{did} {Line(Graph[id])}\n{notes}{Changed()}{Summary()}";
+        return $"{did} {Line(Graph[id])}\n{notes}{Selecting(id)}{Changed()}{Summary()}";
     }
+
+    // What each selector the call gave a node selects now (D6): one that is new, or has another shape or other steps
+    // than it had. One the call left as it was isn't said again. Where the selector it replaced remembered something
+    // else, that is said too ("where it remembered 4"): else an assistant giving a rule that differs only in how it
+    // is written would accept a changed selection without being told.
+    private string Selecting(NodeId id)
+    {
+        if (Graph.Find(id)?.Node is not { } node)
+        {
+            return "";
+        }
+
+        var was = _before?.Find(id)?.Node is { } old ? SelectorPlace.In(old).ToDictionary(found => found.Path, found => found.Selector, StringComparer.Ordinal) : [];
+        var lines = new StringBuilder();
+        foreach (var (path, selector) in SelectorPlace.In(node))
+        {
+            var before = was.GetValueOrDefault(path);
+            if (before is not null && before.Selects == selector.Selects && Equals(before.Of, selector.Of) && Equals(before.Steps, selector.Steps))
+            {
+                continue;
+            }
+
+            if (workspace.State.SelectionAt(new SelectorPlace(id, path)) is SelectionValue { NoRule: false } selection)
+            {
+                var what = selector.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+                var replaced = before?.Expect is { } remembered && (selector.Expect ?? selection.Now) is { } now && !Equals(remembered, now)
+                    ? $", where it remembered {Remembered(remembered, now, what)}"
+                    : "";
+                lines.AppendLine(CultureInfo.InvariantCulture, $"{path} selects {selection.Summary}{(selector.Expect is null ? "" : ", and remembers them")}{replaced}.");
+            }
+        }
+
+        return lines.ToString();
+    }
+
+    /// <summary>
+    /// Remembers anew what a node's selectors select now (D6 of docs/format-4.md): the tools' "Remember this
+    /// selection". The one way an assistant accepts a changed selection, so it can't be done by accident while
+    /// setting something else. With a parameter, that input's selector; with none, every selector the node holds
+    /// that selects something other than it remembers. The reply says what changed for each: "remembered anew: 5
+    /// edges where it remembered 4".
+    /// </summary>
+    public async Task<string> Remember(string node, string? parameter = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        var held = SelectorPlace.In(Graph[id]).ToList();
+        if (held.Count == 0)
+        {
+            throw new AssistException($"Node {node} holds no selector to remember.");
+        }
+
+        if (parameter is not null)
+        {
+            held = [.. held.Where(found => found.Path.Split('/')[0].Equals(parameter, StringComparison.OrdinalIgnoreCase))];
+            if (held.Count == 0)
+            {
+                throw new AssistException($"Node {node}'s {parameter} isn't a selector; its selectors are {string.Join(", ", SelectorPlace.In(Graph[id]).Select(found => found.Path))}.");
+            }
+        }
+
+        // Every place remembered at once, by one command run on the state as it is when it runs (in the app, on the
+        // UI thread, after anything the maker did meanwhile): one undo step, and the reply says what that command did.
+        var places = held.Select(found => new SelectorPlace(id, found.Path)).ToList();
+        IReadOnlyList<Commands.Remembering> done = [];
+        Edit(s =>
+        {
+            var (after, did) = Commands.Remember(s, places);
+            done = did;
+            return after;
+        });
+
+        if (done.All(d => d.Now is null))
+        {
+            (_said, _before) = (null, null);
+            _notes.Clear();
+        }
+
+        var said = new List<string>();
+        foreach (var (place, selector, selection, remembered) in done)
+        {
+            var path = place.Path;
+            var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+            said.Add((selector, selection, remembered) switch
+            {
+                (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects, {Counted(now.Count, what)}.",
+                (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
+                (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
+                _ => $"{path}: not remembered: what it selects isn't worked out (nothing reaches it, or the model is still being worked out after a change).",
+            });
+        }
+
+        await workspace.Settle(cancellationToken).ConfigureAwait(false);
+        return $"{Line(Graph[id])}\n{string.Concat(said.Select(line => line + "\n"))}{Summary()}";
+
+        static string Counted(int count, string what) => count == 1 ? $"1 {what[..^1]}" : $"{count} {what}";
+    }
+
+    // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
+    // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
+    private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
+        was is null ? "nothing"
+        : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
+        : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
+        : "the same, a little differently placed";
 
     // ----- Seeing
 

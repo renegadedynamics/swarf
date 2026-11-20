@@ -122,9 +122,9 @@ public sealed class FromTests
     {
         // As "is error" needs: the if is given the fillet that failed, and its branch, which doesn't use it, still runs.
         var box = Box(30, 20, 10);
-        var fillet = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
         var test = Node("flow.if", ("condition", Bool(true)), ("from", Ref(fillet)));
-        var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
+        var smaller = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
         var results = await Run(Graph.Of(box, fillet, test.WithBlocks(Block.Of("then", smaller), Block.Of("else"))));
         Assert.IsType<ErrorValue>(results[fillet.Id]);
         Assert.True(VolumeOf(results[test.Id]) < 6000);
@@ -140,7 +140,7 @@ public sealed class FromTests
     public async Task What_waits_on_a_failed_From_names_its_cause_through_a_loops_running_result_and_a_function()
     {
         var box = Box(30, 20, 10);
-        var fillet = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
 
         // A loop's first pass works on its From, which failed: the body's node, and what uses the loop, name the fillet.
         var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(fillet)));

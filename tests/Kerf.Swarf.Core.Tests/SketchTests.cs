@@ -84,7 +84,7 @@ public sealed class SketchTests
             {
                 // A boss on a box's top: a circle placed on the top face, extruded and joined.
                 var box = Box(30, 30, 10);
-                var top = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")), ("fingerprint", Steps("")));
+                var top = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.Z).Last()")));
                 var circle = Disc(5);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", Ref(top)));
                 var boss = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
@@ -119,7 +119,7 @@ public sealed class SketchTests
                 var right = Rect(20, 10);
                 var moved = Node("sketch.move", ("sketch", Up), ("by", Vector(30, 0, 0)));
                 var both = Node("sketch.union", ("sketch", Ref(left)), ("tool", Up));
-                var chosen = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
+                var chosen = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.X).First()")));
                 var solid = Node("op.extrude", ("faces", Up), ("distance", Mm(5)));
                 return (Linked(left, right, moved, both, chosen, solid), 10 * 10 * 5);
             }
@@ -145,7 +145,7 @@ public sealed class SketchTests
                     Sketch("line divide (5, -10) (5, 10)\nfix divide.start\nfix divide.end"),
                     Sketch("line tail (20, 0) (30, 0)\nfix tail.start\nfix tail.end")));
                 var regions = Node("sketch.regions", ("curves", Up));
-                var left = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
+                var left = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.X).First()")));
                 var solid = Node("op.extrude", ("faces", Up), ("distance", Mm(5)));
                 return (Linked(curves, regions, left, solid), 25 * 20 * 5);
             }

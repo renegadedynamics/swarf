@@ -47,7 +47,7 @@ public sealed class InputsByIdTests
     private static bool Refers(Argument argument, NodeId id) => argument switch
     {
         NodeReference r => r.Node == id,
-        Call c => c.Arguments.Values.Any(a => Refers(a, id)),
+        Call or Selector => Nested.In(argument).Any(a => Refers(a, id)),
         _ => false,
     };
 
@@ -72,11 +72,11 @@ public sealed class InputsByIdTests
         s = AddAfter(s, plate, "value.number");
         Assert.Equal(["part.box", "value.number", "op.fillet"], s.Graph.Nodes.Select(n => n.Operation));
         Assert.Equal(inputs[fillet], Inputs(s.Graph)[fillet]); // still the plate: once it would have been handed the number
-        Assert.Equal(Ref(plate), s.Graph[fillet].Arguments["shape"]);
+        Assert.Equal(Ref(plate), Sel.Of(s.Graph[fillet]));
 
         // No longer directly after the plate: no rail, and the row names its input.
         Assert.False(Moves.Joined(s.Graph, s.Graph.Nodes, 2));
-        Assert.Equal("Fillet: plate, top edges of plate, 1 mm", Row(s, fillet));
+        Assert.Equal("Fillet: top edges of plate, 1 mm", Row(s, fillet));
         var after = await Settled(s);
         Assert.Equal(volume, Assert.IsType<PartValue>(after.ResultOf(fillet)).Part.Volume, 9);
     }
@@ -93,7 +93,7 @@ public sealed class InputsByIdTests
 
         s = AddAfter(s, box, "part.cylinder");
         Assert.Equal("box1", s.Graph[box].Name);
-        Assert.Equal("Fillet: box1, top edges of box1, 1 mm", Row(s, fillet));
+        Assert.Equal("Fillet: top edges of box1, 1 mm", Row(s, fillet));
         // The cylinder: nothing refers to it, and that is said (D2, rule 4; F3b), so it is named, as the message names it.
         Assert.Equal("cylinder1", s.Graph.Nodes[1].Name);
         Assert.Equal("Nothing uses cylinder1.", Telling.Text(s.Graph, Registry, s.Told!));
@@ -161,7 +161,7 @@ public sealed class InputsByIdTests
         var (plate, fillet) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         var before = Assert.IsType<PartValue>((await Settled(s)).ResultOf(fillet)).Part.Volume;
         s = AddAfter(s, plate, "part.cylinder");
-        Assert.Equal(Ref(plate), s.Graph[fillet].Arguments["shape"]);
+        Assert.Equal(Ref(plate), Sel.Of(s.Graph[fillet]));
         Assert.Equal(before, Assert.IsType<PartValue>((await Settled(s)).ResultOf(fillet)).Part.Volume, 9);
     }
 
@@ -175,11 +175,11 @@ public sealed class InputsByIdTests
         var (box, first, second) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.SetArgument(s, second, "shape", Ref(box)); // also the box, from further away
         var steps = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        s = Commands.AddForSelection(s, Registry, "op.fillet", SelectorOf.Edges, steps, "", box);
+        s = Commands.AddForSelection(s, Registry, "op.fillet", Selects.Edges, steps, null, box);
         var fillet = s.Graph.Nodes[1];
         Assert.Equal("op.fillet", fillet.Operation);
-        Assert.Equal(Ref(box), fillet.Arguments["shape"]);
-        Assert.Equal(Ref(box), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.False(fillet.Arguments.ContainsKey("shape")); // no shape of its own (D4): its edges are the box's
+        Assert.Equal(Ref(box), Sel.Of(fillet));
         Assert.Equal(Ref(fillet.Id), s.Graph[first].Arguments["shape"]);  // the node straight after: it works on the fillet now
         Assert.Equal(Ref(fillet.Id), s.Graph[second].Arguments["shape"]); // and so does every other below that used the box
         Assert.Equal("fillet1", s.Graph[fillet.Id].Name);
@@ -193,9 +193,9 @@ public sealed class InputsByIdTests
         var s = Add(AppState.Empty, "part.box", "op.fillet");
         var (box, fillet) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         var inputs = Inputs(s.Graph)[fillet];
-        s = Commands.AddForSelection(s, Registry, "select.edges", SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), "", box);
+        s = Commands.AddForSelection(s, Registry, "select.edges", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, box);
         Assert.Equal("select.edges", s.Graph.Nodes[1].Operation);
-        Assert.Equal(Ref(box), s.Graph.Nodes[1].Arguments["shape"]);
+        Assert.Equal(Ref(box), Sel.Of(s.Graph.Nodes[1], "select"));
         Assert.Equal(inputs, Inputs(s.Graph)[fillet]);
     }
 
@@ -254,11 +254,13 @@ public sealed class InputsByIdTests
         var (cylinder, fillet) = (s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.DeleteNode(s, cylinder);
         var node = s.Graph[fillet];
-        Assert.False(node.Arguments.ContainsKey("shape"));
-        Assert.False(Assert.IsType<Call>(node.Arguments["edges"]).Arguments.ContainsKey("shape")); // its selector's solid too
+        // Its edges were the cylinder's (D4): the selector keeps its rule, and its shape is a missing input saying what
+        // went, never the box now before it.
+        Assert.Equal(new Missing("the Cylinder it used", "the Cylinder it used"), Sel.Of(node));
         Assert.False(Moves.Joined(s.Graph, s.Graph.Nodes, 1)); // not joined to the box now before it
         var error = Assert.IsType<ErrorValue>((await Settled(s)).ResultOf(fillet));
-        Assert.Equal("Fillet needs Shape.", error.Message);
+        Assert.Equal("swarf.missing-input", error.Code);
+        Assert.Equal("The selector's shape needs a solid or a sketch: the Cylinder it used was deleted.", error.Message);
     }
 
     [Fact]
@@ -316,8 +318,7 @@ public sealed class InputsByIdTests
         var inner = s.Graph[outer].Blocks[0].Nodes[0].Id;
         s = Commands.AddInto(s, Registry, "op.fillet", inner, "nodes");
         var fillet = s.Graph[inner].Blocks[0].Nodes[0];
-        Assert.Equal(Ref(box), fillet.Arguments["shape"]); // through both groups, to the box before the outer one
-        Assert.Equal(Ref(box), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(Ref(box), Sel.Of(fillet)); // through both groups, to the box before the outer one
         Assert.Equal(box, Tree.Before(s.Graph, fillet.Id));
         Assert.Null(s.Graph[box].Name); // still the node before it, so not named
         Assert.False(s.Graph[outer].Arguments.ContainsKey("from")); // a group has no From
@@ -331,8 +332,7 @@ public sealed class InputsByIdTests
         Assert.Equal(Ref(box), s.Graph[loop].Arguments["from"]); // the loop's own lead: what its first pass works on
         s = Commands.AddInto(s, Registry, "op.fillet", loop, "body");
         var fillet = s.Graph[loop].Blocks[0].Nodes[0];
-        Assert.Equal(Ref(loop), fillet.Arguments["shape"]); // the running result
-        Assert.Equal(Ref(loop), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(Ref(loop), Sel.Of(fillet)); // the running result
         Assert.Equal(loop, Tree.Before(s.Graph, fillet.Id));
         Assert.Null(s.Graph[loop].Name); // the node before, so no name is needed
 
@@ -373,8 +373,7 @@ public sealed class InputsByIdTests
         var s = Commands.NewFunction(AppState.Empty, "Round");
         s = Commands.AddNode(s, Registry, "op.fillet");
         var fillet = Tree.Nodes(s)[0];
-        Assert.Equal(new Input("shape"), fillet.Arguments["shape"]);
-        Assert.Equal(new Input("shape"), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
+        Assert.Equal(new Input("shape"), Sel.Of(fillet));
         Assert.Null(Tree.Before(s.Graph, fillet.Id));
         // The preview has no default for a solid to work on, and says so.
         var error = Assert.IsType<ErrorValue>((await Settled(s)).ResultOf(fillet.Id));
@@ -549,7 +548,7 @@ public sealed class InputsByIdTests
         await Settle(view);
         Assert.False(Has("Rail3")); // the fillet is third now, and isn't joined to the number before it
         Assert.False(Has("Rail2"));
-        Assert.Contains("Fillet: box1, top edges of box1, 1 mm", Text("Node3"), StringComparison.Ordinal);
+        Assert.Contains("Fillet: top edges of box1, 1 mm", Text("Node3"), StringComparison.Ordinal);
         window.Close();
     }
 }

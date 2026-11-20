@@ -15,9 +15,11 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class CombiningTests
 {
+    // Each selector remembers what it selects, as one made in the app does, so a node here warns only of what the
+    // test is about.
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(await Filled(Linked(nodes)), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -69,7 +71,7 @@ public sealed class CombiningTests
         Assert.Equal("Extrude needs Target.", Assert.IsType<ErrorValue>(missing).Message);
 
         // A target that has failed doesn't matter when it isn't used.
-        var broken = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
+        var broken = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
         var value = await Last(box, broken,
             Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("new")), ("target", Ref(broken))));
         Assert.Equal(2400, PartOf(value).Volume, 6);

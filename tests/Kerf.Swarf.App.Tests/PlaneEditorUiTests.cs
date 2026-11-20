@@ -109,7 +109,7 @@ public sealed class PlaneEditorUiTests
         var mirror = view.Store.State.Graph.Nodes[^1].Id;
 
         // Picking the box's +X face, as the view does, then the picks panel's "Use for Mirror's Plane".
-        var side = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.X).Last()"), new NodeReference(plate.Id));
+        var side = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.X).Last()"), new NodeReference(plate.Id));
         view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "plane", side, registry));
         await Settle(view);
         Assert.StartsWith("the face", Find<TextBlock>(view, "Words.plane").Text);
@@ -117,7 +117,7 @@ public sealed class PlaneEditorUiTests
         Assert.IsType<PartValue>(view.Store.State.ResultOf(mirror));
 
         // A selector of every face: refused, saying what it was given, under the input.
-        var all = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(""), new NodeReference(plate.Id));
+        var all = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(""), new NodeReference(plate.Id));
         view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "plane", all, registry));
         await Settle(view);
         var refused = Find<TextBlock>(view, "Refused.plane");
@@ -163,10 +163,10 @@ public sealed class PlaneEditorUiTests
 
         // A pick given from the picks panel ends the wait.
         var plate = view.Store.State.Graph.Nodes[0].Id;
-        view.Store.Dispatch(s => Commands.UseSelection(s, registry, rotate, "axis", Core.Selection.SelectorOf.Edges,
-            Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), "", plate));
+        view.Store.Dispatch(s => Commands.UseSelection(s, registry, rotate, "axis", Core.Selection.Selects.Edges,
+            Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), null, plate));
         await Settle(view);
-        Assert.IsType<Call>(Argument(view, "axis"));
+        Assert.IsType<Selector>(Argument(view, "axis"));
         Assert.EndsWith(", pointing along +Y", Find<TextBlock>(view, "Words.axis").Text);
 
         // A plane the same: Mirror waits for a face.
@@ -191,7 +191,7 @@ public sealed class PlaneEditorUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
         var rotate = view.Store.State.Graph.Nodes[^1].Id;
         view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "axis",
-            Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".Where(GeomType.Cylinder)"), new NodeReference(bore)), registry));
+            Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".Where(GeomType.Cylinder)"), new NodeReference(bore)), registry));
         await Settle(view);
         Assert.Equal("the axis of the cylinder face of bore, pointing up (+Z)", Find<TextBlock>(view, "Words.axis").Text);
     }
@@ -208,8 +208,8 @@ public sealed class PlaneEditorUiTests
         {
             var (window, view) = Open();
             var registry = view.Store.Registry;
-            static Call Faces(NodeId of, string steps) =>
-                Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of));
+            static Selector Faces(NodeId of, string steps) =>
+                Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of));
             view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
             var plate = view.Store.State.Graph.Nodes[0].Id;
             view.Store.Dispatch(s => Commands.Rename(s, plate, "plate"));

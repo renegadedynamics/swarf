@@ -57,10 +57,10 @@ public sealed class ScopedNameTests
         var (w, tools) = await BaseAndLid();
         // A body at the top as well: inside the lid, @body is still the lid's own.
         await tools.Add("Sphere", Args(("radius", "1 mm")), name: "body", cancellationToken: Token);
-        await tools.Add("op.fillet", Args(("shape", "@body"), ("edges", "edges(@body: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")),
+        await tools.Add("op.fillet", Args(("edges", "edges(@body: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")),
                         into: "2.nodes", name: "rounded", cancellationToken: Token);
         var lid = w.State.Graph.Nodes[1].Blocks[0].Nodes;
-        Assert.Equal(new NodeReference(lid[0].Id), lid[1].Arguments["shape"]);
+        Assert.Equal(new NodeReference(lid[0].Id), Assert.IsType<Selector>(lid[1].Arguments["edges"]).Of);
 
         await tools.Set("lid.body", Args(("height", "12 mm")), Token);
         Assert.Equal(new NumberValue(12, Dimension.Length), ((Literal)w.State.Graph.Nodes[1].Blocks[0].Nodes[0].Arguments["height"]).Value);

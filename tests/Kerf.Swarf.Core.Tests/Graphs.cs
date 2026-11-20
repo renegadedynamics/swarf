@@ -77,6 +77,7 @@ internal static class S
             ? new NodeReference(b)
             : throw new InvalidOperationException($"Up in a {node.Operation} node with no node before it: give the input, or leave it out."),
         PathReference p => p with { Root = Link(p.Root, before, node) },
+        Selector s => s with { Of = Link(s.Of, before, node) },
         Call c => c with { Arguments = c.Arguments.ToSchematiqDictionary(a => a.Key, a => Link(a.Value, before, node), StringComparer.Ordinal) },
         _ => argument,
     };
@@ -86,8 +87,56 @@ internal static class S
 
     public static Node Node(string operation, params (string, Argument)[] arguments) => Graphs.Node.Create(operation, VersionOf(operation), arguments);
 
-    /// <summary>A selector's steps, in Kerf's text.</summary>
-    public static Literal Steps(string text) => new(new TextValue(text));
+    /// <summary>
+    /// A selector (D4 of docs/format-4.md) of a shape's edges (<c>select.edges</c>) or faces (<c>select.faces</c>), its
+    /// steps written as the tools' text writes them (none: every one; null: no rule yet). It remembers nothing unless
+    /// <paramref name="expect"/> is given, so its node warns of that: a test that counts warnings gives it what it
+    /// selects, or asks <see cref="Filled"/> to.
+    /// </summary>
+    public static Selector Select(string selector, Argument of, string? steps = "", Selection.Expectation? expect = null) =>
+        new(selector == Operations.BuiltIn.SelectEdges ? Selection.Selects.Edges : Selection.Selects.Faces, of,
+            steps is null ? null : Selection.SelectorSteps.Parse(steps), expect);
+
+    /// <summary>A selector node: a named selection of a shape's edges or faces.</summary>
+    public static Node Selecting(string selector, Argument of, string? steps = "", Selection.Expectation? expect = null) =>
+        Node(selector, ("select", Select(selector, of, steps, expect)));
+
+    /// <summary>
+    /// A graph with every selector that has a rule and remembers nothing given what it selects now, as the app fills one
+    /// from its graph's own evaluation (D6): so a test's nodes warn only of what the test is about. A selector whose
+    /// shape has no good result is left as it is.
+    /// </summary>
+    public static async Task<Graph> Filled(Graph graph)
+    {
+        var results = await new Evaluation.Evaluator().Evaluate(graph, Xunit.TestContext.Current.CancellationToken);
+
+        Argument Fill(Argument argument) => argument switch
+        {
+            Selector { Steps: { } steps, Expect: null, Of: NodeReference of } selector when results.GetValueOrDefault(of.Node) is { } value &&
+                                                                                          (value is GroupValue { Shape: { } made } ? made : value) is var shape &&
+                                                                                          (shape is PartValue or SketchValue) =>
+                selector with { Expect = Expected(shape is PartValue p ? p.Part : ((SketchValue)shape).Sketch, selector.Selects, steps) },
+            Call call => call with { Arguments = call.Arguments.ToSchematiqDictionary(a => a.Key, a => Fill(a.Value), StringComparer.Ordinal) },
+            _ => argument,
+        };
+
+        ISchematiqList<Node> Nodes(IEnumerable<Node> nodes) => nodes.Select(node => node with
+        {
+            Arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Fill(a.Value), StringComparer.Ordinal),
+            Blocks = node.Blocks.Select(b => b with { Nodes = Nodes(b.Nodes) }).ToSchematiqList(),
+        }).ToSchematiqList();
+
+        return graph with { Nodes = Nodes(graph.Nodes) };
+    }
+
+    /// <summary>What some steps select of a shape, as a selector remembers it; null if they select nothing or can't be
+    /// applied.</summary>
+    public static Selection.Expectation? Expected(Kerf.Modeling.ModelShape shape, Selection.Selects of, Selection.SelectorSteps steps) =>
+        Operations.BuiltIn.Select(shape, of, steps) is SelectionValue selection ? selection.Now : null;
+
+    /// <summary>The same, of a selector written as <see cref="Select"/> takes it.</summary>
+    public static Selection.Expectation? Expected(Kerf.Modeling.ModelShape shape, string selector, string steps) =>
+        Expected(shape, selector == Operations.BuiltIn.SelectEdges ? Selection.Selects.Edges : Selection.Selects.Faces, Selection.SelectorSteps.Parse(steps));
 
     public static Node Named(this Node node, string name) => node.WithName(name);
 
@@ -118,7 +167,6 @@ internal static class S
 
     public static Node Disc(double radius) => Sketch(Sketching.Starters.Circle(2 * radius));
 
-    /// <summary>An inline selector of the shape above: edges or faces grouped along Z, the last group.</summary>
-    public static Call TopOf(string selector, Argument shape) =>
-        Call(selector, ("shape", shape), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+    /// <summary>A selector of a shape's top edges or faces: grouped along Z, the last group.</summary>
+    public static Selector TopOf(string selector, Argument shape) => Select(selector, shape, ".GroupBy(Axis.Z).Last()");
 }

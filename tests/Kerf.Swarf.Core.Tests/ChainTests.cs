@@ -14,8 +14,8 @@ namespace Kerf.Swarf.Core.Tests;
 public sealed class ChainTests
 {
     // D1's table, per operation as it stands today: the lead, the base, and the base while a feature joins, cuts or
-    // intersects. "-" is none. (Fillet, Chamfer, Shell and Draft still take a Shape, their lead and base, until a
-    // selection carries its shape with F5; a Hole's points and solid are still called sketch and shape until F12; and
+    // intersects. "-" is none. (Fillet, Chamfer, Shell and Draft take a selection and no shape besides, D4: it is their
+    // lead and their base, meaning the shape it is selected of; a Hole's points and solid are still called sketch and shape until F12; and
     // the sketch Booleans, which F10 merges into Join, Cut and Intersect, follow them: the tool leads, the sketch it is
     // cut from is carried on.)
     private static readonly Dictionary<string, (string Lead, string Base, string Combining)> Table = new(StringComparer.Ordinal)
@@ -27,7 +27,7 @@ public sealed class ChainTests
         ["sketch.move"] = ("sketch", "sketch", "-"), ["sketch.offset"] = ("sketch", "sketch", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
-        ["op.fillet"] = ("shape", "shape", "-"), ["op.chamfer"] = ("shape", "shape", "-"), ["op.shell"] = ("shape", "shape", "-"), ["op.draft"] = ("shape", "shape", "-"),
+        ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
         // Join, Cut, Intersect: the tool leads, the target is carried on.
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
         ["sketch.union"] = ("tool", "sketch", "-"), ["sketch.cut"] = ("tool", "sketch", "-"), ["sketch.intersect"] = ("tool", "sketch", "-"),
@@ -43,7 +43,7 @@ public sealed class ChainTests
         // Push.
         ["list.push"] = ("list", "list", "-"),
         // Selector nodes, and what reads a value without making a new version of it: a lead, no base.
-        ["select.edges"] = ("shape", "-", "-"), ["select.faces"] = ("shape", "-", "-"),
+        ["select.edges"] = ("select", "-", "-"), ["select.faces"] = ("select", "-", "-"),
         ["value.is-error"] = ("value", "-", "-"), ["list.count"] = ("list", "-", "-"), ["sketch.regions"] = ("curves", "-", "-"),
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),

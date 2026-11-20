@@ -420,35 +420,39 @@ public static partial class BuiltIn
 
     // ----- Features
 
+    // Fillet, Chamfer, Shell and Draft take a selection and no shape besides (D4 of docs/format-4.md): the selection knows
+    // the solid it is of, which is the solid they work on and carry on, so a fillet's edges and its solid can't part.
+
     private static Operation Fillet() => new()
     {
         Id = "op.fillet", DisplayName = "Fillet", Category = "Features", Icon = "squircle", NameStem = "fillet",
-        Documentation = "Rounds edges of a solid.",
+        Documentation = "Rounds edges of a solid: the solid the edges are selected of.",
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "round", Documentation = "The solid whose edges are rounded." },
             new Parameter("edges", "Edges", ValueKind.Edges)
             {
-                Documentation = "The edges to round: pick them in the view, or write a selector.",
+                Verb = "round", NothingChosen = "nothing is rounded",
+                Documentation = "The edges to round, and so the solid: pick them in the view, or write a selector of the solid's edges.",
             },
             Length("radius", "Radius", 1) with { Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
         ],
         Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Fillet(i.Part("shape"), i.Edges("edges").Edges, i.Number("radius"))),
-        Export = e => $"Fillet({e["shape"]}, {e["edges"]}, {e["radius"]}).Value",
+        Chain = Chain.Leads("edges", carriesOn: "edges"),
+        Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
+            solid => Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius")))),
+        Export = e => $"Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]}).Value",
     };
 
     private static Operation Chamfer() => new()
     {
         Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
-        Documentation = "Bevels edges of a solid.",
+        Documentation = "Bevels edges of a solid: the solid the edges are selected of.",
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "bevel", Documentation = "The solid whose edges are bevelled." },
             new Parameter("edges", "Edges", ValueKind.Edges)
             {
-                Documentation = "The edges to bevel: pick them in the view, or write a selector.",
+                Verb = "bevel", NothingChosen = "nothing is bevelled",
+                Documentation = "The edges to bevel, and so the solid: pick them in the view, or write a selector of the solid's edges.",
             },
             Length("length", "Length", 1) with
             {
@@ -456,10 +460,21 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
-        Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
+        Chain = Chain.Leads("edges", carriesOn: "edges"),
+        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels",
+            solid => Results.From(Kerf.Modeling.Operations.Chamfer(solid, i.Edges("edges").Edges, i.Number("length")))),
+        Export = e => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
     };
+
+    /// <summary>What an operation makes of the solid a selection is of; a selection of a sketch's edges or faces is its
+    /// error, saying so, since these operations reshape solids.</summary>
+    private static Value OfSolid(SelectionValue selection, string does, Func<Part, Value> make) =>
+        selection.Of is Part solid
+            ? make(solid)
+            : new ErrorValue("swarf.wrong-argument", $"{does} a solid's {(selection is EdgesValue ? "edges" : "faces")}, and these are a sketch's.")
+            {
+                Try = "Select them of a solid.",
+            };
 
     /// <summary>
     /// A solid hollowed to a wall thickness, the chosen faces left open (an enclosure, a box with no lid): Kerf's Offset
@@ -468,20 +483,24 @@ public static partial class BuiltIn
     private static Operation Shell() => new()
     {
         Id = "op.shell", DisplayName = "Shell", Category = "Features", Icon = "square-dashed", NameStem = "shell",
-        Documentation = "Hollows a solid to a wall thickness, leaving the chosen faces open: an enclosure, a box with no lid. Inside keeps the " +
-                        "outside's size; outside keeps the inside's.",
+        Documentation = "Hollows a solid to a wall thickness, leaving the chosen faces open: an enclosure, a box with no lid. The solid is the " +
+                        "one the openings are selected of. Inside keeps the outside's size; outside keeps the inside's.",
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "hollow", Documentation = "The solid to hollow." },
-            new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
+            new Parameter("openings", "Openings", ValueKind.Faces)
+            {
+                Verb = "hollow", NothingChosen = "nothing is hollowed",
+                Documentation = "The faces left open, and so the solid to hollow: the solid's top by default.",
+            },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
-            ChoiceOf("side", "Walls", [new("inside", "Inside"), new("outside", "Outside")], "inside") with { Documentation = "Which way the walls go from the shape's faces." },
+            ChoiceOf("side", "Walls", [new("inside", "Inside"), new("outside", "Outside")], "inside") with { Documentation = "Which way the walls go from the solid's faces." },
         ],
         Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-            new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
-        Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+        Chain = Chain.Leads("openings", carriesOn: "openings"),
+        Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
+            solid => Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
+                new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
+        Export = e => $"Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
     };
 
@@ -509,69 +528,65 @@ public static partial class BuiltIn
         Export = e => Combined(e, $"Extrude({e["faces"]}, {(Into(e) ? Negated(e["distance"]) : e["distance"])}).Value"),
     };
 
-    // ----- Selectors (C14): Kerf.Modeling's selector language, kept as its own text, so they export as written
+    // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked
+    // out wherever it is written; the Edges and Faces nodes are named selections, as a Number node is a named number.
 
+    private static Operation Edges() => SelectorNode(SelectEdges, "Edges", "edges", ValueKind.Edges);
 
-    private static Operation Edges() => Selector("select.edges", "Edges", "edges", SelectorOf.Edges, ValueKind.Edges);
+    private static Operation Faces() => SelectorNode(SelectFaces, "Faces", "faces", ValueKind.Faces);
 
-    private static Operation Faces() => Selector("select.faces", "Faces", "faces", SelectorOf.Faces, ValueKind.Faces);
+    /// <summary>The Edges node's operation.</summary>
+    public const string SelectEdges = "select.edges";
 
-    private static Operation Selector(string id, string display, string stem, SelectorOf of, ValueKind output) => new()
+    /// <summary>The Faces node's operation.</summary>
+    public const string SelectFaces = "select.faces";
+
+    /// <summary>Whether an operation is a selector node's: a named selection, whose result is its selector's.</summary>
+    public static bool IsSelectorNode(string operation) => operation is SelectEdges or SelectFaces;
+
+    private static Operation SelectorNode(string id, string display, string stem, ValueKind output) => new()
     {
         Id = id, DisplayName = display, Category = "Selectors", Icon = "mouse-pointer-click", NameStem = stem,
-        Documentation = $"Selects {display.ToLowerInvariant()} of a solid or a sketch, step by step: by geometry type, by the axis they are " +
-                        "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
+        Documentation = $"A named selection: {display.ToLowerInvariant()} of a solid or a sketch, selected step by step: by geometry type, by the axis " +
+                        "they are parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all. Name it " +
+                        "to use the same selection in several nodes.",
         Parameters =
         [
-            Solid("shape", "Shape") with { AlsoAccepts = [ValueKind.Sketch], Documentation = "The solid or sketch to select from." },
-            new Parameter("steps", "Steps", ValueKind.Text)
+            new Parameter("select", "Selector", output)
             {
-                Default = new TextValue(""),
-                Documentation = "Kerf's selector steps, as C# writes them.",
-            },
-            new Parameter("fingerprint", "Selected when made", ValueKind.Text)
-            {
-                Default = new TextValue(""),
-                Documentation = "What it selected when it was made; a large difference later is a warning (C14).",
+                Documentation = "The selector: the shape it selects of, and its steps.",
             },
         ],
         Output = output,
-        Chain = Chain.Leads("shape", carriesOn: null),
-        Evaluate = i => Select(i.Shape("shape"), i.Text("steps"), i.Text("fingerprint"), of),
-        Export = e => e.Literal("steps") is TextValue steps
-            ? SelectorSteps.Parse(steps.Text).CSharp(e["shape"], of)
-            : throw new InvalidOperationException("A selector's steps must be written in the node."),
+        Chain = Chain.Leads("select", carriesOn: null),
+        Evaluate = i => i["select"],
+        Export = e => e["select"],
     };
 
-    private static Value Select(ModelShape part, string text, string fingerprint, SelectorOf of)
+    /// <summary>
+    /// What a rule selects of a shape (C14): the selection, knowing its shape and what it is now
+    /// (<see cref="SelectionValue.Now"/>), with a warning if it is picked by number; or the error of a rule that
+    /// can't be applied or selects nothing. It doesn't look at what the selector remembered: that is
+    /// <see cref="Remembered"/>'s, kept apart so that remembering a selection anew works nothing out again.
+    /// </summary>
+    public static Value Select(ModelShape shape, Selects of, SelectorSteps steps)
     {
-        var what = of == SelectorOf.Edges ? "edges" : "faces";
-        SelectorSteps steps;
+        var what = of == Selects.Edges ? "edges" : "faces";
         try
         {
-            steps = SelectorSteps.Parse(text);
-        }
-        catch (SelectorException e)
-        {
-            return Refused(e);
-        }
-
-        try
-        {
-            Value value;
-            Fingerprint now;
-            if (of == SelectorOf.Edges)
+            SelectionValue value;
+            if (of == Selects.Edges)
             {
-                var edges = steps.Edges(part);
-                (value, now) = (new EdgesValue(edges), Fingerprint.Of(edges));
+                var edges = steps.Edges(shape);
+                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges) };
             }
             else
             {
-                var faces = steps.Faces(part);
-                (value, now) = (new FacesValue(faces), Fingerprint.Of(faces));
+                var faces = steps.Faces(shape);
+                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces) };
             }
 
-            if (now.Count == 0)
+            if (value.Count == 0)
             {
                 return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.")
                 {
@@ -579,24 +594,21 @@ public static partial class BuiltIn
                 };
             }
 
-            var warnings = new List<Notice>();
-            if (steps.Numbers is { } numbers)
+            if (steps.Numbers is not { } numbers)
             {
-                warnings.Add(new Notice(PickedByNumber, $"Picked by number ({what[..^1]} {string.Join(", ", numbers)}): after a change above, the numbers can mean other {what}.")
-                {
-                    Try = "A selector is safer: pick them in the view and choose one of the selectors offered.",
-                });
+                return value;
             }
 
-            if (Fingerprint.Parse(fingerprint) is { } then && then.Differences(now, what) is { } difference)
+            return value with
             {
-                warnings.Add(new Notice(SelectionChanged, difference)
-                {
-                    Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
-                });
-            }
-
-            return value with { Warnings = warnings };
+                Warnings =
+                [
+                    new Notice(PickedByNumber, $"Picked by number ({what[..^1]} {string.Join(", ", numbers)}): after a change above, the numbers can mean other {what}.")
+                    {
+                        Try = "A selector is safer: pick them in the view and choose one of the selectors offered.",
+                    },
+                ],
+            };
         }
         catch (SelectorException e)
         {
@@ -604,11 +616,59 @@ public static partial class BuiltIn
         }
     }
 
+    // A rule that can't be applied, in Swarf's own words (a SelectorException's), with Kerf's kept as the detail.
+    private static ErrorValue Refused(SelectorException e) => new("swarf.bad-selector", e.Message) { Try = e.Try, Detail = e.Detail };
+
+    /// <summary>
+    /// A selection checked against what its selector selected when made (D6 of docs/format-4.md): a large difference is
+    /// a warning, and so is a selector that remembers nothing (<c>"expect": "unset"</c>), which could never warn of a
+    /// change. An error is given back as it is.
+    /// </summary>
+    public static Value Remembered(Value selection, Expectation? expect, Selects of)
+    {
+        if (selection is not SelectionValue { Now: { } now } value)
+        {
+            return selection;
+        }
+
+        var what = of == Selects.Edges ? "edges" : "faces";
+        Notice? warning = null;
+        if (expect is null)
+        {
+            warning = new Notice(NotRemembered, $"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.")
+            {
+                Try = "Check the selection, then remember it.",
+            };
+        }
+        else if (expect.Differences(now, what) is { } difference)
+        {
+            warning = new Notice(SelectionChanged, difference)
+            {
+                Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
+            };
+        }
+
+        return warning is null ? value : value with { Warnings = [.. value.Warnings, warning] };
+    }
+
+    /// <summary>The selection of a selector with no rule yet (D7): nothing, of its shape, and it says so.</summary>
+    public static SelectionValue Unchosen(ModelShape shape, Selects of) =>
+        of == Selects.Edges ? new EdgesValue(NothingOfEdges, shape) { NoRule = true } : new FacesValue(NothingOfFaces, shape) { NoRule = true };
+
+    // One empty list each: a selection is the same value when its list is the same object (the evaluator's cache).
+    private static readonly ShapeList<Edge> NothingOfEdges = new([]);
+    private static readonly ShapeList<Face> NothingOfFaces = new([]);
+
     /// <summary>The warning on a selection picked by number (C14).</summary>
     public const string PickedByNumber = "swarf.picked-by-number";
 
     /// <summary>The warning on a selection unlike what it selected when made (C14): the inspector offers to remember it.</summary>
     public const string SelectionChanged = "swarf.selection-changed";
 
-    private static ErrorValue Refused(SelectorException e) => new("swarf.bad-selector", e.Message) { Try = e.Try, Detail = e.Detail };
+    /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
+    /// until that is remembered.</summary>
+    public const string NotRemembered = "swarf.selection-not-remembered";
+
+    /// <summary>The warning on a node whose selector has no rule yet (D7): it gives its shape unchanged.</summary>
+    public const string NothingChosen = "swarf.nothing-chosen";
 }

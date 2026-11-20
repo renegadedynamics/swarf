@@ -60,10 +60,79 @@ public sealed class CommandLineTests : IDisposable
         Assert.Contains("Nothing uses 4 (bored2).", copy);
 
         var deleted = await Program.Run(["delete", graph, "bored"]);
-        Assert.Contains("Now using something different (2 inputs), in place of bored: 4 (rounded)'s shape is plate", deleted);
+        Assert.Contains("Now using something different (1 input), in place of bored: 4 (rounded)'s edges is edges(@plate: .GroupBy(Axis.Z).Last())", deleted);
         var read = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
         Assert.Equal(["plate", "pin", "bored2", "rounded"], read.Nodes.Select(n => n.Name));
         Assert.Contains("swarf duplicate FILE NODE", Program.Usage);
+    }
+
+    [Fact]
+    public async Task A_selector_is_written_with_what_it_selected_and_a_file_holding_none_is_filled_by_an_edit_and_never_written_by_a_read()
+    {
+        // D6 of docs/format-4.md: a selector is never stored without what it selected when made, or the word that it
+        // holds none; and the graph it is owed by fills that in. A fill is not an edit, so a command that only reads
+        // never writes the file it read: it says the file still holds none, and that the next edit saves it filled.
+        var graph = File("rounded.swarf");
+        await Program.Run(["new", graph]);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
+        var added = await Program.Run(["add", graph, "op.fillet", "edges=edges(@plate: .ParallelTo(Axis.Z))", "radius=2 mm", "--name", "rounded"]);
+        Assert.Contains("Fillet: edges(@plate: .ParallelTo(Axis.Z)), 2 mm", added);
+        var text = await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken);
+        Assert.Contains("\"select\": \"edges\"", text);
+        Assert.Contains("\"count\": 4", text);
+        Assert.DoesNotContain("unset", text);
+        Assert.DoesNotContain("ParallelTo", text); // steps are data in the file; Kerf's spelling is the tools' text only
+
+        // The same file as a hand might write it, with nothing remembered: checking it works it out and says so, and
+        // leaves the file byte for byte as it was.
+        var start = text.IndexOf("\"expect\": {", StringComparison.Ordinal);
+        var end = text.IndexOf("\"radius\"", start, StringComparison.Ordinal);
+        var close = text.LastIndexOf('}', text.LastIndexOf('}', end) - 1); // the expectation's own closing brace
+        var unset = text[..start] + "\"expect\": \"unset\"" + text[(close + 1)..];
+        await System.IO.File.WriteAllTextAsync(graph, unset, TestContext.Current.CancellationToken);
+        Assert.Null(Assert.IsType<Selector>(GraphFile.Read(unset).Nodes[1].Arguments["edges"]).Expect);
+        foreach (var read in new[] { "check", "show" })
+        {
+            var said = await Program.Run([read, graph]);
+            Assert.Contains("NOTE 1 selector in this file holds nothing of what it selected when made (\"expect\": \"unset\")", said);
+            Assert.Contains("this command only reads, so the file still holds it unset", said);
+            Assert.Contains("what it will remember once the file is next edited and saved", said);
+            Assert.Equal(unset, await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Contains("No errors or warnings", await Program.Run(["check", graph]));
+
+        // An edit saves the file, and with it what the selector selects.
+        await Program.Run(["set", graph, "rounded", "radius=3 mm"]);
+        var filled = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
+        Assert.Equal(4, Assert.IsType<Selector>(filled.Nodes[1].Arguments["edges"]).Expect!.Count);
+        Assert.DoesNotContain("NOTE", await Program.Run(["check", graph]));
+
+        // One that can't be worked out is said to be just that: nothing was "worked out for this reply". Here the
+        // fillet is far too large, so a chamfer of its edges has nothing to select of.
+        await Program.Run(["set", graph, "rounded", "radius=50 mm"]);
+        await Program.Run(["add", graph, "op.chamfer", "edges=edges(above: .GroupBy(Axis.Z).Last())", "length=1 mm", "--name", "eased"]);
+        var failing = await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken);
+        Assert.Contains("\"expect\": \"unset\"", failing);
+        var checkedFailing = await Program.Run(["check", graph]);
+        Assert.Contains("NOTE 1 selector in this file holds nothing of what it selected when made, and what it selects can't be worked out as the graph stands", checkedFailing);
+        Assert.DoesNotContain("worked out for this reply", checkedFailing);
+        Assert.DoesNotContain("is in this reply", checkedFailing);
+        Assert.Equal(failing, await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken));
+        await Program.Run(["delete", graph, "eased"]);
+        await Program.Run(["set", graph, "rounded", "radius=3 mm"]);
+
+        // Remembering anew has its own command, and says what changed.
+        await Program.Run(["set", graph, "plate", "height=200 mm"]);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, spanning 40 × 30 × 200 mm instead of 40 × 30 × 10 mm.", await Program.Run(["remember", graph, "rounded"]));
+        Assert.Contains("swarf remember FILE NODE [PARAM]", Program.Usage);
+
+        // A file with a selector that has no "expect" at all is refused, saying so.
+        var none = System.Text.RegularExpressions.Regex.Replace(unset, ",\\s*\"expect\": \"unset\"", "");
+        Assert.DoesNotContain("expect", none);
+        await System.IO.File.WriteAllTextAsync(graph, none, TestContext.Current.CancellationToken);
+        var refused = await Assert.ThrowsAsync<GraphFileException>(() => Program.Run(["check", graph]));
+        Assert.Contains("a selector needs \"expect\"", refused.Message);
     }
 
     [Fact]

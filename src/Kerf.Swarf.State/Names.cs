@@ -44,7 +44,7 @@ public static class Names
         return graph;
     }
 
-    // Every node an argument refers to, plainly or as the root of a path, in inline calls too.
+    // Every node an argument refers to, plainly or as the root of a path, in inline calls and selectors too.
     private static IEnumerable<NodeId> Referred(IEnumerable<Argument> arguments)
     {
         foreach (var argument in arguments)
@@ -57,8 +57,8 @@ public static class Names
                 case PathReference { Root: NodeReference root }:
                     yield return root.Node;
                     break;
-                case Call call:
-                    foreach (var inner in Referred(call.Arguments.Values))
+                case Call or Selector:
+                    foreach (var inner in Referred(Nested.In(argument)))
                     {
                         yield return inner;
                     }

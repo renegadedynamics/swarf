@@ -75,9 +75,17 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
     public UsedWhen? OnlyWhen { get; init; }
 
-    /// <summary>For edges or faces: the selector a new node starts with (Kerf's steps), in place of the top of the node before it.
+    /// <summary>For edges or faces: the rule a new node's selector starts with, in place of the top of the node before it.
     /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
-    public string? DefaultSteps { get; init; }
+    public Selection.SelectorSteps? DefaultSteps { get; init; }
+
+    /// <summary>
+    /// For edges or faces that are the operation's base (a fillet's edges: the result carries on the shape they are
+    /// of): what the node says while its selector has no rule yet (D7 of docs/format-4.md), after "No edges chosen
+    /// yet:". The node then gives the shape unchanged, with that warning, so what follows still has its shape. Required
+    /// of such a parameter: the registry checks.
+    /// </summary>
+    public string? NothingChosen { get; init; }
 
     /// <summary>
     /// For a solid: a new node fills it with the solid its sketch came from, through a sketch placed on a face, as C22
@@ -186,6 +194,11 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
 /// A node has a base only as it is set: a feature (an extrusion, a mirror) carries its target on only when it joins,
 /// cuts or intersects, which <see cref="OrCarriesOn"/> says. An operation with neither says so, with <see cref="None"/>.
 /// </para>
+/// <para>
+/// A base may be a selector's input (a fillet's edges, a shell's openings: D4): the shape carried on is then the one
+/// the selection is of, the selector's <c>of</c>, and that one reference is what a chain, a delete and a splice read
+/// and change.
+/// </para>
 /// </summary>
 public sealed record Chain
 {
@@ -216,6 +229,10 @@ public sealed record Chain
     /// (which a loop builds), or what an if or a loop is given. A number, a vector, a yes or no and a selection are
     /// values: a step that takes one is never put "in its place" for the nodes below.</summary>
     public static bool IsShape(ValueKind kind) => kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Any;
+
+    /// <summary>Whether a kind of value is a selection, which knows the shape it is of (D4): an operation whose base
+    /// is one carries that shape on.</summary>
+    public static bool IsSelection(ValueKind kind) => kind is ValueKind.Edges or ValueKind.Faces;
 }
 
 /// <summary>One of a choice's options (D15 of docs/format-4.md): a stable key, lower case and hyphenated, which the file
@@ -344,9 +361,14 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 }
 
 /// <summary>An operation's inputs as C# expressions, by parameter name, for export (C9).</summary>
-public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions, IReadOnlyDictionary<string, Value>? literals = null)
+public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions, IReadOnlyDictionary<string, Value>? literals = null,
+                                 IReadOnlyDictionary<string, string>? shapes = null)
 {
     public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
+
+    /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
+    /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>
+    public string Of(string name) => shapes is not null && shapes.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No shape for the input {name}.");
 
     /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a node.</summary>
     public Value? Literal(string name) => literals?.GetValueOrDefault(name);

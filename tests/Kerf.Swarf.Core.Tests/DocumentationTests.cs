@@ -49,18 +49,11 @@ public sealed class DocumentationTests
     public void No_text_a_maker_reads_cites_a_convention()
     {
         // "(C8)" points into docs/conventions.md, which only someone working on Swarf reads: to a maker it's noise. The
-        // code's comments keep the codes, where they help.
-        // For now the Edges and Faces selectors are left out: their "Selected when made" still says "(C14)", and they are
-        // being rewritten in a change of their own, which is to fix that and take them out of this list.
-        string[] pending = ["select.edges", "select.faces"];
-        static bool Of(string where, string operation) => where == operation || where.StartsWith(operation + ":", StringComparison.Ordinal);
-        var citing = Shown().Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).ToList();
-        var cited = citing.Where(d => !pending.Any(p => Of(d.Where, p))).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
+        // code's comments keep the codes, where they help. Every operation is held to it: the Edges and Faces nodes,
+        // once left out for their "Selected when made (C14)", have no such parameter since a selector became an
+        // argument (F5), and say what they hold in plain words.
+        var cited = Shown().Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
         Assert.True(cited.Count == 0, $"{cited.Count} cite a convention:\n" + string.Join("\n", cited));
-
-        // An operation left out that no longer cites one must come off the list, so the list can't outlive its reason.
-        var mended = pending.Where(p => !citing.Any(d => Of(d.Where, p))).ToList();
-        Assert.True(mended.Count == 0, $"{string.Join(" and ", mended)} no longer cite a convention: take them out of the pending list.");
     }
 
     [Fact]

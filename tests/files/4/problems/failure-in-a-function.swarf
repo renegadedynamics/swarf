@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 7,
+  "draft": 8,
   "settings": {
     "units": {
       "length": "mm"
@@ -77,17 +77,28 @@
           "id": "mspa295bu7",
           "operation": "op.fillet",
           "arguments": {
-            "shape": {
-              "input": "shape"
-            },
             "edges": {
-              "call": "select.edges",
-              "arguments": {
-                "shape": {
-                  "input": "shape"
-                },
-                "steps": {
-                  "text": ""
+              "select": "edges",
+              "of": {
+                "input": "shape"
+              },
+              "steps": [],
+              "expect": {
+                "count": 12,
+                "types": [
+                  "line"
+                ],
+                "box": {
+                  "centre": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    40,
+                    30,
+                    20
+                  ]
                 }
               }
             },

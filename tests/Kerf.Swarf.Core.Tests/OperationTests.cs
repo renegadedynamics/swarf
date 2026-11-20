@@ -142,8 +142,8 @@ public sealed class OperationTests
         Part kBox = new Box(30, 20, 10);
         var top = kBox.Edges().GroupBy(Axis.Z).Last();
 
-        var fillet = PartOf(await Last(box, Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
-        var chamfer = PartOf(await Last(box, Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));
+        var fillet = PartOf(await Last(box, Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
+        var chamfer = PartOf(await Last(box, Node("op.chamfer", ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));
 
         Assert.Equal(Kerf.Modeling.Operations.Fillet(kBox, top, 2).Value.Volume, fillet.Volume);
         Assert.Equal(Kerf.Modeling.Operations.Chamfer(kBox, top, 2).Value.Volume, chamfer.Volume);
@@ -154,7 +154,7 @@ public sealed class OperationTests
     public async Task Extrude_raises_a_face_into_a_solid()
     {
         var box = Box(30, 20, 10);
-        var top = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var top = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.Z).Last()")));
         var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("faces", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
         Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
@@ -173,27 +173,36 @@ public sealed class OperationTests
     [InlineData("select.faces", ".GroupBy(ShapeKey.Area).Last()", 2)]
     public async Task Selectors_select_what_Kerfs_selector_language_does(string selector, string steps, int count)
     {
-        var v = await Last(Box(30, 20, 10), Node(selector, ("shape", Up), ("steps", Steps(steps))));
+        var v = await Last(Box(30, 20, 10), Selecting(selector, Up, steps));
         Assert.Equal(count, v switch { EdgesValue e => e.Edges.Count, FacesValue f => f.Faces.Count, _ => -1 });
     }
 
     [Fact]
     public async Task Picking_by_number_works_but_warns()
     {
-        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(".Numbered(3, 7)"))));
+        var v = await Last(Box(30, 20, 10), Selecting("select.edges", Up, ".Numbered(3, 7)", Expected(new Box(30, 20, 10), "select.edges", ".Numbered(3, 7)")));
         var edges = Assert.IsType<EdgesValue>(v);
         Assert.Contains("Picked by number (edge 3, 7)", Assert.Single(edges.Warnings).Message);
     }
 
+    // Steps are data now (D5 of docs/format-4.md), so text that can't be read never reaches a node: it is refused where
+    // the text is read, for the assistants' tools, saying where.
     [Theory]
     [InlineData(".GroupBy(Axis.W).Last()", "Can't read the selector")]
     [InlineData(".Where(GeomType.Square)", "\"Square\" isn't a geometry type Kerf knows")]
-    [InlineData(".Numbered(99)", "There is no edge 99: the solid has 12")]
     [InlineData(".ParallelTo(Axis.Z).Numbered(1)", "must be the selector's only step")]
-    [InlineData(".GroupBy(ShapeKey.Radius).Last()", "The step .GroupBy(ShapeKey.Radius).Last() can't be applied to the solid's edges")]
-    public async Task A_selector_that_cant_be_read_or_applied_says_why(string steps, string expected)
+    public void Steps_text_that_cant_be_read_says_why(string steps, string expected)
     {
-        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(steps))));
+        var error = Assert.Throws<Selection.SelectorException>(() => Selection.SelectorSteps.Parse(steps));
+        Assert.Contains(expected, error.Message);
+    }
+
+    [Theory]
+    [InlineData(".Numbered(99)", "There is no edge 99: the solid has 12")]
+    [InlineData(".GroupBy(ShapeKey.Radius).Last()", "The step .GroupBy(ShapeKey.Radius).Last() can't be applied to the solid's edges")]
+    public async Task A_selector_that_cant_be_applied_says_why(string steps, string expected)
+    {
+        var v = await Last(Box(30, 20, 10), Selecting("select.edges", Up, steps));
         var error = Assert.IsType<ErrorValue>(v);
         Assert.Equal("swarf.bad-selector", error.Code);
         Assert.Contains(expected, error.Message);
@@ -203,7 +212,7 @@ public sealed class OperationTests
     public async Task A_selector_that_selects_nothing_is_an_error_not_an_empty_selection()
     {
         // Loud, not wrong: a fillet of no edges would quietly do nothing.
-        var v = await Last(Box(30, 20, 10), Node("select.edges", ("shape", Up), ("steps", Steps(".Where(GeomType.Circle)"))));
+        var v = await Last(Box(30, 20, 10), Node("select.edges", ("select", Select("select.edges", Up, ".Where(GeomType.Circle)"))));
         Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(v).Code);
     }
 }

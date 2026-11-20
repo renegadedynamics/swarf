@@ -25,7 +25,7 @@ public sealed class CarryTests
 
     private static Node Box(string? name, Argument size) => Make("part.box", name, ("length", size), ("width", size), ("height", size));
 
-    private static Node Fillet(Node of) => Make("op.fillet", null, ("shape", new NodeReference(of.Id)), ("radius", Mm(1)));
+    private static Node Fillet(Node of) => Make("op.fillet", null, ("edges", Sel.Edges(new NodeReference(of.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
 
     // A node that uses nothing and that nothing uses, to stand between a node and one that uses it from further away.
     private static Node Between() => Make("value.number", "between", ("value", Mm(1)));
@@ -91,7 +91,7 @@ public sealed class CarryTests
         var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([plate.Id], Inside(outcome.State.Graph, group.Id));
-        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), Sel.Of(outcome.State.Graph[fillet.Id]));
         Assert.Empty(References.InputsChanged(s.Graph, outcome.State.Graph));
     }
 
@@ -122,7 +122,7 @@ public sealed class CarryTests
         var outcome = Moves.Into(State(plate, fillet, group), fillet.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
         Assert.Equal([fillet.Id], Inside(outcome.State.Graph, group.Id));
-        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(plate.Id), Sel.Of(outcome.State.Graph[fillet.Id]));
     }
 
     [Fact]
@@ -189,11 +189,11 @@ public sealed class RelationTests
         var size = Node.Create("value.number", 1, ("value", Mm(10))).WithName("size");
         var half = Node.Create("value.number", 1, ("value", new NodeReference(size.Id))).WithName("half");
         var box = Node.Create("part.box", 1, ("length", new NodeReference(half.Id)), ("width", Mm(5)), ("height", Mm(5))).WithName("box");
-        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(box.Id)), ("radius", Mm(1))).WithName("rounded");
-        var again = Node.Create("op.fillet", 1, ("shape", new NodeReference(fillet.Id)), ("radius", Mm(1)));
+        var fillet = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(box.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1))).WithName("rounded");
+        var again = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(fillet.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
         var between = Node.Create("value.number", 1, ("value", Mm(1))).WithName("between");
         var cut = Node.Create("op.cut", 1, ("target", new NodeReference(fillet.Id)), ("tool", Mm(1)));
-        var after = Node.Create("op.fillet", 1, ("shape", new NodeReference(cut.Id)), ("radius", Mm(1)));
+        var after = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(cut.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
         var r = Relations.Of(Graph.Of(size, half, box, fillet, again, between, cut, after), box.Id);
         Assert.Equal(Relation.UsesDirect, r[half.Id]);
         Assert.Equal(Relation.UsesIndirect, r[size.Id]);

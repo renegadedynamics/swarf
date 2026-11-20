@@ -225,21 +225,47 @@ public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Segments);
 }
 
-/// <summary>A selection of edges (C14), and the shape they were selected from. Equality by identity.</summary>
-public sealed record EdgesValue(ShapeList<Edge> Edges) : Value
+/// <summary>
+/// A selection (C14; D4 of docs/format-4.md): the edges or faces a selector gives, and the shape they were selected of.
+/// A selection knows its shape, so an operation that works on one (a fillet, a shell) takes no shape besides, and the
+/// two can't disagree.
+/// </summary>
+/// <param name="Of">The solid or sketch they are edges or faces of.</param>
+public abstract record SelectionValue(ModelShape Of) : Value
+{
+    /// <summary>
+    /// Whether the selector has no rule yet (D7; <c>"steps": "unset"</c>): nothing is selected because nothing was
+    /// chosen, which is not a rule that selects nothing. An operation whose base is the selector's shape gives that
+    /// shape unchanged, with a warning; anywhere else it is a missing input.
+    /// </summary>
+    public bool NoRule { get; init; }
+
+    /// <summary>What the selection is now, in the form a selector remembers one (D6): what a selector that remembers
+    /// nothing is given, what "Remember this selection" stores, and what a remembered one is compared with. Null for a
+    /// selection with no rule.</summary>
+    public Selection.Expectation? Now { get; init; }
+
+    /// <summary>How many edges or faces.</summary>
+    public abstract int Count { get; }
+}
+
+/// <summary>A selection of edges (C14), and the shape they were selected of. Equality by identity.</summary>
+public sealed record EdgesValue(ShapeList<Edge> Edges, ModelShape Of) : SelectionValue(Of)
 {
     public override ValueKind Kind => ValueKind.Edges;
-    public override string Summary => Edges.Count == 1 ? "1 edge" : $"{Edges.Count} edges";
-    public bool Equals(EdgesValue? other) => other is not null && ReferenceEquals(Edges, other.Edges);
+    public override int Count => Edges.Count;
+    public override string Summary => NoRule ? "no edges chosen yet" : Edges.Count == 1 ? "1 edge" : $"{Edges.Count} edges";
+    public bool Equals(EdgesValue? other) => other is not null && ReferenceEquals(Edges, other.Edges) && ReferenceEquals(Of, other.Of);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Edges);
 }
 
-/// <summary>A selection of faces (C14). Equality by identity.</summary>
-public sealed record FacesValue(ShapeList<Face> Faces) : Value
+/// <summary>A selection of faces (C14), and the shape they were selected of. Equality by identity.</summary>
+public sealed record FacesValue(ShapeList<Face> Faces, ModelShape Of) : SelectionValue(Of)
 {
     public override ValueKind Kind => ValueKind.Faces;
-    public override string Summary => Faces.Count == 1 ? "1 face" : $"{Faces.Count} faces";
-    public bool Equals(FacesValue? other) => other is not null && ReferenceEquals(Faces, other.Faces);
+    public override int Count => Faces.Count;
+    public override string Summary => NoRule ? "no faces chosen yet" : Faces.Count == 1 ? "1 face" : $"{Faces.Count} faces";
+    public bool Equals(FacesValue? other) => other is not null && ReferenceEquals(Faces, other.Faces) && ReferenceEquals(Of, other.Of);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Faces);
 }
 

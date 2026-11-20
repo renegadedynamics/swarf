@@ -1,0 +1,108 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 8,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "23kjviv6gi",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "2nmhhw92v9",
+      "operation": "flow.repeat",
+      "arguments": {
+        "count": {
+          "number": 2
+        },
+        "from": {
+          "node": "23kjviv6gi"
+        }
+      },
+      "blocks": [
+        {
+          "name": "body",
+          "nodes": [
+            {
+              "id": "jew3c7umw2",
+              "operation": "op.fillet",
+              "arguments": {
+                "edges": {
+                  "select": "edges",
+                  "of": {
+                    "node": "2nmhhw92v9"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Z"
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "call": "math.subtract",
+                        "arguments": {
+                          "a": {
+                            "number": 0
+                          },
+                          "b": {
+                            "loop": "2nmhhw92v9"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 2,
+                    "types": [
+                      "line"
+                    ],
+                    "box": {
+                      "centre": [
+                        15,
+                        0,
+                        0
+                      ],
+                      "size": [
+                        0,
+                        20,
+                        10
+                      ]
+                    }
+                  }
+                },
+                "radius": {
+                  "number": 2,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

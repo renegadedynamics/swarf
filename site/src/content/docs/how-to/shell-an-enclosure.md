@@ -12,8 +12,8 @@ board.
 
 1. Open the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
    to 25 mm.
-2. With the box's node selected, add a **Shell** from the palette. A new Shell node takes the node before it as its Shape and
-   the top face of that solid as its Openings, so it already makes an open box.
+2. With the box's node selected, add a **Shell** from the palette. A new Shell node's Openings are the top face of
+   the node before it, and the solid it hollows is the one those faces are of, so it already makes an open box.
 3. Set Thickness to the wall you want (2 mm is the default).
 4. Leave Walls on **Inside** to keep the box's outside size and grow the walls inwards. Choose **Outside** to keep the
    box as the cavity and put the walls round it: useful when the inside size is what matters, such as a board's
@@ -22,6 +22,9 @@ board.
 To leave a different face open, or more than one, select the box's node, click the face in the view (**Shift**+click
 to add more), and choose **Shell, open here** in the panel that appears. Swarf offers the selectors that pick exactly
 those faces; the simplest is chosen.
+
+A Shell has no Shape to set. Its **Openings** input shows, in the inspector, the solid the faces are **Of**, how many
+it selects, and the selector's steps; to hollow another solid, choose it under **Of**.
 
 ![A 60 × 40 × 25 mm box shelled with 2 mm walls, open at the top, the Shell node selected.](../../../assets/generated/screens/shell-open-box.png)
 
@@ -41,5 +44,7 @@ inside corners follow.
 - **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by
   number. After a change above, the numbers can mean other faces; check the openings after changing the box.
+- **"No faces chosen yet: nothing is hollowed"** (a warning): the Openings selector has no rule yet, so the node gives
+  the solid as it was. Pick the faces to leave open, or choose steps in the inspector.
 
 The [Shell reference](/swarf/reference/operations/features/op-shell/) lists every parameter.

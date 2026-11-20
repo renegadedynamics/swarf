@@ -54,32 +54,8 @@ public static class Addresses
                                                        .Select(o => o.Owner.Name ?? Of(graph, o.Owner.Id)).Append(graph[id].Name));
 
     /// <summary>A node's address: where it is, whatever its name.</summary>
-    public static string Of(Graph graph, NodeId id)
-    {
-        var place = graph.Find(id) ?? throw new AssistException($"There is no node {id}.");
-        var parts = new List<string>();
-        if (place.Owners.Count > 0)
-        {
-            var top = graph.Find(place.Owners[0].Owner.Id)!;
-            parts.Add((top.Index + 1).ToString(CultureInfo.InvariantCulture));
-            for (var o = 0; o < place.Owners.Count; o++)
-            {
-                var (owner, block) = place.Owners[o];
-                var nodes = owner.Block(block)!.Nodes;
-                var next = o + 1 < place.Owners.Count ? place.Owners[o + 1].Owner.Id : id;
-                var position = Enumerable.Range(0, nodes.Count).First(i => nodes[i].Id == next);
-                parts.Add(block.Replace(' ', '-'));
-                parts.Add((position + 1).ToString(CultureInfo.InvariantCulture));
-            }
-        }
-        else
-        {
-            parts.Add((place.Index + 1).ToString(CultureInfo.InvariantCulture));
-        }
-
-        var address = string.Join('.', parts);
-        return place.Function is { } f ? $"{f.Id[Function.Prefix.Length..]}:{address}" : address;
-    }
+    public static string Of(Graph graph, NodeId id) =>
+        Tree.Address(graph, id) ?? throw new AssistException($"There is no node {id}."); // one writer, which a selector's text uses too
 
     /// <summary>
     /// A node by its name or its address; an error saying what there is if neither finds one. A plain name is one outside
