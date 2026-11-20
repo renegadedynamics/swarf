@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "ti2uj3ypez",
@@ -67,12 +71,21 @@
       "arguments": {
         "shape": "above",
         "by": {
-          "vector": [
-            0,
-            0,
-            7
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 7,
+              "unit": "mm"
+            }
+          }
         }
       }
     },
@@ -163,12 +176,21 @@
       "arguments": {
         "shape": "above",
         "by": {
-          "vector": [
-            0,
-            -18,
-            0
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -18,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
         }
       }
     },

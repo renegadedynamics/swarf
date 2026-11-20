@@ -128,6 +128,13 @@ public sealed partial class MainView
             .. RecentCommands(),
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
+            // The document's length unit (D8 of docs/format-4.md): a setting of the document, saved in it and undone as any edit.
+            new("Lengths in millimetres", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Millimetre)),
+                Description: "The document's unit: a bare number typed into a length is in millimetres, and lengths are shown in them. " +
+                             "Numbers already typed keep their units, so the model doesn't change."),
+            new("Lengths in inches", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Inch)),
+                Description: "The document's unit: a bare number typed into a length is in inches, and lengths are shown in them. " +
+                             "Numbers already typed keep their units, so the model doesn't change."),
             new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
             new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Stl)),
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.ThreeMf)),
