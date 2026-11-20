@@ -963,7 +963,7 @@ public sealed class ViewerSession
     /// <summary>Where the toolbar is on screen now, or null if it is hidden (or its point is behind the camera).</summary>
     public (PixelRect Bar, PixelRect[] Buttons)? ToolbarLayout() =>
         _toolbar.Count > 0 && _toolbarAnchor is { } anchor && Camera.Project(anchor, Width, Height) is { } at
-            ? Toolbar.Layout(at, _toolbar.Count, Width, Height, Scale)
+            ? Toolbar.Layout(at, _toolbar.Count, Width, Height, Scale, Toolbar.WidthFor(_toolbar.Select(t => t.Label)))
             : null;
 
     private int? ToolbarButtonAt(double x, double y)

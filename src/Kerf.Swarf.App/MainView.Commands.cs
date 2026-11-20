@@ -155,6 +155,7 @@ public sealed partial class MainView
                     Store.Dispatch(s => SketchCommands.Enter(s, node));
                 }
             }),
+            .. SketchConstraintCommands(),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
@@ -229,6 +230,30 @@ public sealed partial class MainView
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default)),
         ]);
         return items;
+    }
+
+    /// <summary>
+    /// In sketch mode, every constraint and dimension the solver supports (C20), each by its symbol and name, put on what's
+    /// selected in the sketch: so each is reachable from the keyboard (the palette, then its name) as well as from the
+    /// toolbar beside the selection. One that doesn't fit what's selected says what it needs, in the bar above the view.
+    /// </summary>
+    private IEnumerable<PaletteItem> SketchConstraintCommands()
+    {
+        if (Store.State.Sketching is null)
+        {
+            yield break;
+        }
+
+        foreach (var r in SketchCommands.Relations)
+        {
+            var id = r.Id;
+            yield return new PaletteItem($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", "Sketch", Icons.PenLine,
+                () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, id)),
+                Description: $"{r.Symbol} {r.Name}, on {r.Needs} selected in the sketch.");
+        }
+
+        yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, Model.EditSelectedDimension,
+            Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).");
     }
 
     /// <summary>The keys for the next problem and the previous, as the palette shows them: F8, and Ctrl+' for a Mac's

@@ -53,6 +53,7 @@ public sealed partial class ModelView : UserControl
     private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
     private readonly ToggleButton _construction;
     private readonly TextBlock _sketchHint;
+    private readonly Control _sketchSaidIcon;
     private System.Numerics.Vector3? _pointer;
     private Core.Graphs.NodeId? _sketchNode;
     private IReadOnlyList<Mark> _sketchMarks = [];
@@ -259,11 +260,20 @@ public sealed partial class ModelView : UserControl
         _sketchHint.TextWrapping = TextWrapping.Wrap;
         _sketchHint.VerticalAlignment = VerticalAlignment.Center;
         _sketchHint.Margin = new Thickness(Tokens.SpaceM, 0);
+        // What sketch mode says that the hint can't (why a constraint wasn't added): with its icon, as well as in the
+        // error colour, so colour isn't all that says it's a problem.
+        _sketchSaidIcon = Icons.Create(Icons.CircleAlert, 14, Tokens.Error);
+        _sketchSaidIcon.VerticalAlignment = VerticalAlignment.Center;
+        _sketchSaidIcon.Margin = new Thickness(Tokens.SpaceM, 0, 0, 0);
+        _sketchSaidIcon.IsVisible = false;
+        _sketchSaidIcon.Name = "SketchSaidIcon";
         var sketchContent = new DockPanel();
         DockPanel.SetDock(tools, Dock.Left);
         DockPanel.SetDock(finish, Dock.Right);
+        DockPanel.SetDock(_sketchSaidIcon, Dock.Left);
         sketchContent.Children.Add(tools);
         sketchContent.Children.Add(finish);
+        sketchContent.Children.Add(_sketchSaidIcon);
         sketchContent.Children.Add(_sketchHint);
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
@@ -1146,7 +1156,10 @@ public sealed partial class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
-        _sketchHint.Text = mode.Hint;
+        // What sketch mode has said, until the next thing done there; else what to do next.
+        _sketchHint.Text = mode.Said?.Text ?? mode.Hint;
+        _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
+        _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;

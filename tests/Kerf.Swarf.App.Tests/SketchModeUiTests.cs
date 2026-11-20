@@ -182,4 +182,32 @@ public sealed class SketchModeUiTests
         Assert.Contains("length bottom = 60 mm", Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text);
         window.Close();
     }
+
+    /// <summary>Every constraint is in the palette while a sketch is drawn, so each is reachable from the keyboard; one
+    /// chosen that doesn't fit what's selected says what it needs in the bar above the view, with its icon.</summary>
+    [AvaloniaFact]
+    public async Task Every_constraint_is_in_the_palette_and_one_that_cant_be_added_says_why_in_the_bar()
+    {
+        var (window, view) = Open();
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        await Settle(view);
+        Assert.DoesNotContain(view.PaletteCommands(), c => c.Title == "Constrain: Parallel"); // only while drawing a sketch
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Settle(view);
+        var titles = view.PaletteCommands().Select(c => c.Title).ToList();
+        foreach (var r in SketchCommands.Relations)
+        {
+            Assert.Contains($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", titles);
+        }
+
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        await Settle(view);
+        view.PaletteCommands().Single(c => c.Title == "Constrain: Parallel").Run();
+        await Settle(view);
+        Assert.StartsWith("Parallel needs two lines selected", Find<TextBlock>(view, "SketchHint").Text);
+        Assert.True(Find<Control>(view, "SketchSaidIcon").IsVisible);
+        window.Close();
+    }
 }

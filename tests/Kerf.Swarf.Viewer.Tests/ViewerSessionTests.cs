@@ -293,6 +293,20 @@ public sealed class ViewerSessionTests
         Assert.Equal((4, 1), (clicks, doubles));
     }
 
+    /// <summary>The toolbar's buttons are as wide as their longest label needs, and wrap onto more rows rather than run
+    /// out of a narrow view: sketch mode offers seven things for two points.</summary>
+    [Fact]
+    public void The_toolbars_buttons_fit_their_labels_and_wrap_to_stay_in_the_view()
+    {
+        Assert.Equal(Toolbar.ButtonWidth, Toolbar.WidthFor(["Fillet", "Chamfer"]));
+        var wide = Toolbar.WidthFor(["↔ Horizontal distance"]);
+        Assert.True(wide > Toolbar.ButtonWidth && wide <= Toolbar.WidestButton);
+        var (bar, buttons) = Toolbar.Layout(new Vector2(100, 100), 7, 500, 400, 1, wide);
+        Assert.True(bar.X + bar.Width <= 500);
+        Assert.All(buttons, b => Assert.True(b.X >= bar.X && b.X + b.Width <= bar.X + bar.Width && b.Y + b.Height <= bar.Y + bar.Height));
+        Assert.True(buttons.Select(b => b.Y).Distinct().Count() > 1);
+    }
+
     [Fact]
     public void Highlighted_edges_are_drawn_thick()
     {
