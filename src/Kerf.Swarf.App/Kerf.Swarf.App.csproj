@@ -14,6 +14,8 @@
   <ItemGroup>
     <!-- Swarf's icon, for the window (made by tools/logo.py). -->
     <EmbeddedResource Include="..\..\assets\logo\swarf-256.png" LogicalName="Swarf.Icon.png" />
+    <!-- The .swarf files' icon, for a Linux desktop's file type (LinuxDesktopEntry). -->
+    <EmbeddedResource Include="..\..\assets\logo\swarf-document-256.png" LogicalName="Swarf.DocumentIcon.png" />
     <!-- A real conversation with Claude, recorded for the chat panel's showcase (C21). -->
     <EmbeddedResource Include="Assets\showcase-link.json" LogicalName="Swarf.Showcase.Link.json" />
   </ItemGroup>

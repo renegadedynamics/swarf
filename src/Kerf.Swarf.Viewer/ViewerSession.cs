@@ -1142,6 +1142,16 @@ public sealed class ViewerSession
     /// <summary>The drawing context has gone; its objects went with it.</summary>
     public void GlLost() => _renderer = null;
 
+    private int _framesDrawn;
+
+    /// <summary>How many frames have been drawn in full, without failing: the packaged app's start-up check reads it, to
+    /// prove the view really drew (release.yml).</summary>
+    public int FramesDrawn => Volatile.Read(ref _framesDrawn);
+
+    /// <summary>Asks for a frame though nothing has changed: the view draws only when asked, so the start-up check asks
+    /// for one once everything is ready, to see it drawn.</summary>
+    public void Redraw() => Request();
+
     /// <summary>Draws a frame into the head's current framebuffer, advancing any camera move.</summary>
     public void Render()
     {
@@ -1199,6 +1209,7 @@ public sealed class ViewerSession
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
             });
+            Interlocked.Increment(ref _framesDrawn);
         }
         catch (Exception e)
         {

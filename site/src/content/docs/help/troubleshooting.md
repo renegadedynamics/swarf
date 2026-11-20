@@ -26,9 +26,65 @@ check it for malicious software". If you downloaded Swarf from its releases page
 On older versions of macOS, Control-click (or right-click) the app, choose **Open**, then **Open** again. Either way,
 macOS remembers your choice.
 
-Swarf for macOS is built for Apple silicon (an M-series Mac), and won't run on an Intel Mac; use the web app there.
-Nor is there a desktop package for Linux: use the web app, or build Swarf from its source (see
-[which computers it runs on](/swarf/help/faq/#which-computers-does-it-run-on)).
+If macOS says Swarf **isn't supported on this Mac**, you have the package for Apple silicon on an Intel Mac. If Swarf
+starts but says it's the Intel version running through Rosetta, you have the Intel package on Apple silicon. Either
+way, install the other package (see [which Mac package](/swarf/start/install/#which-mac-package)). Your preferences
+and files are kept outside the app, so they stay. Installing one Mac package over the other hasn't been tried yet: if
+Swarf still says it's the Intel version afterwards, move Swarf from Applications to the Bin and install again.
+
+## Swarf won't start on Linux
+
+- **"Permission denied", or nothing happens:** the AppImage isn't executable yet. Run
+  `chmod +x Swarf.AppImage`, or tick **Allow executing file as program** in its properties.
+- **It says it needs FUSE** ("AppImages require FUSE to run"): install your distribution's FUSE 2 library
+  (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on older Ubuntu and Debian, `fuse-libs` on Fedora), or start it with
+  `./Swarf.AppImage --appimage-extract-and-run`.
+- **The window opens but the view is blank,** or says "The viewer can't draw": Swarf draws with OpenGL 3.3 or later.
+  Check your graphics driver is installed (`glxinfo -B`, from `mesa-utils`, names it), then
+  [report it](/swarf/help/reporting-a-problem/), with what that prints.
+- **It crashes as it starts, or parts of the window aren't drawn,** without a graphics driver (Mesa's software
+  renderer, llvmpipe) or in a VMware virtual machine (its SVGA3D driver): see
+  [Swarf crashes or draws badly without a graphics driver](#swarf-crashes-or-draws-badly-without-a-graphics-driver).
+
+## Swarf crashes or draws badly without a graphics driver
+
+Avalonia, which draws Swarf's window, refuses two OpenGL drivers on Linux by default: Mesa's software renderer,
+**llvmpipe**, because getting it usually means something in the system is misconfigured and it has sometimes crashed,
+and VMware's virtual GPU, **SVGA3D**, which has left parts of windows undrawn. Without OpenGL, Swarf's 3D view can't
+draw at all, so Swarf lets both draw: a slow or imperfect view is better than one that is always blank. If that goes
+wrong on your machine, start Swarf with Avalonia's own choice instead:
+
+```
+SWARF_AVALONIA_GLX_BLACKLIST=1 ./Swarf.AppImage
+```
+
+Swarf then opens with its window drawn in software, and says its 3D view can't draw, as it has no OpenGL. The graph,
+the inspector and the files all work; the view stays blank. Installing your graphics card's driver (or, in a virtual
+machine, turning on its 3D acceleration) is the real fix. Please [report it](/swarf/help/reporting-a-problem/) too,
+with what `glxinfo -B` prints.
+
+## Swarf on Linux asks for a password to update, or says it can't
+
+Swarf updates an AppImage by replacing the file, after Swarf quits, as your own user. If the AppImage's folder isn't
+yours to write to (another user's folder, or a shared one such as `/tmp` holding another user's file), Swarf says
+beforehand that updating will ask for an administrator's password, and then asks for it (with `pkexec`). Where nobody
+can replace the file, on a disk mounted read-only, or where the system has no `pkexec`, Swarf says it can't update
+itself there instead of offering. Either way, the simplest fix is to move `Swarf.AppImage` to a folder of your own,
+such as `~/Applications`, and start it from there (if you added it to the applications menu, the menu follows); or
+download the new one from the [releases page](https://github.com/renegadedynamics/swarf/releases) and replace the old
+file yourself.
+
+If an update doesn't happen (the password was refused, say), Swarf starts again as it was, and says so, with the reason
+from the log of Velopack, which applies updates (`/tmp/velopack_Swarf.log` on Linux), and offers the update again: the
+reason is said in that offer ("The last try didn't finish: …"), beside the button that tries again. If the log has no
+reason from that try, Swarf says so, and where the log is.
+
+## .swarf files don't open with Swarf on Linux
+
+Swarf sets that up only if you said yes to its offer to join the applications menu, or ran **Add Swarf to the
+applications menu** from the palette. If you did and another program still opens them, right-click a `.swarf` file,
+choose **Open With**, pick Swarf, and make it the default. If Swarf said `update-mime-database` wasn't there, install
+your distribution's `shared-mime-info`, then run the palette command again.
 
 ## The web app won't start, or runs slowly
 
@@ -90,6 +146,14 @@ The line at the foot of the view says what it's showing, or why it's showing not
 - **The model is out of sight.** Press **F** to fit it in the view.
 - **Something is hidden.** A section plane may be cutting it away (choose **No section** in the palette), or faces may
   be peeled away (press **A** to show all faces). [Every key](/swarf/reference/shortcuts/) lists the view's others.
+- **Swarf says its 3D view hasn't been able to draw yet:** it has been shown for fifteen seconds without the OpenGL
+  it draws with. On a slow virtual machine it may still come, and then the message goes. If it stays blank, read on.
+- **Swarf says its 3D view can't draw,** with Avalonia's words: Avalonia, which draws the window, couldn't set up
+  OpenGL for it, so it draws the window in software, which can't show the view. On Windows, install or update your
+  graphics driver; a remote desktop or a virtual machine may give none. On Linux, Swarf needs OpenGL 3.3 or later:
+  `glxinfo -B` (from `mesa-utils`) says which driver is in use; with none, Swarf draws through Mesa's software
+  renderer, slowly but completely. Every Mac gives Swarf OpenGL, so on a Mac it's most likely a virtual machine or a
+  screen-sharing session: try Swarf on the Mac itself.
 - **The solid couldn't be drawn.** The line at the foot of the view says so in red ("The solid couldn't be meshed for
   the view", or "The viewer can't draw"). Please [report it](/swarf/help/reporting-a-problem/), with the file.
 
