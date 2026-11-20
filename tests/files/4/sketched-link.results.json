@@ -12,7 +12,7 @@
       10,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "2": {
     "kind": "sketch",
@@ -27,7 +27,7 @@
       5,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "3": {
     "kind": "sketch",
@@ -42,7 +42,7 @@
       5,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "4": {
     "kind": "sketch",
@@ -57,7 +57,7 @@
       10,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "5": {
     "kind": "part",
@@ -74,12 +74,12 @@
       10,
       8
     ],
-    "warnings": 0
+    "warnings": []
   },
   "6": {
     "kind": "faces",
     "count": 1,
-    "warnings": 0
+    "warnings": []
   },
   "7": {
     "kind": "sketch",
@@ -94,7 +94,7 @@
       5,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "8": {
     "kind": "sketch",
@@ -109,7 +109,7 @@
       5.000000000000002,
       8
     ],
-    "warnings": 0
+    "warnings": []
   },
   "9": {
     "kind": "part",
@@ -126,6 +126,6 @@
       10,
       12
     ],
-    "warnings": 0
+    "warnings": []
   }
 }
