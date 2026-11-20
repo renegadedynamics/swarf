@@ -728,6 +728,12 @@ public static class CSharpExport
 
         private (string, Shape) Reference(NodeId id, Context context, IReadOnlyList<Node> nodes, int index, string where, bool raw)
         {
+            if (_graph.Find(id) is null)
+            {
+                // A file may hold one (C13): said as what it is, not as a node in the wrong place.
+                throw new ExportException($"{where}: refers to a node that isn't in the graph.");
+            }
+
             if (context.Owners.TryGetValue(id, out var owner))
             {
                 // A node this one is inside: a loop's running variable, or an if's or a switch's From.
