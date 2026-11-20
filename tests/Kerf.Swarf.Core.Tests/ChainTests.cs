@@ -24,16 +24,14 @@ public sealed class ChainTests
         // that combines, its target.
         ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
-        ["sketch.move"] = ("sketch", "sketch", "-"), ["sketch.offset"] = ("sketch", "sketch", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
+        ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
-        // Join, Cut, Intersect: the tool leads, the target is carried on.
+        // Join, Cut, Intersect, of solids or sketches (D12): the tool leads, the target is carried on.
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
-        ["sketch.union"] = ("tool", "sketch", "-"), ["sketch.cut"] = ("tool", "sketch", "-"), ["sketch.intersect"] = ("tool", "sketch", "-"),
-        ["op.union-all"] = ("target", "target", "-"), ["op.cut-all"] = ("target", "target", "-"),
         // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
-        ["op.extrude"] = ("faces", "-", "target"), ["op.extrude-sketch"] = ("sketch", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
+        ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
         ["op.loft"] = ("sections", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
         // Hole: the points lead, the solid is carried on.
         ["op.hole"] = ("sketch", "shape", "-"),

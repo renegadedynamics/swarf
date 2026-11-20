@@ -121,7 +121,7 @@ public sealed class ProgramTests
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push));
         var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
-        var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
+        var cut = Node("op.cut", ("target", Up), ("tool", Ref(loop)));
         Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Linked(empty, loop, plate, cut))), 3);
     }
 

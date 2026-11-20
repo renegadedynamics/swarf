@@ -74,7 +74,7 @@ public sealed class ProgramExportTests
                 var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
-                var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
+                var cut = Node("op.cut", ("target", Up), ("tool", Ref(loop)));
                 return Linked(empty, loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push)), plate, cut);
             }
 

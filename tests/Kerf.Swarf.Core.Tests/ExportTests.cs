@@ -42,7 +42,7 @@ public sealed class ExportTests
                     Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2))),
                     Node("op.chamfer", ("edges", Select("select.edges", Up, ".GroupBy(Axis.Z).First()")), ("length", Mm(1))),
                     Node("select.faces", ("select", Select("select.faces", Up, ".Where(GeomType.Plane).GroupBy(Axis.Z).First()"))),
-                    Node("op.extrude", ("faces", Up), ("distance", Mm(4))));
+                    Node("op.extrude", ("profile", Up), ("distance", Mm(4))));
 
             case "placing":
                 return Linked(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Y")), ("angle", Deg(30))),
@@ -89,7 +89,7 @@ public sealed class ExportTests
                 var disc = Disc(3);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Of = Ref(wedge) }));
                 return Linked(wedge, disc, placed,
-                              Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
+                              Node("op.extrude", ("profile", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
             }
 
             case "a chamfer's face and a hole drilled down":
@@ -103,7 +103,7 @@ public sealed class ExportTests
                 var slope = Select("select.faces", Ref(chamfered), ".Where(GeomType.Plane).GroupBy(Axis.X)[^2]");
                 var slot = Rect(6, 2);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", slope));
-                var raised = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
+                var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
                 var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
                 var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
                 var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));

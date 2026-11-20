@@ -155,7 +155,7 @@ public sealed class OperationTests
         // An extrusion of the box's top face upwards, kept where it overlaps a box far away: nothing.
         var box = Box(30, 20, 10);
         var far = Node("op.move", ("shape", Ref(box)), ("by", Vector(100, 0, 0)));
-        var raised = Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("intersect")), ("target", Ref(far)));
+        var raised = Node("op.extrude", ("profile", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("intersect")), ("target", Ref(far)));
         var error = Assert.IsType<ErrorValue>(await Last(box, far, raised));
         Assert.Equal(BuiltIn.EmptyIntersection, error.Code);
         Assert.Equal("The target and the extrusion don't overlap, so intersecting them leaves nothing.", error.Message);
@@ -181,7 +181,7 @@ public sealed class OperationTests
     {
         var box = Box(30, 20, 10);
         var top = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.Z).Last()")));
-        var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("faces", Up), ("distance", Mm(5)))));
+        var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("profile", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
         Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
     }

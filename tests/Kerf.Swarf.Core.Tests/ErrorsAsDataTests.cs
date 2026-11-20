@@ -370,7 +370,7 @@ public sealed class ErrorsAsDataTests
         static ErrorValue Said(string operation, string code) =>
             Explain.Error(operation, null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode(code), "Kerf's words.")));
 
-        Assert.Equal("There's nothing to make the extrusion from: what it was given has no faces.", Said("op.extrude-sketch", "modeling.no-faces").Message);
+        Assert.Equal("There's nothing to make the extrusion from: what it was given has no faces.", Said("op.extrude", "modeling.no-faces").Message);
         Assert.Equal("The fillet was given a shape that mixes faces with loose points or curves.", Said("op.fillet", "modeling.mixed-dimensions").Message);
         Assert.Equal("The fillet's edges aren't this solid's own: they were selected from another copy of it.", Said("op.fillet", "modeling.foreign-selection").Message);
         var history = Explain.Notices("op.fillet", null, null, [Notice.From(Diagnostic.Warning(new DiagnosticCode("modeling.no-history"), "Kerf's words."))]);

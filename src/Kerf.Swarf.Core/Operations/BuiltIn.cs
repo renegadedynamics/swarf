@@ -106,86 +106,17 @@ public static partial class BuiltIn
         Export = e => e["value"],
     };
 
-    // ----- Placing
-
-    private static Operation Move() => new()
-    {
-        Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid by a vector.",
-        Parameters =
-        [
-            Solid("shape", "Shape") with { Verb = "move", Documentation = "The solid to move." },
-            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i =>
-        {
-            var o = i.Vector("by");
-            return new PartValue(new Location(o.ToVector()) * i.Part("shape"));
-        },
-        Export = e => $"new Location({e["by"]}) * {e["shape"]}",
-    };
-
-    private static Operation Rotate() => new()
-    {
-        Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
-        Documentation = "Rotates a solid about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round face's axis " +
-                        "(turn a part about a hole). " + Turning,
-        Parameters =
-        [
-            Solid("shape", "Shape") with { Verb = "rotate", Documentation = "The solid to rotate." },
-            AxisInput("axis", "Axis", "Z") with
-            {
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",
-            },
-            new Parameter("angle", "Angle", ValueKind.Number)
-            {
-                Documentation = "How far it turns: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
-                Dimension = Dimension.Angle,
-                Default = new NumberValue(90, Dimension.Angle),
-            },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => new PartValue(i.Part("shape").Rotate(i.Axis("axis"), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
-    };
-
-    // ----- Booleans
-
-    private static Operation Boolean(string id, string display, string icon, string stem, string documentation,
-                                     Func<Part, Part, Result<Part>> apply, string method) => new()
-    {
-        Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
-        Parameters =
-        [
-            Solid("target", "Target") with { Verb = method switch { "Add" => "join to", "Subtract" => "cut from", _ => "intersect with" }, Documentation = method switch
-            {
-                "Add" => "The solid the tool is joined to.",
-                "Subtract" => "The solid the tool is cut from.",
-                _ => "One of the two solids; what they share is kept.",
-            } },
-            Solid("tool", "Tool") with { Documentation = method switch
-            {
-                "Add" => "The solid joined to the target.",
-                "Subtract" => "The solid cut from the target.",
-                _ => "The other solid.",
-            } },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("tool", carriesOn: "target"),
-        Evaluate = i => Checked(id, i.Part("target"), i.Part("tool"), Results.From(apply(i.Part("target"), i.Part("tool"))),
-                                "tool", "target", "Is the tool the right node, in the right place?"),
-        Export = e => $"{e["target"]}.{method}({e["tool"]}).Value",
-    };
 
     /// <summary>
     /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
     /// nothing, an intersection with nothing in common, a join of solids that don't touch. Often the tool is the
     /// wrong node, or in the wrong place.
     /// </summary>
-    private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint)
+    private static Value Checked(string id, Part target, Part tool, Value result, string toolName, string targetName, string hint) =>
+        Checked(id, target, tool.Solids().Count, result, toolName, targetName, hint);
+
+    // The same, where the tool may have been several (a list of them): the most solids any one of them had.
+    private static Value Checked(string id, Part target, int toolSolids, Value result, string toolName, string targetName, string hint)
     {
         if (result is not PartValue { Part: var part })
         {
@@ -207,7 +138,7 @@ public static partial class BuiltIn
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
                 new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
-            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
+            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
                 new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
             _ => null,
         };
@@ -325,15 +256,6 @@ public static partial class BuiltIn
     private static ErrorValue? NotZero(Inputs i, string name) =>
         i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
 
-    private static Operation Join() => Boolean("op.join", "Join", "squares-unite", "join",
-        "Joins the tool to the target.", (a, b) => a.Add(b), "Add");
-
-    private static Operation Cut() => Boolean("op.cut", "Cut", "squares-subtract", "cut",
-        "Cuts the tool from the target.", (a, b) => a.Subtract(b), "Subtract");
-
-    private static Operation Intersect() => Boolean("op.intersect", "Intersect", "squares-intersect", "intersection",
-        "Keeps what the target and the tool share.", (a, b) => a.Common(b), "Common");
-
     // ----- Features
 
     // Fillet, Chamfer, Shell and Draft take a selection and no shape besides (D4 of docs/format-4.md): the selection knows
@@ -418,30 +340,6 @@ public static partial class BuiltIn
                 new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
         Export = e => $"Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
-    };
-
-    private static Operation Extrude() => new()
-    {
-        Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes faces along their normals: a new solid, or joined to the target, cut from it or intersected with it. " +
-                        "Cutting or intersecting goes into the material; a negative distance goes the other way.",
-        Parameters =
-        [
-            new Parameter("faces", "Faces", ValueKind.Faces)
-            {
-                Documentation = "The faces to extrude: pick them in the view, or write a selector.",
-            },
-            SignedLength("distance", "Distance", 5) with
-            {
-                Documentation = "How far, along each face's normal; negative goes the other way. Cut and intersect go into the material.",
-            },
-            .. Combining("extrusion"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("faces", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NotZero(i, "distance") ??
-                        Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, Into(i) ? -i.Number("distance") : i.Number("distance"))),
-        Export = e => Combined(e, $"Extrude({e["faces"]}, {(Into(e) ? Negated(e["distance"]) : e["distance"])}).Value"),
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked

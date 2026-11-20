@@ -66,7 +66,7 @@ public sealed class GroupShapeTests
         var inner = Group("inner", Box(10, 10, 10));
         var outer = Group("outer", inner, Node("value.number", ("value", Mm(1))).Named("gap"));
         var row = Group("row", Node("value.list").WithBlocks(Block.Of("items", Box(10, 10, 10), Box(5, 5, 5))));
-        var joined = Node("op.union-all", ("target", Ref(outer)), ("tools", Ref(row)));
+        var joined = Node("op.join", ("target", Ref(outer)), ("tool", Ref(row)));
         var results = await Run(outer, row, joined);
 
         Assert.IsType<PartValue>(Assert.IsType<GroupValue>(results[outer.Id]).Shape);
