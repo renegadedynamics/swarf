@@ -82,7 +82,7 @@ public sealed class SweepTests
     {
         // On YZ the circle already faces along X; left there it sweeps the same cylinder. Moved again, it would too.
         var circle = Circle(2);
-        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("yz")), ("offset", Mm(0)));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", PlaneOf("YZ")));
         var part = PartOf(await Last(circle, placed, LineNode(30, 0), SweepNode(placed, profile: "where-it-is")));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
 
@@ -120,7 +120,7 @@ public sealed class SweepTests
     public async Task It_exports_as_Kerfs_Sweep_and_gives_the_graphs_result(string profile, bool frenet)
     {
         var circle = Circle(1);
-        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("xz")), ("offset", Mm(0)));
+        var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", PlaneOf("XZ")));
         // Left where it is, the circle on XZ faces along Y, so its path runs along Y from the origin.
         var path = profile == "where-it-is" ? LineNode(0, 25) : Node("curve.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
         var graph = Linked(circle, placed, path, SweepNode(profile == "where-it-is" ? placed : circle, profile, frenet));

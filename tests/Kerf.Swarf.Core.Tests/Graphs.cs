@@ -12,6 +12,12 @@ internal static class S
     public static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
     public static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
     public static Literal Choice(string c) => new(new ChoiceValue(c));
+    // A standard plane or axis written in, by its key (D10 of docs/format-4.md): XY, Z.
+    public static Literal PlaneOf(string key) => new(PlaneValue.Named(key)!);
+    public static Literal AxisOf(string key) => new(AxisValue.Named(key)!);
+    // A standard plane moved along its normal, as the inspector and the tools write XY + 5 mm.
+    public static Argument PlaneOf(string key, double offset) =>
+        offset == 0 ? PlaneOf(key) : new Call("plane.offset", 1, Graphs.Node.Args(("plane", PlaneOf(key)), ("distance", Mm(offset))));
     // A vector written in, as the file holds one (D9 of docs/format-4.md): three numbers in millimetres, inline.
     public static Call Vector(double x, double y, double z) => Operations.Literals.Vector(x, y, z);
     public static NodeReference Ref(Node node) => new(node.Id);

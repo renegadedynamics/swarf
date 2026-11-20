@@ -29,7 +29,7 @@ public sealed class PatternTests
     }
 
     private static Node MirrorNode(string result, Node target) =>
-        Node("op.mirror", ("shape", Up), ("plane", Choice("yz")), ("result", Choice(result)), ("target", Ref(target)));
+        Node("op.mirror", ("shape", Up), ("plane", PlaneOf("YZ")), ("result", Choice(result)), ("target", Ref(target)));
 
     [Fact]
     public async Task Mirroring_half_a_part_and_joining_it_makes_the_whole()
@@ -75,7 +75,7 @@ public sealed class PatternTests
     {
         var pin = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(4)));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
-        var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", Choice("z")),
+        var ring = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", AxisOf("Z")),
             ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(6 * Math.PI * 16, ring.Volume, 6);
         Assert.Equal(6, ring.Solids().Count);

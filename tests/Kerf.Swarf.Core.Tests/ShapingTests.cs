@@ -26,7 +26,7 @@ public sealed class ShapingTests
     private const string Sides = ".GroupBy(Axis.Z)[1]";
 
     private static Node DraftNode(Node box, double angle, string faces = Sides) =>
-        Node("op.draft", ("shape", Ref(box)), ("faces", FacesOf(box, faces)), ("angle", Deg(angle)), ("plane", Choice("xy")), ("offset", Mm(0)));
+        Node("op.draft", ("shape", Ref(box)), ("faces", FacesOf(box, faces)), ("angle", Deg(angle)), ("plane", PlaneOf("XY")));
 
     private static Node ThickenNode(Argument faces, double thickness, string direction = "out", string result = "new", Node? target = null) =>
         target is null
@@ -34,7 +34,7 @@ public sealed class ShapingTests
             : Node("op.thicken", ("faces", faces), ("thickness", Mm(thickness)), ("direction", Choice(direction)), ("result", Choice(result)), ("target", Ref(target)));
 
     private static Node SplitNode(double offset, string keep, string plane = "xy") =>
-        Node("op.split", ("shape", Up), ("plane", Choice(plane)), ("offset", Mm(offset)), ("keep", Choice(keep)));
+        Node("op.split", ("shape", Up), ("plane", PlaneOf(plane.ToUpperInvariant(), offset)), ("keep", Choice(keep)));
 
     [Fact]
     public async Task Drafted_sides_narrow_the_box_going_up_by_the_angle()
@@ -125,7 +125,7 @@ public sealed class ShapingTests
         var circle = Disc(5);
         var plate = ThickenNode(Up, 2, "in");
         var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "both-ways", "join", drafted);
-        var halves = Node("op.split", ("shape", Ref(skin)), ("plane", Choice("yz")), ("offset", Mm(3)), ("keep", Choice("both")));
+        var halves = Node("op.split", ("shape", Ref(skin)), ("plane", PlaneOf("YZ", 3)), ("keep", Choice("both")));
         var graph = Linked(box, drafted, circle, plate, skin, halves);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         var code = CSharpExport.Export(graph);

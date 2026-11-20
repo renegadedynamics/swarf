@@ -96,7 +96,7 @@ public sealed class CombiningTests
         var box = Box(40, 40, 10);
         return
         [
-            box, Disc(5), Node("sketch.on-face", ("sketch", Up), ("face", TopOf("select.faces", Ref(box)))),
+            box, Disc(5), Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(box)))),
             Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(3)), ("result", Choice(result)), ("target", Ref(box))),
         ];
     }
@@ -115,9 +115,9 @@ public sealed class CombiningTests
         // axis, of which the top 1 mm is in the box.
         var box = Box(40, 40, 10);
         var value = await Last(box,
-            Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", Choice("xz"))),
+            Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", PlaneOf("XZ"))),
             Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 5))),
-            Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("result", Choice("cut")), ("target", Ref(box))));
+            Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("result", Choice("cut")), ("target", Ref(box))));
         Assert.Equal(16000 - Math.PI * (144 - 64), PartOf(value).Volume, 6);
     }
 

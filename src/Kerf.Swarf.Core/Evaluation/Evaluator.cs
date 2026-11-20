@@ -682,10 +682,14 @@ public sealed class Evaluator
 
                 // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
                 // of docs/format-4.md); what can't stand for one is an error saying what was given.
-                values[p] = Planes.Convert(values[p], operation.Parameters[p]);
-                if (values[p] is ErrorValue notConverted)
+                if (Planes.Convert(values[p], operation.Parameters[p]) is var converted && !ReferenceEquals(converted, values[p]))
                 {
-                    return ([], notConverted);
+                    if (converted is ErrorValue notConverted)
+                    {
+                        return ([], notConverted);
+                    }
+
+                    values[p] = converted;
                 }
 
                 if (operation.Parameters[p].Check(values[p]) is { } problem)

@@ -19,7 +19,10 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class ExportTests
 {
-    public static TheoryData<string> Graphs => new() { "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number" };
+    public static TheoryData<string> Graphs => new()
+    {
+        "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number", "planes and axes", "a sketch on a tilted face",
+    };
 
     private static Graph Build(string name)
     {
@@ -41,7 +44,7 @@ public sealed class ExportTests
                     Node("op.extrude", ("faces", Up), ("distance", Mm(4))));
 
             case "placing":
-                return Linked(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("y")), ("angle", Deg(30))),
+                return Linked(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Y")), ("angle", Deg(30))),
                                 Node("op.move", ("shape", Up), ("by", Vector(1.25, -3, 7))));
 
             case "everything named":
@@ -56,6 +59,37 @@ public sealed class ExportTests
             case "picked by number":
                 return Linked(Box(30, 20, 10),
                     Node("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0, 5)")))), ("length", Mm(1))));
+
+            case "planes and axes":
+            {
+                // D10: mirrored about its own side face, turned about a hole's axis, split by a work plane at a face's
+                // centre moved along its normal, and turned about an axis moved through a point: each a helper in the C#.
+                var plate = Box(30, 20, 10).Named("plate");
+                var hole = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(30)));
+                var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
+                var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up)).Named("bored");
+                var side = Call("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).Last()")));
+                var mirrored = Node("op.mirror", ("shape", Up), ("plane", side), ("result", Choice("join")), ("target", Ref(bored)));
+                var bore = Call("select.faces", ("shape", Ref(bored)), ("steps", Steps(".Where(GeomType.Cylinder)")));
+                var turned = Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)));
+                var work = Node("plane.of-face", ("face", TopOf("select.faces", Ref(bored))), ("origin", Choice("centre"))).Named("work");
+                var lower = Node("plane.offset", ("plane", Ref(work)), ("distance", Mm(-3))).Named("lower");
+                var split = Node("op.split", ("shape", Ref(turned)), ("plane", Ref(lower)), ("keep", Choice("bottom")));
+                var pivot = Node("axis.through", ("axis", AxisOf("Z")), ("point", Vector(40, 0, 0)));
+                return Linked(plate, hole, placed, bored, mirrored, turned, work, lower, split, pivot,
+                              Node("op.rotate", ("shape", Ref(split)), ("axis", Ref(pivot)), ("angle", Deg(45))));
+            }
+
+            case "a sketch on a tilted face":
+            {
+                // A wedge's ramp, nearer upright than flat: the sketch lands by the frame's second rule, as the C# does.
+                var wedge = Node("part.wedge", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(30)));
+                var ramp = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Plane).GroupBy(ShapeKey.Area).Last()")));
+                var disc = Disc(3);
+                var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Arguments = ramp.Arguments.SetItem("shape", Ref(wedge)) }));
+                return Linked(wedge, disc, placed,
+                              Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
+            }
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));

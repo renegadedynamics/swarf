@@ -62,7 +62,7 @@ public sealed class TextTests
         // 1 mm deep into the top of a 60 × 20 × 5 box: the box less the letters' area × 1 mm.
         var box = Box(60, 20, 5);
         var text = TextNode("Swarf");
-        var onTop = Node("sketch.place", ("sketch", Up), ("plane", Choice("xy")), ("offset", Mm(2.5)));
+        var onTop = Node("sketch.place", ("sketch", Up), ("plane", PlaneOf("XY", 2.5)));
         var engraved = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("cut")), ("target", Ref(box)));
         var letters = SketchOf(await Last(text));
         var part = Assert.IsType<PartValue>(await Last(box, text, onTop, engraved)).Part;
