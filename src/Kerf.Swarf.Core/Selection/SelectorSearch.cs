@@ -28,8 +28,9 @@ public static class SelectorSearch
     /// caller may then pick by number, the last resort, which always warns). Swarf's own rules are tried first (D5): the
     /// edges round one face (its outer boundary, its holes, or all), and one edge carried on along those meeting it
     /// smoothly (a chain); then Kerf's own search (<c>Selector.For</c>) of up to <paramref name="maxSteps"/> steps;
-    /// then, for one pick, the one nearest its centre, which moves with the part and so comes after Kerf's, whose rules
-    /// are ranked with distance last for that reason. Each is proved by applying it.
+    /// then, for one pick, the one nearest its centre, a point that stays put while the part moves or grows (so after a
+    /// change above it may select another), and so comes after Kerf's, whose rules are ranked with distance last for
+    /// that reason. Each is proved by applying it.
     /// </summary>
     public static IReadOnlyList<SelectorSteps> Suggest(ModelShape part, Selects of, IEnumerable<int> picked, int count = 5, int maxSteps = 3)
     {

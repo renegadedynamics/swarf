@@ -279,7 +279,7 @@ take the selector alone.
   node is in. When what it refers to is deleted and nothing can be handed on in its place (D2), it becomes
   `{"missing": {…}}`, saying what it was, and the selector **keeps its steps and its `expect`**: the node's error
   says what went, and choosing another shape puts the same rule to work again.
-- In the file (the form as F5 built it; `elements` is F7's to add, beside these):
+- In the file (the form as F5 built it; F7 changed `expect` to the shape's box and each element, as D6 now says):
 
   ```json
   "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
@@ -334,7 +334,7 @@ as it reaches one written straight into an input.
 | numbered | `{"step":"numbered","numbers":[3,7]}` | by number, alone, always warning (C14's last resort) | `.Numbered(3, 7)` |
 | **of** | `{"step":"of","faces":{…a selector…},"loop":"outer"}` | the edges round those faces: all, the outer boundary, or the holes | `.OuterEdgesOf(faces(…))` |
 | **chain** | `{"step":"chain"}` | each edge carried on along the edges that meet it smoothly | `.Chain()` |
-| **near** | `{"step":"near","point":{…a vector…},"count":1}` | the nearest to a point | `.Near(10, 0, 5)` |
+| **near** | `{"step":"near","point":{…a vector…},"count":{"number":1}}` | the nearest to a point | `.Near(10, 0, 5)` |
 | **made by** | `{"step":"made-by","node":{"node":"…"}}` | what that node's operation made or changed | `.MadeBy(@cut1)` |
 
 "Top edges, but not the hole's rim" is now `of` the top face with the outer loop.
@@ -369,7 +369,8 @@ that isn't written in is exported through a small helper, `GroupPlace`, that cou
 applied by Swarf over Kerf's topology, and exported as small helpers written into the exported class when used, as
 `HoleLocations` is. If Kerf's `Selector` gains them, the export becomes Kerf's text and nothing in the file changes.
 Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first: the edges round one face and a
-chain. (Amended with F7: the nearest a point comes after Kerf's, not before, since it moves with the part, which is
+chain. (Amended with F7: the nearest a point comes after Kerf's, not before. The point is anchored in space: it stays
+where it is while the part moves or grows, so after a change above, a near rule may select another element, which is
 why Kerf itself ranks distance from the origin last; by number stays the last resort.)
 
 **Made by, for now, only of the selector's own shape.** Kerf's history answers one question: what did this shape's
@@ -639,8 +640,9 @@ an error. So the new node has its base at once and takes its place in the chain 
 *As built in F7:* the rules offered are `Parameter.Suggestions` (a Draft's sides) and then, for edges, the outer edges
 of the top faces, the top edges, the upright ones and all of them; for faces, the top, the bottom, the sides and all of
 them, each with its count, and one that would select nothing here not offered. An Edges or a Faces node, and the
-inspector's "A selector", start with no rule too. The bracket's second fillet is the boss's outer top edge. Not yet
-built: the view going straight to picking for the parameter; the rules are offered in the inspector.
+inspector's "A selector", start with no rule too. The bracket's second fillet is the boss's outer top edge. The view
+going straight to picking for the parameter is not built: the rules are offered in the inspector. It is no change to
+the file, so it is a row of its own in the work table, V1, and may land after the freeze.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
@@ -929,13 +931,20 @@ An example, a filleted plate with a boss drawn on its top face and a hole whose 
       "arguments": { "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
                                 "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
                                 "expect": { "count": 4, "types": ["line"],
-                                            "box": { "centre": [0, 0, 0], "size": [80, 50.8, 8] } } },
+                                            "shape": {"at": [0, 0, 0], "size": [80, 50.8, 8]},
+                                            "elements": [
+                                              {"type": "line", "at": [-40, -25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [-40, 25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [40, -25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [40, 25.4, 0], "size": [0, 0, 8]}
+                                            ] } },
                      "radius": { "number": 6, "unit": "mm" } } },
     { "id": "q8w2n5k7xr", "name": "boss", "operation": "sketch.drawn",
       "arguments": { "plane": { "select": "faces", "of": { "node": "j6dfdd3zv5" },
                                 "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "number": -1 } } ],
                                 "expect": { "count": 1, "types": ["plane"],
-                                            "box": { "centre": [0, 0, 4], "size": [80, 50.8, 0] },
+                                            "shape": {"at": [0, 0, 0], "size": [80, 50.8, 8]},
+                                            "elements": [ {"type": "plane", "at": [0, 0, 4], "size": [80, 50.8, 0]} ],
                                             "frame": { "x": [1, 0, 0], "normal": [0, 0, 1] } } } },
       "blocks": [ { "name": "nodes", "nodes": [] } ] },
     { "id": "t4y9c3h6ps", "name": "part", "operation": "op.extrude",
@@ -1116,7 +1125,7 @@ autosave. The inspector's "A selector" and "Unknown selector" faults go with D4 
 
 ## The work
 
-Eighteen pull requests in Swarf and one in Kerf, each on a branch from `main`, each mergeable on its own, none
+Nineteen pull requests in Swarf (V1 added with the review of F7) and one in Kerf, each on a branch from `main`, each mergeable on its own, none
 stacked. Each updates the examples, the kept files (by regenerating), the guide's pages, the tools and conventions.md
 for what it changes, and raises `draft`. "Beside" names pull requests that may be open at the same time and says who
 rebases; anything not named there waits.
@@ -1142,9 +1151,10 @@ rebases; anything not named there waits.
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5) | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M |
+| V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M |
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then
-F5; then F7 with F10; then F11 with F12; then F13. F14 follows Kerf. At most three are open at once, and the Core lane
+F5; then F7 with F10; then F11 with F12; then F13. F14 follows Kerf; V1 follows F7, and changes no file. At most three are open at once, and the Core lane
 (F1, F2, F3a, F3b, F9, F5, F10) is the critical path. Nothing but F14 waits on Kerf. Lanes not named in a row are free
 for work outside this document (the desktop's safety nets, the palette, the view's grid and origin), which after P0
 touches none of the files owned above except `MainView.Messages`.

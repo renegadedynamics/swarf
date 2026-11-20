@@ -19,7 +19,8 @@ one solid or sketch. (No selector selects vertices: picking one says so.)
 The picks panel then offers **selectors that select exactly what you picked**, each checked against the solid:
 first the edges round a face (its outer edge, or its holes', where those are what you picked) and a chain of edges
 that run smoothly into one another; then the simplest rules by position and kind; then, for a single pick, the one
-nearest where you picked, which moves with the part, so it comes after the others. It offers them and what you can do with them: Fillet, Chamfer or Sweep along for edges, Extrude, Thicken, Shell or Draft
+nearest where you picked, which comes after the others because that point stays where it is in space while the part
+moves or grows round it, so after a change above it may find another edge. It offers them and what you can do with them: Fillet, Chamfer or Sweep along for edges, Extrude, Thicken, Shell or Draft
 for faces, a selector node of its own, or **Use for…** the selected node's own edges or faces (or, for one flat face,
 its plane: [planes and axes](/swarf/concepts/planes-and-axes/)). **Select similar** picks every edge
 in the same direction or of the same radius, or every face facing the same way.
@@ -45,15 +46,17 @@ There are seven kinds of step:
 | By kind | straight edges, round edges, flat faces, cylinders… | "straight", "circles", "flat" | `.Where(GeomType.Line)` |
 | Parallel to an axis | those along X, Y or Z, or an axis from another node | "parallel to Z" | `.ParallelTo(Axis.Z)`, `.ParallelTo(@pivot)` |
 | One group | those grouped along an axis, or by length, area or radius, and one group taken: the first, the last, or one between | "the last along Z", "longest", "largest radius" | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).Last()`, `.GroupBy(Axis.X)[1]` |
-| Round some faces | the edges round faces chosen by a selector of their own: all of them, the outer edge only, or the holes' | "outer edges of the top faces" | `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`, `.EdgesOf(…)`, `.HoleEdgesOf(…)` |
+| Round some faces | the edges round faces chosen by a selector of their own, taken together: all of them, the outside of the region they make, or the edges round its holes | "outer edges of the top faces" | `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`, `.EdgesOf(…)`, `.HoleEdgesOf(…)` |
 | Chain | each edge carried on along the edges that run smoothly into it, such as a rounded outline | "carried on along smooth edges" | `.Chain()` |
 | Nearest a point | the edge or face nearest a point, or the nearest few | "the nearest a point" | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(10 mm, 0 mm, 5 mm, 2)` |
 | By number | edges or faces by their numbers, alone ([below](#when-no-selector-fits)) | "edges 3, 7 (by number)" | `.Numbered(3, 7)` |
 
-"The top edges, but not the hole's rim" is the outer edges of the top face. Round some faces and Chain select edges
-only. Two edges run smoothly into one another where they meet with no corner at all; one a hair off straight is a
-corner, and the chain stops there. Where two are exactly as near the point as each other and Nearest keeps only one,
-that is the node's error, never a guess: give a point nearer the one you mean.
+"The top edges, but not the hole's rim" is the outer edges of the top face. Several faces are taken together, as the
+region they make: an edge between two of them is inside it, so it is neither an outer edge nor a hole's (the top of a
+box and one side together have six outer edges, not eight). Round some faces and Chain select edges only. Two edges run smoothly into one another where they meet with no corner at all; one a hair off straight is a
+corner, and the chain stops there. Nearest's point stays where it is in space: move the part, or make it bigger, and
+the nearest may be another edge, so prefer another rule where one fits. Where two are exactly as near the point as
+each other and Nearest keeps only one, that is the node's error, never a guess: give a point nearer the one you mean.
 
 With no steps a selector selects them all. The text is how the assistants write the steps, and you can type it in the
 inspector too; the graph and the file keep the steps themselves, not the text ([files](/swarf/concepts/files/)). The
@@ -136,19 +139,26 @@ Even a good selector can select something you didn't expect after a big change. 
 but not always.
 
 So a selector also remembers **what it selected when made**: how many, what kind, and each edge or face by itself,
-where it was and how big compared with the whole solid. If a change above makes it select something different, its
-node shows a warning saying what changed, such as "This selector now selects 8 edges instead of 4, circle and line
-instead of line, unlike when it was made", or "…the line at (0, -10, -5) mm now at (-20, -15, 0) mm…". Each edge or
-face may move only so far before it warns: half the way to the nearest one like it, and never more than a tenth of the
-solid's size. So a pick that slips to an identical hole beside it warns, while a box made taller, wider or moved
-doesn't, since everything it selected is where it was compared with the box.
+where it was and how big. After a change above, Swarf compares that with **the solid as it is now**: for each edge it
+remembers, it finds the one now most like it, nearest where it was (and, of two at the same place, such as the inside
+corner and the outer edge at a shaft's shoulder, the one nearest its size), among *all* the solid's edges, selected or
+not. If those are exactly what the selector selects now, nothing has changed. If not, its node shows a warning saying
+what changed, such as "This selector now selects 8 edges instead of 4, circle and line instead of line, unlike when it
+was made", or "…the circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm…".
+
+It looks at where things were in more than one way, and any one of them showing the selection is the same is enough:
+in millimetres as they are (a hole that stays put while the plate grows round it); as a share of the solid's size (the
+top edges of a box made longer); with one end of the solid kept (holes measured from the plate's end); and with the
+solid turned a quarter as a whole (a part laid flat to print). So a pick that slips to an identical hole beside it
+warns, even one added later, while a box made taller, wider or moved, or turned a quarter, doesn't.
 
 Where a selection has changed, the view marks it, when the node is selected: what it selects now, drawn solid in the
-warning's colour, and where the old selection was when it was made, drawn dashed and fainter at that point, with a
-legend saying which is which.
+warning's colour, and where each edge it no longer selects was when it was made, drawn dashed and fainter at that
+point, with a legend saying which is which.
 
-One case to know: an edge that stays put while the solid grows round it has moved compared with the solid, so a hole
-kept 30 mm from the middle of a plate made twice as long can warn. Check it, and remember it if it's right.
+Two cases to know: a part turned by some other angle than a quarter warns, since every edge has moved; and a selector
+of more than 64 edges or faces remembers only the box round them all, which warns at more changes than one that
+remembers each. Check it, and remember it if it's right.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
 the inspector, beside the selector, and it will warn again only if the selection changes again. If it's wrong, change
@@ -161,8 +171,9 @@ different selection in: cut a hole above a fillet of the top edges, and the fill
 where it rounded four. Remembering the first time isn't an edit: there is nothing to undo, and a file you only opened
 isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see.
 In a function, it remembers what it selects with the function's **reference case**: its inputs' defaults where every
-input has one, otherwise its first call. Looked at with another call, its node says nothing of what it remembers (a
-call with other inputs would always look changed); look at the reference case to see the warning, and to remember it.
+input has one, otherwise its first call. Its node shows the warning whichever call you are looking at, saying which
+case it is about ("With Ease's defaults, this selector now selects…"), and **Remember this selection** there remembers
+what it selects in that case, and says so.
 
 If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
 soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing

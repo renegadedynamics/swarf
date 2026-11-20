@@ -270,17 +270,22 @@ how to use it all.
   15". Before, a new fillet rounded "the top edges", which after a through hole took the hole's rim too. The bracket
   example's second fillet now rounds the boss's outer edge only, as it always meant to.
 - **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
-  the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`), a chain (`.Chain()`: each edge
+  the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`; several faces taken together, so an
+  edge between two of them is neither outer nor a hole's), a chain (`.Chain()`: each edge
   carried on along those that run smoothly into it) and the nearest a point (`.Near(10 mm, 0 mm, 5 mm)`, a tie being an
-  error). A step's axis can come from an axis node (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules
-  first, and the nearest a point after the rest.
-- **A selector remembers each edge or face it selected,** where it was and how big compared with the solid, and how
-  far it may move before it could be another (half the way to the nearest one like it, at most a tenth of the solid).
-  So a pick that slips to an identical hole 15 mm away warns, where before it could pass, and a box made taller no
-  longer warns. Selected, a node whose selection changed shows where the old selection was, dashed, beside what it
-  selects now, with a legend.
+  error; its point stays where it is in space while the part moves). A step's axis can come from an axis node
+  (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules first, and the nearest a point after the rest.
+- **A selector remembers each edge or face it selected,** what kind, where it was and how big, and is checked
+  against the solid as it is now: each one it remembers must still be best matched, among all the solid's edges or
+  faces, by one it selects. So a pick that slips to an identical hole beside it warns, even one added later, and so
+  does the inside corner chosen in place of the outer edge at a shaft's shoulder; while a box made taller, a plate made
+  longer with its holes kept in place or measured from an end, and a part moved or turned a quarter, don't. Its
+  warning says what is selected in place of what. A part turned by another angle warns, as does a selection of more
+  than 64, by the box round it, at more changes. Selected, a node whose selection changed shows where the old
+  selection was, dashed, beside what it selects now, with a legend.
 - **In a function,** a selector remembers what it selects with the function's reference case (its inputs' defaults
-  if every input has one, else its first call), and says nothing of it while another call is looked at.
+  if every input has one, else its first call). Its warning is shown whichever call is looked at, saying which case it
+  is about, and **Remember this selection** there remembers that case's selection.
 - **A selector whose solid was deleted keeps its steps** and says what it selected of: its row reads `top edges of
   (missing: was plate)`, and its node's error is "The selector's shape needs a solid or a sketch: plate was deleted."
   Choose another under **Of**. Before, the node only said it needed a Shape.
@@ -288,17 +293,19 @@ how to use it all.
   edges or faces go. A Fillet added straight after an Edges node takes it as its edges and works on the solid that
   node selects of: the inspector says which, and you change it at the Edges node's **Of**.
 - **Files from an earlier development build aren't opened** (draft 9 of format 4: what a selector selected is kept
-  element by element, `"elements"`, beside the box, and steps may be `"of"`, `"chain"` and `"near"`). A selector is written as a selector,
+  as the shape's box, `"shape"`, and each element, `"elements"`, by its type, `"at"` and `"size"`, or beyond 64 the
+  box round them all, `"box"`; and steps may be `"of"`, `"chain"` and `"near"`). A selector is written as a selector,
   with the shape it selects of, its steps as data and what it selected when made, where it was a call holding Kerf's
   text:
 
   ```json
   "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
              "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
-             "expect": { "count": 4, "types": ["line"], "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } }
+             "expect": { "count": 4, "types": ["line"], "shape": {"at": [0, 0, 0], "size": [80, 50, 8]},
+                         "elements": [ {"type": "line", "at": [-40, -25, 0], "size": [0, 0, 8]}, … ] } }
   ```
 
-  A Fillet, a Chamfer, a Shell and a Draft have no `"shape"`. `"steps"` and `"expect"` are never left out: each is its
+  A Fillet, a Chamfer, a Shell and a Draft have no `"shape"` argument. `"steps"` and `"expect"` are never left out: each is its
   data, or `"unset"`. Which group a step takes is written as any argument is: `"take": { "number": -1 }`.
 - **For assistants and the command line,** a selector's text is unchanged (`edges(@plate: .ParallelTo(Axis.Z))`), and
   is now printed exactly as it is read, wherever a selector goes, so what a reply shows can be set back. The shape is

@@ -1293,14 +1293,16 @@ written inline in an argument.
   - **Suggestions from picks** (`SelectorSearch.Suggest`) try Swarf's own rules first: the edges round one face where
     they are exactly the picks (its outer boundary, its holes, all of them; the face by the simplest of Kerf's rules
     for it alone), and one pick's own rule carried on by a chain where that is exactly the picks; then Kerf's
-    `Selector.For`; then, for one pick, the nearest its centre, which moves with the part and so comes after Kerf's
-    rules (Kerf ranks distance last for the same reason). By number stays the last resort, and always warns. Each is
+    `Selector.For`; then, for one pick, the nearest its centre, which comes after Kerf's rules because the point is
+    anchored in space: it stays put while the part moves or grows, so after a change above the rule may select
+    another element (Kerf ranks distance last for the same reason). By number stays the last resort, and always warns. Each is
     proved by applying it. A suggestion's faces select of `SelectorSearch.ThisShape` until the node they are written in
     is known (`SelectorSteps.Bound`, in `Commands.AddForSelection` and `UseSelection`); picks, counts and suggestions
     work a step's faces out on the shape in hand (`SelectorSteps.On`), the graph's evaluation always in its own place.
   - **Not done here:** the view going straight to picking when a node is added with nothing chosen (D7's second
-    bullet); the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them
-    `near` (a pick's centre, which moves with the part) and the rules `SelectorSearch.Suggest` proves for a pick.
+    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze); the made-by step
+    (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a pick's centre, a
+    point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
 
 ## The app
 

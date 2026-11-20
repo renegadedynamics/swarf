@@ -57,13 +57,21 @@ a plate's upright edges:
     "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
                "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
                "expect": { "count": 4, "types": ["line"],
-                           "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } },
+                           "shape": {"at": [0, 0, 0], "size": [80, 50, 8]},
+                           "elements": [
+                             {"type": "line", "at": [-40, -25, 0], "size": [0, 0, 8]},
+                             {"type": "line", "at": [-40, 25, 0], "size": [0, 0, 8]},
+                             {"type": "line", "at": [40, -25, 0], "size": [0, 0, 8]},
+                             {"type": "line", "at": [40, 25, 0], "size": [0, 0, 8]}
+                           ] } },
     "radius": { "number": 6, "unit": "mm" } } }
 ```
 
 The Fillet has no `"shape"`: it works on the solid its edges are of, the selector's `"of"`, so the two can't
 disagree. The steps are data, each an object (`type`, `parallel`, `group` or `numbered`), not text. `"expect"` is what
-the selector selected when made: how many, of which kinds, and the box round them; for one flat face, its frame too.
+the selector selected when made: how many, of which kinds, the box round the solid it selected of, and each edge or
+face, its kind, where it was (`"at"`, its centre) and its size, in millimetres, one to a line (beyond 64, only the
+box round them all, `"box"`); for one flat face, its frame too.
 Neither `"steps"` nor `"expect"` is ever left out: a selector with no rule yet has `"steps": "unset"`, and one that
 remembers nothing has `"expect": "unset"`, which Swarf fills in as soon as it can work the selector out. Filling it
 in isn't a change to your document: opening such a file doesn't mark it as changed, and what was filled in is written

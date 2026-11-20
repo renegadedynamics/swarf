@@ -119,10 +119,12 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   group is taken can be a number from elsewhere, in the brackets: `.GroupBy(Axis.X)[@count]` (a number node),
   `[pass(@holes)]` (the pass of the loop the node is in). An axis can be a node: `.ParallelTo(@pivot)`. Swarf's own
   steps: `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))` (the top face's outer edges, not a hole's rim; also
-  `.EdgesOf(…)` for all of a face's edges and `.HoleEdgesOf(…)` for its holes'), `.Chain()` (each edge carried on along
+  `.EdgesOf(…)` for all of a face's edges and `.HoleEdgesOf(…)` for its holes'; several faces are taken together, so an
+  edge between two of them is neither outer nor a hole's), `.Chain()` (each edge carried on along
   the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
   one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
-  `Near`, which moves with the part. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
+  `Near`: its point stays where it is in space while the part moves or grows, so after a change it may select
+  another. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
   about it (`swarf.picked-by-number`). `selection` (MCP) offers rules that select exactly what the maker picked.
 - **A Fillet, a Chamfer, a Shell and a Draft have no `shape`.** They work on the solid their `edges`, `openings` or
   `faces` are selected of. **That is the step before, as for any step:** leave the shape out of the selector, or
@@ -139,12 +141,15 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   nothing. Setting one with another shape or other steps makes another selector, and the reply says what it selects
   (`edges selects 4 edges, and remembers them.`), and what the one it replaced remembered where that differs
   (`…, and remembers them, where it remembered 4.`): if you didn't mean to accept that change, undo.
-- **It remembers what it selected when it was made,** in the graph as it stood then, edge by edge, each relative to
-  the solid's box. If a change above makes it select something different (a different count or kind, or an edge or
-  face moved further than halfway to the nearest one like it), its node warns (`swarf.selection-changed`: "5 edges
-  instead of 4", "the line at (0, -10, -5) mm now at (-20, -15, 0) mm"). A box made taller, wider or moved doesn't
-  warn. In a function's body it remembers what it selects with the function's reference case (its inputs' defaults if
-  every input has one, else its first call); `remember` there works only while that is what's previewed. Look at it (`swarf render`, `swarf describe`); if the new
+- **It remembers what it selected when it was made,** in the graph as it stood then, edge by edge (each one's type,
+  place and size), and is checked against the solid as it is now: each remembered edge's best match among all the
+  solid's edges must be one selected. If a change above makes it select something different (a different count or
+  kind, or another edge in place of one), its node warns (`swarf.selection-changed`: "5 edges instead of 4", "the
+  circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm"). A box made taller, wider or moved, holes kept in
+  place or measured from an end, a part turned a quarter, don't warn; a part turned by another angle does. In a
+  function's body it remembers what it selects with the function's reference case (its inputs' defaults if every
+  input has one, else its first call); its warning is said whichever call is previewed, naming that case, and
+  `remember` there remembers that case's selection, and says so. Look at it (`swarf render`, `swarf describe`); if the new
   selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
   `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
   selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.

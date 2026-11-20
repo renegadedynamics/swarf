@@ -78,9 +78,11 @@ public static class McpTools
         (the node before), a path (@parts[0]) or input(name); with none named it is the node before. Then a colon and
         the steps, which are Kerf's: .Where(GeomType.Line), .ParallelTo(Axis.Z), .GroupBy(Axis.Z).Last() (or .First(),
         [1], [^2]; or by a measure, .GroupBy(ShapeKey.Length).Last()); Swarf's own .OuterEdgesOf(faces(@plate:
-        .GroupBy(Axis.Z).Last())) (a face's outer edges, not a hole's rim; .EdgesOf(…) all, .HoleEdgesOf(…) the holes'),
-        .Chain() (carried on along edges that run smoothly on) and .Near(10 mm, 0 mm, 5 mm) (the nearest a point, which
-        moves with the part: prefer another rule; a tie is an error); an axis may be a node, .ParallelTo(@pivot); and
+        .GroupBy(Axis.Z).Last())) (the outer edges of the region the faces make together, not a hole's rim nor an edge
+        between two of them; .EdgesOf(…) all, .HoleEdgesOf(…) the holes'),
+        .Chain() (carried on along edges that run smoothly on) and .Near(10 mm, 0 mm, 5 mm) (the nearest a point; the
+        point stays put while the part moves or grows, so after a change it may select another: prefer another rule; a
+        tie is an error); an axis may be a node, .ParallelTo(@pivot); and
         .Numbered(3, 7), alone, which always warns.
         No steps, edges(@plate), is all of them. Which group is taken may be a number from elsewhere, in the brackets:
         .GroupBy(Axis.X)[pass(@holes)] is a loop's pass, [@count] a number node. A Fillet, a Chamfer, a Shell and a
@@ -92,10 +94,12 @@ public static class McpTools
         left out of the result, and the reply says nothing uses it. shape= is refused. An Edges or a Faces node is a
         named selector (select=edges(@plate: .ParallelTo(Axis.Z))), used by name (edges=@uprights). A selector is
         printed exactly as it is read, so what a reply shows can be set back, and setting it back as printed changes
-        nothing. It remembers what it selected when it was first worked out, edge by edge, each relative to the
-        solid's box (in a function's body, with the function's reference case: the defaults if every input has one,
-        else the first call): if a change above makes it select something different, its node warns
-        (swarf.selection-changed; a box made taller doesn't); look (`picture`, `describe`), and if the
+        nothing. It remembers what it selected when it was first worked out, edge by edge (each one's type, place and
+        size), and is checked against the shape as it is now (in a function's body, with the function's reference
+        case: the defaults if every input has one, else the first call; its warning is said whichever call is
+        previewed, naming that case): if a change above makes it select something different, its node warns
+        (swarf.selection-changed, saying what is selected in place of what; a box made longer, holes kept where they
+        are or dimensioned from an end, a part moved or turned a quarter, don't); look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
         it remembered 4). Nothing else replaces what a selector remembers. edges(@plate: unset) is a selector with
         no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
@@ -345,7 +349,7 @@ public static class McpTools
             lines.Add(found.Count == 0
                 ? $"No selector picks exactly these; by number (which Swarf warns about): {word}(@{Addresses.Of(s.Graph, from)}: .Numbered({string.Join(", ", numbers)}))."
                 : $"Selectors for exactly these: {string.Join("; ", found.Select(f => $"{word}(@{Addresses.Of(s.Graph, from)}: {Selectors.Text(s.Graph, null, f.Bound(new NodeReference(from)))})"))}" +
-                  (found.Any(f => f.Steps.Any(step => step is Core.Selection.NearStep)) ? " (the nearest a point moves with the part: prefer another where one is offered)." : "."));
+                  (found.Any(f => f.Steps.Any(step => step is Core.Selection.NearStep)) ? " (the nearest a point: the point stays put while the part moves, so prefer another where one is offered)." : "."));
         }
 
         return string.Join('\n', lines);
