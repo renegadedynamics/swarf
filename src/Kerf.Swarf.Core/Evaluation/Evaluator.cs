@@ -109,7 +109,7 @@ public sealed class Evaluator
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null)
     {
-        var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.Default ?? new ErrorValue("swarf.no-preview",
+        var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
         var run = new Run(this, graph, cancellationToken, onResult);
         await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);

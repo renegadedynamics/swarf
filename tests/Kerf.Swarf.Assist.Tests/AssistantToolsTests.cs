@@ -162,18 +162,22 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
-    public async Task A_bare_number_where_a_unit_is_usual_and_a_node_named_by_reference_are_noted()
+    public async Task A_numbers_bare_value_is_of_its_kind_and_a_node_named_by_reference_is_noted()
     {
-        var (_, tools) = Empty();
+        // A Number says its kind (owner's ruling on #158): a length unless said, so a bare 100 is 100 mm here.
+        var (w, tools) = Empty();
         var number = await tools.Add("value.number", Args(("value", "100")), name: "length", cancellationToken: Token);
-        Assert.Contains("Note: value=100 is a plain number. For a length or an angle, write the unit, as 100 mm.", number);
-        var mm = await tools.Set("length", Args(("value", "100 mm")), Token);
-        Assert.DoesNotContain("Note:", mm);
+        Assert.Contains("Number: 100 mm -> 100 mm", number);
+        await tools.Add("value.number", Args(("kind", "number"), ("value", "4")), name: "count", cancellationToken: Token);
+        Assert.Equal(new NumberValue(4, Dimension.None), w.ResultOf(w.State.Graph.Nodes[1].Id));
+        // A unit says the kind where none is given: 30° makes an angle.
+        await tools.Add("value.number", Args(("value", "30°")), name: "tilt", cancellationToken: Token);
+        Assert.Equal(new NumberValue(30, Dimension.Angle), w.ResultOf(w.State.Graph.Nodes[2].Id));
 
         await tools.Add("Box", cancellationToken: Token);
         await tools.Add("Sphere", cancellationToken: Token);
-        var cut = await tools.Add("Cut", Args(("target", "@2"), ("tool", "above")), cancellationToken: Token);
-        Assert.Contains("Note: node 2 was named box1, so 4 can refer to it.", cut);
+        var cut = await tools.Add("Cut", Args(("target", "@4"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("Note: node 4 was named box1, so 6 can refer to it.", cut);
     }
 
     [Fact]
@@ -245,7 +249,7 @@ public sealed class AssistantToolsTests
         var inner = await tools.Add("value.number", Args(("value", "length - 2 * wall")), name: "inner", cancellationToken: Token);
         Assert.Contains("Number: length − 2 × wall -> 56 mm", inner);
         var box = await tools.Add("Box", Args(("length", "inner"), ("width", "@inner / 2"), ("height", "wall + 2")), cancellationToken: Token);
-        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2)", box); // as the graph reads it, a sum bracketed
+        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2 mm)", box); // as the graph reads it, a sum bracketed, the bare 2 given the document's unit
         Assert.Equal(56 * 28 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         await Assert.ThrowsAsync<AssistException>(() => tools.Add("Box", Args(("length", "inner +")), cancellationToken: Token));
 
@@ -260,7 +264,7 @@ public sealed class AssistantToolsTests
     public async Task A_yes_or_no_is_an_expression_too()
     {
         var (w, tools) = Empty();
-        await tools.Add("value.number", Args(("value", "4")), name: "count", cancellationToken: Token);
+        await tools.Add("value.number", Args(("kind", "number"), ("value", "4")), name: "count", cancellationToken: Token);
         var test = await tools.Add("Yes or no", Args(("value", "count >= 3 and not (count = 5)")), name: "enough", cancellationToken: Token);
         Assert.Contains("count ≥ 3 and not (count = 5) -> true", test);
         Assert.Equal(new BooleanValue(true), w.ResultOf(w.State.Graph.Nodes[^1].Id));

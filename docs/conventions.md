@@ -247,6 +247,10 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): **a group's id is `value.group`**, its kind `ValueKind.Group` and its value a `GroupValue` of its
   named nodes' results; 0.1's files no longer open, so nothing holds the old id. **Repeat's id is `flow.repeat`**,
   after its name. The Offset node is **Vector** (`value.vector`), and a function's input of that kind is a `vector`.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D9, pull request F6): **a function input's default
+  is any argument that refers to nothing** (a number with its unit, an expression of numbers, an inline vector), not
+  only a literal, so a Vector input can have one, `(0, 0, 5 mm)`. A default that names a node, an input or a loop's
+  pass is refused in the file, and can't be typed: it is worked out where the function is (C10).
 
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
@@ -270,6 +274,68 @@ a condition.
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the kind made of curves end to end, which only Helix makes, is **Curve** (`ValueKind.Curve`, a
 `CurveValue`), not Outline, as this convention and Kerf already called it; not "path", which is `bracket.holes[2]`.
 A sketch of open curves reads "sketch, 3 open curves". A vector's kind reads "a vector", not "an offset".
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
+units, and a vector is three expressions.**
+
+- **A number keeps the unit it was typed in:** `mm`, `cm`, `m`, `in`, `ft` for a length, `deg` (typed `°` or `deg`)
+  for an angle; a plain number (a count, a factor) has none. Its value is still millimetres or degrees (a
+  `NumberValue`), and the literal (`Literal.Unit`, `Literal.Typed`) keeps how it was written, so the file
+  (`{"number": 1, "unit": "in"}`, a plain number `{"number": 4}`), the graph, the inspector and the tools show `1 in`,
+  and expressions mix units: `2 in + 3 mm`. Degrees are the only angle unit.
+- **A document has a length unit,** `mm` or `in`, in the file's `settings` (`{"units": {"length": "mm"}}`; a file with
+  none is in millimetres). It is the unit a bare number typed into a length is given, at the moment it is typed, and
+  the unit results, sizes and a sketch's dimension labels are shown in. Nothing reads it later, so changing it changes
+  no number already there and never the model. It is chosen from the palette (Lengths in millimetres, Lengths in
+  inches) and shown on the view's status line; it is an edit, undone as any is.
+- **A bare number is never stored.** This reverses the rule above that a bare number beside a length or an angle in +
+  or − takes its unit when the expression is worked out (the `bare` operand goes): it is given its unit as the text is
+  read (`Expressions.Parse`), and stored with it. On its own, or with bare numbers alone in a sum, it is of the field's
+  kind (a length in the document's unit, an angle in degrees, a count plain). Beside a number whose kind can be told
+  from the graph as it stands (a literal, a Number node's own value, a sketch's dimension, a function input's declared
+  unit, a loop's pass, followed through names, paths and the operators) in a sum, a comparison, `min`, `max` or
+  `atan2`, it is of that kind: in an inch document `width + 0.5` is stored and shown as `width + 0.5 in`. Beside × or ÷,
+  or under `sqrt`, `asin`, `acos`, `atan`, it is plain; under `sin`, `cos`, `tan`, an angle. Beside something whose kind
+  can't be told before it runs (a function's result, a list's item), it is refused, saying so; so are bare numbers alone
+  that come to a plain number where a length or an angle is wanted (`10 / 2`).
+- **A decimal comma** is read in the app's fields that hold one number, with a unit or without (`2,5`, `2,5 mm`,
+  `Expressions.ParseField`), and nowhere else: in an expression or a list a comma separates, a field that could be
+  read both ways (`1,234`) is refused, saying why, and the assistants' text never reads one, so `(2,5, 0, 1)` is four
+  numbers. Numbers are always shown with a point.
+- **A vector is three expressions** (D9): written in, it is an inline `value.vector` with three number arguments, each
+  any expression (`Literals.Vector`); otherwise a reference to a node that gives one. The vector literal leaves the file
+  and the graph. The inspector's three boxes are expression boxes, which say what they refuse. The one vector literal
+  left is a sketch's point, where the maker drew, and a dimension's label offset: two numbers in millimetres on the
+  sketch's plane, `{"point": [40, 0]}`, held only in a sketch's nodes.
+- **A function input's default is any argument that refers to nothing** (a literal, an expression of literals, an
+  inline vector), so a Vector input can have one; it is worked out where the function is (`Literals.Value`).
+- **The C# export** writes numbers in millimetres and degrees, as Kerf takes them, with what was typed in a comment
+  where it was another unit: `50.8 /* 2 in */`. A default C# can't hold as a constant (a vector) is said in a comment,
+  as every call gives every input.
+
+*Changed* (owner's rulings of 20 November 2026 on the review of pull request F6, #158):
+
+- **A Number says its kind** (`value.number`'s `kind`: `length`, `angle` or `number`, a choice stored by key, a length by
+  default), shown beside its box. A number typed there without a unit is of that kind; a value of another kind is the
+  node's error. What a name measures is read from the Number's kind, never its value.
+- **Bare numbers alone, worked out, where a length or an angle is wanted** (`10 / 2`, `2 * pi`, `round(10 / 3)`) are
+  accepted, the result in the document's unit, stored with the unit on the first factor or dividend (`10 in ÷ 2`) or as
+  `× 1 in` where none can carry it; `width + 2 * 3` is `width + 2 in × 3`. This replaces their refusal above.
+- **What can only fail is refused as it is typed,** with what to write: a result of another kind than the field takes
+  (`30°` for a length), a length plus a plain number, a length times a length, a number over a length (`1/2 in`).
+- **A length is never rounded** by `round`, `floor` or `ceil`: rounding in millimetres would change in an inch
+  document's eyes, and rounding in the document's unit would let the unit change the model. Write
+  `round(x / 1 in) × 1 in`.
+- **A box shows every figure** of a number, its unit beside it only when it's the one a bare number typed there would
+  get; leaving a box as shown changes nothing, and an edit is compared as a value with its typed unit, never as text.
+- **The tools** read a bare length as millimetres in a document in millimetres, and refuse one in any other, in
+  arguments, starters, sketch text and points alike; they report every length in the document's unit, with it.
+- **A sketch's text form** reads a dimension's value as the dimension's kind, in every unit, and writes it back in
+  the unit it was typed in; a point or a radius bare is millimetres. A file holding a plain number where a parameter
+  takes a length or an angle is refused.
+- A node can't be named a unit's word (`mm`, `in`, …), and `5'` and `5"` are refused, saying to write `5 ft`, `5 in`.
+- A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
+  where the expression reader finds its commas.
 
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:

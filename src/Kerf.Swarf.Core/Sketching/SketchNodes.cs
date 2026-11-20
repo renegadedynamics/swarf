@@ -206,7 +206,9 @@ public static partial class SketchNodes
     /// gives the value it has worked out. Without that, a node of the sketch is written by its name, and one outside
     /// can't be written.
     /// </summary>
-    public static Written Text(Node sketch, Func<Node, Argument, string?>? value = null)
+    /// <param name="units">Write every length with its unit, points' coordinates and radii too (in millimetres, as they're
+    /// held): for the assistants' tools in a document whose unit isn't the millimetre, where a bare length is refused.</param>
+    public static Written Text(Node sketch, Func<Node, Argument, string?>? value = null, bool units = false)
     {
         var nodes = NodesOf(sketch);
         var names = nodes.Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
@@ -214,7 +216,7 @@ public static partial class SketchNodes
         var lines = new List<NodeId>();
         foreach (var node in nodes.Where(InSketchOnly))
         {
-            var (line, problem) = Line(node, names, nodes, value);
+            var (line, problem) = Line(node, names, nodes, value, units);
             if (problem is not null)
             {
                 return new Written("", [], problem, node.Id);
@@ -233,8 +235,9 @@ public static partial class SketchNodes
     private static string Unnamed(Node node) => $"{KindOf(node.Operation)}_{node.Id.Value}";
 
     private static (string? Line, string? Problem) Line(Node node, IReadOnlyDictionary<NodeId, string> names, IEnumerable<Node> sketch,
-        Func<Node, Argument, string?>? value = null)
+        Func<Node, Argument, string?>? value = null, bool units = false)
     {
+        string Point(VectorValue v) => units ? $"({N(v.X)} mm, {N(v.Y)} mm)" : SketchNodes.Point(v);
         var kind = KindOf(node.Operation)!;
         var shape = Shapes[kind];
         var words = new List<string>();
@@ -271,12 +274,13 @@ public static partial class SketchNodes
 
                     break;
                 case "L":
-                    if (given is not Literal { Value: NumberValue { Number: > 0 } r })
+                    if (given is not Literal { Value: NumberValue { Number: > 0 } } r)
                     {
                         return (null, $"{Title(name)} must be a length, more than 0.");
                     }
 
-                    words.Add(N(r.Number));
+                    // Where it was drawn, in millimetres, bare as a point's are; typed in another unit, with it.
+                    words.Add(r.Written is (var x, { } u) && (u != NumberUnit.Millimetre || units) ? N(x) + u.Written : N(r.Written.Number));
                     break;
                 case "within":
                     if (given is Literal { Value: BooleanValue { Boolean: true } })
@@ -325,9 +329,10 @@ public static partial class SketchNodes
             {
                 case null:
                     break;
-                case Literal { Value: NumberValue n }:
+                case Literal { Value: NumberValue } n:
+                    // In the unit it was typed in (D8), so 1 in reads back as 1 in.
                     words.Add("=");
-                    words.Add(N(n.Number) + n.Dimension switch { Dimension.Length => " mm", Dimension.Angle => "°", _ => "" });
+                    words.Add(N(n.Written.Number) + (n.Written.Unit?.Written ?? ""));
                     break;
                 case { } reference when value?.Invoke(node, reference) is { } written:
                     words.Add("=");
@@ -383,7 +388,12 @@ public static partial class SketchNodes
     /// value naming something is a dimension named earlier in the text, else one of the sketch's numbers, else what
     /// <paramref name="resolve"/> finds from the sketch (the graph: a node it can see, <c>inputs.width</c>).
     /// </summary>
-    public static (Node? Sketch, string? Problem) WithText(Node sketch, string text, Func<string, Argument?>? resolve = null)
+    /// <para>A length's value written without a unit is in <paramref name="bare"/> (the document's unit, millimetres if not
+    /// given); an angle's in degrees. Points and a circle's radius, where the maker drew, are millimetres where no unit is
+    /// written. With <paramref name="refuseBare"/> (the tools, in a document not in millimetres), every bare length is
+    /// refused, saying so.</para>
+    public static (Node? Sketch, string? Problem) WithText(Node sketch, string text, Func<string, Dimension, Argument?>? resolve = null, NumberUnit? bare = null,
+        bool refuseBare = false)
     {
         var (drawing, unreadable) = Drawing.Read(text);
         if (drawing is null)
@@ -403,7 +413,12 @@ public static partial class SketchNodes
             }
         }
 
-        var read = new Reading([.. kept], new Dictionary<string, NodeId>(StringComparer.Ordinal), resolve);
+        if (refuseBare && Drawing.BareLength(drawing) is { } bareLength)
+        {
+            return (null, Refused(bareLength));
+        }
+
+        var read = new Reading([.. kept], new Dictionary<string, NodeId>(StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
         var made = new List<Node>();
         foreach (var line in drawing.Lines)
         {
@@ -441,7 +456,8 @@ public static partial class SketchNodes
 
     /// <summary>Lines of the text form added to the end of a sketch, as nodes; or why they can't be, naming the line (of
     /// those added). They may use the sketch's geometry and named dimensions by name.</summary>
-    public static (Node? Sketch, string? Problem) Add(Node sketch, IEnumerable<string> lines, Func<string, Argument?>? resolve = null)
+    public static (Node? Sketch, string? Problem) Add(Node sketch, IEnumerable<string> lines, Func<string, Dimension, Argument?>? resolve = null, NumberUnit? bare = null,
+        bool refuseBare = false)
     {
         var (drawing, unreadable) = Drawing.Read(string.Join('\n', lines));
         if (drawing is null)
@@ -449,8 +465,13 @@ public static partial class SketchNodes
             return (null, unreadable);
         }
 
+        if (refuseBare && Drawing.BareLength(drawing) is { } bareLength)
+        {
+            return (null, Refused(bareLength));
+        }
+
         var nodes = NodesOf(sketch);
-        var read = new Reading([.. nodes], nodes.Where(IsGeometry).ToDictionary(n => n.Name ?? Unnamed(n), n => n.Id, StringComparer.Ordinal), resolve);
+        var read = new Reading([.. nodes], nodes.Where(IsGeometry).ToDictionary(n => n.Name ?? Unnamed(n), n => n.Id, StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
         var added = new List<Node>();
         foreach (var line in drawing.Lines)
         {
@@ -474,7 +495,10 @@ public static partial class SketchNodes
 
     // What a line being read can refer to: the nodes before it (numbers and named dimensions, by name), the geometry by
     // name, and else what the caller finds.
-    private sealed record Reading(List<Node> Earlier, Dictionary<string, NodeId> Geometry, Func<string, Argument?>? Resolve);
+    private sealed record Reading(List<Node> Earlier, Dictionary<string, NodeId> Geometry, Func<string, Dimension, Argument?>? Resolve, NumberUnit Bare);
+
+    private static string Refused(string where) =>
+        $"{where}: this document isn't in millimetres, so a length needs its unit: write it, as (40 mm, 0 mm) or 1.5 in.";
 
     private static (Node? Node, string? Problem) Convert(Drawing.Line line, Reading read)
     {
@@ -530,12 +554,13 @@ public static partial class SketchNodes
 
                     break;
                 case "L":
-                    if (Next() is not { } r || Drawing.Literal(r) is not { Dimension: Dimension.Length or Dimension.None, Number: > 0 } radius)
+                    if (Next() is not { } r || Drawing.Typed(r) is not ({ } typed and > 0, var unit) || unit is { Dimension: not Dimension.Length })
                     {
-                        return (null, Where("a circle's radius is a length in millimetres, more than 0."));
+                        return (null, Where("a circle's radius is a length more than 0: 5, in millimetres, or with its unit, 0.2 in."));
                     }
 
-                    arguments.Add((parameter, new Literal(new NumberValue(radius.Number, Dimension.Length))));
+                    // Where it was drawn: millimetres where no unit is written, and kept in the unit it was.
+                    arguments.Add((parameter, Literal.Number(typed, unit ?? NumberUnit.Millimetre)));
                     break;
                 case "within":
                     if (w < words.Count && words[w] == "within")
@@ -598,15 +623,24 @@ public static partial class SketchNodes
 
         if (line.Value is { } value)
         {
-            if (Drawing.Literal(value) is { } number)
+            // Of the dimension's own kind (D8): a length's bare number in the document's unit, an angle's in degrees; one
+            // with a unit of the other kind is refused, as is any other kind of value.
+            var wanted = kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length;
+            if (Drawing.Typed(value) is var (typed, unit))
             {
-                arguments.Add(("value", new Literal(number)));
+                var given = unit ?? (wanted == Dimension.Angle ? NumberUnit.Degree : read.Bare);
+                if (given.Dimension != wanted)
+                {
+                    return (null, Where($"{kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {value} is {(given.Dimension == Dimension.Angle ? "an angle" : "a length")}."));
+                }
+
+                arguments.Add(("value", Literal.Number(typed, given)));
             }
             else if (read.Earlier.LastOrDefault(n => string.Equals(n.Name, value, StringComparison.Ordinal) && (IsDimension(n) || !InSketchOnly(n))) is { } earlier)
             {
                 arguments.Add(("value", new NodeReference(earlier.Id)));
             }
-            else if (read.Resolve?.Invoke(value) is { } found)
+            else if (read.Resolve?.Invoke(value, wanted) is { } found)
             {
                 arguments.Add(("value", found));
             }

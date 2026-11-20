@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "dnbtqqq6yt",
@@ -18,20 +22,16 @@
               "operation": "geometry.line",
               "arguments": {
                 "start": {
-                  "vector": [
-                    0,
+                  "point": [
                     0,
                     0
-                  ],
-                  "unit": "mm"
+                  ]
                 },
                 "end": {
-                  "vector": [
+                  "point": [
                     40,
-                    0,
                     0
-                  ],
-                  "unit": "mm"
+                  ]
                 }
               }
             },
@@ -41,20 +41,16 @@
               "operation": "geometry.line",
               "arguments": {
                 "start": {
-                  "vector": [
+                  "point": [
                     40,
-                    0,
                     0
-                  ],
-                  "unit": "mm"
+                  ]
                 },
                 "end": {
-                  "vector": [
+                  "point": [
                     40,
-                    20,
-                    0
-                  ],
-                  "unit": "mm"
+                    20
+                  ]
                 }
               }
             },
@@ -64,20 +60,16 @@
               "operation": "geometry.line",
               "arguments": {
                 "start": {
-                  "vector": [
+                  "point": [
                     40,
-                    20,
-                    0
-                  ],
-                  "unit": "mm"
+                    20
+                  ]
                 },
                 "end": {
-                  "vector": [
+                  "point": [
                     0,
-                    20,
-                    0
-                  ],
-                  "unit": "mm"
+                    20
+                  ]
                 }
               }
             },
@@ -87,20 +79,16 @@
               "operation": "geometry.line",
               "arguments": {
                 "start": {
-                  "vector": [
+                  "point": [
                     0,
-                    20,
-                    0
-                  ],
-                  "unit": "mm"
+                    20
+                  ]
                 },
                 "end": {
-                  "vector": [
-                    0,
+                  "point": [
                     0,
                     0
-                  ],
-                  "unit": "mm"
+                  ]
                 }
               }
             },
