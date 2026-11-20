@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -62,7 +62,85 @@
                 10,
                 10
               ]
-            }
+            },
+            "elements": [
+              {
+                "type": "plane",
+                "centre": [
+                  0,
+                  0.5,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  1,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  -5,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "plane",
+                "centre": [
+                  1,
+                  0.5,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  1,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  5,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "plane",
+                "centre": [
+                  0.5,
+                  0,
+                  0.5
+                ],
+                "size": [
+                  1,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  0,
+                  -5,
+                  0
+                ]
+              },
+              {
+                "type": "plane",
+                "centre": [
+                  0.5,
+                  1,
+                  0.5
+                ],
+                "size": [
+                  1,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  0,
+                  5,
+                  0
+                ]
+              }
+            ]
           }
         },
         "angle": {

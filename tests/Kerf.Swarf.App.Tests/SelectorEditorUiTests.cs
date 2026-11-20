@@ -102,7 +102,7 @@ public sealed class SelectorEditorUiTests
         await Settle(view);
         var edges = Edges(view, fillet);
         Assert.Equal(new NodeReference(plate), edges.Of);
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), edges.Expect);
+        Assert.Equal(Sel.Remembered(10, 10, 10, ".GroupBy(Axis.Z).Last()"), edges.Expect);
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.edges").Text);
         Assert.Empty(Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet)).Warnings);
         Assert.Equal("Fillet: top edges of plate, 1 mm", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[fillet]));
@@ -197,7 +197,7 @@ public sealed class SelectorEditorUiTests
         var (_, view) = Open();
         var (plate, _, fillet) = await PlatePostFillet(view);
         // The plate's top edges, remembered as eight of them.
-        var stale = new Expectation(8, ["line"], [0, 0, 5], [10, 10, 0]);
+        var stale = Sel.Remembered(10, 10, 10, ".Numbered(0, 1, 2, 3, 4, 5, 6, 7)");
         view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", State.Selectors.Make(Selects.Edges, State.Selectors.Top, new NodeReference(plate), stale), view.Store.Registry));
         await Settle(view);
 
@@ -398,8 +398,15 @@ public sealed class SelectorEditorUiTests
         Assert.False(Has<TextBlock>(view, "Remembered.edges"));
         Assert.False(Has<Button>(view, "Remember.edges"));
 
-        // A real change warns, with one button to accept it: beside the selector, not a second under the result.
+        // A box made far taller is no change either (D6): the same top edges, where they were relative to the box.
         view.Store.Dispatch(s => Commands.SetArgument(s, plate, "height", Mm(200)));
+        await Settle(view);
+        Assert.Empty(view.Store.State.ResultOf(fillet)!.Warnings);
+
+        // A real change warns, with one button to accept it: beside the selector, not a second under the result. Here,
+        // a selector given that remembers the bottom edges where its rule selects the top ones.
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges",
+            State.Selectors.Make(Selects.Edges, State.Selectors.Top, new NodeReference(plate), Sel.Remembered(10, 10, 200, ".GroupBy(Axis.Z).First()")), view.Store.Registry));
         await Settle(view);
         Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(view.Store.State.ResultOf(fillet)!.Warnings).Code);
         var buttons = view.GetVisualDescendants().OfType<Button>().Where(b => b.Name is { } name && name.StartsWith("Remember", StringComparison.Ordinal)).ToList();

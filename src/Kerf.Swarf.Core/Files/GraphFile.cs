@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 8;
+    public const int Draft = 9;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -386,6 +386,21 @@ public static class GraphFile
                 w.WriteEndObject();
             }
 
+            // Each element by itself (D6): where it was and how big, as fractions of the shape's box, how far it may move
+            // before it could be another, and where it was in millimetres.
+            w.WriteStartArray("elements");
+            foreach (var element in expect.Elements ?? [])
+            {
+                w.WriteStartObject();
+                w.WriteString("type", element.Type);
+                WriteNumbers(w, "centre", element.Centre);
+                WriteNumbers(w, "size", element.Size);
+                w.WriteNumber("margin", element.Margin);
+                WriteNumbers(w, "at", element.At);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
             w.WriteEndObject();
         }
 
@@ -1020,12 +1035,15 @@ public static class GraphFile
 
     private static Selection.Expectation Expect(JsonElement e, string where)
     {
-        Fields(e, where, "count", "types", "box", "frame");
+        Fields(e, where, "count", "types", "box", "frame", "elements");
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
         var box = Property(e, "box", where, JsonValueKind.Object);
         Fields(box, $"{where}, its box", "centre", "size");
-        var expect = new Selection.Expectation(Int(e, "count", where), types, Three(box, "centre", $"{where}, its box"), Three(box, "size", $"{where}, its box"));
+        var expect = new Selection.Expectation(Int(e, "count", where), types, Three(box, "centre", $"{where}, its box"), Three(box, "size", $"{where}, its box"))
+        {
+            Elements = Elements(e, where),
+        };
         if (!e.TryGetProperty("frame", out var frame))
         {
             return expect;
@@ -1038,6 +1056,30 @@ public static class GraphFile
 
         Fields(frame, $"{where}, its frame", "x", "normal");
         return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
+    }
+
+    // What a selector selected, element by element (D6): required, each element whole.
+    private static Selection.Element[] Elements(JsonElement e, string where)
+    {
+        if (!e.TryGetProperty("elements", out _))
+        {
+            throw new GraphFileException($"{where}: \"elements\" is missing: what it selected is remembered element by element.");
+        }
+
+        var n = 0;
+        return [.. Property(e, "elements", where, JsonValueKind.Array).EnumerateArray().Select(x =>
+        {
+            n++;
+            var here = $"{where}, element {n}";
+            if (x.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: an element is an object, with its type, centre, size, margin and at.");
+            }
+
+            Fields(x, here, "type", "centre", "size", "margin", "at");
+            return new Selection.Element(String(x, "type", here), Three(x, "centre", here), Three(x, "size", here),
+                Number(Property(x, "margin", here, JsonValueKind.Number), here), Three(x, "at", here));
+        })];
     }
 
     private static double[] Three(JsonElement owner, string name, string where)

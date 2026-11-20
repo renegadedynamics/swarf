@@ -397,8 +397,40 @@ internal static class GraphCheck
             {
                 throw new GraphFileException($"{remembered}: its box and its frame are each three finite numbers, and a frame has both an x and a normal.");
             }
+
+            // Element by element (D6): as many as it selected, up to the most that are kept, each of a type it says it
+            // selected, inside the shape's box (fractions of it from 0 to 1), with a margin no wider than a tenth of it.
+            if (expect.Elements is not { } elements || elements.Count != Math.Min(expect.Count, Selection.Expectation.MostElements))
+            {
+                throw new GraphFileException($"{remembered}: it holds each element it selected, up to {Selection.Expectation.MostElements}: " +
+                                             $"{Math.Min(expect.Count, Selection.Expectation.MostElements)} here, not {expect.Elements?.Count ?? 0}.");
+            }
+
+            for (var i = 0; i < elements.Count; i++)
+            {
+                var element = elements[i];
+                var here = $"{remembered}, element {i + 1}";
+                if (!expect.Types.Contains(element.Type, StringComparer.Ordinal))
+                {
+                    throw new GraphFileException($"{here}: its type, \"{element.Type}\", is not one of the types it selected ({string.Join(", ", expect.Types)}).");
+                }
+
+                if (new[] { element.Centre, element.Size, element.At }.Any(v => v.Length != 3 || v.Any(x => !double.IsFinite(x))) ||
+                    element.Centre.Any(x => x is < -Slack or > 1 + Slack) || element.Size.Any(x => x is < 0 or > 1 + Slack))
+                {
+                    throw new GraphFileException($"{here}: its centre and size are fractions of the shape's box, from 0 to 1, and it is at three finite numbers.");
+                }
+
+                if (!double.IsFinite(element.Margin) || element.Margin is < 0 or > Selection.Expectation.WidestMargin)
+                {
+                    throw new GraphFileException($"{here}: its margin is a fraction of the shape's box, from 0 to {Selection.Expectation.WidestMargin}.");
+                }
+            }
         }
     }
+
+    // Kerf's boxes are a hair larger than the shape: an element's fraction of one may be a hair outside 0 to 1.
+    private const double Slack = 1e-3;
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)

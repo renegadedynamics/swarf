@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -44,7 +44,28 @@
                 10,
                 10
               ]
-            }
+            },
+            "elements": [
+              {
+                "type": "sphere",
+                "centre": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
           }
         },
         "angle": {

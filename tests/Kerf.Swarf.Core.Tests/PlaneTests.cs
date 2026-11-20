@@ -515,7 +515,7 @@ public sealed class PlaneTests
     public void A_frame_that_changes_rule_across_45_degrees_warns_and_one_carried_round_doesnt()
     {
         // The face that was the top, tilted by t about Y.
-        static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]));
+        static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]), part);
         var before = Top(new Box(30, 20, 10).Rotate(Axis.Y, 44), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.

@@ -52,7 +52,7 @@ public sealed class SelectorFillTests
         N("op.fillet", ("edges", Sel.Edges(Ref(of), steps)), ("radius", Mm(1))).WithName(name);
 
     /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
-    private static readonly Expectation TopEdges = new(4, ["line"], [0, 0, 5], [40, 30, 0]);
+    private static readonly Expectation TopEdges = Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()");
 
     private static PumpedStore Open(params Node[] nodes)
     {
@@ -128,7 +128,7 @@ public sealed class SelectorFillTests
     {
         // A fillet too large for the plate fails; a chamfer of its edges has nothing to select of.
         var plate = Box("plate");
-        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("tooLarge");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)"))), ("radius", Mm(50))).WithName("tooLarge");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("bevelled");
         var graph = Graph.Of(plate, tooLarge, chamfer);
         var store = new PumpedStore();
@@ -225,7 +225,7 @@ public sealed class SelectorFillTests
         // top edges is owed and can't be paid by the graph as opened.
         var plate = Box("plate");
         var bore = Bore("bore");
-        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("eased");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)"))), ("radius", Mm(50))).WithName("eased");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5))).WithName("bevelled");
         var cut = N("op.cut", ("target", Ref(tooLarge)), ("tool", Ref(bore))).WithName("drilled");
         AppState Mend(AppState s) => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2));
@@ -333,7 +333,10 @@ public sealed class SelectorFillTests
         Assert.Equal(TopEdges, Sel.In(Named(store.State, "pasted")).Expect); // at once, from the ledger: never from this graph
         await store.Settle();
         Assert.Equal(TopEdges, Sel.In(Named(store.State, "pasted")).Expect);
-        Assert.NotNull(Changed(store.State, "pasted")); // and it warns: the edges it remembers are no longer where they were
+        // And it doesn't warn: the same top edges, higher up, are where they were relative to the block (D6), as a box
+        // made taller always is. Paid from the later graph, it would remember them there, and no worse; but it is paid
+        // what it was owed, and the ledger's answer is what is checked.
+        Assert.Null(Changed(store.State, "pasted"));
     }
 
     // ----- 2. Filling is not an edit, to anything else either
@@ -415,7 +418,7 @@ public sealed class SelectorFillTests
         Assert.True(moved.IsOwed);
         Assert.NotSame(held.Owed, moved.Owed);
         // Picks know what they select, having been made on the solid in the view: that is remembered at once.
-        var picked = new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]);
+        var picked = Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)");
         Assert.Equal(picked, Sel.In(Commands.SetSteps(s, fillet.Id, "edges", SelectorSteps.Parse(".ParallelTo(Axis.Z)"), picked).Graph[fillet.Id]).Expect);
         Assert.Equal(picked, Sel.In(Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), picked, block.Id).Graph[fillet.Id]).Expect);
 
@@ -688,7 +691,7 @@ public sealed class SelectorFillTests
         // down to mend it: each step is a graph, sharing nothing downstream with the last, and none is one the maker
         // settled on. None queues anything, nothing is said while the drag goes on, and the graph it ends on pays.
         var plate = Box("plate");
-        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("eased");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)"))), ("radius", Mm(50))).WithName("eased");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5))).WithName("bevelled");
         var store = Open(plate, tooLarge, chamfer);
         await store.Settle();

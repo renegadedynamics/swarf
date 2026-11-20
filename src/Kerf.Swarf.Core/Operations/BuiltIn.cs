@@ -578,12 +578,12 @@ public static partial class BuiltIn
             if (of == Selects.Edges)
             {
                 var edges = steps.Edges(shape);
-                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges) };
+                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges, shape) };
             }
             else
             {
                 var faces = steps.Faces(shape);
-                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces) };
+                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces, shape) };
             }
 
             if (value.Count == 0)

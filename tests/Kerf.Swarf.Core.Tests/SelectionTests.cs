@@ -99,7 +99,7 @@ public sealed class SelectionTests
     public void What_a_selector_selected_reads_back_from_the_file_and_notices_a_different_selection_but_not_a_moved_one()
     {
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        var then = Expectation.Of(top.Edges(Box));
+        var then = Expectation.Of(top.Edges(Box), Box);
         Assert.Equal(4, then.Count);
         Assert.Equal(["line"], then.Types);
         Assert.Equal([0, 0, 5], then.Centre);
@@ -113,11 +113,11 @@ public sealed class SelectionTests
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
 
         // The box made taller: the same top edges, higher up. No warning.
-        Assert.Null(then.Differences(Expectation.Of(top.Edges(new Box(30, 20, 30))), "edges"));
+        Assert.Null(then.Differences(Expectation.Of(top.Edges(new Box(30, 20, 30)), new Box(30, 20, 30)), "edges"));
 
         // Filleted vertical edges: the top group now has arcs as well. A warning, saying what changed.
         Part rounded = Fillet(Box, Box.Edges().ParallelTo(Axis.Z), 3).Value;
-        var difference = then.Differences(Expectation.Of(top.Edges(rounded)), "edges");
+        var difference = then.Differences(Expectation.Of(top.Edges(rounded), rounded), "edges");
         Assert.Contains("8 edges instead of 4", difference);
         Assert.Contains("circle and line instead of line", difference);
     }
@@ -125,7 +125,7 @@ public sealed class SelectionTests
     [Fact]
     public async Task A_selector_whose_selection_changes_a_lot_warns_on_its_node()
     {
-        var then = Expectation.Of(SelectorSteps.Parse(".GroupBy(Axis.Z).Last()").Edges(Box));
+        var then = Expectation.Of(SelectorSteps.Parse(".GroupBy(Axis.Z).Last()").Edges(Box), Box);
         var box = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
         var round = Node("op.fillet", ("edges", Select("select.edges", Up, ".ParallelTo(Axis.Z)", Expected(Box, "select.edges", ".ParallelTo(Axis.Z)"))), ("radius", Mm(3)));
         var top = Selecting("select.edges", Up, ".GroupBy(Axis.Z).Last()", then);

@@ -435,13 +435,24 @@ public sealed class FileCompatibilityTests
         {
             // A selector whose shape was deleted (D2, D4): its steps and what it selected kept, its shape a missing input,
             // which is the node's error by its code, and what waits on it.
-            var remembered = new Core.Selection.Expectation(4, ["line"], [0, 0, 0], [40, 30, 20]);
+            var remembered = Selectors.Picked(new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
             var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"),
                                                                  new Missing("plate", "plate"), remembered)), ("radius", Mm(2)));
             yield return ("selector-shape-deleted", Graph.Of(fillet, N("op.move", ("shape", Ref(fillet)), ("by", By(1)))));
         }
 
-        yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
+        {
+            // A selection whose elements changed (D6; pull request F7): it remembers the box's four top edges, and its rule
+            // now gives the four bottom ones. The same count and type, and a box round them the same size: only the
+            // elements, each moved by more than its margin, say so (swarf.selection-changed).
+            var box = Box();
+            var top = Selectors.Picked(new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+            var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"),
+                                                                 Ref(box), top)), ("radius", Mm(2)));
+            yield return ("selection-elements-changed", Graph.Of(box, fillet));
+        }
+
+        yield return ("sketch-in-conflict",Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
     }
 
     private static async Task Save(string folder, string name, Graph graph)

@@ -38,8 +38,8 @@ public sealed class SelectorTests
     {
         var box = Box(30, 20, 10);
         var steps = ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(ShapeKey.Length)[1]";
-        var every = Selecting("select.edges", Ref(box), steps, new Expectation(2, ["line"], [15, 0, 0], [0, 20, 10])).Named("every");
-        var numbered = Selecting("select.faces", Ref(box), ".Numbered(3, 7)", new Expectation(2, ["plane"], [0, 0, 0], [30, 20, 10])).Named("numbered");
+        var every = Selecting("select.edges", Ref(box), steps, Expected(Plate, "select.edges", steps)).Named("every");
+        var numbered = Selecting("select.faces", Ref(box), ".Numbered(3, 7)", Expected(Plate, "select.faces", ".Numbered(3, 7)")).Named("numbered");
         var top = Expected(Plate, "select.faces", Top)!;
         var framed = Selecting("select.faces", Ref(box), Top, top).Named("framed");
         var unset = Node("op.fillet", ("edges", Select("select.edges", Ref(box), null))).Named("unset");
@@ -74,7 +74,7 @@ public sealed class SelectorTests
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 
-    private const string Expect = """{ "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 5 ], "size": [ 30, 20, 0 ] } }""";
+    private const string Expect = """{ "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 5 ], "size": [ 30, 20, 0 ] }, "elements": [] }""";
 
     public static TheoryData<string, string> Refused => new()
     {
@@ -148,10 +148,10 @@ public sealed class SelectorTests
         },
         // A selector selects of a reference, never of a value written in; and what it remembers is whole.
         { Fillet("""{ "select": "edges", "of": { "number": 1 }, "steps": [], "expect": "unset" }"""), "the selector's shape: a selector selects of another node's result, by reference" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its count must be 1 or more" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "Line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its types are geometry types (" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "\"centre\" is three numbers, [x, y, z]." },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] }, "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "elements": [], "count": 0, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its count must be 1 or more" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "elements": [], "count": 4, "types": [ "Line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "its types are geometry types (" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "elements": [], "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0 ], "size": [ 0, 0, 0 ] } } }"""), "\"centre\" is three numbers, [x, y, z]." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "elements": [], "count": 4, "types": [ "line" ], "box": { "centre": [ 0, 0, 0 ], "size": [ 0, 0, 0 ] }, "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
         // The one form: an inline call of a selector node's operation, as earlier drafts wrote one, is refused.
         {
             Fillet("""{ "call": "select.edges", "arguments": { "select": { "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset" } } }"""),

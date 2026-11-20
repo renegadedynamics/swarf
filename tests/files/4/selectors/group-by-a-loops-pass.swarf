@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -91,7 +91,47 @@
                         20,
                         10
                       ]
-                    }
+                    },
+                    "elements": [
+                      {
+                        "type": "line",
+                        "centre": [
+                          1,
+                          0,
+                          0.5
+                        ],
+                        "size": [
+                          0,
+                          0,
+                          1
+                        ],
+                        "margin": 0.1,
+                        "at": [
+                          15,
+                          -10,
+                          0
+                        ]
+                      },
+                      {
+                        "type": "line",
+                        "centre": [
+                          1,
+                          1,
+                          0.5
+                        ],
+                        "size": [
+                          0,
+                          0,
+                          1
+                        ],
+                        "margin": 0.1,
+                        "at": [
+                          15,
+                          10,
+                          0
+                        ]
+                      }
+                    ]
                   }
                 },
                 "radius": {

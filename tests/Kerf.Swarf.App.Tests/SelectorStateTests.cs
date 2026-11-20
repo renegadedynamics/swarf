@@ -33,7 +33,7 @@ public sealed class SelectorStateTests
     private static Node Named(AppState s, string name) => s.Graph.EveryNode().Single(n => n.Name == name);
 
     /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
-    private static readonly Expectation TopEdges = new(4, ["line"], [0, 0, 5], [40, 30, 0]);
+    private static readonly Expectation TopEdges = Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()");
 
     private static async Task<PumpedStore> Opened(params Node[] nodes)
     {
@@ -50,7 +50,7 @@ public sealed class SelectorStateTests
     {
         // A fillet remembering eight edges where its rule now selects four: it warns, until that is accepted.
         var plate = Box("plate");
-        var stale = TopEdges with { Count = 8 };
+        var stale = Sel.Remembered(40, 30, 10, ".Numbered(0, 1, 2, 3, 4, 5, 6, 7)");
         var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate), stale)), ("radius", Mm(2))).WithName("eased");
         var store = await Opened(plate, fillet);
         Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(store.State.ResultOf(fillet.Id)!.Warnings).Code);
@@ -71,7 +71,7 @@ public sealed class SelectorStateTests
     {
         var plate = Box("plate");
         var steps = SelectorSteps.Parse(".ParallelTo(Axis.Z)");
-        var given = new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]);
+        var given = Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)");
         var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, steps, Ref(plate), given)), ("radius", Mm(2))).WithName("eased");
         var top = N("select.faces", ("select", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()"))).WithName("top");
         var s = AppState.Empty with { Graph = Graph.Of(plate, fillet, top) };

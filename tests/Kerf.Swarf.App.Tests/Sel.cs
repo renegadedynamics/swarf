@@ -28,6 +28,12 @@ internal static class Sel
     /// <summary>Faces of a shape, by steps written as the tools write them.</summary>
     public static Selector Faces(Argument of, string steps) => Selectors.Make(Selects.Faces, SelectorSteps.Parse(steps), of);
 
+    /// <summary>What a rule selects of a box centred on the origin (as a Box node makes one), as a selector remembers
+    /// it, element by element (D6): what a test expects a selector of such a box to remember.</summary>
+    public static Expectation Remembered(double length, double width, double height, string steps, Selects of = Selects.Edges) =>
+        Selectors.Picked(new Kerf.Modeling.Box(length, width, height), of, SelectorSteps.Parse(steps))
+        ?? throw new InvalidOperationException($"{steps} selects nothing of the box.");
+
     /// <summary>A graph with every selector that remembers nothing paid what it selects from the graph's own
     /// evaluation, as the store fills the app's (D6): a fill, never "remembering", which is the maker's own act.</summary>
     public static Task<Graph> Filled(Graph graph, Evaluator? evaluator = null) =>
