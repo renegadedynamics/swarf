@@ -32,6 +32,10 @@ public enum OwnerGives
 /// </summary>
 public sealed record OwnerChange(NodeId? Owner, string? Function, string Block, OwnerGives Gives, NodeId? Now, int Items = 0);
 
+/// <summary>A switch's case added or removed (D2 of docs/format-4.md, as the review of F3b found): either changes what
+/// the switch gives when its value is that case's, so it is said, or asked first.</summary>
+public sealed record CaseChange(NodeId Switch, string Key, bool Added);
+
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
 /// a step that carries a shape on takes its base's place for everything below, and that is said, not asked, with the
@@ -47,8 +51,11 @@ public sealed record Told
     /// <summary>Whether <see cref="Node"/> is a copy (Duplicate), not a new node.</summary>
     public bool Copy { get; init; }
 
-    /// <summary>After a delete: what the deleted node was called.</summary>
+    /// <summary>After a delete: what the deleted node was called; after a case or a function's input is removed, which.</summary>
     public string? Deleted { get; init; }
+
+    /// <summary>What happened to <see cref="Deleted"/>: "deleted", or "removed" for a case or a function's input.</summary>
+    public string Gone { get; init; } = "deleted";
 
     /// <summary>The inputs that now use something else: the new node (an add), or the deleted node's base (a delete).</summary>
     public IReadOnlyList<InputChange> Changes { get; init; } = [];
@@ -59,18 +66,27 @@ public sealed record Told
     /// <summary>After a delete: what the handed-on inputs now use, as the deleted node used it.</summary>
     public Argument? Base { get; init; }
 
+    /// <summary>After Swap: the inputs that went back to what they used before the node took the old base's place.</summary>
+    public IReadOnlyList<InputChange> Restored { get; init; } = [];
+
     /// <summary>What a block's owner now gives, if the edit changed it.</summary>
     public OwnerChange? Owner { get; init; }
+
+    /// <summary>A switch's case added or removed.</summary>
+    public CaseChange? Case { get; init; }
 
     /// <summary>The nodes nothing uses now, and that aren't the last of their block: the new node, or what only a
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
 
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Owner is not null || Unused.Count > 0;
+    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owner is not null || Case is not null || Unused.Count > 0;
+
+    /// <summary>Every input the edit changed, said or marked.</summary>
+    public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
 
     /// <summary>Every node the edit touched, said or marked: for the rows' marks.</summary>
-    public IEnumerable<NodeId> Marked => Changes.Concat(Missing).Select(c => c.Node).Distinct();
+    public IEnumerable<NodeId> Marked => Inputs.Select(c => c.Node).Distinct();
 }
 
 /// <summary>The words for what an edit changed (D2 of docs/format-4.md), from the graph as it stands, so a node renamed
@@ -151,11 +167,24 @@ public static class Telling
                 sentences.Add($"{Count(labels.Count, "input")} now {(labels.Count == 1 ? "uses" : "use")} {uses}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 
+            if (told.Restored.Count > 0)
+            {
+                // After Swap: what the old base's place had been taken for goes back to it.
+                var labels = Labels(graph, registry, told.Restored);
+                var back = told.Restored[0].Now is { } was ? NodeText.Argument(graph, registry, told.Restored[0].Node, was) : "what it used";
+                sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "goes" : "go")} back to {back}: {string.Join(", ", labels.Select(l => l.Label))}.");
+            }
+
             if (told.Missing.Count > 0)
             {
                 var labels = Labels(graph, registry, told.Missing);
-                sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, as {told.Deleted ?? "a node"} was deleted: " +
+                sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, as {told.Deleted ?? "a node"} was {told.Gone}: " +
                               $"{string.Join(", ", labels.Select(l => l.Label))}.");
+            }
+
+            if (told.Case is { } @case && Case(graph, @case, now: true) is { } changed)
+            {
+                sentences.Add(changed + ".");
             }
 
             if (told.Owner is { } owner && Owner(graph, owner, now: true) is { } said)
@@ -164,7 +193,8 @@ public static class Telling
             }
         }
 
-        var unused = told.Unused.Where(id => graph.Find(id) is not null).Select(id => Name(graph, id)).ToList();
+        // Kept until another edit says something, so only what is still true is said: a node used since isn't "unused".
+        var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).Select(id => Name(graph, id)).ToList();
         if (unused.Count > 0)
         {
             sentences.Add($"Nothing uses {Listed(unused)}.");
@@ -217,6 +247,28 @@ public static class Telling
             : "nothing";
         var said = now ? $"{subject} now gives {gives}" : $"{subject} will give {gives} instead";
         return said.StartsWith("each ", StringComparison.Ordinal) && now ? "E" + said[1..] : said;
+    }
+
+    /// <summary>
+    /// What a switch gives for a case's value, once the case is added or removed: "switch1 has a new case b: for b it
+    /// now gives what switch1 is given (plate), not its default" after an add; "for a, switch1 will give its default
+    /// instead" before a removal, and "now gives its default" after one.
+    /// </summary>
+    public static string? Case(Graph graph, CaseChange change, bool now)
+    {
+        if (graph.Find(change.Switch)?.Node is not { } node)
+        {
+            return null;
+        }
+
+        var name = Name(graph, change.Switch);
+        if (change.Added)
+        {
+            var given = node.Arguments.GetValueOrDefault(Flow.From) is NodeReference from && graph.Find(from.Node) is not null ? $" ({Name(graph, from.Node)})" : "";
+            return $"{name} has a new case {change.Key}: for {change.Key} it now gives what {name} is given{given}, not its default";
+        }
+
+        return now ? $"For {change.Key}, {name} now gives its default" : $"for {change.Key}, {name} will give its default instead";
     }
 
     /// <summary>"1 input", "3 inputs".</summary>

@@ -31,8 +31,9 @@ public static class Commands
             : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } }, s.Selected);
 
     /// <summary>A new graph, one undo step later; the selection kept if its node survives. What the edit changed
-    /// besides the node it was about (<see cref="Told"/>) is kept with the state until the next edit, which says its
-    /// own or nothing.</summary>
+    /// besides the node it was about (<see cref="Told"/>) replaces what was said before; an edit that says nothing
+    /// leaves what was said, so an account on screen isn't lost to the next click (each of its changes says, when put
+    /// back, whether it still applies).</summary>
     public static AppState Edit(AppState s, Graph graph, NodeId? select = null, Told? told = null)
     {
         if (ReferenceEquals(graph, s.Graph))
@@ -44,22 +45,23 @@ public static class Commands
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
 
-        var undo = s.History.Undo.Push(s.Graph);
-        if (undo.Count > UndoDepth)
-        {
-            undo = undo.RemoveAt(0);
-        }
-
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         return s with
         {
             Graph = graph,
-            History = new History(undo, SchematiqList.Empty<Graph>()),
+            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, select ?? s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
-            Told = told,
+            Told = told ?? s.Told,
         };
+    }
+
+    /// <summary>The undo list with one more step, the oldest let go past <see cref="UndoDepth"/>.</summary>
+    public static ISchematiqList<Step> Pushed(ISchematiqList<Step> undo, Step step)
+    {
+        undo = undo.Push(step);
+        return undo.Count > UndoDepth ? undo.RemoveAt(0) : undo;
     }
 
     /// <summary>An operation by id: a built-in, or one of the graph's functions (C8).</summary>
@@ -198,13 +200,14 @@ public static class Commands
 
         var (graph, told) = Settled(s.Graph, registry, id, copy: false);
         graph = Names.OnDemand(graph, registry);
-        return ReferenceEquals(graph, s.Graph) ? s with { Told = told } : Edit(s, graph, s.Selected, told);
+        return ReferenceEquals(graph, s.Graph) ? (told is null ? s : s with { Told = told }) : Edit(s, graph, s.Selected, told);
     }
 
     /// <summary>
     /// Puts back an input that an added step took over (D2, rule 4: "each can be put back from the message"): the
-    /// inputs of one node that the last edit changed are given what they had. One undo step; the rest of what was said
-    /// stays said, and marked.
+    /// inputs of one node that the account on screen changed are given what they had. Only while each is still as the
+    /// account left it: one changed since (by hand, or by a later edit) is left alone, and <see cref="Applies"/> says so.
+    /// One undo step; the rest of what was said stays said, and marked.
     /// </summary>
     /// <param name="s">The state.</param>
     /// <param name="registry">The operations.</param>
@@ -217,7 +220,7 @@ public static class Commands
             return s;
         }
 
-        var back = told.Changes.Where(c => c.Node == node && parameters.Contains(c.Parameter)).ToList();
+        var back = told.Changes.Concat(told.Restored).Where(c => c.Node == node && parameters.Contains(c.Parameter) && Applies(s.Graph, c)).ToList();
         if (back.Count == 0)
         {
             return s;
@@ -230,15 +233,23 @@ public static class Commands
         }
 
         var graph = Names.OnDemand(s.Graph.Replace(changed), registry);
-        var left = told with { Changes = [.. told.Changes.Except(back)] };
+        var left = told with { Changes = [.. told.Changes.Except(back)], Restored = [.. told.Restored.Except(back)] };
         // With nothing using it any more, that is the news.
         left = left with { Unused = left.Node is { } added && left.Changes.Count == 0 && Deleting.Unused(graph, registry, added) ? [added] : left.Unused };
-        return Edit(s, graph, s.Selected, left.Any ? left : null);
+        var edited = Edit(s, graph, s.Selected, left);
+        return left.Any ? edited : edited with { Told = null };
     }
+
+    /// <summary>Whether a change an account names is still as the account left it, so putting it back undoes just that
+    /// change: false once the input has been given something else since.</summary>
+    public static bool Applies(Graph graph, InputChange change) =>
+        graph.Find(change.Node) is { } place && Equals(place.Node.Arguments.GetValueOrDefault(change.Parameter), change.Now);
 
     /// <summary>
     /// Swaps a Join's, a Cut's or an Intersect's target and tool (D2, rule 2; D13): for when the new node's guess, the
-    /// node before as the tool, was the other way round. Only this node changes: what uses it still uses it.
+    /// node before as the tool, was the other way round. Its base is its target, so what took the old target's place
+    /// below it (rule 3) goes back to the old target, where it is still as the add left it, and the new target's place
+    /// is taken instead. Said, as the add was, each change able to be put back.
     /// </summary>
     public static AppState Swap(AppState s, Registry registry, NodeId id)
     {
@@ -257,7 +268,50 @@ public static class Commands
         var arguments = node.Arguments.Remove(tool).Remove(target);
         arguments = wasTarget is null ? arguments : arguments.SetItem(tool, wasTarget);
         arguments = wasTool is null ? arguments : arguments.SetItem(target, wasTool);
-        return Edit(s, Names.OnDemand(s.Graph.Replace(node with { Arguments = arguments }), registry));
+        var graph = s.Graph.Replace(node with { Arguments = arguments });
+
+        // What the add re-pointed from the old target, found in its account: the one on screen, or the one kept with the
+        // graph it made, further back in the history. Only what is still as the add left it goes back.
+        var restored = new List<InputChange>();
+        if (AddedAccount(s, id) is { } added)
+        {
+            foreach (var change in added.Changes.Where(c => c.Node != id && Applies(graph, c)))
+            {
+                var user = graph[change.Node];
+                graph = graph.Replace(change.Was is null ? user with { Arguments = user.Arguments.Remove(change.Parameter) } : user.WithArgument(change.Parameter, change.Was));
+                restored.Add(change with { Was = change.Now, Now = change.Was });
+            }
+        }
+
+        var (placed, changes) = Chains.TakePlace(graph, registry, id);
+        var told = new Told { Node = id, Changes = changes, Restored = restored };
+        if (told.Any)
+        {
+            placed = placed.EnsureNamed(id, OperationOf(placed, registry, node.Operation)?.NameStem ?? "node");
+        }
+
+        var edited = Edit(s, Names.OnDemand(placed, registry), s.Selected, told.Any ? told : null);
+        return told.Any ? edited : edited with { Told = null };
+    }
+
+    // The latest account of what took another's place for a node (its add, or a swap since), if it changed anything:
+    // the one on screen, or one kept in the history.
+    private static Told? AddedAccount(AppState s, NodeId id)
+    {
+        if (s.Told is { Node: { } now, Copy: false } told && now == id)
+        {
+            return told;
+        }
+
+        for (var i = s.History.Undo.Count - 1; i >= 0; i--)
+        {
+            if (s.History.Undo[i].Told is { Node: { } node, Copy: false } kept && node == id)
+            {
+                return kept;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The two inputs Swap exchanges, for an operation that has them: a lead and a base of the same kind that
@@ -659,7 +713,9 @@ public static class Commands
     public static AppState SetParameter(AppState s, NodeId id, bool parameter) =>
         s.Graph.Find(id) is { } place && place.Node.IsParameter != parameter ? Edit(s, s.Graph.Replace(place.Node with { IsParameter = parameter })) : s;
 
-    /// <summary>Adds a case to a switch, before its default; nothing if the case is there already.</summary>
+    /// <summary>Adds a case to a switch, before its default; nothing if the case is there already. Said (D2, as the
+    /// review of F3b found): for that value the switch now gives what the new, empty case gives, its From, where it gave
+    /// its default (unless that was empty too, and nothing changes).</summary>
     public static AppState AddCase(AppState s, NodeId id, string key)
     {
         if (s.Graph.Find(id) is not { } place || string.IsNullOrWhiteSpace(key) || place.Node.Block(Flow.CasePrefix + key.Trim()) is not null)
@@ -670,26 +726,27 @@ public static class Commands
         var node = place.Node;
         var cases = node.Blocks.Where(b => b.Name != Flow.Default).Append(Block.Of(Flow.CasePrefix + key.Trim()));
         var blocks = node.Block(Flow.Default) is { } d ? cases.Append(d) : cases;
-        return Edit(s, s.Graph.Replace(node with { Blocks = blocks.ToSchematiqList() }));
+        var graph = s.Graph.Replace(node with { Blocks = blocks.ToSchematiqList() });
+        if (!Deleting.Differs(node, Block.Of(Flow.CasePrefix + key.Trim())))
+        {
+            return Edit(s, graph); // beside an empty default, an empty case gives what the default gave: nothing to say
+        }
+
+        return Edit(s, graph.EnsureNamed(id, "switch"), s.Selected, new Told { Case = new CaseChange(id, key.Trim(), Added: true) });
     }
 
-    /// <summary>Removes one of a node's blocks (a switch's case), with its nodes. An input anywhere that used one of
-    /// them is taken away as a delete takes it (D2), so nothing is left referring to a node that isn't there.</summary>
+    /// <summary>Removes one of a node's blocks (a switch's case), with its nodes, as one delete (D2): an input anywhere
+    /// that used one of them is handed on or left missing as a delete does it, so nothing is left referring to a node
+    /// that isn't there; and what that changed, with what the switch now gives for that case's value, is said
+    /// (<see cref="Deleting.PlanCase"/>). The app asks first.</summary>
     public static AppState RemoveBlock(AppState s, NodeId id, string block, Registry? registry = null)
     {
-        if (s.Graph.Find(id) is not { } place || place.Node.Block(block) is not { } removed)
+        if (Deleting.PlanCase(s.Graph, registry ?? Registry.Default, id, block) is not { } plan)
         {
             return s;
         }
 
-        var graph = s.Graph;
-        foreach (var node in removed.Nodes.Reverse())
-        {
-            graph = Deleting.Plan(graph, registry ?? Registry.Default, node.Id)?.After ?? graph;
-        }
-
-        var owner = graph[id];
-        return Edit(s, graph.Replace(owner with { Blocks = owner.Blocks.Where(b => b.Name != block).ToSchematiqList() }));
+        return Edit(s, Names.OnDemand(plan.After, registry ?? Registry.Default), s.Selected, plan.Told);
     }
 
     /// <summary>A new function (C8), with one input, a solid, and no nodes yet; editing it starts.</summary>
@@ -722,44 +779,74 @@ public static class Commands
     /// is kept) is renamed in every call and in the body, and a removed one's argument leaves its calls, since a call
     /// giving an input its function hasn't got is refused on opening too. A body's use of a removed input becomes a
     /// missing input (<see cref="Missing"/>), saying what it was: a reference to an input that isn't there is never
-    /// left in the graph (D2 of docs/format-4.md), and a file holding one is refused.
+    /// left in the graph (D2 of docs/format-4.md), and a file holding one is refused. What a removal changed is said
+    /// (<see cref="AppState.Told"/>); the app asks first where a call gives the input (<see cref="PlanFunction"/>).
     /// </summary>
-    public static AppState SetFunction(AppState s, Function function)
+    public static AppState SetFunction(AppState s, Function function, Registry? registry = null)
     {
-        if (s.Graph.Function(function.Id) is not { } old || old == function ||
+        if (PlanFunction(s.Graph, registry ?? Registry.Default, function) is not { } plan)
+        {
+            return s;
+        }
+
+        return Edit(s, plan.After, s.Selected, plan.Told.Any ? plan.Told : null);
+    }
+
+    /// <summary>
+    /// What changing a function to <paramref name="function"/> would do (<see cref="SetFunction"/>), worked out first so
+    /// the maker can be asked: the graph afterwards, and, where inputs are removed, every use in the body left missing
+    /// and every call that gave one, which no longer does. Asked first only where a call gave a removed input: the
+    /// maker chose what that call is given. Null if the change can't be made or changes nothing.
+    /// </summary>
+    public static Deletion? PlanFunction(Graph graph, Registry registry, Function function)
+    {
+        if (graph.Function(function.Id) is not { } old || old == function ||
             function.Inputs.Any(i => string.IsNullOrWhiteSpace(i.Name)) ||
             function.Inputs.Select(i => i.Name).Distinct(StringComparer.Ordinal).Count() != function.Inputs.Count)
         {
-            return s;
+            return null;
         }
 
         var renamed = old.Inputs.Count == function.Inputs.Count
             ? old.Inputs.Zip(function.Inputs).Where(p => p.First.Name != p.Second.Name).ToDictionary(p => p.First.Name, p => p.Second.Name, StringComparer.Ordinal)
             : [];
         var kept = function.Inputs.Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
+        var removed = old.Inputs.Select(i => i.Name).Where(n => !renamed.ContainsKey(n) && !kept.Contains(n)).ToList();
         var body = renamed.Count == 0 ? function.Body : WithInputsRenamed(function.Body, renamed);
-        var graph = s.Graph.WithFunction(function with { Body = body });
-        graph = graph.WithFunction(function with { Body = WithoutInputs(graph, body, kept) });
-        foreach (var call in Tree.AllNodes(graph).Where(n => n.Operation == function.Id).ToList())
+        var after = graph.WithFunction(function with { Body = body });
+        var missing = new List<InputChange>();
+        after = after.WithFunction(function with { Body = WithoutInputs(after, body, kept, missing) });
+        var given = false;
+        foreach (var call in Tree.AllNodes(after).Where(n => n.Operation == function.Id).ToList())
         {
             var arguments = call.Arguments
                 .Select(a => (Name: renamed.GetValueOrDefault(a.Key, a.Key), Argument: a.Value))
                 .Where(a => kept.Contains(a.Name))
                 .ToSchematiqDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal);
+            foreach (var (name, argument) in call.Arguments.Where(a => removed.Contains(a.Key)))
+            {
+                // The call gave it: the maker chose what it is given, and that choice goes.
+                missing.Add(new InputChange(call.Id, name, argument, null));
+                given = true;
+            }
+
             if (!arguments.SequenceEqual(call.Arguments))
             {
-                graph = graph.Replace(call with { Arguments = arguments });
+                after = after.Replace(call with { Arguments = arguments });
             }
         }
 
-        return Edit(s, graph);
+        var what = removed.Count == 1 ? $"{function.Name}'s input {removed[0]}" : $"{function.Name}'s inputs {Telling.Listed(removed).Replace(" or ", " and ", StringComparison.Ordinal)}";
+        var told = new Told { Deleted = removed.Count == 0 ? null : what, Gone = "removed", Missing = missing };
+        return new Deletion(null, what, after, told) { Asks = given, Verb = "Remove" };
     }
 
     // A function's body with every use of an input it no longer has taken away, as a delete takes a use away (D2): an
-    // input with no default is left out, and its node says what it needs; one a default would stand in for unseen
-    // becomes a missing input, saying what it was. An expression goes whole, a vector's number alone, and a selector
-    // keeps its steps without its solid.
-    private static ISchematiqList<Node> WithoutInputs(Graph graph, ISchematiqList<Node> nodes, HashSet<string> kept)
+    // input with no default is left out, and its node says what it needs; one a default would stand in for unseen, or
+    // a sketch's dimension that would measure where it drove (Deleting.Keeps), becomes a missing input, saying what it
+    // was. An expression goes whole, a vector's number alone, and a selector keeps its steps without its solid. Each
+    // input taken away is added to <paramref name="changes"/>.
+    private static ISchematiqList<Node> WithoutInputs(Graph graph, ISchematiqList<Node> nodes, HashSet<string> kept, List<InputChange> changes)
     {
         bool Uses(Argument a) => a switch
         {
@@ -777,7 +864,7 @@ public static class Commands
             _ => "",
         };
 
-        ISchematiqDictionary<string, Argument> Without(Operation? operation, ISchematiqDictionary<string, Argument> arguments)
+        ISchematiqDictionary<string, Argument> Without(Node node, Operation? operation, ISchematiqDictionary<string, Argument> arguments, bool top)
         {
             var result = arguments;
             foreach (var (name, a) in arguments)
@@ -787,17 +874,24 @@ public static class Commands
                     continue;
                 }
 
+                Argument? now;
                 if (a is Call call && (Selectors.OfOperation(call.Operation) is not null || Literals.IsVector(call)))
                 {
-                    result = result.SetItem(name, call with { Arguments = Without(Registry.Default.Find(call.Operation), call.Arguments) });
+                    now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
-                else if (operation?.Parameter(name) is null or { Default: null, Optional: false })
+                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { Default: null, Optional: false })
                 {
-                    result = result.Remove(name);
+                    now = null;
                 }
                 else
                 {
-                    result = result.SetItem(name, new Missing(NodeText.Argument(graph, Registry.Default, null, a), $"the input {Removed(a)}"));
+                    now = new Missing(NodeText.Argument(graph, Registry.Default, null, a), $"the input {Removed(a)}");
+                }
+
+                result = now is null ? result.Remove(name) : result.SetItem(name, now);
+                if (top)
+                {
+                    changes.Add(new InputChange(node.Id, name, a, now));
                 }
             }
 
@@ -806,10 +900,11 @@ public static class Commands
 
         return nodes.Select(n => n with
         {
-            Arguments = Without(OperationOf(graph, Registry.Default, n.Operation), n.Arguments),
-            Blocks = n.Blocks.Select(b => b with { Nodes = WithoutInputs(graph, b.Nodes, kept) }).ToSchematiqList(),
+            Arguments = Without(n, OperationOf(graph, Registry.Default, n.Operation), n.Arguments, top: true),
+            Blocks = n.Blocks.Select(b => b with { Nodes = WithoutInputs(graph, b.Nodes, kept, changes) }).ToSchematiqList(),
         }).ToSchematiqList();
     }
+
     private static ISchematiqList<Node> WithInputsRenamed(ISchematiqList<Node> nodes, IReadOnlyDictionary<string, string> renamed)
     {
         Argument Renamed(Argument a) => a switch
@@ -833,18 +928,12 @@ public static class Commands
     /// </summary>
     public static AppState Reloaded(AppState s, Graph graph)
     {
-        var undo = s.History.Undo.Push(s.Graph);
-        if (undo.Count > UndoDepth)
-        {
-            undo = undo.RemoveAt(0);
-        }
-
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         return s with
         {
             Graph = graph,
             Saved = graph,
-            History = new History(undo, SchematiqList.Empty<Graph>()),
+            History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
@@ -862,6 +951,10 @@ public static class Commands
 
     // ----- Undo and redo
 
+    // Each brings back the graph with what was said of it: undoing an add that re-pointed inputs shows the account of
+    // the graph before it (or none), and redoing it says again what it changed, so what is on screen always matches the
+    // graph shown.
+
     public static AppState Undo(AppState s)
     {
         if (!s.CanUndo)
@@ -870,15 +963,15 @@ public static class Commands
         }
 
         var previous = s.History.Undo[^1];
-        var editing = s.Editing is { } f && previous.Function(f) is null ? null : s.Editing;
+        var editing = s.Editing is { } f && previous.Graph.Function(f) is null ? null : s.Editing;
         return s with
         {
-            Graph = previous,
-            History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(s.Graph)),
-            Selected = Keep(previous, s.Selected, editing),
+            Graph = previous.Graph,
+            History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(new Step(s.Graph, s.Told))),
+            Selected = Keep(previous.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
-            Told = null,
+            Told = previous.Told,
         };
     }
 
@@ -890,15 +983,15 @@ public static class Commands
         }
 
         var next = s.History.Redo[^1];
-        var editing = s.Editing is { } f && next.Function(f) is null ? null : s.Editing;
+        var editing = s.Editing is { } f && next.Graph.Function(f) is null ? null : s.Editing;
         return s with
         {
-            Graph = next,
-            History = new History(s.History.Undo.Push(s.Graph), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
-            Selected = Keep(next, s.Selected, editing),
+            Graph = next.Graph,
+            History = new History(s.History.Undo.Push(new Step(s.Graph, s.Told)), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
+            Selected = Keep(next.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Editing = editing,
-            Told = null,
+            Told = next.Told,
         };
     }
 

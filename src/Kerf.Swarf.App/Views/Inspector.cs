@@ -29,6 +29,13 @@ public sealed partial class Inspector : UserControl
     /// <summary>Opens a page of the user guide, by its path under the guide (MainView.OpenGuideAsync).</summary>
     public Action<string>? OpenGuide { get; set; }
 
+    /// <summary>
+    /// Asks first where a removal changes what others use, then makes it (MainView.AskThenApplyAsync): given what it
+    /// would do, from a state, and the removal. Without it (a view made alone), the removal is made at once, and what it
+    /// changed is said afterwards.
+    /// </summary>
+    public Action<Func<AppState, Deletion?>, Func<AppState, AppState>>? AskFirst { get; set; }
+
     public Inspector(AppStore store)
     {
         _store = store;
@@ -274,12 +281,26 @@ public sealed partial class Inspector : UserControl
     /// <summary>A switch's cases (C8): each with a button to remove it, and a box to add one. The default stays.</summary>
     private Control CasesEditor(Node node)
     {
+        // Removing a case changes what the switch gives for its value, and takes away what used its nodes: asked first.
+        void Remove(string block)
+        {
+            Func<AppState, AppState> apply = s => Commands.RemoveBlock(s, node.Id, block, _store.Registry);
+            if (AskFirst is { } ask)
+            {
+                ask(s => Deleting.PlanCase(s.Graph, _store.Registry, node.Id, block), apply);
+            }
+            else
+            {
+                _store.Dispatch(apply);
+            }
+        }
+
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         foreach (var block in node.Blocks.Where(b => b.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal)))
         {
             var key = block.Name[Flow.CasePrefix.Length..];
             var line = new DockPanel();
-            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its nodes", () => _store.Dispatch(s => Commands.RemoveBlock(s, node.Id, block.Name)), $"RemoveCase.{key}");
+            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its nodes", () => Remove(block.Name), $"RemoveCase.{key}");
             DockPanel.SetDock(remove, Dock.Right);
             line.Children.Add(remove);
             line.Children.Add(Ui.Text(key).Also(t => t.VerticalAlignment = VerticalAlignment.Center));

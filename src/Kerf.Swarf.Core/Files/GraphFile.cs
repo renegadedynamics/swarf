@@ -38,6 +38,26 @@ public static class GraphFile
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
+    // ----- Checking
+
+    /// <summary>
+    /// Why the graph's file would be refused on opening (<see cref="GraphCheck"/>), or null if it wouldn't: for an edit
+    /// to be checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be
+    /// saved.
+    /// </summary>
+    public static string? Fault(Graph graph, Registry? registry = null)
+    {
+        try
+        {
+            GraphCheck.Check(graph, registry ?? Registry.Default);
+            return null;
+        }
+        catch (GraphFileException e)
+        {
+            return e.Message;
+        }
+    }
+
     // ----- Writing
 
     /// <summary>The graph as its file's text. No byte-order mark is ever written, here or to a stream: a .swarf file is

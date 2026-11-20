@@ -129,7 +129,7 @@ public sealed class WorkedCaseTests
 
         // One undo step; and two back to the start.
         Assert.Same(beforeCut, Commands.Undo(s).Graph);
-        Assert.Null(Commands.Undo(s).Told);
+        Assert.Equal("Nothing uses cylinder1.", Said(Commands.Undo(s))); // the account of the graph undo goes back to
         Assert.Same(graph, Commands.Undo(Commands.Undo(s)).Graph);
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -419,7 +420,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
             else if (after is { } a1)
             {
-                a = Commands.AddNode(s with { Selected = Addresses.Find(s.Graph, a1), Editing = null }, Registry, op.Id, settle: false);
+                // After a node in a function's body, that body is what is being edited: the new node goes there, and is
+                // the one selected afterwards (with the graph being edited, the selection would fall back to its last node).
+                var at = Addresses.Find(s.Graph, a1);
+                a = Commands.AddNode(s with { Selected = at, Editing = Tree.FunctionOf(s.Graph, at)?.Id }, Registry, op.Id, settle: false);
             }
             else
             {
@@ -499,7 +503,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         NodeId? copy = null;
         Edit(s =>
         {
-            var a = Commands.Duplicate(s, Registry, id);
+            // In a function's body, that body is being edited, so the copy is the node selected afterwards.
+            var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, id)?.Id }, Registry, id);
             copy = a.Selected;
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
@@ -513,7 +518,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     private string Changed()
     {
-        if (workspace.State.Told is not { } told)
+        if (_said is not { } told)
         {
             return "";
         }
@@ -851,11 +856,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     // One command, one undo step: the nodes it changes are marked as the assistant's (C21). A mistake anywhere throws
-    // before anything changes.
+    // before anything changes; so does a call that would leave a graph Swarf can't save (the review of F3b), with the
+    // check's own words, so no call can leave a graph that saving would then refuse.
     private void Edit(Func<AppState, AppState> command, string? mustChange = null)
     {
         var changed = false;
         _notes.Clear();
+        _said = null;
         workspace.Apply(s =>
         {
             var a = command(s);
@@ -865,20 +872,30 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 return a;
             }
 
-            // The commands inside a call each push an undo step; the call is one, back to the graph before it.
-            var undo = s.History.Undo.Push(s.Graph);
-            if (undo.Count > Commands.UndoDepth)
+            // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.
+            if (GraphFile.Fault(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
             {
-                undo = undo.RemoveAt(0);
+                throw new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
             }
 
-            return a with { Graph = Marks.ByAssistant(s.Graph, a.Graph), History = new History(undo, Schematiq.Collections.SchematiqList.Empty<Graph>()) };
+            // What this call said, if anything: an account left from an earlier edit isn't this call's to report.
+            _said = ReferenceEquals(a.Told, s.Told) ? null : a.Told;
+
+            // The commands inside a call each push an undo step; the call is one, back to the graph before it.
+            return a with
+            {
+                Graph = Marks.ByAssistant(s.Graph, a.Graph),
+                History = new History(Commands.Pushed(s.History.Undo, new Step(s.Graph, s.Told)), Schematiq.Collections.SchematiqList.Empty<Step>()),
+            };
         });
         if (!changed && mustChange is not null)
         {
             throw new AssistException(mustChange);
         }
     }
+
+    // What the last call said (Commands' Told), or null if it said nothing.
+    private Told? _said;
 
     private async Task<string> Report(string did, NodeId id, CancellationToken cancellationToken)
     {
