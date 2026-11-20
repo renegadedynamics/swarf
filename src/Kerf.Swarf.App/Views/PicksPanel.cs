@@ -272,6 +272,16 @@ public sealed class PicksPanel : UserControl
         });
     }
 
+    /// <summary>A starter sketch on one picked face (D11 of docs/format-4.md): the face, by the simplest selector of it,
+    /// is the sketch's plane, and the shape is centred on the sketch's origin, the model's origin dropped onto the face.</summary>
+    public static void StarterOn(AppStore store, Picks picks, string kind, int sides)
+    {
+        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
+        var selected = Selectors.Picked(picks.Part, picks.Of, steps);
+        store.Dispatch(s => Commands.AddStarterOn(s, store.Registry, kind, sides, steps, selected, picks.Source));
+    }
+
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>
     public static void SelectSimilar(AppStore store, Picks picks)
     {

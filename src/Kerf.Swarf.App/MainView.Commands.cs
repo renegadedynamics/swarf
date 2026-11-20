@@ -19,7 +19,19 @@ public sealed partial class MainView
     private void Starter(string kind)
     {
         var into = _into;
-        void Make(int sides) => Store.Dispatch(s => Commands.AddStarter(s, Store.Registry, kind, sides, into));
+        void Make(int sides)
+        {
+            // With a sketch open, it is drawn in that sketch (Commands.AddStarter); else, with one flat face picked, its
+            // sketch is made on that face (D11 of docs/format-4.md); else it is a sketch of its own on XY.
+            if (into is null && Store.State.Sketching is null && PicksPanel.Read(Store.State).Picks is { OneFlatFace: true } picks)
+            {
+                PicksPanel.StarterOn(Store, picks, kind, sides);
+                return;
+            }
+
+            Store.Dispatch(s => Commands.AddStarter(s, Store.Registry, kind, sides, into));
+        }
+
         if (kind != "Polygon")
         {
             Make(6);
@@ -81,20 +93,24 @@ public sealed partial class MainView
         }
 
         // Starter sketches (docs/sketch-nodes.md, part 3): a sketch holding the shape, fully constrained, sized by name.
-        // A polygon asks how many sides first.
-        if (!sketch)
+        // A polygon asks how many sides first. In sketch mode, the shape is drawn in the open sketch; with one flat face
+        // picked, its sketch is on that face; each says which.
+        var drawing = state.Sketching is { } open && state.Graph.Find(open.Node) is not null;
+        if (!sketch || drawing)
         {
+            var where = drawing ? "Drawn in the open sketch, centred on its origin" :
+                PicksPanel.Read(state).Picks is { OneFlatFace: true } ? "A sketch on the picked face, centred on its origin" : "A sketch on XY, centred on the origin";
             foreach (var kind in Core.Sketching.Starters.Kinds)
             {
                 var description = kind switch
                 {
-                    "Rectangle" => "A sketch of a rectangle, centred, sized by its width and height.",
-                    "Circle" => "A sketch of a circle, centred, sized by its diameter.",
-                    "Polygon" => "A sketch of a regular polygon (you choose how many sides), centred, sized by the radius to its corners.",
-                    "Slot" => "A sketch of a slot, centred along X, sized by the distance between its ends' centres and their radius.",
-                    _ => "A sketch of a rectangle with rounded corners, centred, sized by its width, height and corner radius.",
+                    "Rectangle" => "a rectangle, sized by its width and height.",
+                    "Circle" => "a circle, sized by its diameter.",
+                    "Polygon" => "a regular polygon (you choose how many sides), sized by the radius to its corners.",
+                    "Slot" => "a slot along X, sized by the distance between its ends' centres and their radius.",
+                    _ => "a rectangle with rounded corners, sized by its width, height and corner radius.",
                 };
-                items.Add(new PaletteItem(kind, "Sketches", Icons.PenLine, () => Starter(kind), Description: description));
+                items.Add(new PaletteItem(kind, "Sketches", Icons.PenLine, () => Starter(kind), Description: $"{where}: {description}"));
             }
         }
 

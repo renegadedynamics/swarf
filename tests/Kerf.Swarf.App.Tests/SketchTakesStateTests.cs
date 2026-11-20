@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -202,5 +203,75 @@ public sealed class SketchTakesStateTests
         var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", new Literal(Core.Values.PlaneValue.Named("XZ")!));
         var s = SketchCommands.Enter(Commands.Opened(Graph.Of(sketch), "drawing.swarf"), sketch.Id);
         Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDir.Y, 9);
+    }
+
+    // ----- Item 5: a starter goes where the maker is drawing
+
+    [Fact]
+    public async Task A_starter_chosen_while_a_sketch_is_open_is_drawn_in_that_sketch_on_its_plane()
+    {
+        var box = Box();
+        var face = Commands.AddForSelection(Commands.Opened(Graph.Of(box), "drawing.swarf"), Registry, Flow.Sketch, Core.Selection.Selects.Faces,
+            Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Y).First()"), null, box.Id);
+        var sketch = face.Selected!.Value;
+        var store = new PumpedStore();
+        store.Dispatch(_ => SketchCommands.Enter(face, sketch));
+        await store.Settle();
+        Assert.Equal(SketchCommands.EmptyHint, store.State.Sketching!.Said!.Text);
+        Assert.Contains("drawn in this sketch", SketchCommands.EmptyHint, StringComparison.Ordinal);
+
+        store.Dispatch(s => Commands.AddStarter(s, Registry, "Rectangle"));
+        await store.Settle();
+        var s = store.State;
+        Assert.Equal(2, s.Graph.Nodes.Count); // no sketch of its own on the bed
+        Assert.Equal(sketch, s.Sketching!.Node);
+        Assert.Contains("Rectangle drawn in", s.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("width: length bottom = 40 mm", SketchNodes.Text(s.Graph[sketch]).Text, StringComparison.Ordinal);
+
+        // On the face: the box's front, y = −10, the rectangle centred on the model's origin dropped onto it.
+        var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds();
+        Assert.Equal(-10, drawn.Min.Y, 6);
+        Assert.Equal(-10, drawn.Max.Y, 6);
+        Assert.Equal(0, (drawn.Min.X + drawn.Max.X) / 2, 6);
+        Assert.Equal(40, drawn.Max.X - drawn.Min.X, 6);
+    }
+
+    [Fact]
+    public void A_starter_whose_names_the_open_sketch_has_already_chooses_its_tool_and_says_why()
+    {
+        var s = Commands.AddStarter(AppState.Empty, Registry, "Rectangle");
+        s = SketchCommands.Enter(s, s.Selected!.Value);
+        var graph = s.Graph;
+        var chosen = Commands.AddStarter(s, Registry, "Rectangle");
+        Assert.Same(graph, chosen.Graph);
+        Assert.Equal(SketchTool.Rectangle, chosen.Sketching!.Tool);
+        Assert.Contains("its tool is chosen", chosen.Sketching.Said!.Text, StringComparison.Ordinal);
+
+        // A shape whose names are free goes in beside it.
+        var both = Commands.AddStarter(s, Registry, "Polygon", sides: 5);
+        Assert.Equal(SketchTool.Select, both.Sketching!.Tool);
+        Assert.Contains("rim", SketchNodes.Text(both.Graph[s.Selected!.Value]).Text, StringComparison.Ordinal);
+
+        // A second polygon's are taken: its tool, with the sides chosen.
+        var polygon = Commands.AddStarter(both, Registry, "Polygon", sides: 5);
+        Assert.Equal(SketchTool.Polygon, polygon.Sketching!.Tool);
+        Assert.Equal(5, polygon.Sketching.Sides);
+    }
+
+    [Fact]
+    public async Task A_starter_with_one_flat_face_picked_makes_its_sketch_on_that_face()
+    {
+        var box = Box();
+        var s = Commands.AddStarterOn(Commands.Opened(Graph.Of(box), "drawing.swarf"), Registry, "Circle", 6,
+            Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null, box.Id);
+        var sketch = s.Graph[s.Selected!.Value];
+        Assert.Equal("circle1", sketch.Name);
+        Assert.IsType<Selector>(sketch.Arguments["plane"]);
+        var store = new PumpedStore();
+        store.Dispatch(_ => s);
+        await store.Settle();
+        var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds();
+        Assert.Equal(10, drawn.Min.Z, 6);
+        Assert.Equal(20, drawn.Max.X - drawn.Min.X, 6);
     }
 }

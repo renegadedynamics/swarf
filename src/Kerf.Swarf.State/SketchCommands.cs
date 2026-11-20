@@ -34,9 +34,46 @@ public static partial class SketchCommands
         });
     }
 
-    /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start.</summary>
+    /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start, and what a starter chosen
+    /// now does (<see cref="Starter"/>).</summary>
     public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line (L), Rectangle (R), Circle (C), Arc (A), Point (P) or another " +
-                                    "on the bar; click the origin to start from it. Or add a starter shape (Rectangle, Circle, Slot) from the palette.";
+                                    "on the bar; click the origin to start from it. Or choose a starter shape (Rectangle, Circle, Polygon, Slot, " +
+                                    "Rounded rectangle) from the palette: it is drawn in this sketch, centred on its origin and sized by its dimensions.";
+
+    /// <summary>
+    /// A starter chosen from the palette while a sketch is open: its shape drawn into that sketch, on its plane, centred on
+    /// its origin and sized by its named dimensions, exactly as a new starter sketch holds it, one undo step. Where the
+    /// sketch already has something of a name the starter uses (bottom, width), its shape can't go in as it is, and the
+    /// matching drawing tool is chosen instead, to draw one with clicks, and that is said.
+    /// </summary>
+    public static AppState Starter(AppState s, string kind, int sides = 6)
+    {
+        if (s.Sketching is not { } m || s.Graph.Find(m.Node)?.Node is not { } sketch)
+        {
+            return s;
+        }
+
+        var name = sketch.Name ?? Tree.Label(s.Graph, m.Node);
+        var (drawn, refused) = Core.Sketching.SketchNodes.Add(sketch, Core.Sketching.Starters.Of(kind, sides).Split('\n'));
+        if (drawn is not null)
+        {
+            var edited = Commands.Edit(s, s.Graph.Replace(drawn), m.Node);
+            var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
+            return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
+        }
+
+        var tool = kind switch
+        {
+            "Circle" => SketchTool.Circle,
+            "Polygon" => SketchTool.Polygon,
+            "Slot" => SketchTool.Slot,
+            "Rounded rectangle" => SketchTool.RoundedRectangle,
+            _ => SketchTool.Rectangle,
+        };
+        var chosen = Sides(Tool(s, tool), sides);
+        var why = $"The {kind} starter couldn't go into {name} as it is ({refused?.TrimEnd('.')}), so its tool is chosen: draw one with clicks.";
+        return chosen with { Sketching = chosen.Sketching! with { Said = new SketchSaid(why, false) } };
+    }
 
     /// <summary>
     /// The sketch to draw for the selected node: the node itself if it's a sketch, the sketch a node
