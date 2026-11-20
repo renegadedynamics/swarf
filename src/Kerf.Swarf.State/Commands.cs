@@ -40,7 +40,8 @@ public static class Commands
         s.Graph.Settings.Export.Equals(export) || ExportSettings.Problem("tolerance", export.Tolerance) is not null ||
         ExportSettings.Problem("angle", export.Angle) is not null
             ? s
-            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected);
+            // Set with nothing selected (the inspector shows them then), and left so: a setting isn't a node to select.
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selected = s.Selected };
 
     /// <summary>
     /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary

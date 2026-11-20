@@ -128,8 +128,8 @@ public sealed partial class DocSceneTests
 
         Assert.Equal(new NodeReference(faces.Id), place.Arguments["plane"]);
         page.States("Set its Plane to the Faces node from step 2");
-        Assert.Equal(new NodeReference(plate.Id), hole.Arguments["shape"]);
-        page.States("Swarf fills in Shape with plate");
+        Assert.Equal(new NodeReference(plate.Id), hole.Arguments["target"]);
+        page.States("Swarf fills in its Target with plate");
         var op = Registry["op.hole"];
         page.States($"Set Kind to {op.Parameter("kind")!.Shown(Assert.IsType<Literal>(hole.Arguments["kind"]).Value)} and Size to {op.Parameter("size")!.Shown(Assert.IsType<Literal>(hole.Arguments["size"]).Value)}.");
         Assert.Equal(hole.Id, s.Selected);

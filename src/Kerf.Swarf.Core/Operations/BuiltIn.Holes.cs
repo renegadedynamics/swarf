@@ -55,7 +55,7 @@ public static partial class BuiltIn
         [
             new Parameter("at", "At", ValueKind.Sketch)
             {
-                AlsoAccepts = [ValueKind.Vector, ValueKind.List],
+                AlsoAccepts = [ValueKind.Vector, ValueKind.List], Verb = "drill at",
                 Documentation = "Where the holes go: a sketch's points (draw them, and place the sketch on the face to drill), a point, or a list " +
                                 "of points. Each must be on a face of the target.",
             },

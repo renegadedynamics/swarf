@@ -324,7 +324,9 @@ might drive is an **argument**: an axis (`to`, `along`), which group is taken (`
 and a loop can work on the first group, then the second: `.GroupBy(Axis.X)[pass(@holes)]`. A field that is one of a
 fixed few is a **key**, lower case, as a choice is (D15): a geometry type (`is`), a measure (`by`), an `of` step's
 `loop`. Keys are plain data for the reason choices are stored by key; whether a choice may be driven is D15's
-question, and F12's to build, for steps as for parameters. A numbered step's `numbers` are **plain data**: they are
+question, and F12's to build, for steps as for parameters (*F12, 20 November 2026: built for parameters only.* A step's
+key stays plain data: driving one makes its field an argument in the file, in `Selection/`, which the selector-rules
+pull request owned while F12 was open; it must land before F13 freezes the format, or be decided against). A numbered step's `numbers` are **plain data**: they are
 places in the solid's own list, written in by a pick, the last resort that always warns, and driving them would make
 the warning mean less. Everything that walks a graph (the check that a node uses only nodes before it, rename, delete,
 duplicate, paste, a step taking another's place, moves, what uses what) reaches every argument a step holds exactly
