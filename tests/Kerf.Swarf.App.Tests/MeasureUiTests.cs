@@ -264,12 +264,12 @@ public sealed class MeasureUiTests
         var picked = view.Store.State.Picked;
         view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
         await Settle(view);
-        Assert.Contains("2.3622 × 1.1811 × 0.3937 in", Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal); // an edit lets go of the picks
+        Assert.Contains("2.362205 × 1.181102 × 0.393701 in", Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal); // an edit lets go of the picks
         view.Store.Dispatch(s => Commands.Pick(s, picked));
         await Settle(view);
         var m = view.Model.Measures.Current!;
-        Assert.Equal("0.9843 in", m.Readings[0].Figures[0].Text); // 25 / 25.4
-        Assert.Equal("0.9843 in", Text(Find<Button>(view, "Measure.0.0")));
+        Assert.Equal("0.984252 in", m.Readings[0].Figures[0].Text); // 25 / 25.4
+        Assert.Equal("0.984252 in", Text(Find<Button>(view, "Measure.0.0")));
     }
 
     [AvaloniaFact]

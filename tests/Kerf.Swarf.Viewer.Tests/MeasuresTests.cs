@@ -52,7 +52,7 @@ public sealed class MeasuresTests
         Assert.Equal(3, halos.Count); // the distance's line; the angle's solid run and its dashed arm
         Assert.Equal(3, lines.Count);
         Assert.All(thick, x => Assert.False(_gl.Draws[x.i].DepthWrite));
-        Assert.Equal(2, thick.Count(x => x.u["dashed"] > 0)); // the arm, halo and line
+        Assert.Equal(1, thick.Count(x => x.u["dashed"] > 0)); // the arm: its line dashed over an unbroken halo
         Assert.True(halos.Max(h => h.i) < lines.Min(l => l.i)); // every halo under every line
 
         // The points measured between, as dots over everything.

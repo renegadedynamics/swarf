@@ -60,10 +60,16 @@ public static class Measuring
     /// <summary>Lengths shorter than this, in millimetres, are nothing: two faces in one plane are 0 apart.</summary>
     private const double Tiny = 1e-7;
 
-    /// <summary>Places a number is given to (in the document's unit, or degrees): ten-thousandths, so a value typed back
-    /// into a field gives the size again to well under a micrometre in millimetres and 2.5 micrometres in inches, as the
-    /// app's numbers are shown everywhere (NumberValue.Format).</summary>
+    /// <summary>Places a length in millimetres, or an angle in degrees, is given to: ten-thousandths, a tenth of a
+    /// micrometre, as the app's numbers are shown elsewhere (NumberValue.Format), so a value typed back into a field gives
+    /// the size again far finer than a print can show.</summary>
     public const int Places = 4;
+
+    /// <summary>Places a length in inches is given to: millionths, so a size typed as a binary fraction of an inch reads
+    /// back exactly (1/64 in is 0.015625 in, which a box shows in full) and typing it back changes nothing.</summary>
+    public const int InchPlaces = 6;
+
+    private static int PlacesOf(Settings settings) => settings.Length == NumberUnit.Millimetre ? Places : InchPlaces;
 
     // ----- Numbers as the document shows them
 
@@ -73,7 +79,12 @@ public static class Measuring
         return r == 0 ? 0 : r; // never "-0"
     }
 
-    internal static string Length(Settings settings, double mm) => NumberValue.Format(Clean(settings.Length.FromValue(mm))) + settings.Length.Written;
+    /// <summary>A length in millimetres as a number in the document's unit, to its places, with a point, without trailing
+    /// zeros.</summary>
+    internal static string Number(Settings settings, double mm) =>
+        Clean(settings.Length.FromValue(mm), PlacesOf(settings)).ToString("0.######", CultureInfo.InvariantCulture);
+
+    internal static string Length(Settings settings, double mm) => Number(settings, mm) + settings.Length.Written;
 
     // Areas and volumes to two places: nobody types one back into a size, and four places of a volume is noise. In an
     // inch document a square inch is 645 mm², so two places still tell a few square millimetres apart.
@@ -206,9 +217,12 @@ public static class Measuring
 
             if (face.GeomType == GeomType.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
             {
-                // The axis's point level with the face's middle, so a line drawn to it starts beside the face.
+                // The axis's point at the hole's top rim (the highest of its circles' centres), so a line drawn from it
+                // lies across the face a maker looks at rather than buried halfway down; or level with its middle.
                 var along = V.Of(axis.Direction);
-                return new Round(shape, name, Foot(centre, V.Of(axis.Position), along), along, r, true);
+                var rims = face.Edges().Where(e => e.GeomType == GeomType.Circle).Select(e => V.Of(e.ArcCenter)).ToList();
+                var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Position), along);
+                return new Round(shape, name, at, along, r, true);
             }
 
             return new Other(shape, name, centre);
@@ -365,8 +379,8 @@ public static class Measuring
         new(label, [new Figure(Length(settings, p.X), "X"), new Figure(Length(settings, p.Y), "Y"), new Figure(Length(settings, p.Z), "Z")]);
 
     private static string Point(V p, Settings settings) =>
-        $"({NumberValue.Format(Clean(settings.Length.FromValue(p.X)))}, {NumberValue.Format(Clean(settings.Length.FromValue(p.Y)))}, " +
-        $"{NumberValue.Format(Clean(settings.Length.FromValue(p.Z)))}){settings.Length.Written}";
+        $"({Number(settings, p.X)}, {Number(settings, p.Y)}, " +
+        $"{Number(settings, p.Z)}){settings.Length.Written}";
 
     private static string Words(GeomType type) => type switch
     {
@@ -548,7 +562,7 @@ public static class Measuring
     /// (0 where they touch).</summary>
     private static Measurement Angled(string title, double angle, double nearest, Settings settings, string between, MeasureMark? arc, (V, V) near) =>
         new(title,
-            [new(AngleBetween, [new Figure(Degrees(angle)), new Figure(Degrees(Math.PI - angle))], $"{between}, and the other way"),
+            [new(AngleBetween, [new Figure(Degrees(angle)), new Figure(Degrees(Math.PI - angle), "or")], $"{between}, or the other way"),
              new(Nearest, Length(settings, nearest), nearest < Tiny ? "they meet" : "between the closest points")],
             $"{Degrees(angle)} {between}")
         {
@@ -708,8 +722,8 @@ public static class Measuring
 
             readings.Add(new Reading("From", [new Figure(Length(settings, box.Min.X), "X"), new Figure(Length(settings, box.Min.Y), "Y"), new Figure(Length(settings, box.Min.Z), "Z")],
                                      "its lowest corner"));
-            var sized = $"{NumberValue.Format(Clean(settings.Length.FromValue(size.X)))} × {NumberValue.Format(Clean(settings.Length.FromValue(size.Y)))} × " +
-                        $"{NumberValue.Format(Clean(settings.Length.FromValue(size.Z)))}{settings.Length.Written}";
+            var sized = $"{Number(settings, size.X)} × {Number(settings, size.Y)} × " +
+                        $"{Number(settings, size.Z)}{settings.Length.Written}";
             return new Measurement($"Size of {of}", readings, sized);
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
@@ -717,11 +731,4 @@ public static class Measuring
             return Measurement.Cannot($"Size of {of}", $"Kerf couldn't measure {of}: {e.Message}");
         }
     }
-
-    /// <summary>A measurement as text, for copying it whole: its title, then a line a reading.</summary>
-    public static string Text(Measurement m) =>
-        m.Problem ?? string.Join('\n', new[] { m.Title }.Concat(m.Readings.Select(r =>
-            $"{r.Label}: {string.Join(", ", r.Figures.Select(f => f.Prefix is { } p ? $"{p} {f.Text}" : f.Text))}{(r.Note is { } n ? $" ({n})" : "")}")));
-
-    internal static string Invariant(double x) => x.ToString(CultureInfo.InvariantCulture);
 }

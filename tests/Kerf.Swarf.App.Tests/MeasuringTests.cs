@@ -62,7 +62,7 @@ public sealed class MeasuringTests
         Assert.Equal("40 mm", Of(mm, "Length"));
         Assert.StartsWith($"Edge {edge.Index} of block", mm.Title, StringComparison.Ordinal);
         Assert.Null(mm.Mark); // one thing: its highlight is enough
-        Assert.Equal("1.5748 in", Of(Measuring.Picks(Block, [edge], Inch, "block"), "Length")); // 40 / 25.4, to four places
+        Assert.Equal("1.574803 in", Of(Measuring.Picks(Block, [edge], Inch, "block"), "Length")); // 40 / 25.4, to six places in inches
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class MeasuringTests
         Assert.Equal("12 mm", Of(circle, "Diameter"));
         Assert.Equal("37.6991 mm", Of(circle, "Circumference")); // 12π
         Assert.DoesNotContain(circle.Readings, r => r.Label == "Angle"); // a whole circle has no arc's angle
-        Assert.Equal("0.4724 in", Of(Measuring.Picks(pin, [side], Inch, "pin"), "Diameter")); // 12 / 25.4
+        Assert.Equal("0.472441 in", Of(Measuring.Picks(pin, [side], Inch, "pin"), "Diameter")); // 12 / 25.4
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class MeasuringTests
         Assert.Equal("20 mm apart, parallel", m.Headline);
         var line = Assert.Single(Assert.IsType<Viewer.MeasureMark>(m.Mark).Lines);
         Assert.Equal(20, System.Numerics.Vector3.Distance(line.From, line.To), 4);
-        Assert.Equal("0.7874 in", Measuring.Picks(Block, [Face(Block, Normal(0, 0, 1)), Face(Block, Normal(0, 0, -1))], Inch, "block").Readings[0].Figures[0].Text);
+        Assert.Equal("0.787402 in", Measuring.Picks(Block, [Face(Block, Normal(0, 0, 1)), Face(Block, Normal(0, 0, -1))], Inch, "block").Readings[0].Figures[0].Text);
     }
 
     [Fact]

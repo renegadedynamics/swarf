@@ -1941,7 +1941,8 @@ public sealed class Renderer
 
                     if (dashed > 0)
                     {
-                        _gl.Uniform1f(_uThickDashed, (float)Math.Round(MeasureDash * s.Scale));
+                        // The halo unbroken under the dashes: dashed too, the two read as a ladder of light and dark.
+                        _gl.Uniform1f(_uThickDashed, halo ? 0 : (float)Math.Round(MeasureDash * s.Scale));
                         _gl.DrawArrays(Gl.Triangles, first + solid, dashed);
                         _gl.Uniform1f(_uThickDashed, 0);
                     }
