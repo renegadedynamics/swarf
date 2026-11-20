@@ -158,7 +158,10 @@ internal static class S
 
     public static Node Compare(Argument a, string op, Argument b) => Node("value.boolean", ("value", Expression(a, op, b)));
 
-    public static Node Box(double l, double w, double h) => Node("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)));
+    // Centred on the origin: these tests were written about a box that straddles the XY plane (a split at XY, a draft
+    // about it). A new box stands on the plane (D13 of docs/format-4.md), which PrimitiveTests holds.
+    public static Node Box(double l, double w, double h) =>
+        Node("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)), ("origin", Choice("centre")));
 
     // Sketches from the starters (docs/sketch-nodes.md, part 3), centred as 0.1's construction nodes were.
     public static Node Sketch(string drawing) => Sketching.SketchNodes.Create(drawing);

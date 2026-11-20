@@ -99,7 +99,7 @@ public sealed class PasteTests
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
-        var pin = Node.Create("part.cylinder", 1, ("radius", Mm(2)), ("height", Mm(10))).WithName("pin");
+        var pin = Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(10))).WithName("pin");
         view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, pin), Selected = plate.Id });
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var command = OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control;

@@ -22,7 +22,7 @@ public sealed class MoveTests
 
     private static Node Box(string? name = null, Argument? length = null) => Make("part.box", name, ("length", length ?? Mm(20)), ("width", Mm(20)), ("height", Mm(5)));
 
-    private static Node Cylinder(string? name = null) => Make("part.cylinder", name, ("radius", Mm(4)), ("height", Mm(10)));
+    private static Node Cylinder(string? name = null) => Make("part.cylinder", name, ("diameter", Mm(8)), ("height", Mm(10)));
 
     private static Node Fillet(Node of) => Make("op.fillet", null, ("edges", Sel.Edges(new NodeReference(of.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
 

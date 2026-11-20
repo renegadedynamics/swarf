@@ -1,18 +1,16 @@
 {
   "1": {
-    "kind": "part",
-    "solids": 1,
-    "faces": 6,
-    "edges": 12,
-    "volume": 999.9999999999999,
-    "area": 600,
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
     "bounds": [
-      -5,
-      -5,
-      -5,
-      5,
-      5,
-      5
+      0,
+      0,
+      0,
+      40,
+      20,
+      0
     ],
     "warnings": []
   },
@@ -21,14 +19,14 @@
     "solids": 1,
     "faces": 6,
     "edges": 12,
-    "volume": 1500,
-    "area": 800,
+    "volume": 7999.999999999999,
+    "area": 2800,
     "bounds": [
-      -5,
-      -5,
-      -5,
-      5,
-      5,
+      0,
+      0,
+      0,
+      40,
+      20,
       10
     ],
     "warnings": []

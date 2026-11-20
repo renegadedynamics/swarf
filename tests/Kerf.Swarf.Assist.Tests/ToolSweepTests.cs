@@ -27,7 +27,7 @@ public sealed class ToolSweepTests
         [
             ("add", """{"operation":"value.number","name":"size","arguments":{"value":"5 mm"}}"""),
             ("add", """{"operation":"Box","name":"plate","arguments":{"length":"40 mm","width":"30 mm","height":"@size"}}"""),
-            ("add", """{"operation":"part.cylinder","name":"pin","arguments":{"radius":"3 mm","height":"20 mm"}}"""),
+            ("add", """{"operation":"part.cylinder","name":"pin","arguments":{"diameter":"6 mm","height":"20 mm"}}"""),
             ("add", """{"operation":"op.cut","name":"cut1"}"""),
             ("add", """{"operation":"op.fillet","name":"rounded","arguments":{"radius":"1 mm"}}"""),
             ("add", """{"operation":"flow.repeat","name":"twice","arguments":{"count":"2"}}"""),
@@ -35,10 +35,10 @@ public sealed class ToolSweepTests
             ("add", """{"operation":"flow.switch","name":"sw","arguments":{"value":"\"a\""}}"""),
             ("add_case", """{"node":"sw","key":"a"}"""),
             ("add", """{"operation":"op.move","name":"lifted","into":"sw.case-a","arguments":{"by":"(0 mm, 0 mm, 2 mm)"}}"""),
-            ("new_function", """{"name":"hole","inputs":["shape:solid","radius:length=3 mm"]}"""),
-            ("add", """{"operation":"part.cylinder","name":"drill","into":"hole:","arguments":{"radius":"input(radius)","height":"40 mm"}}"""),
+            ("new_function", """{"name":"hole","inputs":["shape:solid","diameter:length=6 mm"]}"""),
+            ("add", """{"operation":"part.cylinder","name":"drill","into":"hole:","arguments":{"diameter":"input(diameter)","height":"40 mm"}}"""),
             ("add", """{"operation":"op.cut","name":"bore","into":"hole:","arguments":{"target":"input(shape)","tool":"@drill"}}"""),
-            ("add", """{"operation":"hole","name":"bored","arguments":{"shape":"@sw","radius":"2 mm"}}"""),
+            ("add", """{"operation":"hole","name":"bored","arguments":{"shape":"@sw","diameter":"4 mm"}}"""),
             ("add", """{"operation":"Circle","name":"disc"}"""),
         ];
         foreach (var (tool, json) in calls)
@@ -62,8 +62,8 @@ public sealed class ToolSweepTests
         """add {"operation":"op.cut","arguments":{"tool":"@pin"}}""",
         """add {"operation":"op.cut","after":"rounded","arguments":{"tool":"@plate","target":"@plate"}}""",
         """add {"operation":"Box","name":"wide","arguments":{"width":"input(nope)"}}""",
-        """add {"operation":"part.cylinder","into":"hole:","arguments":{"radius":"input(nope)"}}""",
-        """add {"operation":"part.cylinder","into":"hole:","arguments":{"radius":"input(radius)"}}""",
+        """add {"operation":"part.cylinder","into":"hole:","arguments":{"diameter":"input(nope)"}}""",
+        """add {"operation":"part.cylinder","into":"hole:","arguments":{"diameter":"input(diameter)"}}""",
         """add {"operation":"op.move","arguments":{"shape":"@gone"}}""",
         """add {"operation":"op.move","after":"99"}""",
         """add {"operation":"op.move","into":"plate.body"}""",
@@ -79,10 +79,10 @@ public sealed class ToolSweepTests
         """add {"operation":"op.move","arguments":{"shape":"@nudged"}}""",
         """add {"operation":"hole","arguments":{"shape":"@plate","nope":"1 mm"}}""",
         // set
-        """set {"node":"plate","arguments":{"width":"input(radius)"}}""",
+        """set {"node":"plate","arguments":{"width":"input(diameter)"}}""",
         """set {"node":"plate","arguments":{"width":"input(nope)"}}""",
-        """set {"node":"drill","arguments":{"radius":"input(nope)"}}""",
-        """set {"node":"hole:1","arguments":{"radius":"input(shape)"}}""",
+        """set {"node":"drill","arguments":{"diameter":"input(nope)"}}""",
+        """set {"node":"hole:1","arguments":{"diameter":"input(shape)"}}""",
         """set {"node":"plate","arguments":{"length":"pass(@twice)"}}""",
         """set {"node":"pin","arguments":{"radius":"@size"}}""",
         """set {"node":"pin","arguments":{"radius":"@rounded"}}""",
@@ -180,8 +180,8 @@ public sealed class ToolSweepTests
         Assert.True(outside.IsError);
         Assert.Contains("isn't in one", outside.Text, StringComparison.Ordinal);
 
-        var wrong = await Run(w, "set", """{"node":"drill","arguments":{"radius":"input(depth)"}}""");
+        var wrong = await Run(w, "set", """{"node":"drill","arguments":{"diameter":"input(depth)"}}""");
         Assert.True(wrong.IsError);
-        Assert.Contains("hole has no input called depth; its inputs are shape, radius.", wrong.Text, StringComparison.Ordinal);
+        Assert.Contains("hole has no input called depth; its inputs are shape, diameter.", wrong.Text, StringComparison.Ordinal);
     }
 }

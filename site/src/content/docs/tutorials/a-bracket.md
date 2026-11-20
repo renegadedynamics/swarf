@@ -37,39 +37,39 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 
 ## The boss
 
-8. With the fillet node selected, add a **Cylinder** from the palette: **Radius** `13`, **Height** `14`, named `boss`.
-   A cylinder is centred on the origin, so half of it is below the plate.
-9. Add a **Move** after it: set **By** to `0`, `0`, `7`. It moves the node before it, the boss, up so it sits on the
-   plate.
-10. Add a **Join**. It needs no setting up: its **Tool** is the node before it, the moved boss, and its **Target** the
-    nearest solid above that the boss wasn't made from, the plate with its rounded corners (node 2). That's the order
-    you built them in: the body, then the tool, then Join. Look in the inspector to see both, the node before marked
-    with an arrow (↑). If a Join or a Cut ever has the two the wrong way round, **Swap target and tool** exchanges them.
+8. With the fillet node selected, add a **Cylinder** from the palette: **Diameter** `26`, **Height** `18`, named
+   `boss`. A new cylinder stands on the XY plane, as the plate does, centred over the origin, so it rises 10 mm above
+   the plate.
+9. Add a **Join**. It needs no setting up: its **Tool** is the node before it, the boss, and its **Target** the
+   nearest solid above that the boss wasn't made from, the plate with its rounded corners (node 2). That's the order
+   you built them in: the body, then the tool, then Join. Look in the inspector to see both, the node before marked
+   with an arrow (↑). If a Join or a Cut ever has the two the wrong way round, **Swap target and tool** exchanges them.
 
-![The graph with five nodes, the join selected: the plate with its rounded corners and the boss on top.](../../../assets/generated/screens/bracket-boss.png)
+![The graph with four nodes, the join selected: the plate with its rounded corners and the boss on top.](../../../assets/generated/screens/bracket-boss.png)
 
 **37,062 mm³**: the plate and the boss together.
 
 ## The hole
 
-11. Add a **Cylinder**, **Radius** `7`, **Height** `60`, named `bore`: tall enough to pass right through.
-12. Add a **Cut**. Again its **Tool** is the node before it, the bore, and its **Target** the solid above that, the join
-    (node 5): the bore is cut from the bracket.
+10. Add a **Cylinder**, **Diameter** `14`, **Height** `60`, named `bore`, and set its **Origin** to **Centre**: it is
+    then centred on the origin, reaching as far below the plate as above, so it passes right through.
+11. Add a **Cut**. Again its **Tool** is the node before it, the bore, and its **Target** the solid above that, the join
+    (node 4): the bore is cut from the bracket.
 
 Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows what was taken away.
 
 ## Smooth top edges
 
-13. Select the cut node and add a **Fillet**. A new fillet starts with **the top edges of the node before it**, which is
+12. Select the cut node and add a **Fillet**. A new fillet starts with **the top edges of the node before it**, which is
     what we want: set its **Radius** to `1.5`.
 
 ![The bracket with its bore cut and its top edges rounded.](../../../assets/generated/screens/bracket-rounded.png)
 
 ## The slot
 
-14. Add a **Box**, `40` × `6` × `20`, named `slot`.
-15. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
-16. Add a **Cut**. Its tool is the moved slot and its target the rounded bracket (node 8), the nearest solid above that
+13. Add a **Box**, `40` × `6` × `20`, named `slot`, its **Origin** **Centre**, so it too goes right through.
+14. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
+15. Add a **Cut**. Its tool is the moved slot and its target the rounded bracket (node 7), the nearest solid above that
     isn't the slot or its move. Name it `bracket`.
 
 ![The finished bracket: rounded plate, boss with its bore, and the slot.](../../../assets/generated/screens/bracket-finished.png)

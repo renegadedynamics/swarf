@@ -15,9 +15,18 @@
     "warnings": []
   },
   "2": {
-    "kind": "error",
-    "code": "swarf.missing-argument",
-    "cause": "2",
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
+    "bounds": [
+      -10,
+      0,
+      0,
+      34.64101615137755,
+      37.32050807568877,
+      0
+    ],
     "warnings": []
   }
 }

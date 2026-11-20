@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -23,6 +23,9 @@
         "height": {
           "number": 10,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
         }
       }
     },
@@ -34,7 +37,16 @@
           "node": "xb6diiy9pb"
         },
         "plane": {
-          "plane": "XY"
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XY"
+            },
+            "distance": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
         },
         "keep": {
           "choice": "top"

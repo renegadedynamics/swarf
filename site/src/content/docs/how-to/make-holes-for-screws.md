@@ -57,9 +57,9 @@ alone.
 - **"The hole must be deeper than its counterbore"** or **"… at least … deep, the depth of the countersink's cone":**
   a blind hole too shallow for its head. Make the depth more, or choose Through.
 - **"The counterbore must be wider than the hole":** with Custom, the head diameter must be more than the diameter.
-- **"The sketch has no faces, only points":** a sketch of points was given to Extrude sketch or another feature that
+- **"The sketch has no faces, only points":** a sketch of points was given to Extrude or another feature that
   needs faces. Points are for holes; draw the outline in a sketch of its own, or in the same sketch beside the points.
-- **"… has points (where holes go), which Sketch union can't take":** sketch Booleans and Round corners work on faces
+- **"… has points (where holes go), which Join can't take":** Join, Cut and Intersect of sketches and Round corners work on faces
   alone. Make the points construction (`point p (10, 5) construction`), or keep them in a sketch of their own.
 
 For a row or a ring of identical holes without a sketch, see [a row or a ring of holes](/swarf/how-to/a-row-or-a-ring-of-holes/).

@@ -133,6 +133,10 @@ above is part of the structure" is reversed), C11 (`TakesAbove` becomes the lead
    is left out. A solid the tool merely refers to (an extrusion of a sketch drawn on the plate's face; a cylinder
    placed by `plate.length / 2`) is a fine target. This is the order makers build in (the body, then the tool, then
    Cut), and the one the tutorial corrects by hand three times today. The inspector offers **Swap**.
+
+   *With a list as the tool* (F10's review, 20 November 2026): every item's chain is the tool's chain too, and the
+   items' kind, where they share one, is the tool's. Plate, pin, a List of two moved pins and a new Cut cut the pins
+   from the plate; before, the list's kind suited any solid, and the target was the pin.
 3. **If N has a base B, N takes B's place for everything below it.** Every plain reference to B in the nodes after N
    in N's block, and in whatever is nested in them, becomes a reference to N: targets, tools, leads, a selector's
    `of`, a sketch's plane, a flow node's From. This is a timeline's meaning: a step put into the history changes
@@ -704,6 +708,31 @@ twice, and some ideas exist twice for other reasons.
 **Why.** Anti-pattern 8, and the palette: "cut" finds one thing. `Flow.ShapeOf`, the defaults in D2 and the export's
 typing read `OutputFollows`.
 
+*As built (F10, 20 November 2026), where this left a particular open:*
+
+- `OutputFollows` names `shape` on Move, Rotate and Offset and `target` on Join, Cut and Intersect; an operation that
+  has one states its `Output` as `Any`, which the registry checks, and `Operation.Makes` and `Operation.Gives` are
+  what every caller reads. Extrude's output is a solid whatever its profile, so it has none.
+- **Offset's input is `shape`,** not `sketch`, though it takes only a sketch for now: solids are to be added as another
+  kind it takes, and a parameter renamed then would change the file after the freeze.
+- **The tool may be a list for all three Booleans,** Intersect too: the result is inside the target and every tool.
+  The tool's kind must be the target's (a solid with solids, a sketch with sketches); anything else is the node's
+  error, naming which input is of which kind. Rule 2's target is of the tool's own kind: a new Cut after a moved
+  circle cuts it from the nearest sketch above, not the nearest solid.
+- **Extrude's `profile`** takes a sketch, or faces (a selector, or an Edges or a Faces node), and its Extent (D13)
+  applies to both.
+- An id that went is refused by the reader naming the operation that does its work (`BuiltIn.Merged`), and the palette
+  finds each operation by its old name. *Since F10's review:* the assistants' tools refuse an old id or an old display
+  name (Union all, Extrude sketch) the same way, naming the replacement and how it is given, and their search finds the
+  merged operations by their old names; a parameter renamed in format 4's drafts is refused by the tools and the reader
+  saying what it is now (`BuiltIn.RenamedParameter`).
+- **A list of tools is checked item by item** (F10's review): an item that cut nothing, that a join leaves apart, or
+  that an intersection shares nothing with is named ("Item 1 of the tool cut nothing"). An empty list, usually a loop
+  that ran no passes or a list that made nothing, is said: Join warns (`swarf.join-nothing`), Cut warns
+  (`swarf.cut-nothing`), and Intersect is an error (`swarf.intersect-nothing`), never the target passed through.
+- **Text's `plane`** is not part of F10 and is not built: it waits for F11, which owns what a sketch-making operation
+  takes.
+
 **Conventions:** C11, C22.
 
 ## D13. Defaults that don't surprise
@@ -713,7 +742,7 @@ Every operation in `BuiltIn*.cs` was read for a default or a parameter that a ma
 | Operation | Today | Format 4 |
 |---|---|---|
 | Box, Cylinder, Cone, Wedge, Sphere, Torus | Centred on the origin, so half of every part is below the bed (`BuiltIn.cs:84`) | A choice, **Origin**: `base` (the default: standing on the XY plane, centred over the origin) or `centre`. Kerf's alignment does both |
-| Cylinder, Sphere, Cone, Torus, Helix | Sized by radius (`BuiltIn.cs:103`) | By **diameter**, as calipers measure and screws are named. A torus has a ring diameter and a tube diameter. Fillets and rounded corners stay radii |
+| Cylinder, Sphere, Cone, Torus, Helix | Sized by radius (`BuiltIn.cs:103`) | By **diameter**, as callipers measure and screws are named. A torus has an outside diameter and a tube diameter (F10's review). Fillets and rounded corners stay radii |
 | Join, Cut, Intersect | A new one takes the node above as Shape and has no Tool (`BuiltIn.cs:221`; run) | D2: the tool is the node above, the target the solid before it; Swap |
 | Intersect | Solids that don't touch give an empty solid passed on with a warning (`BuiltIn.cs:272`; run) | An error, as a cut that leaves nothing already is. The same for sketches and for a feature's Intersect |
 | Extrude | "Both ways" goes the distance each way, so the solid is twice the number typed (`BuiltIn.Sketch.cs:375`) | **Extent**: `distance` or `symmetric`, where the distance is the whole length. The choice is named so that `through-all` and `to-face`, which Kerf already has, are further values |
@@ -731,8 +760,47 @@ Diameter exist; sketch mode offers Diameter first on a circle and Radius on an a
 by `diameter` already. Pattern round a circle has no radius: the copies turn about the axis from where the solid is.
 Sweep has none either.
 
+*As built (F10, 20 November 2026), where the table left a particular open:* Origin's options are shown as **Base**
+and **Centre**; Base centres the solid across X and Y and puts its least Z on the plane (for the Wedge, whose height
+Kerf builds along Y and then turns up, the least Y before the turn). A Torus is sized as callipers measure it, by its
+**outside diameter**, `diameter`, as the Cylinder's and the Sphere's outermost size is, and its tube's, `tube` (Tube
+diameter); a tube as wide as half the outside diameter or wider is refused, saying it would fill the hole. A Cone's
+sizes are `diameter` (at the bottom) and `tip` (Tip diameter, at the top), in the style of the Hole's `diameter` and
+`head`. (Both were first built as `ring`, through the tube's middle, which no calliper measures, and as `bottom` and
+`top`, the names they had as radii: the owner's decisions on F10's review below.) Extent's options are `distance`, shown as **One way**, beside the Distance it goes, and `symmetric`, shown as
+**Symmetric**; the merged Extrude's distance starts at 10 mm, Extrude sketch's, where Extrude of faces had 5. Any Boolean whose result is empty is an error: an intersection, `swarf.empty-intersection`; a cut, as
+before; a Boolean of sketches likewise, which before warned or passed an empty sketch on.
+
 Read and left as they are: a Cut or Intersect feature going into the material (C22); a pattern's count including the
-original; a loop's variable counting from 0; a through hole's depth; Thicken's directions; Sweep's profile placing.
+original; a loop's variable counting from 0; a through hole's depth; Sweep's profile placing; Draft's neutral plane,
+XY, which is now the bottom face of a part on the bed, so a new Draft tilts its sides about their foot (898.85 mm³
+against the box's 1,000.92 in F10's review: defensible, and kept).
+
+*F10's review (owner's decisions, 20 November 2026).* The reviewer added each operation after a new Box with no
+changes, and found results silent and wrong or empty. Each is now loud, with a code:
+
+- **A new Split's plane goes through the middle of the solid it splits**, along the plane's normal, as the view's section
+  starts in the middle: set when the node is made, from the lead's result as it is shown, as an ordinary plane argument
+  (`XY + 5 mm`; `Parameter.StartsThroughMiddle`, read in `Commands.NewNode`, so the assistants' `add` gets the same).
+  XY, its default, is the bottom face of every primitive on the bed, and a split there gave the whole box back. A split
+  whose plane doesn't cross the solid warns, `swarf.split-nothing`, naming the plane: when it gives the whole solid back,
+  or keeping both, no more pieces than it was given.
+- **A solid with no volume is an error,** `swarf.no-volume`, from any operation: a circle on XY revolved about Z gave a
+  part of volume 0.
+- **A Mirror whose copy is the solid itself warns,** `swarf.mirror-same`: YZ through a box centred over the origin.
+- **A Cut or an Intersect that leaves more solids than the target had warns,** `swarf.cut-apart` or
+  `swarf.intersect-apart`, as a Join of solids that don't touch says `swarf.join-apart`: a new Cylinder cut from a new
+  Box left 4 pieces.
+- **A parameter that changed meaning changes its name** (decision a), so text an assistant or a maker still has is
+  refused, never read as half the size: the Cone's `bottom` and `top`, radii and then diameters, are `diameter` and
+  `tip`. No other parameter of this window kept its name with another meaning: the Cylinder's, Sphere's and Helix's
+  `radius` became `diameter`, the Torus's `major` and `minor` became `diameter` and `tube`, and Extrude's `both` went
+  for `extent`, each a new name. Every old name is refused saying what it is now.
+- **The Torus is sized as callipers measure it** (decision b), above.
+- **One word, one meaning** (decision c): Thicken's Both ways, the whole thickness on each side, is **Each side**
+  (`each-side`), as Extrude's Symmetric, which a newcomer meets beside it, puts half on each side. No other operation
+  has a "both ways": Split's Both keeps both pieces.
+- **The primitives' Origin keeps its name** (decision d), though F11 gives a sketch an origin point: settled there.
 
 Kerf 0.9.0 already has what the roadmap's feature depth needs: extrude to a face, through all and tapered; chamfers
 of two distances or a distance and an angle; scaling; STEP and STL import; DXF export. Each arrives as a new
@@ -756,6 +824,7 @@ says.
 | Offset (the `value.vector` node, and Move's parameter) | **Vector** (the node); **By** (`by`, Move's parameter) | "Offset" meant three things |
 | Offset (a plane's) | part of the plane (`plane.offset`'s Distance) | D10 |
 | Offset sketch | **Offset**, `op.offset` | The one meaning left: growing or shrinking a boundary |
+| Both ways (Thicken's direction) | **Each side**, `each-side` | The whole thickness on each side; Extrude's Symmetric puts half on each side (F10's review) |
 | Sweep (an arc's dimension, `dimension.sweep`; an arc's `sweep`) | **Arc angle**, `dimension.arc-angle`; `angle` | Sweep is the feature |
 | Outline (the kind, the category, `outline.helix`) | **Curve**, `ValueKind.Curve`, `curve.helix` | Only Helix still makes one. C10 and Kerf already call it a curve. Not "path": a path is `bracket.holes[2]` (`PathReference`), and a sketch of open curves is described as "3 open curves", no longer "a path" |
 | Place on a plane, Place on a face | **Place** | D12 |
@@ -1049,7 +1118,7 @@ rebases; anything not named there waits.
 | F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9), each field a maker might drive an argument (`take` is; an axis is in the file, and for now only X, Y or Z written in is accepted); `expect` required, `unset`, and a selector with no rule; what a selector is owed, and filling it (D6's rules 1 to 8), in a loop from its last pass; the tool `remember`; what any edit leaves unused is said (D2.4) | D2 (rule 4, for every edit), D4, D5 (form), D6 (never absent; remembering), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
-| F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
+| F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

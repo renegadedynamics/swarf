@@ -32,7 +32,7 @@ public sealed class WorkedCaseTests
     private static AppState Sized(AppState s, string name) =>
         Named(s, name).Operation == "part.box"
             ? Commands.SetArgument(Commands.SetArgument(s, Id(s, name), "length", Mm(40)), Id(s, name), "width", Mm(30))
-            : Commands.SetArgument(Commands.SetArgument(s, Id(s, name), "radius", Mm(3)), Id(s, name), "height", Mm(20));
+            : Commands.SetArgument(Commands.SetArgument(s, Id(s, name), "diameter", Mm(6)), Id(s, name), "height", Mm(20));
 
     /// <summary>Adds a node of an operation at the end, named.</summary>
     private static AppState Add(AppState s, string operation, string? name = null)
@@ -172,7 +172,7 @@ public sealed class WorkedCaseTests
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
         s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
-        s = Add(s, "op.extrude-sketch", "part");
+        s = Add(s, "op.extrude", "part");
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "part").Arguments["target"]); // joined to the solid its sketch is on (C22)
         Assert.Equal(Choice("join"), Named(s, "part").Arguments["result"]);
 
@@ -248,7 +248,7 @@ public sealed class WorkedCaseTests
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
         s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
-        s = Add(s, "op.extrude-sketch", "post");
+        s = Add(s, "op.extrude", "post");
         s = Commands.SetArgument(s, Id(s, "post"), "result", Choice("new"));
 
         // The tool is post. Post's chain is post alone (a new solid has no base), so plate isn't left out.
@@ -427,7 +427,7 @@ public sealed class WorkedCaseTests
         var loop = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(3, Dimension.None))), ("from", Ref(plate.Id))).WithName("holes");
         var pitch = new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(10))));
         var at = Node.Create("value.vector", 1, ("x", pitch)).WithName("at");
-        var tool = Node.Create("part.cylinder", 1, ("radius", Mm(2)), ("height", Mm(20)));
+        var tool = Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(20)));
         var placed = Node.Create("op.move", 1, ("shape", Ref(tool.Id)), ("by", Ref(at.Id)));
         var hole = Node.Create("op.cut", 1, ("target", Ref(loop.Id)), ("tool", Ref(placed.Id))).WithName("hole") with { ByAssistant = true };
         var s = AppState.Empty with { Graph = Graph.Of(plate, loop.WithBlocks(Block.Of("body", at, tool, placed, hole))) };

@@ -39,7 +39,7 @@ public sealed class MissingInputTests
     [Theory]
     [InlineData("flow.repeat", "count", "Count needs a plain number: holes was deleted.")]
     [InlineData("flow.if", "condition", "Condition needs a yes or no: holes was deleted.")]
-    [InlineData("op.move", "shape", "Shape needs a solid: holes was deleted.")]
+    [InlineData("op.move", "shape", "Shape needs a solid or a sketch: holes was deleted.")]
     [InlineData("list.count", "list", "List needs a list: holes was deleted.")]
     public async Task It_says_what_the_input_needs(string operation, string parameter, string expected)
     {
@@ -168,10 +168,10 @@ public sealed class MissingInputTests
     {
         var json = File("", """
             "functions": [ { "id": "fn.hole", "name": "Hole", "inputs": [ { "name": "shape", "kind": "part" } ],
-                             "nodes": [ { "id": "a", "operation": "part.cylinder", "arguments": { "radius": { "input": "radius" } } } ] } ],
+                             "nodes": [ { "id": "a", "operation": "part.cylinder", "arguments": { "diameter": { "input": "radius" } } } ] } ],
             """);
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
-        Assert.Equal("function \"Hole\", node 1, argument \"radius\": it takes the input \"radius\", which its function doesn't have.", e.Message);
+        Assert.Equal("function \"Hole\", node 1, argument \"diameter\": it takes the input \"radius\", which its function doesn't have.", e.Message);
     }
 
     [Fact]

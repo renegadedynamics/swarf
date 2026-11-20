@@ -6,7 +6,7 @@ sidebar:
 ---
 
 A **sketch** is a flat shape: one or more faces, with no thickness. Most parts start as one. You sketch a profile,
-then [extrude](/swarf/reference/operations/features/op-extrude-sketch/) it into a solid,
+then [extrude](/swarf/reference/operations/features/op-extrude/) it into a solid,
 [revolve](/swarf/reference/operations/features/op-revolve/) it round an axis, or
 [sweep](/swarf/reference/operations/features/op-sweep/) it along a path. Every sketch is a
 [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node: start from one of the palette's shapes, or
@@ -20,11 +20,10 @@ the shape, already finished: held in place, centred on the origin in the XY plan
 (a rectangle's `width` and `height`, a circle's `diameter`, a slot's `centres` and `radius`). Expand it in the graph
 and change a dimension's value, or make it use a number above it, and the shape follows.
 
-You combine sketches as you would solids, with [Sketch union](/swarf/reference/operations/sketches/sketch-union/),
-[Sketch cut](/swarf/reference/operations/sketches/sketch-cut/) and
-[Sketch intersection](/swarf/reference/operations/sketches/sketch-intersect/), and put each where it belongs with
-[Move sketch](/swarf/reference/operations/sketches/sketch-move/). A plate with a hole is a rectangle, a circle moved
-to where the hole goes, and a sketch cut. [Text](/swarf/reference/operations/sketches/sketch-text/) gives letters as a
+You combine sketches with the same nodes as solids, [Join](/swarf/reference/operations/booleans/op-join/),
+[Cut](/swarf/reference/operations/booleans/op-cut/) and [Intersect](/swarf/reference/operations/booleans/op-intersect/),
+and put each where it belongs with [Move](/swarf/reference/operations/placing/op-move/): given sketches, each gives a
+sketch. A plate with a hole is a rectangle, a circle moved to where the hole goes, and a cut. [Text](/swarf/reference/operations/sketches/sketch-text/) gives letters as a
 sketch.
 
 ## Paths and regions

@@ -31,8 +31,8 @@ public sealed class ExportTests
         {
             case "primitives and Booleans":
             {
-                var tool = Node("part.cylinder", ("radius", Mm(4)), ("height", Mm(40)));
-                var ball = Node("part.sphere", ("radius", Mm(9)));
+                var tool = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(40)), ("origin", Choice("centre")));
+                var ball = Node("part.sphere", ("diameter", Mm(18)));
                 return Linked(tool, ball, Box(30, 20, 10), Node("op.cut", ("target", Up), ("tool", Ref(tool))),
                                 Node("op.join", ("target", Up), ("tool", Ref(ball))), Node("op.intersect", ("target", Up), ("tool", Ref(ball))));
             }
@@ -42,7 +42,7 @@ public sealed class ExportTests
                     Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2))),
                     Node("op.chamfer", ("edges", Select("select.edges", Up, ".GroupBy(Axis.Z).First()")), ("length", Mm(1))),
                     Node("select.faces", ("select", Select("select.faces", Up, ".Where(GeomType.Plane).GroupBy(Axis.Z).First()"))),
-                    Node("op.extrude", ("faces", Up), ("distance", Mm(4))));
+                    Node("op.extrude", ("profile", Up), ("distance", Mm(4))));
 
             case "placing":
                 return Linked(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Y")), ("angle", Deg(30))),
@@ -66,7 +66,7 @@ public sealed class ExportTests
                 // D10: mirrored about its own side face, turned about a hole's axis, split by a work plane at a face's
                 // centre moved along its normal, and turned about an axis moved through a point: each a helper in the C#.
                 var plate = Box(30, 20, 10).Named("plate");
-                var hole = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(30)));
+                var hole = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)), ("origin", Choice("centre")));
                 var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
                 var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up)).Named("bored");
                 var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
@@ -89,7 +89,7 @@ public sealed class ExportTests
                 var disc = Disc(3);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Of = Ref(wedge) }));
                 return Linked(wedge, disc, placed,
-                              Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
+                              Node("op.extrude", ("profile", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
             }
 
             case "a chamfer's face and a hole drilled down":
@@ -103,8 +103,8 @@ public sealed class ExportTests
                 var slope = Select("select.faces", Ref(chamfered), ".Where(GeomType.Plane).GroupBy(Axis.X)[^2]");
                 var slot = Rect(6, 2);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", slope));
-                var raised = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
-                var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(30)));
+                var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
+                var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
                 var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
                 var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));
                 var bored = Node("op.cut", ("target", Ref(raised)), ("tool", Up)).Named("bored");
@@ -153,7 +153,7 @@ public sealed class ExportTests
     {
         var code = CSharpExport.Export(Build("everything named"));
         Assert.Contains("double width = 40.0;", code);
-        Assert.Contains("Part basePlate = new Box(width, 20.0, 10.0);", code);
+        Assert.Contains("Part basePlate = new Box(width, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
         Assert.Contains("ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();", code);
         Assert.Contains("Part @class = Fillet(basePlate, topEdges, 2.0).Value;", code);
         Assert.Contains("return @class;", code);
@@ -163,8 +163,8 @@ public sealed class ExportTests
     public void Unnamed_nodes_are_named_from_their_operations()
     {
         var code = CSharpExport.Export(Build("primitives and Booleans"));
-        Assert.Contains("Part cylinder1 = new Cylinder(4.0, 40.0);", code);
-        Assert.Contains("Part box1 = new Box(30.0, 20.0, 10.0);", code);
+        Assert.Contains("Part cylinder1 = new Cylinder(4.0, 40.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
+        Assert.Contains("Part box1 = new Box(30.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
         Assert.Contains("Part cut1 = box1.Subtract(cylinder1).Value;", code);
     }
 

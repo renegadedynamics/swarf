@@ -148,7 +148,7 @@ public sealed class HoleTests
         Assert.Equal(new Point3D(20, 10, 0), Assert.Single(Holes.PointsOf(sketch.Sketch)));
         Assert.EndsWith("1 point", sketch.Summary);
 
-        var plate = PartOf(await Last(Sketch(drawing + "\npoint p (20, 10)\nfix p"), Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)))));
+        var plate = PartOf(await Last(Sketch(drawing + "\npoint p (20, 10)\nfix p"), Node("op.extrude", ("profile", Up), ("distance", Mm(5)))));
         Assert.Equal(4000, plate.Volume, 9);
     }
 
@@ -158,7 +158,7 @@ public sealed class HoleTests
         var points = Assert.IsType<SketchValue>(await Last(Sketch(TwoPoints)));
         Assert.Equal(2, Holes.PointsOf(points.Sketch).Count);
 
-        var extruded = Assert.IsType<ErrorValue>(await Last(Sketch(TwoPoints), Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)))));
+        var extruded = Assert.IsType<ErrorValue>(await Last(Sketch(TwoPoints), Node("op.extrude", ("profile", Up), ("distance", Mm(5)))));
         Assert.Equal("swarf.no-faces", extruded.Code);
         Assert.Contains("only points (where holes go)", extruded.Message);
 
@@ -194,7 +194,7 @@ public sealed class HoleTests
         // from the bottom face, where the points are.
         var drawing = Core.Sketching.Drawing.Rectangle;
         var sketch = Sketch(drawing + "\npoint p (10, 10)\npoint q (30, 10)\nfix p\nfix q");
-        var plate = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)));
+        var plate = Node("op.extrude", ("profile", Up), ("distance", Mm(5)));
         var graph = Linked(sketch, plate, Node("op.hole", ("sketch", Ref(sketch)), ("shape", Ref(plate)), ("size", Choice("m4"))));
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         Assert.Equal(4000 - 2 * Cylinder(4.5, 5), expected.Volume, 6);

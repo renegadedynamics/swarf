@@ -15,19 +15,17 @@
     "warnings": []
   },
   "2": {
-    "kind": "part",
-    "solids": 1,
-    "faces": 6,
-    "edges": 12,
-    "volume": 7999.999999999999,
-    "area": 2800,
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
     "bounds": [
+      10,
+      5,
       0,
-      0,
-      0,
-      40,
-      20,
-      10
+      50,
+      25,
+      0
     ],
     "warnings": []
   }

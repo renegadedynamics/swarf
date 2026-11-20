@@ -49,8 +49,8 @@ with no name by its place, `node 3`), so check each node works on what you meant
     want of a step added early. `swarf set` back any you meant to keep. `Nothing uses 3 (pin).` says a new node in the
     middle is waiting for its next step.
   - **`delete`** hands a node's users what it worked on (a deleted Fillet's solid, a deleted Cut's target) where it has
-    that and it fits, and leaves every other input that used it missing: `Left missing (1 input): 2 (pin)'s radius was
-    size.` A missing input never falls back to a default: it fails (`Radius needs a length: size was deleted.`) until
+    that and it fits, and leaves every other input that used it missing: `Left missing (1 input): 2 (pin)'s diameter was
+    size.` A missing input never falls back to a default: it fails (`Diameter needs a length: size was deleted.`) until
     you `swarf set` it. Nothing is asked.
   - **The last node of a block is its owner's result** (an if's branch, a loop's body, a function, a group's shape),
     so adding, deleting, duplicating or moving it says what the owner now gives.
@@ -64,7 +64,9 @@ with no name by its place, `node 3`), so check each node works on what you meant
 - **A node can use only nodes before it** (in its block, or the blocks around it).
 - **Nodes are named by name or place**: `3`, `6.body.2` (node 2 of node 6's block "body"), `hole:1` (node 1 of the
   function hole). `swarf show` prints each node's place first.
-- **Shapes are centred on the origin**, Z up, in millimetres. Move them with `op.move` (solids) or `sketch.move`.
+- **A new solid stands on the XY plane**, centred over the origin, Z up, in millimetres: a Box, Cylinder, Sphere,
+  Cone, Torus or Wedge, unless `origin=centre` centres it on the origin (for a tool meant to go right through a part).
+  Sketches are drawn about the origin. Move either with `op.move`.
 
 ## Values
 
@@ -224,12 +226,25 @@ radius left = 8 mm                            # or a value written here
 
 ## Building blocks
 
-- **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
-  `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.join`, `op.cut`,
-  `op.intersect` (target and tool: the tool is the node before unless given, the target the nearest solid above that
-  the tool wasn't made from); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
-  `op.extrude` (faces, distance); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane).
+- **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
+  bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
+  measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
+  length from the -X end), each with `origin` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  a sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
+  list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or
+  any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
+  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
+  `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way); `op.shell` (openings: a selector of the faces left open, which names the solid;
+  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
+  sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
+  Symmetric).
+- **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
+  Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), an
+  item of a list that missed ("Item 1 of the tool cut nothing"), a Split whose plane misses (`swarf.split-nothing`), a
+  Mirror onto itself (`swarf.mirror-same`). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY
+  revolved about Z gives. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
@@ -247,7 +262,7 @@ radius left = 8 mm                            # or a value written here
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
-  `op.extrude-sketch`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
+  `op.extrude`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
   `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with
   `sketch.place` (`plane=XZ`, `plane=XY + 5 mm`, or a flat face) only when it belongs on another plane or on a face. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
@@ -260,7 +275,7 @@ radius left = 8 mm                            # or a value written here
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
   for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
   negative angle (Rotate, Revolve and Pattern round a circle all take one).
-- **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
+- **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the
   material (against the face's or sketch plane's normal), so the distance is a depth; a negative distance goes the
@@ -285,9 +300,9 @@ radius left = 8 mm                            # or a value written here
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.
-- **Functions:** `swarf function FILE Hole shape:solid "at:vector=(0, 0, 0)" "radius:length=3 mm"` (a default is
+- **Functions:** `swarf function FILE Hole shape:solid "at:vector=(0, 0, 0)" "diameter:length=6 mm"` (a default is
   any number, expression of numbers or vector that names no node); add its nodes with
-  `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(radius)`. Until it is called,
+  `--into hole:`; call it like an operation (`swarf add FILE Hole at="(20, 0, 0)"`); inside, use `input(diameter)`. Until it is called,
   its nodes that use an input with no default say "no default to preview with": that's expected, and goes once a call
   gives them values (Swarf previews a function with its first call's inputs).
 

@@ -67,7 +67,7 @@ public sealed class LoftTests
     {
         var square = Rect(20, 20);
         var hole = Disc(3);
-        var holed = Node("sketch.cut", ("sketch", Ref(square)), ("tool", Ref(hole)));
+        var holed = Node("op.cut", ("target", Ref(square)), ("tool", Ref(hole)));
         var value = await Last(square, hole, holed, Sections(At(holed, 0), At(square, 10)), LoftNode());
         var error = Assert.IsType<ErrorValue>(value);
         Assert.Equal("The sections can't be lofted.", error.Message);

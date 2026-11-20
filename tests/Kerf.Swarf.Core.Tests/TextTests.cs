@@ -63,7 +63,7 @@ public sealed class TextTests
         var box = Box(60, 20, 5);
         var text = TextNode("Swarf");
         var onTop = Node("sketch.place", ("sketch", Up), ("plane", PlaneOf("XY", 2.5)));
-        var engraved = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("cut")), ("target", Ref(box)));
+        var engraved = Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("cut")), ("target", Ref(box)));
         var letters = SketchOf(await Last(text));
         var part = Assert.IsType<PartValue>(await Last(box, text, onTop, engraved)).Part;
         Assert.Equal(60 * 20 * 5 - letters.Area * 1, part.Volume, 4);
@@ -73,7 +73,7 @@ public sealed class TextTests
     public async Task It_exports_as_Kerfs_MakeText_and_gives_the_graphs_result()
     {
         var graph = Linked(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("bold")), ("across", Choice("left"))),
-                             Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2))));
+                             Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
         var expected = ((PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]).Part;
         var code = CSharpExport.Export(graph);
         Assert.Contains("MakeText(\"Kerf\", 12.0, \"Liberation Sans\", fontStyle: Kerf.Fonts.FontStyle.Bold", code);

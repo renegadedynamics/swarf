@@ -31,22 +31,20 @@ public static class PaletteSynonyms
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
         // ----- Placing
-        ["op.move"] = ["translate", "position", "shift", "nudge", "place"],
+        // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
+        ["op.move"] = ["translate", "position", "shift", "nudge", "place", "move sketch", "translate sketch", "position sketch"],
         ["op.rotate"] = ["turn", "orient", "angle", "tilt"],
 
         // ----- Booleans
-        ["op.join"] = ["union", "combine", "merge", "add", "fuse", "weld", "group", "boolean add"],
-        ["op.cut"] = ["subtract", "difference", "remove", "minus", "carve", "boolean subtract"],
-        ["op.intersect"] = ["intersection", "common", "overlap", "keep shared"],
-        ["op.union-all"] = ["combine", "merge", "add", "join", "fuse", "many"],
-        ["op.cut-all"] = ["subtract", "difference", "remove", "minus", "many"],
+        ["op.join"] = ["union", "combine", "merge", "add", "fuse", "weld", "group", "boolean add", "union all", "sketch union", "combine sketches", "merge sketches", "many"],
+        ["op.cut"] = ["subtract", "difference", "remove", "minus", "carve", "boolean subtract", "cut all", "sketch cut", "subtract sketches", "difference of sketches"],
+        ["op.intersect"] = ["intersection", "common", "overlap", "keep shared", "sketch intersection", "common area"],
 
         // ----- Features
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
         ["op.chamfer"] = ["bevel", "angled edge", "edge break"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["press pull", "push pull", "raise", "offset face"],
-        ["op.extrude-sketch"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
@@ -71,11 +69,7 @@ public static class PaletteSynonyms
         // ----- Sketches
         ["sketch.drawn"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
         ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
-        ["sketch.union"] = ["combine sketches", "merge sketches"],
-        ["sketch.cut"] = ["subtract sketches", "difference of sketches"],
-        ["sketch.intersect"] = ["common area"],
-        ["sketch.move"] = ["translate sketch", "position sketch"],
-        ["sketch.offset"] = ["inset", "outset", "grow", "shrink", "outline"],
+        ["op.offset"] = ["inset", "outset", "grow", "shrink", "outline", "offset sketch"],
         ["sketch.round-corners"] = ["fillet corners", "sketch fillet", "radius corners"],
         ["sketch.place"] = ["place on a plane", "place on a face", "sketch on face", "on a face", "face sketch", "sketch plane", "put on"],
         ["plane.offset"] = ["workplane", "work plane", "construction plane", "datum plane", "reference plane", "plane"],

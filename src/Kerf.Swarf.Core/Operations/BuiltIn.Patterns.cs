@@ -31,9 +31,40 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
-        Evaluate = i => Combined(i, "mirror", Kerf.Modeling.Operations.Mirror(i.Part("shape"), i.Plane("plane"))),
+        Evaluate = i =>
+        {
+            var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
+            var mirrored = Kerf.Modeling.Operations.Mirror(shape, plane);
+            var result = Combined(i, "mirror", mirrored);
+            return result is PartValue && OntoItself(shape, mirrored)
+                ? result with
+                {
+                    Warnings =
+                    [
+                        .. result.Warnings,
+                        new Notice(MirrorSame, $"The mirror is the solid itself: the plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, cuts it into " +
+                                               "two halves that mirror each other, so mirroring changes nothing.")
+                        {
+                            Try = "Mirror about the solid's side: pick that face in the view as the plane, or move the plane there " +
+                                  "(YZ + 5 mm, for a box 10 mm long centred over the origin). Half a part, mirrored about its edge, becomes the whole.",
+                        },
+                    ],
+                }
+                : result;
+        },
         Export = e => Combined(e, $"Mirror({e["shape"]}, {e["plane"]})"),
     };
+
+    /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
+    public const string MirrorSame = "swarf.mirror-same";
+
+    // Whether a mirrored copy fills the same space as the solid: what they share is the whole of both. A Boolean that
+    // fails here proves nothing, so says nothing.
+    private static bool OntoItself(Part shape, Part mirrored)
+    {
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
+        return Same(mirrored.Volume, shape.Volume) && shape.Common(mirrored).TryGetValue(out var shared) && Same(shared.Volume, shape.Volume);
+    }
 
     private static Operation PatternLine() => new()
     {

@@ -1,0 +1,123 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "t4bsxmpk78",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "454rn7t657",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "origin": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "yipkjt87s3",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "w9ysyz22et",
+              "operation": "op.move",
+              "arguments": {
+                "shape": {
+                  "node": "454rn7t657"
+                },
+                "by": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -6,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "a42rc3g9qj",
+              "operation": "op.move",
+              "arguments": {
+                "shape": {
+                  "node": "454rn7t657"
+                },
+                "by": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -4,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zajvm2e6vy",
+      "operation": "op.intersect",
+      "arguments": {
+        "target": {
+          "node": "t4bsxmpk78"
+        },
+        "tool": {
+          "node": "yipkjt87s3"
+        }
+      }
+    }
+  ]
+}

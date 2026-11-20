@@ -15,12 +15,13 @@ solid's faces, curved ones included.
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).
    - **In**: down from it.
-   - **Both ways**: the thickness on each side, so the plate is twice as thick.
+   - **Each side**: the thickness on each side, so the plate is twice as thick. (Extrude's **Symmetric** is not the same:
+     it puts half its distance on each side.)
 
 You should see a 40 × 30 × 2 mm plate. The result is a new solid; to add it to another solid in the same node, set
 Result to **Join** and Target to that solid.
 
-For a flat plate this is the same as [Extrude sketch](/swarf/reference/operations/features/op-extrude-sketch/).
+For a flat plate this is the same as [Extrude](/swarf/reference/operations/features/op-extrude/).
 Thicken earns its place on faces that aren't flat.
 
 ## A skin over a solid's faces
@@ -32,8 +33,8 @@ Thicken earns its place on faces that aren't flat.
 3. Set Thickness and Direction. Out is outwards from the solid.
 
 Joined, a box's top thickened 2 mm makes the box 2 mm taller. For a separate skin, such as a sleeve over a cylinder,
-set Result to **New solid**: a cylinder of radius 5 mm with its round face thickened 1 mm out is a tube from radius 5
-to 6 mm.
+set Result to **New solid**: a cylinder of diameter 10 mm with its round face thickened 1 mm out is a tube from 10 to
+12 mm across.
 
 ![A cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder.](../../../assets/generated/screens/thickened-skin.png)
 
@@ -44,6 +45,6 @@ to 6 mm.
 - **"The thickening doesn't touch the target: the result is 2 separate solids"** (a warning, with Join): the target is
   the wrong solid, or the faces aren't on it.
 - **"The faces couldn't be thickened by 6 mm":** thickening a curved face inwards, keep the thickness less than its
-  radius. A cylinder of radius 5 mm thickened 6 mm in has nothing left to fill, so it fails, saying so.
+  radius. A cylinder 10 mm across thickened 6 mm in has nothing left to fill, so it fails, saying so.
 
 The [Thicken reference](/swarf/reference/operations/features/op-thicken/) lists every parameter.

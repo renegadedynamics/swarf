@@ -115,6 +115,11 @@ public sealed class FileCompatibilityTests
         Assert.Equal("2", chain.RootElement.GetProperty("4").GetProperty("cause").GetString());
         using var apart = JsonDocument.Parse(Read("join-apart"));
         Assert.Equal("swarf.join-apart", apart.RootElement.GetProperty("4").GetProperty("warnings")[0].GetString());
+        foreach (var name in new[] { "split-nothing", "split-into-one-piece" })
+        {
+            using var split = JsonDocument.Parse(Read(name));
+            Assert.Equal(BuiltIn.SplitNothing, split.RootElement.GetProperty("2").GetProperty("warnings")[0].GetString());
+        }
         using var font = JsonDocument.Parse(Read("font-not-installed"));
         Assert.Equal("font.substituted", font.RootElement.GetProperty("1").GetProperty("warnings")[0].GetString());
         using var call = JsonDocument.Parse(Read("failure-in-a-function"));
@@ -278,6 +283,12 @@ public sealed class FileCompatibilityTests
             await Save(folder, Path.Combine("selectors", name), graph);
         }
 
+        Directory.CreateDirectory(Path.Combine(folder, "forms"));
+        foreach (var (name, graph) in Forms())
+        {
+            await Save(folder, Path.Combine("forms", name), graph);
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
@@ -294,6 +305,9 @@ public sealed class FileCompatibilityTests
                 } is { } first)
             {
                 s = Commands.AddNode(s, registry, first);
+                // With the first node's result shown, as a maker's view has it when they add the next: a new node may
+                // start from the shape it works on (a split's plane through the middle of the solid).
+                s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
             }
 
             s = Commands.AddNode(s, registry, op.Id);
@@ -334,6 +348,73 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>
+    /// Each merged operation in each of its forms (D12 of docs/format-4.md), and a primitive in each Origin (D13), as no
+    /// new node of the operation alone makes them: a Move, a Rotate and an Offset of a sketch; a Join, a Cut and an
+    /// Intersect of two sketches and of a solid and a list of tools; an Extrude of faces, and one symmetric.
+    /// </summary>
+    public static IEnumerable<(string Name, Graph Graph)> Forms()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
+        static Node Rectangle() => Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle); // a new sketch's, 40 × 20 from the origin
+        static Node Circle() => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+        static Argument By(double x, double y, double z) => Kerf.Swarf.Core.Operations.Literals.Vector(x, y, z);
+
+        {
+            var sketch = Rectangle();
+            yield return ("move-a-sketch", Graph.Of(sketch, N("op.move", ("shape", Ref(sketch)), ("by", By(10, 5, 0)))));
+        }
+
+        {
+            var sketch = Rectangle();
+            yield return ("rotate-a-sketch", Graph.Of(sketch, N("op.rotate", ("shape", Ref(sketch)), ("axis", new Literal(AxisValue.Named("Z")!)),
+                                                                 ("angle", new Literal(new NumberValue(30, Dimension.Angle))))));
+        }
+
+        {
+            var sketch = Rectangle();
+            yield return ("offset-a-sketch", Graph.Of(sketch, N("op.offset", ("shape", Ref(sketch)), ("distance", Mm(-2)))));
+        }
+
+        foreach (var op in new[] { "op.join", "op.cut", "op.intersect" })
+        {
+            // A circle on the middle of the rectangle's right side, so each of the three has something to do.
+            var target = Rectangle();
+            var circle = Circle();
+            var moved = N("op.move", ("shape", Ref(circle)), ("by", By(40, 10, 0)));
+            yield return ($"{op[3..]}-two-sketches", Graph.Of(target, circle, moved, N(op, ("target", Ref(target)), ("tool", Ref(moved)))));
+        }
+
+        foreach (var op in new[] { "op.join", "op.cut", "op.intersect" })
+        {
+            // Two pins through a plate, as a list: what Union all and Cut all did, and an intersection with all of them.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            var pin = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("origin", Choice("centre")));
+            var pins = N(Flow.List).WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(pin)), ("by", By(-6, 0, 0))),
+                                                                 N("op.move", ("shape", Ref(pin)), ("by", By(-4, 0, 0)))));
+            yield return ($"{op[3..]}-a-list-of-tools", Graph.Of(plate, pin, pins, N(op, ("target", Ref(plate)), ("tool", Ref(pins)))));
+        }
+
+        {
+            var box = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            yield return ("extrude-faces", Graph.Of(box, N("op.extrude", ("profile", top), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(box)))));
+        }
+
+        {
+            var sketch = Rectangle();
+            yield return ("extrude-symmetric", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("extent", Choice("symmetric")))));
+        }
+
+        foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
+        {
+            yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("origin", Choice("centre")))));
+        }
+    }
+
+    /// <summary>
     /// Graphs that fail or warn as makers' do (D17): a failure with what waits on it, solids that don't touch, a warning
     /// of Kerf's on a result that worked, a failure inside a loop and inside a function, and the failures makers hit.
     /// </summary>
@@ -357,7 +438,7 @@ public sealed class FileCompatibilityTests
 
         {
             var box = Box();
-            var pin = N("part.cylinder", ("radius", Mm(1)), ("height", Mm(5)));
+            var pin = N("part.cylinder", ("diameter", Mm(2)), ("height", Mm(5)));
             var far = N("op.move", ("shape", Ref(pin)), ("by", By(100)));
             yield return ("join-apart", Graph.Of(box, pin, far, N("op.join", ("target", Ref(box)), ("tool", Ref(far)))));
         }
@@ -398,7 +479,7 @@ public sealed class FileCompatibilityTests
         }
 
         {
-            var ball = N("part.sphere", ("radius", Mm(5)));
+            var ball = N("part.sphere", ("diameter", Mm(10)));
             yield return ("draft-a-sphere", Graph.Of(ball, N("op.draft", ("faces", Sel.Faces(Ref(ball), "")), ("angle", Deg(5)))));
         }
 
@@ -428,7 +509,7 @@ public sealed class FileCompatibilityTests
             var box = Box();
             var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, null, Ref(box))), ("radius", Mm(2)));
             var moved = N("op.move", ("shape", Ref(fillet)), ("by", By(1)));
-            var raised = N("op.extrude", ("faces", Selectors.Make(Core.Selection.Selects.Faces, null, Ref(moved))), ("distance", Mm(2)));
+            var raised = N("op.extrude", ("profile", Selectors.Make(Core.Selection.Selects.Faces, null, Ref(moved))), ("distance", Mm(2)));
             yield return ("selector-with-no-rule", Graph.Of(box, fillet, moved, raised));
         }
 
@@ -439,6 +520,43 @@ public sealed class FileCompatibilityTests
             var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"),
                                                                  new Missing("plate", "plate"), remembered)), ("radius", Mm(2)));
             yield return ("selector-shape-deleted", Graph.Of(fillet, N("op.move", ("shape", Ref(fillet)), ("by", By(1)))));
+        }
+
+        {
+            // Solids that don't overlap, intersected (D13): an error that says so, and what waits on it.
+            var box = Box();
+            var far = N("op.move", ("shape", Ref(box)), ("by", By(100)));
+            var common = N("op.intersect", ("target", Ref(box)), ("tool", Ref(far)));
+            yield return ("empty-intersection", Graph.Of(box, far, common, N("op.move", ("shape", Ref(common)), ("by", By(1)))));
+        }
+
+        {
+            // The same of sketches, and of a feature's Intersect.
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+            var far = N("op.move", ("shape", Ref(sketch)), ("by", By(100)));
+            yield return ("empty-intersection-of-sketches", Graph.Of(sketch, far, N("op.intersect", ("target", Ref(sketch)), ("tool", Ref(far)))));
+
+            var box = Box();
+            var away = N("op.move", ("shape", Ref(box)), ("by", By(100)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            yield return ("empty-intersection-of-an-extrusion", Graph.Of(box, away, N("op.extrude", ("profile", top), ("distance", Mm(4)),
+                ("result", new Literal(new ChoiceValue("intersect"))), ("target", Ref(away)))));
+        }
+
+        {
+            // A Cut of a sketch from a solid (D12): two solids or two sketches, and which it was given is said.
+            var box = Box();
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+            yield return ("tool-of-the-other-kind", Graph.Of(box, sketch, N("op.cut", ("target", Ref(box)), ("tool", Ref(sketch)))));
+        }
+
+        {
+            // A split at XY of a box standing on the bed, its bottom face (F10's review): the whole box back, keeping the
+            // top or both, and a warning naming the plane, never the box shown as though it were split.
+            var box = Box();
+            var xy = new Literal(PlaneValue.Named("XY")!);
+            yield return ("split-nothing", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("top"))))));
+            yield return ("split-into-one-piece", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("both"))))));
         }
 
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));

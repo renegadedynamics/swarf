@@ -166,6 +166,13 @@ internal static class GraphCheck
         /// conversions between versions until format 4 is released (D16).</summary>
         private Operation Operation(string id, int version, string where)
         {
+            // An operation merged into another (D12) is refused naming the one that does its work now: the file isn't
+            // converted, as format 4 opens no file of an earlier draft.
+            if (registry.Find(id) is null && BuiltIn.Merged.TryGetValue(id, out var merged) && registry.Find(merged) is { } now)
+            {
+                throw new GraphFileException($"{where}: the operation \"{id}\" is gone: {now.DisplayName} (\"{merged}\") does its work now.");
+            }
+
             var operation = registry.Find(id) ?? functions.GetValueOrDefault(id) ?? throw new GraphFileException($"{where}: unknown operation \"{id}\".");
             if (version != operation.Version)
             {
@@ -184,7 +191,8 @@ internal static class GraphCheck
             foreach (var (name, argument) in arguments)
             {
                 var here = Places.Argument(where, name);
-                var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
+                var parameter = operation.Parameter(name) ?? throw new GraphFileException(
+                    $"{here}: {operation.DisplayName} has no parameter \"{name}\".{(BuiltIn.RenamedParameter(operation.Id, name) is { } renamed ? " " + renamed : "")}");
                 // An Edges or a Faces node is a named selector (D4), as a Number node is a named number: it holds one.
                 if (BuiltIn.IsSelectorNode(operation.Id) && argument is not Selector)
                 {

@@ -402,8 +402,8 @@ public static class CSharpExport
             }
             else
             {
-                expression = Expression(operation, node.Arguments, inner, nodes, index, where);
-                shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(operation.Output);
+                expression = Expression(operation, node.Arguments, inner, nodes, index, where, out var makes);
+                shape = operation.Id == "list.push" ? new Shape(ValueKind.List) : new Shape(makes);
             }
 
             UsesHoles |= operation.Id == "op.hole";
@@ -772,8 +772,12 @@ public static class CSharpExport
 
         // ----- Expressions
 
-        private string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where)
+        private string Expression(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where,
+                                  out ValueKind makes)
         {
+            // What it makes, as the operation states it (Operation.Gives): where that follows an input, the kind that input's
+            // C# was given, read below; else its fixed Output.
+            makes = operation.Output;
             if (arguments.Keys.FirstOrDefault(k => operation.Parameter(k) is null) is { } unknown)
             {
                 throw new ExportException($"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
@@ -790,6 +794,7 @@ public static class CSharpExport
             var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
             var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
+            var kinds = new Dictionary<string, ValueKind>(StringComparer.Ordinal);
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var argument = arguments.GetValueOrDefault(parameter.Name) ??
@@ -801,6 +806,12 @@ public static class CSharpExport
 
                 var (given, used) = Given(operation, parameter, arguments, context, nodes, index, where);
                 expressions[parameter.Name] = used.Expression;
+                kinds[parameter.Name] = used.Shape.Kind;
+                if (parameter.Name == operation.OutputFollows)
+                {
+                    var follows = used.Shape.Kind;
+                    makes = operation.Gives(arguments, _ => follows);
+                }
 
                 // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges.
                 if (operation.Chain.Base == parameter.Name && given.Shape.IsSelection)
@@ -809,7 +820,7 @@ public static class CSharpExport
                 }
             }
 
-            return operation.Export(new ExportInputs(expressions, literals, shapes));
+            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds));
         }
 
         private (string Expression, Shape Shape) Argument(Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments,
@@ -917,7 +928,8 @@ public static class CSharpExport
                 case Call c:
                 {
                     var op = _registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\".");
-                    return (Expression(op, c.Arguments, context, nodes, index, where), new Shape(op.Output));
+                    var expression = Expression(op, c.Arguments, context, nodes, index, where, out var makes);
+                    return (expression, new Shape(makes));
                 }
 
                 case Selector selector:

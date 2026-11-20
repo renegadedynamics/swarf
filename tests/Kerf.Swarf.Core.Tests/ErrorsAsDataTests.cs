@@ -114,7 +114,7 @@ public sealed class ErrorsAsDataTests
     [Fact]
     public async Task A_pattern_of_a_hundred_is_made_whole()
     {
-        var pin = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(5)));
+        var pin = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(5)), ("origin", Choice("centre")));
         var plate = Box(400, 10, 2);
         var copies = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)));
         var holes = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)), ("result", Choice("cut")), ("target", Ref(plate)));
@@ -153,7 +153,7 @@ public sealed class ErrorsAsDataTests
     public async Task Solids_that_dont_touch_are_a_warning_with_a_code_and_what_to_try()
     {
         var box = Box(40, 30, 20);
-        var pin = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(5)));
+        var pin = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(5)), ("origin", Choice("centre")));
         var far = Node("op.move", ("shape", Ref(pin)), ("by", Vector(100, 0, 0)));
         var join = Node("op.join", ("target", Ref(box)), ("tool", Ref(far)));
         var warning = Assert.Single((await Run(box, pin, far, join))[join.Id].Warnings);
@@ -315,7 +315,7 @@ public sealed class ErrorsAsDataTests
         // Every failure above, and a few more, at once: wherever an error or warning has Kerf's words as its detail, the
         // message is Swarf's and doesn't contain them; and an error with one of Kerf's codes always keeps Kerf's words.
         var box = Box(40, 30, 20);
-        var ball = Node("part.sphere", ("radius", Mm(5)));
+        var ball = Node("part.sphere", ("diameter", Mm(10)));
         var nodes = new[]
         {
             box, ball,
@@ -370,7 +370,7 @@ public sealed class ErrorsAsDataTests
         static ErrorValue Said(string operation, string code) =>
             Explain.Error(operation, null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode(code), "Kerf's words.")));
 
-        Assert.Equal("There's nothing to make the extrusion from: what it was given has no faces.", Said("op.extrude-sketch", "modeling.no-faces").Message);
+        Assert.Equal("There's nothing to make the extrusion from: what it was given has no faces.", Said("op.extrude", "modeling.no-faces").Message);
         Assert.Equal("The fillet was given a shape that mixes faces with loose points or curves.", Said("op.fillet", "modeling.mixed-dimensions").Message);
         Assert.Equal("The fillet's edges aren't this solid's own: they were selected from another copy of it.", Said("op.fillet", "modeling.foreign-selection").Message);
         var history = Explain.Notices("op.fillet", null, null, [Notice.From(Diagnostic.Warning(new DiagnosticCode("modeling.no-history"), "Kerf's words."))]);

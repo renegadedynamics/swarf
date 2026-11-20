@@ -81,7 +81,7 @@ public sealed class SelectorUiTests
         Assert.Equal(new NodeReference(box.Id), edges.Of); // the solid the picks were made on: the fillet's own solid
         Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(Graph.Empty, null, edges.Steps));
         // What it selected when made, worked out from the picks' solid as the selector is made (D6): never left out.
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), edges.Expect);
+        Assert.Equal(new Expectation(4, ["line"], [0, 0, 10], [10, 10, 0]), edges.Expect);
         var result = Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet.Id));
         Assert.Empty(result.Warnings);
         Assert.Equal(fillet.Id, view.Store.State.Selected);

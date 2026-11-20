@@ -192,7 +192,7 @@ public sealed class PlaneTests
     {
         // A plate with a hole at x = 10, turned 180° about the hole: the plate swings to the other side of it.
         var plate = Box(30, 20, 4);
-        var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10)));
+        var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("origin", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
         var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
@@ -231,7 +231,7 @@ public sealed class PlaneTests
     [Fact]
     public async Task What_cant_stand_for_a_plane_or_an_axis_is_an_error_naming_it()
     {
-        var round = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10)));
+        var round = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre")));
         var curved = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
         var e = Assert.IsType<ErrorValue>(await Last(round, Node("op.mirror", ("shape", Up), ("plane", curved))));
         Assert.Equal("swarf.not-a-plane", e.Code);
@@ -304,7 +304,7 @@ public sealed class PlaneTests
     private static (Node[] Nodes, Selector Bore) Drilled(bool down)
     {
         var plate = Box(30, 20, 4);
-        var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10)));
+        var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("origin", Choice("centre")));
         var turned = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(down ? 180 : 0)));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
