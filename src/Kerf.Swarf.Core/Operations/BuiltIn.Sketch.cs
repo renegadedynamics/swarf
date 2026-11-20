@@ -255,12 +255,17 @@ public static partial class BuiltIn
             // As for solids: a cut that removed nothing, or an intersection with nothing in common, is worth a look.
             var result = From(apply(i.Sketch("sketch"), i.Sketch("tool")));
             static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+            const string hint = "Is the tool the right node, in the right place?";
+            // Nothing left is an error, as for solids (D13 of docs/format-4.md).
+            if (result is SketchValue { Sketch: var left } && (left.Faces().Count == 0 || Same(left.Area, 0)))
+            {
+                return Empty(id == "sketch.cut" ? "op.cut" : id == "sketch.intersect" ? "op.intersect" : "op.join", "tool", "sketch", hint);
+            }
+
             var warning = (id, result) switch
             {
                 ("sketch.cut", SketchValue k) when Same(k.Sketch.Area, i.Sketch("sketch").Area) =>
-                    new Notice("swarf.cut-nothing", "The tool doesn't touch the sketch: nothing was cut.") { Try = "Is the tool the right node, in the right place?" },
-                ("sketch.intersect", SketchValue k) when Same(k.Sketch.Area, 0) =>
-                    new Notice("swarf.intersect-empty", "The sketch and the tool have nothing in common: the result is empty.") { Try = "Is the tool the right node, in the right place?" },
+                    new Notice("swarf.cut-nothing", "The tool doesn't touch the sketch: nothing was cut.") { Try = hint },
                 _ => null,
             };
             return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };

@@ -33,12 +33,12 @@ public static partial class BuiltIn
         [
             Length("pitch", "Pitch", 5) with { Documentation = "How far it rises in one turn." },
             Length("height", "Height", 20) with { Documentation = "How tall it is, from the XY plane up." },
-            Length("radius", "Radius", 8) with { Documentation = "How far it is from the Z axis." },
+            Length("diameter", "Diameter", 16) with { Documentation = "Across the helix, through the Z axis: twice how far it is from it." },
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
-        Evaluate = i => new CurveValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
-        Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {e["radius"]}))",
+        Evaluate = i => new CurveValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("diameter") / 2))),
+        Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {Halved(e["diameter"])}))",
     };
 
     /// <summary>

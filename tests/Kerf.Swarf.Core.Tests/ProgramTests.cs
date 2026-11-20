@@ -30,7 +30,7 @@ public sealed class ProgramTests
     public async Task An_if_runs_one_branch_and_its_result_is_that_branchs_last_node(bool condition, double volume)
     {
         var box = Box(30, 20, 10);
-        var half = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+        var half = Box(30, 20, 10);
         var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 5)));
         var cut = Node("op.cut", ("target", Ref(box)), ("tool", Up));
         var test = Node("flow.if", ("condition", Bool(condition))).WithBlocks(Block.Of("then"), Block.Of("else", half, moved, cut));
@@ -82,7 +82,7 @@ public sealed class ProgramTests
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
         var minus = Calc(Up, "−", Mm(22.5));
         var vector = Node("value.vector", ("x", Up));
-        var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
+        var hole = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("origin", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up)); // the loop itself: its running result
         loop = loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut));
@@ -116,7 +116,7 @@ public sealed class ProgramTests
         var loop = Node("flow.repeat", ("count", Plain(3)));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
         var vector = Node("value.vector", ("x", Up));
-        var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
+        var hole = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(20)), ("origin", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push));
@@ -149,9 +149,9 @@ public sealed class ProgramTests
     public async Task A_lists_nodes_are_its_items_reached_by_index()
     {
         var holes = Node("value.list").Named("holes").WithBlocks(Block.Of("items",
-            Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(10))),
-            Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10))),
-            Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(10)))));
+            Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(10)), ("origin", Choice("centre"))),
+            Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("origin", Choice("centre"))),
+            Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(10)), ("origin", Choice("centre")))));
         var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("by", Vector(0, 0, 0)));
         var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("by", Vector(0, 0, 0)));
         var results = await Run(Linked(holes, third, past));
@@ -246,13 +246,13 @@ public sealed class ProgramTests
     [Fact]
     public async Task A_function_runs_its_body_with_its_inputs()
     {
-        var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
+        var hole = Node("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30)), ("origin", Choice("centre")));
         var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
         var function = new Function("fn.hole", "Hole",
-            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(3, Dimension.Length)))),
+            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("diameter", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(6, Dimension.Length)))),
             Body(hole, cut));
         var box = Box(30, 20, 10);
-        var call = Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("radius", Mm(2)));
+        var call = Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("diameter", Mm(4)));
         var standard = Graphs.Node.Create("fn.hole", 1, ("shape", Ref(box)));
         var graph = Linked(box, call, standard) with { Functions = SchematiqList.Create(function) };
         var results = await Run(graph);

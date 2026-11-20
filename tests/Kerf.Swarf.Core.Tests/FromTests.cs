@@ -193,7 +193,7 @@ public sealed class FromTests
         var plate = Box(30, 20, 10).Named("plate");
         var other = Box(1, 1, 1);
         var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(plate))).Named("stepped");
-        var tool = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(30)));
+        var tool = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(8));
         var vector = Node("value.vector", ("x", Ref(x)));
         var placed = Node("op.move", ("shape", Ref(tool)), ("by", Ref(vector)));

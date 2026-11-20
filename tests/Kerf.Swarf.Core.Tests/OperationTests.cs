@@ -3,6 +3,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -99,8 +100,8 @@ public sealed class OperationTests
     public async Task The_primitives_have_their_volumes()
     {
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10))).Volume, 6);
-        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10))))).Volume, 6);
-        Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("radius", Mm(5))))).Volume, 3);
+        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre"))))).Volume, 6);
+        Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("diameter", Mm(10))))).Volume, 3);
     }
 
     [Fact]
@@ -121,7 +122,7 @@ public sealed class OperationTests
     public async Task The_Booleans_are_Kerfs()
     {
         var box = Box(30, 20, 10);
-        var tool = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(30))).Named("hole");
+        var tool = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(30)), ("origin", Choice("centre"))).Named("hole");
         Part kBox = new Box(30, 20, 10);
         Part kTool = new Cylinder(5, 30);
 
@@ -133,6 +134,31 @@ public sealed class OperationTests
         Assert.Equal(6000 - Math.PI * 25 * 10, cut.Volume, 6);
         Assert.Equal(kBox.Subtract(kTool).Value.Volume, cut.Volume);
         Assert.Equal(Math.PI * 25 * 10, common.Volume, 6);
+    }
+
+    [Fact]
+    public async Task An_intersection_of_solids_that_dont_overlap_is_an_error_that_says_so()
+    {
+        // D13 of docs/format-4.md: an empty solid passed on with a warning made every node below fail far from the cause.
+        var box = Box(30, 20, 10);
+        var far = Node("op.move", ("shape", Ref(box)), ("by", Vector(100, 0, 0)));
+        var value = await Last(box, far, Node("op.intersect", ("target", Ref(box)), ("tool", Up)));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(BuiltIn.EmptyIntersection, error.Code);
+        Assert.Equal("The target and the tool don't overlap, so intersecting them leaves nothing.", error.Message);
+        Assert.NotNull(error.Try);
+    }
+
+    [Fact]
+    public async Task A_features_intersect_that_leaves_nothing_is_the_same_error()
+    {
+        // An extrusion of the box's top face upwards, kept where it overlaps a box far away: nothing.
+        var box = Box(30, 20, 10);
+        var far = Node("op.move", ("shape", Ref(box)), ("by", Vector(100, 0, 0)));
+        var raised = Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("intersect")), ("target", Ref(far)));
+        var error = Assert.IsType<ErrorValue>(await Last(box, far, raised));
+        Assert.Equal(BuiltIn.EmptyIntersection, error.Code);
+        Assert.Equal("The target and the extrusion don't overlap, so intersecting them leaves nothing.", error.Message);
     }
 
     [Fact]

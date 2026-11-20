@@ -89,7 +89,7 @@ public sealed class EvaluatorTests
         // put between the box and the node that moves it, the box is still what is moved. Once it was the sphere.
         var box = Box(10, 10, 10);
         var moved = Node("op.move", ("shape", Ref(box)), ("by", Vector(5, 0, 0)));
-        var sphere = Node("part.sphere", ("radius", Mm(3)));
+        var sphere = Node("part.sphere", ("diameter", Mm(6)));
         var evaluator = new Evaluator();
 
         var graph = Graph.Of(box, moved);

@@ -168,10 +168,10 @@ public sealed class MissingInputTests
     {
         var json = File("", """
             "functions": [ { "id": "fn.hole", "name": "Hole", "inputs": [ { "name": "shape", "kind": "part" } ],
-                             "nodes": [ { "id": "a", "operation": "part.cylinder", "arguments": { "radius": { "input": "radius" } } } ] } ],
+                             "nodes": [ { "id": "a", "operation": "part.cylinder", "arguments": { "diameter": { "input": "radius" } } } ] } ],
             """);
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
-        Assert.Equal("function \"Hole\", node 1, argument \"radius\": it takes the input \"radius\", which its function doesn't have.", e.Message);
+        Assert.Equal("function \"Hole\", node 1, argument \"diameter\": it takes the input \"radius\", which its function doesn't have.", e.Message);
     }
 
     [Fact]

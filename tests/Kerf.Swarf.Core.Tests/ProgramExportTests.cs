@@ -58,7 +58,7 @@ public sealed class ProgramExportTests
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(15));
                 var minus = Calc(Up, "−", Mm(22.5));
                 var vector = Node("value.vector", ("x", Up));
-                var hole = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(20)));
+                var hole = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("origin", Choice("centre")));
                 var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up));
                 return Linked(plate, loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut)));
@@ -70,7 +70,7 @@ public sealed class ProgramExportTests
                 var loop = Node("flow.repeat", ("count", Plain(3)));
                 var x = Calc(new LoopVariable(loop.Id), "×", Mm(10));
                 var vector = Node("value.vector", ("x", Up));
-                var hole = Node("part.cylinder", ("radius", Mm(1)), ("height", Mm(20)));
+                var hole = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(20)), ("origin", Choice("centre")));
                 var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
                 var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
@@ -92,13 +92,13 @@ public sealed class ProgramExportTests
 
             case "a function":
             {
-                var hole = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
+                var hole = Node("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30)), ("origin", Choice("centre")));
                 var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
                 var function = new Function("fn.hole", "Hole",
-                    SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(3, Dimension.Length)))),
+                    SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("diameter", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(6, Dimension.Length)))),
                     Body(hole, cut));
                 var box = Box(30, 20, 10);
-                var first = Kerf.Swarf.Core.Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("radius", Mm(2)));
+                var first = Kerf.Swarf.Core.Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("diameter", Mm(4)));
                 var second = Kerf.Swarf.Core.Graphs.Node.Create("fn.hole", 1, ("shape", Up));
                 return Linked(box, first, second) with { Functions = SchematiqList.Create(function) };
             }
@@ -127,7 +127,7 @@ public sealed class ProgramExportTests
                     Node("value.number", ("value", Mm(2))), Node("value.number", ("value", Mm(3)))));
                 var design = Node("value.group").Named("design").WithBlocks(Block.Of("nodes", plate, radii));
                 var box = Node("part.box", ("length", Path(Ref(design), "plate", "length")), ("width", Mm(20)), ("height", Path(Ref(design), "plate", "thickness")));
-                var hole = Node("part.cylinder", ("radius", Path(Ref(design), "radii", 1)), ("height", Mm(20)));
+                var hole = Node("part.cylinder", ("diameter", Path(Ref(design), "radii", 1)), ("height", Mm(20)), ("origin", Choice("centre")));
                 return Linked(design, box, hole, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
@@ -198,6 +198,6 @@ public sealed class ProgramExportTests
         var parameter = CSharpExport.Export(Build("a parameter"));
         Assert.Contains("public static Part Build(double width = 35.0)", parameter);
         var function = CSharpExport.Export(Build("a function"));
-        Assert.Contains("public static Part Hole(Part shape, double radius = 3.0)", function);
+        Assert.Contains("public static Part Hole(Part shape, double diameter = 6.0)", function);
     }
 }

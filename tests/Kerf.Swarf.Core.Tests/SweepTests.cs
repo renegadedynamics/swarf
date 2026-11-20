@@ -66,7 +66,7 @@ public sealed class SweepTests
     public async Task Along_a_helix_it_is_a_spring()
     {
         var circle = Circle(1);
-        var helix = Node("curve.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("radius", Mm(8)));
+        var helix = Node("curve.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("diameter", Mm(16)));
         foreach (var frenet in new[] { false, true })
         {
             var part = PartOf(await Last(circle, helix, SweepNode(circle, frenet: frenet)));
@@ -122,7 +122,7 @@ public sealed class SweepTests
         var circle = Circle(1);
         var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", PlaneOf("XZ")));
         // Left where it is, the circle on XZ faces along Y, so its path runs along Y from the origin.
-        var path = profile == "where-it-is" ? LineNode(0, 25) : Node("curve.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
+        var path = profile == "where-it-is" ? LineNode(0, 25) : Node("curve.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("diameter", Mm(12)));
         var graph = Linked(circle, placed, path, SweepNode(profile == "where-it-is" ? placed : circle, profile, frenet));
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         var code = CSharpExport.Export(graph);

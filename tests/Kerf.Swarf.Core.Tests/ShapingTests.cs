@@ -60,7 +60,7 @@ public sealed class ShapingTests
         Assert.Equal("swarf.zero-angle", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 0))).Code);
         // The top faces up, along the pull: it can't be tilted about the plane it's parallel to.
         Assert.Equal("modeling.draft-failed", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 5, ".GroupBy(Axis.Z).Last()"))).Code);
-        var ball = Node("part.sphere", ("radius", Mm(5)));
+        var ball = Node("part.sphere", ("diameter", Mm(10)));
         var round = await Last(ball, DraftNode(ball, 5, ""));
         var refused = Assert.IsType<ErrorValue>(round);
         Assert.Equal("Those faces can't be drafted.", refused.Message);
@@ -84,7 +84,7 @@ public sealed class ShapingTests
     public async Task A_solids_faces_thickened_make_a_skin_or_join_it()
     {
         // A cylinder's round face 1 mm outwards: a tube of radii 5 and 6, 10 tall.
-        var cylinder = Node("part.cylinder", ("radius", Mm(5)), ("height", Mm(10)));
+        var cylinder = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre")));
         var skin = PartOf(await Last(cylinder, ThickenNode(FacesOf(cylinder, ".Where(GeomType.Cylinder)"), 1)));
         Assert.Equal(Math.PI * (36 - 25) * 10, skin.Volume, 6);
 
