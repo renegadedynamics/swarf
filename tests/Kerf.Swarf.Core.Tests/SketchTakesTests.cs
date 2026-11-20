@@ -238,6 +238,22 @@ public sealed class SketchTakesTests
     }
 
     [Fact]
+    public async Task A_texts_plane_warns_once()
+    {
+        // A face that remembers nothing it selected warns, as any selector does: once, on the Text it is written in.
+        var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+        Node Text(Argument? plane) => plane is null
+            ? Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)))
+            : Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)), ("plane", plane));
+        var flat = (await Last(box, Text(null))).Warnings.Count;
+        var on = await Last(box, Text(TopOf("select.faces", Ref(box))));
+        Assert.Equal(flat + 1, on.Warnings.Count);
+
+        // As a Sketch's does.
+        Assert.Single((await Last(box, Square(TopOf("select.faces", Ref(box))))).Warnings);
+    }
+
+    [Fact]
     public void The_primitives_choice_is_align_and_the_old_name_is_refused_naming_it()
     {
         // One word, one meaning (D14, F11): a sketch's origin is a point, so how a solid sits against the origin is Align.
