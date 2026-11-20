@@ -433,7 +433,11 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    results held back while the answer was on its way are shown, each selector still owed warning that nothing is
    remembered (`swarf.selection-not-remembered`), with *Remember this selection* beside it. That is what the maker
    and the assistant are told, because it is what is so; if the answer comes, the warning goes, or becomes that the
-   selection changed.
+   selection changed. An evaluation that **fails with an exception** (the evaluator itself, not the graph) has not
+   shown that its graph couldn't pay, so its debts don't float: each stays owed and unpaid, warning that nothing is
+   remembered, with *Remember this selection* beside it and the failure said on the node (`swarf.evaluator-failed`),
+   and nothing is remembered there until the maker or an assistant remembers it (the fourth review of F5: floated,
+   such a debt was paid in silence by the next shown run, of a later and perhaps edited graph).
 2. **Filling is not an edit.** It makes no undo step, and it does not mark the document changed: no mark in the
    title, no autosave or recovery copy, no question on closing, no unsaved-changes guard in the browser, for a file
    the maker only opened. It is saved with the next save. Nor does it look like an edit to anything else: what the

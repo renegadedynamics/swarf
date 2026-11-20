@@ -1042,7 +1042,9 @@ written inline in an argument.
        document is opened; an evaluation whose debts no graph the state holds any longer is cancelled; and once the
        shown graph has settled, the head of the queue is waited for ten seconds at most (`AppStore.Patience`), then
        set aside to run on: what it pays is paid when it answers, and meanwhile nothing waits for it, and each
-       selector still owed says that nothing is remembered, with *Remember this selection* beside it (D6). The
+       selector still owed says that nothing is remembered, with *Remember this selection* beside it (D6). One that
+       fails with an exception floats nothing: its debts stay owed, say so with the failure beside them
+       (`swarf.evaluator-failed`), and wait for the maker or an assistant to remember them. The
        assistants' tools settle the graph as it stands before each edit. Nothing is worked out by the command that
        makes a selector: it is made owed, unless a pick says what it selects (`Commands.AddForSelection`,
        `UseSelection`, `SetSteps` with what the picks panel found), since a pick is made on the solid in the view.

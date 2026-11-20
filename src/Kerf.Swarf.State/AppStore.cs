@@ -164,6 +164,12 @@ public sealed class AppStore
     // graph the state holds: the shown one, the saved one, each undo and redo step. What it couldn't pay floats, and
     // each shown run that finishes pays what floats and it selects well (Paying).
     //
+    // An evaluation that fails with an exception (the evaluator itself, not the graph) has not shown that its graph
+    // couldn't pay, so its debts don't float, to be paid in silence by a later and perhaps edited graph. They stay
+    // owed and unpaid where they are: each warns that nothing is remembered, with Remember this selection beside it,
+    // and the failure is said on the node as the evaluator's failures are (swarf.evaluator-failed). Nothing is
+    // remembered there until the maker or an assistant remembers it; the evaluation has answered, so nothing waits.
+    //
     // What ends a queued evaluation besides its answer:
     //
     //   - Another document. The queue is dropped when AppState.Document changes, and what is running is cancelled.
@@ -244,7 +250,12 @@ public sealed class AppStore
             Seen.Where(e => Knows(e.Key) && e.Value.Any(s => s.Is(same))).Select(e => e.Key).OrderBy(p => Paid.ContainsKey(p) ? 0 : 1);
 
         public bool Pending(SelectorPlace place) =>
-            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is { GivenUp: false };
+            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is { GivenUp: false, Failure: null };
+
+        // Why the evaluation a place waits on failed, where it did: the place is then owed, unpaid, until the maker or
+        // an assistant remembers what it selects.
+        public Exception? Failed(SelectorPlace place) =>
+            !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) ? owing?.Failure : null;
 
         public bool WaitsOn(SelectorPlace place, Owing owing) =>
             !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var waits) && ReferenceEquals(waits, owing);
@@ -270,6 +281,7 @@ public sealed class AppStore
         public bool Running { get; set; }
         public bool GivenUp { get; set; }
         public bool Answered { get; set; }
+        public Exception? Failure { get; set; }
     }
 
     // What the ledger pays a selector owed at a place: what that place was paid; or, at a place no shown graph has held
@@ -454,7 +466,7 @@ public sealed class AppStore
         {
             // The shown graph has settled and nothing it holds is waited for any longer: its results, held back while
             // the answer was on its way, are shown as they are, warning where nothing is remembered.
-            Dispatch(s => Commands.WithResults(s, settled.Graph, settled.Results, evaluating: false, settled.Selections));
+            Dispatch(s => Commands.WithResults(s, settled.Graph, Said(settled.Results), evaluating: false, settled.Selections));
         }
 
         Idled();
@@ -510,7 +522,8 @@ public sealed class AppStore
     {
         _ = Task.Run(async () =>
         {
-            Selectors.Evaluation evaluation;
+            Selectors.Evaluation? evaluation = null;
+            Exception? failure = null;
             try
             {
                 evaluation = await Selectors.Evaluated(owing.Graph, _evaluator, owing.Cancel.Token).ConfigureAwait(false);
@@ -519,11 +532,12 @@ public sealed class AppStore
             {
                 return; // dropped: nothing waits for it
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                // The evaluator itself failed: nothing is paid, the debt floats, and the run that shows results says
-                // what went wrong on every node.
-                evaluation = new Selectors.Evaluation(new Dictionary<NodeId, Value>(), new Dictionary<SelectorPlace, Value>());
+                // The evaluator itself failed: that says nothing of what this graph's selectors select, so nothing is
+                // paid and nothing floats (see the notes above). The run that shows results is of another graph, which
+                // may well succeed, so the failure is kept here, to be said where the debts are.
+                failure = e;
             }
 
             _post(() =>
@@ -533,9 +547,18 @@ public sealed class AppStore
                     return;
                 }
 
-                // Whether results were held back is asked before the answer, which may end the wait.
-                var waited = Waiting;
-                Answer(owing, evaluation);
+                // Whether results were held back is asked before the answer, which may end the wait. A failure is to be
+                // said on results already shown, too (patience out), so they are shown again.
+                var waited = Waiting || failure is not null;
+                if (failure is not null)
+                {
+                    (owing.Answered, owing.Failure) = (true, failure);
+                }
+                else
+                {
+                    Answer(owing, evaluation!);
+                }
+
                 _setAside.Remove(owing);
                 Pump(waited);
             });
@@ -635,6 +658,32 @@ public sealed class AppStore
             ? results.Where(r => !NotRemembered(r.Value)).ToDictionary(r => r.Key, r => r.Value)
             : results;
 
+    // Results with the failure of each evaluation owed to the shown graph's debts that failed said on the node that
+    // holds the debt, as the evaluator's own failures are said: so a fault in Swarf is reported, not lost.
+    private IReadOnlyDictionary<NodeId, Value> Said(IReadOnlyDictionary<NodeId, Value> results)
+    {
+        Dictionary<NodeId, Value>? said = null;
+        foreach (var (debt, place) in _shownDebts)
+        {
+            if (debt.Failed(place) is { } failure && results.TryGetValue(place.Node, out var value) && !value.Warnings.Any(w => w.Code == EvaluatorFailed))
+            {
+                said ??= new Dictionary<NodeId, Value>(results);
+                said[place.Node] = value with
+                {
+                    Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work out what this selected in the graph it was made in, so nothing is remembered.")
+                    {
+                        Try = "This is a fault in Swarf: please report it, with the file. Then check the selection, and remember it.",
+                        Detail = failure.Message,
+                    }],
+                };
+            }
+        }
+
+        return said ?? results;
+    }
+
+    private const string EvaluatorFailed = "swarf.evaluator-failed";
+
     private static bool NotRemembered(Value value) => value.Warnings.Any(w => w.Code == BuiltIn.NotRemembered);
 
     // The last results a finished run gave for the shown graph, whole, with how its functions were previewed: what is
@@ -704,7 +753,7 @@ public sealed class AppStore
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, waiting ? Withheld(copy) : copy, evaluating: !finished || waiting, selected));
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected));
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -767,7 +816,7 @@ public sealed class AppStore
                 {
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(node.Id, new ErrorValue("swarf.evaluator-failed", "Swarf couldn't work this out.")
+                        results.TryAdd(node.Id, new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
                             Detail = e.Message,

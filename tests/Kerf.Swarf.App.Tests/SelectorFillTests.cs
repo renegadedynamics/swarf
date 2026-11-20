@@ -619,6 +619,10 @@ public sealed class SelectorFillTests
         // What it gives, in millimetres, once opened after being shut.
         public double Shut { get; init; } = 10;
 
+        // Whether, once opened after being shut, it makes the evaluator itself fail. The evaluator turns anything else an
+        // operation throws into an error value, so a cancellation no run asked for is the one way to do that.
+        public bool Throws { get; init; }
+
         public Registry Registry => new(BuiltIn.All.Append(new Operation
         {
             Id = "test.gate", DisplayName = "Gate", Category = "Test", NameStem = "gate",
@@ -631,6 +635,11 @@ public sealed class SelectorFillTests
                 if (i["shut"] is NumberValue { Number: 1 })
                 {
                     Open.Wait(Kerf.Cancellation.Current);
+                    if (Throws)
+                    {
+                        throw new OperationCanceledException("The test's gate failed, as it was asked to.");
+                    }
+
                     return new NumberValue(Shut, Dimension.Length);
                 }
 
@@ -773,6 +782,55 @@ public sealed class SelectorFillTests
         await store.Settle();
         Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect);
         Assert.False(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
+    }
+
+    [Fact]
+    public async Task An_owed_evaluation_that_fails_pays_nothing_floats_nothing_and_says_so_where_the_debt_is()
+    {
+        // Found by reading (the fourth review of F5): an evaluation owed to a debt that failed with an exception was
+        // taken as an answer of nothing, so the debt floated and the next shown run, of a later and edited graph, paid
+        // it with no warning. A failure shows nothing about what the graph it was owed by selects: the debt stays owed,
+        // warns that nothing is remembered, and the failure is said. The opened graph's evaluation waits on a gate that
+        // then fails; the maker's edit meanwhile is a graph that works out well.
+        using var gate = new Gate { Throws = true };
+        var time = new ManualTime();
+        var store = new PumpedStore(gate.Registry, time);
+        var shut = Gate.Node(1);
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Ref(shut))).WithName("plate");
+        var fillet = Fillet(plate);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(shut, plate, fillet), "gate.swarf"));
+        store.Dispatch(s => Commands.SetArgument(s, shut.Id, "shut", new Literal(new NumberValue(0, Dimension.None))));
+        await store.Until(() => time.Armed); // the shown graph has settled; the opened graph's evaluation waits on the gate
+        gate.Open.Set();
+        await store.Settle();
+
+        Assert.Equal((0, 0), (store.Store.Queued, store.Store.SetAside)); // nothing left waiting, nothing stuck
+        Assert.True(store.Store.Idle.IsCompleted);
+        Assert.False(store.State.Evaluating);
+        Assert.True(Sel.In(Named(store.State, "rounded")).IsOwed); // not paid by the edited graph
+        var result = store.State.ResultOf(fillet.Id);
+        Assert.True(WarnsNotRemembered(result));
+        Assert.Contains(result!.Warnings, w => w.Code == "swarf.evaluator-failed"); // the failure isn't lost
+        Assert.Null(Commands.CanRemember(store.State, fillet.Id, "edges"));         // and Remember stands beside it
+
+        // The next graph doesn't pay it either: nothing is remembered until the maker says so.
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(50)));
+        await store.Settle();
+        Assert.True(Sel.In(Named(store.State, "rounded")).IsOwed);
+        Assert.True(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
+
+        // A new debt after it is handled as any is.
+        store.Dispatch(s => Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer"));
+        var chamfer = store.State.Selected!.Value;
+        await store.Settle();
+        Assert.NotNull(Sel.In(store.State.Graph[chamfer]).Expect);
+        Assert.False(WarnsNotRemembered(store.State.ResultOf(chamfer)));
+
+        // Remembered, it is the maker's act, and the warnings go.
+        store.Dispatch(s => Commands.Remember(s, fillet.Id, "edges"));
+        await store.Settle();
+        Assert.NotNull(Sel.In(Named(store.State, "rounded")).Expect);
+        Assert.Empty(store.State.ResultOf(fillet.Id)!.Warnings);
     }
 
     [Fact]
