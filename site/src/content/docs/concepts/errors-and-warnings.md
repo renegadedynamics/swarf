@@ -50,8 +50,11 @@ each kind of mark is.
 
 Hover a place in the inspector and its mark lights up, and hover a mark or its label in the view and its line in the
 inspector does. **Show on the model** frames the view on the places. With too many places to label, the legend says
-so, and the inspector lists them all. A warning's places are marked the same way, in amber. The marks are never picked,
-the view never fits round them (**F** still fits the model), and they're never exported.
+so, and the inspector lists them all. A place on a hidden shape, or cut away by a section, isn't labelled, and the
+legend says how many are shown ("1 of 2 shown: edge 9 is cut away by the section"). If the shape the node was given
+can't be shown, the view shows another that holds the places and says so ("which holds these edges"), without the
+message's numbers, which count in the shape it was given. A warning's places are marked the same way, in amber. The
+marks are never picked, the view never fits round them (**F** still fits the model), and they're never exported.
 
 ## The list of problems
 
@@ -65,9 +68,13 @@ warning in the model, under the view:
   nodes waiting on it: "3 nodes wait on this". One failure reads as one problem, however many nodes it stops. A loop,
   an If, a group or a function that failed only because a node inside it did waits on that node too.
 - **Errors before warnings,** each in the order of the graph.
-- **Choose one** to select its node, show its places on the model, and frame them.
-- **F8** goes to the next problem and **Shift+F8** the previous (on a Mac keyboard, with **fn** if the F keys control
-  the screen and sound). From a node waiting on a failure, **F8** goes to the failure.
+- **Choose one** to select its node, show its places on the model, and frame them. Kerf's words fold under each entry.
+- **F8** goes to the next problem and **Shift+F8** the previous; **Ctrl+'** and **Ctrl+Shift+'** do the same
+  (**Cmd+'** on a Mac, where F8 needs **fn** if the F keys control the screen and sound). From a node waiting on a
+  failure, either goes to the failure. Neither acts while you're typing in a box.
+- **By keyboard:** opened from the palette's **Problems, shown or hidden**, the list takes the focus. **Up** and
+  **Down** move between entries, **Enter** or **Space** chooses one, **Right** unfolds the nodes waiting on a failure
+  and **Left** folds them, and **Escape** goes back to where you were.
 
 The list follows the model as it's worked out: a problem you fix is gone at once, and while a change is still being
 worked out it says so, rather than counting problems that aren't known yet. **Check the model**, in the palette, does

@@ -629,29 +629,46 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   again".
 
 **C24. Failure is shown where it is, and listed root first.** *Proposed* (Claude, 20 November 2026, with the roadmap's
-"Legible failure", for the owner to settle). On D17's data (C10), in both heads; the command line and the assistants'
-tools are unchanged.
+"Legible failure", for the owner to settle). On D17's data (C10), in both heads; the command line's and the assistants'
+tools are unchanged but for `check`, which counts as the list does.
 
-- **On the model.** A failed node has no result, so the view shows the shape it was given that holds its places (else,
-  as before, the nearest shape above), and draws each place on it (`ProblemMarks`, C17): an edge heavier, a face
-  tinted, a point marked, labelled as the message numbers it ("edge 9") while there are twelve or fewer. **A place Kerf
-  named** is drawn solid in the error's colour (a warning's in the warning's); **a place only given** to the node is
-  drawn quieter, its edge thinner and dashed, its face striped, its label's edge dashed, and the legend and the
-  inspector say "given; Kerf didn't say which failed". Never colour alone: a legend line in the view for each kind,
-  with a swatch drawn as the marks are. A place is found in the shape shown by Kerf's own shape, never by its number;
-  one the shape hasn't got is marked at its centre and said to be off the shape; while a new shape is still meshed, no
-  marks. Hovering a mark or its mention shows the other.
+- **On the model.** A failed node has no result, so the view shows the input it was given that its message numbers
+  the places in (a fillet's `shape`; a place that names its input, a Boolean's tool, says so in its label), with "the
+  shape it was given". Only if that input can't be shown does it show the nearest shape above that holds the places,
+  saying "which holds these edges", never "the shape it was given"; their numbers are then not this shape's, so they
+  aren't labelled with them and the legend counts them instead. With no places, as before, the nearest shape above.
+  Each place is drawn on it (`ProblemMarks`, C17): an edge heavier, a face tinted, a point marked, labelled as the
+  message numbers it ("edge 9") while there are twelve or fewer. **A place Kerf named** is drawn solid in the error's
+  colour (a warning's in the warning's); **a place only given** to the node is drawn quieter, its edge thinner and
+  dashed (by distance along the edge on screen, so the same at every angle), its face striped, its label's edge
+  dashed, and the legend and the inspector say "given; Kerf didn't say which failed". Never colour alone: a legend
+  line in the view for each kind, its text beside a swatch drawn as the marks are. A place is found in the shape shown
+  by Kerf's own shape, never by its number; one the shape hasn't got is marked at its centre and said to be off the
+  shape; while a new shape is still meshed, no marks. A place on a hidden shape or cut away by the section is neither
+  labelled nor drawn as a point, and the legend says how many are shown and why the rest aren't ("1 of 2 shown: edge 9
+  is cut away by the section"). The view's marks and the inspector's rows are numbered from one list (named places
+  before given, as the inspector lists them), and hovering a mark or its mention shows the other.
 - **One list.** Every error and warning (`Problems`, State), the root cause of each failure first and the nodes
-  waiting on it folded under it ("3 nodes wait on this"), errors before warnings, each in reading order; a "not run"
-  whose cause can't be found is listed alone, never hidden. It reads only the current graph's results, so a fixed
-  problem goes at once and one still being worked out isn't shown. It lives under the view, opened from the count at
-  the left of the view's status line (not a dialogue; in the browser it can't go over the view). **F8** and
-  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio; they were free), selecting the
-  node and framing its places. **Check the model** (the palette) is `check` in the app: the list, with the graph's
-  result and the assistant's unaccepted nodes.
+  waiting on it folded under it ("3 nodes wait on this"): those not run, and a loop, an if, a group or a function's
+  call that failed only because a node inside it did, which isn't a second problem. Errors before warnings, each in
+  reading order, a warning counted once for each warning; a "not run" whose cause can't be found is listed alone, never
+  hidden. It reads only the current graph's results, so a fixed problem goes at once and one still being worked out
+  isn't shown; it's built again only when what it shows changes, and only while it's shown. It lives under the view,
+  opened from the count at the left of the view's status line (not a dialogue; in the browser it can't go over the
+  view). Each entry is reached by keyboard: Enter or Space chooses it, Up and Down move, Right and Left unfold and fold
+  what waits on it, Escape takes the focus back; opened by key, the focus goes to the selected node's entry. **F8** and
+  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio), and **Ctrl+'** and
+  **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next issue; F8 is a media key on a Mac without fn) do the same: both
+  shown in the palette, neither acting while a text box is typed in. From a node waiting on a failure, either goes to
+  the failure. Choosing selects the node and frames its places. **Check the model** (the palette) is `check` in the
+  app: the list, with the graph's result and the assistant's unaccepted nodes. `check` itself counts exactly as the
+  list does, each failure once at its root with what waits on it under it.
 - **The message,** wherever it's shown: the message, what to try, the places (named, then given, each under a heading
-  that says which), Kerf's words under a "Kerf" label that folds them away, and for a "not run", what it waits on by
-  name, with **Go to**. Selectable, wrapping, and copied whole by **Copy**.
+  that says which), Kerf's words under a "Kerf" label that folds them away (in the list too, so what to try can point
+  to them), and for a "not run", what it waits on by name, with **Go to**. Selectable, wrapping, and copied whole by
+  **Copy**.
+- **The status line** keeps the count, the sentence about what's shown and the options; when the sentence doesn't fit
+  beside the options it has a line of its own above them.
 
 ## The viewer
 

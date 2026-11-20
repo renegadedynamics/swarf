@@ -103,8 +103,11 @@ how to use it all.
 - **One list of problems.** The count at the left of the view's status line ("1 error", "No problems") opens a list
   under the view of every error and warning, the root cause of each failure first, with what to try and, folded under
   it, the nodes waiting on it ("3 nodes wait on this"); errors before warnings. Choosing one selects its node and frames
-  its places. **F8** goes to the next problem and **Shift+F8** the previous, as in VS Code. It follows the model as it's
-  worked out, and a problem you fix is gone at once.
+  its places. **F8** goes to the next problem and **Shift+F8** the previous, as in VS Code, and **Ctrl+'** (**Cmd+'** on
+  a Mac) does the same. Every entry can be reached and chosen by keyboard. It follows the model as it's worked out,
+  and a problem you fix is gone at once.
+- **`check` counts as the list does:** a loop, an if, a group or a function's call that failed only because a node
+  inside it did is listed under that failure, not as a second error.
 - **Check the model,** in the palette, does what the assistants' `check` does, in the app: the list, with the graph's
   result and any nodes an assistant changed that you haven't looked over.
 - **A node that didn't run says what it waits on, by name** ("Not run: waits on round"), in its row and the inspector,

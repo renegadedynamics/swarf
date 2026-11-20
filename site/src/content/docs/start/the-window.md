@@ -21,7 +21,7 @@ Swarf's window has four parts.
   shows the shape it was given, with the places that failed marked on it.
 - **The problems,** counted at the left of the line under the view ("1 error", "No problems"): click the count for
   the list of every error and warning, the root cause first. **F8** goes to the next problem, **Shift+F8** the
-  previous. See [errors and warnings](/swarf/concepts/errors-and-warnings/).
+  previous (**Ctrl+'** and **Ctrl+Shift+'** too: **Cmd+'** on a Mac). See [errors and warnings](/swarf/concepts/errors-and-warnings/).
 - **The palette,** the search box above the graph: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
   letters, and press **Enter**. It adds nodes (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
   with each one's shortcut beside it. The highlighted item's description shows underneath. With nothing typed, what
