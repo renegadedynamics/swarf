@@ -307,6 +307,28 @@ public sealed class ViewerSessionTests
         Assert.True(buttons.Select(b => b.Y).Distinct().Count() > 1);
     }
 
+    /// <summary>Each mark is drawn at its own weight and dashes, so a sketch's lines are told apart by more than their
+    /// colour (C16): a run of marks for each, its width and dash length set for its draw.</summary>
+    [Fact]
+    public void Marks_are_drawn_at_their_own_weight_and_dashes()
+    {
+        var colour = new Vector3(0.1f, 0.42f, 0.9f);
+        _session.Marks =
+        [
+            new Mark(new Vector3(0, 0, 5), new Vector3(10, 0, 5), colour) { Width = 1.5f, Dash = 7 },
+            new Mark(new Vector3(10, 0, 5), new Vector3(10, 10, 5), colour) { Width = 1.5f, Dash = 7, Along = 10 },
+            new Mark(new Vector3(0, 10, 5), new Vector3(10, 10, 5), colour) { Width = 3.5f },
+        ];
+        _gl.Calls.Clear();
+        _gl.DrawUniforms.Clear();
+        _session.Render();
+        var draws = _gl.Calls.Where(c => c.StartsWith("Draw", StringComparison.Ordinal)).ToList();
+        var dashed = _gl.DrawUniforms[draws.IndexOf("DrawArrays 4 0 12")];
+        Assert.Equal((1.5f, 7f), (dashed["width"], dashed["dashed"]));
+        var solid = _gl.DrawUniforms[draws.IndexOf("DrawArrays 4 12 6")];
+        Assert.Equal((3.5f, 0f), (solid["width"], solid["dashed"]));
+    }
+
     [Fact]
     public void Highlighted_edges_are_drawn_thick()
     {

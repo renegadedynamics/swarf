@@ -609,6 +609,10 @@ public sealed class Renderer
 
     // The hovered and highlighted edges and vertices, rebuilt when what they show changes.
     private int _overlayLines, _overlayLineCount, _overlayPoints, _overlayPointCount;
+
+    // The host's marks as thick-line triangles, and a run of them for each weight and dash.
+    private int _markLines;
+    private (float Width, float Dash, int First, int Count)[] _markRuns = [];
     private object? _overlayKey;
 
     /// <summary>Compiles the shaders and makes the fixed geometry. <paramref name="labels"/> draws the view cube's
@@ -804,6 +808,20 @@ public sealed class Renderer
             ThickProgram(s, mvp, Matrix4x4.Identity, 3, Vector3.One, clip);
             _gl.BindVertexArray(_overlayLines);
             _gl.DrawArrays(Gl.Triangles, 0, _overlayLineCount);
+        }
+
+        // The host's marks, a run for each weight and dash, as each is drawn in its own (C16: never colour alone).
+        if (_markLines != 0)
+        {
+            _gl.BindVertexArray(_markLines);
+            foreach (var (width, dash, first, count) in _markRuns)
+            {
+                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
+                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
+                _gl.DrawArrays(Gl.Triangles, first, count);
+            }
+
+            _gl.Uniform1f(_uThickDashed, 0);
         }
 
         if (_overlayPointCount > 0)
@@ -1692,11 +1710,33 @@ public sealed class Renderer
             (_overlayPoints, _overlayPointCount) = (0, 0);
         }
 
-        var lines = new List<float>();
-        foreach (var mark in s.Marks)
+        if (_markLines != 0)
         {
-            AddThick(lines, mark.From, mark.To, mark.Colour);
+            _gl.DeleteVertexArray(_markLines);
+            (_markLines, _markRuns) = (0, []);
         }
+
+        // The marks by how they're drawn, each run drawn at its own weight and dash.
+        var marked = new List<float>();
+        var runs = new List<(float, float, int, int)>();
+        foreach (var style in s.Marks.GroupBy(m => (m.Width, m.Dash)))
+        {
+            var first = marked.Count / ThickStride;
+            foreach (var mark in style)
+            {
+                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
+            }
+
+            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+        }
+
+        if (marked.Count > 0)
+        {
+            _markLines = _gl.VertexArray(Bytes([.. marked]), [], ThickLayout);
+            _markRuns = [.. runs];
+        }
+
+        var lines = new List<float>();
 
         foreach (var (e, colour) in Emphasised(s, ElementKind.Edge))
         {
@@ -1974,7 +2014,28 @@ public sealed class Renderer
         {
             var top = panel.Y + pad + i * line;
             var bar = new PixelRect(panel.X + pad, MathF.Round(top + line / 2 - 2 * px), swatch, MathF.Round(4 * px));
-            if (legend[i].Swatch)
+            if (legend[i].Swatch && legend[i].Width is { } weight)
+            {
+                // Drawn as the line it stands for is: its weight, its dashes, and grips at its ends if it has them.
+                var h = MathF.Max(px, MathF.Round(weight * px));
+                var y = MathF.Round(top + line / 2 - h / 2);
+                var dash = legend[i].Dash * px;
+                for (var x = bar.X; x < bar.X + swatch; x += dash > 0 ? dash * 1.8f : swatch)
+                {
+                    var length = MathF.Min(dash > 0 ? dash : swatch, bar.X + swatch - x);
+                    OverlayRect(s, new PixelRect(MathF.Round(x), y, MathF.Max(px, MathF.Round(length)), h), legend[i].Colour, 0);
+                }
+
+                if (legend[i].Ends)
+                {
+                    var grip = MathF.Round(6 * px);
+                    foreach (var x in new[] { bar.X, bar.X + swatch - grip })
+                    {
+                        OverlayRect(s, new PixelRect(MathF.Round(x), MathF.Round(top + line / 2 - grip / 2), grip, grip), legend[i].Colour, 0);
+                    }
+                }
+            }
+            else if (legend[i].Swatch)
             {
                 OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
             }

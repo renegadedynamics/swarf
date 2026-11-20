@@ -621,11 +621,12 @@ public sealed partial class ModelView : UserControl
 
             (_markOf, _placeOf) = (markOf, placeOf);
             Session.ProblemMarks = marks;
-            Session.Legend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
+            _problemLegend = marks.Count > 0 ? LegendFor(node!, places.Where((_, i) => markOf[i] >= 0).ToList(), off, labelled, renumbered, muted, Colour)
                 // A failure of its own with nowhere to mark: said, so an unmarked model isn't read as "nothing wrong here".
                 : !loading && value is Core.Values.ErrorValue { IsNotRun: false, Code: not "swarf.not-taken" } && places.Count == 0
                 ? [new LegendLine("Kerf didn't say where this failed, so nothing is marked", muted, false) { Swatch = false }]
                 : [];
+            ShowLegend();
         }
 
         if (_frameFor is { } frame && (frame != s.Selected || (value is not null && !loading)))
@@ -1208,6 +1209,8 @@ public sealed partial class ModelView : UserControl
             Session.Marks = [];
             Session.Notes = [];
             _sketchNoteSources = [];
+            _sketchLegend = [];
+            ShowLegend();
             ShowEntry();
             return;
         }
@@ -1232,7 +1235,9 @@ public sealed partial class ModelView : UserControl
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,
         };
-        _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind))), .. FreeArrows(view, Colour(SketchMark.Selected))];
+        _sketchMarks = [.. Styled(view.Lines, Colour), .. FreeArrows(view, Colour(SketchMark.Selected))];
+        _sketchLegend = SketchLegend(view, Colour);
+        ShowLegend();
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
         _sketchNoteSources = view.Notes;
         ShowPreview();
@@ -1304,7 +1309,7 @@ public sealed partial class ModelView : UserControl
         var tolerance = Session.WorldPerPixel(pointer) * 8;
         var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: true);
         var hover = Session.Colours.Hover;
-        Session.Marks = [.. _sketchMarks, .. strokes.Select(l => new Mark(l.From, l.To, hover))];
+        Session.Marks = [.. _sketchMarks, .. Styled(strokes, _ => hover)];
         Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(n.At, n.Text, hover))];
     }
 

@@ -83,4 +83,99 @@ public sealed partial class ModelView
             Label = SketchCommands.EditLabel(s, m),
         };
     }
+
+    // ----- How the sketch's lines are drawn, and the legend that says what each means (C16, C24: never colour alone)
+
+    /// <summary>
+    /// How each kind of the sketch's lines is drawn besides its colour, in device-independent pixels: its weight and its
+    /// dashes, so none is told apart by colour alone, in either theme. Held lines are heavy, free ones light; construction
+    /// is dashed long, as other CAD programs draw it, and the preview dotted; a conflict heaviest, worth-a-look heavy and
+    /// dashed; what's selected heavy with grips at its points (SketchView draws those); a dimension's lines fine.
+    /// </summary>
+    public static (float Width, float Dash) Style(SketchMark kind) => kind switch
+    {
+        SketchMark.Fixed => (3.5f, 0),
+        SketchMark.Free => (1.75f, 0),
+        SketchMark.Construction => (1.5f, 7),
+        SketchMark.Conflict => (5, 0),
+        SketchMark.Warning => (4, 4),
+        SketchMark.Selected => (4, 0),
+        SketchMark.Preview => (2, 3),
+        SketchMark.Dimension => (1.25f, 0),
+        _ => (2, 0),
+    };
+
+    /// <summary>The sketch's strokes as the viewer's marks, each kind at its weight and dash; a curve's dashes run on from
+    /// one of its short segments to the next.</summary>
+    private static IEnumerable<Mark> Styled(IEnumerable<SketchStroke> strokes, Func<SketchMark, System.Numerics.Vector3> colour)
+    {
+        SketchStroke? last = null;
+        var along = 0f;
+        foreach (var stroke in strokes)
+        {
+            along = last is { } l && l.Kind == stroke.Kind && System.Numerics.Vector3.Distance(l.To, stroke.From) < 1e-6f
+                ? along + System.Numerics.Vector3.Distance(l.From, l.To)
+                : 0;
+            var (width, dash) = Style(stroke.Kind);
+            yield return new Mark(stroke.From, stroke.To, colour(stroke.Kind)) { Width = width, Dash = dash, Along = along };
+            last = stroke;
+        }
+    }
+
+    // What the legend shows: the problem marks' lines, then sketch mode's.
+    private IReadOnlyList<LegendLine> _problemLegend = [], _sketchLegend = [];
+
+    private void ShowLegend() => Session.Legend = [.. _problemLegend, .. _sketchLegend];
+
+    /// <summary>
+    /// Sketch mode's legend, in the view's bottom left as the problem marks' is (C24): a line for each kind of line drawn
+    /// now, its swatch drawn as those lines are (weight, dashes, grips), with its words; and while what's free is shown,
+    /// what its arrows mean. Outside sketch mode, none.
+    /// </summary>
+    private IReadOnlyList<LegendLine> SketchLegend(SketchView view, Func<SketchMark, System.Numerics.Vector3> colour)
+    {
+        if (_store.State.Sketching is not { } m)
+        {
+            return [];
+        }
+
+        var drawn = view.Lines.Select(l => l.Kind).ToHashSet();
+        if (m.Tool != SketchTool.Select)
+        {
+            drawn.Add(SketchMark.Preview);
+        }
+
+        var lines = new List<LegendLine>();
+        foreach (var (kind, words) in Meanings)
+        {
+            if (drawn.Contains(kind))
+            {
+                var (width, dash) = Style(kind);
+                lines.Add(new LegendLine(words, kind == SketchMark.Preview ? Session.Colours.Hover : colour(kind), false)
+                {
+                    Width = width, Dash = dash, Ends = kind == SketchMark.Selected,
+                });
+            }
+        }
+
+        if (m.ShowingFree)
+        {
+            lines.Add(new LegendLine("↔ ↕  Free to move this way, as Kerf says each way", colour(SketchMark.Selected), false) { Swatch = false });
+        }
+
+        return lines;
+    }
+
+    /// <summary>What each kind of the sketch's lines means, in the legend's words, in the order it lists them.</summary>
+    public static readonly IReadOnlyList<(SketchMark Kind, string Words)> Meanings =
+    [
+        (SketchMark.Fixed, "Held in place: fully constrained"),
+        (SketchMark.Free, "Free: can still move, so not yet held"),
+        (SketchMark.Construction, "Construction: helps, not part of the faces"),
+        (SketchMark.Conflict, "In conflict, or where the solve stopped"),
+        (SketchMark.Warning, "Worth a look: redundant, or flipped"),
+        (SketchMark.Selected, "Selected"),
+        (SketchMark.Dimension, "A dimension's lines, with its value"),
+        (SketchMark.Preview, "What the next click makes"),
+    ];
 }

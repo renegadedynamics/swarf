@@ -232,4 +232,50 @@ public sealed class SketchModeUiTests
         Assert.True(view.Model.Session.Marks.Count > marks); // the arrows
         window.Close();
     }
+
+    /// <summary>
+    /// Sketch mode's legend (C24's pattern): a line in the view for each kind of the sketch's lines drawn now, its swatch
+    /// drawn as those lines are, with its words; and no kind is told from another by colour alone, as each is drawn at a
+    /// weight, with dashes or with grips of its own, in either theme.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public async Task Sketch_mode_has_a_legend_and_no_kind_of_line_is_told_by_colour_alone(string theme)
+    {
+        var (window, view) = Open();
+        window.RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Kerf.Swarf.Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal) +
+                                                                 "\nline helper (0, 0) (40, 20) construction");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        await Settle(view);
+        Assert.Empty(view.Model.Session.Legend); // only in sketch mode
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["right"]));
+        await Settle(view);
+
+        var legend = view.Model.Session.Legend;
+        string Words(SketchMark kind) => Kerf.Swarf.App.Views.ModelView.Meanings.Single(m => m.Kind == kind).Words;
+        foreach (var kind in new[] { SketchMark.Fixed, SketchMark.Free, SketchMark.Construction, SketchMark.Selected, SketchMark.Dimension })
+        {
+            var line = Assert.Single(legend, l => l.Text == Words(kind));
+            var (width, dash) = Kerf.Swarf.App.Views.ModelView.Style(kind);
+            Assert.Equal((width, dash, kind == SketchMark.Selected), (line.Width!.Value, line.Dash, line.Ends));
+        }
+
+        // Drawn as the legend says: the free lines lighter than the held ones, the construction line dashed.
+        var marks = view.Model.Session.Marks;
+        Assert.Contains(marks, m => m.Width == Kerf.Swarf.App.Views.ModelView.Style(SketchMark.Free).Width);
+        Assert.Contains(marks, m => m.Dash > 0);
+
+        // Every kind is drawn in a way of its own besides its colour: weight, dashes, or grips.
+        var ways = Kerf.Swarf.App.Views.ModelView.Meanings.Select(m => (Kerf.Swarf.App.Views.ModelView.Style(m.Kind), m.Kind == SketchMark.Selected)).ToList();
+        Assert.Equal(ways.Count, ways.Distinct().Count());
+
+        // Drawing: what the next click makes, dotted.
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Settle(view);
+        Assert.Contains(view.Model.Session.Legend, l => l.Text == Words(SketchMark.Preview));
+        window.Close();
+    }
 }

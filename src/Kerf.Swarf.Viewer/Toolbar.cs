@@ -6,8 +6,21 @@ namespace Kerf.Swarf.Viewer;
 public sealed record ToolbarItem(string Id, string Label);
 
 /// <summary>A line the host draws over the model in a colour of its own (a host command), such as a sketch's
-/// geometry coloured by whether it's free. Drawn thick, like the selection, and not picked.</summary>
-public sealed record Mark(Vector3 From, Vector3 To, Vector3 Colour);
+/// geometry coloured by whether it's free. Drawn thick, like the selection, and not picked. Its weight and dashes are
+/// the host's too, so what it means is never told by its colour alone (C16): a sketch's construction lines dashed, its
+/// free lines lighter than those held.</summary>
+public sealed record Mark(Vector3 From, Vector3 To, Vector3 Colour)
+{
+    /// <summary>How wide it's drawn, in device-independent pixels.</summary>
+    public float Width { get; init; } = 3;
+
+    /// <summary>How long its dashes are, in device-independent pixels; none for a solid line.</summary>
+    public float Dash { get; init; }
+
+    /// <summary>How far along its line (in the scene's units) its start is, so the dashes of a curve drawn in short
+    /// segments run on from one segment to the next.</summary>
+    public float Along { get; init; }
+}
 
 /// <summary>A short label the host pins to a point in the scene (a host command): a constraint's symbol, a dimension's
 /// value. Its edge is in its colour; it stays the same size on screen, and isn't picked.</summary>
