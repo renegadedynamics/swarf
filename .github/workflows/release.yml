@@ -254,19 +254,10 @@ jobs:
       - name: Remove the signing keychain
         if: always() && env.SWARF_KEYCHAIN != ''
         run: security delete-keychain "$SWARF_KEYCHAIN"
-      # The packed app (the portable zip's, which is the installer's), started with a graph to open, proving it makes
-      # its window and draws the view (StartupCheck in the desktop head: it quits by itself, 0 if it drew, 1 if not).
-      - name: Check it starts and draws
-        timeout-minutes: 5
-        env:
-          SWARF_STARTUP_CHECK: ${{ runner.temp }}/startup.txt
-        run: |
-          portable=$(ls releases/*-Portable.zip)
-          ditto -x -k "$portable" "$RUNNER_TEMP/started"
-          status=0
-          ${{ matrix.run }} "$RUNNER_TEMP/started/Swarf.app/Contents/MacOS/Swarf" "$PWD/tests/files/4/bracket.swarf" || status=$?
-          cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
-          exit $status
+      # No start-up check here, unlike Windows and Linux: GitHub's macOS runners are virtual machines whose window
+      # server gives Avalonia no OpenGL ("Compositor backend doesn't support GPU interop"), so the view can't get a
+      # context there on any build, and the check would fail for the runner's sake, not Swarf's (runs 44719486709, on
+      # both kinds of Mac). The Mac's view is proved on a real Mac (release-0.1.0.md, "The platforms").
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
