@@ -572,16 +572,12 @@ public sealed class EditSweepTests
         {
             var place = graph.Find(node.Id)!;
             // A run moves whole (owner, 20 November 2026): each node of one moved with its run, by its head, its middle
-            // or its tail, as well as alone, as the assistants' move takes it.
+            // or its tail, as well as alone, as the assistants' move takes it. A node in no run is moved both ways too:
+            // the app's step takes it past the whole of a run in its way, the assistants' past one node.
             var run = Moves.Run(graph, node.Id);
             foreach (var mode in new[] { MoveMode.Carry, MoveMode.Run, MoveMode.Splice })
             {
-                if (mode == MoveMode.Run && run.Count < 2)
-                {
-                    continue; // the same as a move of the node alone, swept already
-                }
-
-                if (mode == MoveMode.Run)
+                if (mode == MoveMode.Run && run.Count > 1)
                 {
                     held.Add(run[0] == node.Id ? "head" : run[^1] == node.Id ? "tail" : "middle");
                 }
@@ -650,7 +646,10 @@ public sealed class EditSweepTests
                             failures.Add($"{edit}: not every node of its run is said to have moved.");
                         }
 
-                        _ = run[0] == node.Id ? heads++ : run[^1] == node.Id ? tails++ : middles++;
+                        if (run.Count > 1)
+                        {
+                            _ = run[0] == node.Id ? heads++ : run[^1] == node.Id ? tails++ : middles++;
+                        }
                     }
 
                     if (References.Changed(graph, outcome.State.Graph).Count > 0 && outcome.Question is null)

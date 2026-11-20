@@ -103,7 +103,7 @@ public static class Moves
             return new MoveOutcome(s, $"{Who(s.Graph, id, held)} {are} already {(by < 0 ? "first" : "last")} in {its} block.", []);
         }
 
-        var (moved, refused, carried) = CarryStep(s.Graph, place, from, last, by, held.Count > 1);
+        var (moved, refused, carried) = CarryStep(s.Graph, place, from, last, by, held.Count > 1, mode == MoveMode.Run);
         return moved is null
             ? new MoveOutcome(s, $"{Who(s.Graph, id, held)} {refused}.", [])
             : Said(Finish(s, moved, id, "there"), id, held, mode == MoveMode.Run ? carried : []);
@@ -164,7 +164,7 @@ public static class Moves
                 break;
             }
 
-            var (next, refused, with) = CarryStep(graph, now, from, last, by, held.Count > 1);
+            var (next, refused, with) = CarryStep(graph, now, from, last, by, held.Count > 1, mode == MoveMode.Run);
             if (next is null)
             {
                 stopped = refused;
@@ -719,10 +719,31 @@ public static class Moves
 
     /// <summary>One step of a plain move within a block of the nodes held, side by side from <paramref name="from"/> to
     /// <paramref name="last"/> (the node, or its run): the graph after it and what was carried with them, or why it
-    /// can't be made, said without naming them ("is as high as what it uses lets it go"), as its caller names them.</summary>
-    private static (Graph? Graph, string? Refused, IReadOnlyList<NodeId> Carried) CarryStep(Graph graph, NodePlace place, int from, int last, int by, bool run)
+    /// can't be made, said without naming them ("is as high as what it uses lets it go"), as its caller names them.
+    /// Widened (the app's move, <see cref="MoveMode.Run"/>), the node passed is passed with the whole of its run, so no
+    /// step leaves another run split (the review of #186); only where some of that run is what the nodes held need
+    /// above them, or needs them below, is the one node passed, as a node alone would be.</summary>
+    private static (Graph? Graph, string? Refused, IReadOnlyList<NodeId> Carried) CarryStep(Graph graph, NodePlace place, int from, int last, int by, bool run, bool widen)
     {
         var nodes = place.Nodes;
+
+        // Where the run of the node at an index begins and ends in the block, as the rail joins it.
+        (int Top, int End) Whole(int at)
+        {
+            var (top, end) = (at, at);
+            while (top > 0 && Joined(graph, nodes, top))
+            {
+                top--;
+            }
+
+            while (end + 1 < nodes.Count && Joined(graph, nodes, end + 1))
+            {
+                end++;
+            }
+
+            return (top, end);
+        }
+
         var dependencies = new Dependencies(graph);
         var subtrees = nodes.Select(Subtree).ToList();
         var uses = new HashSet<int>[nodes.Count];
@@ -752,9 +773,16 @@ public static class Moves
                 return (null, run ? "are as high as what they use lets them go" : "is as high as what it uses lets it go", []);
             }
 
+            // The whole of the run in the way, where none of it is needed: passing one node of it would split it.
+            var (top, end) = widen ? Whole(past) : (past, past);
+            if (end != past || Enumerable.Range(top, end - top + 1).Any(needed.Contains))
+            {
+                (top, end) = (past, past);
+            }
+
             carried = [.. Enumerable.Range(past + 1, from - past - 1).Select(i => nodes[i].Id)];
-            order.Remove(past);
-            order.Insert(last, past);
+            order.RemoveRange(top, end - top + 1);
+            order.InsertRange(last - (end - top), Enumerable.Range(top, end - top + 1));
         }
         else
         {
@@ -767,9 +795,16 @@ public static class Moves
                 return (null, run ? "are as low as what uses them lets them go" : "is as low as what uses it lets it go", []);
             }
 
+            // As going up: the whole run in the way, where none of it needs what moves.
+            var (top, end) = widen ? Whole(past) : (past, past);
+            if (top != past || Enumerable.Range(top, end - top + 1).Any(needing.Contains))
+            {
+                (top, end) = (past, past);
+            }
+
             carried = [.. Enumerable.Range(last + 1, past - last - 1).Select(i => nodes[i].Id)];
-            order.Remove(past);
-            order.Insert(from, past);
+            order.RemoveRange(top, end - top + 1);
+            order.InsertRange(from, Enumerable.Range(top, end - top + 1));
         }
 
         var moved = References.Rewrite(graph, graph.Arrange(place.Node.Id, [.. order.Select(i => nodes[i].Id)])).Graph;

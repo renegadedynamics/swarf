@@ -278,6 +278,81 @@ public sealed class RunMoveTests
         Assert.StartsWith("Moved 3 nodes, the whole run eased is in", dropped.Note);
     }
 
+    /// <summary>Two runs, a plate rounded and a boss rounded twice: <c>a a1 b b1 b2</c>.</summary>
+    private static (Node A, Node A1, Node B, Node B1, Node B2) TwoRuns()
+    {
+        var a = Box("a");
+        var a1 = Fillet("a1", a);
+        var b = Box("b");
+        var b1 = Fillet("b1", b);
+        return (a, a1, b, b1, Fillet("b2", b1));
+    }
+
+    [Fact]
+    public void One_step_passes_the_whole_of_a_run_in_the_way_so_no_step_leaves_it_split()
+    {
+        // The review of #186: one Alt+Down on a gave b a a1 b1 b2, b's rail broken until the next step.
+        var (a, a1, b, b1, b2) = TwoRuns();
+        var s = State(a, a1, b, b1, b2);
+        var down = Moves.Step(s, a.Id, 1, MoveMode.Run);
+        Assert.True(down.Moved, down.Refused);
+        Assert.Equal("b b1 b2 a a1", Order(down.State));
+        Assert.Empty(References.InputsChanged(s.Graph, down.State.Graph));
+        Assert.Equal([b.Id, b1.Id, b2.Id], Moves.Run(down.State.Graph, b1.Id));
+
+        var up = Moves.Step(down.State, a1.Id, -1, MoveMode.Run);
+        Assert.True(up.Moved, up.Refused);
+        Assert.Equal("a a1 b b1 b2", Order(up.State));
+    }
+
+    [Fact]
+    public void A_run_of_one_passes_a_whole_run_too()
+    {
+        // Alt+Up on the boss gave plate eased boss softened: the boss alone split the run above it.
+        var (plate, eased, softened, boss) = Run3();
+        var s = State(plate, eased, softened, boss);
+        var up = Moves.Step(s, boss.Id, -1, MoveMode.Run);
+        Assert.True(up.Moved, up.Refused);
+        Assert.Equal("boss plate eased softened", Order(up.State));
+        Assert.Null(up.Note); // only the boss was held, and nothing came with it
+        Assert.Empty(References.InputsChanged(s.Graph, up.State.Graph));
+
+        // The assistants' move, the node alone as it is, still goes one node at a time.
+        Assert.Equal("plate eased boss softened", Order(Moves.Step(s, boss.Id, -1, MoveMode.Carry).State));
+    }
+
+    [Fact]
+    public void Dropped_in_the_middle_of_another_run_a_run_goes_past_the_whole_of_it()
+    {
+        var (a, a1, b, b1, b2) = TwoRuns();
+        var s = State(a, a1, b, b1, b2);
+        // Let go between b and b1: no place in b's run is a place to land, so a's run goes past it.
+        var dropped = Moves.Into(s, a.Id, new Slot(null, null, 3), MoveMode.Run);
+        Assert.True(dropped.Moved, dropped.Refused);
+        Assert.Equal("b b1 b2 a a1", Order(dropped.State));
+        Assert.Empty(References.InputsChanged(s.Graph, dropped.State.Graph));
+    }
+
+    [Fact]
+    public void A_run_passing_a_run_it_partly_depends_on_passes_only_what_it_doesnt_need()
+    {
+        // The cut's target is the plate, its tool the cutter: cutter, cut is a run, and it needs the plate above it, so
+        // it can't pass the plate's run whole. It passes the one step it doesn't need, as a node alone would.
+        var plate = Box("plate");
+        var eased = Fillet("eased", plate);
+        var cutter = Box("cutter");
+        var cut = Make("op.cut", "cut", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(cutter.Id)));
+        var s = State(plate, eased, cutter, cut);
+        Assert.Equal([plate.Id, eased.Id], Moves.Run(s.Graph, plate.Id));
+        Assert.Equal([cutter.Id, cut.Id], Moves.Run(s.Graph, cut.Id));
+
+        var up = Moves.Step(s, cut.Id, -1, MoveMode.Run);
+        Assert.True(up.Moved, up.Refused);
+        Assert.Equal("plate cutter cut eased", Order(up.State));
+        Assert.Empty(References.InputsChanged(s.Graph, up.State.Graph));
+        Assert.Equal("Cut and its run are as high as what they use lets them go.", Moves.Step(up.State, cut.Id, -1, MoveMode.Run).Refused);
+    }
+
     [Fact]
     public async Task The_assistants_move_moves_the_one_node_it_names_and_says_what_came_with_it()
     {
@@ -433,6 +508,43 @@ public sealed class RunMoveUiTests
         Assert.Equal("plate eased softened boss", Order(view));
         window.Close();
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Dragged_across_another_run_a_run_passes_the_whole_of_it_and_never_shows_it_split()
+    {
+        var a = Node.Create("part.box", 1).WithName("a");
+        var a1 = Fillet("a1", a);
+        var b = Node.Create("part.box", 1).WithName("b");
+        var b1 = Fillet("b1", b);
+        var b2 = Fillet("b2", b1);
+        var (view, window) = Open(a, a1, b, b1, b2);
+        await Settle(view);
+
+        var row = Named(view, "Node1");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        var none = Avalonia.Input.RawInputModifiers.None;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+
+        // Down a little at a time: every preview on the way keeps b's run whole.
+        var orders = new HashSet<string>();
+        for (var k = 1; k <= 12; k++)
+        {
+            await Move(view, window, from + new Avalonia.Point(0, 10 * (k - 1)), from + new Avalonia.Point(0, 10 * k));
+            orders.Add(Order(view.Graph.Previewing!));
+        }
+
+        Assert.Contains("b b1 b2 a a1", orders);
+        Assert.All(orders, o => Assert.Contains(o, new[] { "a a1 b b1 b2", "b b1 b2 a a1" }));
+        var down = from + new Avalonia.Point(0, 120);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, down, Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+        Assert.Equal("b b1 b2 a a1", Order(view));
+        Assert.Empty(References.InputsChanged(Graph.Of(a, a1, b, b1, b2), view.Store.State.Graph));
+        window.Close();
+    }
+
+    private static string Order(Graph graph) => string.Join(" ", graph.Nodes.Select(n => n.Name));
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Dragged_by_its_head_up_into_an_open_group_the_whole_run_goes_in()

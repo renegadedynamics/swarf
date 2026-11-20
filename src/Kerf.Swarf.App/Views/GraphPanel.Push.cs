@@ -90,6 +90,9 @@ public sealed partial class GraphPanel
     /// <summary>Whether a node is being dragged.</summary>
     public bool Dragging => _push is not null;
 
+    /// <summary>The graph the drag shows now, for tests: what would be dropped if it were let go here.</summary>
+    internal Graph? Previewing => _push?.Preview.Graph;
+
     private AppState Shown => _push is { } p ? (p.Cancelling ? p.Start with { Expanded = Opened(p) } : p.Preview) : _holding ?? _store.State;
 
     // The strip at the graph's left edge while dragging: let go on it to cancel (owner, 18 November 2026).
