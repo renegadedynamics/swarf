@@ -32,6 +32,18 @@ how to use it all.
   follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
   selected when made. Files from an earlier development build aren't opened.
 
+### Errors and warnings
+
+- **Errors say what to try, and where.** A node that fails says what failed in Swarf's words, naming the operation and
+  what it was given ("A fillet of radius 16 mm is too large for 2 of its 4 edges (edges 9 and 11)."), then what to try,
+  the edges or faces involved by number and place, and Kerf's own words last, marked "Kerf:", in the inspector and when
+  you hover. Kerf's words are never the message any more.
+- **"Not run" knows its cause:** the inspector names the node whose failure it waits on, however far down the graph.
+- **Kerf's warnings show.** A warning Kerf gave about a solid (a fillet with a crease, a shell whose round corners
+  had to be mitred) is now on the node; before, only a sketch's were. Every warning has a code, and its own line.
+- **For assistants and the command line,** `check` and `describe` give each error's and warning's code, what to try,
+  where and Kerf's words, and under a failure the nodes waiting on it.
+
 ### Exploring a large graph
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:

@@ -253,6 +253,16 @@ a condition.
 `CurveValue`), not Outline, as this convention and Kerf already called it; not "path", which is `bracket.holes[2]`.
 A sketch of open curves reads "sketch, 3 open curves". A vector's kind reads "a vector", not "an offset".
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D17, pull request F8, 20 November 2026): **errors and
+warnings are data.** An error (`ErrorValue`) keeps its code and message, and adds what to **try**, **where** (the edges,
+faces or points it concerns as `Place`s: Kerf's own shapes, numbered as the input solid numbers them, "edge 9, a 40 mm
+line at (0, -15, 10)"), the **detail** (Kerf's own words, shown under the message, never in its place) and the
+**cause** (the node whose failure is the root: the node itself, or for a "not run", the failure it waits on). A
+warning is a `Notice` with the same, not a string. One table in Core, `Explain`, says Kerf's codes for the operation
+that failed; a code it doesn't know reads "Kerf couldn't build this fillet". Swarf's own errors keep the two-argument
+form. Kerf's warnings on a result, and those raised in a capture scope, are kept as the node's warnings rather than
+dropped.
+
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
 
@@ -744,4 +754,10 @@ Claude comes to them through an app the maker already has:
   line's help, the MCP instructions and the skill use the new words and ids (the glossary at the top): `op.join` with
   `target`, `value.group`, `sketch.drawn`, `flow.repeat`, `curve.helix`, Move's `by`, a drawing's `arc-angle`, and a
   function input's kinds `vector` and `group` (no longer `offset` or `object`). No tool is renamed.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D17 and D19, pull request F8, 20 November 2026):
+  `check` and `describe` give each error and warning with its code in brackets, then indented lines an assistant can
+  act on: `Try:` (what to do), `Where:` (the edges or faces by number and place, "edge 9, a 40 mm line at (0, -15,
+  10)"; `check` the first few, `describe` all), and `Kerf:` (Kerf's own words, which are never the message). Under a
+  failure, `check` names the nodes not run until it's fixed; a warning is one line each, not run together. The
+  command line's export warnings and errors carry Kerf's words the same way.
 
