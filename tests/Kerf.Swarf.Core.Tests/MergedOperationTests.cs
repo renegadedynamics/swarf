@@ -76,6 +76,61 @@ public sealed class MergedOperationTests
         Assert.Equal(8000 + 2 * Math.PI * 4 * 20, joined.Volume, 6);
     }
 
+    [Theory]
+    [InlineData("op.intersect", "swarf.intersect-nothing", true)]
+    [InlineData("op.join", "swarf.join-nothing", false)]
+    [InlineData("op.cut", "swarf.cut-nothing", false)]
+    public async Task An_empty_list_as_the_tool_is_said(string operation, string code, bool error)
+    {
+        // An empty list is usually a loop that ran no passes, or a list that made nothing (F10's review): the target
+        // passed through without a word looked like a result. Intersected with nothing, it is an error.
+        var plate = Box(40, 20, 10);
+        var none = Node("value.list").WithBlocks(Block.Of("items"));
+        var value = await Last(plate, none, Node(operation, ("target", Ref(plate)), ("tool", Ref(none))));
+        if (error)
+        {
+            Assert.Equal(code, Assert.IsType<ErrorValue>(value).Code);
+            return;
+        }
+
+        Assert.Equal(8000, PartOf(value).Volume, 6);
+        var warning = Assert.Single(value.Warnings);
+        Assert.Equal(code, warning.Code);
+        Assert.StartsWith("The tool is an empty list", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_item_of_a_list_that_misses_is_named()
+    {
+        // Three pins: the first and the last through the plate, the middle one far off. Before, "cut nothing" was said
+        // only if every one missed.
+        var plate = Box(40, 20, 10);
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
+        Node At(double x) => Node("op.move", ("shape", Ref(pin)), ("by", Vector(x, 0, 0)));
+        var pins = Node("value.list").WithBlocks(Block.Of("items", At(-10), At(100), At(10)));
+
+        var cut = await Last(plate, pin, pins, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))));
+        Assert.Equal(8000 - 2 * Math.PI * 4 * 10, PartOf(cut).Volume, 6);
+        var missed = Assert.Single(cut.Warnings);
+        Assert.Equal(("swarf.cut-nothing", "Item 1 of the tool cut nothing: it doesn't touch what is left of the target."), (missed.Code, missed.Message));
+
+        var joined = await Last(plate, pin, pins, Node("op.join", ("target", Ref(plate)), ("tool", Ref(pins))));
+        var apart = Assert.Single(joined.Warnings);
+        Assert.Equal(("swarf.join-apart", "Item 1 of the tool doesn't touch the target: the result is 2 separate solids."), (apart.Code, apart.Message));
+
+        var common = Assert.IsType<ErrorValue>(await Last(plate, pin, pins, Node("op.intersect", ("target", Ref(plate)), ("tool", Ref(pins)))));
+        Assert.Equal(BuiltIn.EmptyIntersection, common.Code);
+        Assert.Equal("Item 1 of the tool doesn't overlap the target, so intersecting them leaves nothing.", common.Message);
+
+        // Of sketches too: the circle far off cut nothing from the outline.
+        var outline = Rect(40, 20);
+        var hole = Disc(2);
+        Node Over(double x) => Node("op.move", ("shape", Ref(hole)), ("by", Vector(x, 0, 0)));
+        var holes = Node("value.list").WithBlocks(Block.Of("items", Over(-10), Over(100)));
+        var cutOut = await Last(outline, hole, holes, Node("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))));
+        Assert.Equal("Item 1 of the tool cut nothing: it doesn't touch what is left of the target.", Assert.Single(cutOut.Warnings).Message);
+    }
+
     [Fact]
     public async Task A_tool_of_the_other_kind_is_an_error_that_says_which()
     {

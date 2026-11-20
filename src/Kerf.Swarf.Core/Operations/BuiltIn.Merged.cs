@@ -120,18 +120,21 @@ public static partial class BuiltIn
     /// <summary>
     /// A Boolean of a target and its tools, by the kind of the target: solids, with the checks for one that did nothing a
     /// maker would mean; or sketches, which may not hold points or open curves, with the same checks by area. A tool of
-    /// the other kind, or a list with anything else in it, is the node's error, naming it.
+    /// the other kind, or a list with anything else in it, is the node's error, naming it. A list is checked item by item
+    /// (F10's review): an empty one, which is usually a loop or a list that made nothing, is said; and an item that cut
+    /// nothing, that a join leaves apart, or that an intersection shares nothing with, is named.
     /// </summary>
     private static Value Combine(string id, string display, Value target, Value given)
     {
         const string hint = "Is the tool the right node, in the right place?";
+        var listed = given is ListValue;
         var tools = given is ListValue list ? list.Items : [given];
         var kind = target is SketchValue ? "sketch" : "solid";
         for (var n = 0; n < tools.Count; n++)
         {
             if (tools[n].Kind != target.Kind)
             {
-                var which = given is ListValue ? $"item {n} of the tool" : "the tool";
+                var which = listed ? $"item {n} of the tool" : "the tool";
                 return new ErrorValue("swarf.wrong-argument", $"{display} takes two solids or two sketches: the target is a {kind}, and {which} is {Parameter.Describe(tools[n].Kind)}.")
                 {
                     Try = $"Give it a {kind}: {display} a sketch to a sketch, a solid to a solid. To make a sketch a solid, extrude it first.",
@@ -139,27 +142,53 @@ public static partial class BuiltIn
             }
         }
 
+        if (tools.Count == 0)
+        {
+            return EmptyList(id, target);
+        }
+
         if (target is SketchValue sketch)
         {
-            return CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], hint);
+            return CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], listed, hint);
         }
 
         var start = ((PartValue)target).Part;
         var part = start;
         var most = 0;
-        foreach (var tool in tools.Select(t => ((PartValue)t).Part))
+        var warnings = new List<Notice>();
+        for (var n = 0; n < tools.Count; n++)
         {
+            var tool = ((PartValue)tools[n]).Part;
             var step = Results.From(Apply(id, part, tool));
             if (step is not PartValue next)
             {
                 return step;
             }
 
+            if (listed && Missed(id, part, tool, next.Part) is { } missed)
+            {
+                if (missed.Error)
+                {
+                    return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
+                    {
+                        Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
+                    };
+                }
+
+                warnings.Add(new Notice(missed.Code, $"Item {n} of the tool {missed.Said}.") { Try = hint });
+            }
+
             most = Math.Max(most, tool.Solids().Count);
             part = next.Part;
         }
 
-        return Checked(id, start, most, new PartValue(part), "tool", "target", hint);
+        // A list's items are each said above; the checks of the whole still say what the whole did (a cut that left
+        // pieces, or nothing at all), but not again that the tool missed.
+        var result = Checked(id, start, most, new PartValue(part), "tool", "target", hint);
+        return warnings.Count == 0 || result is ErrorValue ? result : result with
+        {
+            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is "swarf.cut-nothing" or "swarf.join-apart"))],
+        };
     }
 
     private static Result<Part> Apply(string id, Part a, Part b) => id switch
@@ -169,36 +198,84 @@ public static partial class BuiltIn
         _ => a.Common(b),
     };
 
-    private static Value CombineSketches(string id, string display, Sketch target, IReadOnlyList<Sketch> tools, string hint)
+    // What an item of a list of tools did that a maker wouldn't mean: a cut that removed nothing, a join that touched
+    // nothing (each a warning), or an intersection that left nothing (the error, naming the item).
+    private static (string Code, string Said, bool Error)? Missed(string id, Part before, Part tool, Part after)
+    {
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+        return id switch
+        {
+            "op.cut" when Same(after.Volume, before.Volume) => ("swarf.cut-nothing", "cut nothing: it doesn't touch what is left of the target", false),
+            "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
+                ("swarf.join-apart", $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
+            "op.intersect" when after.Solids().Count == 0 || Same(after.Volume, 0) => (EmptyIntersection, "", true),
+            _ => null,
+        };
+    }
+
+    /// <summary>A Boolean whose tool is an empty list: usually a loop that ran no passes or a list that made nothing.
+    /// Joined or cut, the target comes back as it was, with a warning. Intersected, the target would come back whole too,
+    /// as nothing limits it, which is never what an intersection is for: an error, never the target passed through.</summary>
+    private static Value EmptyList(string id, Value target)
+    {
+        const string why = "The tool is an empty list";
+        const string fill = "A loop that ran no passes, or a list whose items made nothing, gives an empty list: check its count, or what it holds.";
+        return id switch
+        {
+            "op.intersect" => new ErrorValue("swarf.intersect-nothing", $"{why}: there is nothing to intersect the target with.") { Try = fill },
+            "op.cut" => target with { Warnings = [new Notice("swarf.cut-nothing", $"{why}: nothing was cut.") { Try = fill }] },
+            _ => target with { Warnings = [new Notice("swarf.join-nothing", $"{why}: nothing was joined.") { Try = fill }] },
+        };
+    }
+
+    private static Value CombineSketches(string id, string display, Sketch target, IReadOnlyList<Sketch> tools, bool listed, string hint)
     {
         if (HasPoints(target, "target", display) is { } inTarget)
         {
             return inTarget;
         }
 
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         var sketch = target;
-        foreach (var tool in tools)
+        var warnings = new List<Notice>();
+        for (var n = 0; n < tools.Count; n++)
         {
-            if (HasPoints(tool, "tool", display) is { } inTool)
+            if (HasPoints(tools[n], "tool", display) is { } inTool)
             {
                 return inTool;
             }
 
-            var step = From(id switch { "op.join" => sketch.Add(tool), "op.cut" => sketch.Subtract(tool), _ => sketch.Common(tool) });
+            var step = From(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) });
             if (step is not SketchValue next)
             {
                 return step;
             }
 
+            if (listed && id == "op.intersect" && (next.Sketch.Faces().Count == 0 || Same(next.Sketch.Area, 0)))
+            {
+                return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
+                {
+                    Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
+                };
+            }
+
+            if (listed && id == "op.cut" && Same(next.Sketch.Area, sketch.Area))
+            {
+                warnings.Add(new Notice("swarf.cut-nothing", $"Item {n} of the tool cut nothing: it doesn't touch what is left of the target.") { Try = hint });
+            }
+
             sketch = next.Sketch;
         }
-
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
 
         // Nothing left is an error, as for solids (D13).
         if (sketch.Faces().Count == 0 || Same(sketch.Area, 0))
         {
             return Empty(id, "tool", "target", hint);
+        }
+
+        if (warnings.Count > 0)
+        {
+            return new SketchValue(sketch) { Warnings = warnings };
         }
 
         return id == "op.cut" && Same(sketch.Area, target.Area)
