@@ -1443,8 +1443,9 @@ public static class Commands
     /// <param name="operation">The operation of the node to add.</param>
     /// <param name="of">Edges or faces.</param>
     /// <param name="steps">The rule that selects the picks.</param>
-    /// <param name="expect">What the rule selects now, where the caller has worked it out on the picks' solid; null to
-    /// have it worked out from the solid's result (D6: a selector always holds what it selected when made).</param>
+    /// <param name="expect">What the rule selects now, where the caller has worked it out on the picks' solid; null
+    /// where it hasn't, and the selector is then owed it, paid by the graph the node is added in, from that graph's own
+    /// evaluation (D6). Nothing is worked out here.</param>
     /// <param name="source">The node whose solid the picks were made on.</param>
     public static AppState AddForSelection(AppState s, Registry registry, string operation, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
@@ -1484,8 +1485,8 @@ public static class Commands
     }
 
     /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
-    /// what it selects now (<paramref name="expect"/>, or worked out from the solid's result where the caller gives
-    /// none).</summary>
+    /// what it selects now (<paramref name="expect"/>), or, where the caller gives none, owed it and paid by the graph
+    /// this makes, from that graph's own evaluation (D6). Nothing is worked out here.</summary>
     public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
         if (s.Graph.Find(node) is null || !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == source && !v.Owner))

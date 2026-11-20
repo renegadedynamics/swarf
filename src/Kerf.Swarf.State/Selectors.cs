@@ -77,7 +77,8 @@ public static class Selectors
     /// it is the node before and has no name, or by its place (<c>@3</c>); a path into one (<c>@parts[0]</c>); a
     /// function's input (<c>input(shape)</c>); or, once what it referred to was deleted, <c>(missing: was plate)</c>. No
     /// steps, which selects them all, is the shape alone, <c>edges(@plate)</c>; no rule yet is <c>edges(@plate:
-    /// unset)</c>. What it selected when made isn't written: it is worked out when the selector is set.
+    /// unset)</c>. What it selected when made isn't written: a selector set from the text is owed it, and paid by the
+    /// graph it is set in, from that graph's own evaluation (D6).
     /// </summary>
     /// <param name="graph">The graph.</param>
     /// <param name="from">The node the selector is written in.</param>
@@ -345,8 +346,10 @@ public static class Selectors
     /// <summary>
     /// A graph evaluated whole, as what is owed is paid from: its nodes, then each function's body previewed with its
     /// first call's inputs, or its inputs' defaults where nothing calls it. That choice never depends on which call the
-    /// maker happens to be looking at, so the app and the assistants' tools pay the same. (D6's reference case, the
-    /// defaults first, is F7's; a body with neither a call nor defaults isn't reached, and its selectors stay owed.)
+    /// maker happens to be looking at, so the app and the assistants' tools pay the same. It is the preview's own
+    /// order (<see cref="Tree.PreviewCall"/>), and the reverse of D6's reference case, which F7 is to pay from instead,
+    /// settled before the format is frozen: the defaults where every input has one, else the first call. A body with
+    /// neither a call nor defaults isn't reached, and its selectors stay owed.
     /// </summary>
     public static async Task<Evaluation> Evaluated(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {

@@ -1043,9 +1043,9 @@ written inline in an argument.
        shown graph has settled, the head of the queue is waited for ten seconds at most (`AppStore.Patience`), then
        set aside to run on: what it pays is paid when it answers, and meanwhile nothing waits for it, and each
        selector still owed says that nothing is remembered, with *Remember this selection* beside it (D6). The
-       assistants' tools settle the graph as it stands before each edit. Nothing is worked out by the command that makes a selector:
-       it is made owed, unless a pick says what it selects (`Commands.AddForSelection`, `UseSelection`, `SetSteps`
-       with what the picks panel found), since a pick is made on the solid in the view.
+       assistants' tools settle the graph as it stands before each edit. Nothing is worked out by the command that
+       makes a selector: it is made owed, unless a pick says what it selects (`Commands.AddForSelection`,
+       `UseSelection`, `SetSteps` with what the picks panel found), since a pick is made on the solid in the view.
     2. **Filling is not an edit.** No undo step; the document is no more changed than it was (`AppState.Dirty`: the
        saved graph is replaced with the filled one wherever the shown one is), so a file only opened shows no mark,
        keeps no recovery copy and asks nothing on closing; the count of edits is untouched (`AppState.Edits`, which
@@ -1062,20 +1062,22 @@ written inline in an argument.
     4. **No warning while the answer is on its way.** While the shown graph waits to be paid, a node whose result
        would warn `swarf.selection-not-remembered` is shown as being worked out, like any stale result. The warning
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
-       shown only once the graph has settled with the selector still owed.
+       shown only once the graph has settled with the selector still owed (or once the store has stopped waiting for
+       an answer slow to come, rule 1).
     5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
        **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
-       `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says
-       what that did at each (the third review of F5: one after another, the second read the first's stale results,
-       remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector it was, and keeps
-       what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other steps it is
-       another selector, owed anew.
+       `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says what
+       that did at each (the third review of F5: one after another, the second read the first's stale results,
+       remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector
+       it was, and keeps what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other
+       steps it is another selector, owed anew.
     6. **In a loop's body, the last pass.** The evaluator says what each selector gave, by where it is written
-       (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a loop's
-       body each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the
-       inspector's count and "Show what it selects" all read that, and none works a selector out again from its
-       shape. A function's reference case is F7's: until then a body's selector is paid from the function's first
-       call, or its defaults where nothing calls it, whichever call is looked at.
+       (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a loop's body
+       each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the inspector's count
+       and "Show what it selects" all read that, and none works a selector out again from its shape. A function's
+       reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
+       format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
+       nothing calls it, whichever call is looked at.
 
     The selection itself is cached by its shape and its rule, not by what it remembers (C12), so filling or
     remembering works nothing out again. The examples are filled when first made; a command that only reads a file

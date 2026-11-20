@@ -16,8 +16,8 @@ wrong in words, and keeps the file one Swarf will open.
 
 1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `remember`). Each command prints the node's
-   result, **every other input it changed**, and the graph's errors and warnings.
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `remember`). Each command prints the
+   node's result, **every other input it changed**, and the graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.

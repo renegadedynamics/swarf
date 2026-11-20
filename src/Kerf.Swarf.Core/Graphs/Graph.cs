@@ -136,7 +136,11 @@ public sealed record Selector : Argument
 
     /// <summary>The shape it selects of: a solid or a sketch, almost always a reference to a node (or what a block
     /// works on, a function's input, a path); or <see cref="Missing"/> once what it referred to was deleted, which is
-    /// the node's error. Set with <c>with</c>, it is another shape chosen, and so another selector.</summary>
+    /// the node's error. Set with <c>with</c>, it is another shape <i>chosen</i> (the inspector's Of, the tools'
+    /// <c>set</c>), and so another selector, owed anew. A reference <i>followed</i> to where an edit moved it (a step
+    /// taking its shape's place, a splice giving its node another base) goes through <see cref="Following"/>, and is
+    /// the same selector: it keeps its debt, so it is paid what the earlier shape selected and warns on the new one if
+    /// that differs (D6).</summary>
     public Argument Of
     {
         get => _of;

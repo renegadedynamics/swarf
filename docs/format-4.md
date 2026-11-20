@@ -344,12 +344,12 @@ the last group selects nothing, which is an error as ever. A step's **axis** is 
 now only a standard axis written in is accepted, by the check, the editor and the tools, and anything else is refused
 saying so: taking it from an axis node is F7's (the work table).
 
-The first four are applied by Kerf and exported as Kerf's text, as now. One thing differs in the export: edges or
-faces picked by number are written `.Where((_, i) => i is 3 or 7).ToShapeList()`, since Kerf has no `Numbered`; and a
-`take` that isn't written in is exported through a small helper, `GroupPlace`, that counts as the graph does. The others are applied by Swarf over Kerf's
-topology, and exported as small helpers written into the exported class when used, as `HoleLocations` is. If Kerf's
-`Selector` gains them, the export becomes Kerf's text and nothing in the file changes. Suggestions from picks stay
-Kerf's `Selector.For`, with the new rules tried first.
+The first four are applied by Kerf and exported as Kerf's text, as now. One thing differs in the export: edges or faces
+picked by number are written `.Where((_, i) => i is 3 or 7).ToShapeList()`, since Kerf has no `Numbered`; and a `take`
+that isn't written in is exported through a small helper, `GroupPlace`, that counts as the graph does. The others are
+applied by Swarf over Kerf's topology, and exported as small helpers written into the exported class when used, as
+`HoleLocations` is. If Kerf's `Selector` gains them, the export becomes Kerf's text and nothing in the file changes.
+Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first.
 
 **Made by, for now, only of the selector's own shape.** Kerf's history answers one question: what did this shape's
 own last operation make (`Select.New`, `ModelHistory.Generated` and `Modified`)? Following cut1's edges through a
@@ -478,6 +478,21 @@ only with a graph that arrives later holding the selector at a place no shown gr
 before the fill), which is given what the debt was first paid, and warns if its own selection differs (the third
 review of F5: paid once, the copy remembered what the original selected).
 
+**A reference followed keeps the debt; a shape chosen is another selector.** Every change that follows a selector's
+reference to where an edit moved it keeps its debt, and what it remembers: a step taking its shape's place (D2.3),
+and a splice that gives a Fillet another `of` (D2's splice: its base, so its selection's shape). So a fillet owed
+when spliced is paid what it selected of the earlier solid, in the graph its debt first appeared in, and warns on the
+new one if it selects otherwise there: loud, by rule 1, never the new solid's answer remembered in silence. A shape
+*chosen* (the inspector's Of, the tools' `set` with another `of`) is another selector, owed anew (`Selector.Of` set
+with `with`).
+
+**The one gap between memory and disk.** A save made while a fill is still on its way writes `"expect": "unset"`,
+as the graph saved holds it. The fill then arrives and, being no edit, replaces the saved graph too, so the document
+counts as saved though the file still says `unset`; the next save writes what is remembered. If the file is opened
+again before that, the selector is owed afresh and paid by the opened graph, which is the same graph and gives the
+same answer, unless the file was changed elsewhere meanwhile. Nothing is quietly wrong, but the file holds less than
+memory did.
+
 **Its form until F7.** `expect` is `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
 and `normal`): one box round the whole selection, with the thresholds below as weak as "Today" says. The elements,
 their margins and the tests above are F7's, added as a further part, `elements`.
@@ -488,19 +503,22 @@ shown:
 
 - **In a loop's body:** the last pass. It is the result the app keeps and shows (`Evaluator.cs:150`), and so the one
   the maker picks on. Earlier passes' warnings aren't shown, as today, since only the last pass's value is kept.
-- **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one,
-  otherwise its first call in reading order (`Tree.PreviewCall`'s own choice). `expect` is always worked out from the
-  reference case, whichever call is being previewed. The warning is shown only when the preview is the reference
-  case. Calls don't show it: a body's results aren't reported from a call today, and a function called with other
-  inputs can't warn falsely. A function with no defaults and no call can't be worked out at all, so its `unset` shows
-  nowhere until a call exists, and is then filled from it.
+- **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
+  its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
+  defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)
+  `expect` is always worked out from the reference case, whichever call is being previewed. The warning is shown only
+  when the preview is the reference case. Calls don't show it: a body's results aren't reported from a call today, and a
+  function called with other inputs can't warn falsely. A function with no defaults and no call can't be worked out at
+  all, so its `unset` shows nowhere until a call exists, and is then filled from it.
 
-  *This is F7's* (the work table). Until then a body's selector is paid from the function's first call, or its
-  defaults where nothing calls it, whichever call is being looked at: the reverse order to the reference case, but
+  *This is F7's* (the work table), and **must be settled before F13 freezes the format**: what a kept file's `expect`
+  holds for a body's selector is what its reference case selected, so changing the case afterwards would make kept files
+  warn, or quietly hold the other case's answer. Until then a body's selector is paid from the function's first call, or
+  its defaults where nothing calls it, whichever call is being looked at: the reverse order to the reference case, but
   one fixed choice, the same in the app and the tools. What that leaves is loud, never quietly wrong: looked at with
-  another call, a body's selector that selects something else there warns that the selection changed (a false alarm
-  the reference case will end); and one the first call can't pay, though the call being looked at gives it a good
-  selection, warns that nothing is remembered once the graph has settled, with *Remember this selection* beside it.
+  another call, a body's selector that selects something else there warns that the selection changed (a false alarm the
+  reference case will end); and one the first call can't pay, though the call being looked at gives it a good selection,
+  warns that nothing is remembered once the graph has settled, with *Remember this selection* beside it.
 - A selector that selects nothing is an error in every pass and every call, as now.
 
 **Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),
@@ -1021,7 +1039,7 @@ rebases; anything not named there waits.
 | F4 | **Moves on dependencies**: plain move, splice in place of the kept Relink, rails as a picture; paste | D2 (move, paste) | Shell | `Moves.cs`, `Relations.cs`, `GraphPanel.Push`, `MainView.Messages` | F3b | F9 | M |
 | F9 | **Planes and axes**: the kinds, the operations, the conversions, the frame; Rotate, Mirror, Split, Draft, Pattern round a circle and Place converted; Place merged | D10, D12 (Place) | Core | `Value.cs` (kinds), `BuiltIn.Planes.cs`, `BuiltIn.Patterns.cs`, `BuiltIn.Shaping.cs`, Rotate, Place, a plane and an axis editor | F6, F3b | F4 | L |
 | F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9), each field a maker might drive an argument (`take` is; an axis is in the file, and for now only X, Y or Z written in is accepted); `expect` required, `unset`, and a selector with no rule; what a selector is owed, and filling it (D6's rules 1 to 8), in a loop from its last pass; the tool `remember`; what any edit leaves unused is said (D2.4) | D2 (rule 4, for every edit), D4, D5 (form), D6 (never absent; remembering), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
-| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case** (D6: F5 pays a body's selector from the first call, or the defaults where nothing calls it, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
+| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
