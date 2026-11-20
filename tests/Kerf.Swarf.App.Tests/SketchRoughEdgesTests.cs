@@ -96,7 +96,8 @@ public sealed class SketchRoughEdgesTests
         var length = drawing!.Lines[1];
         Assert.Equal(new Point2D(3, -8), length.Label);
         Assert.Equal(["bottom"], length.Words); // the label isn't a reference
-        Assert.NotNull(drawing.Build(new Dictionary<string, Value>()).Sketch);
+        var nodes = Core.Sketching.SketchNodes.Create("line bottom (0, 0) (40, 0)\nlength bottom label (3, -8) = 40 mm");
+        Assert.NotNull(Core.Sketching.SketchInput.Of(nodes).Input!.Build(new Dictionary<string, Value>()).Sketch); // the solve takes it as it was
         Assert.DoesNotContain("label", drawing.CSharp(n => n, ""), StringComparison.Ordinal); // a view's matter, not Kerf's
 
         // Moved again, then put back beside what it measures; the value and the comment stay.
