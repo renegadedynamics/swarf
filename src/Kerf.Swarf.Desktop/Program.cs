@@ -216,13 +216,30 @@ internal static class Program
     // Software is the fallback if a Mac has no OpenGL, and then BlankViewWatch says the view can't draw.
     // Linux keeps Avalonia's order: X11 (under Wayland, through XWayland: Avalonia.Desktop 12.1.6 brings no Wayland
     // backend) with GLX first and software after (X11PlatformOptions.RenderingMode). GLX gives desktop OpenGL, which the
-    // view draws with as on a Mac (DesktopGl). One thing is set: Avalonia refuses GLX from Mesa's software renderer,
-    // llvmpipe (GlxRendererBlacklist), to draw its windows in software instead, which is quicker for a plain window; but
-    // then Swarf's view has no OpenGL and stays blank. A machine with no graphics driver (a virtual machine, say) is
-    // better with the whole window drawn through llvmpipe, slower but complete, than with no view; found by the release's
-    // start-up check, which runs on llvmpipe.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
-        .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
-        .With(new X11PlatformOptions { GlxRendererBlacklist = [] })
-        .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
+    // view draws with as on a Mac (DesktopGl). One thing is changed, deliberately: Avalonia refuses two GLX renderers by
+    // default, and draws in software instead, where Swarf's view can't draw at all. They are llvmpipe, Mesa's software
+    // OpenGL ("usually means that something in the system is horribly misconfigured and sometimes attempts to use GLX
+    // might cause a segfault"), and SVGA3D, VMware's virtual GPU ("various glitches like parts of the UI not being
+    // rendered"). Swarf lets both draw: a chance of drawing beats a view certain to be blank, on a machine without a
+    // graphics driver or in a VMware guest. Found by the release's start-up check, which runs on llvmpipe. Where that
+    // crashes or glitches, SWARF_AVALONIA_GLX_BLACKLIST=1 puts Avalonia's list back (GlxRenderers; the guide's
+    // troubleshooting page), and Swarf opens, saying the view has no OpenGL.
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var x11 = new X11PlatformOptions();
+        if (GlxRenderers.Blacklist(Environment.GetEnvironmentVariable) is { } blacklist)
+        {
+            x11.GlxRendererBlacklist = blacklist;
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            Console.Error.WriteLine($"Swarf: {GlxRenderers.Variable} is set, so Avalonia's own GLX blacklist is kept ({string.Join(", ", GlxRenderers.AvaloniasBlacklist)}): " +
+                                    "on those renderers the window is drawn in software, and the 3D view can't draw.");
+        }
+
+        return AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
+            .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
+            .With(x11)
+            .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
+    }
 }
