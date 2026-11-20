@@ -53,10 +53,9 @@ public sealed partial class MainView
     // drops a byte-order mark, which made an unchanged file look changed.
     private byte[]? _onDisk;
 
-    /// <summary>A graph from a file's bytes. A UTF-8 byte-order mark (which some editors write) is skipped: it says how
-    /// the text is encoded, and isn't part of the JSON.</summary>
-    private static Core.Graphs.Graph ReadGraph(byte[] data) =>
-        GraphFile.Read(data.AsSpan().StartsWith("\uFEFF"u8) ? data.AsMemory(3) : data);
+    /// <summary>A graph from a file's bytes. A UTF-8 byte-order mark (which some editors write) is the reader's to
+    /// step over, for every way a file is opened (the command line and the assistants' tools too).</summary>
+    private static Core.Graphs.Graph ReadGraph(byte[] data) => GraphFile.Read(data);
 
     /// <summary>Watches the current file, if it is on a disk, for changes made outside Swarf.</summary>
     private void Watch(byte[]? data)

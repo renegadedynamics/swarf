@@ -10,11 +10,15 @@ namespace Kerf.Swarf.Core.Files;
 /// file is checked by it as it is read, and a graph before it is written, so Swarf can never save a file it would then
 /// refuse. Each fault names its place as the file's messages do (<see cref="Places"/>).
 /// <para>
-/// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a reference to a node,
-/// a loop or a function's input that isn't there (deleting a node still leaves one in an input that has a default,
-/// which would otherwise fall back to the default unseen, until docs/format-4.md's D2 hands a deleted node's users on
-/// and asks first); a number worked out to the wrong dimension (a name of a plain number given for a length); a call's
-/// argument of a kind its function's input no longer takes (an input's kind can be changed after calls are made).
+/// A reference to a node, a loop's variable or a function's input that doesn't exist is refused (D2 of
+/// docs/format-4.md): no edit leaves one, since an input whose source is deleted is handed the deleted node's base or
+/// becomes a <see cref="Missing"/> argument, which says what it was. Whether a node that does exist can be seen from
+/// where it is used (C7) is still the node's own error, as moves can leave a reference they couldn't keep.
+/// </para>
+/// <para>
+/// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a number worked out
+/// to the wrong dimension (a name of a plain number given for a length); a call's argument of a kind its function's
+/// input no longer takes (an input's kind can be changed after calls are made).
 /// </para>
 /// </summary>
 internal static class GraphCheck
@@ -23,7 +27,9 @@ internal static class GraphCheck
     public static void Check(Graph graph, Registry registry)
     {
         var functions = new Dictionary<string, Operation>(StringComparer.Ordinal);
-        var check = new Checker(registry, functions);
+        // Every node there is, by id, with its operation: what a reference may name.
+        var nodes = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Operation, StringComparer.Ordinal);
+        var check = new Checker(registry, functions, nodes);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var f = graph.Functions[i];
@@ -60,23 +66,28 @@ internal static class GraphCheck
                         throw new GraphFileException($"{here}, its default: a default must be written in, not taken from a node, an input or a loop.");
                     }
 
-                    check.Argument(value, null, $"{here}, its default", builtIn: true, inSketch: false);
+                    check.Argument(value, null, $"{here}, its default", builtIn: true, inSketch: false, inputs: null);
                 }
             }
         }
 
-        check.Nodes(graph.Nodes, "", inSketch: false);
+        check.Nodes(graph.Nodes, "", inSketch: false, inputs: null);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
-            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false);
+            var inputs = graph.Functions[i].Inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
+            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs);
         }
     }
 
-    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions)
+    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all)
     {
         private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
 
-        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch)
+        /// <param name="nodes">The nodes of one block.</param>
+        /// <param name="prefix">Where the block is, for messages.</param>
+        /// <param name="inSketch">Whether the block is a sketch's.</param>
+        /// <param name="inputs">The inputs of the function whose body this is in; null in the graph itself.</param>
+        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs)
         {
             for (var n = 0; n < nodes.Count; n++)
             {
@@ -104,7 +115,7 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
                 }
 
-                Arguments(operation, node.Arguments, where, inSketch);
+                Arguments(operation, node.Arguments, where, inSketch, inputs);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var block in node.Blocks)
                 {
@@ -120,7 +131,7 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
-                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch);
+                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs);
                 }
             }
         }
@@ -139,7 +150,7 @@ internal static class GraphCheck
             return operation;
         }
 
-        private void Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, string where, bool inSketch)
+        private void Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, string where, bool inSketch, IReadOnlySet<string>? inputs)
         {
             // A call of the graph's own function: its inputs' kinds can change after calls are made, so a literal's kind
             // is left to evaluation there (see the class's summary).
@@ -148,11 +159,11 @@ internal static class GraphCheck
             {
                 var here = Places.Argument(where, name);
                 var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
-                Argument(argument, parameter, here, builtIn, inSketch);
+                Argument(argument, parameter, here, builtIn, inSketch, inputs);
             }
         }
 
-        public void Argument(Argument argument, Parameter? parameter, string where, bool builtIn, bool inSketch)
+        public void Argument(Argument argument, Parameter? parameter, string where, bool builtIn, bool inSketch, IReadOnlySet<string>? inputs)
         {
             switch (argument)
             {
@@ -195,14 +206,53 @@ internal static class GraphCheck
 
                     break;
                 case PathReference path:
-                    Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch);
+                    Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch, inputs);
                     break;
                 case Call call:
                     // A call's own arguments aren't a sketch's points: an inline vector's numbers are numbers.
-                    Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where, inSketch: false);
+                    Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where, inSketch: false, inputs);
                     break;
-                case NodeReference or LoopVariable or Input:
-                    break; // checked as the node runs: see the class's summary
+                // What a reference names must exist (D2): no edit leaves one that doesn't, so a file holding one was
+                // made some other way, and would open as a model with a part of it gone.
+                case NodeReference reference:
+                    if (!all.ContainsKey(reference.Node.Value))
+                    {
+                        throw new GraphFileException($"{where}: it refers to a node, \"{reference.Node.Value}\", that isn't in the file.");
+                    }
+
+                    break;
+                case LoopVariable variable:
+                    if (!all.TryGetValue(variable.Loop.Value, out var loop))
+                    {
+                        throw new GraphFileException($"{where}: it takes the variable of a loop, \"{variable.Loop.Value}\", that isn't in the file.");
+                    }
+
+                    if (loop is not (Flow.Repeat or Flow.While or Flow.Until))
+                    {
+                        throw new GraphFileException($"{where}: it takes the variable of a loop, \"{variable.Loop.Value}\", but that node isn't a loop.");
+                    }
+
+                    break;
+                case Input input:
+                    if (inputs is null)
+                    {
+                        throw new GraphFileException($"{where}: it takes a function's input, \"{input.Name}\", and it isn't in a function.");
+                    }
+
+                    if (!inputs.Contains(input.Name))
+                    {
+                        throw new GraphFileException($"{where}: it takes the input \"{input.Name}\", which its function doesn't have.");
+                    }
+
+                    break;
+                case Missing missing:
+                    // What it says is all it is for: both must be there to be said.
+                    if (string.IsNullOrWhiteSpace(missing.Was) || string.IsNullOrWhiteSpace(missing.Deleted))
+                    {
+                        throw new GraphFileException($"{where}: a missing input says what it was and what was deleted, and one of them is empty.");
+                    }
+
+                    break;
                 default:
                     throw new GraphFileException($"{where}: an argument of a kind files don't hold ({argument.GetType().Name}).");
             }

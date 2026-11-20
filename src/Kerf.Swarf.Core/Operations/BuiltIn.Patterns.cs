@@ -21,7 +21,7 @@ public static partial class BuiltIn
                         "its normal by the offset: joined to the solid by default, so half a part becomes the whole.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to mirror." },
+            Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror." },
             ChoiceOf("plane", "Plane", [Planes[2], Planes[1], Planes[0]], "yz") with
             {
                 Documentation = "The plane it's mirrored about, through the origin: YZ mirrors across X, XZ across Y, XY across Z.",
@@ -30,6 +30,7 @@ public static partial class BuiltIn
             .. Combining("mirror"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
         Evaluate = i =>
         {
             var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
@@ -45,7 +46,7 @@ public static partial class BuiltIn
                         "from a target (a row of holes in a plate). A pattern of a pattern makes a grid.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to copy." },
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
             new Parameter("step", "Step", ValueKind.Vector)
             {
                 Default = new VectorValue(10, 0, 0),
@@ -54,6 +55,7 @@ public static partial class BuiltIn
             Count(), .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
         Evaluate = i =>
         {
             if (Whole(i, "count") is { } wrong)
@@ -77,7 +79,7 @@ public static partial class BuiltIn
                         "way round): joined to it by default, or cut from a target (a bolt circle).",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to copy." },
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
             Count(6),
             ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis the copies turn about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
@@ -88,6 +90,7 @@ public static partial class BuiltIn
             .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
         Evaluate = i =>
         {
             if (Whole(i, "count") is { } wrong)

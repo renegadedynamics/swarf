@@ -29,10 +29,20 @@ public static class McpTools
         such as the most a fillet can be).
 
         Nodes run top to bottom. Every input that is another node's result is a reference to that node, kept by the
-        node itself, not its place: adding a node between two others changes what neither uses, and deleting a node
-        leaves what used it missing an input, never handed another. A new node is given the node before it as its lead
-        (its shape, its sketch, a loop's From) unless you give that input; `above` in an argument is shorthand for the
-        node before, read once, when you give it. An if, a switch and a loop work on their From: an empty branch gives
+        node itself, not its place: no node comes to use something else by where it sits. Three edits change other
+        nodes' inputs on purpose, and the reply says each one. `add` of a node that carries a shape on (a Fillet, a
+        Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block, so a step
+        added early is under everything built on it: the reply lists each input that now uses it, and you set back any
+        you meant to keep. `delete` hands a node's users what it worked on (a deleted Fillet's solid, a deleted Cut's
+        target) where it has that and the kind fits, and leaves every other input that used it missing, saying what
+        it was, never a default. And adding, deleting or duplicating the last node of a block changes what its if,
+        loop, group or function gives. `duplicate` copies a node with its blocks; nothing uses the copy until you set
+        an input to it. A new node is given, as its lead (its shape, its sketch, a loop's From), the nearest node above
+        it that gives what the lead takes (a Number or a selector node between is stepped over), unless you give that
+        input; `above` in an argument is shorthand for the node before, read once, when you give it. A Join, Cut or
+        Intersect leads from its tool: leave the tool to the node before, or give it, and its target is the nearest
+        solid above it that the tool wasn't made from; give both when in doubt, and read them back in the reply. An if,
+        a switch and a loop work on their From: an empty branch gives
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 1.5 in, 4 cm, 90°, (10, 0, 5) (a vector:
@@ -116,7 +126,7 @@ public static class McpTools
             "Then the counts (as Swarf's problems list counts them) and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Check()));
-        Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end.",
+        Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (Numbers and selector nodes are stepped over); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
              [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
              [Description("Add it after this node (name or place).")] string? after = null,
@@ -155,10 +165,14 @@ public static class McpTools
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.SketchDimension(node, dimension, name, value)));
-        Add("delete", "Deletes a node, with its blocks. No other node comes to use something else in its place: an input that used it is left missing (or, where it has a default, kept and failing), which the reply counts as errors and check lists.",
+        Add("delete", "Deletes a node, with its blocks. A node that used it is handed what it worked on (its base: a deleted Fillet's solid, a deleted Cut's target), where it has one and the kind fits; every other input that used it is left missing and says what it needs. The reply lists every input changed and every input left missing, what an if, a loop, a group, a list or a function now gives if that changed, and what nothing uses any more. Nothing is asked.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Delete(node)));
+        Add("duplicate", "Duplicates a node, with its blocks: a copy directly below it, with new ids. References inside the copy point inside the copy (a loop's body to its own loop and variable, a sketch's constraints to its own geometry); references to nodes outside are kept. A named node's copy takes the next free number (holes2). Nothing uses the copy until you set an input to it.",
+            ([Description("The node: its name, or its place.")] string node,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, file, t => t.Duplicate(node)));
         Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). Up and down re-link: a node that works on the node before it (its shape, sketch or From refers to that node) works on whichever node is before it afterwards, and the reply names each node this changes; a move that would put any other reference below what it names is refused.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,

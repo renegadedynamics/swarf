@@ -25,11 +25,19 @@ public sealed partial class GraphPanel
 
     private void FunctionHeader(Function function)
     {
-        // Any change to the function puts away what the last one said.
+        // Any change to the function puts away what the last one said. Removing an input that calls give is asked first.
         void Set(Function changed)
         {
             _inputNote = null;
-            _store.Dispatch(s => Commands.SetFunction(s, changed));
+            Func<AppState, AppState> apply = s => Commands.SetFunction(s, changed, _store.Registry);
+            if (AskFirst is { } ask)
+            {
+                ask(s => Commands.PlanFunction(s.Graph, _store.Registry, changed), apply);
+            }
+            else
+            {
+                _store.Dispatch(apply);
+            }
         }
 
         var name = new TextBox { Text = function.Name, Name = "FunctionName", MinWidth = 120 };

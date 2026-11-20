@@ -33,7 +33,7 @@ public static partial class BuiltIn
             Dimension = Dimension.Length, Default = new NumberValue(@default, Dimension.Length), Minimum = 0, MinimumExclusive = true,
         };
 
-    private static Parameter Solid(string name, string display, bool above) => new(name, display, ValueKind.Part) { Lead = above };
+    private static Parameter Solid(string name, string display) => new(name, display, ValueKind.Part);
 
     /// <summary>A choice of options, its default given by key (D15 of docs/format-4.md: files and code use keys).</summary>
     private static Parameter ChoiceOf(string name, string display, ChoiceOption[] choices, string @default) =>
@@ -71,6 +71,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Number,
+        Chain = Chain.None,
         Evaluate = i =>
         {
             var value = (NumberValue)i["value"];
@@ -117,6 +118,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Boolean,
+        Chain = Chain.None,
         Evaluate = i => i["value"],
         Export = e => e["value"],
     };
@@ -134,6 +136,7 @@ public static partial class BuiltIn
             Length("height", "Height", 10) with { Documentation = "The size along Z." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => new PartValue(new Box(i.Number("length"), i.Number("width"), i.Number("height"))),
         Export = e => $"new Box({e["length"]}, {e["width"]}, {e["height"]})",
     };
@@ -148,6 +151,7 @@ public static partial class BuiltIn
             Length("height", "Height", 10) with { Documentation = "The size along Z." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => new PartValue(new Cylinder(i.Number("radius"), i.Number("height"))),
         Export = e => $"new Cylinder({e["radius"]}, {e["height"]})",
     };
@@ -158,6 +162,7 @@ public static partial class BuiltIn
         Documentation = "A sphere centred on the origin.",
         Parameters = [Length("radius", "Radius", 5) with { Documentation = "The sphere's radius." }],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => new PartValue(new Sphere(i.Number("radius"))),
         Export = e => $"new Sphere({e["radius"]})",
     };
@@ -173,6 +178,7 @@ public static partial class BuiltIn
             Length("height", "Height", 20) with { Documentation = "The size along Z." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
             ? new ErrorValue("swarf.wrong-argument", "A cone needs a radius at one end at least.")
             : new PartValue(new Kerf.Modeling.Cone(i.Number("bottom"), i.Number("top"), i.Number("height"))),
@@ -189,6 +195,7 @@ public static partial class BuiltIn
             Length("minor", "Minor radius", 4) with { Documentation = "The tube's radius, less than the major radius." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => i.Number("minor") >= i.Number("major")
             ? new ErrorValue("swarf.wrong-argument", "The tube's radius must be less than the ring's, or the ring would pass through itself.")
             : new PartValue(new Kerf.Modeling.Torus(i.Number("major"), i.Number("minor"))),
@@ -209,6 +216,7 @@ public static partial class BuiltIn
             SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.None,
         Evaluate = i => i.Number("top") > i.Number("length")
             ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
             : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
@@ -224,10 +232,11 @@ public static partial class BuiltIn
         Documentation = "Moves a solid by a vector.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to move." },
+            Solid("shape", "Shape") with { Verb = "move", Documentation = "The solid to move." },
             new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i =>
         {
             var o = i.Vector("by");
@@ -242,7 +251,7 @@ public static partial class BuiltIn
         Documentation = "Rotates a solid about an axis through the origin.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to rotate." },
+            Solid("shape", "Shape") with { Verb = "rotate", Documentation = "The solid to rotate." },
             ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis it turns about, through the origin." },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
@@ -252,6 +261,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => new PartValue(i.Part("shape").Rotate(AxisOf(i.Choice("axis")), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate(Axis.{KerfName(e["axis"])}, {e["angle"]})",
     };
@@ -264,13 +274,13 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters =
         [
-            Solid("target", "Target", above: true) with { Documentation = method switch
+            Solid("target", "Target") with { Verb = method switch { "Add" => "join to", "Subtract" => "cut from", _ => "intersect with" }, Documentation = method switch
             {
                 "Add" => "The solid the tool is joined to.",
                 "Subtract" => "The solid the tool is cut from.",
                 _ => "One of the two solids; what they share is kept.",
             } },
-            Solid("tool", "Tool", above: false) with { Documentation = method switch
+            Solid("tool", "Tool") with { Documentation = method switch
             {
                 "Add" => "The solid joined to the target.",
                 "Subtract" => "The solid cut from the target.",
@@ -278,6 +288,7 @@ public static partial class BuiltIn
             } },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("tool", carriesOn: "target"),
         Evaluate = i => Checked(id, i.Part("target"), i.Part("tool"), Results.From(apply(i.Part("target"), i.Part("tool"))),
                                 "tool", "target", "Is the tool the right node, in the right place?"),
         Export = e => $"{e["target"]}.{method}({e["tool"]}).Value",
@@ -333,7 +344,7 @@ public static partial class BuiltIn
             Documentation = $"A new solid, or the {made} joined to the target, cut from it or intersected with it. Swarf picks Join for a new " +
                             "node when it can tell which solid the faces or sketch came from.",
         },
-        Solid("target", "Target", above: false) with
+        Solid("target", "Target") with
         {
             OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1).Select(o => o.Key)]),
             Documentation = $"The solid the {made} is joined to, cut from or intersected with.",
@@ -428,7 +439,7 @@ public static partial class BuiltIn
         Documentation = "Rounds edges of a solid.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose edges are rounded." },
+            Solid("shape", "Shape") with { Verb = "round", Documentation = "The solid whose edges are rounded." },
             new Parameter("edges", "Edges", ValueKind.Edges)
             {
                 Documentation = "The edges to round: pick them in the view, or write a selector.",
@@ -436,6 +447,7 @@ public static partial class BuiltIn
             Length("radius", "Radius", 1) with { Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Fillet(i.Part("shape"), i.Edges("edges").Edges, i.Number("radius"))),
         Export = e => $"Fillet({e["shape"]}, {e["edges"]}, {e["radius"]}).Value",
     };
@@ -446,7 +458,7 @@ public static partial class BuiltIn
         Documentation = "Bevels edges of a solid.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose edges are bevelled." },
+            Solid("shape", "Shape") with { Verb = "bevel", Documentation = "The solid whose edges are bevelled." },
             new Parameter("edges", "Edges", ValueKind.Edges)
             {
                 Documentation = "The edges to bevel: pick them in the view, or write a selector.",
@@ -457,6 +469,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Chamfer(i.Part("shape"), i.Edges("edges").Edges, i.Number("length"))),
         Export = e => $"Chamfer({e["shape"]}, {e["edges"]}, {e["length"]}).Value",
     };
@@ -472,12 +485,13 @@ public static partial class BuiltIn
                         "outside's size; outside keeps the inside's.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to hollow." },
+            Solid("shape", "Shape") with { Verb = "hollow", Documentation = "The solid to hollow." },
             new Parameter("openings", "Openings", ValueKind.Faces) { Documentation = "The faces left open: the shape's top by default." },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
             ChoiceOf("side", "Walls", [new("inside", "Inside"), new("outside", "Outside")], "inside") with { Documentation = "Which way the walls go from the shape's faces." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => Results.From(Kerf.Modeling.Operations.Offset(i.Part("shape"), i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
             new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
         Export = e => $"Offset({e["shape"]}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
@@ -494,7 +508,6 @@ public static partial class BuiltIn
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
                 Documentation = "The faces to extrude: pick them in the view, or write a selector.",
-                Lead = true,
             },
             SignedLength("distance", "Distance", 5) with
             {
@@ -503,6 +516,7 @@ public static partial class BuiltIn
             .. Combining("extrusion"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("faces", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NotZero(i, "distance") ??
                         Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(i.Faces("faces").Faces, Into(i) ? -i.Number("distance") : i.Number("distance"))),
         Export = e => Combined(e, $"Extrude({e["faces"]}, {(Into(e) ? Negated(e["distance"]) : e["distance"])}).Value"),
@@ -522,7 +536,7 @@ public static partial class BuiltIn
                         "parallel to, by grouping along an axis or by a measure and taking one group. No steps selects them all.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { AlsoAccepts = [ValueKind.Sketch], Documentation = "The solid or sketch to select from." },
+            Solid("shape", "Shape") with { AlsoAccepts = [ValueKind.Sketch], Documentation = "The solid or sketch to select from." },
             new Parameter("steps", "Steps", ValueKind.Text)
             {
                 Default = new TextValue(""),
@@ -535,6 +549,7 @@ public static partial class BuiltIn
             },
         ],
         Output = output,
+        Chain = Chain.Leads("shape", carriesOn: null),
         Evaluate = i => Select(i.Shape("shape"), i.Text("steps"), i.Text("fingerprint"), of),
         Export = e => e.Literal("steps") is TextValue steps
             ? SelectorSteps.Parse(steps.Text).CSharp(e["shape"], of)

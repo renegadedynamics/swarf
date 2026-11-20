@@ -31,7 +31,8 @@ public static class Program
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
           swarf name FILE NODE [NAME]
-          swarf delete FILE NODE
+          swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
+          swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
           swarf case FILE NODE KEY              a case for a switch
@@ -156,6 +157,7 @@ public static class Program
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
+            "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
             "case" => await tools.AddCase(Need(rest, 0, "a node"), Need(rest, 1, "a case's value")).ConfigureAwait(false),

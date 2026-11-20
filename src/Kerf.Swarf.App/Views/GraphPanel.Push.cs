@@ -78,6 +78,10 @@ public sealed partial class GraphPanel
     /// <summary>A push finished: the move to make. The head asks first if what any node uses changed.</summary>
     public Func<Func<AppState, MoveOutcome>, Task>? Pushed { get; set; }
 
+    /// <summary>Asks first where a removal changes what others use, then makes it (MainView.AskThenApplyAsync): here,
+    /// removing a function's input that calls give. Without it, the change is made at once and said afterwards.</summary>
+    public Action<Func<AppState, Deletion?>, Func<AppState, AppState>>? AskFirst { get; set; }
+
     /// <summary>Whether a node is being dragged.</summary>
     public bool Dragging => _push is not null;
 

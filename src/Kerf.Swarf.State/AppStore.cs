@@ -31,6 +31,20 @@ public sealed class AppStore
     /// <summary>Raised after every change, with the state before and after.</summary>
     public event Action<AppState, AppState>? Changed;
 
+    /// <summary>Raised, with what to say, when an edit is refused because it would leave a graph whose file would be
+    /// refused on opening: nothing changes, and the app says so.</summary>
+    public event Action<string>? Refused;
+
+    /// <summary>
+    /// Whether a store throws on an edit that would leave a graph that can't be saved, rather than refusing it and
+    /// saying so: set by the tests, so that every test that edits through a store is also a test that no edit can do that.
+    /// </summary>
+    public static bool StrictByDefault { get; set; }
+
+    /// <summary>Whether this store throws on such an edit (<see cref="StrictByDefault"/>), or refuses it and raises
+    /// <see cref="Refused"/>, as the app's does.</summary>
+    public bool Strict { get; init; } = StrictByDefault;
+
     /// <summary>Finishes when the latest evaluation has finished (for tests and for saving thumbnails later).</summary>
     public Task Idle => _idle.Task;
 
@@ -44,6 +58,31 @@ public sealed class AppStore
         if (ReferenceEquals(before, after))
         {
             return;
+        }
+
+        // No edit may leave a graph that can't be saved (the review of F3b): checked here, for every edit of the app's
+        // and the assistants' alike (a state whose last undo step is the graph before it), before it is made. It is a
+        // fault in Swarf if it happens, so it is refused and said, never made and found later when saving fails. A graph
+        // put in whole (opened, or built by a test) isn't an edit, and one already refused stays editable: the rule is
+        // that an edit never turns a graph that saves into one that doesn't. It costs well under a millisecond on the
+        // largest example (EditCheckTests), so even a drag's many edits can afford it.
+        if (Edited(before, after))
+        {
+            if (Core.Files.GraphFile.Fault(after.Graph, Registry) is not { } fault)
+            {
+                _good = after.Graph;
+            }
+            else if (ReferenceEquals(_good, before.Graph) || Core.Files.GraphFile.Fault(before.Graph, Registry) is null)
+            {
+                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault} This is a fault in Swarf; please report it.";
+                if (Strict)
+                {
+                    throw new InvalidOperationException(said);
+                }
+
+                Refused?.Invoke(said);
+                return;
+            }
         }
 
         if (!ReferenceEquals(before.Graph, after.Graph))
@@ -63,6 +102,13 @@ public sealed class AppStore
         State = after;
         Changed?.Invoke(before, after);
     }
+
+    // The last graph an edit was checked to leave saveable, so the next edit's check needn't check the graph before it.
+    private Graph? _good;
+
+    // Whether a state is an edit of the one before: its graph changed and the graph before is its last undo step.
+    private static bool Edited(AppState before, AppState after) =>
+        !ReferenceEquals(before.Graph, after.Graph) && after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph);
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start)
     {

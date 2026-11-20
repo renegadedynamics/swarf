@@ -104,7 +104,11 @@ public sealed partial class MainView
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
-            new("Delete the node", "Edit", Icons.Trash2, () => { if (selected is { } id) Store.Dispatch(s => Commands.DeleteNode(s, id)); }, "Delete"),
+            new("Delete the node", "Edit", Icons.Trash2, () => _ = DeleteAsync(), "Delete",
+                Description: "A node nothing uses goes at once. One that others use is asked about first: they are handed what it worked on, or their inputs are left missing."),
+            new("Duplicate the node", "Edit", Icons.Layers2, () => { if (selected is { } id) Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)); },
+                "Ctrl+D",
+                Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node."),
             new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Alt+Up",
                 Description: "Up past the nearest node it doesn't need, taking what it uses, and the nodes joined to it (each working on the one before), along."),
             new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Alt+Down",
@@ -114,7 +118,7 @@ public sealed partial class MainView
             new("Move the node down on its own", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Relink), "Alt+Shift+Down",
                 Description: "Down one place, alone: a node that works on the node before it works on whichever is before it now, asked first if any does."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
-                Description: "Turns back on every question you chose not to be asked again, such as before re-linking."),
+                Description: "Turns back on every question you chose not to be asked again, such as before re-linking, or before deleting a node others use."),
             new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Carry), "Alt+Right",
                 Description: "Into the last block of the node above it, at its end, with the nodes joined to it; references kept working (group.node, list[2])."),
             new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Carry), "Alt+Left",
@@ -293,7 +297,9 @@ public sealed partial class MainView
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
-            (Key.Delete, false, _, _, false) when selected is { } id => () => Store.Dispatch(s => Commands.DeleteNode(s, id)),
+            (Key.Delete, false, _, _, false) when selected is not null => () => _ = DeleteAsync(),
+            // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
+            (Key.D, true, false, false, false) when selected is { } id && !sketching => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
             // Moving (release-0.2.0.md): Alt carries what must come too; Shift moves the node alone, re-linking.
             (Key.Up or Key.Down, false, var sh, true, false) when selected is not null =>
                 () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Relink : MoveMode.Carry),

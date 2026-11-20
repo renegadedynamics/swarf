@@ -43,9 +43,12 @@ public sealed class ProgramStateTests
         Assert.Equal(body[1].Id, s.Selected);
         Assert.Equal(2, s.Graph.Nodes.Count); // nothing was added at the top level
 
-        // The cut's target is the node before it, by id: in the body, the cylinder. The loop was given the box before
-        // it to work on: its From (D3 of docs/format-4.md).
-        Assert.Equal(new NodeReference(body[0].Id), body[1].Arguments["target"]);
+        // The cut's tool is the node before it, by id: in the body, the cylinder. Its target is the nearest solid above
+        // that: there is none in the body, so it is the loop itself, meaning its running result (D2 of
+        // docs/format-4.md, rule 2; until F3b the cylinder was its target, and it had no tool). The loop was given
+        // the box before it to work on: its From (D3).
+        Assert.Equal(new NodeReference(body[0].Id), body[1].Arguments["tool"]);
+        Assert.Equal(new NodeReference(loop.Id), body[1].Arguments["target"]);
         Assert.Equal(new NodeReference(s.Graph.Nodes[0].Id), loop.Arguments["from"]);
 
         s = Commands.Select(s, body[0].Id);

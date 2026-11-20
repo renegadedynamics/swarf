@@ -90,6 +90,7 @@ public sealed partial class GraphPanel : UserControl
         store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected ||
+                !ReferenceEquals(before.Told, after.Told) ||
                 before.Editing != after.Editing || before.PreviewWith != after.PreviewWith || !ReferenceEquals(before.Expanded, after.Expanded))
             {
                 Rebuild();
@@ -453,6 +454,19 @@ public sealed partial class GraphPanel : UserControl
             var mark = Icons.Create(Icons.Sparkles, 12, Tokens.Accent);
             ToolTip.SetTip(mark, "Added or changed by an assistant. Edit it, or accept it in the inspector, to clear this.");
             mark.Name = $"Assistant{path}";
+            name.Children.Add(mark);
+        }
+
+        if (s.Told is { } told && told.Marked.Contains(node.Id))
+        {
+            // The last edit changed what this node uses (D2 of docs/format-4.md): marked here until the next edit, so
+            // the inputs the message named can be found in the list.
+            var mark = Icons.Create(Icons.CornerUpRight, 12, Tokens.Accent);
+            var inputs = string.Join(", ", Telling.Labels(s.Graph, _store.Registry, [.. told.Changes.Concat(told.Missing).Where(c => c.Node == node.Id)]).Select(l => l.Label));
+            ToolTip.SetTip(mark, told.Missing.Any(c => c.Node == node.Id)
+                ? $"The last edit left an input missing here: {inputs}."
+                : $"The last edit changed what this uses: {inputs}. The message above can put it back.");
+            mark.Name = $"Changed{path}";
             name.Children.Add(mark);
         }
 

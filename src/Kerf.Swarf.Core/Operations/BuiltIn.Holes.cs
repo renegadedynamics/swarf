@@ -34,11 +34,11 @@ public static partial class BuiltIn
                         "is on: draw the points in a sketch and place it on the face to drill.",
         Parameters =
         [
-            SketchInput("sketch", "Points", above: true) with
+            SketchInput("sketch", "Points") with
             {
                 Documentation = "A sketch whose points are where the holes go: a sketch's points, each on a face of the solid.",
             },
-            Solid("shape", "Shape", above: false) with
+            Solid("shape", "Shape") with
             {
                 FilledFromSketch = true,
                 Documentation = "The solid to drill. A new node fills it in from the face its sketch is placed on.",
@@ -86,6 +86,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("sketch", carriesOn: "shape"),
         Evaluate = EvaluateHoles,
         Export = ExportHoles,
     };

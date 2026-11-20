@@ -5,10 +5,14 @@ using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
-/// <summary>Undo and redo: a history of graphs (C15), the latest last.</summary>
-public sealed record History(ISchematiqList<Graph> Undo, ISchematiqList<Graph> Redo)
+/// <summary>One place in the history: a graph, and what the edit that made it said (<see cref="AppState.Told"/>), so
+/// undoing or redoing it brings back the account that goes with that graph, never one of another.</summary>
+public sealed record Step(Graph Graph, Told? Told);
+
+/// <summary>Undo and redo: a history of graphs, each with what was said of it (C15), the latest last.</summary>
+public sealed record History(ISchematiqList<Step> Undo, ISchematiqList<Step> Redo)
 {
-    public static History Empty { get; } = new(SchematiqList.Empty<Graph>(), SchematiqList.Empty<Graph>());
+    public static History Empty { get; } = new(SchematiqList.Empty<Step>(), SchematiqList.Empty<Step>());
 }
 
 /// <summary>An axis a section plane is square to.</summary>
@@ -106,6 +110,14 @@ public sealed record AppState
     public Graph ResultsOf { get; init; } = Graph.Empty;
 
     public bool Evaluating { get; init; }
+
+    /// <summary>What the last edit that changed something besides its own node changed (D2 of docs/format-4.md): the
+    /// inputs that now use an added step, what a delete handed on or left missing, what a block's owner now gives. Said
+    /// to the maker, its rows marked, and each change able to be put back while that input is as it left it. It stays
+    /// until another edit that says something replaces it, or undo or redo goes to a graph with another account (or
+    /// none): an edit that says nothing, a selection or a change of view leaves it. Dismissing it hides it in the app,
+    /// and changes nothing here.</summary>
+    public Told? Told { get; init; }
 
     public History History { get; init; } = History.Empty;
 

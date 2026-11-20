@@ -183,6 +183,8 @@ public static partial class SketchNodes
             Documentation = doc + " Only in a sketch.",
             Parameters = parameters,
             Output = geometry ? ValueKind.Group : dimension ? ValueKind.Number : ValueKind.Boolean,
+            // A sketch's own nodes are its drawing: none works on the node before it, and none is carried on.
+            Chain = Chain.None,
             Evaluate = _ => new ErrorValue("swarf.internal", "A sketch's nodes are worked out with their sketch."),
             Export = _ => throw new InvalidOperationException("A sketch's nodes are written with their sketch."),
         };

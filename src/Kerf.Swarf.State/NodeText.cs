@@ -214,7 +214,7 @@ public static class NodeText
 
         // A box's sizes read as length × width × height, so a size that's a sum is bracketed: "inner × (inner ÷ 2) × 4 mm".
         return parts.Count == 0 ? op.DisplayName
-            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null ? $"({p})" : p))}"
+            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null && !p.StartsWith("(missing:", StringComparison.Ordinal) ? $"({p})" : p))}"
             : $"{op.DisplayName}: {string.Join(", ", parts)}";
     }
 
@@ -366,6 +366,8 @@ public static class NodeText
         PathReference p => Argument(graph, registry, from, p.Root) + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
+        // What it used was deleted (D2): the row says so, with what it was, where a value would be.
+        Missing m => $"(missing: was {m.Was})",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
         // A number as it was typed, in its own unit (D8): "2 in", never what it is in millimetres.
         Literal { Value: NumberValue } n => Expressions.Number(n),

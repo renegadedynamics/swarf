@@ -14,10 +14,10 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// Inputs are references by id (docs/format-4.md, D1 and D3; pull request F3a). "The node above" is a default when a node
-/// is made and a way of showing a reference, never part of the structure: so adding a node changes nothing else, and
-/// deleting one never hands its users something else. The document's worked cases 1 and 9, and what F3a owns of 12,
-/// are walked here. What an added step takes over, what a delete hands on and asks, and duplicating are F3b's; moves on
-/// dependencies and the splice are F4's.
+/// is made and a way of showing a reference, never part of the structure: so no node comes to use something else by
+/// where it sits. What an added step takes over, what a delete hands on and asks, and duplicating (D2; pull request
+/// F3b) change inputs on purpose, and say so: the tests here that F3b changed are rewritten for that, and the
+/// document's worked cases are walked in <see cref="WorkedCaseTests"/>. Moves on dependencies and the splice are F4's.
 /// </summary>
 public sealed class InputsByIdTests
 {
@@ -42,6 +42,14 @@ public sealed class InputsByIdTests
     }
 
     private static string Row(AppState s, NodeId id) => NodeText.Describe(s.Graph, Registry, s.Graph[id]);
+
+    // Whether an argument refers to a node, plainly or in a selector written into it.
+    private static bool Refers(Argument argument, NodeId id) => argument switch
+    {
+        NodeReference r => r.Node == id,
+        Call c => c.Arguments.Values.Any(a => Refers(a, id)),
+        _ => false,
+    };
 
     // Every node's arguments, by id: what an edit must leave alone.
     private static Dictionary<NodeId, string> Inputs(Graph graph) =>
@@ -86,45 +94,63 @@ public sealed class InputsByIdTests
         s = AddAfter(s, box, "part.cylinder");
         Assert.Equal("box1", s.Graph[box].Name);
         Assert.Equal("Fillet: box1, top edges of box1, 1 mm", Row(s, fillet));
-        Assert.Null(s.Graph.Nodes[1].Name); // the cylinder: nothing refers to it
+        // The cylinder: nothing refers to it, and that is said (D2, rule 4; F3b), so it is named, as the message names it.
+        Assert.Equal("cylinder1", s.Graph.Nodes[1].Name);
+        Assert.Equal("Nothing uses cylinder1.", Telling.Text(s.Graph, Registry, s.Told!));
         Assert.Same(graph, Commands.Undo(s).Graph);
     }
 
-    // ----- Adding changes nothing but the new node (and the name a row then needs)
+    // ----- Adding changes only what the new node takes the place of, and says each
 
     [Theory]
-    [InlineData("value.number")]
-    [InlineData("part.cylinder")]
-    [InlineData("op.fillet")]
-    [InlineData("op.move")]
-    [InlineData("op.cut")]
-    [InlineData("select.edges")]
-    [InlineData("flow.if")]
-    [InlineData("flow.repeat")]
-    [InlineData("value.group")]
-    public void A_node_added_anywhere_changes_no_other_nodes_input(string operation)
+    [InlineData("value.number", false)]
+    [InlineData("part.cylinder", false)]
+    [InlineData("select.edges", false)]
+    [InlineData("value.group", false)]
+    [InlineData("op.fillet", true)]
+    [InlineData("op.move", true)]
+    [InlineData("op.cut", true)]
+    [InlineData("flow.if", true)]
+    [InlineData("flow.repeat", true)]
+    public void A_node_added_anywhere_changes_no_other_nodes_input_but_those_it_says(string operation, bool carriesOn)
     {
-        // The bracket, where six inputs work on the node before them. Whatever is added after any node, every other
-        // node's inputs are what they were, to the letter: nothing is re-linked, whatever the new node makes.
+        // Rewritten with D2's timeline (F3b). With inputs by id alone (F3a) nothing added changed any other node, whatever
+        // it made. Now a node with no base still changes nothing, ever (rule 5); one that carries a shape on takes its
+        // base's place below (rule 3), and every input it changes is one it says, and no other. The bracket, where six
+        // inputs work on the node before them, and a node added after each of its nodes.
         var bracket = Examples.Bracket();
         var inputs = Inputs(bracket);
+        var changedSomewhere = false;
         foreach (var after in bracket.Nodes)
         {
             var s = AddAfter(AppState.Empty with { Graph = bracket }, after.Id, operation);
             var added = s.Selected!.Value;
             Assert.Equal(bracket.Nodes.Count + 1, s.Graph.Nodes.Count);
+            var said = (s.Told?.Changes ?? []).Select(c => c.Node).ToHashSet();
             foreach (var (id, was) in inputs)
             {
-                Assert.Equal(was, Inputs(s.Graph)[id]);
+                Assert.True(was == Inputs(s.Graph)[id] != said.Contains(id), $"{operation} after {after.Operation}: {s.Graph[id].Operation} changed, or was said to, and not both.");
             }
 
-            // The new node's lead is the node it was added after, by id.
+            Assert.True(carriesOn || said.Count == 0, $"{operation} has no base: nothing below it changes.");
+            changedSomewhere |= said.Count > 0;
+
+            // What it says now uses it does: each changed input refers to the new node where it referred to its base.
+            foreach (var change in s.Told?.Changes ?? [])
+            {
+                Assert.True(Refers(change.Now!, added));
+                Assert.False(Refers(change.Was!, added));
+            }
+
+            // The new node's lead is the node it was added after, by id, where that gives what the lead takes.
             var lead = Commands.OperationOf(s.Graph, Registry, operation)!.Parameters.FirstOrDefault(p => p.Lead);
             if (lead is not null && s.Graph[added].Arguments.TryGetValue(lead.Name, out var given) && given is NodeReference r)
             {
                 Assert.Equal(after.Id, r.Node);
             }
         }
+
+        Assert.Equal(carriesOn, changedSomewhere);
     }
 
     [Fact]
@@ -139,11 +165,12 @@ public sealed class InputsByIdTests
         Assert.Equal(before, Assert.IsType<PartValue>((await Settled(s)).ResultOf(fillet)).Part.Volume, 9);
     }
 
-    // ----- Adding for a selection: the one node below, on purpose
+    // ----- Adding for a selection: the timeline, as any added step
 
     [Fact]
-    public void A_step_added_for_picks_takes_the_place_of_the_solid_for_the_one_node_below_and_no_other()
+    public void A_step_added_for_picks_takes_the_place_of_the_solid_for_every_node_below_and_says_so()
     {
+        // Rewritten with D2's timeline (F3b): it was the one node straight below, and no other, in silence.
         var s = Add(AppState.Empty, "part.box", "op.move", "op.move");
         var (box, first, second) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.SetArgument(s, second, "shape", Ref(box)); // also the box, from further away
@@ -154,7 +181,9 @@ public sealed class InputsByIdTests
         Assert.Equal(Ref(box), fillet.Arguments["shape"]);
         Assert.Equal(Ref(box), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
         Assert.Equal(Ref(fillet.Id), s.Graph[first].Arguments["shape"]);  // the node straight after: it works on the fillet now
-        Assert.Equal(Ref(box), s.Graph[second].Arguments["shape"]);       // any other keeps the box
+        Assert.Equal(Ref(fillet.Id), s.Graph[second].Arguments["shape"]); // and so does every other below that used the box
+        Assert.Equal("fillet1", s.Graph[fillet.Id].Name);
+        Assert.Equal("2 inputs now use fillet1: node 3, node 4.", Telling.Text(s.Graph, Registry, s.Told!));
     }
 
     [Fact]
@@ -170,32 +199,51 @@ public sealed class InputsByIdTests
         Assert.Equal(inputs, Inputs(s.Graph)[fillet]);
     }
 
-    // ----- Deleting: no node is handed something else
+    // ----- Deleting: a node's users are handed its base, by the references, never by where they sit
 
     [Fact]
-    public async Task Deleting_a_node_leaves_the_inputs_that_used_it_missing_and_each_node_says_what_it_needs()
+    public async Task Deleting_a_node_hands_its_users_its_base_and_asks_first()
     {
-        // A plate, a boss moved, and a join of the two; then the join moved (called fillet below, as any step after it). Delete the moved boss.
+        // Rewritten with D2's delete (F3b). With inputs by id alone (F3a) the join's tool was left missing; now the join
+        // is handed what the deleted move worked on, its base, and the maker is asked first.
+        // A plate, a boss moved, and a join of the two, as a new Join makes it; then the join moved. Delete the moved boss.
         var s = Add(AppState.Empty, "part.box", "part.cylinder", "op.move", "op.join", "op.move");
         var nodes = s.Graph.Nodes;
-        var (plate, moved, join, fillet) = (nodes[0].Id, nodes[2].Id, nodes[3].Id, nodes[4].Id);
-        s = Commands.SetArgument(s, join, "target", Ref(plate));
-        s = Commands.SetArgument(s, join, "tool", Ref(moved));
-        Assert.IsType<PartValue>((await Settled(s)).ResultOf(fillet));
+        var (plate, boss, moved, join, last) = (nodes[0].Id, nodes[1].Id, nodes[2].Id, nodes[3].Id, nodes[4].Id);
+        Assert.Equal(Ref(plate), s.Graph[join].Arguments["target"]); // the nearest solid above the tool, off its chain
+        Assert.Equal(Ref(moved), s.Graph[join].Arguments["tool"]);
+        Assert.IsType<PartValue>((await Settled(s)).ResultOf(last));
+
+        var plan = Deleting.Plan(s.Graph, Registry, moved)!;
+        Assert.True(plan.Asks);
+        Assert.Equal("Delete node 3? node 4's tool will be node 2 instead.", Deleting.Question(s.Graph, Registry, plan));
 
         var graph = s.Graph;
         s = Commands.DeleteNode(s, moved);
         Assert.Null(s.Graph.Find(moved));
-        Assert.False(s.Graph[join].Arguments.ContainsKey("tool")); // missing: not the cylinder now before it, and not left pointing at nothing
+        Assert.Equal(Ref(boss), s.Graph[join].Arguments["tool"]); // the move's base: the cylinder it moved
         Assert.Equal(Ref(plate), s.Graph[join].Arguments["target"]);
-        Assert.Equal(Ref(join), s.Graph[fillet].Arguments["shape"]); // nothing else is touched
+        Assert.Equal(Ref(join), s.Graph[last].Arguments["shape"]); // nothing else is touched
         Assert.Same(graph, Commands.Undo(s).Graph); // one step
+        Assert.IsType<PartValue>((await Settled(s)).ResultOf(last));
+    }
 
+    [Fact]
+    public async Task Deleting_a_node_with_no_base_leaves_the_inputs_that_used_it_missing_and_each_node_says_what_it_needs()
+    {
+        // The cylinder itself: a source, with nothing to hand on. The move that used it is left missing, loudly.
+        var s = Add(AppState.Empty, "part.box", "part.cylinder", "op.move", "op.join");
+        var nodes = s.Graph.Nodes;
+        var (boss, moved, join) = (nodes[1].Id, nodes[2].Id, nodes[3].Id);
+        var plan = Deleting.Plan(s.Graph, Registry, boss)!;
+        Assert.Equal("Delete node 2? node 3 will have nothing to move.", Deleting.Question(s.Graph, Registry, plan));
+        s = Commands.DeleteNode(s, boss);
+        Assert.False(s.Graph[moved].Arguments.ContainsKey("shape")); // missing: not the box now before it, and not left pointing at nothing
         var after = await Settled(s);
-        var error = Assert.IsType<ErrorValue>(after.ResultOf(join));
+        var error = Assert.IsType<ErrorValue>(after.ResultOf(moved));
         Assert.Equal("swarf.missing-argument", error.Code);
-        Assert.Equal("Join needs Tool.", error.Message);
-        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(after.ResultOf(fillet)).Code);
+        Assert.Equal("Move needs Shape.", error.Message);
+        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(after.ResultOf(join)).Code);
     }
 
     [Fact]
@@ -214,8 +262,10 @@ public sealed class InputsByIdTests
     }
 
     [Fact]
-    public async Task Deleting_what_an_if_or_a_loop_works_on_takes_its_From_away_and_what_used_it_says_so()
+    public async Task Deleting_what_an_if_or_a_loop_works_on_leaves_its_From_missing_and_the_loop_says_so()
     {
+        // Rewritten with D2's delete (F3b): From may be left out, so taking it away was quiet unless something used it.
+        // Now it is an explicit missing input, and the loop says what it worked on was deleted.
         var s = Add(AppState.Empty, "part.box", "flow.repeat");
         var (box, loop) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         s = Commands.AddInto(s, Registry, "op.move", loop, "body");
@@ -224,27 +274,34 @@ public sealed class InputsByIdTests
         Assert.Equal(Ref(loop), s.Graph[move].Arguments["shape"]);
 
         s = Commands.DeleteNode(s, box);
-        Assert.False(s.Graph[loop].Arguments.ContainsKey("from"));
+        Assert.Equal(new Missing("the Box it used", "the Box it used"), s.Graph[loop].Arguments["from"]);
         Assert.Equal(Ref(loop), s.Graph[move].Arguments["shape"]); // still the running result, which now has nothing to start from
         var after = await Settled(s);
         var error = Assert.IsType<ErrorValue>(after.ResultOf(loop));
-        Assert.Contains("From", error.Message, StringComparison.Ordinal);
+        Assert.Equal("From needs a value: the Box it used was deleted.", error.Message);
+        Assert.True(Assert.IsType<ErrorValue>(after.ResultOf(move)).IsNotRun);
     }
 
     [Fact]
-    public async Task An_input_with_a_default_keeps_its_reference_and_fails_loudly_rather_than_fall_back_to_the_default()
+    public async Task An_input_with_a_default_becomes_a_missing_input_and_fails_loudly_rather_than_fall_back_to_the_default()
     {
-        // A box whose length is a number node's. Taken away, the length would be the default 10 mm without a word: a
-        // result quietly shown as right. So that input is left as it is, and the box says what it used has gone.
+        // Rewritten with D2's delete (F3b). A box whose length is a number node's. Taken away, the length would be the
+        // default 10 mm without a word: a result quietly shown as right. With inputs by id alone (F3a) the input kept
+        // its reference to the node that had gone; now it is an explicit missing input, which says what it was and never
+        // works out to the default, and no reference to a node that isn't there is left in the graph.
         var s = Add(AppState.Empty, "value.number", "part.box");
         var (width, box) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         s = Commands.Rename(s, width, "width");
         s = Commands.SetArgument(s, box, "length", Ref(width));
+        var plan = Deleting.Plan(s.Graph, Registry, width)!;
+        Assert.Equal("Delete width? node 2's length will be missing.", Deleting.Question(s.Graph, Registry, plan));
         s = Commands.DeleteNode(s, width);
-        Assert.Equal(Ref(width), s.Graph[box].Arguments["length"]);
+        Assert.Equal(new Missing("width", "width"), s.Graph[box].Arguments["length"]);
+        Assert.Equal("Box: (missing: was width) × 10 mm × 10 mm", Row(s, box));
+        Core.Files.GraphFile.Read(Core.Files.GraphFile.Write(s.Graph)); // it saves, and opens
         var error = Assert.IsType<ErrorValue>((await Settled(s)).ResultOf(box));
-        Assert.Equal("swarf.missing-node", error.Code);
-        Assert.Contains("Length", error.Message, StringComparison.Ordinal);
+        Assert.Equal("swarf.missing-input", error.Code);
+        Assert.Equal("Length needs a length: width was deleted.", error.Message);
     }
 
     // ----- Worked case 9: the first node of a block
@@ -309,18 +366,19 @@ public sealed class InputsByIdTests
     }
 
     [Fact]
-    public async Task Case_9_in_a_functions_body_the_first_node_has_no_node_before_it_and_says_what_it_needs()
+    public async Task Case_9_in_a_functions_body_the_first_node_takes_the_functions_first_input()
     {
-        // That it should take the function's first input, where that fits, is D2's rule 1 (F3b). Until then it is left
-        // missing, loudly: never a guess.
+        // Rewritten with D2's rule 1 (F3b): it was left missing, loudly, until the rule that gives it the function's
+        // first input, where that fits. There is still no node before it: the input isn't a node.
         var s = Commands.NewFunction(AppState.Empty, "Round");
         s = Commands.AddNode(s, Registry, "op.fillet");
         var fillet = Tree.Nodes(s)[0];
-        Assert.False(fillet.Arguments.ContainsKey("shape"));
-        Assert.False(fillet.Arguments.ContainsKey("edges"));
+        Assert.Equal(new Input("shape"), fillet.Arguments["shape"]);
+        Assert.Equal(new Input("shape"), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
         Assert.Null(Tree.Before(s.Graph, fillet.Id));
+        // The preview has no default for a solid to work on, and says so.
         var error = Assert.IsType<ErrorValue>((await Settled(s)).ResultOf(fillet.Id));
-        Assert.Equal("Fillet needs Shape.", error.Message);
+        Assert.Contains("no default to preview with", error.Message, StringComparison.Ordinal);
     }
 
     // ----- Worked case 12, as far as F3a goes: the loop a duplicate would copy
@@ -343,7 +401,7 @@ public sealed class InputsByIdTests
         var s = await Settled(AppState.Empty with { Graph = graph });
         Assert.Equal(6000 - 3 * Math.PI * 4 * 5, Assert.IsType<PartValue>(s.ResultOf(loop.Id)).Part.Volume, 3);
         Assert.Equal("Repeat: 3", Row(s, loop.Id)); // from the plate, the node before: joined by the rail
-        Assert.Equal("Cut: target holes, tool the node before", Row(s, hole.Id)); // the running result, by the loop's name
+        Assert.Equal("Cut: target holes", Row(s, hole.Id)); // the running result, by the loop's name; its tool, the lead, is the node before
         var read = Core.Files.GraphFile.Read(Core.Files.GraphFile.Write(graph));
         Assert.Equal(Ref(plate.Id), read[loop.Id].Arguments["from"]);
         Assert.Equal(Ref(loop.Id), read[hole.Id].Arguments["target"]);

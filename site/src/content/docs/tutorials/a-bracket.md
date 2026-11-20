@@ -40,8 +40,10 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
    A cylinder is centred on the origin, so half of it is below the plate.
 9. Add a **Move** after it: set **By** to `0`, `0`, `7`. It moves the node before it, the boss, up so it sits on the
    plate.
-10. Add a **Join**. Its **Target** is the solid the tool is joined to: choose the fillet node (node 2) from the list. Its
-    **Tool** is the moved boss: choose it from the Tool list, where the node before is marked with an arrow (↑).
+10. Add a **Join**. It needs no setting up: its **Tool** is the node before it, the moved boss, and its **Target** the
+    nearest solid above that the boss wasn't made from, the plate with its rounded corners (node 2). That's the order
+    you built them in: the body, then the tool, then Join. Look in the inspector to see both, the node before marked
+    with an arrow (↑). If a Join or a Cut ever has the two the wrong way round, **Swap target and tool** exchanges them.
 
 ![The graph with five nodes, the join selected: the plate with its rounded corners and the boss on top.](../../../assets/generated/screens/bracket-boss.png)
 
@@ -50,8 +52,8 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 ## The hole
 
 11. Add a **Cylinder**, **Radius** `7`, **Height** `60`, named `bore`: tall enough to pass right through.
-12. Add a **Cut**: **Target** the join (node 5), **Tool** the bore, the node before it (↑ in the list). The bore is cut
-    from the bracket.
+12. Add a **Cut**. Again its **Tool** is the node before it, the bore, and its **Target** the solid above that, the join
+    (node 5): the bore is cut from the bracket.
 
 Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows what was taken away.
 
@@ -66,7 +68,8 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 
 14. Add a **Box**, `40` × `6` × `20`, named `slot`.
 15. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
-16. Add a **Cut**: **Target** the rounded fillet (node 8), **Tool** the moved slot. Name it `bracket`.
+16. Add a **Cut**. Its tool is the moved slot and its target the rounded bracket (node 8), the nearest solid above that
+    isn't the slot or its move. Name it `bracket`.
 
 ![The finished bracket: rounded plate, boss with its bore, and the slot.](../../../assets/generated/screens/bracket-finished.png)
 
@@ -76,6 +79,14 @@ The finished bracket is **32,311 mm³**.
 
 Select the plate and set its **Length** to `100`. Every node after it follows: the corners are still rounded (the
 fillet's rule finds the new edges), and the boss and slot stay in place. Undo with **Ctrl+Z**.
+
+Now add a step in the middle. Select the first fillet (node 2) and add a **Chamfer**. It bevels the top edges of the
+rounded plate, and because it carries that solid on, it takes its place for what comes after: a message says
+"1 input now uses chamfer1: join1's target". (Swarf named the join `join1`, and the first fillet `fillet1`, when nodes
+further down came to use them.) The boss is now joined to the chamfered plate, and everything below follows. **Put
+back** in the message would leave the join on the plain rounded plate; Ctrl+Z undoes the lot. Then select the chamfer
+and press **Delete**: Swarf asks first, "Delete chamfer1? join1 will join to fillet1 instead", and deleting it puts
+the bracket back as it was.
 
 ## Print it
 
