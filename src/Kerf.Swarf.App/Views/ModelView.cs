@@ -1130,7 +1130,7 @@ public sealed class ModelView : UserControl
             }
             else
             {
-                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph[shown.Node].Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
             }
 
             if (Explosion() > 0)
