@@ -81,13 +81,48 @@ public sealed record SketchView(
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
 
-    /// <summary>The view of a node, if it's a sketch whose drawing can be read and built.</summary>
+    /// <summary>The view of a node, if it's a sketch whose drawing can be read and built. Worked out once for each graph,
+    /// its results, the node and what's selected: sketch mode asks for it as the pointer moves (the preview, what a click
+    /// would infer, the toolbar), and solving the sketch each time would make it lag in the browser.</summary>
     public static SketchView? Of(AppState s, NodeId id)
     {
         if (s.Graph.Find(id) is not { Node: { Operation: Flow.Sketch } node })
         {
             return null;
         }
+
+        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
+            : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
+            : [];
+        var which = string.Join('\n', selected.Order(StringComparer.Ordinal));
+        var known = Views.GetOrCreateValue(s.Graph);
+        lock (known)
+        {
+            if (known.FirstOrDefault(k => ReferenceEquals(k.Results, s.Results) && ReferenceEquals(k.ResultsOf, s.ResultsOf) && k.Node == id && k.Selected == which) is { Results: not null } hit)
+            {
+                return hit.View;
+            }
+        }
+
+        var view = Solve(s, node, selected);
+        lock (known)
+        {
+            if (known.Count >= 16)
+            {
+                known.RemoveAt(0);
+            }
+
+            known.Add((s.Results, s.ResultsOf, id, which, view));
+        }
+
+        return view;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Graphs.Graph,
+        List<(IReadOnlyDictionary<NodeId, Value> Results, Core.Graphs.Graph ResultsOf, NodeId Node, string Selected, SketchView? View)>> Views = new();
+
+    private static SketchView? Solve(AppState s, Core.Graphs.Node node, HashSet<string> selected)
+    {
 
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
@@ -109,11 +144,8 @@ public sealed record SketchView(
             return null;
         }
 
-        // What's selected: in sketch mode, its selection; else the node selected in the graph, if it's one of this sketch's
-        // (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
-            : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
-            : [];
+        // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
+        // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
         return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
     }
 
