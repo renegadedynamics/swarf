@@ -348,7 +348,7 @@ public sealed class SelectorEditorUiTests
         var own = Find<ComboBox>(looped, "Source.edges.shape");
         Assert.Equal("↑ stepped: its running result (node 2)", own.SelectedItem!.ToString());
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(looped, "Count.edges").Text);
-        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Size); // the last pass's: the top after one bevel
+        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Around.Size); // the last pass's: the top after one bevel
     }
 
     [AvaloniaFact]

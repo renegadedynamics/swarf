@@ -1103,7 +1103,7 @@ written inline in an argument.
     `count`; `types`, the geometry types' keys, each once, in order; `box`, the box round the whole selection, by its
     `centre` and `size` in millimetres; and, for a selection of one flat face, `frame`, its frame's `x` and `normal`
     (C20: the two directions F9 kept as `fx` and `fn`; the plan's example has only an x). It is an object with each
-    part under its own name so that F7 can add what it remembers of each element (`elements`, with their margins)
+    part under its own name so that F7 can add what it remembers of each element (`elements`)
     beside these, and the frame anything more, without changing what is here. The content and the thresholds are
     still those of the fingerprint: a different count or type, a centre or a size moved by more than the selection's
     own size (and a millimetre), or a frame turned by more than 30°, warns (`swarf.selection-changed`).
@@ -1225,31 +1225,40 @@ written inline in an argument.
     place and checked as any argument is; an edge or a round face given there stands for its axis, as anywhere an axis
     goes. Not a selector written into the step: a selection inside a selection's axis is refused. The text reads and
     writes `.ParallelTo(@pivot)`; the export writes the axis's own C#.
-  - **`expect` remembers each element** (`Expectation.Elements`, `Element`): up to 64, the first of the selection in
-    the solid's order, each with its geometry type; its `centre` and `size` as fractions of the shape's bounding box (0
-    at its low side, 1 at its high side, an axis the box has no size in counting as 0); its `margin`, half the
-    fractional distance, when made, to the nearest element of the shape it wasn't that looks like it (the same type,
-    its size within a half), and at most a tenth of the box (`WidestMargin`); and `at`, its centre in millimetres:
+  - **`expect` remembers each element, and is checked against the shape as it is now** (`Expectation.Elements`,
+    `Element`, `Extent`; as changed with the review of F7, 20 November 2026, which found the first build's margins let a
+    different selection pass four ways and warned at ordinary changes). Stored is only what was: the shape's box,
+    `shape`, once; and for a selection of up to 64, each element's geometry type, `at` (its box's centre) and `size`
+    (its box's extent along X, Y and Z), in millimetres, each on a line of its own. Throughout `expect`, `at` and `size`
+    mean exactly that. Beyond 64, no element is held, and `box` (the box round them all) stands in their place; an
+    `expect` holding both, or neither, is refused, as is anything unknown:
 
     ```json
-    "elements": [ { "type": "line", "centre": [0, 0, 0.5], "size": [0, 0, 1], "margin": 0.1, "at": [-40, -25, 0] } ]
+    "expect": { "count": 2, "types": ["circle"], "shape": {"at": [0, 0, 0], "size": [200, 50, 5]},
+                "elements": [
+                  {"type": "circle", "at": [0, 0, 2.5], "size": [6, 6, 0]},
+                  {"type": "circle", "at": [15, 0, 2.5], "size": [6, 6, 0]}
+                ] }
     ```
 
-    It is required, as every part but `frame` is, and checked: as many as were selected (to 64), each of a type the
-    selector says, fractions within the box, a margin within its bounds. **It warns** (`swarf.selection-changed`) when
-    the count or the types differ, or when the elements, matched to the remembered ones nearest first (the closest
-    pair of the same type, then the closest of what is left), include one that moved by more than its margin or whose
-    size changed by more than a half, both as fractions of the box; or when a face's frame has turned (as F9 made it).
-    The box round the whole selection is still written, and no longer warns: it let a look-alike nearby pass, and warned
-    at a box made taller. So a box made taller, wider or moved never warns of what was selected of it; a numbered pick
-    that lands on other edges always does; a pick that swaps to an identical hole 15 mm away on a 200 mm plate does
-    (its margin is 7.5 mm). A selection of more than 64 is checked by its count, its types and its first 64. One cost,
-    said plainly: an element that keeps its place in millimetres while the solid grows round it moves as a fraction of
-    the box, so a hole kept 30 mm from the middle of a plate made twice as long warns, loud and to be remembered,
-    never silent.
+    **It warns** (`swarf.selection-changed`) when the count or the types differ; or when the remembered elements
+    aren't given back by the shape as it is now: the selection is the same if, in some frame, every remembered
+    element's best match among **all** the shape's elements of its type (selected or not) is selected, each a different
+    one. The best match is the nearest the place it maps to; of several at that one place, the nearest in size (the two
+    circles at a stepped shaft's shoulder). The frames: millimetres as they are, and fractions of the shape's box, in
+    each of which the match must also be plain (no other like it within twice the distance); and frames that count
+    only where they carry every element exactly onto one like it: an end, the centre or the fraction of the box kept
+    along each axis, and, where the box's sizes are those it had in another order, the quarter turns that carry them so.
+    Beyond 64, it warns when the box round the selection isn't what it was in any of those frames (to a hundredth of
+    the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a look-alike added
+    later, or one that shares a centre, warns; holes kept in place or dimensioned from an end, top edges at any length,
+    a part moved or turned a quarter as a whole, don't. Said plainly: a part turned by any other angle warns, and is
+    remembered anew; so does a half turn of a part about its own box's axis, indistinguishable from a swap on a
+    symmetric part. What it says names, for each remembered element not given back, where it was and what is selected
+    in its place, and never that an element moved.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
-    element that moved, grew or has nothing like it now, where it was when made (a point, `PlaceSource.WasSelected`)
-    and, where it is matched, the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
+    remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
+    and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
     as C24 draws a problem's places: what it selects now solid in the warning's colour; where it was, at that point,
     dashed and quieter; never colour alone, a legend line for each ("…: what its selector selects now, unlike when it
     was made", "…: where that selection was when its selector was made"), in both themes; the inspector lists them

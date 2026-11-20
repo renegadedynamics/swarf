@@ -299,13 +299,13 @@ public sealed class SelectorTextTests
         var again = await tools.Set("rounded", Args(("edges", await Printed(tools, "rounded", "edges")), ("radius", "2 mm")), Token);
         Assert.DoesNotContain("edges selects", again, StringComparison.Ordinal); // it wasn't set: nothing to say of it
         Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
-        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
 
         // Remembering anew is its own act, and says what changed.
         var remembered = await tools.Remember("rounded", cancellationToken: Token);
         Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line at (0, -10, -5) mm now at", remembered, StringComparison.Ordinal);
         Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
-        Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
         // Again, there is nothing to do, and it says so; no undo step is made of nothing.
         var undos = w.State.History.Undo.Count;
         Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 4 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
@@ -313,7 +313,7 @@ public sealed class SelectorTextTests
 
         // One undo step for the remembering: back to the selector that warned.
         w.Apply(Commands.Undo);
-        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
 
         // What can't be remembered says why; an input that holds no selector, and a node with none, are refused.
         Assert.Contains("edges: nothing is chosen yet (edges(…: unset)), so there is nothing to remember.",
@@ -537,13 +537,13 @@ public sealed class SelectorTextTests
         var said = await tools.Add("op.chamfer", Args(("edges", "edges(@stepped: .GroupBy(Axis.Z).Last())"), ("length", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
         Assert.Contains("edges selects 4 edges, and remembers them.", said, StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
-        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size); // the last pass's, not the first's 30 × 20
+        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size); // the last pass's, not the first's 30 × 20
 
         // One more pass: what the last pass selects is a little smaller again, within what a selector lets pass; and
         // remembering anew takes the last pass's, saying so.
         Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
         Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
-        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size);
+        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
     }
 
     [Fact]

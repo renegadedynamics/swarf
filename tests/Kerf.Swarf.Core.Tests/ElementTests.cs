@@ -10,13 +10,16 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// What a selector selected when made, element by element (D6 of docs/format-4.md): each element's place and size
-/// relative to the shape's box, with a margin of half the distance to the nearest look-alike it wasn't, and at most a
-/// tenth of the box. The tests D6 names fix the behaviour: a swap to a look-alike warns, a box made taller, wider or
-/// moved doesn't.
+/// What a selector selected when made, element by element (D6 of docs/format-4.md), checked against the shape as it is
+/// now: each remembered element's best match among all the shape's elements must be one selected, each a different one,
+/// in some frame (millimetres as they are; fractions of the shape's box; an end of the box kept; a quarter turn). The
+/// review of F7's cases are kept exactly: four ways a different selection passed in silence under the margins, which
+/// must all warn, and ordinary changes that warned falsely, which must all be quiet.
 /// </summary>
 public sealed class ElementTests
 {
+    // Kerf's boxes and cylinders are centred on the origin: a plate 5 mm thick has its top at z = 2.5.
+
     private static Expectation Of(Part part, Selects of, IReadOnlyList<int> numbers) =>
         of == Selects.Edges
             ? Expectation.Of(new ShapeList<Edge>(numbers.Select(n => part.Edges()[n])), part)
@@ -25,71 +28,330 @@ public sealed class ElementTests
     private static IEnumerable<int[]> Pairs(int count) =>
         from a in Enumerable.Range(0, count) from b in Enumerable.Range(0, count) where a < b select new[] { a, b };
 
-    // The rule before F7: one box round the whole selection, which may move or grow by its own size (and a millimetre).
-    private static bool BoxAlone(Expectation then, Expectation now) =>
-        now.Count == then.Count && now.Types.SequenceEqual(then.Types) &&
-        Distance(now.Centre, then.Centre) <= Math.Max(1, Length(then.Size)) && Distance(now.Size, then.Size) <= Math.Max(1, Length(then.Size));
+    // The centre of an element's box, and its size, in millimetres.
+    private static double[] At(Shape s) => Extent.Of(s.Bounds()).At;
 
-    private static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
+    private static double[] Size(Shape s) => Extent.Of(s.Bounds()).Size;
 
-    private static double Length(double[] v) => Math.Sqrt(v.Sum(x => x * x));
+    private static bool Near(double[] a, double x, double y, double z) => Math.Abs(a[0] - x) < 1e-3 && Math.Abs(a[1] - y) < 1e-3 && Math.Abs(a[2] - z) < 1e-3;
+
+    // The edges of a part that are circles centred at a point, of a radius if given: a hole's rim.
+    private static int[] Circles(Part part, double x, double y, double z, double? radius = null) =>
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Circle && Near(At(p.e), x, y, z) &&
+                                                             (radius is not { } r || Math.Abs(Size(p.e)[0] - 2 * r) < 1e-3)).Select(p => p.i)];
+
+    private static int Rim(Part part, double x, double z, double? radius = null) => Assert.Single(Circles(part, x, 0, z, radius));
+
+    // The edges of a part's top face's outer boundary, at a height: the lines there.
+    private static int[] TopLines(Part part, double z) =>
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Line && Math.Abs(Size(p.e)[2]) < 1e-6 && Math.Abs(At(p.e)[2] - z) < 1e-3).Select(p => p.i)];
+
+    private static Part Drilled(Part plate, params double[] xs)
+    {
+        foreach (var x in xs)
+        {
+            plate = plate.Subtract(new Location(new Point3D(x, 0, 0)) * new Cylinder(3, 20)).Value;
+        }
+
+        return plate;
+    }
+
+    private static void Warns(Expectation then, Expectation now, string what = "edges", string? saying = null)
+    {
+        var difference = then.Differences(now, what);
+        Assert.True(difference is not null, $"no warning: {then} remembered, {now} selected");
+        if (saying is not null)
+        {
+            Assert.Contains(saying, difference);
+        }
+    }
+
+    private static void Quiet(Expectation then, Expectation now, string what = "edges", string? label = null)
+    {
+        var difference = then.Differences(now, what);
+        Assert.True(difference is null, $"{label}: {difference}");
+    }
+
+    // ----- Four ways a different selection passed in silence under the margins: each warns now
+
+    [Theory]
+    [InlineData(8.0, 10.0)]
+    [InlineData(10.0, 8.0)]
+    public void At_a_stepped_shafts_shoulder_the_inside_corner_and_the_outer_edge_are_told_apart(double remembered, double selected)
+    {
+        // A shaft of 20 mm diameter, 40 long (z from -20 to 20), stepped down to 16 mm for 30 more (z from 20 to 50). At
+        // the shoulder, z = 20, two circles share a centre: the r10 outer edge and the r8 inside corner, the classic choice
+        // of which to fillet. Either remembered, and the other selected, warns, saying their sizes, as their places are one.
+        Part shaft = new Cylinder(10, 40);
+        shaft = shaft.Add(new Location(new Point3D(0, 0, 35)) * new Cylinder(8, 30)).Value;
+        var then = Of(shaft, Selects.Edges, [Assert.Single(Circles(shaft, 0, 0, 20, remembered))]);
+        var now = Of(shaft, Selects.Edges, [Assert.Single(Circles(shaft, 0, 0, 20, selected))]);
+        Warns(then, now, saying: $"the circle of {2 * selected} × {2 * selected} × 0 mm at (0, 0, 20) mm in place of the one of {2 * remembered} × {2 * remembered} × 0 mm there");
+        Quiet(then, then);
+    }
+
+    [Fact]
+    public void A_counterbores_floor_rim_and_its_holes_mouth_are_told_apart()
+    {
+        // A 60 × 40 × 10 plate (z from -5 to 5), a counterbore r6 3 mm deep (its floor at z = 2) over a hole r3 through: at
+        // the floor, the counterbore's corner and the hole's mouth share a centre.
+        Part plate = new Box(60, 40, 10);
+        plate = plate.Subtract(new Location(new Point3D(0, 0, 3.5)) * new Cylinder(6, 3)).Value.Subtract(new Cylinder(3, 20)).Value;
+        var corner = Of(plate, Selects.Edges, [Assert.Single(Circles(plate, 0, 0, 2, 6))]);
+        var mouth = Of(plate, Selects.Edges, [Assert.Single(Circles(plate, 0, 0, 2, 3))]);
+        Warns(corner, mouth);
+        Warns(mouth, corner);
+    }
+
+    [Fact]
+    public void A_look_alike_that_appears_later_and_takes_the_pick_warns()
+    {
+        // A 200 mm plate with one hole, at x = 0, its top rim remembered; an identical hole added 12 mm away, and the pick
+        // lands on its rim. The hole at 0 is still there, unselected: its best match isn't selected.
+        Part plate = new Box(200, 50, 5);
+        var one = Drilled(plate, 0);
+        var two = Drilled(plate, 0, 12);
+        var then = Of(one, Selects.Edges, [Rim(one, 0, 2.5)]);
+        Warns(then, Of(two, Selects.Edges, [Rim(two, 12, 2.5)]), saying: "the circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm");
+        Quiet(then, Of(two, Selects.Edges, [Rim(two, 0, 2.5)]));
+    }
+
+    [Fact]
+    public void A_plate_grown_from_200_to_600_mm_warns_when_a_numbered_pick_moves_to_the_neighbouring_hole()
+    {
+        // Holes 15 mm apart on a 200 mm plate; the plate made 600 mm (the holes stay where they are, at 0 and 15) and a pick
+        // moves to the neighbour. Every fraction of the box shrinks to a third, so a margin from the past let it pass.
+        Part plate = new Box(200, 50, 5), longer = new Box(600, 50, 5);
+        var (before, after) = (Drilled(plate, 0, 15), Drilled(longer, 0, 15));
+        foreach (var (from, to) in new[] { (0.0, 15.0), (15.0, 0.0) })
+        {
+            Warns(Of(before, Selects.Faces, [Bore(before, from)]), Of(after, Selects.Faces, [Bore(after, to)]), "faces");
+            Warns(Of(before, Selects.Edges, [Rim(before, from, 2.5)]), Of(after, Selects.Edges, [Rim(after, to, 2.5)]));
+            Quiet(Of(before, Selects.Edges, [Rim(before, from, 2.5)]), Of(after, Selects.Edges, [Rim(after, from, 2.5)]));
+        }
+
+        // And on a row of five, 0 to 60 mm: a pick moving to either neighbour warns, from any hole. (As fractions, the hole at
+        // 45 now sits nearest where 60 was: the fraction alone isn't trusted where another hole is about as near.)
+        double[] row = [0, 15, 30, 45, 60];
+        var (five, fiveLonger) = (Drilled(plate, row), Drilled(longer, row));
+        for (var k = 0; k < row.Length; k++)
+        {
+            Quiet(Of(five, Selects.Edges, [Rim(five, row[k], 2.5)]), Of(fiveLonger, Selects.Edges, [Rim(fiveLonger, row[k], 2.5)]), label: $"hole at {row[k]}");
+            foreach (var n in new[] { k - 1, k + 1 }.Where(n => n >= 0 && n < row.Length))
+            {
+                Warns(Of(five, Selects.Edges, [Rim(five, row[k], 2.5)]), Of(fiveLonger, Selects.Edges, [Rim(fiveLonger, row[n], 2.5)]));
+            }
+        }
+
+        static int Bore(Part part, double x) =>
+            Assert.Single(part.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder && Near(At(p.f), x, 0, 0)).Select(p => p.i));
+    }
+
+    [Fact]
+    public void Beyond_64_elements_rims_swapped_for_others_warn_by_the_box_round_them()
+    {
+        // A plate drilled with 70 holes: their 70 top rims selected, then the 65th to 70th swapped for those holes' bottom
+        // rims. No element is held beyond 64; the box round them all, as it was in some frame, is what is checked, and it
+        // now reaches the bottom.
+        Part plate = new Box(400, 40, 4);
+        var xs = Enumerable.Range(0, 70).Select(i => -190 + i * 5.5).ToArray();
+        foreach (var x in xs)
+        {
+            plate = plate.Subtract(new Location(new Point3D(x, 0, 0)) * new Cylinder(1, 20)).Value;
+        }
+
+        var tops = xs.Select(x => Rim(plate, x, 2)).ToArray();
+        var then = Of(plate, Selects.Edges, tops);
+        Assert.Null(then.Elements);
+        Assert.NotNull(then.Box);
+        Warns(then, Of(plate, Selects.Edges, [.. tops.Take(64), .. xs.Skip(64).Select(x => Rim(plate, x, -2))]), saying: "spanning");
+        Quiet(then, then);
+        Quiet(then, Of(plate, Selects.Edges, [.. tops.Reverse()]));
+    }
+
+    // ----- Ordinary changes that warned falsely: each is quiet now
+
+    [Theory]
+    [InlineData(210.0)]
+    [InlineData(260.0)]
+    public void A_row_of_12_holes_at_a_15_mm_pitch_from_one_end_is_quiet_when_the_plate_grows(double length)
+    {
+        // Twelve holes 15 mm apart, dimensioned from the plate's left end (x = -L/2 + 15k, k = 1 to 12), on a 200 mm plate
+        // made 210 or 260 mm: each hole keeps its place from that end. At 260 every hole has moved 30 mm, two pitches, so
+        // the hole two along now stands where each was: the frame that keeps the left end gives each back exactly.
+        static Part Row(double l) => Drilled(new Box(l, 50, 5), [.. Enumerable.Range(1, 12).Select(k => -l / 2 + 15 * k)]);
+        var (before, after) = (Row(200), Row(length));
+        int[] Rims(Part part, double l, IEnumerable<int> ks) => [.. ks.Select(k => Rim(part, -l / 2 + 15 * k, 2.5))];
+        for (var k = 1; k <= 12; k++)
+        {
+            Quiet(Of(before, Selects.Edges, Rims(before, 200, [k])), Of(after, Selects.Edges, Rims(after, length, [k])), label: $"hole {k}");
+        }
+
+        Quiet(Of(before, Selects.Edges, Rims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, Rims(after, length, Enumerable.Range(1, 12))));
+        // A neighbour still warns.
+        Warns(Of(before, Selects.Edges, Rims(before, 200, [5])), Of(after, Selects.Edges, Rims(after, length, [6])));
+    }
+
+    [Fact]
+    public void Holes_40_mm_either_side_of_the_centre_are_quiet_when_the_plate_goes_from_100_to_150_mm()
+    {
+        // Holes at ±40 mm from the centre, which stay there; and the words never say one moved when it didn't (the margins
+        // said "the circle at (-40, 0, 2.5) mm now at (-40, 0, 2.5) mm").
+        var (before, after) = (Drilled(new Box(100, 50, 5), -40, 40), Drilled(new Box(150, 50, 5), -40, 40));
+        foreach (var set in new[] { new[] { -40.0 }, [40.0], [-40.0, 40.0] })
+        {
+            Quiet(Of(before, Selects.Edges, [.. set.Select(x => Rim(before, x, 2.5))]), Of(after, Selects.Edges, [.. set.Select(x => Rim(after, x, 2.5))]));
+        }
+
+        // Swapped, it says what is so: the one at 40 selected in place of the one at -40, and nothing moved.
+        var swapped = Of(before, Selects.Edges, [Rim(before, -40, 2.5)]).Differences(Of(after, Selects.Edges, [Rim(after, 40, 2.5)]), "edges");
+        Assert.NotNull(swapped);
+        Assert.Contains("the circle at (40, 0, 2.5) mm in place of the one at (-40, 0, 2.5) mm", swapped);
+        Assert.DoesNotContain("now at", swapped);
+    }
+
+    [Fact]
+    public void A_plates_four_top_edges_are_quiet_when_the_plate_under_a_boss_goes_from_20_to_60_mm_tall()
+    {
+        // A 100 × 60 plate 20 mm tall (z from -10 to 10) with a boss r10, 15 tall, standing on it; the plate made 60 mm tall
+        // (z from -30 to 30), the boss still on its top. The plate's four top edges move up 20 mm with its top.
+        static Part Plate(double h) => ((Part)new Box(100, 60, h)).Add(new Location(new Point3D(0, 0, h / 2 + 7.5)) * new Cylinder(10, 15)).Value;
+        var (before, after) = (Plate(20), Plate(60));
+        Assert.Equal(4, TopLines(before, 10).Length);
+        Quiet(Of(before, Selects.Edges, TopLines(before, 10)), Of(after, Selects.Edges, TopLines(after, 30)));
+        foreach (var (was, now) in TopLines(before, 10).Zip(TopLines(after, 30)))
+        {
+            Quiet(Of(before, Selects.Edges, [was]), Of(after, Selects.Edges, [now]));
+        }
+    }
+
+    [Fact]
+    public void One_hole_30_mm_from_an_end_is_quiet_when_the_plate_goes_from_100_to_200_mm()
+    {
+        var (before, after) = (Drilled(new Box(100, 50, 5), -50 + 30), Drilled(new Box(200, 50, 5), -100 + 30));
+        Quiet(Of(before, Selects.Edges, [Rim(before, -20, 2.5)]), Of(after, Selects.Edges, [Rim(after, -70, 2.5)]));
+        Quiet(Of(before, Selects.Faces, [.. before.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => p.i)]),
+              Of(after, Selects.Faces, [.. after.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => p.i)]), "faces");
+    }
+
+    [Theory]
+    [InlineData(40.0)]
+    [InlineData(100.0)]
+    [InlineData(200.0)]
+    [InlineData(600.0)]
+    public void A_plates_top_edges_are_quiet_at_any_length(double length)
+    {
+        Part before = new Box(100, 50, 5), after = new Box(length, 50, 5);
+        Quiet(Of(before, Selects.Edges, TopLines(before, 2.5)), Of(after, Selects.Edges, TopLines(after, 2.5)));
+        foreach (var (was, now) in TopLines(before, 2.5).Zip(TopLines(after, 2.5)))
+        {
+            Quiet(Of(before, Selects.Edges, [was]), Of(after, Selects.Edges, [now]), label: $"edge {was}");
+        }
+    }
+
+    [Fact]
+    public void A_plate_made_wider_is_quiet()
+    {
+        var (before, after) = (Drilled(new Box(100, 50, 5), -20, 20), Drilled(new Box(100, 80, 5), -20, 20));
+        Quiet(Of(before, Selects.Edges, TopLines(before, 2.5)), Of(after, Selects.Edges, TopLines(after, 2.5)));
+        Quiet(Of(before, Selects.Edges, [Rim(before, 20, 2.5)]), Of(after, Selects.Edges, [Rim(after, 20, 2.5)]));
+        Quiet(Of(before, Selects.Edges, [.. TopLines(before, 2.5), Rim(before, -20, 2.5)]), Of(after, Selects.Edges, [.. TopLines(after, 2.5), Rim(after, -20, 2.5)]));
+    }
+
+    [Fact]
+    public void A_bracket_whose_height_changes_is_quiet_for_its_fillets_edges()
+    {
+        // The bracket example's shape: an 80 × 50 plate 8 mm tall, a boss r13 14 tall from z = 0, a bore r7 through. Its
+        // fillets' edges: the plate's four upright edges, and the boss's outer top rim. The plate made 12 mm tall, then
+        // the boss 20 mm tall.
+        static Part Bracket(double plate, double boss) =>
+            ((Part)new Box(80, 50, plate)).Add(new Location(new Point3D(0, 0, boss / 2)) * new Cylinder(13, boss)).Value.Subtract(new Cylinder(7, 60)).Value;
+        static int[] Uprights(Part p) => [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeomType.Line && Size(x.e)[0] < 1e-6 && Size(x.e)[1] < 1e-6).Select(x => x.i)];
+        var before = Bracket(8, 14);
+        foreach (var after in new[] { Bracket(12, 14), Bracket(8, 20) })
+        {
+            Quiet(Of(before, Selects.Edges, Uprights(before)), Of(after, Selects.Edges, Uprights(after)));
+            var top = Extent.Of(after.Bounds()).At[2] + Extent.Of(after.Bounds()).Size[2] / 2;
+            Quiet(Of(before, Selects.Edges, [Assert.Single(Circles(before, 0, 0, 14, 13))]), Of(after, Selects.Edges, [Assert.Single(Circles(after, 0, 0, top, 13))]));
+        }
+
+        // An L bracket: a 60 × 40 × 5 base (z from 0 to 5) and a wall 5 thick at its left end, 40 then 60 mm tall; the inside
+        // corner's edge and the wall's two top edges remembered, as fillets take them. The corner stays, the top edges rise.
+        static Part L(double wall) =>
+            (new Location(new Point3D(0, 0, 2.5)) * (Part)new Box(60, 40, 5)).Add(new Location(new Point3D(-27.5, 0, 5 + wall / 2)) * new Box(5, 40, wall)).Value;
+        static int[] Chosen(Part p, double wall) =>
+            [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeomType.Line && Size(x.e)[1] > 39 &&
+                                                              (Near(At(x.e), -25, 0, 5) || Near(At(x.e), -25, 0, 5 + wall) || Near(At(x.e), -30, 0, 5 + wall))).Select(x => x.i)];
+        Assert.Equal(3, Chosen(L(40), 40).Length);
+        Quiet(Of(L(40), Selects.Edges, Chosen(L(40), 40)), Of(L(60), Selects.Edges, Chosen(L(60), 60)));
+    }
+
+    [Fact]
+    public void A_part_moved_or_turned_a_quarter_as_a_whole_is_quiet_for_the_same_elements()
+    {
+        // A plate with a hole off its centre (so it has one way round): 60 × 40 × 8, the hole r4 at (15, 5). Moved, or turned
+        // a quarter about Z or about X (a Rotate: Kerf turns the part, and its elements keep their order), every element
+        // and every pair of the same elements is quiet. A turn moves every place in millimetres and turns the box, so
+        // neither of the first two frames gives them back; the quarter turn that carries the box's sizes onto the new
+        // ones does, exactly.
+        Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
+        var changed = new (string What, Part Part)[]
+        {
+            ("moved", new Location(new Point3D(30, -12, 40)) * plate),
+            ("turned about Z", plate.Rotate(Axis.Z, 90)),
+            ("turned about X", plate.Rotate(Axis.X, -90)),
+            ("turned about Y and moved", new Location(new Point3D(5, 5, 5)) * plate.Rotate(Axis.Y, 90)),
+        };
+        foreach (var (what, after) in changed)
+        {
+            Assert.Equal(plate.Edges().Count, after.Edges().Count);
+            for (var i = 0; i < plate.Edges().Count; i++)
+            {
+                Quiet(Of(plate, Selects.Edges, [i]), Of(after, Selects.Edges, [i]), label: $"{what}, edge {i}");
+            }
+
+            foreach (var pair in Pairs(plate.Faces().Count))
+            {
+                Quiet(Of(plate, Selects.Faces, pair), Of(after, Selects.Faces, pair), "faces", $"{what}, faces {string.Join(",", pair)}");
+            }
+        }
+
+        // Turned about X, "the top edges" are other edges of the part: a rule that now selects them warns, as it should.
+        var turned = plate.Rotate(Axis.X, -90);
+        var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+        Warns(Expectation.Of(top.Edges(plate), plate), Expectation.Of(top.Edges(turned), turned));
+    }
+
+    [Fact]
+    public void A_part_turned_by_other_than_a_quarter_warns_for_its_elements()
+    {
+        // What the rule can't give back, said loudly: a turn of 30° moves every place, and turns the box into one of other
+        // sizes, so no frame carries the old places onto the new.
+        Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
+        var turned = plate.Rotate(Axis.Z, 30);
+        var rim = Assert.Single(Circles(plate, 15, 5, 4));
+        Warns(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [rim]));
+    }
+
+    // ----- What stood before, and stands
 
     [Fact]
     public void On_a_box_narrowed_from_20_to_14_mm_every_numbered_pair_that_lands_on_other_edges_warns()
     {
-        // D6's case: picked by number on a 20 mm box, which is then narrowed to 14 mm. A pair that now lands on other edges
-        // must warn, whichever pair it was and whichever it lands on; the same pair must not. (D6 counted sixteen swaps
-        // the box round a pair let pass; over every pair of a cube's edges it lets most of them pass.)
+        // Picked by number on a 20 mm box, which is then narrowed to 14 mm. A pair that now lands on other edges must warn,
+        // whichever pair it was and whichever it lands on; the same pair must not. D6 named "sixteen pairs" the box round a
+        // pair let pass; they couldn't be found again as counted, and this, every pair against every other, stands in
+        // their place.
         Part wide = new Box(20, 20, 20), narrow = new Box(14, 20, 20);
-        var silentBefore = 0;
         foreach (var then in Pairs(12))
         {
             var remembered = Of(wide, Selects.Edges, then);
             foreach (var now in Pairs(12))
             {
-                var selected = Of(narrow, Selects.Edges, now);
-                var difference = remembered.Differences(selected, "edges");
-                if (now.SequenceEqual(then))
-                {
-                    Assert.True(difference is null, $"{string.Join(",", then)} on the narrowed box warned: {difference}");
-                    continue;
-                }
-
-                silentBefore += BoxAlone(remembered, selected) ? 1 : 0;
-                Assert.True(difference is not null, $"{string.Join(",", then)} remembered, {string.Join(",", now)} selected: no warning");
+                var difference = remembered.Differences(Of(narrow, Selects.Edges, now), "edges");
+                Assert.True(now.SequenceEqual(then) == difference is null, $"{string.Join(",", then)} remembered, {string.Join(",", now)} selected: {difference ?? "no warning"}");
             }
         }
-
-        // The box alone was silent for most of them: every pair here is a swap to edges it let pass.
-        Assert.True(silentBefore >= 16, $"the box alone was silent for only {silentBefore}");
-    }
-
-    [Fact]
-    public void A_pick_that_swaps_to_an_identical_hole_15_mm_away_on_a_200_mm_plate_warns()
-    {
-        // Two holes alike, 15 mm apart, on a 200 mm plate: a margin of 7.5 mm, not a tenth of the plate (20 mm).
-        Part plate = new Box(200, 50, 5);
-        var drilled = plate.Subtract(new Location(new Point3D(0, 0, 0)) * new Cylinder(3, 20)).Value
-            .Subtract(new Location(new Point3D(15, 0, 0)) * new Cylinder(3, 20)).Value;
-        var holes = drilled.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeomType.Cylinder).OrderBy(x => x.f.Center().X).Select(x => x.i).ToArray();
-        Assert.Equal(2, holes.Length);
-        var first = Of(drilled, Selects.Faces, [holes[0]]);
-        var element = Assert.Single(first.Elements!);
-        Assert.Equal(15.0 / 200 / 2, element.Margin, 6);
-        Assert.Equal(0, element.At[0], 3);
-
-        var difference = first.Differences(Of(drilled, Selects.Faces, [holes[1]]), "faces");
-        Assert.NotNull(difference);
-        Assert.Contains("the cylinder at (0, 0, 0) mm now at (15, 0, 0) mm", difference);
-
-        // Both holes remembered; then one of them and a third alike, nearer the second: the second is matched to itself,
-        // the third to what is left, which is far from where it was.
-        var three = plate.Subtract(new Location(new Point3D(0, 0, 0)) * new Cylinder(3, 20)).Value
-            .Subtract(new Location(new Point3D(15, 0, 0)) * new Cylinder(3, 20)).Value
-            .Subtract(new Location(new Point3D(30, 0, 0)) * new Cylinder(3, 20)).Value;
-        var bores = three.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeomType.Cylinder).OrderBy(x => x.f.Center().X).Select(x => x.i).ToArray();
-        Assert.NotNull(Of(three, Selects.Faces, [bores[0], bores[1]]).Differences(Of(three, Selects.Faces, [bores[1], bores[2]]), "faces"));
-        Assert.Null(Of(three, Selects.Faces, [bores[0], bores[1]]).Differences(Of(three, Selects.Faces, [bores[1], bores[0]]), "faces"));
     }
 
     [Theory]
@@ -112,61 +374,64 @@ public sealed class ElementTests
             var sets = Enumerable.Range(0, count).Select(n => new[] { n }).Concat(Pairs(count)).Append([.. Enumerable.Range(0, count)]);
             foreach (var set in sets)
             {
-                var difference = Of(box, of, set).Differences(Of(changed, of, set), of == Selects.Edges ? "edges" : "faces");
-                Assert.True(difference is null, $"{change}, {of} {string.Join(",", set)}: {difference}");
+                Quiet(Of(box, of, set), Of(changed, of, set), of == Selects.Edges ? "edges" : "faces", $"{change}, {of} {string.Join(",", set)}");
             }
         }
     }
 
-    [Fact]
-    public void A_margin_is_half_the_way_to_the_nearest_look_alike_and_at_most_a_tenth_of_the_box()
-    {
-        // A box's edges: the nearest edge like each is a whole box side away, so each has the widest margin.
-        Part box = new Box(30, 20, 10);
-        Assert.All(Of(box, Selects.Edges, [.. Enumerable.Range(0, 12)]).Elements!, e => Assert.Equal(Expectation.WidestMargin, e.Margin));
-
-        // The top of a box with a step: the step's top is a flat face much like it, a little lower.
-        Part stepped = box.Add(new Location(new Point3D(0, 0, 6)) * new Box(30, 20, 2)).Value;
-        Assert.All(Of(stepped, Selects.Edges, [.. Enumerable.Range(0, stepped.Edges().Count)]).Elements!, e => Assert.InRange(e.Margin, 0, Expectation.WidestMargin));
-    }
+    // ----- In the file
 
     [Fact]
-    public void The_elements_survive_the_file_and_a_file_without_them_is_refused()
+    public void The_elements_survive_the_file_each_on_a_line_and_the_reader_is_strict()
     {
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
         Part box = new Box(30, 20, 10);
         var then = Expectation.Of(top.Edges(box), box);
         Assert.Equal(4, then.Elements!.Count);
+        Assert.Equal(new Extent([0, 0, 0], [30, 20, 10]), then.Shape);
         var json = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then)));
-        Assert.Contains("\"elements\"", json);
-        Assert.Contains("\"margin\": 0.1", json);
+        Assert.Contains("\"shape\": {\"at\": [0, 0, 0], \"size\": [30, 20, 10]}", json);
+        Assert.Contains("{\"type\": \"line\", \"at\": [0, -10, 5], \"size\": [30, 0, 0]}", json);
+        Assert.DoesNotContain("margin", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
 
-        // The reader is strict: no elements, too few, an unknown field, a margin past a tenth of the box.
-        var file = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        var expect = file["nodes"]![1]!["arguments"]!["select"]!["expect"]!.AsObject();
-        expect.Remove("elements");
-        Assert.Contains("\"elements\" is missing", Assert.Throws<GraphFileException>(() => GraphFile.Read(file.ToJsonString())).Message);
-        Assert.Contains("unknown field \"near\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(json.Replace("\"margin\": 0.1,", "\"margin\": 0.1, \"near\": 1,"))).Message);
-        Assert.Contains("its margin is a fraction", Assert.Throws<GraphFileException>(() => GraphFile.Read(json.Replace("\"margin\": 0.1,", "\"margin\": 0.5,"))).Message);
+        // Neither elements nor a box; both; an unknown field; an element without its size; fewer than it selected.
+        JsonEdit(json, e => e.Remove("elements"), "\"elements\" is missing");
+        JsonEdit(json, e => e["box"] = System.Text.Json.Nodes.JsonNode.Parse("{\"at\": [0, 0, 5], \"size\": [30, 20, 0]}"), "\"elements\" and \"box\" both");
+        JsonEdit(json, e => e.Remove("shape"), "\"shape\" is missing");
+        Assert.Contains("unknown field \"margin\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(json.Replace("\"size\": [30, 0, 0]}", "\"size\": [30, 0, 0], \"margin\": 0.1}"))).Message);
+        Assert.Contains("\"size\" is missing", Assert.Throws<GraphFileException>(() => GraphFile.Read(json.Replace(", \"size\": [30, 0, 0]}", "}"))).Message);
         var fewer = Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then with { Elements = then.Elements!.Take(3).ToArray() }));
         Assert.Contains("4 here, not 3", Assert.Throws<GraphFileException>(() => GraphFile.Write(fewer)).Message);
+        var boxed = Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then with { Elements = null, Box = then.Around }));
+        Assert.Contains("no box", Assert.Throws<GraphFileException>(() => GraphFile.Write(boxed)).Message);
+
+        static void JsonEdit(string json, Action<System.Text.Json.Nodes.JsonObject> edit, string message)
+        {
+            var file = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            edit(file["nodes"]![1]!["arguments"]!["select"]!["expect"]!.AsObject());
+            Assert.Contains(message, Assert.Throws<GraphFileException>(() => GraphFile.Read(file.ToJsonString())).Message);
+        }
     }
 
     [Fact]
-    public void More_than_64_are_remembered_as_their_first_64_and_still_checked_by_count()
+    public void More_than_64_are_remembered_by_the_box_round_them_and_never_by_elements()
     {
-        // A plate drilled with 70 holes: the circles of their rims, 140 edges, keep the first 64.
+        // A plate drilled with 70 holes: the circles of their rims, 140 edges.
         Part plate = new Box(400, 40, 4);
         for (var i = 0; i < 70; i++)
         {
             plate = plate.Subtract(new Location(new Point3D(-190 + i * 5.5, 0, 0)) * new Cylinder(1, 20)).Value;
         }
 
-        var circles = SelectorSteps.Parse(".Where(GeomType.Circle)").Edges(plate);
-        var then = Expectation.Of(circles, plate);
+        var circles = SelectorSteps.Parse(".Where(GeomType.Circle)");
+        var then = Expectation.Of(circles.Edges(plate), plate);
         Assert.Equal(140, then.Count);
-        Assert.Equal(Expectation.MostElements, then.Elements!.Count);
-        Assert.Null(then.Differences(then, "edges"));
+        Assert.Null(then.Elements);
+        Assert.Equal(new Extent([-0.25, 0, 0], [381.5, 2, 4]), then.Box); // the rims from x = -191 to 190.5
+        var json = GraphFile.Write(Linked(S.Box(400, 40, 4), Selecting("select.edges", Up, circles.ToString(), then)));
+        Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
+        var listed = Linked(S.Box(400, 40, 4), Selecting("select.edges", Up, circles.ToString(), then with { Elements = [.. Enumerable.Repeat(new Element("circle", [0, 0, 0], [2, 2, 0]), 140)] }));
+        Assert.Contains("more than the 64 remembered one by one", Assert.Throws<GraphFileException>(() => GraphFile.Write(listed)).Message);
     }
 }

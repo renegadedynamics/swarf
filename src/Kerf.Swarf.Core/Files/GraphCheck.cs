@@ -425,18 +425,35 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its types are geometry types ({Selection.SelectorKeys.Types}), each once, in order.");
             }
 
-            var numbersHeld = new[] { expect.Centre, expect.Size, expect.FrameX ?? [0, 0, 0], expect.FrameNormal ?? [0, 0, 0] };
-            if (numbersHeld.Any(v => v.Length != 3 || v.Any(x => !double.IsFinite(x))) || (expect.FrameX is null) != (expect.FrameNormal is null))
+            if (new[] { expect.FrameX ?? [0, 0, 0], expect.FrameNormal ?? [0, 0, 0] }.Any(v => !Three(v)) || (expect.FrameX is null) != (expect.FrameNormal is null))
             {
-                throw new GraphFileException($"{remembered}: its box and its frame are each three finite numbers, and a frame has both an x and a normal.");
+                throw new GraphFileException($"{remembered}: its frame is an x and a normal, each three finite numbers.");
             }
 
-            // Element by element (D6): as many as it selected, up to the most that are kept, each of a type it says it
-            // selected, inside the shape's box (fractions of it from 0 to 1), with a margin no wider than a tenth of it.
-            if (expect.Elements is not { } elements || elements.Count != Math.Min(expect.Count, Selection.Expectation.MostElements))
+            // The shape's box, always (D6), so a place can be compared as a fraction of it.
+            if (expect.Shape is not { } shape || !Box(shape))
             {
-                throw new GraphFileException($"{remembered}: it holds each element it selected, up to {Selection.Expectation.MostElements}: " +
-                                             $"{Math.Min(expect.Count, Selection.Expectation.MostElements)} here, not {expect.Elements?.Count ?? 0}.");
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of: at, three finite numbers, and size, three from 0.");
+            }
+
+            // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
+            // that, the box round them all and no element. One or the other, never both: nothing written that isn't read.
+            var most = Selection.Expectation.MostElements;
+            if (expect.Count > most)
+            {
+                if (expect.Elements is not null || expect.Box is not { } box || !Box(box))
+                {
+                    throw new GraphFileException($"{remembered}: it selected {expect.Count}, more than the {most} remembered one by one, so it holds the box round them all " +
+                                                 "(at and size, three finite numbers each, a size from 0), and no elements.");
+                }
+
+                return;
+            }
+
+            if (expect.Box is not null || expect.Elements is not { } elements || elements.Count != expect.Count)
+            {
+                throw new GraphFileException($"{remembered}: it holds each element it selected, {expect.Count} here, not {expect.Elements?.Count ?? 0}, and no box " +
+                                             $"(a box is only for more than {most}).");
             }
 
             for (var i = 0; i < elements.Count; i++)
@@ -448,22 +465,16 @@ internal static class GraphCheck
                     throw new GraphFileException($"{here}: its type, \"{element.Type}\", is not one of the types it selected ({string.Join(", ", expect.Types)}).");
                 }
 
-                if (new[] { element.Centre, element.Size, element.At }.Any(v => v.Length != 3 || v.Any(x => !double.IsFinite(x))) ||
-                    element.Centre.Any(x => x is < -Slack or > 1 + Slack) || element.Size.Any(x => x is < 0 or > 1 + Slack))
+                if (!Box(new Selection.Extent(element.At, element.Size)))
                 {
-                    throw new GraphFileException($"{here}: its centre and size are fractions of the shape's box, from 0 to 1, and it is at three finite numbers.");
-                }
-
-                if (!double.IsFinite(element.Margin) || element.Margin is < 0 or > Selection.Expectation.WidestMargin)
-                {
-                    throw new GraphFileException($"{here}: its margin is a fraction of the shape's box, from 0 to {Selection.Expectation.WidestMargin}.");
+                    throw new GraphFileException($"{here}: it is at three finite numbers, in millimetres, and its size is three from 0.");
                 }
             }
         }
-    }
 
-    // Kerf's boxes are a hair larger than the shape: an element's fraction of one may be a hair outside 0 to 1.
-    private const double Slack = 1e-3;
+        static bool Three(double[] v) => v.Length == 3 && v.All(double.IsFinite);
+        static bool Box(Selection.Extent e) => Three(e.At) && Three(e.Size) && e.Size.All(x => x >= 0);
+    }
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)

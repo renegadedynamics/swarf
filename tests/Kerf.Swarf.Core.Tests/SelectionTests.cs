@@ -106,14 +106,14 @@ public sealed class SelectionTests
         var then = Expectation.Of(top.Edges(Box), Box);
         Assert.Equal(4, then.Count);
         Assert.Equal(["line"], then.Types);
-        Assert.Equal([0, 0, 5], then.Centre);
-        Assert.Equal([30, 20, 0], then.Size);
+        Assert.Equal([0, 0, 5], then.Around.At);
+        Assert.Equal([30, 20, 0], then.Around.Size);
         Assert.Null(then.FrameX); // only one flat face has a frame to remember
 
         // It is the selector's "expect" in the file, each part by name, and reads back the same.
         var json = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then)));
         Assert.Contains("\"count\": 4", json);
-        Assert.Contains("\"box\"", json);
+        Assert.Contains("\"elements\"", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
 
         // The box made taller: the same top edges, higher up. No warning.

@@ -290,7 +290,8 @@ public static class GraphFile
     /// it selected when made. All four are always written: a selector with no rule yet has <c>"steps": "unset"</c>, and
     /// one that remembers nothing <c>"expect": "unset"</c>, so neither is ever simply absent.
     /// <code>{"select": "edges", "of": {"node": "…"}, "steps": [{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}],
-    ///  "expect": {"count": 4, "types": ["line"], "box": {"centre": [0, 0, 0], "size": [30, 20, 10]}}}</code>
+    ///  "expect": {"count": 4, "types": ["line"], "shape": {"at": [0, 0, 0], "size": [30, 20, 10]},
+    ///  "elements": [{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0]}, …]}}</code>
     /// </summary>
     private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
     {
@@ -390,10 +391,31 @@ public static class GraphFile
             }
 
             w.WriteEndArray();
-            w.WriteStartObject("box");
-            WriteNumbers(w, "centre", expect.Centre);
-            WriteNumbers(w, "size", expect.Size);
-            w.WriteEndObject();
+            // The shape's box, and either each element or (beyond the most kept one by one) the box round them all (D6):
+            // each on a line of its own, so 64 elements cost 64 lines.
+            if (expect.Shape is { } shape)
+            {
+                w.WritePropertyName("shape");
+                w.WriteRawValue(Compact(shape.At, shape.Size));
+            }
+
+            if (expect.Elements is { } elements)
+            {
+                w.WriteStartArray("elements");
+                foreach (var element in elements)
+                {
+                    w.WriteRawValue($"{{\"type\": \"{JsonEncodedText.Encode(element.Type)}\", {Compact(element.At, element.Size)[1..]}");
+                }
+
+                w.WriteEndArray();
+            }
+
+            if (expect.Box is { } box)
+            {
+                w.WritePropertyName("box");
+                w.WriteRawValue(Compact(box.At, box.Size));
+            }
+
             if (expect is { FrameX: { } x, FrameNormal: { } normal })
             {
                 // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
@@ -403,21 +425,6 @@ public static class GraphFile
                 w.WriteEndObject();
             }
 
-            // Each element by itself (D6): where it was and how big, as fractions of the shape's box, how far it may move
-            // before it could be another, and where it was in millimetres.
-            w.WriteStartArray("elements");
-            foreach (var element in expect.Elements ?? [])
-            {
-                w.WriteStartObject();
-                w.WriteString("type", element.Type);
-                WriteNumbers(w, "centre", element.Centre);
-                WriteNumbers(w, "size", element.Size);
-                w.WriteNumber("margin", element.Margin);
-                WriteNumbers(w, "at", element.At);
-                w.WriteEndObject();
-            }
-
-            w.WriteEndArray();
             w.WriteEndObject();
         }
 
@@ -426,6 +433,13 @@ public static class GraphFile
 
     /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
     private const string Unset = "unset";
+
+    // A box on one line, as JSON writes its numbers: {"at": [0, 0, 5], "size": [30, 20, 10]}.
+    private static string Compact(double[] at, double[] size)
+    {
+        static string Numbers(double[] xs) => "[" + string.Join(", ", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+        return $"{{\"at\": {Numbers(at)}, \"size\": {Numbers(size)}}}";
+    }
 
     private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
     {
@@ -1079,14 +1093,24 @@ public static class GraphFile
 
     private static Selection.Expectation Expect(JsonElement e, string where)
     {
-        Fields(e, where, "count", "types", "box", "frame", "elements");
+        Fields(e, where, "count", "types", "shape", "elements", "box", "frame");
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
-        var box = Property(e, "box", where, JsonValueKind.Object);
-        Fields(box, $"{where}, its box", "centre", "size");
-        var expect = new Selection.Expectation(Int(e, "count", where), types, Three(box, "centre", $"{where}, its box"), Three(box, "size", $"{where}, its box"))
+        // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
+        // and never neither (D6).
+        var (hasElements, hasBox) = (e.TryGetProperty("elements", out _), e.TryGetProperty("box", out _));
+        if (hasElements == hasBox)
         {
-            Elements = Elements(e, where),
+            throw new GraphFileException(hasElements
+                ? $"{where}: it holds \"elements\" and \"box\" both: each element it selected, or, beyond {Selection.Expectation.MostElements}, the box round them all, never both."
+                : $"{where}: \"elements\" is missing: what it selected is remembered element by element (or, beyond {Selection.Expectation.MostElements}, by \"box\").");
+        }
+
+        var expect = new Selection.Expectation(Int(e, "count", where), types)
+        {
+            Shape = Extent(Property(e, "shape", where, JsonValueKind.Object), $"{where}, its shape"),
+            Elements = hasElements ? Elements(e, where) : null,
+            Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
         };
         if (!e.TryGetProperty("frame", out var frame))
         {
@@ -1102,14 +1126,9 @@ public static class GraphFile
         return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
     }
 
-    // What a selector selected, element by element (D6): required, each element whole.
+    // What a selector selected, element by element (D6): each element whole, its type, where it was and its size.
     private static Selection.Element[] Elements(JsonElement e, string where)
     {
-        if (!e.TryGetProperty("elements", out _))
-        {
-            throw new GraphFileException($"{where}: \"elements\" is missing: what it selected is remembered element by element.");
-        }
-
         var n = 0;
         return [.. Property(e, "elements", where, JsonValueKind.Array).EnumerateArray().Select(x =>
         {
@@ -1117,13 +1136,19 @@ public static class GraphFile
             var here = $"{where}, element {n}";
             if (x.ValueKind != JsonValueKind.Object)
             {
-                throw new GraphFileException($"{here}: an element is an object, with its type, centre, size, margin and at.");
+                throw new GraphFileException($"{here}: an element is an object, with its type, where it was (at) and its size.");
             }
 
-            Fields(x, here, "type", "centre", "size", "margin", "at");
-            return new Selection.Element(String(x, "type", here), Three(x, "centre", here), Three(x, "size", here),
-                Number(Property(x, "margin", here, JsonValueKind.Number), here), Three(x, "at", here));
+            Fields(x, here, "type", "at", "size");
+            return new Selection.Element(String(x, "type", here), Three(x, "at", here), Three(x, "size", here));
         })];
+    }
+
+    // A box an expectation holds (D6): its centre and its size, in millimetres.
+    private static Selection.Extent Extent(JsonElement e, string where)
+    {
+        Fields(e, where, "at", "size");
+        return new Selection.Extent(Three(e, "at", where), Three(e, "size", where));
     }
 
     private static double[] Three(JsonElement owner, string name, string where)

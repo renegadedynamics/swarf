@@ -513,14 +513,14 @@ public sealed class SelectorFillTests
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("eased");
         var store = Open(block, loop.WithBlocks(Block.Of("body", chamfer)));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Size);
+        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size);
         Assert.Equal(4, Assert.IsAssignableFrom<SelectionValue>(Selectors.Selection(store.State, chamfer.Id, "edges")).Count);
 
         store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", new Literal(new NumberValue(3, Dimension.None))));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Size); // kept: a little smaller isn't a change to warn of
+        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // kept: a little smaller isn't a change to warn of
         store.Dispatch(s => Commands.Remember(s, chamfer.Id, "edges"));
-        Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Size); // the last pass's, as the maker sees it
+        Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // the last pass's, as the maker sees it
         await store.Settle();
     }
 
@@ -548,7 +548,7 @@ public sealed class SelectorFillTests
         await store.Settle();
 
         Assert.Equal(TopEdges, Sel.In(store.State.Graph[part.Id].Blocks[0].Nodes[1]).Expect);
-        Assert.Equal([80, 30, 0], Sel.In(store.State.Graph[copied].Blocks[0].Nodes[1]).Expect!.Size); // its own, the longer box's
+        Assert.Equal([80, 30, 0], Sel.In(store.State.Graph[copied].Blocks[0].Nodes[1]).Expect!.Around.Size); // its own, the longer box's
         Assert.Null(Changed(store.State, store.State.Graph[copied].Blocks[0].Nodes[1].Id));
 
         // And where both are in one graph from the start, as the tools and the examples fill one.
@@ -559,7 +559,7 @@ public sealed class SelectorFillTests
         var graph = Graph.Of(a, b, N("op.fillet", ("edges", first), ("radius", Mm(1))).WithName("ra"), N("op.fillet", ("edges", second), ("radius", Mm(1))).WithName("rb"));
         var filled = await Sel.Filled(graph);
         Assert.Equal(TopEdges, Sel.In(Named(filled, "ra")).Expect);
-        Assert.Equal([80, 30, 0], Sel.In(Named(filled, "rb")).Expect!.Size);
+        Assert.Equal([80, 30, 0], Sel.In(Named(filled, "rb")).Expect!.Around.Size);
     }
 
     [Fact]

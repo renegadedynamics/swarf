@@ -27,7 +27,7 @@ modes, and a plain-text file.
 | D3 | If, Switch and the loops take an input, **From**: what an empty branch passes through and what a loop starts with. |
 | D4 | A selector is an argument of its own kind; the selection it gives knows the shape it came from. Fillet, Chamfer, Shell and Draft lose their separate Shape. |
 | D5 | Selector steps are Swarf's own set, stored as data. Four are Kerf's; four are new: of these faces, tangent chain, nearest a point, and made by a node. |
-| D6 | A selector always stores what it selected when made, element by element, each with its own margin, so a swap to a look-alike nearby is noticed and the old selection can be drawn. |
+| D6 | A selector always stores what it selected when made, element by element (each one's type, place and size), and is checked against the shape as it is now, so a swap to a look-alike nearby is noticed and the old selection can be drawn. |
 | D7 | No selection is ever chosen for the maker. A new Fillet rounds nothing, and says so, until edges are picked or a rule chosen. |
 | D8 | A number is stored with the unit it was typed in (mm, cm, m, in, ft, degrees); a bare number is never stored. A document has a length unit. A decimal comma is read in the app's single-number fields. |
 | D9 | A vector is three numbers, each an expression. Vector literals leave the file. |
@@ -394,28 +394,74 @@ when the count or type changes or the box moves by more than its own size (`:81`
 stored with an empty fingerprint and can never warn (`Selectors.cs:28`; run). On a box narrowed from 20 to 14 mm,
 sixteen pairs of numbered picks accept a different edge in silence (run).
 
-**The change.** `expect` holds the count, the types, and up to 64 elements. Each element has:
+**The change.** `expect` holds the count, the types, the box round the shape it was of, and up to 64 elements.
 
-- its type;
-- its centre and size **relative to the shape's bounding box**, so a box made taller doesn't warn;
-- its **margin**: half the relative distance, when recorded, to the nearest element it *wasn't* (same type, size
-  within a half), and at most a tenth of the box. An element with a look-alike 15 mm away on a 200 mm plate has a
-  margin of 7.5 mm, not 20;
-- its centre in millimetres, so the app can mark where the old selection was, beside the new one.
+*As changed with the review of F7 (owner, 20 November 2026).* The first build gave each element its place and size as
+fractions of the shape's box and a **margin**, half the distance to its nearest look-alike when it was made, and
+warned when an element, matched nearest first, moved more than its margin. The review found, by running it, that a
+different selection passed in silence four ways (two elements at one centre, the inside corner and the outer edge at a
+stepped shaft's shoulder; a look-alike added later, 12 mm from a remembered hole on a 200 mm plate; a plate grown from
+200 to 600 mm, which shrinks every fraction against margins stored for the old size, so a numbered pick moved to the
+neighbouring hole; and anything past the 64th element), and that it warned falsely at ordinary changes (a row of holes
+dimensioned from an end, the plate made longer; holes 40 mm either side of the centre, the plate made wider than they
+are apart; a plate's top edges, the plate under a boss made taller), saying that elements moved that hadn't. The root
+was the margin: a thing derived once, against the neighbours there were then, in a frame every unrelated feature moves.
+So nothing derived is stored, and the check is made **against the shape as it is now**:
 
-It warns when the count or types differ, or when the elements, matched nearest first, include one that moved by more
-than its margin or changed size by more than a half. Tests fix the behaviour: the sixteen pairs above must warn; a
-pick that swaps to an identical hole 15 mm away on a 200 mm plate must warn (it is nearer to another old element's
-place than to its own); a box made taller, wider or moved must not.
+- **Stored, for each element, only what it was:** its type, `at` (the centre of its box) and `size` (that box's extent
+  along X, Y and Z), both in millimetres. Once, the box round the shape the selector was of, `shape`, so that a place
+  can be compared as a fraction of the shape too. In the whole of `expect`, `at` is always a box's centre and `size`
+  always its extent, in millimetres. Each element is written on one line: `{"type": "circle", "at": [0, 0, 2.5],
+  "size": [6, 6, 0]}`. Size is what tells two elements at one place apart (a shoulder's two circles); nothing more
+  intrinsic (a circle's radius) is stored, since size tells them apart wherever radius would.
+- **The check.** The selection is the same if, for every remembered element, the element of the shape now that best
+  matches it, among *all* the shape's elements of its kind and type, selected or not, is one now selected; those best
+  matches all different, and so exactly the selection. The best match is the one nearest the place the remembered
+  element maps to; of several at that one place (within a thousandth of a millimetre), the nearest in size; of those
+  alike in size too, a selected one. So a look-alike added later, or one that shares a centre, is seen, because the
+  comparison is with everything the shape has now.
+- **Frames.** A remembered place is mapped into the shape now in more than one frame, and if in **any** frame every
+  remembered element's best match is its selected counterpart, the selection is the same and nothing warns:
+  - in **millimetres as they are**, and **as fractions of the shape's box** (then and now; distances are then taken in
+    millimetres in the box as it is). In these two the best match must also be **plain**: no other like it within twice
+    its distance. A change that moves every like element together leaves each still plainly nearest its own old place
+    (a fillet's radius changed); one that moves them by about the distance between them doesn't, and is not taken as
+    the same (a row of five holes, the plate made three times as long: as fractions, the hole at 45 mm lands nearer 60
+    than 45, and a pick moved to 60 would pass);
+  - **exact frames**, which count only where they carry every remembered element onto a place where one like it is
+    (within a thousandth of a millimetre): along each axis, the box's low end kept, its centre, its high end, or its
+    fraction, one choice for each axis (a hole dimensioned 30 mm from the plate's left end; the plate's top edges, the
+    plate made taller under a boss); and, **where the shape's box has the sizes it had but in another order**, each of
+    the quarter turns about the box's centre that carries them so.
+- **Turned parts.** A part moved as a whole keeps every fraction of its box. A part turned as a whole moves every place
+  in millimetres and turns its box, so neither of the first two frames gives its elements back; and a turn is
+  invisible to a box but for its sizes changing order. So a **quarter turn** (the common one: a part laid flat to
+  print, or stood up) is recognised wherever the box's sizes change order, and the same elements, carried with the
+  part, are quiet. A rule that, on the turned part, selects other elements (its top edges, now that another face is on
+  top) is a different selection, and warns, as it should: the result is no longer the old part turned. A turn **by
+  any other angle** warns, loudly, and is remembered anew; and a half turn about an axis of the box, which leaves the
+  box as it was, warns too, since on a part with that symmetry it is indistinguishable from a swap.
+- **Count and types** are compared first. **More than 64 elements:** none is held; the selection is remembered by its
+  count, its types and `box`, the box round it all (`at` and `size`), and it warns when that box isn't what it was in
+  any frame, each side to within a hundredth of the shape's size that way (F5's rule, a box moving by its own size,
+  let the 65th to 70th of 70 hole rims swap to the holes' bottom rims in silence). An `expect` holds `elements` or
+  `box`, never both and never neither: nothing is written that isn't read.
+- **What it says is what is so:** for each remembered element whose best match isn't selected, where it was and what is
+  selected in its place ("the circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm"; at one place, by
+  their sizes), in the frame that gives most back; never that an element moved. The view's marks and the inspector's
+  "Then and now" show those pairs.
 
-*As built in F7:* the sixteen pairs could not be found again as the run that counted them had them, so the test is
-the stronger one: on a 20 mm cube narrowed to 14 mm, every pair of numbered edges remembered, against every other
-pair selected, warns (the box round a pair let most of those 4,290 pass), and the same pair never does. The size
-compared is the length of the element's size as a fraction of the box. Up to 64 elements are kept: the first 64 of a
-larger selection, which is still checked by its count and types too. Where elements are held, the box round the
-whole selection no longer warns (it is still written): it let a look-alike pass and warned at a box made taller. One
-cost, said in C14: an element that keeps its place in millimetres while the solid grows round it moves as a fraction
-of the box, and so may warn, loudly.
+Tests fix the behaviour (`ElementTests`, the review's cases kept exactly): the four silent cases warn (the shoulder in
+both directions, and a counterbore's floor rim against its hole's mouth); the false warnings are quiet, and so are a
+row of 12 holes at a 15 mm pitch from one end on a plate made 210 or 260 mm (at 260 each hole has moved two pitches,
+onto the place of the one two along), holes at ±40 mm on a plate from 100 to 150 mm, a plate's four top edges with the
+plate under a boss from 20 to 60 mm tall, one hole 30 mm from an end on a plate from 100 to 200 mm, a plate's top
+edges at any length, a plate made wider, the bracket's fillets' edges with its plate or its boss made taller (and an L
+bracket's corner and wall-top edges, the wall made taller), and a part moved, or turned a quarter about each axis, for
+every element and every pair of faces. A box made taller, wider or moved doesn't warn; on a 20 mm cube narrowed to
+14 mm, every pair of numbered edges remembered, against every other pair selected, warns, and the same pair never does.
+The "sixteen pairs" this section first named could not be found again as the run that counted them had them; every
+pair against every other stands in their place, with the harder cases above.
 
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
 `"expect": "unset"`. The file reader refuses a selector with no `expect`.
@@ -524,11 +570,11 @@ same answer, unless the file was changed elsewhere meanwhile. Nothing is quietly
 memory did.
 
 **Its form until F7.** `expect` was `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
-and `normal`): one box round the whole selection, with thresholds as weak as "Today" says. F7 added the elements,
-their margins and the tests above, as a further part, `elements`: `{"type": "line", "centre": [0, 0, 0.5], "size":
-[0, 0, 1], "margin": 0.1, "at": [-40, -25, 0]}`, `centre` and `size` as fractions of the shape's box, `margin` as one,
-`at` in millimetres. The old selection's marks are the changed selection's warning's places (D17): where each element
-that changed was (a point) and what is selected now in its place.
+and `normal`): one box round the whole selection, with thresholds as weak as "Today" says. Since F7 it is `count`,
+`types`, `shape` (the shape's box), `elements` (or `box` beyond 64) and `frame`:
+`{"count": 4, "types": ["line"], "shape": {"at": [0, 0, 0], "size": [80, 50, 8]}, "elements": [{"type": "line", "at":
+[-40, -25, 0], "size": [0, 0, 8]}, …]}`. The old selection's marks are the changed selection's warning's places (D17):
+where each remembered element not given back was (a point) and what is selected now in its place.
 
 **Which evaluation, where a node runs more than once.** The check is part of the selector's own evaluation, so it is
 pure and runs wherever the selector does. What matters is where `expect` is recorded from and where its warning is
@@ -1075,7 +1121,7 @@ rebases; anything not named there waits.
 | F4 | **Moves on dependencies**: plain move, splice in place of the kept Relink, rails as a picture; paste | D2 (move, paste) | Shell | `Moves.cs`, `Relations.cs`, `GraphPanel.Push`, `MainView.Messages` | F3b | F9 | M |
 | F9 | **Planes and axes**: the kinds, the operations, the conversions, the frame; Rotate, Mirror, Split, Draft, Pattern round a circle and Place converted; Place merged | D10, D12 (Place) | Core | `Value.cs` (kinds), `BuiltIn.Planes.cs`, `BuiltIn.Patterns.cs`, `BuiltIn.Shaping.cs`, Rotate, Place, a plane and an axis editor | F6, F3b | F4 | L |
 | F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9), each field a maker might drive an argument (`take` is; an axis is in the file, and for now only X, Y or Z written in is accepted); `expect` required, `unset`, and a selector with no rule; what a selector is owed, and filling it (D6's rules 1 to 8), in a loop from its last pass; the tool `remember`; what any edit leaves unused is said (D2.4) | D2 (rule 4, for every edit), D4, D5 (form), D6 (never absent; remembering), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
-| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
+| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
@@ -1100,7 +1146,7 @@ touches none of the files owned above except `MainView.Messages`.
 | C10 | Planes and axes built; numbers stored with their typed unit, never bare; vectors are three expressions; errors and warnings are data; the kind Curve (D8, D9, D10, D14, D17) |
 | C11 | Lead replaces "takes the row above", and the base is new; `OutputFollows`; choices by key, and driven; versions back to 1 (D1, D12, D15, D16) |
 | C13 | Format 4, read strictly; settings and tables in the document; the promise from 1.0 and the kept files (D16, D18) |
-| C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element with margins and never absent; no selection chosen for the maker (D4 to D7) |
+| C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element, checked against the shape as it is now, and never absent; no selection chosen for the maker (D4 to D7) |
 | C15, and the rule on asking first | Adding a step is said, with what now uses it, not asked; deleting or splicing what others use is asked (D2) |
 | C20 | A Sketch takes a plane, holds references, has an origin, starts empty; its id; the solve from nodes; shapes no longer "drawn centred on the origin, then moved"; one frame for a face, Swarf's (D10, D11, D13) |
 | C21 | The tools' shorthand `above`; `move` never changes an input; structured errors; units (D19) |

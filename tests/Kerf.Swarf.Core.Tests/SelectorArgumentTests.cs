@@ -222,10 +222,10 @@ public sealed class SelectorArgumentTests
         Assert.Equal(new Box(30, 20, 10).Volume, Assert.IsType<Part>(given.Of, exactMatch: false).Volume, 6);
 
         // And one written at a place can be changed there, leaving the rest of the node as it was.
-        var changed = SelectorPlace.With(mirror, "plane/plane", selector => selector.Paid(new Expectation(1, ["plane"], [0, 0, 10], [30, 20, 0])));
+        var changed = SelectorPlace.With(mirror, "plane/plane", selector => selector.Paid(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 10], [30, 20, 0])] }));
         Assert.NotNull(SelectorPlace.In(changed).Single().Selector.Expect);
         Assert.Equal(Mm(2), ((Call)changed.Arguments["plane"]).Arguments["distance"]);
-        Assert.Same(mirror, SelectorPlace.With(mirror, "plane/nothing", selector => selector.Paid(new Expectation(1, ["plane"], [0, 0, 0], [0, 0, 0]))));
+        Assert.Same(mirror, SelectorPlace.With(mirror, "plane/nothing", selector => selector.Paid(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 0], [0, 0, 0])] })));
     }
 
     // ----- What a step holds can be reached, and changed
@@ -275,7 +275,7 @@ public sealed class SelectorArgumentTests
     {
         var plate = new NodeReference(new NodeId("plate"));
         var cut = new NodeReference(new NodeId("cut"));
-        var expect = new Expectation(4, ["line"], [0, 0, 5], [30, 20, 0]);
+        var expect = new Expectation(4, ["line"]) { Elements = [.. Enumerable.Repeat(new Element("line", [0, 0, 5], [30, 0, 0]), 4)] };
         var selector = new Selector(Selects.Edges, plate, SelectorSteps.Parse(Uprights), null);
         Assert.True(selector.IsOwed);
 
