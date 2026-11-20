@@ -962,7 +962,11 @@ reported to him; proposed by Claude).
   by `ViewMeasures.Scheduler`, `Task.Run` as the meshing does, a test's own in tests. Until a measurement is worked out
   it's said to be, with no number and nothing drawn. Overtaken work is cancelled where it can be and never queued (only
   the newest state is measured next), and a result that comes back after the picks, the node, the results or the unit
-  have moved on is dropped, never shown.
+  have moved on is dropped, never shown. A pin shown as being measured is always in the next request, so every dropped
+  result is followed by work that covers it. What's measured is measured again only when what can change its answer
+  changes (the node, its shape, the picks, the label or the unit); otherwise its number stays, rather than flickering
+  at each publish of the results. A fault in showing a result is said in place of every number it was to give and in
+  the message bar, and measuring carries on.
 - **Units:** the document's length unit, with it: millimetres to four places, inches to six (so a binary fraction of an
   inch down to 1/64 in reads back exactly; a finer one is rounded like any length, 1/128 in to 0.007812 in); areas and
   volumes to two; angles in degrees to four.
