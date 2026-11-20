@@ -76,7 +76,7 @@ public sealed record NumberUnit
 /// </summary>
 public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Angle)
 {
-    /// <summary>A twentieth of a tenth of a millimetre, finer than any printer lays down, and 15°.</summary>
+    /// <summary>0.02 mm, a fiftieth of a millimetre, finer than any printer lays down, and 15°.</summary>
     public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.02, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
 
     /// <summary>The tolerance in millimetres.</summary>

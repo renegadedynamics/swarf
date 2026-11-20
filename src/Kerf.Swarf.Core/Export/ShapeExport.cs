@@ -133,9 +133,12 @@ public static class ShapeExport
 
     /// <summary>
     /// Kerf's deflections for a document's tolerance and angle. Kerf 0.9.0's exporters take a linear deflection relative to
-    /// each edge's size, not a distance; so it is the tolerance over the shape's largest size, which keeps every facet
-    /// within the tolerance, the largest edges exactly so and smaller ones finer still (a hole's rim, a fillet). The angle
-    /// is in radians. A shape with no size has nothing to mesh; it is given the tolerance itself.
+    /// the size of what is meshed, not a distance; so it is the tolerance over the shape's largest size, and as nothing in
+    /// the shape is larger than the shape, no facet stands further off the true surface than the tolerance. The cost is
+    /// that small features are meshed far finer than they need (a Ø3 hole's rim on a 1 m part to about 250 segments), so
+    /// a large part with small holes makes a file several times larger: a deflection Kerf took in millimetres would end
+    /// that (asked of Kerf with F12). The angle is in radians. A shape with no size has nothing to mesh; it is given the
+    /// tolerance itself.
     /// </summary>
     public static (double Linear, double Angular) Deflections(ModelShape shape, ExportSettings settings)
     {
