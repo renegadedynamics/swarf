@@ -399,7 +399,7 @@ public static class CSharpExport
                     if (Sketching.SketchNodes.UsesSolve(node, inside[i].Id))
                     {
                         throw new ExportException($"{where}: \"{inside[i].Name ?? inside[i].Operation}\" is worked out from the sketch's solve, which " +
-                                                  "the C# export can't write yet.");
+                                                  "the C# export can't write.");
                     }
 
                     Node(inside, i, context with { Owners = ownerAsSeed }, s, indent);
@@ -612,7 +612,7 @@ public static class CSharpExport
                 }
 
                 default:
-                    throw new ExportException($"{where}: Swarf can't export {operation.DisplayName} yet.");
+                    throw new ExportException($"{where}: Swarf can't export {operation.DisplayName}.");
             }
 
             // A loop starts from its From; an if or switch is assigned in every branch.
@@ -622,7 +622,7 @@ public static class CSharpExport
             if (isLoop)
             {
                 s.Append(" = ").Append(context.Seed ?? throw new ExportException(
-                    $"{where}: a loop with no From can't be exported yet: its running result has nothing to start as. Give it what its first pass works on."));
+                    $"{where}: a loop with no From can't be exported: its running result has nothing to start as. Give it what its first pass works on."));
             }
 
             s.AppendLine(";").Append(body);

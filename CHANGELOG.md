@@ -329,7 +329,7 @@ how to use it all.
   title and in any order ("sketch extrude"), small typing errors are forgiven ("filet", "chamfre"), and descriptions
   are searched last ("funnel" finds Loft). An exact title still comes first.
 - **It says what Swarf hasn't got.** "thread", "import", "spline", "measure", "scale", "assembly" and a few more say
-  plainly that Swarf has none yet, with the ways round it where there are some (a Helix and a Sweep make a thread),
+  plainly that Swarf has none, with the ways round it where there are some (a Helix and a Sweep make a thread),
   rather than a near-match that isn't the answer. A search that finds nothing says what to try.
 - **What you used recently comes first** when the box is empty, remembered between launches.
 - **No stray "k":** in the browser, the palette's box no longer starts with the "k" of Ctrl+K.
