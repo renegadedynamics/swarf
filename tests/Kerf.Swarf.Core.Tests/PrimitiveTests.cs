@@ -21,10 +21,10 @@ public sealed class PrimitiveTests
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
-    private static Node Cone(double bottom, double top, double height) =>
-        Node("part.cone", ("bottom", Mm(bottom)), ("top", Mm(top)), ("height", Mm(height)));
+    private static Node Cone(double diameter, double tip, double height) =>
+        Node("part.cone", ("diameter", Mm(diameter)), ("tip", Mm(tip)), ("height", Mm(height)));
 
-    private static Node Torus(double ring, double tube) => Node("part.torus", ("ring", Mm(ring)), ("tube", Mm(tube)));
+    private static Node Torus(double diameter, double tube) => Node("part.torus", ("diameter", Mm(diameter)), ("tube", Mm(tube)));
 
     private static Node Wedge(double top) => Node("part.wedge", ("length", Mm(40)), ("width", Mm(10)), ("height", Mm(20)), ("top", Mm(top)));
 
@@ -63,7 +63,7 @@ public sealed class PrimitiveTests
     {
         var cylinder = PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(4)), ("origin", Choice("centre")))));
         Assert.Equal(Math.PI * 25 * 4, cylinder.Volume, 6);
-        Assert.Equal(10, cylinder.Shape.Bounds().Max.X - cylinder.Shape.Bounds().Min.X, 6); // across it, as calipers read it
+        Assert.Equal(10, cylinder.Shape.Bounds().Max.X - cylinder.Shape.Bounds().Min.X, 6); // across it, as callipers read it
         Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("diameter", Mm(10))))).Volume, 3);
     }
 
@@ -76,11 +76,19 @@ public sealed class PrimitiveTests
     }
 
     [Fact]
-    public async Task A_torus_is_two_pi_squared_R_r_squared_and_a_tube_too_fat_is_an_error()
+    public async Task A_torus_is_sized_as_callipers_measure_it()
     {
-        // A ring 40 mm across through the tube's middle (R = 20), of a tube 8 mm across (r = 4).
-        Assert.Equal(2 * Math.PI * Math.PI * 20 * 16, PartOf(await Last(Torus(40, 8))).Volume, 6);
-        Assert.IsType<ErrorValue>(await Last(Torus(8, 8)));
+        // 48 mm across the outside, of a tube 8 mm across: R = 20 to the tube's middle, r = 4. Volume 2π²Rr².
+        var ring = PartOf(await Last(Torus(48, 8)));
+        Assert.Equal(2 * Math.PI * Math.PI * 20 * 16, ring.Volume, 6);
+        Assert.Equal(48, ring.Shape.Bounds().Max.X - ring.Shape.Bounds().Min.X, 6); // across it, as callipers read it
+        Assert.Equal(8, ring.Shape.Bounds().Max.Z - ring.Shape.Bounds().Min.Z, 6);
+
+        // A tube as wide as half the outside diameter, or wider, would fill the hole: said with the sizes, and the fix.
+        var fat = Assert.IsType<ErrorValue>(await Last(Torus(16, 8)));
+        Assert.Equal("A tube 8 mm across is too thick for a ring 16 mm across: it would fill the hole in the middle.", fat.Message);
+        Assert.StartsWith("Make the outside diameter more than twice the tube's (16 mm)", fat.Try, StringComparison.Ordinal);
+        Assert.IsType<PartValue>(await Last(Torus(17, 8)));
     }
 
     [Fact]

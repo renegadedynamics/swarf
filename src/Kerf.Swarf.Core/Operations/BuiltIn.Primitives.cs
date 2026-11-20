@@ -7,7 +7,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>
 /// The primitives (D13 of docs/format-4.md): each stands on the XY plane, centred over the origin, unless its Origin says
 /// centre, so a new one sits on the bed rather than half through it; and round ones are sized by diameter, the size
-/// calipers measure and screws are named by. Kerf takes radii and aligns by its own <see cref="Alignment"/>, which does
+/// callipers measure and screws are named by. Kerf takes radii and aligns by its own <see cref="Alignment"/>, which does
 /// both placings, so the export writes the same call.
 /// </summary>
 public static partial class BuiltIn
@@ -58,7 +58,7 @@ public static partial class BuiltIn
         Documentation = "A cylinder along Z, standing on the XY plane and centred over the origin, or centred on it.",
         Parameters =
         [
-            Length("diameter", "Diameter", 10) with { Documentation = "The diameter of its round faces: what calipers measure across it." },
+            Length("diameter", "Diameter", 10) with { Documentation = "The diameter of its round faces: what callipers measure across it." },
             Length("height", "Height", 10) with { Documentation = "The size along Z." },
             OriginInput(),
         ],
@@ -83,44 +83,64 @@ public static partial class BuiltIn
         Export = e => $"new Sphere({Halved(e["diameter"])}, align: {AlignmentOf(e)})",
     };
 
+    // The Cone's and the Torus's sizes are named for what they now are (F10's review): bottom and top held radii in
+    // earlier drafts, and a parameter that changes its meaning changes its name, so text written for the old one is
+    // refused, naming the new (BuiltIn.RenamedParameter), and never makes a part half the size.
+
     private static Operation Cone() => new()
     {
         Id = "part.cone", DisplayName = "Cone", Category = "Primitives", Icon = "cone", NameStem = "cone",
-        Documentation = "A cone along Z, standing on the XY plane and centred over the origin, or centred on it: a top diameter of 0 comes " +
-                        "to a point; more makes a frustum.",
+        Documentation = "A cone along Z, standing on the XY plane and centred over the origin, or centred on it: sized by its diameter at the " +
+                        "bottom and its tip's diameter at the top; a tip of 0 comes to a point, more makes a frustum.",
         Parameters =
         [
-            Length("bottom", "Bottom diameter", 20) with { Documentation = "The diameter at the bottom." },
-            SignedLength("top", "Top diameter", 0) with { Minimum = 0, Documentation = "The diameter at the top: 0 comes to a point." },
+            Length("diameter", "Diameter", 20) with { Documentation = "The diameter at the bottom, where it stands: what callipers measure across its base." },
+            SignedLength("tip", "Tip diameter", 0) with { Minimum = 0, Documentation = "The diameter at the top: 0 comes to a point; more cuts it off flat." },
             Length("height", "Height", 20) with { Documentation = "The size along Z." },
             OriginInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
-        Evaluate = i => i.Number("bottom") == 0 && i.Number("top") == 0
+        Evaluate = i => i.Number("diameter") == 0 && i.Number("tip") == 0
             ? new ErrorValue("swarf.wrong-argument", "A cone needs a diameter at one end at least.")
-            : new PartValue(new Kerf.Modeling.Cone(i.Number("bottom") / 2, i.Number("top") / 2, i.Number("height"), align: AlignmentOf(Centred(i)))),
-        Export = e => $"new Cone({Halved(e["bottom"])}, {Halved(e["top"])}, {e["height"]}, align: {AlignmentOf(e)})",
+            : new PartValue(new Kerf.Modeling.Cone(i.Number("diameter") / 2, i.Number("tip") / 2, i.Number("height"), align: AlignmentOf(Centred(i)))),
+        Export = e => $"new Cone({Halved(e["diameter"])}, {Halved(e["tip"])}, {e["height"]}, align: {AlignmentOf(e)})",
     };
 
     private static Operation Torus() => new()
     {
         Id = "part.torus", DisplayName = "Torus", Category = "Primitives", Icon = "donut", NameStem = "torus",
-        Documentation = "A ring round Z, lying on the XY plane over the origin, or centred on it: the ring's diameter, through the middle " +
-                        "of the tube, and the tube's own.",
+        Documentation = "A ring round Z, lying on the XY plane over the origin, or centred on it: sized as callipers measure it, by its " +
+                        "outside diameter and its tube's diameter.",
         Parameters =
         [
-            Length("ring", "Ring diameter", 40) with { Documentation = "Across the ring, through the middle of the tube." },
-            Length("tube", "Tube diameter", 8) with { Documentation = "The tube's diameter, less than the ring's." },
+            Length("diameter", "Diameter", 48) with { Documentation = "The outside diameter: across the whole ring, from outside edge to outside edge." },
+            Length("tube", "Tube diameter", 8) with { Documentation = "The tube's diameter: how thick the ring is. Less than half the outside diameter, so there is a hole." },
             OriginInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
-        Evaluate = i => i.Number("tube") >= i.Number("ring")
-            ? new ErrorValue("swarf.wrong-argument", "The tube's diameter must be less than the ring's, or the ring would pass through itself.")
-            : new PartValue(new Kerf.Modeling.Torus(i.Number("ring") / 2, i.Number("tube") / 2, align: AlignmentOf(Centred(i)))),
-        Export = e => $"new Torus({Halved(e["ring"])}, {Halved(e["tube"])}, align: {AlignmentOf(e)})",
+        Evaluate = i => i.Number("tube") * 2 >= i.Number("diameter")
+            ? new ErrorValue("swarf.wrong-argument", $"A tube {NumberValue.Format(i.Number("tube"))} mm across is too thick for a ring " +
+                                                     $"{NumberValue.Format(i.Number("diameter"))} mm across: it would fill the hole in the middle.")
+            {
+                Try = $"Make the outside diameter more than twice the tube's ({NumberValue.Format(i.Number("tube") * 2)} mm), or the tube thinner. " +
+                      "For a ring with no hole, a Sphere or a Cylinder with rounded edges may be what you want.",
+            }
+            // Kerf's radii: to the middle of the tube, and the tube's own.
+            : new PartValue(new Kerf.Modeling.Torus((i.Number("diameter") - i.Number("tube")) / 2, i.Number("tube") / 2, align: AlignmentOf(Centred(i)))),
+        Export = e => $"new Torus({TorusMajor(e["diameter"], e["tube"])}, {Halved(e["tube"])}, align: {AlignmentOf(e)})",
     };
+
+    /// <summary>Kerf's major radius, from the middle of a torus to the middle of its tube, from its outside diameter and
+    /// its tube's, readably: a figure where both are figures.</summary>
+    private static string TorusMajor(string diameter, string tube)
+    {
+        static double? Figure(string x) =>
+            double.TryParse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+        static string Term(string x) => x.All(c => char.IsLetterOrDigit(c) || c is '.' or '_') ? x : $"({x})";
+        return Figure(diameter) is { } d && Figure(tube) is { } t ? Results.CSharp((d - t) / 2) : $"({Term(diameter)} - {Term(tube)}) / 2";
+    }
 
     /// <summary>A ramp, Z up: Kerf's Wedge, which narrows along Y, turned so it narrows towards Z. Kerf aligns before it
     /// turns, so standing on the XY plane is the least Y before the turn, which becomes the least Z.</summary>
