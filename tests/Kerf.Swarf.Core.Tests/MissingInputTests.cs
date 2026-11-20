@@ -148,6 +148,22 @@ public sealed class MissingInputTests
         Assert.Equal(expected, e.Message);
     }
 
+    // What became of a missing input's source is read as strictly as the rest of the file: only what the writer writes.
+    [Theory]
+    [InlineData("\"was lost\"", "node 1, argument \"length\", its missing input: \"gone\" must be \"can't be seen where this was pasted\", or left out where it was deleted, not \"was lost\".")]
+    [InlineData("\"was deleted\"", "node 1, argument \"length\", its missing input: \"gone\" must be \"can't be seen where this was pasted\", or left out where it was deleted, not \"was deleted\".")]
+    [InlineData("3", "node 1, argument \"length\", its missing input: \"gone\" must be \"can't be seen where this was pasted\", or left out where it was deleted, not 3.")]
+    public void A_missing_inputs_gone_other_than_what_the_writer_writes_is_refused(string gone, string expected)
+    {
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(File(
+            $$"""{ "id": "a", "operation": "part.box", "arguments": { "length": { "missing": { "was": "size", "deleted": "size", "gone": {{gone}} } } } }""")));
+        Assert.Equal(expected, e.Message);
+
+        // What it does write reads back.
+        var pasted = Node("part.box", ("length", new Missing("size", "size", Missing.NotWherePasted)));
+        Assert.Equal(new Missing("size", "size", Missing.NotWherePasted), GraphFile.Read(GraphFile.Write(Graph.Of(pasted))).Nodes[0].Arguments["length"]);
+    }
+
     [Fact]
     public void An_input_a_function_doesnt_have_is_refused_on_opening()
     {

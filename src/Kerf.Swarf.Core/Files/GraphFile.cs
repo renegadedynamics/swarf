@@ -664,8 +664,20 @@ public static class GraphFile
             }
 
             Fields(missing, $"{where}, its missing input", "was", "deleted", "gone");
-            return new Missing(String(missing, "was", $"{where}, its missing input"), String(missing, "deleted", $"{where}, its missing input"),
-                missing.TryGetProperty("gone", out _) ? String(missing, "gone", $"{where}, its missing input") : Missing.WasDeleted);
+            var gone = Missing.WasDeleted;
+            if (missing.TryGetProperty("gone", out var g))
+            {
+                // Read as strictly as the rest of the file: only what the writer writes. It leaves "was deleted" out, so
+                // written, "gone" can only be the one other thing that becomes of a source.
+                if (g.ValueKind != JsonValueKind.String || g.GetString() != Missing.NotWherePasted)
+                {
+                    throw new GraphFileException($"{where}, its missing input: \"gone\" must be \"{Missing.NotWherePasted}\", or left out where it was deleted, not {g.GetRawText()}.");
+                }
+
+                gone = Missing.NotWherePasted;
+            }
+
+            return new Missing(String(missing, "was", $"{where}, its missing input"), String(missing, "deleted", $"{where}, its missing input"), gone);
         }
 
         if (e.TryGetProperty("call", out _))
