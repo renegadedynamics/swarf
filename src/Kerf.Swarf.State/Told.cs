@@ -33,6 +33,11 @@ public enum OwnerGives
 /// <param name="Reordered">For a list whose items are the same in number: that they are in another order (a move).</param>
 public sealed record OwnerChange(NodeId? Owner, string? Function, string Block, OwnerGives Gives, NodeId? Now, int Items = 0, bool Reordered = false);
 
+/// <summary>A function brought into the graph with a pasted call of it (F4, as the review found): a call means the
+/// function it called, so where this graph had none of that name it comes with the call, and where this graph's of that
+/// name is another function (<paramref name="Instead"/>, its name), the copy's comes under a free name.</summary>
+public sealed record BroughtFunction(string Id, string? Instead);
+
 /// <summary>A switch's case added or removed (D2 of docs/format-4.md, as the review of F3b found): either changes what
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
@@ -92,12 +97,16 @@ public sealed record Told
     /// <summary>A switch's case added or removed.</summary>
     public CaseChange? Case { get; init; }
 
+    /// <summary>After a paste: the functions brought with it.</summary>
+    public IReadOnlyList<BroughtFunction> Functions { get; init; } = [];
+
     /// <summary>The nodes nothing uses now, and that aren't the last of their block: the new node, or what only a
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
 
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0;
+    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+                       Functions.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -213,6 +222,14 @@ public static class Telling
             if (told.Case is { } @case && Case(graph, @case, now: true) is { } changed)
             {
                 sentences.Add(changed + ".");
+            }
+
+            foreach (var function in told.Functions)
+            {
+                var name = graph.Function(function.Id)?.Name ?? function.Id;
+                sentences.Add(function.Instead is { } other
+                    ? $"This graph's {other} is another function, so the one it calls was brought with it as {name}."
+                    : $"The function {name} was brought with it.");
             }
 
             foreach (var owner in told.Owners)

@@ -90,7 +90,10 @@ how to use it all.
   a graph or into another opened since. A paste is a duplicate: new ids, references inside it pointing inside it, and a
   name kept where it's free. What it used that can't be seen where it lands is taken away and said ("1 input is
   missing, as what it used can't be seen where it was pasted: box2's height"); such an input's error says so, not that
-  something was deleted.
+  something was deleted. So is a reference to an If or a loop that would mean something else where the copy lands
+  (what the block works on inside it, its result outside). A pasted call of a function calls the function it called:
+  where the graph has none of that name, the function comes with it; where it has a different one, the copied one comes
+  under a free name, and that is said.
 - **No node can use what it can't see.** No move, splice or paste leaves a reference to a node below its user, inside
   another node's block, or a loop's count outside that loop, and a file holding one is refused on opening, naming where.
 - **The assistants' `move` never changes an input.** Its reply says "No input changed." and lists what moved with it;

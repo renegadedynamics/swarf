@@ -359,7 +359,13 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     missing input whose words say why (`Missing.Gone`, "can't be seen where this was pasted", C13). The clip is kept by
     the view, not the document, so it can be pasted into a graph opened since; the app has one graph to a window, so
     there are no two open at once. Cut is copy, then delete as Delete does. A paste is said, not asked, as a duplicate
-    is.
+    is. A reference to a node that held the original but doesn't hold the copy, or the other way round, is taken away
+    too, as it would mean something else (an If's or a loop's block's start inside it, its result outside). A pasted
+    call means the function it called (`Commands.SameFunction`: the same inputs, and the same body but for ids): where
+    the graph has none of that name, the function comes with it; where it has another, the copied one comes under a
+    free name ("Hole2"), and that is said (`Told.Functions`). Bringing it was chosen over refusing, as a refusal would
+    leave no way to bring the call across at all, and the copy is said by name, so the maker can delete it or point
+    the call at the graph's own.
   - **No reference a node can't see** (C13): the file's check refuses one, so the store refuses any edit that would
     make one.
 

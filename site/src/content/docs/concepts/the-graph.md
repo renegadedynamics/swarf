@@ -182,7 +182,14 @@ and pasted keeps its name; a name already taken there takes its next free number
 What the copy used from outside it stays where it can still be seen from its new place. What can't be seen there (a
 node below it, a node inside another's block, or, pasted into another graph you've opened since, a node that isn't in
 it) is taken away, and Swarf says so: "1 input is missing, as what it used can't be seen where it was pasted: box2's
-height." That input then says what it needs, never using a default in its place.
+height." That input then says what it needs, never using a default in its place. So is a reference that would mean
+something else where the copy lands: from inside an If or a loop, the If or the loop means what its block works on,
+and from outside it, its result, so a node pasted out of the If it worked inside, or into the loop it used, loses that
+input rather than quietly working on something else.
+
+A copied call of a function calls the same function where it is pasted. Pasted into another graph that has no function
+of that name, the function comes with it; if that graph has the very same function, the call uses it; and if it has a
+different function under the same name, the copied one comes too, under a free name ("Hole2"), and Swarf says so.
 
 ## Moving nodes
 

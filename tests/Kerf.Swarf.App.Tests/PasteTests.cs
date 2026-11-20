@@ -62,17 +62,18 @@ public sealed class PasteTests
     public void Every_node_of_the_program_graph_pastes_into_another_graph_and_saves()
     {
         // Between documents: each node of a graph with an if, a group, a loop, a list and a function, pasted into the
-        // bracket. A call of a function the bracket doesn't have is refused, saying so; anything else lands, saves, and
-        // says each input it took away.
+        // bracket. Each lands (a call of a function the bracket doesn't have brings the function with it, said), saves,
+        // and says each input it took away.
         var program = EditSweepTests.Program();
         var bracket = AppState.Empty with { Graph = Examples.Bracket() };
         foreach (var node in program.Nodes)
         {
             var (after, refused) = Commands.Paste(bracket, Registry, Clip.Of(program, node.Id)!);
-            if (refused is not null)
+            Assert.Null(refused);
+            if (node.Operation == "fn.hole")
             {
-                Assert.Contains("function", refused);
-                continue;
+                Assert.True(Commands.SameFunction(program.Function("fn.hole")!, after.Graph.Function("fn.hole")!));
+                Assert.Contains("The function Hole was brought with it.", Telling.Text(after.Graph, Registry, after.Told!), StringComparison.Ordinal);
             }
 
             GraphFile.Read(GraphFile.Write(after.Graph));
@@ -124,6 +125,48 @@ public sealed class PasteTests
         Press(Avalonia.Input.Key.V, Avalonia.Input.PhysicalKey.V);
         Assert.Equal(["plate", "pin", "plate2"], view.Store.State.Graph.Nodes.Select(n => n.Name));
         window.Close();
+    }
+
+    [Fact]
+    public void A_pasted_call_means_the_function_it_called_brought_with_it_where_the_graph_has_none_or_another()
+    {
+        // The review of F4's find: function ids come from names, so the hole plate's call of its Hole, pasted into the
+        // program graph, whose Hole has another body and no input "at", quietly called the program's.
+        var holePlate = Examples.HolePlate();
+        var call = holePlate.EveryNode().Single(n => n.Operation == "fn.hole");
+        var theirs = holePlate.Function("fn.hole")!;
+        var clip = Clip.Of(holePlate, call.Id)!;
+
+        // Into a graph whose Hole is another function: the copy's is brought under a free name, and that is said.
+        var program = EditSweepTests.Program();
+        var (into, refused) = Commands.Paste(AppState.Empty with { Graph = program }, Registry, clip);
+        Assert.Null(refused);
+        var copy = into.Graph[into.Told!.Node!.Value];
+        Assert.Equal("fn.hole2", copy.Operation);
+        Assert.Equal(program.Function("fn.hole"), into.Graph.Function("fn.hole")); // the graph's own is untouched
+        var brought = into.Graph.Function("fn.hole2")!;
+        Assert.Equal("Hole2", brought.Name);
+        Assert.Equal(theirs.Inputs, brought.Inputs);
+        Assert.Equal(theirs.Body.Select(n => n.Operation), brought.Body.Select(n => n.Operation));
+        Assert.Empty(brought.Body.Select(n => n.Id).Intersect(theirs.Body.Select(n => n.Id))); // its own ids
+        Assert.Contains("This graph's Hole is another function, so the one it calls was brought with it as Hole2.",
+            Telling.Text(into.Graph, Registry, into.Told), StringComparison.Ordinal);
+        GraphFile.Read(GraphFile.Write(into.Graph));
+
+        // Into a graph with no Hole: brought as it is, and said.
+        var (bracket, _) = Commands.Paste(AppState.Empty with { Graph = Examples.Bracket() }, Registry, clip);
+        Assert.Equal("fn.hole", bracket.Graph[bracket.Told!.Node!.Value].Operation);
+        Assert.Equal(theirs.Inputs, bracket.Graph.Function("fn.hole")!.Inputs);
+        Assert.Contains("The function Hole was brought with it.", Telling.Text(bracket.Graph, Registry, bracket.Told), StringComparison.Ordinal);
+
+        // Into a graph whose Hole is the same (another hole plate, its nodes with other ids): that one is called, and
+        // nothing is brought. Pasted within its own graph, likewise.
+        var other = Examples.HolePlate();
+        var (same, _) = Commands.Paste(AppState.Empty with { Graph = other }, Registry, clip);
+        Assert.Equal("fn.hole", same.Graph[same.Told!.Node!.Value].Operation);
+        Assert.Single(same.Graph.Functions);
+        var (own, _) = Commands.Paste(AppState.Empty with { Graph = holePlate }, Registry, clip);
+        Assert.Single(own.Graph.Functions);
     }
 
     [Fact]
