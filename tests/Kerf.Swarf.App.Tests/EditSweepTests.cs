@@ -270,7 +270,7 @@ public sealed class EditSweepTests
     [Fact]
     public async Task The_driven_graph_works_and_every_selector_in_it_remembers_what_it_selects()
     {
-        var graph = await Sel.Remembered(Driven());
+        var graph = await Sel.Filled(Driven());
         GraphFile.Read(GraphFile.Write(graph));
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
@@ -285,7 +285,7 @@ public sealed class EditSweepTests
     [Fact]
     public async Task The_selected_graph_works_and_has_each_of_the_four_operations_and_both_selector_nodes()
     {
-        var graph = await Sel.Remembered(Selected());
+        var graph = await Sel.Filled(Selected());
         GraphFile.Read(GraphFile.Write(graph));
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
@@ -322,7 +322,7 @@ public sealed class EditSweepTests
         // at the first good result. Without it every selector would warn that it remembers nothing, and the first tool
         // to settle the graph would fill them all, which is no edit's doing.
         var evaluator = new Evaluator();
-        var graph = await Sel.Remembered(GraphOf(name), evaluator);
+        var graph = await Sel.Filled(GraphOf(name), evaluator);
         var before = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);

@@ -28,8 +28,8 @@ internal static class Sel
     /// <summary>Faces of a shape, by steps written as the tools write them.</summary>
     public static Selector Faces(Argument of, string steps) => Selectors.Make(Selects.Faces, SelectorSteps.Parse(steps), of);
 
-    /// <summary>A graph with every selector's expectation filled from a first evaluation, as the store fills the
-    /// app's at the first good result (D6).</summary>
-    public static Task<Graph> Remembered(Graph graph, Evaluator? evaluator = null) =>
+    /// <summary>A graph with every selector that remembers nothing paid what it selects from the graph's own
+    /// evaluation, as the store fills the app's (D6): a fill, never "remembering", which is the maker's own act.</summary>
+    public static Task<Graph> Filled(Graph graph, Evaluator? evaluator = null) =>
         Selectors.Filled(graph, evaluator ?? new Evaluator(), TestContext.Current.CancellationToken);
 }

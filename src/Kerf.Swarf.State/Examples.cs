@@ -28,7 +28,7 @@ public static class Examples
     /// running the example once, the first time it is asked for: never at start-up, and never again. On one thread, so
     /// it is the same in the browser; where the run can't finish there and then (the browser, should a sketch's node
     /// wait on its solve), the example is given as it is, each selector saying it remembers nothing, and the app fills
-    /// them at its first good result, as it does for any graph.
+    /// them from its own evaluation of the graph, as it does for any graph.
     /// </summary>
     private static Graph Made(string example, Graph graph)
     {

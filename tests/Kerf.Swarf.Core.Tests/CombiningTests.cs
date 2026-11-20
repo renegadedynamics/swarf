@@ -19,7 +19,7 @@ public sealed class CombiningTests
     // test is about.
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(await Remembered(Linked(nodes)), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(await Filled(Linked(nodes)), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 

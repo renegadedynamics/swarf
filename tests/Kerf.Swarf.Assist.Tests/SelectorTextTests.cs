@@ -461,7 +461,8 @@ public sealed class SelectorTextTests
         Assert.Contains("\"expect\": \"unset\"", GraphFile.Write(w.State.Graph), StringComparison.Ordinal);
         Assert.Contains("Not run", said, StringComparison.Ordinal);
 
-        // The fillet mended: the chamfer's first good result fills it, with no call of its own, and nothing warns.
+        // The fillet mended: the graph that first gives the chamfer a good selection pays it, with no call of its own,
+        // and nothing warns.
         var mended = await tools.Set("tooLarge", Args(("radius", "2 mm")), Token);
         var filled = Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect;
         Assert.NotNull(filled);

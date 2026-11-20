@@ -403,7 +403,7 @@ public sealed class SelectorTests
     [Fact]
     public async Task Remembering_a_selection_anew_works_nothing_out_again()
     {
-        // What a selector remembers isn't part of what it selects: filling it in (as the first good result does) or
+        // What a selector remembers isn't part of what it selects: filling it in (as the app does, from the graph's own evaluation) or
         // remembering it again must not make a new selection, or the fillet below would be made again for nothing.
         var box = Box(30, 20, 10);
         var fillet = Node("op.fillet", ("edges", Select("select.edges", Ref(box), Top)), ("radius", Mm(2)));

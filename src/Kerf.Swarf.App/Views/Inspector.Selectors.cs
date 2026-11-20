@@ -221,9 +221,10 @@ public sealed partial class Inspector
     /// <summary>
     /// A selector's steps, edited step by step with a live count (C14: the wizard): what they select and how many; each
     /// step in words with a button to remove it; a list of steps to add, each with what it would leave; and the steps
-    /// as the assistants and the C# export write them, for typing one the list doesn't offer. Steps are data: the text
-    /// is read into steps and never stored. Every edit remembers anew what is selected, since the maker meant the new
-    /// selection. With no rule yet (D7) it says so, and choosing a step, or all of them, is choosing a rule.
+    /// as the assistants write them, for typing one the list doesn't offer. Steps are data: the text is read into steps
+    /// and never stored. A rule changed is another selector, owed what it selects by the graph the edit makes, since
+    /// the maker meant the new selection. With no rule yet (D7) it says so, and choosing a step, or all of them, is
+    /// choosing a rule.
     /// </summary>
     private Control StepsEditor(Node node, string? parameter, Selector selector, Value? selection)
     {

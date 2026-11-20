@@ -118,6 +118,11 @@ public sealed class AppStore
 
         State = after;
         Changed?.Invoke(before, after);
+        if (edited)
+        {
+            // Once the edit is made and said: start on what its graph is owed, if nothing earlier is being settled.
+            Pump();
+        }
     }
 
     // ----- What selectors are owed, and paying it (D6 of docs/format-4.md; the rules are Selectors')
@@ -164,7 +169,8 @@ public sealed class AppStore
     /// </summary>
     public Graph Filled(Graph graph) => Selectors.Filled(graph, Paid);
 
-    // A graph that has just become the shown one: queued if any selector in it is owed and unpaid.
+    // A graph that has just become the shown one: queued if any selector in it is owed and unpaid. (What the store
+    // has paid was given to it on its way in, so what it still owes is unpaid.)
     private void Owe(Graph graph)
     {
         _current = null;
@@ -173,8 +179,6 @@ public sealed class AppStore
             _current = new Owing(graph);
             _owing.Add(_current);
         }
-
-        Pump();
     }
 
     // Settles the queue as far as it can be: the head paid from its evaluation once that is in, or its evaluation

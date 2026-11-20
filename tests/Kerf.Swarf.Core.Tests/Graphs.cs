@@ -91,7 +91,7 @@ internal static class S
     /// A selector (D4 of docs/format-4.md) of a shape's edges (<c>select.edges</c>) or faces (<c>select.faces</c>), its
     /// steps written as the tools' text writes them (none: every one; null: no rule yet). It remembers nothing unless
     /// <paramref name="expect"/> is given, so its node warns of that: a test that counts warnings gives it what it
-    /// selects, or asks <see cref="Remembered"/> to.
+    /// selects, or asks <see cref="Filled"/> to.
     /// </summary>
     public static Selector Select(string selector, Argument of, string? steps = "", Selection.Expectation? expect = null) =>
         new(selector == Operations.BuiltIn.SelectEdges ? Selection.Selects.Edges : Selection.Selects.Faces, of,
@@ -103,10 +103,10 @@ internal static class S
 
     /// <summary>
     /// A graph with every selector that has a rule and remembers nothing given what it selects now, as the app fills one
-    /// at its first good result (D6): so a test's nodes warn only of what the test is about. A selector whose shape has
-    /// no good result is left as it is.
+    /// from its graph's own evaluation (D6): so a test's nodes warn only of what the test is about. A selector whose
+    /// shape has no good result is left as it is.
     /// </summary>
-    public static async Task<Graph> Remembered(Graph graph)
+    public static async Task<Graph> Filled(Graph graph)
     {
         var results = await new Evaluation.Evaluator().Evaluate(graph, Xunit.TestContext.Current.CancellationToken);
 
