@@ -291,22 +291,27 @@ public sealed partial class Inspector : UserControl
     /// <summary>
     /// A number parameter's one box (docs/expressions.md, decision 5): a number, a name, or an expression of them, typed as
     /// text; what it comes to shown beneath when it isn't a plain number; a mistake said there, in red, and nothing changed
-    /// until it reads. A bare number is in the parameter's unit (or the value's own, for a Number node), as typing a value
-    /// always was.
+    /// until it reads. A number keeps the unit it was typed in (D8 of docs/format-4.md); a bare number is given one as it is
+    /// typed, by <see cref="Expressions.Parse"/>'s rule: in a length, the document's unit. A number on its own may have a
+    /// decimal comma (2,5).
     /// </summary>
     private Control ExpressionEditor(Node node, Parameter p, Argument? argument)
     {
         var current = argument ?? (p.Default is { } d ? new Literal(d) : null);
-        var plain = current is Literal { Value: NumberValue literal } ? literal : null;
-        var unit = p.Dimension ?? plain?.Dimension ?? Dimension.None;
+        var plain = current is Literal { Value: NumberValue } literal ? literal : null;
+        // What a bare number typed here is: the parameter's kind, or for a Number node, the kind it holds now.
+        var unit = p.Dimension ?? (plain?.Value as NumberValue)?.Dimension ?? Dimension.None;
+        // A number in the unit the document types lengths in, or an angle or a plain number, shows bare with its unit
+        // beside it; one typed in another unit shows it in the box, so typing over it can't change its unit unseen.
+        var beside = plain is not null && plain.Written.Unit is var u && (u is null || u == NumberUnit.Degree || u == S.Graph.Settings.Length);
         var box = new TextBox
         {
-            Text = plain is not null ? NumberValue.Format(plain.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current),
+            Text = beside ? NumberValue.Format(plain!.Written.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current),
             Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
         };
-        if (plain is not null)
+        if (beside)
         {
-            var suffix = plain.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            var suffix = plain!.Written.Unit is { } shown ? shown.Written.Trim() : "";
             box.InnerRightContent = Ui.Text(suffix, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0));
         }
 
@@ -325,21 +330,21 @@ public sealed partial class Inspector : UserControl
         if (plain is null && current is not null and not Literal)
         {
             var value = Expressions.Value(S, current);
-            comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {value.Summary}" };
+            comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {S.Graph.Settings.Show(value)}" };
             Show(value is ErrorValue failed ? failed.Message : null);
         }
         else
         {
             comes.IsVisible = false;
-            Show(plain is not null ? p.Check(plain) : null);
+            Show(plain is not null ? p.Check(plain.Value) : null);
         }
 
         Ui.OnCommit(box, () =>
         {
-            var parsed = Expressions.Parse(S.Graph, node.Id, box.Text ?? "", unit);
+            var parsed = Expressions.ParseField(S.Graph, node.Id, box.Text ?? "", unit);
             if (parsed.Argument is not { } typed)
             {
-                Show($"{parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.");
+                Show($"\"{box.Text}\" can't be read: {parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.");
                 return;
             }
 
@@ -390,9 +395,9 @@ public sealed partial class Inspector : UserControl
             case SketchValue sketch:
             {
                 var k = sketch.Sketch;
-                _properties.Children.Add(Property("Area", $"{NumberValue.Format(k.Area)} mm²"));
+                _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 var b = k.Bounds();
-                _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+                _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -400,7 +405,7 @@ public sealed partial class Inspector : UserControl
 
             case CurveValue curve:
             {
-                static string At(Kerf.Geometry.Point3D p) => new VectorValue(p.X, p.Y, p.Z).Summary;
+                string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
@@ -420,7 +425,7 @@ public sealed partial class Inspector : UserControl
                 }));
                 foreach (var (name, v) in o.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
-                    _properties.Children.Add(Property($".{name}", v.Summary));
+                    _properties.Children.Add(Property($".{name}", S.Graph.Settings.Show(v)));
                 }
 
                 Warnings(node, o);
@@ -435,7 +440,7 @@ public sealed partial class Inspector : UserControl
                 Warnings(node, l);
                 break;
             case var value:
-                _properties.Children.Add(Property(value.Kind.ToString(), value.Summary));
+                _properties.Children.Add(Property(value.Kind.ToString(), S.Graph.Settings.Show(value)));
                 Warnings(node, value);
                 break;
         }
@@ -496,10 +501,10 @@ public sealed partial class Inspector : UserControl
 
     private void PartProperties(Part part)
     {
-        _properties.Children.Add(Property("Volume", $"{NumberValue.Format(part.Volume)} mm³"));
-        _properties.Children.Add(Property("Surface area", $"{NumberValue.Format(part.Area)} mm²"));
+        _properties.Children.Add(Property("Volume", S.Graph.Settings.Volume(part.Volume)));
+        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
         var b = part.Bounds();
-        _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+        _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;
