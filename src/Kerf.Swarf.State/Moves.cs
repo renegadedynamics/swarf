@@ -4,13 +4,20 @@ using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
-/// <summary>How a node is moved (release-0.2.0.md, reordering; owner, 17 and 18 November 2026; F4 of docs/format-4.md).</summary>
+/// <summary>How a node is moved (release-0.2.0.md, reordering; owner, 17 and 18 November 2026; F4 of docs/format-4.md;
+/// the run, owner, 20 November 2026).</summary>
 public enum MoveMode
 {
-    /// <summary>A plain move (drag, Alt+arrows): the node moves and every reference stays, so no move changes what any
-    /// node uses. A node can't sit above what it uses, so what it uses is carried up with it and what uses it is pushed
-    /// down, worked out from the real dependencies alone.</summary>
+    /// <summary>A plain move of the one node (the assistants' move): the node moves and every reference stays, so no move
+    /// changes what any node uses. A node can't sit above what it uses, so what it uses is carried up with it and what
+    /// uses it is pushed down, worked out from the real dependencies alone.</summary>
     Carry,
+
+    /// <summary>A plain move of the run the node is in (drag, Alt+arrows; owner, 20 November 2026): the nodes each
+    /// working on the one before that the list joins by its rail (<see cref="Moves.Run"/>) move as one block, in their
+    /// order, carried as <see cref="Carry"/> carries one node. What the maker sees as one thing moves as one thing; no
+    /// reference changes.</summary>
+    Run,
 
     /// <summary>A splice (Shift): the node is taken out of its chain as a delete would take it (its users are handed its
     /// base) and put in where it lands as an add would put it (its base becomes the node before its new place, and it
@@ -33,8 +40,11 @@ public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<
     /// was dropped.</summary>
     public string? Note { get; init; }
 
-    /// <summary>The other nodes that moved with it, carried.</summary>
+    /// <summary>The other nodes that moved with it: its run, where the whole run moved, and what was carried.</summary>
     public IReadOnlyList<NodeId> Carried { get; init; } = [];
+
+    /// <summary>Whether it stopped short of where it was dropped: its <see cref="Note"/> is then a warning, not news.</summary>
+    public bool Stopped { get; init; }
 
     /// <summary>What is asked before the move is made, or null where it changes nothing anyone uses: a splice that
     /// changes inputs, or a move that changes what a block's owner gives.</summary>
@@ -51,57 +61,75 @@ public readonly record struct Slot(NodeId? Owner, string? Block, int Index);
 /// <summary>
 /// Moving nodes (F4 of docs/format-4.md). A plain move never changes what a node uses: inputs are references by id, and
 /// a node can't sit above what it uses, so what it uses comes up with it and what uses it goes down with it, from the
-/// real dependencies alone. Runs of nodes each working on the one before are a picture the list draws, not a rule here.
-/// A splice changes inputs on purpose, as a delete followed by an add, and says which. No move leaves a reference a node
+/// real dependencies alone. Runs of nodes each working on the one before are a picture the list draws, and what the
+/// maker sees as one thing moves as one thing: the app's plain move takes the whole run (<see cref="MoveMode.Run"/>),
+/// carried as one node is, and still changes no reference. A splice changes inputs on purpose, as a delete followed by an add, and says which. No move leaves a reference a node
 /// can't see; one that would is refused, saying why.
 /// </summary>
 public static class Moves
 {
     private static Registry Registry => Registry.Default;
 
-    /// <summary>Moves a node one place up (−1) or down (+1) in its block, as the mode says.</summary>
-    public static MoveOutcome Step(AppState s, NodeId id, int by, MoveMode mode)
+    /// <summary>Moves a node one place up (−1) or down (+1) in its block, as the mode says. Moving its run, the run goes
+    /// as one past the nearest node it can: <paramref name="held"/> is the run as it was picked up (a drag's), else the
+    /// run the node is in now.</summary>
+    public static MoveOutcome Step(AppState s, NodeId id, int by, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
         if (s.Graph.Find(id) is not { } place || by is not (-1 or 1))
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
         }
 
-        var to = place.Index + by;
-        if (to < 0 || to >= place.Nodes.Count)
-        {
-            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} is already {(by < 0 ? "first" : "last")} in its block.", []);
-        }
-
         if (mode == MoveMode.Splice)
         {
+            var to = place.Index + by;
+            if (to < 0 || to >= place.Nodes.Count)
+            {
+                return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} is already {(by < 0 ? "first" : "last")} in its block.", []);
+            }
+
             return To(s, id, to, mode);
         }
 
-        var (moved, refused) = CarryStep(s.Graph, place, by);
-        return moved is null ? new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} {refused}.", []) : Finish(s, moved, id, "there");
+        held = Holding(s.Graph, id, mode, held);
+        if (Span(place, held) is not (int from, int last))
+        {
+            return new MoveOutcome(s, $"{Who(s.Graph, id, held)} can't be moved as one.", []);
+        }
+
+        if (by < 0 ? from == 0 : last == place.Nodes.Count - 1)
+        {
+            var (are, its) = held.Count > 1 ? ("are", "their") : ("is", "its");
+            return new MoveOutcome(s, $"{Who(s.Graph, id, held)} {are} already {(by < 0 ? "first" : "last")} in {its} block.", []);
+        }
+
+        var (moved, refused, carried) = CarryStep(s.Graph, place, from, last, by, held.Count > 1);
+        return moved is null
+            ? new MoveOutcome(s, $"{Who(s.Graph, id, held)} {refused}.", [])
+            : Said(Finish(s, moved, id, "there"), id, held, mode == MoveMode.Run ? carried : []);
     }
 
     /// <summary>
     /// Moves a node to a place in its block, as a drag drops it: <paramref name="to"/> is the index it should end at.
     /// Carried, it steps until it reaches the place, carrying as it goes, and if it can't get all the way, it stops as
-    /// near as it can and says why. Spliced, it goes straight there.
+    /// near as it can and says why. Its run, moved, goes with it as one, the node held at the place. Spliced, it goes
+    /// straight there.
     /// </summary>
-    public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode)
+    public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
         if (s.Graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
         }
 
-        to = Math.Clamp(to, 0, place.Nodes.Count - 1);
-        if (to == place.Index)
-        {
-            return new MoveOutcome(s, null, []);
-        }
-
         if (mode == MoveMode.Splice)
         {
+            to = Math.Clamp(to, 0, place.Nodes.Count - 1);
+            if (to == place.Index)
+            {
+                return new MoveOutcome(s, null, []);
+            }
+
             // The node it ends before, among the others: where it goes once taken out.
             var others = place.Nodes.Where(n => n.Id != id).ToList();
             var owner = place.Owners.Count > 0 ? place.Owners[^1] : default;
@@ -109,59 +137,90 @@ public static class Moves
                 to < others.Count ? others[to].Id : null, "there");
         }
 
+        held = Holding(s.Graph, id, mode, held);
+        if (Span(place, held) is not (int first, _))
+        {
+            return new MoveOutcome(s, $"{Who(s.Graph, id, held)} can't be moved as one.", []);
+        }
+
+        // The node held keeps its place in its run: the run as a whole must fit in the block.
+        var within = place.Index - first;
+        to = Math.Clamp(to, within, place.Nodes.Count - held.Count + within);
+        if (to == place.Index)
+        {
+            return new MoveOutcome(s, null, []);
+        }
+
         // Carried a step at a time towards the place, each step keeping the graph; one undo step for them all.
         var by = Math.Sign(to - place.Index);
         var graph = s.Graph;
         string? stopped = null;
+        var carried = new List<NodeId>();
         while (graph.Find(id) is { } now && (by < 0 ? now.Index > to : now.Index < to))
         {
-            var (next, refused) = CarryStep(graph, now, by);
+            if (Span(now, held) is not (int from, int last))
+            {
+                stopped = "couldn't be moved as one";
+                break;
+            }
+
+            var (next, refused, with) = CarryStep(graph, now, from, last, by, held.Count > 1);
             if (next is null)
             {
                 stopped = refused;
                 break;
             }
 
+            carried.AddRange(with.Where(c => !carried.Contains(c)));
             graph = next;
         }
 
         if (ReferenceEquals(graph, s.Graph))
         {
-            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} {stopped ?? "can't be carried there"}.", []);
+            return new MoveOutcome(s, $"{Who(s.Graph, id, held)} {stopped ?? "can't be carried there"}.", []);
         }
 
         // Said of "it", the node moved: by its place, a note would number it where it stopped, not where the maker
         // took it from (the review of F4).
-        var outcome = Finish(s, graph, id, "there");
-        return stopped is null || !outcome.Moved ? outcome : outcome with { Note = $"Carried as far as it could go: it {stopped}." };
+        var outcome = Said(Finish(s, graph, id, "there"), id, held, mode == MoveMode.Run ? carried : []);
+        if (stopped is null || !outcome.Moved)
+        {
+            return outcome;
+        }
+
+        var stop = held.Count > 1 ? $"Carried as far as they could go: they {stopped}." : $"Carried as far as it could go: it {stopped}.";
+        return outcome with { Note = outcome.Note is { } note ? $"{note} {stop}" : stop, Stopped = true };
     }
 
     /// <summary>
     /// A drag let go (the graph panel's pushing): the move from where it started to where the preview has the node, as
     /// one move with one account. Carried, the preview's graph is the move itself, checked again and its owners' changes
     /// found against the start; spliced, the splice is worked out from the start to the node's place in the preview, so
-    /// the steps a drag passed through are never spliced one on another.
+    /// the steps a drag passed through are never spliced one on another. A run held (<paramref name="held"/>, as it
+    /// was picked up) is said as a step's is.
     /// </summary>
-    public static MoveOutcome Dropped(AppState start, NodeId id, Graph preview, MoveMode mode)
+    public static MoveOutcome Dropped(AppState start, NodeId id, Graph preview, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
-        if (preview.Find(id) is not { } place)
+        if (preview.Find(id) is null)
         {
             return new MoveOutcome(start, "There's no such node to move.", []);
         }
 
-        return mode == MoveMode.Splice ? Into(start, id, SlotOf(start.Graph, id, preview), mode) : Finish(start, preview, id, "there");
+        return mode == MoveMode.Splice ? Into(start, id, SlotOf(start.Graph, id, preview), mode)
+            : Said(Finish(start, preview, id, "there"), id, Holding(start.Graph, id, mode, held), []);
     }
 
     /// <summary>Where a node is in a graph shaped as another but for where the node is (a drag's preview), as a slot in
-    /// the other: the block it is in, before the node that follows it there (or at the block's end).</summary>
-    public static Slot SlotOf(Graph start, NodeId id, Graph at)
+    /// the other: the block it is in, before the node that follows it there (or at the block's end), passing over any of
+    /// <paramref name="skip"/> (the rest of a run held with it, when it is to go alone).</summary>
+    public static Slot SlotOf(Graph start, NodeId id, Graph at, IReadOnlyCollection<NodeId>? skip = null)
     {
         var place = at.Find(id)!;
         NodeId? owner = place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : null;
         var block = place.Owners.Count > 0 ? place.Owners[^1].Block : null;
         IReadOnlyList<Node> there = owner is { } o ? start.Find(o)?.Node.Block(block!)?.Nodes ?? []
             : place.Function is { } f ? start.Function(f.Id)?.Body ?? [] : start.Nodes;
-        var next = place.Index + 1 < place.Nodes.Count ? place.Nodes[place.Index + 1].Id : (NodeId?)null;
+        var next = place.Nodes.Skip(place.Index + 1).FirstOrDefault(n => skip?.Contains(n.Id) != true)?.Id;
         var index = there.Count;
         for (var i = 0; i < there.Count; i++)
         {
@@ -181,20 +240,22 @@ public static class Moves
     /// its own, are written again to keep working (<see cref="References"/>): from outside a group it's reached as
     /// <c>group.node</c>, named if it wasn't; in a list, <c>list[3]</c>. Inside an if, a switch, a loop or a sketch there's
     /// no path to it, so a node outside using it is refused, saying why; spliced, what uses it is handed its base.</summary>
-    public static MoveOutcome In(AppState s, NodeId id, MoveMode mode)
+    public static MoveOutcome In(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
-        if (s.Graph.Find(id) is not { } place || place.Index == 0 || place.Nodes[place.Index - 1] is not { Blocks.Count: > 0 } owner)
+        // Its run moved, the block is the one above the run's head, not above the node held.
+        var head = s.Graph.Find(id) is { } at && mode != MoveMode.Splice && Span(at, Holding(s.Graph, id, mode, held)) is (int first, _) ? first : (int?)null;
+        if (s.Graph.Find(id) is not { } place || (head ?? place.Index) == 0 || place.Nodes[(head ?? place.Index) - 1] is not { Blocks.Count: > 0 } owner)
         {
             return new MoveOutcome(s, "There's no block just above it to move it into.", []);
         }
 
         var block = owner.Blocks[^1];
-        return Place(s, id, new Slot(owner.Id, block.Name, block.Nodes.Count), mode, $"into {Called(s.Graph, owner.Id)}");
+        return Place(s, id, new Slot(owner.Id, block.Name, block.Nodes.Count), mode, $"into {Called(s.Graph, owner.Id)}", held);
     }
 
     /// <summary>Moves a node out of its block, to just after the node holding it (Alt+Left), its references written
     /// again to keep working, as <see cref="In"/>. Carried, what uses it in the block comes out after it.</summary>
-    public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode)
+    public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
         if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
         {
@@ -206,16 +267,16 @@ public static class Moves
         var slot = outer.Owners.Count > 0
             ? new Slot(outer.Owners[^1].Owner.Id, outer.Owners[^1].Block, outer.Index + 1)
             : new Slot(null, null, outer.Index + 1);
-        return Place(s, id, slot, mode, $"out of {Called(s.Graph, owner)}");
+        return Place(s, id, slot, mode, $"out of {Called(s.Graph, owner)}", held);
     }
 
     /// <summary>
     /// Moves a node to a place anywhere among the nodes it's with (the graph's, or a function's), as a drag drops it:
     /// into a block, out of one, or within its own (<see cref="To"/>). Carried (owner, 17 November 2026): moving up, it
     /// collects what it uses as it passes it; moving down, it pushes along what uses it. They all land together at the
-    /// place, in their order, so into a group they all go in.
+    /// place, in their order, so into a group they all go in. Its run, moved, lands whole before the node at the slot.
     /// </summary>
-    public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode)
+    public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
         if (s.Graph.Find(id) is not { } place)
         {
@@ -226,20 +287,40 @@ public static class Moves
         var block = place.Owners.Count > 0 ? place.Owners[^1].Block : null;
         if (slot.Owner == owner && slot.Block == block)
         {
-            return To(s, id, slot.Index > place.Index ? slot.Index - 1 : slot.Index, mode);
+            if (mode == MoveMode.Splice)
+            {
+                return To(s, id, slot.Index > place.Index ? slot.Index - 1 : slot.Index, mode);
+            }
+
+            // Where the run's head lands, as the slot is among the nodes there now, the run among them; the node held
+            // keeps its place in the run. A slot within the run is where it is already.
+            held = Holding(s.Graph, id, mode, held);
+            if (Span(place, held) is not (int from, int last))
+            {
+                return new MoveOutcome(s, $"{Who(s.Graph, id, held)} can't be moved as one.", []);
+            }
+
+            var head = slot.Index <= from ? slot.Index : slot.Index > last + 1 ? slot.Index - held.Count : from;
+            return To(s, id, head + place.Index - from, mode, held);
         }
 
-        return Place(s, id, slot, mode, slot.Owner is { } o ? $"into {Called(s.Graph, o)}" : "there");
+        return Place(s, id, slot, mode, slot.Owner is { } o ? $"into {Called(s.Graph, o)}" : "there", held);
     }
 
     /// <summary>Moves a node, and carrying, what goes with it, to a slot; references written again, then checked.</summary>
-    private static MoveOutcome Place(AppState s, NodeId id, Slot slot, MoveMode mode, string where)
+    private static MoveOutcome Place(AppState s, NodeId id, Slot slot, MoveMode mode, string where, IReadOnlyList<NodeId>? held = null)
     {
         var graph = s.Graph;
         var name = Capital(Called(graph, id));
         if (graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
+        }
+
+        held = mode == MoveMode.Splice ? [id] : Holding(graph, id, mode, held);
+        if (Span(place, held) is null)
+        {
+            return new MoveOutcome(s, $"{Who(graph, id, held)} can't be moved as one.", []);
         }
 
         var top = place.Function?.Body ?? graph.Nodes;
@@ -251,9 +332,9 @@ public static class Moves
                 return new MoveOutcome(s, "There's no such block to move it into.", []);
             }
 
-            if (o == id || References.Holds(graph, id, o))
+            if (held.Any(h => o == h || References.Holds(graph, h, o)))
             {
-                return new MoveOutcome(s, $"{name} can't go inside itself.", []);
+                return new MoveOutcome(s, held.Count > 1 ? $"{name} and its run can't go inside their own nodes." : $"{name} can't go inside itself.", []);
             }
 
             there = b.Nodes;
@@ -268,7 +349,7 @@ public static class Moves
             return Splice(s, id, slot.Owner, slot.Block, there.Skip(slot.Index).FirstOrDefault(n => n.Id != id)?.Id, where);
         }
 
-        var moving = Carried(graph, top, place, slot, there);
+        var moving = Carried(graph, top, held, slot, there);
 
         // A group's named nodes are what it holds: name what goes in, if anything uses it.
         if (slot.Owner is { } g && graph[g].Operation == Flow.Group)
@@ -298,8 +379,19 @@ public static class Moves
                                       (target == id ? Hint(graph, id, moved) : ""), []);
         }
 
-        var outcome = Finish(s, rewritten, id, where);
-        var others = moving.Where(m => m != id).ToList();
+        return Said(Finish(s, rewritten, id, where), id, held, [.. moving.Where(m => !held.Contains(m))]);
+    }
+
+    /// <summary>
+    /// What a plain move says it moved, beside the move: where only the node held moved, nothing; what was carried with
+    /// it ("Moved with it: size."); and where its whole run went, how many nodes moved and which, and how to move the node
+    /// on its own where it can be spliced (owner, 20 November 2026: the app says what an edit changed).
+    /// </summary>
+    private static MoveOutcome Said(MoveOutcome outcome, NodeId id, IReadOnlyList<NodeId> held, IReadOnlyList<NodeId> carried)
+    {
+        var run = held.Count > 1 ? held : [];
+        var rest = carried.Where(c => !held.Contains(c)).ToList();
+        List<NodeId> others = [.. run.Where(m => m != id), .. rest];
         if (!outcome.Moved || others.Count == 0)
         {
             return outcome;
@@ -307,9 +399,70 @@ public static class Moves
 
         // Read after the move, beside the list as it is now: a node with no name is numbered where it now is, and says so.
         var now = outcome.State.Graph;
-        var numbered = others.Take(5).Any(c => now.Find(c)?.Node.Name is null) ? " (numbered where they are now)" : "";
-        return outcome with { Carried = others, Note = $"Moved with it: {string.Join(", ", others.Take(5).Select(c => Called(now, c)))}{(others.Count > 5 ? ", …" : "")}{numbered}." };
+        string Names(IReadOnlyList<NodeId> ids) => $"{string.Join(", ", ids.Take(5).Select(c => Called(now, c)))}{(ids.Count > 5 ? ", …" : "")}";
+        var numbered = run.Take(5).Concat(rest.Take(5)).Any(c => now.Find(c)?.Node.Name is null) ? " (numbered where they are now)" : "";
+        if (run.Count == 0)
+        {
+            return outcome with { Carried = others, Note = $"Moved with it: {Names(others)}{numbered}." };
+        }
+
+        var it = Called(now, id);
+        var note = rest.Count == 0
+            ? $"Moved {run.Count} nodes, the whole run {it} is in: {Names(run)}{numbered}."
+            : $"Moved {run.Count + rest.Count} nodes: the run {it} is in ({Names(run)}) and, with it, {Names(rest)}{numbered}.";
+        // How to take the one node out, where it can be: said here, as this is when a maker finds the run came too.
+        if (CanSplice(now, id))
+        {
+            note += $" To move {it} on its own, hold Shift to splice it.";
+        }
+
+        return outcome with { Carried = others, Note = note };
     }
+
+    /// <summary>Whether a node has a base of its own to hand on and be given, so can be spliced.</summary>
+    private static bool CanSplice(Graph graph, NodeId id) =>
+        graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is var (_, @base) && Chains.WithBase(graph, Registry, place.Node, @base) is not null;
+
+    /// <summary>What a plain move holds: the run the node is in, moving its run (as picked up, if given and still all
+    /// there), else the node alone.</summary>
+    private static IReadOnlyList<NodeId> Holding(Graph graph, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held) =>
+        mode != MoveMode.Run ? [id]
+        : held is { Count: > 0 } h && h.Contains(id) && h.All(n => graph.Find(n) is not null) ? h
+        : Run(graph, id);
+
+    /// <summary>Where the nodes held are in their block, first to last, or null if they aren't side by side there in
+    /// that order (as a run picked up stays, being moved as one).</summary>
+    private static (int From, int Last)? Span(NodePlace place, IReadOnlyList<NodeId> held)
+    {
+        var from = -1;
+        for (var i = 0; i < place.Nodes.Count; i++)
+        {
+            if (place.Nodes[i].Id == held[0])
+            {
+                from = i;
+                break;
+            }
+        }
+
+        if (from < 0 || from + held.Count > place.Nodes.Count)
+        {
+            return null;
+        }
+
+        for (var k = 0; k < held.Count; k++)
+        {
+            if (place.Nodes[from + k].Id != held[k])
+            {
+                return null;
+            }
+        }
+
+        return (from, from + held.Count - 1);
+    }
+
+    /// <summary>The node held, as a refusal names it: with its run, where the run moves.</summary>
+    private static string Who(Graph graph, NodeId id, IReadOnlyList<NodeId> held) =>
+        held.Count > 1 ? $"{Capital(Called(graph, id))} and its run" : Capital(Called(graph, id));
 
     /// <summary>Nodes put in a block, or among the top nodes or a function's, just before a node there (or at the end).</summary>
     private static Graph Put(Graph graph, IReadOnlyList<Node> nodes, NodeId? owner, string? block, NodeId? before, string? function)
@@ -330,11 +483,12 @@ public static class Moves
     }
 
     /// <summary>
-    /// What moves with a node carried to a slot, in reading order: the node; moving up, what it uses among the nodes
-    /// passed on the way; moving down, what uses it; and so on for what comes with it. A node passed is moved whole, with
-    /// its blocks. Whether that keeps the graph is checked after (<see cref="Finish"/>), not assumed here.
+    /// What moves with a node carried to a slot, in reading order: the nodes held (the node, or its run); moving up,
+    /// what they use among the nodes passed on the way; moving down, what uses them; and so on for what comes with them.
+    /// A node passed is moved whole, with its blocks. Whether that keeps the graph is checked after
+    /// (<see cref="Finish"/>), not assumed here.
     /// </summary>
-    private static List<NodeId> Carried(Graph graph, IReadOnlyList<Node> top, NodePlace place, Slot slot, IReadOnlyList<Node> there)
+    private static List<NodeId> Carried(Graph graph, IReadOnlyList<Node> top, IReadOnlyList<NodeId> held, Slot slot, IReadOnlyList<Node> there)
     {
         // Reading order: each node, then its blocks' nodes; and where each node's subtree ends.
         var order = new Dictionary<NodeId, int>();
@@ -356,7 +510,8 @@ public static class Moves
         }
 
         Walk(top, null);
-        var id = place.Node.Id;
+        var place = graph.Find(held[0])!;
+        var (head, tail) = (held[0], held[^1]);
 
         // Where the slot falls in reading order: just before the node at it, or after the end of its block.
         double at;
@@ -386,9 +541,9 @@ public static class Moves
             at = order.Count - 0.5;
         }
 
-        var up = at < order[id];
-        var low = up ? at : last[id];
-        var high = up ? order[id] : at;
+        var up = at < order[head];
+        var low = up ? at : last[tail];
+        var high = up ? order[head] : at;
 
         // Nodes holding the node or the slot stay where they are.
         var fixedIds = new HashSet<NodeId>(place.Owners.Select(w => w.Owner.Id));
@@ -449,7 +604,7 @@ public static class Moves
             return Whole(from).Any(f => UsesOf(f).Overlaps(targets));
         }
 
-        var moving = new HashSet<NodeId> { id };
+        var moving = new HashSet<NodeId>(held);
         bool More()
         {
             foreach (var p in passed.Where(p => !moving.Contains(p)))
@@ -559,11 +714,13 @@ public static class Moves
     /// <summary>What to do instead, where a node with no base can't be moved into a block for what uses it.</summary>
     public const string Instead = " To have one inside, copy it and paste the copy there; or first change what uses it.";
 
-    // ----- Carry, within a block: the node past the nearest node it doesn't need (up) or that doesn't need it (down).
+    // ----- Carry, within a block: the node, or its run, past the nearest node it doesn't need (up) or that doesn't need
+    // it (down).
 
-    /// <summary>One step of a plain move within a block: the graph after it, or why it can't be made, said of the node
-    /// without naming it ("is as high as what it uses lets it go"), as its caller names it.</summary>
-    private static (Graph? Graph, string? Refused) CarryStep(Graph graph, NodePlace place, int by)
+    /// <summary>One step of a plain move within a block of the nodes held, side by side from <paramref name="from"/> to
+    /// <paramref name="last"/> (the node, or its run): the graph after it and what was carried with them, or why it
+    /// can't be made, said without naming them ("is as high as what it uses lets it go"), as its caller names them.</summary>
+    private static (Graph? Graph, string? Refused, IReadOnlyList<NodeId> Carried) CarryStep(Graph graph, NodePlace place, int from, int last, int by, bool run)
     {
         var nodes = place.Nodes;
         var dependencies = new Dependencies(graph);
@@ -581,43 +738,48 @@ public static class Moves
             }
         }
 
-        var mine = place.Index;
+        var mine = Enumerable.Range(from, last - from + 1).ToList();
         var order = Enumerable.Range(0, nodes.Count).ToList();
+        IReadOnlyList<NodeId> carried;
         if (by < 0)
         {
-            // Up: past the nearest node above that it doesn't need; what it needs between comes too.
+            // Up: past the nearest node above that they don't need; what they need between comes too.
             var needed = Closure(mine, u => uses[u]);
-            var past = Enumerable.Range(0, mine).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
+            needed.ExceptWith(mine);
+            var past = Enumerable.Range(0, from).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
             if (past < 0)
             {
-                return (null, "is as high as what it uses lets it go");
+                return (null, run ? "are as high as what they use lets them go" : "is as high as what it uses lets it go", []);
             }
 
+            carried = [.. Enumerable.Range(past + 1, from - past - 1).Select(i => nodes[i].Id)];
             order.Remove(past);
-            order.Insert(mine, past);
+            order.Insert(last, past);
         }
         else
         {
-            // Down: past the nearest node below that doesn't need it; what needs it between comes too.
+            // Down: past the nearest node below that doesn't need them; what needs them between comes too.
             var needing = Closure(mine, u => Enumerable.Range(0, nodes.Count).Where(v => uses[v].Contains(u)));
-            var past = Enumerable.Range(mine + 1, nodes.Count - mine - 1).FirstOrDefault(u => !needing.Contains(u), -1);
+            needing.ExceptWith(mine);
+            var past = Enumerable.Range(last + 1, nodes.Count - last - 1).FirstOrDefault(u => !needing.Contains(u), -1);
             if (past < 0)
             {
-                return (null, "is as low as what uses it lets it go");
+                return (null, run ? "are as low as what uses them lets them go" : "is as low as what uses it lets it go", []);
             }
 
+            carried = [.. Enumerable.Range(last + 1, past - last - 1).Select(i => nodes[i].Id)];
             order.Remove(past);
-            order.Insert(mine, past);
+            order.Insert(from, past);
         }
 
         var moved = References.Rewrite(graph, graph.Arrange(place.Node.Id, [.. order.Select(i => nodes[i].Id)])).Graph;
         if (References.InputsChanged(graph, moved).Count > 0 || Invalid(moved) is not null)
         {
             // Can't happen by the rules above; if it does, say so rather than change the graph.
-            return (null, "couldn't be carried without changing what a node uses, so it wasn't moved");
+            return (null, run ? "couldn't be carried without changing what a node uses, so they weren't moved" : "couldn't be carried without changing what a node uses, so it wasn't moved", []);
         }
 
-        return (moved, null);
+        return (moved, null, carried);
     }
 
     // ----- Splice: out as a delete would take it, in as an add would put it
@@ -945,8 +1107,14 @@ public static class Moves
         }
     }
 
-    /// <summary>The run of nodes a node is in, each working on the one before (just the node, if none), in order: a
-    /// picture the list draws (its rail), not something that moves together.</summary>
+    /// <summary>The run of nodes a node is in, each working on the one before (just the node, if none), in order: what
+    /// the list joins by its rail, and what the app's plain move takes whole (owner, 20 November 2026). It is read from
+    /// the references within the node's block and never crosses the block's edge: a block's first node working on what
+    /// the block starts from is anchored there, but the node holding the block isn't in its run. A node that doesn't
+    /// work on the one before ends it: a Number between two steps, or a second node working on the same one as the
+    /// first. An Edges node selecting of the step before, and a Fillet of its edges after it, carry it on, as the rail
+    /// joins them.
+    /// </summary>
     public static IReadOnlyList<NodeId> Run(Graph graph, NodeId id)
     {
         if (graph.Find(id) is not { } place)
@@ -991,10 +1159,10 @@ public static class Moves
     /// <summary>Whether any node in one subtree uses any in another.</summary>
     private static bool Uses(Dependencies d, HashSet<NodeId> from, HashSet<NodeId> to) => from.Any(f => d.Uses(f).Overlaps(to));
 
-    private static HashSet<int> Closure(int start, Func<int, IEnumerable<int>> next)
+    private static HashSet<int> Closure(IEnumerable<int> starts, Func<int, IEnumerable<int>> next)
     {
         var seen = new HashSet<int>();
-        var todo = new Stack<int>(next(start));
+        var todo = new Stack<int>(starts.SelectMany(next));
         while (todo.TryPop(out var u))
         {
             if (seen.Add(u))
