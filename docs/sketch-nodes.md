@@ -273,3 +273,15 @@ the construction nodes would otherwise have left pages and links wrong. What's l
   write", which the graph panel showed too. A starter's size is set by its address, `set outline.centres value=@length`.
 - **Tutorial 3** no longer removes a constraint with the inspector's × (gone in part 2): the constraint is selected in
   the graph and deleted there.
+
+*The solve from the nodes (format 4's S1, [format-4.md](format-4.md) D11, 20 November 2026):* parts 1 and 2 solved a
+sketch by writing its nodes as the text form and reading that back for Kerf. Now `SketchInput` reads the nodes once,
+for the solver: each entity where it was drawn, each reference, each dimension's value as typed with its unit or the
+name of the number it takes, in the block's order, so a sketch solves the same way every time. The solve
+(`SketchNodes.Evaluate`), sketch mode's view and Kerf's ids are built from it, and the text form is written from the
+same reading, so the text and the solve can't describe different sketches. The text form is still what the tools,
+the command line and the view's marks read and write; a name it can't carry (a space, `#`, `=`, `:` or a bracket in an
+entity's name) is the error of its node, as it was, now saying why. Every sketch here, and every starter, example and
+kept file's, was solved both ways and agreed to the last bit; those solves are kept as the expected values
+(`SketchSolveTests`). On the way, reading text back gave a constraint its old id too late, so a dimension taking its
+value from a named dimension referred to an id no node had; it's given as each line is read.
