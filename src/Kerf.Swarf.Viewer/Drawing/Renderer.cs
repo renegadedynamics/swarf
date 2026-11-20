@@ -42,6 +42,9 @@ public sealed record ViewerColours
     /// <summary>The printer's bed and build volume; and the warning colour, for a model that doesn't fit it.</summary>
     public Vector3 Bed { get; init; } = new(0.42f, 0.45f, 0.5f);
     public Vector3 Warning { get; init; } = new(0.66f, 0.42f, 0f);
+
+    /// <summary>The error colour: why what's typed into an entry box can't be taken.</summary>
+    public Vector3 Error { get; init; } = new(0.8f, 0.15f, 0.15f);
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
@@ -126,6 +129,9 @@ public sealed record FrameState(
 
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
+
+    /// <summary>A box of text being typed in the view (sketch mode's dimension or size), or none.</summary>
+    public EntryBox? Entry { get; init; }
 }
 
 /// <summary>
@@ -1236,7 +1242,7 @@ public sealed class Renderer
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null && s.Measures is null)
+            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null)
         {
             return;
         }
@@ -1321,8 +1327,81 @@ public sealed class Renderer
             }
         }
 
+        if (s.Entry is { } entry)
+        {
+            DrawEntry(s, entry);
+        }
+
         _gl.Disable(Gl.Blend);
         _gl.Enable(Gl.DepthTest);
+    }
+
+    /// <summary>
+    /// A box of text being typed (sketch mode's dimension, or a size while drawing), over everything else: its label
+    /// muted, the text with a bar where the next key goes (or on the accent's tint when all of it is selected, so the next
+    /// key replaces it), the unit after it, and under it, why it can't be taken, in the error colour. Kept inside the view.
+    /// </summary>
+    private void DrawEntry(FrameState s, EntryBox box)
+    {
+        if (s.Camera.Project(box.At, s.Width, s.Height) is not { } at)
+        {
+            return; // behind the camera
+        }
+
+        var c = s.Colours;
+        var px = (float)s.Scale;
+        var rect = EntryLayout.Rect(box, at, s.Scale);
+        rect = rect with
+        {
+            X = MathF.Round(Math.Clamp(rect.X, 4 * px, Math.Max(4 * px, s.Width - rect.Width - 4 * px))),
+            Y = MathF.Round(Math.Clamp(rect.Y, 4 * px, Math.Max(4 * px, s.Height - rect.Height - 4 * px))),
+        };
+        var muted = Vector3.Lerp(c.CubeText, c.CubeFace, 0.45f);
+        var edge = box.Problem is null ? c.Accent : c.Error;
+        // A heavier edge than a note's, so it reads as the box being typed in.
+        OverlayRect(s, rect with { X = rect.X - 2 * px, Y = rect.Y - 2 * px, Width = rect.Width + 4 * px, Height = rect.Height + 4 * px }, edge, 6 * px);
+        OverlayRect(s, rect, c.CubeFace, 4 * px);
+        var x = rect.X + MathF.Round(EntryLayout.Padding * px);
+        void Part(string text, Vector3 colour, bool tinted = false)
+        {
+            var cell = new PixelRect(MathF.Round(x), rect.Y, MathF.Round(EntryLayout.Width(text) * px), rect.Height);
+            var texture = _problemTextures.Get([text], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale, left: true);
+            OverlayRect(s, cell, tinted ? Vector3.Lerp(c.CubeFace, c.Accent, 0.35f) : c.CubeFace, tinted ? 3 * px : 0, texture, 0, 1, text: colour);
+            x += cell.Width + EntryLayout.Gap * px;
+        }
+
+        if (box.Label is { } label)
+        {
+            Part(label, muted);
+        }
+
+        // The bar after the text, drawn with it, so it sits exactly at its end.
+        Part(box.Selected ? box.Text : box.Text + "|", c.CubeText, tinted: box.Selected && box.Text.Length > 0);
+        if (box.Suffix is { } suffix)
+        {
+            Part(suffix, muted);
+        }
+
+        if (box.Problem is { } problem)
+        {
+            var lines = EntryLayout.Lines(problem, 48);
+            var line = MathF.Round(EntryLayout.ProblemLine * px);
+            var width = MathF.Round(MathF.Min(EntryLayout.ProblemWidth, lines.Max(l => l.Length) * 6.4f + 16) * px);
+            var panel = new PixelRect(rect.X, rect.Y + rect.Height + 6 * px, width, lines.Count * line + 6 * px);
+            panel = panel with { X = MathF.Round(Math.Clamp(panel.X, 4 * px, Math.Max(4 * px, s.Width - panel.Width - 4 * px))) };
+            if (panel.Y + panel.Height > s.Height - 4 * px)
+            {
+                panel = panel with { Y = rect.Y - panel.Height - 6 * px }; // above the box, near the view's foot
+            }
+
+            OverlayPanel(s, panel, c.Error, c.CubeFace, 4 * px);
+            var cellWidth = (int)(panel.Width - 12 * px);
+            var texture = _problemTextures.Get(lines, cellWidth, (int)line, NoteLayout.TextSize * s.Scale, left: true);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                OverlayRect(s, new PixelRect(panel.X + 6 * px, panel.Y + 3 * px + i * line, cellWidth, line), c.CubeFace, 0, texture, i, lines.Count, text: c.Error);
+            }
+        }
     }
 
     /// <summary>The labels' text size, in device-independent pixels: the app's body text (Tokens.TextBody).</summary>

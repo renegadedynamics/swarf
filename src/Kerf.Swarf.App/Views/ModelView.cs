@@ -19,7 +19,7 @@ namespace Kerf.Swarf.App.Views;
 /// over it: in the browser the viewer's canvas covers anything drawn on it, C17). A selector node shows the solid it
 /// selects from with its selection highlighted. Picks in the view go into the app state (C15).
 /// </summary>
-public sealed class ModelView : UserControl
+public sealed partial class ModelView : UserControl
 {
     // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
     private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
@@ -314,10 +314,20 @@ public sealed class ModelView : UserControl
         Session.SectionBoxChanged += box => _store.Dispatch(st => Commands.View(st, v => v with { SectionBox = (box.Min, box.Max) }));
         Session.PlaneClicked += (point, modifiers) =>
         {
-            // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection.
+            // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection. A click on a
+            // dimension's value selects the dimension.
             var tolerance = Session.WorldPerPixel(point) * 8;
+            var dimension = DimensionAt(point);
             _store.Dispatch(st => SketchCommands.Click(st, new Kerf.Geometry.Point2D(point.X, point.Y), tolerance, !modifiers.HasFlag(Modifiers.Alt),
-                                                       modifiers.HasFlag(Modifiers.Shift)));
+                                                       modifiers.HasFlag(Modifiers.Shift), dimension));
+        };
+        // A double-click on a dimension's value opens it to type over, where it is.
+        Session.PlaneDoubleClicked += point =>
+        {
+            if (_store.State.Sketching is { Tool: SketchTool.Select } && DimensionAt(point) is { } dimension)
+            {
+                _store.Dispatch(st => SketchCommands.EditDimension(st, _store.Registry, dimension));
+            }
         };
         // Dragging (part 4): a press on a point or an entity grabs it; the sketch follows the pointer, solved with Kerf's
         // drag; letting go writes where it ended up, one undo step.
@@ -1168,6 +1178,7 @@ public sealed class ModelView : UserControl
             Session.Marks = [];
             Session.Notes = [];
             _sketchNoteSources = [];
+            ShowEntry();
             return;
         }
 
@@ -1195,6 +1206,7 @@ public sealed class ModelView : UserControl
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
         _sketchNoteSources = view.Notes;
         ShowPreview();
+        ShowEntry();
     }
 
     /// <summary>The sketch's marks, with sketch mode's preview of what the next click will make (in the hover colour).</summary>

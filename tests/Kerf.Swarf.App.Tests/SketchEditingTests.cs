@@ -1,0 +1,156 @@
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// Editing a sketch in the view (C20): a dimension typed over where it's drawn, read as the inspector reads a value (the
+/// same path, Typing), kept with its unit as typed, one undo step; and a value that can't be read, or that the solver
+/// can't satisfy, said in its box with the sketch left as it was.
+/// </summary>
+public sealed class SketchEditingTests
+{
+    private static readonly Registry Registry = Registry.Default;
+
+    // A sketch with the given drawing (or the new node's rectangle), after any nodes given, evaluated, in sketch mode.
+    private static async Task<PumpedStore> Sketching(string? drawing = null, params Node[] before)
+    {
+        var store = new PumpedStore();
+        var node = SketchNodes.Create(drawing ?? Core.Sketching.Drawing.Rectangle);
+        store.Dispatch(_ => Commands.Opened(Graph.Of([.. before, node]), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
+        await store.Settle();
+        return store;
+    }
+
+    private static Node Sketch(AppState s) => s.Graph.Find(s.Sketching!.Node)!.Node;
+
+    // The id the solve knows a dimension by, from its line in the drawing (length bottom).
+    private static string Id(AppState s, string line) =>
+        SketchView.Of(s, s.Sketching!.Node)!.Constraints.Single(c => c.Line.StartsWith(line, StringComparison.Ordinal)).Id;
+
+    private static Argument ValueOf(AppState s, string line) =>
+        SketchNodes.NodesOf(Sketch(s)).Single(n => n.Id == SketchText.Ids(s.Graph, Sketch(s))[Id(s, line)]).Arguments["value"];
+
+    private static async Task Type(PumpedStore store, string line, string text)
+    {
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, line)));
+        store.Dispatch(s => SketchCommands.EditType(s, text));
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        await store.Settle();
+    }
+
+    [Fact]
+    public async Task A_dimension_opens_with_its_value_selected_and_what_is_typed_replaces_it_in_one_undo_step()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length bottom")));
+        var edit = Assert.IsType<SketchEdit>(store.State.Sketching!.Editing);
+        Assert.Equal(("40", true), (edit.Text, edit.Whole));
+        Assert.Equal("mm", SketchCommands.EditUnit(store.State, edit.Text));
+        Assert.Equal([edit.Dimension], store.State.Sketching.Selected); // and the dimension selected, in the graph too
+
+        store.Dispatch(s => SketchCommands.EditType(s, "5"));
+        store.Dispatch(s => SketchCommands.EditType(s, "5"));
+        Assert.Equal("55", store.State.Sketching!.Editing!.Text);
+        var history = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        await store.Settle();
+
+        Assert.Null(store.State.Sketching!.Editing);
+        Assert.Equal(55, Assert.IsType<NumberValue>(Assert.IsType<Literal>(ValueOf(store.State, "length bottom")).Value).Number);
+        Assert.Equal(history + 1, store.State.History.Undo.Count);
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.Equal(40, Assert.IsType<NumberValue>(Assert.IsType<Literal>(ValueOf(store.State, "length bottom")).Value).Number);
+    }
+
+    [Fact]
+    public async Task What_is_typed_is_read_as_the_inspector_reads_it_and_kept_with_its_unit()
+    {
+        var length = Node.Create("value.number", 1, ("value", Literal.Number(50, NumberUnit.Millimetre))).WithName("length");
+        var store = await Sketching(null, length);
+
+        // With its unit, kept in it, as the inspector keeps it.
+        await Type(store, "length bottom", "2 in");
+        var typed = Assert.IsType<Literal>(ValueOf(store.State, "length bottom"));
+        Assert.Equal((2, NumberUnit.Inch), typed.Written);
+        var dimension = store.State.Graph[SketchText.Ids(store.State.Graph, Sketch(store.State))[Id(store.State, "length bottom")]];
+        var inspector = Typing.Read(store.State.Graph, dimension, Registry.Find("dimension.length")!.Parameter("value")!, "2 in");
+        Assert.True(Literals.Same(inspector.Argument, typed));
+
+        // A number's name, as a reference to it; an expression of it.
+        await Type(store, "length bottom", "length");
+        Assert.Equal(length.Id, Assert.IsType<NodeReference>(ValueOf(store.State, "length bottom")).Node);
+        await Type(store, "length bottom", "length / 2");
+        Assert.True(Expressions.Is(ValueOf(store.State, "length bottom")));
+        Assert.Equal(25, SketchView.Of(store.State, store.State.Sketching!.Node)!.Solution.Measure(Id(store.State, "length bottom")), 9);
+    }
+
+    [Fact]
+    public async Task A_bare_number_is_in_the_documents_unit()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
+        await store.Settle();
+        await Type(store, "length bottom", "2");
+        Assert.Equal((2, NumberUnit.Inch), Assert.IsType<Literal>(ValueOf(store.State, "length bottom")).Written);
+    }
+
+    [Fact]
+    public async Task What_cannot_be_read_is_said_in_its_box_and_nothing_changes()
+    {
+        var store = await Sketching();
+        var graph = store.State.Graph;
+        await Type(store, "length bottom", "forty");
+        var edit = Assert.IsType<SketchEdit>(store.State.Sketching!.Editing);
+        Assert.StartsWith("\"forty\" can't be read:", edit.Problem);
+        Assert.Same(graph, store.State.Graph);
+
+        // Typing again takes the problem away; Esc leaves the box as it was, the sketch unchanged.
+        store.Dispatch(s => SketchCommands.EditBack(s));
+        Assert.Null(store.State.Sketching!.Editing!.Problem);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Null(store.State.Sketching!.Editing);
+        Assert.Same(graph, store.State.Graph);
+    }
+
+    [Fact]
+    public async Task A_value_the_solver_cannot_satisfy_is_said_in_its_box_and_the_sketch_is_left_as_it_was()
+    {
+        // The top is held as long as the bottom by the rectangle's corners, so its own 40 mm length can only agree with 40.
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle + "\nlength top = 40 mm");
+        var graph = store.State.Graph;
+        await Type(store, "length bottom", "50");
+        var edit = Assert.IsType<SketchEdit>(store.State.Sketching!.Editing);
+        Assert.StartsWith("The sketch can't be solved with 50:", edit.Problem);
+        Assert.EndsWith("It's left as it was.", edit.Problem);
+        Assert.Same(graph, store.State.Graph);
+    }
+
+    [Fact]
+    public async Task A_driven_dimension_opens_with_what_it_measures_and_typing_drives_it()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle.Replace("length left = 20 mm", "length left", StringComparison.Ordinal));
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length left")));
+        Assert.Equal("20", store.State.Sketching!.Editing!.Text);
+        store.Dispatch(s => SketchCommands.EditType(s, "25"));
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        await store.Settle();
+        Assert.Equal(25, Assert.IsType<NumberValue>(Assert.IsType<Literal>(ValueOf(store.State, "length left")).Value).Number);
+    }
+
+    [Fact]
+    public async Task One_dimension_selected_offers_its_value_to_change()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [Id(s, "length bottom")]));
+        Assert.Equal(["edit", "delete"], SketchCommands.Offers(store.State).Select(o => o.Id));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
+        Assert.Equal("40", store.State.Sketching!.Editing!.Text);
+    }
+}

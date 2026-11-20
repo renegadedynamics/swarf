@@ -59,7 +59,9 @@ public static partial class SketchCommands
         }
 
         var expanded = chosen != m.Node && !s.Expanded.Contains(m.Node) ? new HashSet<NodeId>(s.Expanded) { m.Node } : s.Expanded;
-        return s with { Sketching = m with { Selected = selected }, Selected = chosen, Expanded = expanded };
+        // Showing what's free is about what it selected: another selection lets go of it.
+        var free = m.ShowingFree && selected.SequenceEqual(m.Selected);
+        return s with { Sketching = m with { Selected = selected, ShowingFree = free }, Selected = chosen, Expanded = expanded };
     }
 
     /// <summary>Sketch mode as it goes on when a node is selected in the graph: the sketch itself, nothing selected in
@@ -85,16 +87,27 @@ public static partial class SketchCommands
         return m with { Selected = kerf is null ? [] : [kerf], Clicks = [] };
     }
 
-    public static AppState Tool(AppState s, SketchTool tool) =>
-        s.Sketching is { } m ? Selecting(s with { Sketching = m with { Tool = tool, Clicks = [] } }, m with { Tool = tool, Clicks = [] }, tool == SketchTool.Select ? m.Selected : []) : s;
+    public static AppState Tool(AppState s, SketchTool tool)
+    {
+        if (s.Sketching is not { } m)
+        {
+            return s;
+        }
+
+        var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null };
+        return Selecting(s with { Sketching = chosen }, chosen, tool == SketchTool.Select ? m.Selected : []);
+    }
 
     public static AppState Construction(AppState s, bool construction) =>
         s.Sketching is { } m ? s with { Sketching = m with { Construction = construction } } : s;
 
-    /// <summary>Esc: the clicks so far, else the tool (back to selecting), else the selection, else sketch mode.</summary>
+    /// <summary>Esc: a dimension being typed over (left as it was), else the clicks so far, else the tool (back to
+    /// selecting), else the selection, else sketch mode. What the bar said goes with the first.</summary>
     public static AppState Escape(AppState s) => s.Sketching switch
     {
         null => s,
+        { Editing: not null } m => s with { Sketching = m with { Editing = null } },
+        { Said: not null } m => s with { Sketching = m with { Said = null } },
         { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [] } },
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
         { Selected.Count: > 0 } m => Selecting(s, m, []),
@@ -189,13 +202,17 @@ public static partial class SketchCommands
     /// vertical when drawn nearly so). Snapping and those constraints are refused when <paramref name="snapping"/> is
     /// false (a key held).
     /// </summary>
-    public static AppState Click(AppState s, Point2D at, double tolerance, bool snapping, bool adding)
+    /// <param name="dimension">A dimension whose value the click was on (its label, as drawn), which it selects.</param>
+    public static AppState Click(AppState s, Point2D at, double tolerance, bool snapping, bool adding, string? dimension = null)
     {
-        if (s.Sketching is not { } m)
+        if (s.Sketching is not { } sketching)
         {
             return s;
         }
 
+        // A click anywhere leaves a dimension being typed over as it was, and what the bar said.
+        var m = sketching.Editing is null && sketching.Said is null ? sketching : sketching with { Editing = null, Said = null };
+        s = ReferenceEquals(m, sketching) ? s : s with { Sketching = m };
         var view = SketchView.Of(s, m.Node);
         if (m.Tool == SketchTool.Select)
         {
@@ -204,8 +221,9 @@ public static partial class SketchCommands
                 return s;
             }
 
-            // Near a point (a line's end, a centre), the point by itself, as a press there grabs it; else the entity.
-            var hit = PointAt(view, at, tolerance) ?? EntityAt(view, at, tolerance);
+            // A dimension's label first, as it's drawn over the geometry; then near a point (a line's end, a centre), the
+            // point by itself, as a press there grabs it; else the entity.
+            var hit = dimension ?? PointAt(view, at, tolerance) ?? EntityAt(view, at, tolerance);
             var selected = hit is null ? (adding ? m.Selected : [])
                 : adding ? (m.Selected.Contains(hit) ? [.. m.Selected.Where(x => x != hit)] : [.. m.Selected, hit])
                 : [hit];

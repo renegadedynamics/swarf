@@ -187,6 +187,23 @@ public sealed class ViewerSession
 
     private IReadOnlyList<Mark> _marks = [];
 
+    /// <summary>A box of text drawn in the view (a host command: a sketch's dimension being typed over, a size typed
+    /// while drawing), or none. The viewer draws it; the host has the keys.</summary>
+    public EntryBox? Entry
+    {
+        get => _entry;
+        set
+        {
+            if (!Equals(_entry, value))
+            {
+                _entry = value;
+                Request();
+            }
+        }
+    }
+
+    private EntryBox? _entry;
+
     // ----- The places a problem concerns (the roadmap's "Legible failure")
 
     /// <summary>
@@ -400,6 +417,28 @@ public sealed class ViewerSession
 
     /// <summary>A left click on the drawing plane: the point clicked, and the keys held.</summary>
     public event Action<Vector3, Modifiers>? PlaneClicked;
+
+    /// <summary>A second plain click on the drawing plane soon after the first and near it (a double-click), after its
+    /// <see cref="PlaneClicked"/>: the point clicked. Sketch mode opens a dimension to type over on it.</summary>
+    public event Action<Vector3>? PlaneDoubleClicked;
+
+    // The last plain click on the drawing plane, for a double-click there.
+    private (double Time, double X, double Y)? _lastPlaneClick;
+
+    // A click on the drawing plane, said; and if it's the second of a double-click, that too.
+    private void PlaneClick(Vector3 point, double x, double y, Modifiers modifiers)
+    {
+        PlaneClicked?.Invoke(point, modifiers);
+        if (modifiers == Modifiers.None && _lastPlaneClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+            Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
+        {
+            _lastPlaneClick = null;
+            PlaneDoubleClicked?.Invoke(point);
+            return;
+        }
+
+        _lastPlaneClick = modifiers == Modifiers.None ? (Now, x, y) : null;
+    }
 
     /// <summary>
     /// Whether a press at a point of the drawing plane grabs something to drag (a host command: sketch mode's points and
@@ -1198,6 +1237,7 @@ public sealed class ViewerSession
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
+                Entry = _entry,
             });
         }
         catch (Exception e)
@@ -1396,7 +1436,7 @@ public sealed class ViewerSession
             PlaneDropped?.Invoke(at, moved);
             if (!moved && at is { } point)
             {
-                PlaneClicked?.Invoke(point, modifiers);
+                PlaneClick(point, x, y, modifiers);
             }
 
             UpdateHover(x, y);
@@ -1473,7 +1513,7 @@ public sealed class ViewerSession
             {
                 if (OnPlane(x, y) is { } point)
                 {
-                    PlaneClicked?.Invoke(point, modifiers);
+                    PlaneClick(point, x, y, modifiers);
                 }
             }
             else if (modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&

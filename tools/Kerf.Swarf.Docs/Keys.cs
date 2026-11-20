@@ -98,6 +98,12 @@ public static class Keys
                 H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("C", "Circle"), H("A", "Arc"),
                 H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"), H("U", "Rounded rectangle"),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
+                H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),
+                H("Enter", "In a dimension's box: keep what you typed, read as the inspector reads a value (a number, with its unit or in the document's, a name, a sum)."),
+                H("Esc", "In a dimension's box: leave it as it was."),
+                H("Backspace or Delete", "In a dimension's box: take away the last character, or all of it while it's all selected."),
+                H("Left or Right or Home or End", "In a dimension's box: stop the value being all selected, to type after it."),
+                H("Ctrl+A", "In a dimension's box: select all of it, to type over it."),
                 H("Esc", "Step back: forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode."),
             ],
             "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +
@@ -221,6 +227,7 @@ public static class Keys
         "Palette.cs" => ["In the palette"],
         "ProblemsPanel.cs" => ["In the problems list"],
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
+        "ModelView.Sketching.cs" => ["Sketch mode"],
         _ => null,
     };
 

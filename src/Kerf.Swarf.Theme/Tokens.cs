@@ -142,6 +142,7 @@ public static class Tokens
             AxisZ = ViewerColour(Tokens.AxisZ, variant),
             Bed = ViewerColour(Muted, variant),
             Warning = ViewerColour(Tokens.Warning, variant),
+            Error = ViewerColour(Error, variant),
         };
     }
 

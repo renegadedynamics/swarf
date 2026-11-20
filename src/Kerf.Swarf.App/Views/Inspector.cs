@@ -406,7 +406,7 @@ public sealed partial class Inspector : UserControl
         var plain = current is Literal { Value: NumberValue } literal ? literal : null;
         // What a bare number typed here is: the parameter's kind, or for a Number node, the kind it says it holds; for
         // a parameter of any kind, a plain number.
-        var unit = FieldKind(node, p);
+        var unit = Typing.FieldKind(node, p);
         // A number shows bare with its unit beside the box only when that unit is the one a bare number typed here would
         // get: of the field's kind, in the document's unit for a length. Anything else shows in full ("30°", "1.5 in"), so
         // typing over it, or leaving the box, can't change what it is unseen. Every figure is shown, so it reads back
@@ -456,7 +456,8 @@ public sealed partial class Inspector : UserControl
                 return;
             }
 
-            var parsed = Expressions.ParseField(S.Graph, node.Id, box.Text ?? "", unit);
+            // Read as sketch mode reads a dimension typed in the view (Typing): one path for both.
+            var parsed = Typing.Read(S.Graph, node, p, box.Text ?? "");
             if (parsed.Argument is not { } typed)
             {
                 var hint = node.Operation == "value.number" ? " Or change the Number's kind." : "";
@@ -472,12 +473,6 @@ public sealed partial class Inspector : UserControl
         });
         return new StackPanel { Spacing = 2, Children = { box, comes, message } };
     }
-
-    /// <summary>The kind of number a box takes: the parameter's, or a Number node's own kind; null for any.</summary>
-    private static Dimension? FieldKind(Node node, Parameter p) =>
-        p.Dimension ?? (node.Operation == "value.number" && p.Name == "value"
-            ? BuiltIn.KindOfNumber((node.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null)
-            : null);
 
     // ----- Properties of the result
 

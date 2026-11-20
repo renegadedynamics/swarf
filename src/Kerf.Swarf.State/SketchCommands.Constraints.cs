@@ -27,7 +27,9 @@ public static partial class SketchCommands
         {
             // A constraint or a dimension, selected in the graph (each is a node; the view shows its symbol selected):
             // what holds the drawing can be deleted, as Delete does, but nothing fits it as it fits a line or a point.
-            return kinds.All(k => k == "constraint") ? [("delete", "Delete")] : [];
+            // One dimension can have its value typed over, in its box where it's drawn.
+            var dimension = kinds is ["constraint"] && view.Solution.Sketch.Constraints.First(c => c.Id == m.Selected[0]).IsDimension;
+            return kinds.All(k => k == "constraint") ? dimension ? [("edit", "Change value"), ("delete", "Delete")] : [("delete", "Delete")] : [];
         }
 
         var offers = new List<(string, string)>();
@@ -116,6 +118,11 @@ public static partial class SketchCommands
         }
 
         var selected = m.Selected;
+        if (offer == "edit")
+        {
+            return EditDimension(s, registry, selected[0]);
+        }
+
         if (offer == "delete")
         {
             // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the

@@ -9,6 +9,17 @@ namespace Kerf.Swarf.State;
 /// </summary>
 public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<SketchClick> Clicks, IReadOnlyList<string> Selected, bool Construction)
 {
+    /// <summary>A dimension's value being typed over in the view (double-click it, or Enter with it selected), or none.</summary>
+    public SketchEdit? Editing { get; init; }
+
+    /// <summary>What sketch mode has to say that the hint can't: why a constraint wasn't added, what's free. Said in the
+    /// bar above the view until the next thing done there.</summary>
+    public SketchSaid? Said { get; init; }
+
+    /// <summary>Whether the view shows which ways what's selected is still free to move: set by the bar's count of what's
+    /// free, and let go of when the selection changes.</summary>
+    public bool ShowingFree { get; init; }
+
     /// <summary>What to do next, in words, for the view's hint.</summary>
     public string Hint => (Tool, Clicks.Count) switch
     {
@@ -35,3 +46,12 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
+
+/// <summary>A dimension's value being typed over in the view: the dimension's id, the text as it stands, whether all of
+/// it is selected (as it is when the box opens, so typing replaces it), and why what was typed couldn't be taken.</summary>
+public sealed record SketchEdit(string Dimension, string Text, bool Whole, string? Problem = null);
+
+/// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
+/// its icon) or only telling.</summary>
+public sealed record SketchSaid(string Text, bool Problem);
+

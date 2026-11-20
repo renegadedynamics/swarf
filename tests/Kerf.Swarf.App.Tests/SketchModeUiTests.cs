@@ -135,4 +135,51 @@ public sealed class SketchModeUiTests
         Assert.Null(view.Store.State.Graph.Find(horizontal.Id));
         window.Close();
     }
+
+    /// <summary>
+    /// A dimension typed over in the view (C20): Enter with it selected opens its box on the dimension, drawn by the viewer;
+    /// keys typed go into it, never to the tools (L isn't Line meanwhile), and Enter keeps the value; a value that can't be
+    /// read is said in the box, in the view, with the sketch left as it was.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Enter_on_a_selected_dimension_opens_its_box_in_the_view_and_the_keys_typed_go_into_it()
+    {
+        var (window, view) = Open();
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        await Settle(view);
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Settle(view);
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [bottom]));
+        await Settle(view);
+
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        var entry = Assert.IsType<Kerf.Swarf.Viewer.EntryBox>(view.Model.Session.Entry);
+        Assert.Equal(("40", true, "mm"), (entry.Text, entry.Selected, entry.Suffix));
+        // At the dimension's value, where it's drawn.
+        Assert.Contains(view.Model.Session.Notes, n => n.At == entry.At && n.Text == "40");
+
+        foreach (var (key, physical, symbol) in new[] { (Key.D6, PhysicalKey.Digit6, "6"), (Key.L, PhysicalKey.L, "l") })
+        {
+            window.KeyPress(key, RawInputModifiers.None, physical, symbol);
+        }
+
+        await Settle(view);
+        Assert.Equal(SketchTool.Select, view.Store.State.Sketching!.Tool); // L typed into the box, not the Line tool
+        Assert.Equal("6l", view.Model.Session.Entry!.Text);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.StartsWith("\"6l\" can't be read", view.Model.Session.Entry!.Problem);
+
+        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+        window.KeyPress(Key.D0, RawInputModifiers.None, PhysicalKey.Digit0, "0");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Null(view.Model.Session.Entry);
+        Assert.Contains("length bottom = 60 mm", Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text);
+        window.Close();
+    }
 }

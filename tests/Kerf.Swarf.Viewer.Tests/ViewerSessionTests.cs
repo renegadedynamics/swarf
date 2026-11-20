@@ -264,6 +264,35 @@ public sealed class ViewerSessionTests
         Assert.Equal(1, clicks);
     }
 
+    /// <summary>A double-click on the drawing plane, on something grabbed (a dimension's value) or not, is said after its
+    /// second click, so sketch mode can open a dimension to type over; two clicks further apart in time are two clicks.</summary>
+    [Fact]
+    public void Two_quick_clicks_on_the_drawing_plane_are_a_double_click_and_two_slow_ones_are_not()
+    {
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, -5);
+        _session.CanGrab = _ => true;
+        var (clicks, doubles) = (0, 0);
+        _session.PlaneClicked += (_, _) => clicks++;
+        _session.PlaneDoubleClicked += _ => doubles++;
+        var a = At(new Vector3(2, 3, 5));
+        void Click()
+        {
+            _session.PointerDown(a.X, a.Y, PointerButton.Left);
+            _session.PointerUp(a.X, a.Y, PointerButton.Left, Modifiers.None);
+        }
+
+        Click();
+        _time.Advance(TimeSpan.FromMilliseconds(150));
+        Click();
+        Assert.Equal((2, 1), (clicks, doubles));
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Click();
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        Click();
+        Assert.Equal((4, 1), (clicks, doubles));
+    }
+
     [Fact]
     public void Highlighted_edges_are_drawn_thick()
     {

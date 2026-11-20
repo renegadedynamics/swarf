@@ -302,6 +302,14 @@ public sealed partial class MainView
 
         var selected = Store.State.Selected;
         var sketching = Store.State.Sketching is not null;
+        // Sketch mode typing in the view (a dimension typed over, a size while drawing) takes the keys first, where no
+        // box of the window's is being typed in (ModelView.SketchKey).
+        if (sketching && !typing && Model.SketchKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         var keeps = FocusKeeps();
         var nodeKeys = keeps != FocusKeys.All;
         var pressKeys = keeps == FocusKeys.None;
@@ -312,6 +320,8 @@ public sealed partial class MainView
             // the node's in sketch mode, and neither is the sketch's where the focused control keeps it (FocusKeeps).
             (Key.Escape, false, _, _, false) when sketching => () => Store.Dispatch(SketchCommands.Escape),
             (Key.Delete or Key.Back, false, _, _, false) when sketching && nodeKeys => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
+            // Enter with one dimension selected opens its value to type over, where it's drawn.
+            (Key.Enter, false, false, false, false) when sketching && pressKeys && Model.DimensionSelected => Model.EditSelectedDimension,
             (Key.S, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select)),
             (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
             (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
