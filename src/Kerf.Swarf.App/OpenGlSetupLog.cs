@@ -8,8 +8,11 @@ namespace Kerf.Swarf.App;
 /// logs one of three errors in its "OpenGL" area when it gives up for good (it doesn't try again while the control
 /// stays in the window): "Compositor backend doesn't support GPU interop" (the window is drawn in software, as when
 /// the platform had no OpenGL, or refused the renderer it found), "Unable to initialize OpenGL: …", or "Unable to
-/// obtain Compositor instance". The platform's own reason, logged before ("Unable to initialize GLX-based rendering:
-/// … is blacklisted"), is kept beside it.
+/// obtain Compositor instance". The platform's own reason, logged before it, is kept beside it, and is found in the same
+/// area: Avalonia 12.1.6 logs every platform's OpenGL set-up failure under "OpenGL" too. On Linux that is GLX's
+/// ("Unable to initialize GLX-based rendering: … is blacklisted", GlxPlatformFeature) or EGL's (EglPlatformGraphics), and
+/// on Windows ANGLE's ("Unable to load ANGLE", AngleWin32PlatformGraphicsFactory, D3D11AngleWin32PlatformGraphics). On a
+/// Mac, AvaloniaNativePlatform catches its OpenGL failure and logs nothing, so there only Avalonia's giving up is said.
 /// </summary>
 public sealed class OpenGlSetupLog(ILogSink? inner) : ILogSink
 {

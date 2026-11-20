@@ -113,6 +113,19 @@ public sealed class AppImageUpdatesTests : IDisposable
     }
 
     [Fact]
+    public void Of_mounts_stacked_at_one_point_the_last_listed_is_the_one_seen()
+    {
+        // A read-only disk mounted at /media/me/stick, then a writable one mounted over it at the same point: the later
+        // hides the earlier, and mountinfo lists them in the order they were mounted.
+        const string mountinfo = """
+            22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw
+            40 22 8:17 / /media/me/stick ro,relatime shared:2 - vfat /dev/sdb1 ro
+            41 40 8:33 / /media/me/stick rw,noexec,relatime shared:3 - ext4 /dev/sdc1 rw
+            """;
+        Assert.Equal((false, true), AppImageUpdates.MountOf(mountinfo, "/media/me/stick/apps"));
+    }
+
+    [Fact]
     public void A_real_folder_is_read_as_it_is()
     {
         if (OperatingSystem.IsWindows())
@@ -176,7 +189,6 @@ public sealed class AppImageUpdatesTests : IDisposable
         Assert.Null(UpdateAttempt.Outcome(null, "0.2.0", FailedLog, "log"));
         Assert.Null(UpdateAttempt.Outcome("", "0.2.0", FailedLog, "log"));
     }
-}
 
     [Fact]
     public void Another_version_starting_says_nothing_of_the_attempt_and_leaves_it()
@@ -216,3 +228,4 @@ public sealed class AppImageUpdatesTests : IDisposable
         Assert.Equal(FailedLog, await UpdateAttempt.ReadLogAsync(() => { once++; return FailedLog; }, TimeSpan.Zero));
         Assert.Equal(1, once);
     }
+}

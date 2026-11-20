@@ -134,6 +134,16 @@ public sealed class BlankViewWatchTests
     }
 
     [Fact]
+    public void What_to_check_fits_the_platform()
+    {
+        // A Mac has no graphics driver to update; Windows draws through Direct3D; Linux through GLX.
+        Assert.DoesNotContain("driver", BlankViewWatch.CantDraw("x", "macos"), StringComparison.Ordinal);
+        Assert.Contains("virtual machine", BlankViewWatch.CantDraw("x", "macos"), StringComparison.Ordinal);
+        Assert.Contains("Direct3D 11", BlankViewWatch.CantDraw("x", "windows"), StringComparison.Ordinal);
+        Assert.Contains("GLX", BlankViewWatch.CantDraw("x", "linux"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Avalonias_log_is_passed_on_whole()
     {
         var passed = new List<string>();

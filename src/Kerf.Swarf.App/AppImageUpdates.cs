@@ -129,7 +129,8 @@ public static class AppImageUpdates
     }
 
     /// <summary>Whether the mount holding <paramref name="path"/> is read-only, and whether it's noexec, from
-    /// /proc/self/mountinfo (proc(5)): the mount whose mount point is the longest that holds the path. A mount is
+    /// /proc/self/mountinfo (proc(5)): the mount whose mount point is the longest that holds the path, the last listed if
+    /// several are stacked there. A mount is
     /// read-only if its own options or its file system's say "ro".</summary>
     public static (bool ReadOnly, bool NoExec) MountOf(string mountinfo, string path)
     {
@@ -144,7 +145,9 @@ public static class AppImageUpdates
             }
 
             var point = Unescape(fields[4]);
-            if (!Holds(point, path) || point.Length <= best.Length)
+            // The longest point that holds the path; of several stacked at one point, the last listed, which was
+            // mounted last and hides those under it.
+            if (!Holds(point, path) || point.Length < best.Length)
             {
                 continue;
             }

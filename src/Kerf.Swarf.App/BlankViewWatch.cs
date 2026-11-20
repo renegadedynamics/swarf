@@ -30,8 +30,19 @@ public sealed class BlankViewWatch(MainView view, Func<bool> shown, Func<string?
     public const string NotYet = "Swarf's 3D view hasn't been able to draw yet: it has had no OpenGL context since the window was shown. " +
         "If it stays blank, the guide's troubleshooting page says what to check.";
 
-    public static string CantDraw(string avalonia) => $"Swarf's 3D view can't draw: Avalonia couldn't set up OpenGL for it (\"{avalonia}\"), so the view stays blank. " +
-        "Swarf needs OpenGL 3.3 or later: check your graphics driver is installed and up to date. The guide's troubleshooting page says more.";
+    public static string CantDraw(string avalonia) => CantDraw(avalonia, OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux");
+
+    /// <summary>What to check depends on how the platform gives Swarf OpenGL (C4): on Windows through ANGLE, over
+    /// Direct3D 11 and the graphics driver; on a Mac from macOS itself, which every Mac Swarf runs on has, so it's missing
+    /// only in a virtual machine or a remote session; on Linux through GLX, from Mesa or the graphics card's own driver.</summary>
+    /// <param name="platform">"windows", "macos" or "linux".</param>
+    internal static string CantDraw(string avalonia, string platform) => $"Swarf's 3D view can't draw: Avalonia couldn't set up OpenGL for it (\"{avalonia}\"), so the view stays blank. " +
+        platform switch
+        {
+            "windows" => "On Windows Swarf draws through Direct3D 11: check your graphics driver is installed and up to date (Windows Update, or the card maker's site). A remote desktop or a virtual machine may give no Direct3D 11.",
+            "macos" => "Every Mac Swarf runs on gives it OpenGL, so this is most likely a virtual machine or a screen-sharing session that gives none: try Swarf on the Mac itself.",
+            _ => "Swarf needs OpenGL 3.3 or later through GLX: check your graphics driver (Mesa, or your card maker's) is installed and up to date, and that you're in a desktop session with a display.",
+        } + " The guide's troubleshooting page says more.";
 
     private DateTimeOffset? _shownSince;
 
