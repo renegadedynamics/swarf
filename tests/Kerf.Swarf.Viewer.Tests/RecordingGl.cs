@@ -35,6 +35,7 @@ internal sealed class RecordingGl : IGl
     {
         var location = Next();
         UniformNames[location] = name;
+        _programOf[location] = program;
         return location;
     }
 
@@ -49,8 +50,16 @@ internal sealed class RecordingGl : IGl
     /// <summary>Each draw call, with the depth and blending state it was drawn in.</summary>
     public List<(string Call, bool DepthTest, int DepthFunc, bool DepthWrite, bool Blend)> Draws { get; } = [];
 
+    private readonly Dictionary<int, int> _programOf = [];
+    private int _program;
+
+    /// <summary>For each draw, the current program's uniforms of one number, by name, as they stood then.</summary>
+    public List<Dictionary<string, float>> DrawUniforms { get; } = [];
+
     private void Drew(string call)
     {
+        DrawUniforms.Add(Uniforms.Where(u => _programOf.GetValueOrDefault(u.Key) == _program && u.Value.Length == 1)
+                                 .ToDictionary(u => UniformNames[u.Key], u => u.Value[0]));
         Calls.Add(call);
         Draws.Add((call, Enabled.Contains(Drawing.Gl.DepthTest), DepthFunction, DepthWrite, Enabled.Contains(Drawing.Gl.Blend)));
     }
@@ -86,7 +95,7 @@ internal sealed class RecordingGl : IGl
     }
 
     public void BindTexture(int texture) { }
-    public void UseProgram(int program) { }
+    public void UseProgram(int program) => _program = program;
     public void BindVertexArray(int vertexArray) { }
     public void Viewport(int x, int y, int width, int height) => Calls.Add($"Viewport {x} {y} {width} {height}");
     public void ClearColor(float r, float g, float b, float a) { }

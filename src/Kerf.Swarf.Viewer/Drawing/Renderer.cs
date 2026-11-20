@@ -58,6 +58,11 @@ public sealed record BoxFrame(PixelRect Rect, bool Inside);
 /// <summary>A section plane's handle: where it is on screen, the world points of its shaft, and whether it is held.</summary>
 public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool Active);
 
+/// <summary>The places a problem concerns, as one frame draws them: the marks, where each label points and its pill on
+/// screen, which is hovered, and the legend.</summary>
+public sealed record ProblemFrame(IReadOnlyList<ProblemMark> Marks, IReadOnlyList<Vector3> Anchors, PixelRect?[] Labels, int? Hovered,
+                                  IReadOnlyList<LegendLine> Legend);
+
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
     SceneModel Scene,
@@ -110,6 +115,9 @@ public sealed record FrameState(
 
     /// <summary>A quieter note drawn where a warning would be, such as that the model fits the bed only turned.</summary>
     public string? Remark { get; init; }
+
+    /// <summary>The places the selected node's problems concern, or none.</summary>
+    public ProblemFrame? Problems { get; init; }
 }
 
 /// <summary>
@@ -147,9 +155,11 @@ public sealed class Renderer
         uniform vec3 colour;
         uniform vec4 clips[6];
         uniform float alpha;
+        uniform float stripes;   // more than 0: drawn in stripes across the screen, so many pixels wide (a given place's tint)
         out vec4 o;
         void main() {
             for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
+            if (stripes > 0.0 && mod(gl_FragCoord.x - gl_FragCoord.y, 2.0 * stripes) < stripes) discard;
             // A light over the viewer's shoulder, in view space; both sides lit, so an open shell still reads.
             vec3 l = normalize(vec3(0.3, 0.5, 1.0));
             float d = abs(dot(normalize(n), l));
@@ -229,10 +239,13 @@ public sealed class Renderer
         in vec3 c;
         in vec3 world;
         uniform vec4 clips[6];
+        uniform float alpha;
+        uniform float dashed;    // more than 0: dashes across the screen, so many pixels long (a given place's edge)
         out vec4 o;
         void main() {
             for (int i = 0; i < 6; i++) { if (dot(vec4(world, 1.0), clips[i]) > 0.0) discard; }
-            o = vec4(c, 1.0);
+            if (dashed > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, 2.0 * dashed) < dashed * 0.8) discard;
+            o = vec4(c, alpha);
         }
         """;
 
@@ -538,10 +551,10 @@ public sealed class Renderer
     private readonly IGl _gl;
     private readonly Dictionary<SceneItem, GpuItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly float[] _m = new float[16];
-    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha, _uMeshOffset;
+    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha, _uMeshOffset, _uMeshStripes;
     private readonly int _line, _uLineMvp, _uLineColour, _uLineDashed, _uLineOffset;
     private SceneModel _drawing = SceneModel.Empty; // the scene being drawn, for its items' offsets
-    private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint;
+    private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickAlpha, _uThickDashed;
     private readonly int _point, _uPointMvp, _uPointSize;
     private readonly int _cap, _uCapMvp, _uCapCentre, _uCapU, _uCapV, _uCapColour, _uCapHatch, _uCapAcross;
     private readonly int[] _uMeshClip, _uLineClip, _uThickClip, _uPointClip, _uCapClip;
@@ -577,6 +590,7 @@ public sealed class Renderer
             (gl.Uniform(_mesh, "mvp"), gl.Uniform(_mesh, "view"), gl.Uniform(_mesh, "colour"), gl.Uniform(_mesh, "alpha"));
         _uMeshClip = Clips(gl, _mesh);
         _uMeshOffset = gl.Uniform(_mesh, "offset");
+        _uMeshStripes = gl.Uniform(_mesh, "stripes");
         _line = gl.Program(LineVs, LineFs);
         (_uLineMvp, _uLineColour, _uLineDashed) = (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "dashed"));
         _uLineClip = Clips(gl, _line);
@@ -586,6 +600,7 @@ public sealed class Renderer
             (gl.Uniform(_thick, "mvp"), gl.Uniform(_thick, "model"), gl.Uniform(_thick, "viewport"), gl.Uniform(_thick, "width"),
              gl.Uniform(_thick, "tint"));
         _uThickClip = Clips(gl, _thick);
+        (_uThickAlpha, _uThickDashed) = (gl.Uniform(_thick, "alpha"), gl.Uniform(_thick, "dashed"));
         _point = gl.Program(PointVs, PointFs);
         (_uPointMvp, _uPointSize) = (gl.Uniform(_point, "mvp"), gl.Uniform(_point, "size"));
         _uPointClip = Clips(gl, _point);
@@ -704,6 +719,7 @@ public sealed class Renderer
         _gl.UniformMatrix4(_uMeshView, Columns(view));
         SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Uniform1f(_uMeshStripes, 0);
         Colour3(_uMeshColour, c.Face);
         foreach (var g in solid)
         {
@@ -767,6 +783,11 @@ public sealed class Renderer
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
         }
 
+        if (s.Problems is { } problems)
+        {
+            DrawProblems(s, problems, solid, mvp, view, clip);
+        }
+
         DrawSurroundings(s, view, mvp);
         DrawGhosts(s, visible, mvp, view, clip);
 
@@ -820,6 +841,8 @@ public sealed class Renderer
         _gl.Uniform1f(_uThickWidth, (float)(width * s.Scale));
         Colour3(_uThickTint, tint);
         SetClips(_uThickClip, clip);
+        _gl.Uniform1f(_uThickAlpha, 1);
+        _gl.Uniform1f(_uThickDashed, 0);
     }
 
     /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
@@ -1175,7 +1198,7 @@ public sealed class Renderer
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null)
+            s.Remark is null && s.Problems is null)
         {
             return;
         }
@@ -1216,6 +1239,12 @@ public sealed class Renderer
         if (s.Notes.Count > 0)
         {
             DrawNotes(s, edge);
+        }
+
+        if (s.Problems is { } problems)
+        {
+            DrawProblemLabels(s, problems);
+            DrawLegend(s, problems.Legend);
         }
 
         foreach (var handle in s.Handles)
@@ -1549,6 +1578,234 @@ public sealed class Renderer
         {
             _overlayPoints = _gl.VertexArray(Bytes([.. points]), [], [3, 3]);
             _overlayPointCount = points.Count / 6;
+        }
+    }
+
+    // ----- The places a problem concerns
+
+    /// <summary>A named edge's width, a given one's, and how much wider a hovered one is, in device-independent pixels;
+    /// and how strongly a face is tinted, named or given.</summary>
+    private const float NamedWidth = 5, GivenWidth = 3, HoveredWider = 3, NamedTint = 0.55f, GivenTint = 0.45f, HoveredTint = 0.75f;
+
+    // The marks' edges as thick lines, each mark's run of vertices, rebuilt when the marks or the scene change.
+    private int _problemLines, _problemPoints;
+    private (int First, int Count)[] _problemRuns = [];
+    private int[] _problemPointOf = [];
+    private object? _problemKey;
+
+    /// <summary>
+    /// The places a problem concerns, over the model: faces tinted over themselves (striped where only given), then edges
+    /// heavier than the model's (dashed where only given), shown faintly where the model hides them so a failing edge at
+    /// the back is still found, then points, over everything. Blended, writing no depth, so they hide nothing.
+    /// </summary>
+    private void DrawProblems(FrameState s, ProblemFrame p, List<GpuItem> solid, Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
+    {
+        UpdateProblemGeometry(s, p, solid);
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+
+        // Faces, over themselves: the same triangles at the same offset give the same depths.
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(1, 1);
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        SetClips(_uMeshClip, clip);
+        for (var i = 0; i < p.Marks.Count; i++)
+        {
+            var mark = p.Marks[i];
+            if (mark.Element is not { Kind: ElementKind.Face } e || solid.FirstOrDefault(x => x.Item.Id == e.Item) is not { } g ||
+                e.Index >= g.Item.FaceCount || s.Peeled.Contains(e))
+            {
+                continue;
+            }
+
+            _gl.Uniform1f(_uMeshAlpha, p.Hovered == i ? HoveredTint : mark.Given ? GivenTint : NamedTint);
+            _gl.Uniform1f(_uMeshStripes, mark.Given ? (float)Math.Round(4 * s.Scale) : 0);
+            Colour3(_uMeshColour, mark.Colour);
+            Offset(_uMeshOffset, g);
+            _gl.BindVertexArray(g.Faces);
+            var first = g.Item.FaceTriangles[e.Index];
+            _gl.DrawElements(Gl.Triangles, (g.Item.FaceTriangles[e.Index + 1] - first) * 3, first * 3);
+        }
+
+        _gl.Uniform1f(_uMeshStripes, 0);
+        _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Disable(Gl.PolygonOffsetFill);
+
+        // Edges: where the model hides them, thin and faint; where it doesn't, heavy.
+        if (_problemLines != 0)
+        {
+            _gl.BindVertexArray(_problemLines);
+            foreach (var hidden in new[] { true, false })
+            {
+                _gl.DepthFunc(hidden ? Gl.Greater : Gl.LessOrEqual);
+                for (var i = 0; i < p.Marks.Count; i++)
+                {
+                    var (first, count) = _problemRuns[i];
+                    if (count == 0)
+                    {
+                        continue;
+                    }
+
+                    var mark = p.Marks[i];
+                    var width = (mark.Given ? GivenWidth : NamedWidth) + (p.Hovered == i ? HoveredWider : 0);
+                    ThickProgram(s, mvp, Matrix4x4.Identity, hidden ? width * 0.5 : width, Vector3.One, clip);
+                    _gl.Uniform1f(_uThickAlpha, hidden ? 0.4f : 1);
+                    _gl.Uniform1f(_uThickDashed, mark.Given ? (float)Math.Round(5 * s.Scale) : 0);
+                    _gl.DrawArrays(Gl.Triangles, first, count);
+                }
+            }
+
+            _gl.Uniform1f(_uThickAlpha, 1);
+            _gl.Uniform1f(_uThickDashed, 0);
+            _gl.DepthFunc(Gl.LessOrEqual);
+        }
+
+        // Points (a vertex, or a place not in the scene, at its centre), over everything, so one inside is still seen.
+        if (_problemPoints != 0)
+        {
+            _gl.Disable(Gl.DepthTest);
+            _gl.UseProgram(_point);
+            _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
+            SetClips(_uPointClip, clip);
+            _gl.BindVertexArray(_problemPoints);
+            for (var i = 0; i < p.Marks.Count; i++)
+            {
+                if (_problemPointOf[i] >= 0)
+                {
+                    var size = (p.Marks[i].Given ? 9 : 12) + (p.Hovered == i ? 4 : 0);
+                    _gl.Uniform1f(_uPointSize, (float)(size * s.Scale));
+                    _gl.DrawArrays(Gl.Points, _problemPointOf[i], 1);
+                }
+            }
+
+            _gl.Enable(Gl.DepthTest);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+    }
+
+    /// <summary>The marks' edges as thick-line triangles, a run for each mark (none for a face), and their points, made
+    /// again only when the marks or the scene change, not every frame.</summary>
+    private void UpdateProblemGeometry(FrameState s, ProblemFrame p, List<GpuItem> shown)
+    {
+        var key = (s.Scene, p.Marks, s.Hidden);
+        if (Equals(key, _problemKey))
+        {
+            return;
+        }
+
+        _problemKey = key;
+        foreach (var vao in new[] { _problemLines, _problemPoints }.Where(v => v != 0))
+        {
+            _gl.DeleteVertexArray(vao);
+        }
+
+        (_problemLines, _problemPoints) = (0, 0);
+        var lines = new List<float>();
+        var points = new List<float>();
+        _problemRuns = new (int, int)[p.Marks.Count];
+        _problemPointOf = new int[p.Marks.Count];
+        for (var i = 0; i < p.Marks.Count; i++)
+        {
+            var mark = p.Marks[i];
+            _problemPointOf[i] = -1;
+            var item = mark.Element is { } e ? shown.FirstOrDefault(g => g.Item.Id == e.Item)?.Item : null;
+            var first = lines.Count / ThickStride;
+            if (mark.Element is { Kind: ElementKind.Edge } edge && item is not null && edge.Index < item.EdgeCount)
+            {
+                var o = s.Scene.OffsetOf(item.Id);
+                for (var seg = item.EdgeSegments[edge.Index]; seg < item.EdgeSegments[edge.Index + 1]; seg++)
+                {
+                    AddThick(lines, item.EdgePoint(2 * seg) + o, item.EdgePoint(2 * seg + 1) + o, mark.Colour);
+                }
+            }
+            else if (mark.Element is not { Kind: ElementKind.Face } || item is null)
+            {
+                // A vertex, or a place the scene hasn't got: a point where it is.
+                _problemPointOf[i] = points.Count / 6;
+                var at = p.Anchors[i];
+                points.AddRange([at.X, at.Y, at.Z, mark.Colour.X, mark.Colour.Y, mark.Colour.Z]);
+            }
+
+            _problemRuns[i] = (first, lines.Count / ThickStride - first);
+        }
+
+        if (lines.Count > 0)
+        {
+            _problemLines = _gl.VertexArray(Bytes([.. lines]), [], [3, 3, 2, 3]);
+        }
+
+        if (points.Count > 0)
+        {
+            _problemPoints = _gl.VertexArray(Bytes([.. points]), [], [3, 3]);
+        }
+    }
+
+    /// <summary>
+    /// Each mark's label ("edge 9", as the message says it), in a pill edged in its colour (dashed where the place is only
+    /// given), filled with it while hovered, so the picture and the sentence can be matched. Over everything, so a
+    /// number at the back can still be read.
+    /// </summary>
+    private void DrawProblemLabels(FrameState s, ProblemFrame p)
+    {
+        var c = s.Colours;
+        var labelled = Enumerable.Range(0, p.Marks.Count).Where(i => p.Labels[i] is not null && p.Marks[i].Label is not null).ToList();
+        foreach (var group in labelled.GroupBy(i => (int)p.Labels[i]!.Value.Width))
+        {
+            var indices = group.ToList();
+            var texts = indices.Select(i => p.Marks[i].Label!).Distinct().ToList();
+            var first = p.Labels[indices[0]]!.Value;
+            var labels = LabelTexture(texts, (int)first.Width, (int)first.Height, ProblemLayout.TextSize * s.Scale);
+            foreach (var i in indices)
+            {
+                var rect = p.Labels[i]!.Value;
+                var mark = p.Marks[i];
+                var hovered = p.Hovered == i;
+                var px = (float)s.Scale;
+                var radius = rect.Height / 2;
+                OverlayRect(s, rect with { X = rect.X - px, Y = rect.Y - px, Width = rect.Width + 2 * px, Height = rect.Height + 2 * px }, mark.Colour, radius,
+                            dashed: mark.Given && !hovered);
+                OverlayRect(s, rect, hovered ? mark.Colour : c.CubeFace, radius, labels, texts.IndexOf(mark.Label!), texts.Count,
+                            text: hovered ? c.Background : c.CubeText);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the marks mean, bottom left (the bed's warning is top left, the view cube top right): a line each, with a
+    /// swatch drawn as the marks are, solid or dashed, so colour is never all that tells a named place from a given one.
+    /// </summary>
+    private void DrawLegend(FrameState s, IReadOnlyList<LegendLine> legend)
+    {
+        if (legend.Count == 0)
+        {
+            return;
+        }
+
+        var c = s.Colours;
+        var px = (float)s.Scale;
+        var line = MathF.Round(18 * px);
+        var pad = MathF.Round(6 * px);
+        var swatch = MathF.Round(18 * px);
+        var gap = MathF.Round(8 * px);
+        var margin = MathF.Round(12 * px);
+        // Each line's text in a cell its own width, so it starts where the swatch ends, however long it is.
+        var widths = legend.Select(l => MathF.Round(MathF.Max(8, MathF.Min((float)((l.Text.Length * 6.2 + 8) * s.Scale), s.Width - 2 * margin - swatch - gap - 2 * pad)))).ToList();
+        var width = pad + swatch + gap + widths.Max() + pad;
+        var panel = new PixelRect(margin, s.Height - margin - legend.Count * line - 2 * pad, width, legend.Count * line + 2 * pad);
+        OverlayPanel(s, panel, Vector3.Lerp(c.CubeFace, c.CubeText, 0.35f), c.CubeFace, (float)(Toolbar.Radius * s.Scale));
+        for (var i = 0; i < legend.Count; i++)
+        {
+            var top = panel.Y + pad + i * line;
+            var bar = new PixelRect(panel.X + pad, MathF.Round(top + line / 2 - 2 * px), swatch, MathF.Round(4 * px));
+            OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
+            var cell = new PixelRect(panel.X + pad + swatch + gap, top, widths[i], line);
+            var texture = LabelTexture([legend[i].Text], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale);
+            OverlayRect(s, cell, c.CubeFace, 0, texture, 0, 1, text: c.CubeText);
         }
     }
 

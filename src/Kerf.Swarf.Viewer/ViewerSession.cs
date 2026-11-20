@@ -187,6 +187,133 @@ public sealed class ViewerSession
 
     private IReadOnlyList<Mark> _marks = [];
 
+    // ----- The places a problem concerns (the roadmap's "Legible failure")
+
+    /// <summary>
+    /// The places the selected node's error or warnings concern, drawn over the model (a host command): heavier edges,
+    /// tinted faces, marked points, named or only given, each labelled as the message says it. Never picked, never part of
+    /// the scene's bounds (so Fit all ignores them), never exported.
+    /// </summary>
+    public IReadOnlyList<ProblemMark> ProblemMarks
+    {
+        get => _problemMarks;
+        set
+        {
+            _problemMarks = value;
+            _anchors = null;
+            _markHover = null;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    /// <summary>What the marks mean, as lines drawn in the view's bottom left with their swatches (a host command), so
+    /// colour is never all that says what a mark is.</summary>
+    public IReadOnlyList<LegendLine> Legend
+    {
+        get => _legend;
+        set
+        {
+            _legend = value;
+            Request();
+        }
+    }
+
+    /// <summary>The mark shown hovered, by its place in <see cref="ProblemMarks"/>: set by the host when its mention is
+    /// hovered elsewhere, and by the pointer over the mark or its label (<see cref="MarkHovered"/>).</summary>
+    public int? HoveredMark
+    {
+        get => _markHover;
+        set
+        {
+            if (_markHover != value)
+            {
+                _markHover = value;
+                Request();
+            }
+        }
+    }
+
+    /// <summary>The pointer moved onto a problem's mark or its label, or off them (null).</summary>
+    public event Action<int?>? MarkHovered;
+
+    /// <summary>Where each mark's label points, where it's drawn.</summary>
+    public IReadOnlyList<Vector3> MarkAnchors => _anchors ??= [.. _problemMarks.Select(m => ProblemLayout.Anchor(_scene, m))];
+
+    /// <summary>What the marks cover, where they're drawn: the box to frame them in. Empty with no marks.</summary>
+    public Bounds MarkBounds()
+    {
+        var b = _scene.BoundsOf(_problemMarks.Select(m => m.Element).OfType<ElementRef>());
+        foreach (var (mark, i) in _problemMarks.Select((m, i) => (m, i)))
+        {
+            if (mark.Element is not { } e || _scene.Find(e.Item) is null)
+            {
+                b = b.Union(new Bounds(MarkAnchors[i], MarkAnchors[i]));
+            }
+        }
+
+        return b;
+    }
+
+    /// <summary>Frames the marks: the view looks at them from where it looks now, close enough to read them (a single
+    /// point gets some room round it). False, with the view unchanged, when there are none.</summary>
+    public bool FitMarks(bool animate = true)
+    {
+        var b = MarkBounds();
+        if (b.IsEmpty)
+        {
+            return false;
+        }
+
+        // Room round a point or a short edge, so it's seen in its place rather than filling the view.
+        var room = MathF.Max(_scene.Bounds.IsEmpty ? 1 : _scene.Bounds.Diagonal * 0.15f, b.Diagonal * 0.25f);
+        Fit(b.Inflated(room), animate);
+        return true;
+    }
+
+    // The labels' pills on screen as the camera stands.
+    private PixelRect?[] MarkLabels() =>
+        ProblemLayout.Labels(_problemMarks, MarkAnchors, p => Camera.Project(p, Width, Height), Scale);
+
+    /// <summary>The mark under a pixel: its label first, then its element as hovering finds it, then a point drawn alone.</summary>
+    private int? MarkAt(double x, double y, PickResult hover)
+    {
+        if (_problemMarks.Count == 0)
+        {
+            return null;
+        }
+
+        var labels = MarkLabels();
+        for (var i = labels.Length - 1; i >= 0; i--)
+        {
+            if (labels[i] is { } r && r.Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        if (hover.Top is { } top && _problemMarks.Select((m, i) => (m, i)).FirstOrDefault(p => p.m.Element == top.Element) is { m: not null } found)
+        {
+            return found.i;
+        }
+
+        for (var i = 0; i < _problemMarks.Count; i++)
+        {
+            if ((_problemMarks[i].Element is null || _scene.Find(_problemMarks[i].Element!.Value.Item) is null) &&
+                Camera.Project(MarkAnchors[i], Width, Height) is { } p && Vector2.Distance(p, new Vector2((float)x, (float)y)) <= 2 * PickRadius * Scale)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private IReadOnlyList<ProblemMark> _problemMarks = [];
+    private IReadOnlyList<Vector3>? _anchors;
+    private IReadOnlyList<LegendLine> _legend = [];
+    private int? _markHover;
+
     /// <summary>
     /// A plane to draw on (a host command: sketch mode), or none. While there is one, a left click is a point on it
     /// (<see cref="PlaneClicked"/>), not a pick, and the pointer's point on it is reported as it moves
@@ -760,6 +887,7 @@ public sealed class ViewerSession
             var first = _scene.Bounds.IsEmpty && !value.Bounds.IsEmpty;
             _scene = value;
             _fit = null;
+            _anchors = null; // the marks' elements are found in the new scene, where it draws them
             if (first)
             {
                 Camera.Pose = Fitting(Camera.Isometric);
@@ -1000,6 +1128,7 @@ public sealed class ViewerSession
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
+                Problems = _problemMarks.Count == 0 ? null : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, _legend),
             });
         }
         catch (Exception e)
@@ -1328,6 +1457,12 @@ public sealed class ViewerSession
         if (_button is null)
         {
             SetHover(PickResult.None, null);
+            if (_markHover is not null)
+            {
+                _markHover = null;
+                MarkHovered?.Invoke(null);
+                Request();
+            }
         }
     }
 
@@ -1423,6 +1558,13 @@ public sealed class ViewerSession
 
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
         SetHover(cube is null && onToolbar is null ? PickAt(x, y, Filter) : PickResult.None, cube);
+        var mark = cube is null && onToolbar is null ? MarkAt(x, y, Hover) : null;
+        if (mark != _markHover)
+        {
+            _markHover = mark;
+            MarkHovered?.Invoke(mark);
+            Request();
+        }
     }
 
     // After the scene or the camera changes under a still cursor.
