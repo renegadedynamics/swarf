@@ -129,13 +129,20 @@ public static class Tree
     /// The node whose result a plain reference means, where the app needs one shape to show, pick on or follow back to
     /// a solid. It is the node referred to; but from inside the blocks of an if, a switch or a loop, a reference to that
     /// node means what it works on (D3), so its From is followed, as far as it goes: for a loop, that is the first
-    /// pass's (later passes work on the pass before). Null where a From isn't a plain reference, or there is none.
+    /// pass's (later passes work on the pass before). Null where a From isn't a plain reference, or there is none, or
+    /// where a node reached isn't in the graph (a file may hold such a reference; its node says so). It is never what a
+    /// new reference should be made to: that is the owner, whose meaning follows its From (D3).
     /// </summary>
     public static NodeId? Meant(Graph graph, NodeId from, NodeId target)
     {
         for (var depth = 0; depth < 64; depth++)
         {
-            if (graph.Find(target) is not { } place || !Flow.TakesFrom(place.Node.Operation) || !References.Holds(graph, target, from))
+            if (graph.Find(target) is not { } place)
+            {
+                return null;
+            }
+
+            if (!Flow.TakesFrom(place.Node.Operation) || !References.Holds(graph, target, from))
             {
                 return target;
             }
