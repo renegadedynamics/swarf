@@ -45,8 +45,10 @@ public static class OperationPictures
     }
 
     /// <summary>
-    /// Examples for operations whose defaults alone make nothing worth seeing: a Boolean needs a tool, a draft the sides
-    /// of a solid, a revolution a sketch beside its axis, a sweep a path. Each ends with the operation's node.
+    /// Examples for operations whose defaults alone make nothing worth seeing: a Boolean needs a target and a tool, a
+    /// draft the sides of a solid, a revolution a sketch beside its axis, a sweep a path. Each ends with the operation's
+    /// node. A recipe is written to work: one that ends in an error stops the guide's build, saying why, where it
+    /// once left its operation's page without a picture and without a word.
     /// </summary>
     private static readonly Dictionary<string, Func<Registry, AppState>> Recipes = new(StringComparer.Ordinal)
     {
@@ -88,25 +90,26 @@ public static class OperationPictures
         },
     };
 
+    // The body, then the tool, then the Boolean, as a maker builds them: the new node takes the node before as its tool
+    // and the solid before that as its target (D2 of docs/format-4.md, rule 2), so the picture is of a new node as it
+    // is added, with nothing set by hand. (It set "shape", a parameter renamed target, and so had no picture.)
     private static AppState Boolean(Registry r, string op)
     {
         var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
-        var box = Last(s);
         s = Add(s, r, "part.cylinder", ("radius", Mm(7)), ("height", Mm(20)));
-        var cylinder = Last(s);
-        return Add(s, r, op, ("shape", new NodeReference(box)), ("tool", new NodeReference(cylinder)));
+        return Add(s, r, op);
     }
 
     private static AppState SketchBoolean(Registry r, string op)
     {
         var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(30, 20));
-        var rectangle = Last(s);
         s = Sketch(s, r, Core.Sketching.Starters.Circle(18));
-        var circle = Last(s);
-        s = Add(s, r, "sketch.move", ("sketch", new NodeReference(circle)), ("by", new Literal(new VectorValue(15, 10, 0))));
-        var moved = Last(s);
-        return Add(s, r, op, ("sketch", new NodeReference(rectangle)), ("tool", new NodeReference(moved)));
+        s = Add(s, r, "sketch.move", ("by", Literals.Vector(15, 10, 0)));
+        return Add(s, r, op); // the moved circle is the tool; the rectangle, which it wasn't made from, the sketch
     }
+
+    /// <summary>The operations that have a recipe.</summary>
+    public static IReadOnlyCollection<string> RecipeIds => Recipes.Keys;
 
     /// <summary>The picture of each operation that has one, as a PNG, by the operation's id.</summary>
     public static async Task<IReadOnlyDictionary<string, byte[]>> Draw(Registry registry)
@@ -114,58 +117,73 @@ public static class OperationPictures
         var pictures = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var op in registry.All)
         {
-            if (op.Output is not (ValueKind.Part or ValueKind.Sketch or ValueKind.Faces or ValueKind.Edges) || Base(op) == "unsupported")
+            if (await Draw(registry, op).ConfigureAwait(false) is { } picture)
             {
-                continue;
-            }
-
-            var s = AppState.Empty;
-            if (Recipes.TryGetValue(op.Id, out var recipe))
-            {
-                s = recipe(registry);
-            }
-            else if (Base(op) is { } first)
-            {
-                s = Commands.AddNode(s, registry, first);
-                if (first == "part.box")
-                {
-                    var box = s.Graph.Nodes[^1].Id;
-                    s = Commands.SetArgument(s, box, "length", new Literal(new NumberValue(30, Dimension.Length)));
-                    s = Commands.SetArgument(s, box, "width", new Literal(new NumberValue(20, Dimension.Length)));
-                }
-            }
-
-            try
-            {
-                s = Recipes.ContainsKey(op.Id) ? s : Commands.AddNode(s, registry, op.Id);
-            }
-            catch (ArgumentException)
-            {
-                continue; // an operation the palette can't add on its own (a function's, say)
-            }
-
-            var results = await new Evaluator(registry).Evaluate(s.Graph).ConfigureAwait(false);
-            Kerf.Modeling.ModelShape? shape = results[s.Graph.Nodes[^1].Id] switch
-            {
-                PartValue p => p.Part,
-                SketchValue k => k.Sketch,
-                _ => null, // an error with its defaults (it needs a target, a list): no picture rather than a wrong one
-            };
-            if (shape is null)
-            {
-                continue;
-            }
-
-            try
-            {
-                pictures[op.Id] = Pictures.Png(shape, "iso", 720, 440);
-            }
-            catch (Exception e) when (e is AssistException or InvalidOperationException or ArgumentException)
-            {
-                Console.Error.WriteLine($"No picture for {op.Id}: {e.Message}");
+                pictures[op.Id] = picture;
             }
         }
 
         return pictures;
+    }
+
+    /// <summary>The picture of one operation, or null if it has none: it makes no shape, or a new node of it alone makes
+    /// an error (it needs a list, say). A recipe that fails is a fault in the recipe, and throws.</summary>
+    public static async Task<byte[]?> Draw(Registry registry, Operation op)
+    {
+        if (op.Output is not (ValueKind.Part or ValueKind.Sketch or ValueKind.Faces or ValueKind.Edges) || Base(op) == "unsupported")
+        {
+            return null;
+        }
+
+        var s = AppState.Empty;
+        if (Recipes.TryGetValue(op.Id, out var recipe))
+        {
+            s = recipe(registry);
+        }
+        else if (Base(op) is { } first)
+        {
+            s = Commands.AddNode(s, registry, first);
+            if (first == "part.box")
+            {
+                var box = s.Graph.Nodes[^1].Id;
+                s = Commands.SetArgument(s, box, "length", new Literal(new NumberValue(30, Dimension.Length)));
+                s = Commands.SetArgument(s, box, "width", new Literal(new NumberValue(20, Dimension.Length)));
+            }
+        }
+
+        try
+        {
+            s = Recipes.ContainsKey(op.Id) ? s : Commands.AddNode(s, registry, op.Id);
+        }
+        catch (ArgumentException)
+        {
+            return null; // an operation the palette can't add on its own (a function's, say)
+        }
+
+        var results = await new Evaluator(registry).Evaluate(s.Graph).ConfigureAwait(false);
+        var result = results[s.Graph.Nodes[^1].Id];
+        Kerf.Modeling.ModelShape? shape = result switch
+        {
+            PartValue p => p.Part,
+            SketchValue k => k.Sketch,
+            _ => null, // an error with its defaults (it needs a target, a list): no picture rather than a wrong one
+        };
+        if (shape is null)
+        {
+            // A recipe exists to make its operation's picture: one that makes an error is wrong, and says so.
+            return Recipes.ContainsKey(op.Id)
+                ? throw new InvalidOperationException($"The picture's recipe for {op.Id} didn't make a shape: {result.Summary}")
+                : null;
+        }
+
+        try
+        {
+            return Pictures.Png(shape, "iso", 720, 440);
+        }
+        catch (Exception e) when (e is AssistException or InvalidOperationException or ArgumentException)
+        {
+            Console.Error.WriteLine($"No picture for {op.Id}: {e.Message}");
+            return null;
+        }
     }
 }
