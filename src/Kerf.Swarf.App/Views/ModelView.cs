@@ -1224,6 +1224,8 @@ public sealed partial class ModelView : UserControl
         _sketchHint.Text = mode.Said?.Text ?? mode.Hint;
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
+        // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;

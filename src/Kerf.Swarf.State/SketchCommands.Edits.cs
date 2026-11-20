@@ -34,9 +34,10 @@ public static partial class SketchCommands
             _ => [],
         };
 
-    /// <summary>The bar saying why an editing tool didn't do what was asked, in the error colour; the sketch as it was.</summary>
-    private static AppState Refuse(AppState s, SketchMode m, string why) =>
-        s with { Sketching = m with { Said = new SketchSaid(why, Problem: true), Size = null } };
+    /// <summary>The bar saying why an editing tool didn't do what was asked, in the error colour; the sketch as it was. Kerf's
+    /// own words, where there are any, go in <paramref name="detail"/>, shown where the app shows detail (the bar's tip).</summary>
+    private static AppState Refuse(AppState s, SketchMode m, string why, string? detail = null) =>
+        s with { Sketching = m with { Said = new SketchSaid(why, Problem: true) { Detail = detail }, Size = null } };
 
     /// <summary>
     /// A change an editing tool makes to the sketch's nodes: entities added (as the drawing's lines), put among the
@@ -108,12 +109,12 @@ public static partial class SketchCommands
     }
 
     /// <summary>
-    /// An editing tool's change kept, one undo step, if the sketch with it is no worse than it was: it still solves, and
-    /// it has no warning it didn't (nothing held twice, nothing Kerf can't count for certain), as an editing tool must
-    /// never leave the sketch over-constrained. Else refused, saying why in Kerf's words, and the sketch is left as it
-    /// was. What's said of it, and what it took away, go in the bar and the banner.
+    /// An editing tool's change kept, one undo step, if the sketch with it is no worse than it was (<see cref="EditRefused"/>);
+    /// else refused, saying why, and the sketch is left as it was. What's said of it, and what it took away or moved, go in
+    /// the bar and the banner.
     /// </summary>
-    private static AppState Commit(AppState s, SketchMode m, string tool, Rewrite rewrite, string said, IReadOnlyList<string> lost, SketchMode? next = null)
+    private static AppState Commit(AppState s, SketchMode m, string tool, Rewrite rewrite, string said, IReadOnlyList<string> lost, SketchMode? next = null,
+                                   string? banner = null)
     {
         if (s.Graph.Find(m.Node) is not { } place || SketchView.Of(s, m.Node) is not { } before)
         {
@@ -123,34 +124,78 @@ public static partial class SketchCommands
         var ids = SketchText.Ids(s.Graph, place.Node);
         if (Rewritten(s, m.Node, place.Node, before.Solution, ids, rewrite) is not { } changed)
         {
-            return Refuse(s, m, $"{tool} wasn't done: it couldn't be written into the sketch.");
+            return Refuse(s, m, $"{tool} wasn't done: the change couldn't be written into the sketch, so the sketch was left as it was. Make it by hand instead.");
         }
 
         var edited = Commands.Edit(s, s.Graph.Replace(changed), s.Selected);
-        if (SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node) is { } after)
+        if (EditRefused(tool, before, SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, m.Node)) is { } refused)
         {
-            var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
-            if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
-            {
-                return Refuse(s, m, $"{tool} wasn't done: the sketch couldn't be solved with it. {after.State[NotSolved.Length..].Trim()}");
-            }
-
-            var had = Warnings(before);
-            if (after.Solution.Issues.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is { } issue)
-            {
-                var why = issue.Code.Value == Redundancy ? "it would hold something twice"
-                    : issue.Code.Value == AmbiguousCode ? "Kerf couldn't count the sketch's freedoms for certain with it"
-                    : "it would leave a warning";
-                return Refuse(s, m, $"{tool} wasn't done: {why}. Kerf: {issue.Message}");
-            }
+            return s with { Sketching = m with { Said = refused, Size = null } };
         }
 
         var going = (next ?? m) with
         {
-            Said = new SketchSaid(said, Problem: false) { Lost = lost.Count > 0 ? new SketchLost(tool, lost, edited.Graph) : null },
+            Said = new SketchSaid(said, Problem: false)
+            {
+                Lost = lost.Count > 0 || banner is not null ? new SketchLost(tool, lost, edited.Graph) { Account = banner } : null,
+            },
             Size = null,
         };
         return edited with { Sketching = going };
+    }
+
+    /// <summary>
+    /// Why an editing tool's change is refused, judged on the sketch before it and with it, or null if it's kept: the
+    /// sketch with it must be one Swarf can build and solve (<paramref name="after"/> null is one it couldn't build: an edit
+    /// that can't be judged is refused, never kept unjudged), it must still solve if it did, and it must have no warning it
+    /// didn't have (nothing held twice, nothing Kerf can't count for certain), as an editing tool must never leave the sketch
+    /// worse. Said in the maker's words first, each constraint by what it holds, never by Kerf's id; Kerf's own words are the
+    /// detail.
+    /// </summary>
+    public static SketchSaid? EditRefused(string tool, SketchView before, SketchView? after)
+    {
+        const string left = "so the sketch was left as it was";
+        if (after is null)
+        {
+            return new SketchSaid($"{tool} wasn't done: the sketch couldn't be built with the change, {left}. Make the change by hand instead, a step at a time.", Problem: true);
+        }
+
+        var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
+        if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
+        {
+            var clash = Naming(after, after.Solution.Issues.Where(i => i.Severity == Kerf.Severity.Error).SelectMany(i => i.Ids));
+            return new SketchSaid($"{tool} wasn't done: with it, the sketch couldn't be solved{(clash.Length > 0 ? $" ({clash} can't all hold)" : "")}, {left}. " +
+                                  "Take away what it would fight, or change a size, then try again.", Problem: true)
+            {
+                Detail = after.State,
+            };
+        }
+
+        var had = Warnings(before);
+        if (after.Solution.Issues.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is not { } issue)
+        {
+            return null;
+        }
+
+        var named = Naming(after, issue.Ids);
+        var why = issue.Code.Value == Redundancy
+            ? $"with it, {(named.Length > 0 ? named : "something")} would hold what's already held, {left}. Take away one of the two holds first, then try again."
+            : issue.Code.Value == AmbiguousCode
+                ? $"with it, {(named.Length > 0 ? named : "two curves")} would only just touch, so how much the sketch is held couldn't be counted for certain, {left}. " +
+                  "Join them where they touch first (a Coincident), then try again."
+                : $"it would leave the sketch with a warning{(named.Length > 0 ? $" ({named})" : "")}, {left}.";
+        return new SketchSaid($"{tool} wasn't done: {why}", Problem: true) { Detail = $"Kerf: {issue.Message}" };
+    }
+
+    // What Kerf's ids name, in words: each constraint by what it holds ("Tangent: h and arc1"), each entity by its name.
+    private static string Naming(SketchView view, IEnumerable<string> ids)
+    {
+        var words = ids.Distinct(StringComparer.Ordinal)
+                       .Select(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? Held(c)
+                                   : view.Solution.Entities.Any(e => e.Id == id) ? id
+                                   : null)
+                       .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return words.Count == 0 ? "" : words.Count == 1 ? words[0] : $"{string.Join("; ", words.SkipLast(1))} and {words[^1]}";
     }
 
     // ----- References between the sketch's nodes

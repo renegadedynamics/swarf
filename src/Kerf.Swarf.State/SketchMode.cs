@@ -99,9 +99,13 @@ public sealed record SketchSaid(string Text, bool Problem)
     /// each back (<see cref="SketchCommands.PutBack"/>): what's said in the bar goes at the next click.</summary>
     public IReadOnlyList<SketchTaken> Taken { get; init; } = [];
 
-    /// <summary>What an editing tool (trim, fillet) had to take away because it no longer means anything, for the app to
-    /// say until the maker dismisses it, with a way to undo the edit; null if nothing was.</summary>
+    /// <summary>What an editing tool (trim, fillet) had to take away because it no longer means anything, or moved onto
+    /// what it added, for the app to say until the maker dismisses it, with a way to undo the edit; null if nothing was.</summary>
     public SketchLost? Lost { get; init; }
+
+    /// <summary>The detail behind what's said, where there is any: Kerf's own words for why something was refused, after
+    /// Swarf's. Shown where the app shows detail (the bar's tip), never in place of the words.</summary>
+    public string? Detail { get; init; }
 }
 
 /// <summary>Constraints and dimensions an editing tool took away because what they held has gone (the end of a piece
@@ -110,8 +114,12 @@ public sealed record SketchSaid(string Text, bool Problem)
 /// change.</summary>
 public sealed record SketchLost(string Tool, IReadOnlyList<string> Held, Core.Graphs.Graph After)
 {
+    /// <summary>What the tool says of it in its own words, instead of what was taken away (a fillet's account of what it
+    /// moved onto what it added); null for the usual words.</summary>
+    public string? Account { get; init; }
+
     /// <summary>What the banner says of it.</summary>
-    public string Text => $"{Tool} took away {(Held.Count == 1 ? "what" : $"{Held.Count} things that")} no longer meant anything: " +
+    public string Text => Account ?? $"{Tool} took away {(Held.Count == 1 ? "what" : $"{Held.Count} things that")} no longer meant anything: " +
                           $"{string.Join("; ", Held)}. Undo puts {(Held.Count == 1 ? "it" : "them")} back with what {Tool.ToLowerInvariant()} changed.";
 }
 
