@@ -134,6 +134,64 @@ warnings now go to standard error, not only to the trace.
 
 *Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
 (Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
+OpenGL, which `DesktopGl` already serves. One setting is changed, deliberately: Avalonia refuses two GLX renderers by
+default and draws the window in software instead, where Swarf's view can't draw at all. They are **llvmpipe**, Mesa's
+software OpenGL, because getting it "usually means that something in the system is horribly misconfigured and
+sometimes attempts to use GLX might cause a segfault", and **SVGA3D**, VMware's virtual GPU, for "various glitches like
+parts of the UI not being rendered". The desktop head empties `GlxRendererBlacklist`, letting both draw: without OpenGL
+the view is certainly blank, so a chance of drawing, with those risks, is the better default. A machine without a
+graphics driver then draws everything through llvmpipe, slowly but completely. Where that crashes or glitches,
+`SWARF_AVALONIA_GLX_BLACKLIST=1` puts Avalonia's list back (`GlxRenderers`; the guide's troubleshooting page), and Swarf
+opens drawn in software, saying the view has no OpenGL. On every platform a view without an OpenGL context is said
+(`BlankViewWatch`), and only what is known: nothing while the window isn't shown; "hasn't been able to draw yet", a
+warning with no cause, once it has been shown fifteen seconds without a context; "can't draw", an error with
+Avalonia's words, only when Avalonia has logged that it couldn't set the view's OpenGL up (`OpenGlSetupLog`); and
+whatever was said is withdrawn when a context appears. The release workflow's start-up check found the refusal, and
+proves the AppImage draws on llvmpipe.
+
+*Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)), for the owner: in the interpreted build each Kerf
+assembly is its own file, loaded by name and checked against a SHA-256 hash in the runtime's manifest. A swapped file
+loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are updated, but in a trimmed build the
+replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
+had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
+be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
+
+*Found in the AOT spike* ([write-up](spikes/browser-aot.md)), with Kerf 0.8.0, which fixed that bug: AOT runs, with no
+trimming warnings, and gives the interpreted build's results to the bit; evaluation is 4.3 times quicker
+single-threaded and 5.2 times multithreaded (about 5 and 3.5 times slower than the desktop, against about 20). The
+download is 21.2 MB compressed against 10.8 MB, and each AOT build takes about 11.5 minutes on GitHub's runners against
+about 2.
+
+**C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
+start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
+reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
+
+**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
+(12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
+doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
+*proposed*): .NET 10 (moving to .NET 11 when Kerf's next version supports it; owner, 15 November 2026, roadmap step 10), nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
+uses). Avalonia's headless platform for UI tests and screenshots. And, from the spikes below: the browser head needs
+the `wasm-tools` workload; it has two builds, multithreaded for the web app (served with COOP and COEP headers) and
+single-threaded for VS Code, each built in its own clean folder; Windows keeps Avalonia's default rendering (ANGLE).
+
+*Found in spike B* ([write-up](spikes/b-viewer-drawing.md)): the browser head needs the .NET `wasm-tools` workload,
+because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
+Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
+presented at about 40 fps where ANGLE reached 60.
+
+*Found building the VS Code viewer on macOS* (19 November 2026): Homebrew's .NET SDK (built from source) takes the
+`wasm-tools` workload without complaint, but its builds don't see it, so SkiaSharp's native library is left out (the
+same warning, and a page that stops at start-up). Build browser heads with Microsoft's SDK (from dot.net or its
+installer), as CI does.
+
+*Found on the first run on macOS* (17 November 2026): Avalonia's default there is Metal, which can't host the viewer's
+OpenGL control, so the view stayed blank and only Avalonia's trace said why. The desktop head asks for OpenGL on a Mac
+(software as the fallback), and a Mac's OpenGL is desktop 4.1 core, which refuses GLSL ES: the shaders stay GLSL ES
+3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
+warnings now go to standard error, not only to the trace.
+
+*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
+(Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
 OpenGL, which `DesktopGl` already serves. One setting: Avalonia refuses GLX from Mesa's software renderer, llvmpipe,
 and draws in software instead, which can't host the view, so on a machine without a graphics driver the view was blank.
 The desktop head empties `GlxRendererBlacklist`, so such a machine draws everything through llvmpipe, slowly but

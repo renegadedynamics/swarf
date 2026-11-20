@@ -1,9 +1,12 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.App;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Assist;
+using Kerf.Swarf.Viewer.Desktop;
 using Velopack;
 
 namespace Kerf.Swarf.Desktop;
@@ -97,8 +100,8 @@ internal static class Program
         }
 
         // A view with no OpenGL stays blank and says nothing: Avalonia falls back to drawing in software, which can't host
-        // it. So if it has had no context a while after the window opened, Swarf says so.
-        BlankViewWatch.Start(view);
+        // it. So Swarf says so, saying only what it knows (BlankViewWatch).
+        WatchForABlankView(view);
 
         // The release workflow's start-up check (StartupCheck): it watches, then quits. It doesn't look for updates, so a
         // check's answer never depends on GitHub.
@@ -176,6 +179,30 @@ internal static class Program
         }
     }
 
+    /// <summary>Avalonia's log, passed on to standard error, keeping its report that the view's OpenGL couldn't be set up
+    /// (OpenGlSetupLog); set as the app is built.</summary>
+    internal static OpenGlSetupLog? OpenGlLog { get; private set; }
+
+    /// <summary>Checks the view each second until it has a context (BlankViewWatch): shown means the window is visible,
+    /// not minimised, and the view laid out in it.</summary>
+    private static void WatchForABlankView(MainView view)
+    {
+        DesktopViewer? Viewer() => view.GetVisualDescendants().OfType<DesktopViewer>().FirstOrDefault();
+        bool Shown() => TopLevel.GetTopLevel(view) is Window { IsVisible: true } window && window.WindowState != WindowState.Minimized &&
+                        Viewer() is { IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 } };
+        var watch = new BlankViewWatch(view, Shown, () => Viewer()?.Context, () => OpenGlLog?.Failure, TimeProvider.System);
+        var timer = new DispatcherTimer { Interval = BlankViewWatch.Interval };
+        timer.Tick += (_, _) =>
+        {
+            watch.Check();
+            if (watch.Done)
+            {
+                timer.Stop();
+            }
+        };
+        timer.Start();
+    }
+
     /// <summary>Adds Swarf to Claude Desktop's settings, after asking (it's another app's file).</summary>
     private static async Task AddToClaudeDesktop(MainView view)
     {
@@ -237,9 +264,11 @@ internal static class Program
                                     "on those renderers the window is drawn in software, and the 3D view can't draw.");
         }
 
-        return AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
+        var builder = AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
             .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
             .With(x11)
             .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
+        Avalonia.Logging.Logger.Sink = OpenGlLog = new OpenGlSetupLog(Avalonia.Logging.Logger.Sink);
+        return builder;
     }
 }

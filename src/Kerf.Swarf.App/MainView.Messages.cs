@@ -47,6 +47,16 @@ public sealed partial class MainView
         _banner.IsVisible = true;
     }
 
+    /// <summary>Takes a message out of the banner if it's still the one shown there (it was true when said, and no longer
+    /// is); anything shown since is left.</summary>
+    public void WithdrawMessage(string message)
+    {
+        if (_banner.IsVisible && _banner.Child is DockPanel panel && panel.Children.OfType<TextBlock>().FirstOrDefault(t => t.Name == "BannerText")?.Text == message)
+        {
+            _banner.IsVisible = false;
+        }
+    }
+
     /// <summary>Asks a question in the banner, with a button for yes and one for no.</summary>
     public Task<bool> AskAsync(string question, string yes, string no = "Cancel")
     {
