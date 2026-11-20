@@ -200,7 +200,7 @@ public sealed class ConstrainedSketchTests
     [InlineData("line l (0, 0)", "Line 1: line takes 2 values after its id, as in: line bottom (0, 0) (40, 0).")]
     [InlineData("line l (0, 0) (40, x)", "Line 1: \"(40, x)\" isn't a point")]
     [InlineData("line l (0, 0) (40, 0)\nlength l = depth", "Line 2: there's no number called depth that the sketch can see")]
-    [InlineData("line l (0, 0) (40, 0)\nangle l l = 40 mm", "the angle constraint: angle needs an angle, and 40 mm is 40 mm.")]
+    [InlineData("line l (0, 0) (40, 0)\nangle l l = 40 mm", "Line 2: angle needs an angle, and 40 mm is a length.")]
     [InlineData("line l (0, 0) (40, 0)\nhorizontal m", "Line 2: there's no point, line, circle or arc called m above it.")]
     [InlineData("line l (0, 0) (40, 0) construction", "The sketch has no lines, circles or arcs that aren't construction")]
     public async Task A_drawing_that_cant_be_built_says_where_and_why(string drawing, string expected)

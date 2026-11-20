@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "pi9yuqix7a",
@@ -28,8 +32,7 @@
       "arguments": {
         "shape": "above",
         "count": {
-          "number": 6,
-          "unit": ""
+          "number": 6
         },
         "axis": {
           "choice": "z"
