@@ -13,9 +13,10 @@ namespace Kerf.Swarf.Core.Sketching;
 /// A sketch's drawing as nodes (docs/sketch-nodes.md, owner, 18 November 2026), in its one block: a node for each point,
 /// line, circle and arc, its arguments where it was drawn; a node for each constraint and dimension, its arguments
 /// references to the geometry (<c>bottom</c>, <c>bottom.end</c>) and, for a dimension, its value: typed, or a number it
-/// can see (a Number in the sketch, a named dimension, one above it). The sketch is solved as
-/// one, through the drawing's text form (<see cref="Drawing"/>), which these nodes write and are read back from, so
-/// the two never disagree; each node then gets its own result from the one solution.
+/// can see (a Number in the sketch, a named dimension, one above it). The sketch is solved as one, from its nodes
+/// (<see cref="SketchInput"/>); each node then gets its own result from the one solution. The drawing's text form
+/// (<see cref="Drawing"/>) is written from the same reading of the nodes and read back into them: what the assistants,
+/// the command line and the inspector read and write, never on the way to the solve.
 /// </summary>
 public static partial class SketchNodes
 {
@@ -202,59 +203,60 @@ public static partial class SketchNodes
     public sealed record Written(string Text, IReadOnlyList<NodeId> Lines, string? Problem = null, NodeId? At = null);
 
     /// <summary>
-    /// The sketch's geometry and constraint nodes as its drawing's text, in the block's order (its Number nodes
-    /// nodes aren't part of the drawing). A dimension's value that refers to a node is written as <paramref name="value"/>
-    /// writes it: the graph, as a reference reads (<c>width</c>, <c>inputs.width</c>); the evaluator, as the name it
-    /// gives the value it has worked out. Without that, a node of the sketch is written by its name, and one outside
-    /// can't be written.
+    /// The sketch's geometry and constraint nodes as its drawing's text, in the block's order (its Number nodes aren't
+    /// part of the drawing), written from the same reading of the nodes the solve is built from (<see cref="SketchInput"/>),
+    /// so the text always describes the sketch that's solved. A dimension's value that refers to a node is written as
+    /// <paramref name="value"/> writes it: the graph, as a reference reads (<c>width</c>, <c>inputs.width</c>). Without
+    /// that, a node of the sketch is written by its name, and one outside can't be written.
     /// </summary>
     /// <param name="units">Write every length with its unit, points' coordinates and radii too (in millimetres, as they're
     /// held): for the assistants' tools in a document whose unit isn't the millimetre, where a bare length is refused.</param>
     public static Written Text(Node sketch, Func<Node, Argument, string?>? value = null, bool units = false)
     {
-        var nodes = NodesOf(sketch);
-        var names = nodes.Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
-        var text = new StringBuilder();
-        var lines = new List<NodeId>();
-        foreach (var node in nodes.Where(InSketchOnly))
-        {
-            var (line, problem) = Line(node, names, nodes, value, units);
-            if (problem is not null)
-            {
-                return new Written("", [], problem, node.Id);
-            }
-
-            text.Append(line).Append('\n');
-            lines.Add(node.Id);
-        }
-
-        return new Written(text.ToString().TrimEnd('\n'), lines);
+        var (input, problem, at) = SketchInput.Of(sketch, value);
+        return input is null
+            ? new Written("", [], problem, at)
+            : new Written(string.Join('\n', input.Items.Select(i => Render(i, units))), [.. input.Items.Select(i => i.Node)]);
     }
 
     private static bool InSketchOnly(Node node) => InSketchOnly(node.Operation);
 
     // An unnamed entity, which the text needs a name for: what a new one would be called, made unique by its id.
-    private static string Unnamed(Node node) => $"{KindOf(node.Operation)}_{node.Id.Value}";
+    internal static string Unnamed(Node node) => $"{KindOf(node.Operation)}_{node.Id.Value}";
 
-    private static (string? Line, string? Problem) Line(Node node, IReadOnlyDictionary<NodeId, string> names, IEnumerable<Node> sketch,
-        Func<Node, Argument, string?>? value = null, bool units = false)
+    // What a constraint says, to tell whether a constraint read from the text says what one already did: its line, with a
+    // value that refers to a node written as exactly what it refers to (by id, through any path or expression), so a
+    // value from outside the sketch is compared as surely as one inside it.
+    private static string? Said(Node node, IReadOnlyDictionary<NodeId, string> names, IEnumerable<Node> sketch) =>
+        Read(node, names, sketch, (_, argument) => Exactly(argument)) is ({ } item, null) ? Render(item, units: false) : null;
+
+    private static string Exactly(Argument argument) => argument switch
     {
-        string Point(VectorValue v) => units ? $"({N(v.X)} mm, {N(v.Y)} mm)" : SketchNodes.Point(v);
+        NodeReference r => $"@{r.Node.Value}",
+        PathReference p => Exactly(p.Root) + string.Concat(p.Steps.Select(s => s.ToString())),
+        Call c => $"{c.Operation}/{c.Version}({string.Join(", ", c.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}: {Exactly(a.Value)}"))})",
+        Literal { Value: NumberValue } n => Typed(n),
+        Literal l => l.Value.Summary,
+        _ => argument.ToString(),
+    };
+
+    /// <summary>
+    /// One geometry, constraint or dimension node read for the solver and the text form alike: its drawn points, radius,
+    /// references (by the names in <paramref name="names"/>), and its value, typed or named as <paramref name="value"/>
+    /// names it; or why it can't be. Kerf's id for a constraint is given once every node is read
+    /// (<see cref="SketchInput.Of(Node, Func{Node, Argument, string?})"/>); an entity's is its name.
+    /// </summary>
+    internal static (SketchInput.Item? Item, string? Problem) Read(Node node, IReadOnlyDictionary<NodeId, string> names, IEnumerable<Node> sketch,
+        Func<Node, Argument, string?>? value = null)
+    {
         var kind = KindOf(node.Operation)!;
-        var shape = Shapes[kind];
-        var words = new List<string>();
-        if (!Drawing.Entities.Contains(kind) && node.Name is { } named)
-        {
-            words.Add(named + ":");
-        }
-
-        words.Add(kind);
-        if (Drawing.Entities.Contains(kind))
-        {
-            words.Add(names[node.Id]);
-        }
-
-        foreach (var (name, slot) in shape)
+        var entity = Drawing.Entities.Contains(kind);
+        var points = new List<VectorValue>();
+        var references = new List<string>();
+        Literal? radius = null;
+        VectorValue? held = null;
+        var within = false;
+        foreach (var (name, slot) in Shapes[kind])
         {
             var given = node.Arguments.GetValueOrDefault(name);
             switch (slot)
@@ -265,13 +267,12 @@ public static partial class SketchNodes
                         return (null, $"{Title(name)} must be a point, written (x, y).");
                     }
 
-                    words.Add(Point(v));
+                    points.Add(v);
                     break;
                 case "@P":
                     if (given is Literal { Value: VectorValue at })
                     {
-                        words.Add("at");
-                        words.Add(Point(at));
+                        held = at;
                     }
 
                     break;
@@ -281,15 +282,10 @@ public static partial class SketchNodes
                         return (null, $"{Title(name)} must be a length, more than 0.");
                     }
 
-                    // Where it was drawn, in millimetres, bare as a point's are; typed in another unit, with it.
-                    words.Add(r.Written is (var x, { } u) && (u != NumberUnit.Millimetre || units) ? N(x) + u.Written : N(r.Written.Number));
+                    radius = r;
                     break;
                 case "within":
-                    if (given is Literal { Value: BooleanValue { Boolean: true } })
-                    {
-                        words.Add("within");
-                    }
-
+                    within = given is Literal { Value: BooleanValue { Boolean: true } };
                     break;
                 default:
                     if (given is null && slot == "R?")
@@ -304,53 +300,150 @@ public static partial class SketchNodes
                             : $"{Title(name)} must be a point, line, circle or arc of the sketch, or a point of one (bottom.end).");
                     }
 
-                    if (name == "about")
-                    {
-                        words.Add("about");
-                    }
-
-                    words.Add(written);
+                    references.Add(written);
                     break;
             }
         }
 
-        if (Drawing.Entities.Contains(kind) && node.Arguments.GetValueOrDefault("construction") is Literal { Value: BooleanValue { Boolean: true } })
-        {
-            words.Add("construction");
-        }
-
+        Literal? typed = null;
+        string? key = null;
         if (Drawing.Dimensions.Contains(kind))
         {
-            if (node.Arguments.GetValueOrDefault("label") is Literal { Value: VectorValue label })
-            {
-                words.Add("label");
-                words.Add(Point(label));
-            }
-
             switch (node.Arguments.GetValueOrDefault("value"))
             {
                 case null:
                     break;
                 case Literal { Value: NumberValue } n:
-                    // In the unit it was typed in (D8), so 1 in reads back as 1 in.
-                    words.Add("=");
-                    words.Add(N(n.Written.Number) + (n.Written.Unit?.Written ?? ""));
+                    typed = n; // in the unit it was typed in (D8), so 1 in stays 1 in
                     break;
                 case { } reference when value?.Invoke(node, reference) is { } written:
-                    words.Add("=");
-                    words.Add(written);
+                    key = written;
                     break;
                 case NodeReference r when value is null && sketch.FirstOrDefault(d => d.Id == r.Node) is { Name: { } local }:
-                    words.Add("=");
-                    words.Add(local);
+                    key = local;
                     break;
                 default:
                     return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
         }
 
-        return (string.Join(' ', words), null);
+        return (new SketchInput.Item(node.Id, kind, entity ? names[node.Id] : "")
+        {
+            Name = entity ? null : node.Name,
+            Points = points,
+            Radius = radius,
+            References = references,
+            Within = within,
+            At = held,
+            Construction = entity && node.Arguments.GetValueOrDefault("construction") is Literal { Value: BooleanValue { Boolean: true } },
+            Label = Drawing.Dimensions.Contains(kind) && node.Arguments.GetValueOrDefault("label") is Literal { Value: VectorValue label } ? label : null,
+            Value = typed,
+            Key = key,
+        }, null);
     }
+
+    // An item as a line of the text form: its name, kind and words, then construction, its label and its value.
+    private static string Render(SketchInput.Item item, bool units)
+    {
+        var words = new List<string>();
+        if (!item.IsEntity && item.Name is { } named)
+        {
+            words.Add(named + ":");
+        }
+
+        words.Add(item.Kind);
+        words.AddRange(WordsOf(item, units));
+        if (item.Construction)
+        {
+            words.Add("construction");
+        }
+
+        if (item.Label is { } label)
+        {
+            words.Add("label");
+            words.Add(units ? PointWithUnits(label) : Point(label));
+        }
+
+        if (item.Value is { } typed)
+        {
+            words.Add("=");
+            words.Add(Typed(typed));
+        }
+        else if (item.Key is { } key)
+        {
+            words.Add("=");
+            words.Add(key);
+        }
+
+        return string.Join(' ', words);
+    }
+
+    /// <summary>An item as the text form's words for it, its kind first, without its name, construction, label or value:
+    /// how a refusal of Kerf's names it.</summary>
+    internal static string Words(SketchInput.Item item) => $"{item.Kind} {string.Join(' ', WordsOf(item, units: false))}";
+
+    // An entity's name, then each argument's words in the kind's order.
+    private static List<string> WordsOf(SketchInput.Item item, bool units)
+    {
+        string P(VectorValue v) => units ? PointWithUnits(v) : Point(v);
+        var words = new List<string>();
+        if (item.IsEntity)
+        {
+            words.Add(item.Id);
+        }
+
+        var (p, r) = (0, 0);
+        foreach (var (name, slot) in Shapes[item.Kind])
+        {
+            switch (slot)
+            {
+                case "P":
+                    words.Add(P(item.Points[p++]));
+                    break;
+                case "@P":
+                    if (item.At is { } at)
+                    {
+                        words.Add("at");
+                        words.Add(P(at));
+                    }
+
+                    break;
+                case "L":
+                    words.Add(RadiusWord(item.Radius!, units));
+                    break;
+                case "within":
+                    if (item.Within)
+                    {
+                        words.Add("within");
+                    }
+
+                    break;
+                default:
+                    if (r >= item.References.Count)
+                    {
+                        break; // an optional reference, not given
+                    }
+
+                    if (name == "about")
+                    {
+                        words.Add("about");
+                    }
+
+                    words.Add(item.References[r++]);
+                    break;
+            }
+        }
+
+        return words;
+    }
+
+    /// <summary>A circle's radius as the text form writes it: where it was drawn, in millimetres, bare as a point's are;
+    /// typed in another unit, with it.</summary>
+    internal static string RadiusWord(Literal r, bool units) =>
+        r.Written is (var x, { } u) && (u != NumberUnit.Millimetre || units) ? N(x) + u.Written : N(r.Written.Number);
+
+    /// <summary>A number as typed, with its unit (D8): 1 in, 40 mm, 30°.</summary>
+    internal static string Typed(Literal n) => N(n.Written.Number) + (n.Written.Unit?.Written ?? "");
 
     private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
     {
@@ -359,23 +452,20 @@ public static partial class SketchNodes
         _ => null,
     };
 
-    private static string Point(VectorValue v) => $"({N(v.X)}, {N(v.Y)})";
+    internal static string Point(VectorValue v) => $"({N(v.X)}, {N(v.Y)})";
+
+    private static string PointWithUnits(VectorValue v) => $"({N(v.X)} mm, {N(v.Y)} mm)";
 
     private static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
 
-    /// <summary>Each of Kerf's ids in a sketch, as its text gives them (geometry by name, a constraint by its name or
-    /// kind and count), and the node it is.</summary>
+    /// <summary>Each of Kerf's ids in a sketch (geometry by name, a constraint by its name, its value's or its kind and a
+    /// count, as the text form's reading gives them too), and the node it is; none if a node can't be read.</summary>
     public static IReadOnlyDictionary<string, NodeId> Ids(Node sketch, Func<Node, Argument, string?>? value = null)
     {
-        var written = Text(sketch, value);
         var ids = new Dictionary<string, NodeId>(StringComparer.Ordinal);
-        if (written.Problem is null && Drawing.Read(written.Text) is ({ } drawing, _))
+        foreach (var item in SketchInput.Of(sketch, value).Input?.Items ?? [])
         {
-            for (var i = 0; i < drawing.Lines.Count; i++)
-            {
-                var line = drawing.Lines[i];
-                ids[Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
-            }
+            ids[item.Id] = item.Node; // two of one name (which Kerf refuses) the later, as the text's reading had it
         }
 
         return ids;
@@ -409,7 +499,7 @@ public static partial class SketchNodes
         var oldLines = new Dictionary<string, Queue<Node>>(StringComparer.Ordinal);
         foreach (var c in nodes.Where(IsConstraint))
         {
-            if (Line(c, oldNames, nodes) is ({ } said, null))
+            if (Said(c, oldNames, nodes) is { } said)
             {
                 (oldLines.TryGetValue(said, out var q) ? q : oldLines[said] = new Queue<Node>()).Enqueue(c);
             }
@@ -422,6 +512,7 @@ public static partial class SketchNodes
 
         var read = new Reading([.. kept], new Dictionary<string, NodeId>(StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
         var made = new List<Node>();
+        var names = new Dictionary<NodeId, string>();
         foreach (var line in drawing.Lines)
         {
             var (node, problem) = Convert(line, read);
@@ -437,20 +528,19 @@ public static partial class SketchNodes
                 var old = nodes.FirstOrDefault(n => IsGeometry(n) && (n.Name ?? Unnamed(n)) == name && n.Operation == node!.Operation);
                 node = old is not null ? node! with { Id = old.Id } : node;
                 read.Geometry[name] = node!.Id;
+                names[node.Id] = node.Name ?? Unnamed(node);
+            }
+            else if (IsConstraint(node!) && Said(node!, names, [.. kept, .. made]) is { } said && oldLines.TryGetValue(said, out var same) &&
+                     same.TryDequeue(out var old))
+            {
+                // A constraint saying what one already said keeps its id, written with the new geometry's names, as it
+                // was. Given it here, as it's read, so a dimension after it that takes its value by name refers to the id
+                // it keeps (given afterwards, that reference would be to an id no node has).
+                node = node! with { Id = old.Id };
             }
 
             made.Add(node!);
             read.Earlier.Add(node!);
-        }
-
-        // A constraint saying what one already said keeps its id; written with the new geometry's names, as it was.
-        var names = made.Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
-        for (var i = 0; i < made.Count; i++)
-        {
-            if (IsConstraint(made[i]) && Line(made[i], names, [.. kept, .. made]) is ({ } said, null) && oldLines.TryGetValue(said, out var same) && same.TryDequeue(out var old))
-            {
-                made[i] = made[i] with { Id = old.Id };
-            }
         }
 
         return (sketch.WithBlocks(Block.Of(Nodes, [.. kept, .. made])), null);
@@ -816,7 +906,8 @@ public static partial class SketchNodes
     /// <summary>
     /// Works out a sketch from its nodes, given the value each dimension that refers to something has (from
     /// <see cref="Values"/>, worked out by the evaluator; an error there is that dimension's), and the names of nodes, to
-    /// name those values in Kerf's messages.
+    /// name those values in Kerf's messages. The solver's input is read from the nodes (<see cref="SketchInput"/>), not
+    /// through the text form.
     /// </summary>
     public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
     {
@@ -838,7 +929,70 @@ public static partial class SketchNodes
             return Failed(failed.Key, bad, "dimensions");
         }
 
-        // Each value from elsewhere goes to Kerf by a name of its own: what it's called, made unique.
+        var (key, dimensions) = Keys(nodes, values, nameOf);
+        var (input, problem, at) = SketchInput.Of(sketch, key);
+        if (input is null)
+        {
+            return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
+        }
+
+        var outcome = ConstrainedSketches.Solve(input, dimensions);
+        if (outcome.Solution is not { } solution)
+        {
+            // Not built: the node it names is the one at fault, its message without the sketch's words around it; the
+            // sketch's error names it.
+            var refused = outcome.Refused;
+            foreach (var node in all)
+            {
+                parts[node.Id] = node.Id == refused?.At
+                    ? new ErrorValue("swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
+                    {
+                        Cause = refused.At, Detail = (outcome.Result as ErrorValue)?.Detail,
+                    }
+                    : ErrorValue.NotRun("the sketch's drawing", null, refused?.At ?? sketch.Id);
+            }
+
+            return new Solved(outcome.Result is ErrorValue failure && refused is not null
+                ? failure with { Message = refused.Words is null ? $"{Label(sketch, refused.At)}: {failure.Message}" : $"{Label(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
+                : outcome.Result, parts);
+        }
+
+        var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
+        var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
+        var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
+        var named = new Dictionary<string, Value>(StringComparer.Ordinal);
+        foreach (var item in input.Items)
+        {
+            var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id));
+            if (outcome.Failed)
+            {
+                parts[item.Node] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = item.Node } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
+                continue;
+            }
+
+            Value value = item.Kind switch
+            {
+                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
+                _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
+                _ => new BooleanValue(true),
+            };
+            var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();
+            parts[item.Node] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
+            if (nodes.First(n => n.Id == item.Node).Name is { } name)
+            {
+                named[name] = parts[item.Node];
+            }
+        }
+
+        return new Solved(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result, parts);
+    }
+
+    // The name each value from elsewhere goes to Kerf by, as a dimension is read, and the values by those names: one of
+    // the sketch's own numbers or dimensions by its name (names are unique in a sketch); anything else named for what it
+    // is, made unique among the sketch's names and the other values'. Named in the nodes' order, as they're read.
+    private static (Func<Node, Argument, string?> Key, Dictionary<string, Value> Values) Keys(ISchematiqList<Node> nodes, IReadOnlyDictionary<NodeId, Value> values,
+        Func<NodeId, string?> nameOf)
+    {
         var used = new HashSet<string>(nodes.Select(n => n.Name).OfType<string>(), StringComparer.Ordinal);
         var keys = new Dictionary<NodeId, string>();
         var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
@@ -857,8 +1011,6 @@ public static partial class SketchNodes
                     NodeReference r => nameOf(r.Node) ?? "value",
                     _ => "value",
                 };
-                // One of the sketch's own numbers or dimensions keeps its name (names are unique in a sketch); anything else
-                // is named for what it is, made unique among the sketch's names and the other values'.
                 if (nodes.FirstOrDefault(n => argument is NodeReference r && n.Id == r.Node) is { Name: { } own })
                 {
                     key = own;
@@ -879,65 +1031,7 @@ public static partial class SketchNodes
             return keys[constraint.Id];
         }
 
-        var written = Text(sketch, Key);
-        if (written.Problem is { } problem)
-        {
-            return Failed(written.At!.Value, new ErrorValue("swarf.drawing", problem), "drawing");
-        }
-
-        var outcome = ConstrainedSketches.Solve(written.Text, dimensions);
-        var byLine = written.Lines;
-        string Named(string message) => LineNumber().Replace(message, m =>
-            int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var n && n >= 1 && n <= byLine.Count ? Label(sketch, byLine[n - 1]) : m.Value);
-
-        if (outcome.Drawing is not { } drawing || outcome.Solution is not { } solution)
-        {
-            // Not read or built: the line it names is the node at fault.
-            var message = outcome.Result is ErrorValue e ? e.Message : "";
-            var at = LineNumber().Match(message) is { Success: true } m && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var k && k >= 1 && k <= byLine.Count
-                ? byLine[k - 1] : (NodeId?)null;
-            foreach (var node in all)
-            {
-                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim()) { Cause = at, Detail = (outcome.Result as ErrorValue)?.Detail }
-                    : ErrorValue.NotRun("the sketch's drawing", null, at ?? sketch.Id);
-            }
-
-            return new Solved(outcome.Result is ErrorValue failure ? failure with { Message = Named(failure.Message), Detail = failure.Detail is { } d ? Named(d) : null } : outcome.Result, parts);
-        }
-
-        var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
-        var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
-        var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
-        var named = new Dictionary<string, Value>(StringComparer.Ordinal);
-        for (var i = 0; i < drawing.Lines.Count; i++)
-        {
-            var line = drawing.Lines[i];
-            var id = byLine[i];
-            var kerf = Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line);
-            var error = errors.FirstOrDefault(x => x.Ids.Contains(kerf));
-            if (outcome.Failed)
-            {
-                parts[id] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = id } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
-                continue;
-            }
-
-            Value value = line.Kind switch
-            {
-                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(kerf), free.TryGetValue(kerf, out var loose) ? loose : null, kerf),
-                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
-                _ => new BooleanValue(true),
-            };
-            var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(ConstrainedSketches.NoticeOf).ToList();
-            parts[id] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
-            if (nodes.First(n => n.Id == id).Name is { } name)
-            {
-                named[name] = parts[id];
-            }
-        }
-
-        var result = outcome.Result is ErrorValue bad2 ? bad2 with { Message = Named(bad2.Message), Detail = bad2.Detail is { } d2 ? Named(d2) : null }
-            : outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result;
-        return new Solved(result, parts);
+        return (Key, dimensions);
     }
 
     private static string Label(Node sketch, NodeId? id) =>
@@ -965,9 +1059,4 @@ public static partial class SketchNodes
 
         return new GroupValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"Line (\d+)")]
-    private static partial System.Text.RegularExpressions.Regex LineNumberPattern();
-
-    private static System.Text.RegularExpressions.Regex LineNumber() => LineNumberPattern();
 }

@@ -122,6 +122,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      # The helper every Chrome-driving script starts Chrome with (tools/web/chrome.mjs), against a stand-in: that it
+      # learns Chrome's address, says why a start failed and leaves nothing running. A few seconds, once, here.
+      - name: Test the Chrome helper
+        run: node --test tools/web/test/
       - uses: actions/download-artifact@v8
         with:
           name: browser-multithreaded

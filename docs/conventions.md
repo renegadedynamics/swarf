@@ -913,6 +913,10 @@ sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix a
 written from the nodes and read back into them. The notes above and below describe 0.1's one-node design, where the
 drawing was the node's `drawing` argument; they're kept as they were, and sketch-nodes.md says what changed.
 
+*As built (the solve from the nodes, format 4's S1, 20 November 2026):* a sketch is solved from its nodes
+(`SketchInput`), in their order, not through its text form; the text form is written from the same reading of the
+nodes, and stays what the tools, the command line and the view's marks read and write.
+
 *As built (sketch mode's rough edges, release 0.1.0 B10):*
 
 - **Notes drawn sharp:** a sketch's notes (constraint symbols, dimension values) are drawn as #47 drew the toolbar's

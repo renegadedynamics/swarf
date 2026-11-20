@@ -89,13 +89,15 @@ public sealed record SketchView(
             return null;
         }
 
-        if (SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
+        // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
+        // reading, so the two name everything alike.
+        if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
+            SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
         }
 
-        var dimensions = SketchText.Values(s, node);
-        if (drawing.Build(dimensions) is not ({ } sketch, _, _))
+        if (input.Build(SketchText.Values(s, node)) is not ({ } sketch, null))
         {
             return null;
         }
