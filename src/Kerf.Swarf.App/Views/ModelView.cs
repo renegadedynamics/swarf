@@ -1325,14 +1325,49 @@ public sealed partial class ModelView : UserControl
         };
         _sketchLines = [.. Styled(view.Lines, Colour)];
         (_freeView, _freeColour) = (view, Colour(SketchMark.Selected));
-        _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
+        _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour), .. OriginMarks()];
         _sketchLegend = SketchLegend(view, Colour);
         ShowLegend();
-        _sketchNotes = [.. view.Notes.Select(n => new Note(World(n.At), n.Text, Colour(n.Kind)))];
+        _sketchNotes = [.. view.Notes.Select(n => new Note(World(n.At), n.Text, Colour(n.Kind))), .. OriginNote()];
         _sketchNoteSources = view.Notes;
         ShowPreview();
         ShowEntry();
     }
+
+    // ----- The sketch's own origin (D11 of docs/format-4.md), in sketch mode: the point its constraints hold things to and
+    // a click joins, which the hint asks for. Shown on the sketch's plane, where it is: on a top face, the model's own
+    // origin mark is under the part. A cross along the sketch's own X and Y with its name beside it, so it is told by its
+    // shape and its word, never by colour alone; in the viewer's text colour, which each theme sets.
+
+    private bool ShowingOrigin => _store.State.Sketching is { } m && _store.State.Graph.Find(m.Node) is not null;
+
+    private IEnumerable<Mark> OriginMarks()
+    {
+        if (!ShowingOrigin)
+        {
+            yield break;
+        }
+
+        var at = World(0, 0);
+        var size = Session.WorldPerPixel(at) * 10;
+        var colour = Session.Colours.CubeText;
+        yield return new Mark(at - _frameX * size, at + _frameX * size, colour) { Width = 1.5f };
+        yield return new Mark(at - _frameY * size, at + _frameY * size, colour) { Width = 1.5f };
+    }
+
+    private IEnumerable<Note> OriginNote()
+    {
+        if (ShowingOrigin)
+        {
+            // Beside the cross, below and to the right of it on the sketch's plane, clear of a point drawn on it.
+            var at = World(0, 0);
+            var off = Session.WorldPerPixel(at) * 14;
+            yield return new Note(at + (_frameX - _frameY) * off, SketchOriginWord, Session.Colours.CubeText);
+        }
+    }
+
+    /// <summary>The word the sketch's origin is shown with in sketch mode: its name, as its constraints call it.</summary>
+    public const string SketchOriginWord = Core.Sketching.SketchNodes.Origin;
 
     /// <summary>The count of what's free in sketch mode's bar: how the sketch stands, said in words, with its icon where it's
     /// a problem; hidden outside sketch mode.</summary>
@@ -1370,7 +1405,7 @@ public sealed partial class ModelView : UserControl
     {
         if (_store.State.Sketching is { ShowingFree: true } && _freeView is { } view && _grab is null && _labelGrab is null)
         {
-            _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
+            _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour), .. OriginMarks()];
             ShowPreview();
         }
     }

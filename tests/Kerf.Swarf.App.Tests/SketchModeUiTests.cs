@@ -513,6 +513,40 @@ public sealed class SketchModeUiTests
     }
 
     /// <summary>
+    /// The sketch's own origin is shown in sketch mode, on its plane, where it is (decision c of F11's review): on a box's
+    /// top face, 10 mm up, as a cross along the sketch's X and Y with its name beside it, so not by colour alone. Outside
+    /// sketch mode it isn't shown.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Sketch_mode_shows_the_sketchs_origin_on_its_plane_with_its_name()
+    {
+        var (window, view) = Open();
+        var box = Kerf.Swarf.Core.Graphs.Node.Create("part.box", 1, ("length", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(40, Kerf.Swarf.Core.Values.Dimension.Length))),
+            ("width", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(20, Kerf.Swarf.Core.Values.Dimension.Length))), ("height", new Kerf.Swarf.Core.Graphs.Literal(new Kerf.Swarf.Core.Values.NumberValue(10, Kerf.Swarf.Core.Values.Dimension.Length))));
+        var top = Sel.Faces(new Kerf.Swarf.Core.Graphs.NodeReference(box.Id), ".GroupBy(Axis.Z).Last()");
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("circle c (12, 4) 3\nfix c.center").WithArgument("plane", top);
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(box, sketch), "Example");
+        await Settle(view);
+        var session = view.Model.Session;
+        Assert.DoesNotContain(session.Notes, n => n.Text == "origin");
+
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        var word = Assert.Single(session.Notes, n => n.Text == "origin");
+        Assert.Equal(10, word.At.Z, 3);
+        // The cross: two marks through (0, 0, 10), one along X and one along Y.
+        var through = session.Marks.Where(m => System.Numerics.Vector3.Distance((m.From + m.To) / 2, new System.Numerics.Vector3(0, 0, 10)) < 1e-3).ToList();
+        Assert.Contains(through, m => Math.Abs(m.From.Y - m.To.Y) < 1e-4 && Math.Abs(m.From.X - m.To.X) > 0);
+        Assert.Contains(through, m => Math.Abs(m.From.X - m.To.X) < 1e-4 && Math.Abs(m.From.Y - m.To.Y) > 0);
+        Assert.All(through, m => Assert.Equal(word.Colour, m.Colour));
+
+        view.Store.Dispatch(SketchCommands.Exit);
+        await Settle(view);
+        Assert.DoesNotContain(session.Notes, n => n.Text == "origin");
+        window.Close();
+    }
+
+    /// <summary>
     /// Leaving sketch mode gives the maker back the view they had before it turned the camera to look square at the
     /// sketch's plane (decision d of F11's review): the view's destination is read, so no time passes in the test.
     /// </summary>
