@@ -32,7 +32,11 @@ the maker having been told or asked (C7, C15). Splicing (F4) will be asked too.*
 *Changed (owner's terms of 19 November 2026; [format-4.md](format-4.md), D2, pull request F4, 20 November 2026): the
 rule gains **a plain move is never asked about what it uses, since it changes no input; splicing a node, or a move that
 changes what a block gives, is asked.** Each has its own "Don't ask again" (`ask.splice`, `ask.move`); unasked, what
-it changed is said afterwards instead. The question to re-link (`ask.relink`) is gone with re-linking.*
+it changed is said afterwards instead, in the question's own sentences ("Spliced fillet1: fillet1 now rounds plate;
+cut1 now cuts from fillet1."; `Telling.Will` with `done`), so the two can't disagree. In both, and wherever a message
+or a tool's reply puts a reference to an if, a switch or a loop from inside its blocks into words, it says what that
+means there (`Telling.Argument`: "what test works on (plate)", "drilled's running result"), as the name alone means the
+owner's output outside it. The question to re-link (`ask.relink`) is gone with re-linking.*
 
 *19 November 2026, format 4 (owner's terms; [format-4.md](format-4.md), D14, pull request F2): **one word per idea,**
 in the code, the file, the guide, the assistant tools and here. The text below keeps the words it was written with,

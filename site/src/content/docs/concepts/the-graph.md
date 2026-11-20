@@ -213,7 +213,9 @@ adding it there would. Swarf asks first, naming every input that changes:
 > Splice fillet1? fillet1 will round plate; cut1 will cut from fillet1.
 
 Tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette turns the question
-back on; then what changed is said afterwards instead. Only a node that carries a shape on (a Fillet, a Move, a Cut,
+back on; then what changed is said afterwards instead, in the same words: "Spliced fillet1: fillet1 now rounds plate;
+cut1 now cuts from fillet1." Inside an If or a loop, a node that works on what the block works on is said to: "e2 will
+bevel what test works on (plate)", never just "test", which outside the If means its output. Only a node that carries a shape on (a Fillet, a Move, a Cut,
 an Extrude that joins) can be spliced; a Box or a Number has nothing to hand on, and Swarf says so. Nor can a node be
 spliced where nothing above it gives what it works on.
 

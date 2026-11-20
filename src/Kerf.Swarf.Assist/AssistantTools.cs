@@ -519,7 +519,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         var lines = new List<string>();
         string Named(NodeId id) => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}";
-        string Written(InputChange c, Argument? a) => a is null ? "nothing" : NodeText.Argument(Graph, Registry, c.Node, a, nameBefore: true);
+        // As the app's messages word it: a reference to an if or a loop from inside it is what that means there.
+        string Written(InputChange c, Argument? a) => a is null ? "nothing" : Telling.Argument(Graph, Registry, c.Node, a, nameBefore: true);
         var changes = told.Changes.Where(c => Graph.Find(c.Node) is not null).ToList();
         if (changes.Count > 0)
         {

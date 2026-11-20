@@ -190,8 +190,28 @@ public sealed class MoveTests
         Assert.Equal("Splice fillet1? fillet1 will round plate; cut1 will cut from fillet1.", outcome.Question);
         Assert.Equal(new HashSet<NodeId> { fillet.Id, cut.Id }, outcome.Changed.ToHashSet());
         Assert.Single(outcome.State.History.Undo);
-        // Said, where it isn't asked ("Don't ask again"): what each input now uses.
-        Assert.Equal("1 input now uses plate: fillet1. 1 input now uses fillet1: cut1's target.", Telling.Text(graph, Registry.Default, outcome.State.Told!));
+        // Said, where it isn't asked ("Don't ask again"), in the question's words (since the review of F4: it said "1 input
+        // now uses plate: fillet1. 1 input now uses fillet1: cut1's target.", which could disagree with the question).
+        Assert.Equal("Spliced fillet1: fillet1 now rounds plate; cut1 now cuts from fillet1.", Telling.Text(graph, Registry.Default, outcome.State.Told!));
+    }
+
+    [Fact]
+    public void A_splice_names_an_ifs_output_and_what_it_works_on_apart_and_says_afterwards_what_it_asked()
+    {
+        // The review of F4's find: "e1 will round test; e2 will bevel test" named one owner for two things. Inside the
+        // branch, test means what it works on (the plate); outside it, its output.
+        var plate = Box("plate");
+        var test = Node.Create(Flow.If, 1, ("condition", new Literal(new BooleanValue(true))), ("from", new NodeReference(plate.Id))).WithName("test");
+        var e1 = Make("op.fillet", "e1", ("shape", new NodeReference(test.Id)), ("radius", Mm(1)));
+        var e2 = Make("op.chamfer", "e2", ("shape", new NodeReference(e1.Id)), ("distance", Mm(1)));
+        test = test.WithBlocks(Block.Of("then", e1, e2), Block.Of("else"));
+        var after = Make("op.move", "after", ("shape", new NodeReference(test.Id)));
+        var outcome = Moves.Out(State(plate, test, after), e1.Id, MoveMode.Splice);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal("Splice e1? e1 will round test; e2 will bevel what test works on (plate); after will move e1.", outcome.Question);
+        // Said, where it isn't asked ("Don't ask again"), in the question's words, so the two can't disagree.
+        Assert.Equal("Spliced e1: e1 now rounds test; e2 now bevels what test works on (plate); after now moves e1.",
+            Telling.Text(outcome.State.Graph, Registry.Default, outcome.State.Told!));
     }
 
     // Rewritten for F4 (was A_first_node_that_works_on_what_its_block_starts_from_stays_first): what the block works on is
@@ -380,11 +400,13 @@ public sealed class MoveUiTests
         Assert.Equal(fillet, view.Store.State.Graph.Nodes[2].Id);
         Assert.Equal(new NodeReference(cylinder), view.Store.State.Graph[fillet].Arguments["shape"]);
 
-        // Not asked again: the next splice happens straight away, and what it changed is said instead.
+        // Not asked again: the next splice happens straight away, and what it changed is said instead, in the question's
+        // words (since the review of F4).
         Press(window, Avalonia.Input.Key.Up, shift);
         await Settle(view);
         Assert.Equal(fillet, view.Store.State.Graph.Nodes[1].Id);
-        Assert.Contains("now uses", Find<Avalonia.Controls.TextBlock>(view, "ToldText").Text);
+        Assert.StartsWith("Spliced ", Find<Avalonia.Controls.TextBlock>(view, "ToldText").Text);
+        Assert.Contains("now rounds", Find<Avalonia.Controls.TextBlock>(view, "ToldText").Text);
 
         view.AskAgain();
         Press(window, Avalonia.Input.Key.Down, shift);
