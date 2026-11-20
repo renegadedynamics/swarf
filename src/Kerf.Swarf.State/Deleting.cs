@@ -306,69 +306,90 @@ public static class Deleting
     }
 
     /// <summary>
-    /// The nodes an edit left with a result nothing uses (D2, rule 4, for every edit): each was used, or was the last
-    /// of its block, before the edit, and now is neither. It is said at the edit, by name; it is not a standing
+    /// The nodes an edit left with a result nothing uses, and that it is said of (D2, rule 4, for every edit), with
+    /// the steps that the edit made pass any of them over. It is said at the edit, by name; it is not a standing
     /// warning, since a branch left on purpose is legitimate. Two ways a node comes to it:
     /// <list type="bullet">
     /// <item>It <b>lost what used it</b>: an input set to something else, a delete, a step put back. Always said.</item>
-    /// <item>It was the last of its block, and a step now after it <b>passed it over</b>: that step carries on an
-    /// earlier version of the same shape. A fillet of plate added after the hole was drilled gives the plate rounded,
-    /// with no hole, and nothing else would say so.</item>
+    /// <item>A step after it <b>passed it over</b>: that step carries on an earlier version of the same shape. A
+    /// fillet of plate added after the hole was drilled gives the plate rounded, with no hole, and nothing else would
+    /// say so. This is judged by <b>what the edit did</b>, never by whether the node was in use before it: the step
+    /// passes the node over now and didn't before the edit, because the edit made the step, gave it another base, or
+    /// put it after the node. So a Join of a new peg to the plate says that the drilled plate is passed over, though
+    /// the peg, added a moment before, had left the drilled plate unused already (the third review of F5: that one
+    /// was silent).</item>
     /// </list>
-    /// What isn't said: a node that was last, with nothing using it, when what now follows it begins something else (a
-    /// Cylinder added after the plate, about to be cut from it; a sketch drawn before the fillet of another solid).
-    /// That is how a model is built, a step at a time; nothing was taken from the node, and "nothing uses plate" at
-    /// every new solid would teach a newcomer to ignore the message.
+    /// What isn't said: a node that is last, or already unused, when what the edit puts after it begins something else
+    /// (a Cylinder added after the plate, about to be cut from it; a sketch drawn before the fillet of another solid),
+    /// and a branch the edit didn't make (a step that passed the node over before the edit too, and was said when it
+    /// first did; one that only followed its base to the step that took the base's place). That is how a model is
+    /// built, a step at a time; nothing was taken from the node, and "nothing uses plate" at every new solid would
+    /// teach a newcomer to ignore the message.
     /// </summary>
-    public static IReadOnlyList<NodeId> LeftUnused(Graph before, Graph after, Registry registry)
+    public static Left LeftUnused(Graph before, Graph after, Registry registry)
     {
         var (was, now) = (new Dependencies(before), new Dependencies(after));
-        var left = new List<NodeId>();
+        var (left, by) = (new List<NodeId>(), new List<NodeId>());
         foreach (var node in Tree.AllNodes(after))
         {
-            if (before.Find(node.Id) is not { } old || !Unused(after, registry, now, node.Id) || Unused(before, registry, was, node.Id))
+            if (before.Find(node.Id) is not { } old || !Unused(after, registry, now, node.Id))
             {
                 continue;
+            }
+
+            // A step that passes it over now, and didn't before the edit: that is the edit's doing.
+            var earlier = PassingOver(before, registry, node.Id).Select(passing => passing.Step).ToHashSet();
+            var passed = PassingOver(after, registry, node.Id).Where(passing => !earlier.Contains(passing.Step)).Select(passing => (NodeId?)passing.Step).FirstOrDefault();
+            if (passed is { } step)
+            {
+                by.Add(step);
             }
 
             // What used it before, but for its block's owner taking it as the block's last node: that is being last,
             // not being used.
             var owner = old.Owners.Count > 0 && old.Index == old.Nodes.Count - 1 ? old.Owners[^1].Owner.Id : (NodeId?)null;
-            if (was.UsedBy(node.Id).Any(user => user != owner) || PassedOver(after, registry, node.Id))
+            if (passed is not null || (!Unused(before, registry, was, node.Id) && was.UsedBy(node.Id).Any(user => user != owner)))
             {
                 left.Add(node.Id);
             }
         }
 
-        return left;
+        return new Left(left, [.. by.Distinct()]);
     }
 
-    // Whether a step after a node in its block carries on an earlier version of the node's own shape.
-    private static bool PassedOver(Graph graph, Registry registry, NodeId id) => PassedOverBy(graph, registry, id) is not null;
+    /// <summary>What <see cref="LeftUnused"/> found: the nodes to say nothing uses, and the steps the edit made pass
+    /// one of them over (the step a message names as why).</summary>
+    public sealed record Left(IReadOnlyList<NodeId> Unused, IReadOnlyList<NodeId> By);
 
     /// <summary>
     /// The step after a node, in its block, that passes it over, with what that step works on: the first whose base is
     /// an earlier version of the node's own shape (what the node was made from), so that the node, and every step
     /// between, is left out of its result. Null if there is none.
     /// </summary>
-    public static (NodeId Step, NodeId WorksOn)? PassedOverBy(Graph graph, Registry registry, NodeId id)
+    /// <param name="graph">The graph.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="id">The node that may be passed over.</param>
+    /// <param name="among">The steps to look among (those an edit made pass it over, say); null for any.</param>
+    public static (NodeId Step, NodeId WorksOn)? PassedOverBy(Graph graph, Registry registry, NodeId id, IReadOnlyCollection<NodeId>? among = null) =>
+        PassingOver(graph, registry, id).Where(passing => among?.Contains(passing.Step) != false).Select(passing => ((NodeId, NodeId)?)passing).FirstOrDefault();
+
+    // Every step after a node, in its block, whose base is an earlier version of the node's own shape, in order.
+    private static IEnumerable<(NodeId Step, NodeId WorksOn)> PassingOver(Graph graph, Registry registry, NodeId id)
     {
         if (graph.Find(id) is not { } place)
         {
-            return null;
+            yield break;
         }
 
-        var chain = Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes;
+        IReadOnlySet<NodeId>? chain = null;
         foreach (var next in place.Nodes.Skip(place.Index + 1))
         {
             if (Chains.BaseOf(graph, registry, next) is var (_, reference) && References.Resolve(graph, reference) is { Left.Count: 0, Target: var worksOn } &&
-                worksOn != id && chain.Contains(worksOn))
+                worksOn != id && (chain ??= Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes).Contains(worksOn))
             {
-                return (next.Id, worksOn);
+                yield return (next.Id, worksOn);
             }
         }
-
-        return null;
     }
 
     /// <summary>A node and every node in its blocks.</summary>

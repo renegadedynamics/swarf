@@ -426,12 +426,17 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     missing: post was deleted.", adding what it was only where that says more than the name of what went.
   - **What an edit leaves unused is said** (D2, rule 4, for every edit; the review of F5): an edit that leaves a
     node with a result nothing uses, not the last of its block, says so by name when it took what used the node
-    away (always) or passed it over (a step now after it carries on an earlier version of the same shape):
+    away (always) or made a step pass it over (a step after it whose base is an earlier version of the same shape):
     "Nothing uses drilled now: rounded works on plate, the step before it." (`Deleting.LeftUnused`,
     `Deleting.PassedOverBy`, `Telling.Unused`; found in `Commands.Edit`, so every edit is held to it, and across a
     whole call of the assistants' tools.) Said at the edit, in the app's message and the tools' reply; not a
-    standing warning. Not said: a node that was last, with nothing using it, when what follows begins something
-    else (a Cylinder after the plate), which is how a model is built.
+    standing warning. **Passing over is judged by what the edit did, not by whether the node was in use before**
+    (the third review of F5, 20 November 2026): the step passes the node over after the edit and didn't before,
+    because the edit made the step, gave it another base or put it after the node (`Told.Passing` names it). So a
+    Join of a new `peg` to `plate`, after `drilled`, says that `drilled` is passed over, though `peg` had left it
+    unused already; that was silent. Not said: a node that is last, or unused already, when what the edit puts
+    after it begins something else (a Cylinder after the plate), which is how a model is built; and a branch the
+    edit didn't make (a step that passed the node over before the edit too).
   - **Said in one input:** an add, a delete, a splice or a Swap that changes which solid a Fillet works on is one
     changed input, its `edges`, said by what the node does ("fillet1 will round plate instead"; "eased will have
     nothing to round") or, where no verb says it, by the selector whole ("raised's faces will be top faces of

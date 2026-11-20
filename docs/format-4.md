@@ -147,22 +147,35 @@ above is part of the structure" is reversed), C11 (`TakesAbove` becomes the lead
 
    **And for every edit, not only an add** (generalised with F5's review): *an edit that leaves a node with a result
    nothing uses, where that node isn't the last of its block, says so, naming it, when the edit took what used it away
-   or passed it over.* It is said at the edit, in the app's message and in the tools' reply, as this rule's other
-   statements are; it is not a standing warning, because a branch left on purpose is legitimate. The case that made
-   the rule: `plate`, `bore`, `drilled` (a Cut), then a Fillet whose edges are `edges(@plate: …)`. The result is the
-   plate rounded, with no hole, and nothing said so; before D4 a fillet's shape was the node before, so this could
+   or made a step pass it over.* It is said at the edit, in the app's message and in the tools' reply, as this rule's
+   other statements are; it is not a standing warning, because a branch left on purpose is legitimate. The case that
+   made the rule: `plate`, `bore`, `drilled` (a Cut), then a Fillet whose edges are `edges(@plate: …)`. The result is
+   the plate rounded, with no hole, and nothing said so; before D4 a fillet's shape was the node before, so this could
    not pass in silence. Now: "Nothing uses drilled now: rounded works on plate, the step before it." The two ways:
 
    - The node **lost what used it**: an input set to something else, a delete, a step put back. Always said.
-   - The node was the last of its block, and a step now after it **passed it over**: that step carries on an earlier
-     version of the same shape, as the Fillet above does, so the node and every step between are left out of its
-     result.
+   - A step after the node, in its block, **passes it over**: that step's base is an earlier version of the node's
+     own shape (a step before the node on its chain), as the Fillet's above is, so the node and every step between
+     are left out of its result. **It is judged by what the edit did, not by whether the node was in use before**
+     (the third review of F5): it is said when the step passes the node over after the edit and didn't before it,
+     because the edit made the step, gave it another base, or put it after the node; and both are named. So `plate`,
+     `bore`, `drilled`, a new box `peg`, then a Join of `peg` to `plate` says "Nothing uses drilled now: joined works
+     on plate, the step before it", though `peg` had left `drilled` unused already. (The rule first asked whether
+     the node was used, or last, before the edit, and so was silent there: the plate came out with no hole and the
+     reply said "No errors or warnings".)
 
-   What isn't said is a node that was last, with nothing using it, when what now follows it begins something else: a
-   Cylinder added after the plate, about to be cut from it; a sketch drawn before another solid's fillet. That is how
-   a model is built, a step at a time. Nothing was taken from the plate, and "nothing uses plate" at every new solid
-   would teach a newcomer to ignore the message. (The owner's first wording, "was used, or was the last, before the
-   edit", would say it there too; this narrower rule was chosen in the pull request and reported.)
+   What isn't said:
+
+   - A node that is last, or unused already, when what the edit puts after it **begins something else**: a Cylinder
+     added after the plate, about to be cut from it; `peg` above; a sketch drawn before another solid's fillet. That
+     is how a model is built, a step at a time. Nothing was taken from the plate, and "nothing uses plate" at every
+     new solid would teach a newcomer to ignore the message.
+   - **A branch the edit didn't make:** a step that passed the node over before the edit too. It was said when it
+     first did, and isn't said again at every later edit; nor when such a step only follows its base to the step
+     that took the base's place (rule 3), or to the base a delete handed on.
+
+   (The owner's first wording, "was used, or was the last, before the edit", would say it at every new solid; the
+   narrower rule was chosen in the pull request and reported.)
 5. If N has no base (a Box, a Cylinder, a Sketch, a Number, a selector node, an Extrude making a new solid), nothing
    below changes, ever. Inserting a Cylinder under a plate can no longer hand the cylinder to the plate's Fillet.
 

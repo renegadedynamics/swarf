@@ -387,6 +387,46 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
+    public async Task A_step_made_to_work_on_an_earlier_solid_says_so_though_what_it_passes_over_was_already_unused()
+    {
+        // The confirmed neighbour of the fault above (the third review of F5). A plate, a bore, and the bore cut from the
+        // plate; then a new box, which rightly says nothing: a new solid begins something else. The cut is now unused
+        // already, so "was it in use before?" can't be what decides whether the next step passed it over: a Join of
+        // the peg to the plate gives the plate with no hole, and the reply used to say only "No errors or warnings".
+        async Task<AssistantTools> Drilled(string then, Dictionary<string, string> sized)
+        {
+            var tools = new AssistantTools(new FileWorkspace(Graph.Empty));
+            await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+            await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
+            await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@plate")), name: "drilled", cancellationToken: Token);
+            var begun = await tools.Add(then, sized, name: "peg", cancellationToken: Token);
+            Assert.DoesNotContain("Nothing uses", begun, StringComparison.Ordinal); // a new solid or sketch: nothing was taken from the cut
+            return tools;
+        }
+
+        var box = Args(("length", "5 mm"), ("width", "5 mm"), ("height", "20 mm"));
+        var tools = await Drilled("Box", box);
+        var joined = await tools.Add("op.join", Args(("tool", "@peg"), ("target", "@plate")), name: "joined", cancellationToken: Token);
+        Assert.Contains("Nothing uses 3 (drilled) now: 5 (joined) works on 1 (plate), the step before it.", joined, StringComparison.Ordinal);
+
+        // What the edit didn't do isn't said again: a setting that leaves the join's base alone, and another new solid.
+        Assert.DoesNotContain("Nothing uses", await tools.Set("peg", Args(("height", "25 mm")), Token), StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing uses 3 (drilled)", await tools.Add("Box", box, name: "spare", cancellationToken: Token), StringComparison.Ordinal);
+        // A second step made to work on the plate is its own edit, and is the step named: for the cut, and for the join
+        // it passes over in its turn.
+        var bevelled = await tools.Add("op.chamfer", Args(("edges", "edges(@plate: .ParallelTo(Axis.Z))"), ("length", "1 mm")), name: "bevelled", cancellationToken: Token);
+        Assert.Contains("Nothing uses 3 (drilled) and 5 (joined) now: 7 (bevelled) works on 1 (plate), the step before them.", bevelled, StringComparison.Ordinal);
+
+        // The same with a fillet of the plate, after a new solid and after a new sketch.
+        tools = await Drilled("Box", box);
+        var rounded = await tools.Add("op.fillet", Args(("edges", "edges(@plate: .ParallelTo(Axis.Z))"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        Assert.Contains("Nothing uses 3 (drilled) now: 5 (rounded) works on 1 (plate), the step before it.", rounded, StringComparison.Ordinal);
+        tools = await Drilled("Circle", Args(("diameter", "4 mm")));
+        rounded = await tools.Add("op.fillet", Args(("edges", "edges(@plate: .ParallelTo(Axis.Z))"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        Assert.Contains("Nothing uses 3 (drilled) now: 5 (rounded) works on 1 (plate), the step before it.", rounded, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task In_a_loops_body_a_selector_is_filled_and_remembered_from_its_last_pass()
     {
         // The confirmed fault: a selector in a loop's body, of the loop's running result, was filled from the first

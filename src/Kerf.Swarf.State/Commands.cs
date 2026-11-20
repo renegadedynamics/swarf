@@ -55,10 +55,11 @@ public static class Commands
         }
 
         // Whatever the edit, a node it left with a result nothing uses is said, by name (D2, rule 4: the review of F5,
-        // where a fillet of plate added after the hole was drilled gave the plate with no hole, and said nothing).
-        if (Deleting.LeftUnused(s.Graph, graph, Registry.Default) is { Count: > 0 } left && left.Except(told?.Unused ?? []).ToList() is { Count: > 0 } news)
+        // where a fillet of plate added after the hole was drilled gave the plate with no hole, and said nothing),
+        // with the step of the edit's making that passed it over, where one did.
+        if (Deleting.LeftUnused(s.Graph, graph, Registry.Default) is { Unused.Count: > 0 } left)
         {
-            told = (told ?? new Told()) with { Unused = [.. told?.Unused ?? [], .. news] };
+            told = (told ?? new Told()) with { Unused = [.. told?.Unused ?? [], .. left.Unused.Except(told?.Unused ?? [])], Passing = left.By };
         }
 
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;

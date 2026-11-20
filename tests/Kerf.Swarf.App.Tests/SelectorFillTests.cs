@@ -492,6 +492,39 @@ public sealed class SelectorFillTests
         Assert.Null(Telling.Text(s.Graph, Registry, s.Told!));
     }
 
+    [Fact]
+    public void A_step_given_an_earlier_solid_as_its_base_says_what_it_passes_over_even_where_that_was_unused_already()
+    {
+        // The third review of F5: the cut is unused from the moment a new solid follows it, so whether it was in use
+        // before the edit can't decide whether the edit passed it over. What the edit did decides: it made, or gave
+        // another base to, a step that works on an earlier version of the cut's own shape.
+        var (plate, bore, peg) = (Box("plate"), Bore("bore"), Box("peg"));
+        var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
+        var s = AppState.Empty with { Graph = Graph.Of(plate, bore, cut) };
+        s = Commands.Edit(s, s.Graph.Append(peg));
+        Assert.Null(s.Told); // a new solid begins something else
+
+        // Made: a Join of the peg to the plate.
+        var join = N("op.join", ("target", Ref(plate)), ("tool", Ref(peg))).WithName("joined");
+        var joined = Commands.Edit(s, s.Graph.Append(join));
+        Assert.Equal([cut.Id], joined.Told!.Unused);
+        Assert.Equal("Nothing uses drilled now: joined works on plate, the step before it.", Telling.Text(joined.Graph, Registry, joined.Told));
+
+        // Given another base: a fillet of the peg, set to round the plate. The peg lost what used it, said plainly.
+        var fillet = Fillet(peg);
+        s = Commands.Edit(s, s.Graph.Append(fillet));
+        Assert.Null(s.Told);
+        s = Commands.SelectOf(s, Registry, fillet.Id, "edges", plate.Id);
+        Assert.Equal("Nothing uses drilled now: rounded works on plate, the step before it. Nothing uses peg.", Telling.Text(s.Graph, Registry, s.Told!));
+
+        // A branch the edit didn't make stays unsaid: the fillet's radius changed, and another new solid.
+        var before = s.Told;
+        s = Commands.SetArgument(s, fillet.Id, "radius", Mm(2));
+        Assert.Same(before, s.Told);
+        s = Commands.Edit(s, s.Graph.Append(Box("spare")));
+        Assert.Same(before, s.Told); // the fillet was last, and what follows it begins something else
+    }
+
     // ----- New selectors, and the nearest shape a new one may select of
 
     [Fact]

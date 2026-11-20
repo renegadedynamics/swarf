@@ -959,10 +959,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // Of what the commands said was left unused, only a node the call made is the call's (a new node nothing
             // uses); what a command left unused halfway (the node a new fillet led from before its edges were set) isn't.
             var left = Deleting.LeftUnused(s.Graph, a.Graph, Registry);
-            var unused = (told?.Unused ?? []).Where(id => s.Graph.Find(id) is null).Union(left).ToList();
+            var unused = (told?.Unused ?? []).Where(id => s.Graph.Find(id) is null).Union(left.Unused).ToList();
             if (unused.Count > 0 || told?.Unused.Count > 0)
             {
-                told = (told ?? new Told()) with { Unused = unused };
+                told = (told ?? new Told()) with { Unused = unused, Passing = left.By };
                 told = told.Any ? told : null;
                 a = a with { Told = told ?? s.Told };
             }

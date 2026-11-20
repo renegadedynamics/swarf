@@ -108,6 +108,11 @@ public sealed record Told
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
 
+    /// <summary>The steps the edit made pass one of <see cref="Unused"/> over (it made the step, gave it another
+    /// base, or put it after the node): each is the step a message names as why nothing uses a node now, before any
+    /// step that passed it over already.</summary>
+    public IReadOnlyList<NodeId> Passing { get; init; } = [];
+
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0;
@@ -303,7 +308,10 @@ public static class Telling
 
         // A step after one of these works on a solid that it is a later version of: that step passed it over, and is
         // what to look at. Said for each such step, with what it works on; the rest are said plainly.
-        var passed = unused.Select(id => (Id: id, By: Deleting.PassedOverBy(graph, registry, id))).Where(p => p.By is not null).ToList();
+        // The step named is one the edit made, where there is one: an older step that passed the node over too was
+        // said when it was made, and isn't what to look at now.
+        var passed = unused.Select(id => (Id: id, By: Deleting.PassedOverBy(graph, registry, id, told.Passing) ?? Deleting.PassedOverBy(graph, registry, id)))
+                           .Where(p => p.By is not null).ToList();
         if (passed.Count > 0)
         {
             var sentences = passed.GroupBy(p => p.By!.Value).Select(group =>
