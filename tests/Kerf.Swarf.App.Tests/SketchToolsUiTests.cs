@@ -249,7 +249,7 @@ public sealed class SketchToolsUiTests
         await Press(view, 10, 10, 0, 0);
         var arc = Assert.Single(ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchArc>());
         Assert.Equal(10, arc.Radius, 1);
-        Assert.Contains($"fix {arc.Id}.end at (0, 0)", Text(view)); // its first click, the end it turns back to
+        Assert.Contains($"coincident {arc.Id}.end origin", Text(view)); // its first click, the end it turns back to
         Clean(view);
         window.Close();
     }
@@ -262,7 +262,7 @@ public sealed class SketchToolsUiTests
         await Press(view, 0, 0);
         await Press(view, 15, 5, 0, 0);
         var text = Text(view);
-        Assert.Contains("fix point1 at (0, 0)", text);
+        Assert.Contains("coincident point1 origin", text);
         Assert.Equal(4, ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchLine>().Count());
         Clean(view);
         window.Close();
@@ -276,7 +276,7 @@ public sealed class SketchToolsUiTests
         view.Store.Dispatch(s => SketchCommands.Sides(s, 5));
         await Press(view, 0, 0);
         await Press(view, 10, 0, 0, 0);
-        Assert.Contains("fix circle1.center at (0, 0)", Text(view));
+        Assert.Contains("coincident circle1.center origin", Text(view));
         Assert.Equal(5, ViewOf(view).Solution.Entities.OfType<Kerf.Sketching.SketchLine>().Count());
         Clean(view);
         window.Close();

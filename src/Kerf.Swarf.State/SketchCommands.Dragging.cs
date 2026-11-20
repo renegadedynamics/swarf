@@ -132,7 +132,7 @@ public static partial class SketchCommands
         {
             { Relation: "midpoint", Reference: { } curve } => $"midpoint {point} {curve}",
             { Relation: "on", Reference: { } curve } => $"on {point} {curve}",
-            { Relation: "origin" } => $"fix {point} at (0, 0)",
+            { Relation: "origin" } => $"coincident {point} {Core.Sketching.SketchNodes.Origin}",
             { Reference: { } joined } => $"coincident {joined} {point}",
             _ => null,
         };

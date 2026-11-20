@@ -508,7 +508,9 @@ public static partial class SketchCommands
                     Infer($"on {point} {curve}");
                     break;
                 case { Relation: "origin" }:
-                    Infer($"fix {point} at (0, 0)");
+                    // Held to the sketch's own origin (D11), as the starters are: one form for one idea, and it stays
+                    // there whatever the origin is.
+                    Infer($"coincident {point} {Core.Sketching.SketchNodes.Origin}");
                     break;
                 case { Reference: { } joined }:
                     Infer($"coincident {joined} {point}");
