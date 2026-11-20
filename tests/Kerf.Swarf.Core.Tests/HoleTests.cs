@@ -316,6 +316,72 @@ public sealed class HoleTests
         Assert.StartsWith("Hole 1 also cuts away 9.0", warning.Message);
     }
 
+    // The figure a cuts-behind warning says, in mm³.
+    private static double Said(Notice warning) =>
+        double.Parse(warning.Message.Split(" away ")[1].Split(" mm³")[0], System.Globalization.CultureInfo.InvariantCulture);
+
+    private static Node Cyl(double diameter, double height) => Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(height)));
+
+    [Fact]
+    public async Task A_cross_hole_beside_a_shoulder_says_what_it_cut_from_the_shoulder()
+    {
+        // A Ø20 shaft from z = 0 to 20 and a Ø30 shoulder from z = 20 to 30. An M3 through hole into the shaft's side at
+        // (10, 0, 19): its start face is the shaft's, x = 10 at y = 0, and its axis X. Its mouth, radius 1.7 about z = 19,
+        // reaches up to z = 20.7, past the shoulder's underside at z = 20; Kerf 0.9.0's tool reaches back out along +X and
+        // notches the shoulder there: the segment of the mouth above z = 20 (1.7² acos(1/1.7) − 1 × √(1.7² − 1) =
+        // 1.3474 mm²), each strip of it from x = 10 out to the shoulder's rim at √(15² − y²), a little under 5 mm. Worked
+        // by integrating ∫∫ (√(225 − y²) − 10) dy dz over the segment: 6.7189 mm³, a little under 5 × 1.3474 = 6.737. An
+        // earlier rule left out every piece touching the start plane, and said nothing of this.
+        var shaft = Cyl(20, 20);
+        var body = Cyl(30, 10);
+        var raised = Node("op.move", ("shape", Ref(body)), ("by", Vector(0, 0, 20)));
+        var joined = Node("op.join", ("target", Ref(shaft)), ("tool", Ref(raised)));
+        var hole = Node("op.hole", ("at", Vector(10, 0, 19)), ("target", Ref(joined)));
+        var value = await Last(shaft, body, raised, joined, hole);
+        Assert.IsType<PartValue>(value);
+        var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+        Assert.Equal(6.7189, Said(warning), 1);
+    }
+
+    [Fact]
+    public async Task A_hole_into_a_shafts_side_or_into_the_inside_of_a_bore_with_nothing_behind_says_nothing_of_it()
+    {
+        // Into a Ø20 shaft's side: the face falls away from the hole's tangent plane, so nothing is behind.
+        var shaft = Cyl(20, 20);
+        var plain = await Last(shaft, Node("op.hole", ("at", Vector(10, 0, 10)), ("target", Ref(shaft)), ("ends", Choice("to-depth")), ("depth", Mm(3))));
+        Assert.DoesNotContain(plain.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+
+        // From the inside of a Ø20 bore through a 40 × 40 × 20 block, 3 mm deep into the wall at (10, 0, 10): the bore's
+        // surface rises above the hole's tangent plane inside the mouth (by 10 − √(100 − 1.7²) = 0.145 mm at its edge),
+        // and that sliver is the hole's own; the tool's 3 mm back into the bore reaches nothing else.
+        var block = Box(40, 40, 20);
+        var bore = Cyl(20, 20);
+        var lowered = Node("op.move", ("shape", Ref(bore)), ("by", Vector(0, 0, -10)));
+        var bored = Node("op.cut", ("target", Ref(block)), ("tool", Ref(lowered)));
+        var into = await Last(block, bore, lowered, bored,
+            Node("op.hole", ("at", Vector(10, 0, 0)), ("target", Ref(bored)), ("ends", Choice("to-depth")), ("depth", Mm(3))));
+        Assert.IsType<PartValue>(into);
+        Assert.DoesNotContain(into.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+    }
+
+    [Fact]
+    public async Task Two_overlapping_holes_through_the_far_arm_count_what_they_share_once()
+    {
+        // The U of the first test, with two holes 2 mm apart at (−10, ±1, 12). Behind, each takes a Ø3.4 disc out of the
+        // 5 mm far arm, and the two discs overlap in a lens of 2 × 1.7² acos(1/1.7) − 1 × √(4 × 1.7² − 4) = 2.6948 mm²:
+        // together (2π × 1.7² − 2.6948) × 5 = 77.32 mm³, not the 90.79 of counting each whole.
+        var outer = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(20)));
+        var inner = Node("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(20)));
+        var raised = Node("op.move", ("shape", Ref(inner)), ("by", Vector(0, 0, 5)));
+        var channel = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(raised)));
+        var two = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector", ("x", Mm(-10)), ("y", Mm(-1)), ("z", Mm(12))),
+            Node("value.vector", ("x", Mm(-10)), ("y", Mm(1)), ("z", Mm(12)))));
+        var value = await Last(outer, inner, raised, channel, two, Node("op.hole", ("at", Ref(two)), ("target", Ref(channel))));
+        var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+        Assert.StartsWith("Holes 1 and 2 also cut away", warning.Message);
+        Assert.Equal(77.32, Said(warning), 0);
+    }
+
     // ----- Sketches and the export
 
     [Fact]

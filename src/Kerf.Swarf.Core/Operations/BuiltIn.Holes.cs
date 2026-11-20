@@ -208,12 +208,14 @@ public static partial class BuiltIn
     /// depth into whatever stands above its face. Kerf's next hole operations cut one way; until Swarf takes them, a
     /// result that may be wrong is said (wrong must be loud).
     /// <para>
-    /// What is measured: the target within the tool's part above each start plane (the tool cut off at the plane). On a
-    /// flat start face anything there is material the hole shouldn't have touched. On a curved face the surface may rise
-    /// above its own tangent plane inside the hole's mouth (the inside of a bore), and that sliver is the hole's to cut, as
-    /// Kerf's next holes cut it; so there only material that starts clear of the plane (further than a hundredth of the
-    /// hole's radius above it) is counted. A boss on a curved face that rises from the very rim of the hole's mouth can't
-    /// be told from that sliver, and isn't said: the guide's page on holes says so.
+    /// What is measured: the target within the tool's part above each start plane (the tool cut off at the plane), less
+    /// only what lies under the start face's own surface inside the hole's mouth. On a flat face that is nothing. On a
+    /// curved face the surface may rise above its own tangent plane inside the mouth (the inside of a bore), and that
+    /// sliver is the hole's to cut, as Kerf's next holes cut it: it is found as the start face's patch inside the mouth,
+    /// swept down into the part, and left out. Anything else counts, a shoulder or a flange rising from the very rim of
+    /// the mouth among it (the review of F12: an earlier rule left out every piece touching the plane, and missed those).
+    /// Material behind two overlapping holes is counted once. Where the sliver can't be worked out, the whole is
+    /// counted: a warning too many is better than one missed.
     /// </para>
     /// </summary>
     private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
@@ -232,10 +234,14 @@ public static partial class BuiltIn
             return null;
         }
 
+        // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
+        // inside it; and how far down a patch of the start face is swept to reach its tangent plane.
         var radius = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) / 2;
+        var tb = target.Shape.Bounds();
+        var length = Math.Sqrt(Math.Pow(tb.Max.X - tb.Min.X, 2) + Math.Pow(tb.Max.Y - tb.Min.Y, 2) + Math.Pow(tb.Max.Z - tb.Min.Z, 2)) + box.Max.Z - box.Min.Z + 1;
         var faces = target.Faces();
         var holes = new List<int>();
-        double removed = 0;
+        var regions = new List<Part>();
         for (var n = 0; n < locations.Count; n++)
         {
             var placed = locations[n] * risen;
@@ -244,13 +250,12 @@ public static partial class BuiltIn
                 continue;
             }
 
-            var flat = faces.Where(f => f.IsInside(points[n], Holes.OnFace)).All(f => f.GeomType == GeomType.Plane);
-            var clear = flat ? behind.Solids().Sum(s => s.Volume)
-                : behind.Solids().Where(s => LowestAbove(s, locations[n]) > radius / 100).Sum(s => s.Volume);
-            if (clear > 1e-9)
+            var starts = faces.Where(f => f.IsInside(points[n], Holes.OnFace)).ToList();
+            var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length);
+            if (region.Volume > 1e-9)
             {
                 holes.Add(n + 1);
-                removed += clear;
+                regions.Add(region);
             }
         }
 
@@ -259,6 +264,10 @@ public static partial class BuiltIn
             return null;
         }
 
+        // Two holes side by side may reach behind into the same material: it was taken away once, and is counted once.
+        var removed = regions.Count == 1 ? regions[0].Volume
+            : regions[0].Add(regions.Skip(1).Select(r => r.Shape)).TryGetValue(out var all) ? all.Volume
+            : regions.Sum(r => r.Volume);
         var which = holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
         return new Notice(HoleCutsBehind,
             $"{which} also cut{(holes.Count == 1 ? "s" : "")} away {NumberValue.Format(removed)} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: " +
@@ -270,13 +279,22 @@ public static partial class BuiltIn
         };
     }
 
-    // How far above a hole's start plane the lowest point of a solid is, along the hole's axis (its Z, out of the part).
-    private static double LowestAbove(Solid solid, Location start)
+    // What was cut behind a hole's start, less what lies under the start face's own surface inside its mouth: the face's
+    // patch within the mouth, swept down along the hole's axis into the part, is the hole's own to cut. Everything, where
+    // that can't be worked out.
+    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Location start, double radius, double length)
     {
-        var plane = new Plane(start);
-        return solid.Vertices().Select(v => plane.ToLocalCoords(v.Center()).Z)
-            .Concat(solid.Edges().Select(e => plane.ToLocalCoords(e.PositionAt(0.5)).Z))
-            .DefaultIfEmpty(0).Min();
+        try
+        {
+            var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
+            var down = new Plane(start).ZDir * -length;
+            var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
+            return under.Count > 0 && behind.Subtract(under).TryGetValue(out var left) ? left : behind;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            return behind;
+        }
     }
 
     /// <summary>
