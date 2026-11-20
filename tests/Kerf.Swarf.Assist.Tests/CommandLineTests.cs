@@ -124,7 +124,8 @@ public sealed class CommandLineTests : IDisposable
 
         // Remembering anew has its own command, and says what changed.
         await Program.Run(["set", graph, "plate", "height=200 mm"]);
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, spanning 40 × 30 × 200 mm instead of 40 × 30 × 10 mm.", await Program.Run(["remember", graph, "rounded"]));
+        // The same edges, only taller, don't warn (D6), but they are remembered anew all the same, and that is said.
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await Program.Run(["remember", graph, "rounded"]));
         Assert.Contains("swarf remember FILE NODE [PARAM]", Program.Usage);
 
         // A file with a selector that has no "expect" at all is refused, saying so.

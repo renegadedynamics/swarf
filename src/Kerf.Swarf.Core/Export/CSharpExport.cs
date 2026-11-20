@@ -72,6 +72,12 @@ public static class CSharpExport
             code.Append(GroupPlaceCode);
         }
 
+        // Swarf's own selector steps (D5), only where the code calls one.
+        if (Selection.SwarfSteps.Used(build + methods.ToString()))
+        {
+            code.Append(Selection.SwarfSteps.ExportedCode);
+        }
+
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
         if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
@@ -933,12 +939,15 @@ public static class CSharpExport
 
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
                     var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
-                    // Which group a step takes, where that isn't written in, is the argument's own C# (a loop's pass, a
-                    // number's name), read by a helper that counts as the graph does: from the end when negative.
-                    string Taken(Argument argument) =>
-                        steps.Steps.SelectMany(step => step.Arguments).Any(a => a.Key == "take" && ReferenceEquals(a.Value, argument))
-                            ? $"GroupPlace({Value(argument, false, context, nodes, index, where).Expression})"
-                            : throw new ExportException($"{where}: a step's axis is X, Y or Z, written in; Swarf can't yet take it from a node.");
+                    // What a step takes that isn't written in is the argument's own C#: which group (a loop's pass, a
+                    // number's name), read by a helper that counts as the graph does, from the end when negative; an axis
+                    // from a node (D5, D10); an "of" step's faces, their own selector; a point; how many.
+                    string Taken(Argument argument)
+                    {
+                        var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
+                        var written = Value(argument, false, context, nodes, index, where).Expression;
+                        return name == "take" ? $"GroupPlace({written})" : written;
+                    }
                     return (steps.CSharp(shape, selector.Selects, Taken),
                         new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });
                 }

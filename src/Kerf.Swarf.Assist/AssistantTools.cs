@@ -1083,8 +1083,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var path = place.Path;
             var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+            var why = done.First(d => d.Place == place).Why;
             said.Add((selector, selection, remembered) switch
             {
+                _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
                 (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects, {Counted(now.Count, what)}.",

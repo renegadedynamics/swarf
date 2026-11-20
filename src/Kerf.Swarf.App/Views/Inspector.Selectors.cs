@@ -382,7 +382,7 @@ public sealed partial class Inspector
             {
                 // A group's place that isn't a number is read as the tools read one, from this node: what the box shows
                 // (it is written by the same rule) reads back.
-                var read = Selectors.Read(typed, written => Assist.ArgumentText.GroupPlace(S.Graph, written, node.Id, node.Arguments.GetValueOrDefault(parameter ?? "select")));
+                var read = Selectors.Read(typed, (written, given) => Assist.ArgumentText.StepArgument(S.Graph, written, given, node.Id, node.Arguments.GetValueOrDefault(parameter ?? "select")));
                 Set(read);
             }
             catch (Exception e) when (e is SelectorException or Assist.AssistException)

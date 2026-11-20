@@ -74,13 +74,14 @@ public sealed class EditSweepTests
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "planed" => Planed(),
         "selected" => Selected(),
         "driven" => Driven(),
+        "ruled" => Ruled(),
         "bracket" => Examples.Bracket(),
         "sketched-link" => Examples.SketchedLink(),
         "constrained-link" => Examples.ConstrainedLink(),
@@ -265,6 +266,56 @@ public sealed class EditSweepTests
         var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
         var last = N("op.move", ("shape", Ref(whole)), ("by", Literals.Vector(0, 0, 1)));
         return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
+    }
+
+    /// <summary>
+    /// Swarf's own steps (D5; pull request F7), so every edit is swept over them: a drilled plate whose top's outer
+    /// edges are rounded, by a step whose faces are a selector of their own (so a reference inside a selector inside a
+    /// selector); a chain along the rounded top, a named selection; the edge nearest a point, from a Vector node, filleted;
+    /// and the edges parallel to an axis node, by reference.
+    /// </summary>
+    public static Graph Ruled()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Core.Selection.SelectorSteps Steps(params Core.Selection.SelectorStep[] steps) => Core.Selection.SelectorSteps.Of(steps);
+
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        var bore = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40))).WithName("bore");
+        var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
+        var outer = new Selector(Core.Selection.Selects.Edges, Ref(drilled),
+            Steps(new Core.Selection.OfStep(Sel.Faces(Ref(drilled), ".GroupBy(Axis.Z).Last()"), Core.Selection.EdgeLoop.Outer)), null);
+        var rounded = N("op.fillet", ("edges", outer), ("radius", Mm(2))).WithName("rounded");
+        var chained = N("select.edges", ("select", Sel.Edges(Ref(rounded), ".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).Last().Chain()"))).WithName("chained");
+        var spot = N("value.vector", ("x", Mm(20)), ("y", Mm(0)), ("z", Mm(-5))).WithName("spot");
+        var nearest = new Selector(Core.Selection.Selects.Edges, Ref(rounded), Steps(new Core.Selection.NearStep(Ref(spot), Core.Selection.SelectorStep.Plain(1))), null);
+        var touched = N("op.fillet", ("edges", nearest), ("radius", Mm(1))).WithName("touched");
+        var upright = N("axis.through", ("axis", new Literal(AxisValue.Named("Z")!)), ("point", Literals.Vector(0, 0, 0))).WithName("upright");
+        var along = new Selector(Core.Selection.Selects.Edges, Ref(touched), Steps(new Core.Selection.ParallelStep(Ref(upright))), null);
+        var uprights = N("select.edges", ("select", along)).WithName("uprights");
+        return Graph.Of(plate, bore, drilled, rounded, chained, spot, touched, upright, uprights);
+    }
+
+    [Fact]
+    public async Task The_ruled_graph_works_and_every_selector_in_it_remembers_what_it_selects()
+    {
+        var graph = await Sel.Filled(Ruled());
+        Assert.Equal(graph, GraphFile.Read(GraphFile.Write(graph)), new GraphComparer());
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+        Assert.All(graph.Nodes, n => Assert.Empty(results[n.Id].Warnings));
+        // Five selectors, the faces inside the "of" step among them, each paid what it selects.
+        Assert.Equal(5, Selectors.All(graph).Count());
+        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        Assert.Contains(Selectors.All(graph), found => found.Place.Path == "edges/steps/0/faces");
+    }
+
+    private sealed class GraphComparer : IEqualityComparer<Graph>
+    {
+        public bool Equals(Graph? x, Graph? y) => GraphFile.Write(x!) == GraphFile.Write(y!);
+
+        public int GetHashCode(Graph obj) => 0;
     }
 
     [Fact]

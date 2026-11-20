@@ -1,0 +1,110 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "nysh8r5f4v",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "he83ysj5my",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "nysh8r5f4v"
+          },
+          "steps": [
+            {
+              "step": "near",
+              "point": {
+                "call": "value.vector",
+                "arguments": {
+                  "x": {
+                    "number": 15,
+                    "unit": "mm"
+                  },
+                  "y": {
+                    "number": 0,
+                    "unit": "mm"
+                  },
+                  "z": {
+                    "number": 5,
+                    "unit": "mm"
+                  }
+                }
+              },
+              "count": {
+                "number": 1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                15,
+                0,
+                5
+              ],
+              "size": [
+                0,
+                20,
+                0
+              ]
+            },
+            "elements": [
+              {
+                "type": "line",
+                "centre": [
+                  1,
+                  0.5,
+                  1
+                ],
+                "size": [
+                  0,
+                  1,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  15,
+                  0,
+                  5
+                ]
+              }
+            ]
+          }
+        },
+        "radius": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

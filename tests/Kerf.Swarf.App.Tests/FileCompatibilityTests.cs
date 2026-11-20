@@ -331,6 +331,40 @@ public sealed class FileCompatibilityTests
             loop = loop.WithBlocks(Block.Of("body", N("op.fillet", ("edges", Uprights(Ref(loop), take)), ("radius", Mm(2)))));
             yield return ("group-by-a-loops-pass", Graph.Of(box, loop));
         }
+
+        // Swarf's own steps (D5; pull request F7), each in the file's form, and a step's axis from a node.
+        {
+            // The top's outer edges of a drilled plate, not the hole's rim: an "of" step, its faces a selector of their own.
+            var plate = Box();
+            var bore = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40)));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
+            var top = new Selector(Selects.Faces, Ref(drilled), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+            var outer = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new OfStep(top, EdgeLoop.Outer)]), null);
+            yield return ("edges-round-a-face", Graph.Of(plate, bore, drilled, N("op.fillet", ("edges", outer), ("radius", Mm(2)))));
+        }
+
+        {
+            // A box with rounded uprights; one straight top edge carried on round the whole rounded top: a chain.
+            var box = Box();
+            var round = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(box), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(3)));
+            var chain = new Selector(Selects.Edges, Ref(round), SelectorSteps.Parse(".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).Last().Chain()"), null);
+            yield return ("chain", Graph.Of(box, round, N("op.chamfer", ("edges", chain), ("length", Mm(1)))));
+        }
+
+        {
+            // The edge nearest a point.
+            var box = Box();
+            var near = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(15, 0, 5), SelectorStep.Plain(1))]), null);
+            yield return ("near", Graph.Of(box, N("op.fillet", ("edges", near), ("radius", Mm(2)))));
+        }
+
+        {
+            // The edges parallel to an axis node, by reference (D5, D10).
+            var box = Box();
+            var pivot = N("axis.through", ("axis", new Literal(AxisValue.Named("Z")!)), ("point", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0)));
+            var along = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(pivot))]), null);
+            yield return ("axis-from-a-node", Graph.Of(box, pivot, N("op.fillet", ("edges", along), ("radius", Mm(2)))));
+        }
     }
 
     /// <summary>

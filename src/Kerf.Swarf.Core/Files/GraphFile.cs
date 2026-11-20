@@ -348,6 +348,23 @@ public static class GraphFile
                         w.WritePropertyName("take");
                         WriteArgument(w, group.Take, registry);
                         break;
+                    case Selection.OfStep of:
+                        // The edges round some faces (D5): the faces a selector of their own, and which loop by key.
+                        w.WriteString("step", "of");
+                        w.WritePropertyName("faces");
+                        WriteArgument(w, of.Faces, registry);
+                        w.WriteString("loop", Selection.OfStep.Key(of.Loop));
+                        break;
+                    case Selection.ChainStep:
+                        w.WriteString("step", "chain");
+                        break;
+                    case Selection.NearStep near:
+                        w.WriteString("step", "near");
+                        w.WritePropertyName("point");
+                        WriteArgument(w, near.Point, registry);
+                        w.WritePropertyName("count");
+                        WriteArgument(w, near.Count, registry);
+                        break;
                     default:
                         throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
                 }
@@ -1013,6 +1030,33 @@ public static class GraphFile
                     }
 
                     break;
+                case "of":
+                {
+                    Fields(step, here, "step", "faces", "loop");
+                    if (!step.TryGetProperty("faces", out var faces) || faces.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new GraphFileException($"{here}: an \"of\" step needs \"faces\", a selector of the faces whose edges it takes.");
+                    }
+
+                    var loop = String(step, "loop", here);
+                    steps.Add(new Selection.OfStep(Argument(faces, $"{here}, its faces"), Selection.OfStep.LoopOf(loop) ?? throw new GraphFileException(
+                        $"{here}: \"{loop}\" isn't a loop of a face's edges (all, outer, holes).")));
+                    break;
+                }
+
+                case "chain":
+                    Fields(step, here, "step");
+                    steps.Add(new Selection.ChainStep());
+                    break;
+                case "near":
+                {
+                    Fields(step, here, "step", "point", "count");
+                    var point = Property(step, "point", here, JsonValueKind.Object);
+                    var count = Property(step, "count", here, JsonValueKind.Object);
+                    steps.Add(new Selection.NearStep(Argument(point, $"{here}, its point"), Argument(count, $"{here}, its count")));
+                    break;
+                }
+
                 case "numbered":
                     Fields(step, here, "step", "numbers");
                     numbers = [.. Property(step, "numbers", here, JsonValueKind.Array).EnumerateArray().Select(x =>

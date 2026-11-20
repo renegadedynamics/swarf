@@ -113,6 +113,13 @@ public sealed class SelectorTextTests
         { "rounded", "edges", "edges(@block: .GroupBy(ShapeKey.Length)[1])", "edges(@block: .GroupBy(ShapeKey.Length)[1])" },
         { "rounded", "edges", "edges(@block: .Numbered(7, 3))", "edges(@block: .Numbered(3, 7))" },
         { "rounded", "edges", "edges( @block : .ParallelTo( Axis.Z ) )", "edges(@block: .ParallelTo(Axis.Z))" },
+        // Swarf's own steps (D5, F7): the edges round faces, a chain, the nearest; and an axis from a node.
+        { "rounded", "edges", "edges(@block: .OuterEdgesOf(faces(@block: .GroupBy(Axis.Z).Last())))", "edges(@block: .OuterEdgesOf(faces(@block: .GroupBy(Axis.Z).Last())))" },
+        { "rounded", "edges", "edges(@block: .EdgesOf(faces(@block: .GroupBy(Axis.X).First())).ParallelTo(Axis.Y))", "edges(@block: .EdgesOf(faces(@block: .GroupBy(Axis.X).First())).ParallelTo(Axis.Y))" },
+        { "rounded", "edges", "edges(@block: .GroupBy(Axis.Z).Last().Chain())", "edges(@block: .GroupBy(Axis.Z).Last().Chain())" },
+        { "rounded", "edges", "edges(@block: .Near(15, 0, 5))", "edges(@block: .Near(15 mm, 0 mm, 5 mm))" },
+        { "rounded", "edges", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))" },
+        { "eased", "edges", "edges(@stepped: .ParallelTo(@pivot))", "edges(@stepped: .ParallelTo(@pivot))" },
         // No steps, which is all of them; and no rule yet, which is none, and never the same thing.
         { "rounded", "edges", "edges(@block)", "edges(@block)" },
         { "rounded", "edges", "edges(@block:)", "edges(@block)" },
@@ -279,7 +286,10 @@ public sealed class SelectorTextTests
         Assert.DoesNotContain(BuiltIn.NotRemembered, said, StringComparison.Ordinal);
         Assert.DoesNotContain(BuiltIn.NotRemembered, await tools.Check(Token), StringComparison.Ordinal);
 
-        // The same edges, far larger: the box round them moved by more than its size, and the node warns.
+        // The longest edges, then the block made far taller: the longest are now the upright ones, the same count of
+        // lines elsewhere, and the node warns (D6: element by element; the same edges, only taller, wouldn't).
+        await tools.Set("rounded", Args(("edges", "edges(@block: .GroupBy(ShapeKey.Length).Last())")), Token);
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);
         await tools.Set("block", Args(("height", "200 mm")), Token);
         var warning = $"WARNING at {Addresses.Of(w.State.Graph, Named(w, "rounded").Id)} (rounded): Edges: This selector now selects";
         Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
@@ -293,12 +303,12 @@ public sealed class SelectorTextTests
 
         // Remembering anew is its own act, and says what changed.
         var remembered = await tools.Remember("rounded", cancellationToken: Token);
-        Assert.Contains("edges: remembered anew: 12 edges where it remembered the same number, spanning 30 × 20 × 200 mm instead of 30 × 20 × 10 mm.", remembered, StringComparison.Ordinal);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line at (0, -10, -5) mm now at", remembered, StringComparison.Ordinal);
         Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
         Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
         // Again, there is nothing to do, and it says so; no undo step is made of nothing.
         var undos = w.State.History.Undo.Count;
-        Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 12 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
+        Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 4 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
         Assert.Equal(undos, w.State.History.Undo.Count);
 
         // One undo step for the remembering: back to the selector that warned.
@@ -390,7 +400,10 @@ public sealed class SelectorTextTests
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("op.draft", Args(("faces", "faces(@plate: .GroupBy(Axis.Z)[1])"), ("plane", "faces(@plate: .GroupBy(Axis.Z).First())")), name: "drafted", cancellationToken: Token);
-        await tools.Set("plate", Args(("length", "300 mm"), ("width", "200 mm")), Token);
+        // A post joined under the plate, put in before the draft, takes the plate's place (D2, rule 3): the middle group
+        // along Z is now the plate's underside alone, and the bottom face is the post's, far smaller than the plate's.
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm")), after: "plate", name: "post", cancellationToken: Token);
+        await tools.Add("op.join", Args(("target", "@plate"), ("tool", "@post")), after: "post", name: "joined", cancellationToken: Token);
         Selector Held(string parameter) => Selectors.In(Named(w, "drafted"), parameter)!;
         var before = (Faces: Held("faces").Expect, Plane: Held("plane").Expect);
         Assert.Contains(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);

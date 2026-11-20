@@ -350,9 +350,39 @@ internal static class GraphCheck
 
             for (var n = 0; n < steps.Steps.Count; n++)
             {
+                if (steps.Steps[n].EdgesOnly && selector.Selects != Selection.Selects.Edges)
+                {
+                    throw new GraphFileException($"{where}, step {n + 1}: a \"{(steps.Steps[n] is Selection.ChainStep ? "chain" : "of")}\" step selects edges, and this selector selects faces.");
+                }
+
                 foreach (var (name, argument) in steps.Steps[n].Arguments)
                 {
                     var here = $"{where}, step {n + 1}, its \"{name}\"";
+                    switch (name)
+                    {
+                        case "faces":
+                            // The faces whose edges an "of" step takes: a selector of faces, checked as any selector is.
+                            if (argument is not Selector { Selects: Selection.Selects.Faces })
+                            {
+                                throw new GraphFileException($"{here}: an \"of\" step takes a selector of faces ({{\"select\": \"faces\", …}}).");
+                            }
+
+                            Argument(argument, Selection.SelectorStep.FacesParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                        case "point":
+                            // A point is a vector (D9): three lengths written in, or what gives one.
+                            Argument(argument, Selection.SelectorStep.PointParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                        case "count":
+                            if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is not > 0)
+                            {
+                                throw new GraphFileException($"{here}: how many it keeps is a whole number, 1 or more.");
+                            }
+
+                            Argument(argument, Selection.SelectorStep.CountParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
+                    }
+
                     if (name == "take")
                     {
                         // Which group: an argument (D5), so it is checked as any is: what it refers to must be there and
@@ -366,12 +396,15 @@ internal static class GraphCheck
                         continue;
                     }
 
-                    // An axis is an argument in the file, so a step may come to take an axis node without the format
-                    // changing; for now only a standard axis, written in, which is all that the app and the tools write.
-                    if (Selection.SelectorStep.AxisKey(argument) is null)
+                    // An axis (D5, D10): a standard one written in, or one from a node (an axis node, a path to one, an axis
+                    // moved through a point, a function's input), checked as any argument is. Not a selector of an edge:
+                    // inside a selector that would be a selection within a selection, which nothing makes.
+                    if (argument is Literal && Selection.SelectorStep.AxisKey(argument) is null || argument is Selector)
                     {
-                        throw new GraphFileException($"{here}: a step's axis is X, Y or Z, written in ({{\"axis\": \"Z\"}}); Swarf can't yet take it from a node.");
+                        throw new GraphFileException($"{here}: a step's axis is X, Y or Z written in ({{\"axis\": \"Z\"}}), or an axis from a node ({{\"node\": …}}).");
                     }
+
+                    Argument(argument, Selection.SelectorStep.AxisParameter, here, builtIn: true, inSketch: false, inputs);
                 }
             }
 

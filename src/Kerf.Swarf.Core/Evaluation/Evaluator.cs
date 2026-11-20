@@ -958,25 +958,30 @@ public sealed class Evaluator
                 return BuiltIn.Unchosen(model, selector.Selects);
             }
 
-            // What a step takes from elsewhere (which group, from a number node or a loop's pass: D5) is an input like
-            // any other, given its value here, in the selector's own place, so each pass of a loop selects with its own.
-            // The rule is then applied with everything written in, and cached by that.
+            // What a step takes from elsewhere (which group, from a number node or a loop's pass; an axis from a node; an
+            // "of" step's faces, a selector of their own; a point: D5) is an input like any other, given its value here,
+            // in the selector's own place, so each pass of a loop selects with its own. A selector inside a step is
+            // known by its own place, within this one's (SelectorPlace: "edges/steps/0/faces"), so it is owed, paid and
+            // remembered as any selector is. The rule is then applied with everything written in, and cached by that.
+            var inner = new List<Notice>();
             if (!steps.IsWrittenIn)
             {
-                var taken = new Dictionary<Argument, (Task<Value> Value, string Source)>(ReferenceEqualityComparer.Instance);
-                foreach (var step in steps.Steps)
+                var taken = new Dictionary<Argument, (Task<Value> Value, string Source, Parameter Parameter)>(ReferenceEqualityComparer.Instance);
+                for (var i = 0; i < steps.Steps.Count; i++)
                 {
-                    foreach (var (name, argument) in step.Arguments)
+                    foreach (var (name, argument) in steps.Steps[i].Arguments)
                     {
-                        if (argument is not Literal)
+                        if (argument is not Literal && !taken.ContainsKey(argument))
                         {
-                            taken.TryAdd(argument, Resolve(argument, name == "take" ? SelectorStep.TakeParameter : SelectorStep.AxisParameter, scope, index, path));
+                            var parameter = SelectorStep.ParameterFor(name);
+                            var (value, from) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(path, $"steps/{i}/{name}"));
+                            taken[argument] = (value, from, parameter);
                         }
                     }
                 }
 
                 var values = new Dictionary<Argument, Value>(ReferenceEqualityComparer.Instance);
-                foreach (var (argument, (value, from)) in taken)
+                foreach (var (argument, (value, from, parameter)) in taken)
                 {
                     var given = await value.ConfigureAwait(false);
                     if (given is ErrorValue notGiven)
@@ -984,7 +989,39 @@ public sealed class Evaluator
                         return from == "" ? notGiven : ErrorValue.NotRun(from, notGiven);
                     }
 
-                    values[argument] = given;
+                    // An edge or a round face given for an axis stands for its axis (D10), as anywhere an axis goes.
+                    if (Planes.Convert(given, parameter) is var converted && !ReferenceEquals(converted, given))
+                    {
+                        if (converted is ErrorValue notConverted)
+                        {
+                            return notConverted;
+                        }
+
+                        given = converted;
+                    }
+
+                    if (given is SelectionValue { NoRule: true })
+                    {
+                        return new ErrorValue("swarf.missing-argument", $"The {what} round some faces need those faces chosen: no faces are chosen yet.")
+                        {
+                            Try = "Choose a rule for the faces.",
+                        };
+                    }
+
+                    // Which group is the step's own to check, saying what it was given; anything else is checked here.
+                    if (!ReferenceEquals(parameter, SelectorStep.TakeParameter) && parameter.Check(given) is { } problem)
+                    {
+                        return new ErrorValue("swarf.wrong-argument", problem);
+                    }
+
+                    // What a selector inside warns (a changed selection, picks by number) is said on this one, and so on
+                    // the node it is written in, or nobody would see it (C14).
+                    if (given is SelectionValue && given.Warnings.Count > 0)
+                    {
+                        inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                    }
+
+                    values[argument] = given with { Warnings = [] };
                 }
 
                 steps = steps.With(argument => values.TryGetValue(argument, out var given) ? new Literal(given) : argument);
@@ -992,7 +1029,8 @@ public sealed class Evaluator
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
-            return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            var remembered = BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
         }
 
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.

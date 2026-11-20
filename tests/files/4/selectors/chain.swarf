@@ -1,0 +1,366 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 9,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "b6b77jnq8w",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "um2ihsjvc2",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "b6b77jnq8w"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                30,
+                20,
+                10
+              ]
+            },
+            "elements": [
+              {
+                "type": "line",
+                "centre": [
+                  0,
+                  0,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  -15,
+                  -10,
+                  0
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  0,
+                  1,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  -15,
+                  10,
+                  0
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  1,
+                  0,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  15,
+                  -10,
+                  0
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  1,
+                  1,
+                  0.5
+                ],
+                "size": [
+                  0,
+                  0,
+                  1
+                ],
+                "margin": 0.1,
+                "at": [
+                  15,
+                  10,
+                  0
+                ]
+              }
+            ]
+          }
+        },
+        "radius": {
+          "number": 3,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "sp3e5m8aa5",
+      "operation": "op.chamfer",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "um2ihsjvc2"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "type",
+              "is": "line"
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "X"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "chain"
+            }
+          ],
+          "expect": {
+            "count": 8,
+            "types": [
+              "circle",
+              "line"
+            ],
+            "box": {
+              "centre": [
+                0,
+                0,
+                5
+              ],
+              "size": [
+                30,
+                20,
+                0
+              ]
+            },
+            "elements": [
+              {
+                "type": "line",
+                "centre": [
+                  0,
+                  0.5,
+                  1
+                ],
+                "size": [
+                  0,
+                  0.7,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  -15,
+                  0,
+                  5
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  1,
+                  0.5,
+                  1
+                ],
+                "size": [
+                  0,
+                  0.7,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  15,
+                  0,
+                  5
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  0.5,
+                  0,
+                  1
+                ],
+                "size": [
+                  0.8,
+                  0,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  0,
+                  -10,
+                  5
+                ]
+              },
+              {
+                "type": "line",
+                "centre": [
+                  0.5,
+                  1,
+                  1
+                ],
+                "size": [
+                  0.8,
+                  0,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  0,
+                  10,
+                  5
+                ]
+              },
+              {
+                "type": "circle",
+                "centre": [
+                  0.05,
+                  0.075,
+                  1
+                ],
+                "size": [
+                  0.1,
+                  0.15,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  -13.5,
+                  -8.5,
+                  5
+                ]
+              },
+              {
+                "type": "circle",
+                "centre": [
+                  0.05,
+                  0.925,
+                  1
+                ],
+                "size": [
+                  0.1,
+                  0.15,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  -13.5,
+                  8.5,
+                  5
+                ]
+              },
+              {
+                "type": "circle",
+                "centre": [
+                  0.95,
+                  0.075,
+                  1
+                ],
+                "size": [
+                  0.1,
+                  0.15,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  13.5,
+                  -8.5,
+                  5
+                ]
+              },
+              {
+                "type": "circle",
+                "centre": [
+                  0.95,
+                  0.925,
+                  1
+                ],
+                "size": [
+                  0.1,
+                  0.15,
+                  0
+                ],
+                "margin": 0.1,
+                "at": [
+                  13.5,
+                  8.5,
+                  5
+                ]
+              }
+            ]
+          }
+        },
+        "length": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

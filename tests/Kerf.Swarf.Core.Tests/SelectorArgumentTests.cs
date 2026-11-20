@@ -144,7 +144,7 @@ public sealed class SelectorArgumentTests
         Assert.Equal(".GroupBy(Axis.X)[…].GroupBy(ShapeKey.Length)[2]", steps.ToString()); // for a message: never read back
         Assert.False(steps.IsWrittenIn);
 
-        var read = SelectorSteps.Parse(".GroupBy(Axis.X)[pass(@holes[0]) + 1].GroupBy(ShapeKey.Length)[2]", written =>
+        var read = SelectorSteps.Parse(".GroupBy(Axis.X)[pass(@holes[0]) + 1].GroupBy(ShapeKey.Length)[2]", (written, _) =>
         {
             Assert.Equal("pass(@holes[0]) + 1", written); // whole, brackets inside it and all
             return count;
@@ -152,7 +152,7 @@ public sealed class SelectorArgumentTests
         Assert.Equal(steps, read);
 
         // A number written in is never passed to the caller, and with no caller anything else is refused.
-        Assert.Equal(SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]"), SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]", _ => throw new InvalidOperationException()));
+        Assert.Equal(SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]"), SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]", (_, _) => throw new InvalidOperationException()));
         var refused = Assert.Throws<SelectorException>(() => SelectorSteps.Parse(".GroupBy(Axis.Z)[@count]"));
         Assert.Contains("not \"@count\"", refused.Message, StringComparison.Ordinal);
     }

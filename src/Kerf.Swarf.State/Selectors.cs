@@ -61,8 +61,9 @@ public static class Selectors
     /// spelling. A <see cref="SelectorException"/> says what can't be read.
     /// </summary>
     /// <param name="text">The steps.</param>
-    /// <param name="argument">Reads a group's place that isn't a number written in; null to refuse one.</param>
-    public static SelectorSteps? Read(string? text, Func<string, Argument>? argument = null) =>
+    /// <param name="argument">Reads what a step is given that isn't a plain number written in (a group's place, an
+    /// axis from a node, an <c>of</c> step's faces, a point), with what it is given as; null to refuse one.</param>
+    public static SelectorSteps? Read(string? text, Func<string, Parameter, Argument>? argument = null) =>
         (text ?? "").Trim() is var t && t.Equals(Unset, StringComparison.OrdinalIgnoreCase) ? null : SelectorSteps.Parse(t, argument);
 
     /// <summary>How the tools' text writes the node before the one a selector is written in, where that node has no
@@ -106,13 +107,18 @@ public static class Selectors
         _ => "?",
     };
 
-    // Which group a step takes, where that isn't a number written in: a reference, a loop's pass or an input as the
-    // tools write one anywhere, an expression as the graph shows it, and a number that can't be a place as it is typed
-    // (the selector's own error says why it can't).
+    // What a step is given, where that isn't a number written in: a reference, a loop's pass or an input as the tools
+    // write one anywhere, an expression as the graph shows it, a number as it is typed (the selector's own error says
+    // why one can't be a place), an "of" step's faces as the tools write a selector, and an axis moved through a point
+    // as the tools write that.
     private static string Taken(Graph graph, NodeId? from, Argument take) => take switch
     {
         Literal { Value: NumberValue } number => Expressions.Number(number),
+        Literal { Value: AxisValue { Key: { } key } } => key,
+        Selector selector => Written(graph, from, selector),
         Call call when Expressions.Is(call) => Expressions.Write(graph, from, call),
+        Call call when PlaneArguments.Text(graph, Registry.Default, from, call, nameBefore: true) is { } axis => axis,
+        Call call => NodeText.Argument(graph, Registry.Default, from, call, nameBefore: true),
         _ => Referred(graph, from, take, above: false),
     };
 
@@ -346,11 +352,10 @@ public static class Selectors
 
     /// <summary>
     /// A graph evaluated whole, as what is owed is paid from: its nodes, then each function's body previewed with its
-    /// first call's inputs, or its inputs' defaults where nothing calls it. That choice never depends on which call the
-    /// maker happens to be looking at, so the app and the assistants' tools pay the same. It is the preview's own
-    /// order (<see cref="Tree.PreviewCall"/>), and the reverse of D6's reference case, which F7 is to pay from instead,
-    /// settled before the format is frozen: the defaults where every input has one, else the first call. A body with
-    /// neither a call nor defaults isn't reached, and its selectors stay owed.
+    /// reference case (D6 of docs/format-4.md; <see cref="Tree.ReferenceCall"/>): its inputs' defaults where every input
+    /// has one, else its first call's inputs. That choice never depends on which call the maker happens to be looking
+    /// at, so the app and the assistants' tools pay the same, and a kept file holds what the reference case selected. A
+    /// body with neither a call nor defaults for every input can't be worked out, and its selectors stay owed.
     /// </summary>
     public static async Task<Evaluation> Evaluated(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
@@ -367,7 +372,7 @@ public static class Selectors
         var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
-            var given = Tree.PreviewCall(graph, function.Id, null) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
+            var given = Tree.ReferenceCall(graph, function.Id) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
             foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected).ConfigureAwait(false))
             {
                 results[id] = value;
@@ -392,6 +397,17 @@ public static class Selectors
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
         return Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
     }
+
+    /// <summary>
+    /// A result of a function's body previewed with another call than its reference case, without what its selectors
+    /// say of being remembered (D6): what they remember is the reference case's, so a changed selection, or nothing
+    /// remembered, is said only when the preview is the reference case, and a call with other inputs never warns
+    /// falsely. Anything else it warns of stands.
+    /// </summary>
+    public static Value Unremembered(Value value) =>
+        value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
+
+    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered;
 
     // ----- In words
 
@@ -433,6 +449,11 @@ public static class Selectors
             _ => t.Is.ToString().ToLowerInvariant(),
         },
         ParallelStep p => $"parallel to {AxisName(p.To)}",
+        OfStep { Loop: EdgeLoop.Outer } => "round the outside of some faces",
+        OfStep { Loop: EdgeLoop.Holes } => "round the holes of some faces",
+        OfStep => "round some faces",
+        ChainStep => "carried on along smooth edges",
+        NearStep n => SelectorStep.PlaceOf(n.Count) is { } count and not 1 ? $"the {count} nearest a point" : "the nearest a point",
         GroupStep { Along: { } along } g => $"{Ordinal(g)} along {AxisName(along)}",
         GroupStep g => (g.By, g.Index) switch
         {
@@ -448,7 +469,7 @@ public static class Selectors
     };
 
     /// <summary>The axis a step takes, as a maker reads it: X, Y or Z.</summary>
-    public static string AxisName(Argument axis) => SelectorStep.AxisKey(axis) ?? "an axis";
+    public static string AxisName(Argument axis) => SelectorStep.AxisKey(axis) ?? "an axis from another node";
 
     // Which group a step takes, in words; where a number from elsewhere chooses it (a loop's pass, D5), that is said.
     private static string Ordinal(GroupStep step) => step.Index is { } index ? Ordinal(index) : "the group a number chooses,";
