@@ -249,7 +249,7 @@ internal static class GraphCheck
                     if (_visible is not null && !_visible.Contains(reference.Node.Value))
                     {
                         throw new GraphFileException(
-                            $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes above it, and above the blocks it is in, and those blocks' owners.");
+                            $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes before it, and before the blocks it is in, and those blocks' owners.");
                     }
 
                     break;

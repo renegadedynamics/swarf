@@ -21,7 +21,7 @@ twenty minutes.
    **Esc** steps back, and leaves sketch mode at the last; [keyboard shortcuts](/swarf/reference/shortcuts/#sketch-mode)
    has sketch mode's other keys.
 
-![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-mode.png)
+![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-rectangle.png)
 
 Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal),
 and each dimension as a line with its value.
@@ -35,7 +35,7 @@ The sketch is no longer finished: the node warns **Not fully constrained: 1 degr
 that can still move turn **blue**. With **Select**, drag the right-hand side: the rectangle stretches, and nothing
 else moves, because the constraints hold it.
 
-![A sketch with something free: the free geometry drawn blue, and the node's warning in the graph.](../../../assets/generated/screens/sketch-free.png)
+![A sketch with something free: the free geometry drawn blue, and the node's warning in the graph.](../../../assets/generated/screens/sketch-rectangle-free.png)
 
 ## A dimension that follows a number
 
