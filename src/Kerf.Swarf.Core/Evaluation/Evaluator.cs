@@ -17,9 +17,11 @@ public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionar
 
 /// <summary>
 /// What a selector gave where it is written (C14; D6 of docs/format-4.md): its selection, with whatever it warns of,
-/// or the error it is. For a selector in a loop's body it is the last pass's, as a node's result is. This is the one
-/// account of what a selector selects: what it is owed is paid from it, "Remember this selection" stores it, and the
-/// app shows it, so none of them works a selector out a second time and gets another answer (a loop's first pass, say).
+/// or the error it is. For a selector in a loop's body it is told for each pass in turn, so the last told is the last
+/// pass's, as a node's result is, and its selection says which pass it is of (<see cref="Selection.Expectation.Pass"/>).
+/// This is the one account of what a selector selects: what it is owed is paid from it, "Remember this selection"
+/// stores it, and the app shows it, so none of them works a selector out a second time and gets another answer (a
+/// loop's first pass, say).
 /// </summary>
 public sealed record SelectorResult(SelectorPlace Place, Value Value);
 
@@ -173,6 +175,10 @@ public sealed class Evaluator
         /// graph's (not ones inside a function being called): each pass of a loop in turn, so the last told is the
         /// last pass's.</summary>
         public Action<SelectorResult>? OnSelection { get; init; }
+
+        // What a selector in a loop's body said at the pass it was remembered at (D6), for the passes after it to say: by
+        // the block the loop is in (one run of the loop), the loop, and where the selector is written.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Around, NodeId Loop, SelectorPlace Place), IReadOnlyList<Notice>> _saidAtPass = new();
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
@@ -1047,8 +1053,70 @@ public sealed class Evaluator
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
-            var remembered = BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            var remembered = Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path));
             return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
+        }
+
+        /// <summary>
+        /// A selection checked against what its selector remembers (D6). In a loop's body the selection says which pass it
+        /// is of, and the selector is checked at the pass it was remembered at: a pass before that is checked in its own
+        /// right (it is the last the loop reaches, if the loop now runs fewer), that pass is checked, and every pass
+        /// after it says what that pass said, so the last pass, the one shown, does. One more pass is the commonest edit
+        /// a loop has, and compared with the old last pass, the new last pass's selection would warn by construction.
+        /// What is said names the pass. Anywhere else, the selection is checked as it is.
+        /// </summary>
+        private Value Checked(Value selection, Selector selector, Scope scope, SelectorPlace place)
+        {
+            var loop = InLoop(scope);
+            if (loop is { } passing && selection is SelectionValue { Now: { } now } chosen)
+            {
+                selection = chosen with { Now = now with { Pass = passing.Pass } };
+            }
+
+            if (loop is not { } at || selector.Expect is not { Pass: { } remembered } expect)
+            {
+                return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+            }
+
+            var key = (at.Around, at.Loop, place);
+            if (at.Pass > remembered && _saidAtPass.TryGetValue(key, out var said))
+            {
+                // Its marks are of that pass's shape, not the one shown: the words alone are carried.
+                return said.Count == 0 || selection is ErrorValue ? selection : selection with { Warnings = [.. selection.Warnings, .. said.Select(w => w with { Where = [] })] };
+            }
+
+            var which = at.Pass == remembered ? $"In pass {remembered + 1}, where it was remembered, "
+                : at.Pass < remembered ? $"In pass {at.Pass + 1}, the last the loop runs (it was remembered in pass {remembered + 1}), "
+                : $"In pass {at.Pass + 1} (pass {remembered + 1}, where it was remembered, wasn't worked out), ";
+            var value = BuiltIn.Remembered(selection, expect, selector.Selects);
+            if (value is not ErrorValue && value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            {
+                value = value with
+                {
+                    Warnings = [.. value.Warnings.Select(w => w.Code == BuiltIn.SelectionChanged ? w with { Message = which + char.ToLowerInvariant(w.Message[0]) + w.Message[1..] } : w)],
+                };
+            }
+
+            if (at.Pass == remembered)
+            {
+                _saidAtPass[key] = [.. value.Warnings.Where(w => w.Code == BuiltIn.SelectionChanged)];
+            }
+
+            return value;
+        }
+
+        // The innermost loop round a block, and which pass of it this is; null outside any loop.
+        private static (Scope Around, NodeId Loop, int Pass)? InLoop(Scope scope)
+        {
+            for (var s = scope; s is not null; s = s.Parent)
+            {
+                if (s.Loop is { } loop)
+                {
+                    return (s.Parent!, loop, s.Pass);
+                }
+            }
+
+            return null;
         }
 
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.

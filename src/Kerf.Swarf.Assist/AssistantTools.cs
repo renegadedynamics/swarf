@@ -1115,10 +1115,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
     // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
     private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
-        was is null ? "nothing"
-        : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
-        : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
-        : "the same, a little differently placed";
+        (was is null ? "nothing"
+            : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
+            : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
+            : "the same, a little differently placed") +
+        // In a loop's body, the pass it was remembered at, where that has changed (D6).
+        (was?.Pass is { } then && now.Pass is { } pass && then != pass ? $" (at pass {then + 1}; now at pass {pass + 1}, the one shown)" : "");
 
     // ----- Seeing
 

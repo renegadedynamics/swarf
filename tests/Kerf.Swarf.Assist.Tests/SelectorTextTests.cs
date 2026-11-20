@@ -304,8 +304,8 @@ public sealed class SelectorTextTests
         // Remembering anew is its own act, and says what changed.
         var remembered = await tools.Remember("rounded", cancellationToken: Token);
         // What is selected in place of what (D6, as changed with the review of F7): never that an edge moved.
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line at", remembered, StringComparison.Ordinal);
-        Assert.Contains("in place of the one at", remembered, StringComparison.Ordinal);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line of 0 × 0 × 200 mm through", remembered, StringComparison.Ordinal);
+        Assert.Contains("in place of the one of 30 × 0 × 0 mm through", remembered, StringComparison.Ordinal);
         Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
         Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
         // Again, there is nothing to do, and it says so; no undo step is made of nothing.
@@ -541,12 +541,32 @@ public sealed class SelectorTextTests
         Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
         Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size); // the last pass's, not the first's 30 × 20
 
-        // One more pass: what the last pass selects is a little smaller again. Each old top edge's place is now as near
-        // the edge an earlier bevel left as the new top's, so which it is can't be told: it warns, loud, and remembering
-        // anew takes the last pass's, saying so.
-        Assert.Contains("This selector now selects", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        Assert.Equal(1, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass); // the second pass, counted from 0
+
+        // One more pass, the commonest edit a loop has: the selector is checked at the pass it was remembered at, the
+        // second, which selects what it did. Quiet (compared with the new last pass's edges, it warned by construction).
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        // Remembering anew takes the pass shown, the last, and says so.
         Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
         Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
+        Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
+
+        // Fewer passes than the one remembered at: checked at the last the loop runs, and warning or not as the selection
+        // there deserves, saying which pass it speaks of. With two passes, the second's top edges lie between the top and
+        // the first bevel, at 45°; the third's, remembered, lay between the top and a bevel of that bevel, at 22.5°.
+        // They face otherwise, so they are other edges: it warns.
+        Assert.Contains("In pass 2, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "2")), Token),
+            StringComparison.Ordinal);
+        // With one, the first pass's top edges lie between the top and the upright sides: it warns too.
+        Assert.Contains("In pass 1, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "1")), Token),
+            StringComparison.Ordinal);
+
+        // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
+        // at every pass. It warns at the third pass, and says so.
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
+        await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
+        Assert.Contains("In pass 3, where it was remembered, this selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
     }
 
     [Fact]
