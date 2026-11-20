@@ -94,14 +94,17 @@ public static partial class SketchCommands
             var meeting = Points(view).Where(p => Distance(p.At, where) <= ConstrainedSketch.Tolerance * 10 && p.Reference.Contains('.', StringComparison.Ordinal) &&
                                                   !p.Reference.EndsWith(".center", StringComparison.Ordinal))
                                       .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
-            var lines = meeting.Where(id => view.Solution.Entity(id) is SketchLine).ToList();
-            if (lines.Count != 2 || meeting.Count != 2)
+            // What ends here that's drawn, not construction: a construction line ending at a corner (one a fillet added,
+            // the line as it was; a centreline) is a helper, not a side to round. Only where nothing else ends here are
+            // construction lines the corner (a construction fillet).
+            var drawn = meeting.Where(id => !view.Drawing.IsConstruction(id)).ToList();
+            var counted = drawn.Count > 0 ? drawn : meeting;
+            if (counted.Count != 2 || counted.Any(id => view.Solution.Entities.First(e => e.Id == id) is not SketchLine))
             {
-                return Refuse(s, m, $"Fillet rounds a corner where two lines end, and {(meeting.Count == 0 ? "no line ends" : $"{Said([.. meeting.Select(id => KindOf(view, id))])} end")} here. " +
-                                    "Click a corner of two lines, or click each line.");
+                return Refuse(s, m, $"Fillet rounds a corner where two lines end, and {Ending(view, counted)}. Click a corner where two lines meet, or click each of the two lines to round.");
             }
 
-            return ChooseCorner(s, m, view, lines[0], lines[1]);
+            return ChooseCorner(s, m, view, counted[0], counted[1]);
         }
 
         if (EntityAt(view, at, tolerance) is { } entity && view.Solution.Entity(entity) is SketchLine)
@@ -112,6 +115,38 @@ public static partial class SketchCommands
         }
 
         return Refuse(s, m, "Fillet rounds a corner of two lines: click the corner where they meet, or click each line.");
+    }
+
+    // What ends at a place, in words that read: "no line ends here", "only one line ends here: a", "three lines end here:
+    // a, b and c", "a line and an arc end here: a and r".
+    private static string Ending(SketchView view, IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0)
+        {
+            return "no line ends here";
+        }
+
+        static string Count(int n, string one, string many) => n switch
+        {
+            1 => one.StartsWith("arc", StringComparison.Ordinal) ? $"an {one}" : $"a {one}",
+            2 => $"two {many}", 3 => $"three {many}", 4 => $"four {many}", 5 => $"five {many}", 6 => $"six {many}",
+            _ => $"{n} {many}",
+        };
+        var lines = ids.Count(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is SketchLine);
+        var arcs = ids.Count - lines;
+        var kinds = new List<string>();
+        if (lines > 0)
+        {
+            kinds.Add(Count(lines, "line", "lines"));
+        }
+
+        if (arcs > 0)
+        {
+            kinds.Add(Count(arcs, "arc", "arcs"));
+        }
+
+        var what = string.Join(" and ", kinds);
+        return ids.Count == 1 ? $"only {what} ends here: {ids[0]}" : $"{what} end here: {And(ids)}";
     }
 
     private static AppState ChooseCorner(AppState s, SketchMode m, SketchView view, string a, string b) => CornerOf(view, a, b) switch

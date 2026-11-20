@@ -290,6 +290,72 @@ public sealed class SketchToolsTests
         Assert.Equal(before, Text(store.State));
     }
 
+    // Each corner clicked with Fillet and its radius typed, one after another: every corner rounded, the sketch as held as
+    // it was (the radii held by their dimensions), nothing held twice and no warning. What each fillet adds at a corner it
+    // rounded (a construction point, the line as it was, as construction) doesn't count as a line ending at the next.
+    private static async Task FilletEach(PumpedStore store, IEnumerable<Point2D> corners, string radius = "3")
+    {
+        var free = Free(store.State);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        var arcs = 0;
+        foreach (var corner in corners)
+        {
+            await Click(store, corner.X, corner.Y);
+            Assert.True(store.State.Sketching!.Chosen.Count == 2, $"The corner at {corner} wasn't chosen: {store.State.Sketching!.Said?.Text}");
+            await Type(store, radius, corner.X, corner.Y);
+            var said = store.State.Sketching!.Said!;
+            Assert.False(said.Problem, said.Text);
+            Assert.Equal(++arcs, View(store.State).Solution.Entities.OfType<Kerf.Sketching.SketchArc>().Count());
+            Assert.Equal(free, Free(store.State));
+            Clean(store.State);
+        }
+    }
+
+    [Fact]
+    public async Task Every_corner_of_the_starter_rectangle_is_filleted_by_clicking_it()
+    {
+        var store = await Sketching(Core.Sketching.Starters.Rectangle()); // 40 × 20 about the origin, fully held
+        Assert.Equal(0, Free(store.State));
+        await FilletEach(store, [new(20, -10), new(20, 10), new(-20, 10), new(-20, -10)]);
+        Assert.Equal(0, Free(store.State));
+    }
+
+    [Fact]
+    public async Task Every_corner_of_a_centre_rectangle_is_filleted_by_clicking_it()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.CentreRectangle));
+        await Click(store, 0.2, 0.1); // the origin
+        store.Dispatch(s => SketchCommands.SizeType(s, "30"));
+        store.Dispatch(SketchCommands.SizeTab);
+        store.Dispatch(s => SketchCommands.SizeType(s, "10"));
+        store.Dispatch(s => SketchCommands.SizeApply(s, new Point2D(20, 20), 1, snapping: true));
+        await store.Settle();
+        Assert.Equal(0, Free(store.State));
+        await FilletEach(store, [new(-15, -5), new(15, -5), new(15, 5), new(-15, 5)], "2");
+    }
+
+    [Fact]
+    public async Task Every_corner_of_the_starter_hexagon_is_filleted_by_clicking_it()
+    {
+        var store = await Sketching(Core.Sketching.Starters.Polygon(6)); // corners 20 from the origin, the bottom side level
+        Assert.Equal(0, Free(store.State));
+        // The corners at −120°, −60°, 0°, 60°, 120° and 180° round the origin.
+        await FilletEach(store, Enumerable.Range(0, 6).Select(k => (-120 + 60 * k) * Math.PI / 180).Select(a => new Point2D(20 * Math.Cos(a), 20 * Math.Sin(a))));
+    }
+
+    [Fact]
+    public async Task A_corner_where_three_lines_end_is_refused_in_words_that_read()
+    {
+        var store = await Sketching("line a (0, 0) (10, 0)\nline b (0, 0) (0, 10)\nline c (0, 0) (10, 10)");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 0, 0);
+        var said = store.State.Sketching!.Said!;
+        Assert.True(said.Problem);
+        Assert.Contains("three lines end here: a, b and c", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("a line, a line", said.Text, StringComparison.Ordinal);
+    }
+
     // ----- Mirror
 
     private const string ToMirror = """
