@@ -33,7 +33,8 @@ if [[ $# -ne 4 ]]; then
 fi
 version=$1
 publish=$(cd "$2" && pwd)
-out=$3
+mkdir -p "$3"
+out=$(cd "$3" && pwd) # absolute: the checks below read it from other folders
 runtime=$4
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
