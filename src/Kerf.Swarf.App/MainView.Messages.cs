@@ -76,7 +76,95 @@ public sealed partial class MainView
     /// <summary>The questions a maker can choose not to be asked again (C: what a maker mightn't expect is asked first).</summary>
     private const string AskRelink = "ask.relink";
 
-    private static readonly string[] Questions = [AskRelink];
+    /// <summary>Asked before deleting a node that something uses, or that decides what its block's owner gives (D2 of
+    /// docs/format-4.md).</summary>
+    private const string AskDelete = "ask.delete";
+
+    private static readonly string[] Questions = [AskRelink, AskDelete];
+
+    // ----- What an edit changed: said, not asked (D2, rule 4)
+
+    private Told? _shownTold;
+    // Whether the delete about to be told was asked about first: what the question said isn't said again.
+    private bool _askedDelete;
+
+    /// <summary>
+    /// Says what the last edit changed besides the node it was about (D2 of docs/format-4.md): "2 inputs now use
+    /// fillet1: boss's plane, part's target", each with a button to put it back; "Nothing uses cylinder1"; what a
+    /// block's owner now gives. It stays until the next edit, as the rows' marks do, or until dismissed.
+    /// </summary>
+    private void ShowTold(AppState s)
+    {
+        if (ReferenceEquals(s.Told, _shownTold))
+        {
+            return;
+        }
+
+        _shownTold = s.Told;
+        var asked = _askedDelete;
+        _askedDelete = false;
+        if (s.Told is not { } told || Telling.Text(s.Graph, Store.Registry, told, asked) is not { } said)
+        {
+            _told.IsVisible = false;
+            return;
+        }
+
+        var text = Ui.Text(said);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Name = "ToldText";
+        var panel = new StackPanel { Spacing = Tokens.SpaceS, Children = { text } };
+        // Each input an added step took over can be put back from here (rule 4): one button a name in the message.
+        if (told.Node is not null && !told.Copy && told.Changes.Count > 0)
+        {
+            var buttons = new WrapPanel { Name = "ToldPutBack" };
+            foreach (var (label, changes) in Telling.Labels(s.Graph, Store.Registry, told.Changes))
+            {
+                var node = changes[0].Node;
+                string[] parameters = [.. changes.Select(c => c.Parameter)];
+                var back = Ui.Button($"Put back {label}", () => Store.Dispatch(st => Commands.PutBack(st, Store.Registry, node, parameters)));
+                back.Name = $"PutBack.{label}";
+                back.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs);
+                ToolTip.SetTip(back, $"{label} goes back to using what it used before; the rest stay as they are now.");
+                buttons.Children.Add(back);
+            }
+
+            panel.Children.Add(buttons);
+        }
+
+        _told.Child = new DockPanel
+        {
+            Children =
+            {
+                Ui.IconButton(Icons.X, "Dismiss", () => _told.IsVisible = false, "ToldDismiss").Also(b => DockPanel.SetDock(b, Dock.Right)),
+                panel,
+            },
+        };
+        _told.IsVisible = true;
+    }
+
+    /// <summary>
+    /// Deletes the selected node (D2 of docs/format-4.md). A node nothing uses goes at once. One that something uses,
+    /// or that decides what its block's owner gives, is asked about first, naming its users and what becomes of them
+    /// ("fillet1 will round plate instead"), with "Don't ask again"; unasked, the same is said afterwards.
+    /// </summary>
+    public async Task DeleteAsync()
+    {
+        if (Store.State.Selected is not { } id || Deleting.Plan(Store.State.Graph, Store.Registry, id) is not { } plan)
+        {
+            return;
+        }
+
+        var asked = plan.Asks && Preferences?.Get(AskDelete) != "no";
+        if (asked && !await AskOnceAsync(AskDelete, Deleting.Question(Store.State.Graph, Store.Registry, plan), "Delete"))
+        {
+            return;
+        }
+
+        // Worked out again on the state when it's applied: the graph may have changed while asking.
+        _askedDelete = asked;
+        Store.Dispatch(s => Commands.DeleteNode(s, id, Store.Registry));
+        _askedDelete = false;
+    }
 
     /// <summary>Moves the selected node one place, as the mode allows: a refusal says why; re-linking asks first.</summary>
     public Task MoveAsync(int by, MoveMode mode) =>
