@@ -43,7 +43,7 @@ Type the word you know, from another program or plain English; you don't need Sw
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
 - **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
 - **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "thread" says Swarf has no
-  thread operation yet and offers Helix and Sweep, which make one; "import", "spline", "measure", "scale" and
+  thread operation yet and offers Helix and Sweep, which make one; "import", "spline", "scale" and
   "assembly" do the same. If nothing matches, the palette says what to try.
 
 The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
@@ -82,6 +82,41 @@ says so.
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.
 
+## Measuring
+
+![A plate with two holes picked: a line between their centres in the view labelled 25 mm, and in the sidebar "Centre to centre 25 mm" and "Nearest distance 19 mm".](../../../assets/generated/screens/measure-holes.png)
+
+Whatever you pick is measured, at the top of the sidebar, in your document's unit, and in a few words on the line
+under the view. There's no tool to choose: pick, and read.
+
+- **One edge:** its length; a circle's or an arc's diameter and radius too, and an arc's angle.
+- **One face:** its area; a cylinder's diameter; a flat face's sides, if its outline is a rectangle, or its diameter,
+  if it's a circle.
+- **One corner:** where it is, X, Y and Z.
+- **Two things:** how far apart they are, and what kind of distance that is. Two corners: the straight distance, and
+  how far along X, Y and Z. Parallel faces or parallel edges: the distance square to them. Two holes (or pins) side by
+  side: **centre to centre**, between their axes, which is what you type into a sketch for a bolt pattern, and the
+  nearest distance between their walls. A hole and a side or an edge it runs beside: from the hole's axis. A corner and
+  a face: square to the face. Anything else: the nearest distance. Two faces or two straight edges that aren't
+  parallel: the angle between them, as you see it and the other way round (60° or 120°).
+- **Several things:** the edges' total length, the faces' total area, and the size of the box round them.
+- **Nothing picked:** the selected node's overall size (along X, Y and Z), its volume and its area.
+
+**Click a number to copy it,** with its unit, ready to type into a box. A distance is drawn in the view, a line
+between the two points measured with its value on it; an angle, as an arc. Like the grid, these marks are never
+picked, never fitted to and never exported.
+
+**Pin a measurement** with **M** to keep it in the view while you pick other things: up to five, each numbered in the
+view and in the sidebar, each with a **×** to remove it, and **Shift+M** clears them all. A pinned measurement is
+measured again whenever the model changes, and says what it was before. If what it measured has gone (the hole was
+taken away, or the node failed or was deleted), it says so and shows no number: pick again and pin the new one. Pins
+are part of the view, not your model, and aren't saved in the file.
+
+Measurements come from the model's exact shape, not the triangles the view draws: a hole of 6 mm measures 6 mm, not
+a little less. Numbers in millimetres are given to four places, in inches to six (so 1/64 in reads 0.015625 in);
+angles are in degrees. In an exploded view the numbers are the model's, as modelled: exploding moves each shape whole,
+so nothing within one changes.
+
 ## Under the view
 
 - **No section** chooses a section plane across X, Y or Z, its cut faces hatched; drag its handle to move it. Or a
@@ -115,7 +150,7 @@ says so.
   the view says that, quietly. A sketch shown on its own isn't a print, so it's never warned of.
 
 None of these is part of your model: they're never picked, the view never fits round them, and they're never
-exported. The marks on a failed node's places, and their legend, are the same. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
+exported. The marks on a failed node's places, their legend, and measurements are the same. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
 palette has each too: type **grid**, **origin** or **printer bed**.
 
 ## What Swarf remembers

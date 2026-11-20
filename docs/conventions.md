@@ -929,6 +929,32 @@ tools are unchanged but for `check`, which counts as the list does.
 - **The status line** keeps the count, the sentence about what's shown and the options; when the sentence doesn't fit
   beside the options it has a line of its own above them.
 
+**C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
+*Proposed* (Claude, 20 November 2026, with the roadmap's "Measure and context", for the owner to settle).
+
+- **No tool to choose:** picking measures (`Measuring`, App). One edge, one face, one corner; two things, saying what
+  kind of distance it is (straight with its X, Y and Z parts; perpendicular between parallel faces or edges, or from a
+  corner to a face's plane or an edge's line; centre to centre between holes or pins with parallel axes, with the
+  nearest distance between their walls; from a hole's axis to a side or an edge beside it; otherwise nearest) and the
+  angle between faces or straight edges, as seen from where they meet and the other way; several things' totals and the
+  box round them; with nothing picked, the shown shape's size, volume and area. From Kerf's exact geometry, never the
+  view's mesh. It names the node whose result it measured.
+- **Where:** in the sidebar, above the picks panel (`MeasurePanel`), each figure a button that copies it with its unit;
+  in a few words on the view's status line. The status line is one line of small text that already holds the count,
+  what's shown and the options, and can't hold a dozen copyable figures; the sidebar has the room, and is where the
+  picks already are.
+- **Units:** the document's length unit, with it: millimetres to four places, inches to six (so a binary fraction of an
+  inch reads back exactly); areas and volumes to two; angles in degrees to four.
+- **Pinned** (M; Shift+M clears; at most five): part of the view (`ViewMeasures`), like what was copied, not the app
+  state, the history or the file. A pin holds its node, its picks, and the Kerf shapes they were. When the node's result
+  changes it is measured again on the new shape, its picks found as the very same faces, edges or corners (Kerf keeps one
+  an operation left alone) or, where the shape kept its counts of each and the element its kind of geometry, by number
+  (said in the sidebar); otherwise, or while the node is worked out, has failed or is deleted, it says so and shows no
+  number, and isn't drawn. It says what it was before a change.
+- **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
+  measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
+  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
@@ -963,6 +989,10 @@ tools are unchanged but for `check`, which counts as the list does.
   dashed and striped, hidden parts faint, labels over everything) with a `Legend`; `HoveredMark` and `MarkHovered`
   link a mark with its mention; `FitMarks` frames them. Like the surroundings they're never picked, never in the
   scene's bounds and never exported; the renderer takes their colours from the host, which takes them from the tokens.
+- *Measuring added* another (C25): `Measures`, each a `MeasureMark` (lines, some dashed, the points measured between,
+  its value in a pill, its colour from the host's tokens), drawn over everything with a halo in the background's colour
+  so it reads on any face in either theme. Never picked, never in the bounds, never exported; its lines built once for
+  a set of marks, its labels' textures freed after the first frame that doesn't draw them (`FrameTextures`).
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
