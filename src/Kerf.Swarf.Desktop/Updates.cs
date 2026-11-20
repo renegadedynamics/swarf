@@ -24,11 +24,21 @@ internal static class Updates
     {
         try
         {
+            // On Linux, only Swarf's own AppImage (RunningAppImage): Velopack's locator trusts $APPIMAGE, which a Swarf
+            // started from inside another AppImage inherits, and its update would replace that other program's file.
+            if (OperatingSystem.IsLinux() && LinuxDesktop.AppImage() is null)
+            {
+                return;
+            }
+
             var manager = Manager();
             if (!manager.IsInstalled)
             {
                 return;
             }
+
+            var current = manager.CurrentVersion?.ToString() ?? "this one";
+            Dispatcher.UIThread.Post(() => SayLastAttempt(view, current));
 
             var update = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
             if (update is null)
@@ -38,22 +48,50 @@ internal static class Updates
 
             var version = update.TargetFullRelease.Version.ToString();
 
-            // An AppImage is updated by moving the new one over it, which its folder must allow: if it can't, say so
-            // now, rather than offer an update that would fail after Swarf had quit.
-            if (LinuxDesktop.AppImage() is { } appImage && AppImageUpdates.Problem(appImage) is { } problem)
+            // An AppImage is updated by moving the new one over it, after Swarf quits: said beforehand if that will ask
+            // for an administrator's password, and refused only where nobody could replace the file (AppImageUpdates).
+            var assessment = LinuxDesktop.AppImage() is { } appImage ? AppImageUpdates.Assess(AppImageUpdates.Gather(appImage)) : null;
+            if (assessment?.Way == AppImageUpdates.Way.Impossible)
             {
-                Dispatcher.UIThread.Post(() => view.ShowMessage(AppImageUpdates.Refusal(version, manager.CurrentVersion?.ToString() ?? "this one", problem), error: false, warning: true));
+                Dispatcher.UIThread.Post(() => view.ShowMessage(AppImageUpdates.Refusal(version, current, assessment), error: false, warning: true));
                 return;
             }
 
-            Dispatcher.UIThread.Post(() => view.ShowOffer($"Swarf {version} is out: you have {manager.CurrentVersion}.", "Update and restart",
-                () => _ = Apply(view, manager, update), "Update"));
+            var offer = assessment is null ? $"Swarf {version} is out: you have {current}." : AppImageUpdates.Offer(version, current, assessment);
+            Dispatcher.UIThread.Post(() => view.ShowOffer(offer, "Update and restart", () => _ = Apply(view, manager, update, version, current), "Update"));
         }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
         {
             // Offline, or GitHub unreachable: say nothing now, and look again next time.
         }
     });
+
+    /// <summary>An update handed to Velopack at the last run that didn't happen is said, with Velopack's reason
+    /// (UpdateAttempt); either way it's forgotten.</summary>
+    private static void SayLastAttempt(MainView view, string current)
+    {
+        var recorded = view.Preferences?.Get(UpdateAttempt.Preference);
+        if (string.IsNullOrEmpty(recorded))
+        {
+            return;
+        }
+
+        view.Preferences?.Set(UpdateAttempt.Preference, "");
+        var logPath = UpdateAttempt.LogPath("Swarf");
+        string? log = null;
+        try
+        {
+            log = File.Exists(logPath) ? File.ReadAllText(logPath) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        if (UpdateAttempt.Outcome(recorded, current, log, logPath) is { } said)
+        {
+            view.ShowMessage(said, error: false, warning: true);
+        }
+    }
 
     private static UpdateManager Manager()
     {
@@ -62,17 +100,30 @@ internal static class Updates
         return new UpdateManager(new GithubSource(Releases, null, prerelease));
     }
 
-    private static async Task Apply(MainView view, UpdateManager manager, UpdateInfo update)
+    private static async Task Apply(MainView view, UpdateManager manager, UpdateInfo update, string version, string current)
     {
         try
         {
             view.ShowMessage("Downloading the update…", error: false);
             await manager.DownloadUpdatesAsync(update).ConfigureAwait(true);
-            manager.ApplyUpdatesAndRestart(update);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
         {
             view.ShowMessage($"The update couldn't be downloaded: {e.Message} Swarf carries on as it is; it will offer again next time.");
+            return;
+        }
+
+        try
+        {
+            // Noted first: Velopack applies it after Swarf has quit, and if that fails, only its log says so; the next
+            // start finds the version unchanged and says why (UpdateAttempt).
+            view.Preferences?.Set(UpdateAttempt.Preference, UpdateAttempt.Record(version, current));
+            manager.ApplyUpdatesAndRestart(update);
+        }
+        catch (Exception e)
+        {
+            view.Preferences?.Set(UpdateAttempt.Preference, "");
+            view.ShowMessage($"The update couldn't be started: {e.Message} Swarf carries on as it is; it will offer again next time.");
         }
     }
 }

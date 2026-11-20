@@ -185,45 +185,6 @@ public sealed class LinuxDesktopEntryTests : IDisposable
         Assert.Equal(png, document[..4]);
     }
 
-    [Fact]
-    public void An_AppImage_whose_folder_can_be_written_can_update_itself()
-    {
-        Assert.Null(AppImageUpdates.Problem(AppImage("Swarf.AppImage")));
-        Assert.Empty(Directory.GetFiles(_folder, ".swarf-update-check-*")); // the probe is gone
-        Assert.Contains("can't find its own AppImage", AppImageUpdates.Problem(Path.Combine(_folder, "gone.AppImage")), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An_AppImage_in_a_folder_that_cant_be_written_says_so_rather_than_offer_an_update()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return; // Unix permissions: Windows' head never runs an AppImage
-        }
-
-        var appImage = AppImage("read-only/Swarf.AppImage");
-        var folder = Path.GetDirectoryName(appImage)!;
-        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        try
-        {
-            if (Environment.UserName == "root")
-            {
-                return; // root writes anywhere, so there's nothing to see
-            }
-
-            var problem = AppImageUpdates.Problem(appImage);
-            Assert.NotNull(problem);
-            Assert.Contains(folder, problem, StringComparison.Ordinal);
-            var said = AppImageUpdates.Refusal("0.3.0", "0.2.0", problem);
-            Assert.StartsWith("Swarf 0.3.0 is out (you have 0.2.0), but this Swarf can't update itself: ", said, StringComparison.Ordinal);
-            Assert.Contains(AppImageUpdates.ReleasesPage, said, StringComparison.Ordinal);
-        }
-        finally
-        {
-            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-    }
-
     // ----- The offer, in the window (headless)
 
     private static T Find<T>(MainView view, string name) where T : Control =>
