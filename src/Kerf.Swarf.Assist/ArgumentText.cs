@@ -601,6 +601,20 @@ public static partial class ArgumentText
             return new ChoiceValue(match.Key);
         }
 
+        // A call's choice input: where it reaches a parameter that reads a table inside the function (a Hole's size), it is
+        // a size as that parameter's is (D18); else any key, by the one rule for keys.
+        var node = from is { } here ? graph.Find(here)?.Node : null;
+        if (p.Choices is null && node is not null && node.Operation != BuiltIn.ChoiceNode)
+        {
+            if (State.Rows.Reached(graph, Registry.Default, node.Operation, p.Name) is { Table: not null } reads)
+            {
+                return Choice(graph, text, reads, null, library);
+            }
+
+            var plain = Unquote(text);
+            return TableKind.KeyRule(plain) is { } bad ? throw new AssistException($"{p.DisplayName}: \"{text}\" can't be a choice: {bad}.") : new ChoiceValue(plain);
+        }
+
         if (p.Table is { } table)
         {
             var key = State.Rows.Spelled(graph, library, Registry.Default, t, [.. graph.Table(table)?.Rows.Select(r => r.Key) ?? [], .. library.Rows(table).Select(r => r.Key)]);

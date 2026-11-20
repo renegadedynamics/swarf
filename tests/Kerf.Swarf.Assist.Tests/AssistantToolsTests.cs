@@ -523,4 +523,23 @@ public sealed class AssistantToolsTests
         Assert.Contains("Warning: M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.",
                         tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "34 mm" }));
     }
+
+    [Fact]
+    public async Task A_size_given_to_a_calls_input_that_reaches_a_Hole_is_a_size_and_copies_its_row_in()
+    {
+        // drill(shape, size): a Hole into the shape, sized by the input. Given m5, in any case, the call's size is M5, as
+        // the Hole's own would be, and M5's row is copied in (D18).
+        var registry = Core.Operations.Registry.Default;
+        Node N(string op, params (string, Argument)[] a) => Node.Create(op, registry.Find(op)?.Version ?? 1, a);
+        var mm = (double x) => new Literal(new NumberValue(x, Dimension.Length));
+        var hole = N("op.hole", ("at", Core.Operations.Literals.Vector(0, 0, 5)), ("target", new Input("shape")), ("size", new Input("size")));
+        var function = new Function("fn.drill", "drill", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("size", ValueKind.Choice)], [hole]);
+        var plate = N("part.box", ("length", mm(40)), ("width", mm(20)), ("height", mm(10))).WithName("plate");
+        var call = N("fn.drill", ("shape", new NodeReference(plate.Id))).WithName("drilled");
+        var w = new FileWorkspace(Graph.Of(plate, call) with { Functions = [function] });
+        var tools = new AssistantTools(w);
+        await tools.Set("drilled", Args(("size", "m5")), Token);
+        Assert.Equal("M5", ((ChoiceValue)((Literal)w.State.Graph.Nodes[1].Arguments["size"]).Value).Choice);
+        Assert.Equal(TableLibrary.Swarf.Row(TableKind.Screws, "M5"), w.State.Graph.Row(TableKind.Screws, "M5"));
+    }
 }
