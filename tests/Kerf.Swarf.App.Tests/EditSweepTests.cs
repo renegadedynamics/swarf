@@ -41,6 +41,24 @@ namespace Kerf.Swarf.App.Tests;
 /// inputs, what a block's owner gives) must be asked first, and named in the question; a paste must say each input it
 /// took away. And a refused move must be refused saying why.
 /// </para>
+/// <para>
+/// Since the review of F4: a duplicate's and a paste's own nodes are compared too, each with its original, as the
+/// results above are only of nodes there before the edit; and a refused plain move must have had a reason, found apart
+/// from the move's code: the node moved there alone would lose a reference, leave one its node can't see, change an
+/// input or what a block gives, or break a sketch's rules.
+/// </para>
+/// <para>
+/// What this can't prove, said plainly. What excuses a changed result (<see cref="Follows"/>) is built from the product's
+/// own account: a node is excused for following from one the edit reported, so an account that reported too much would
+/// excuse too much; the checks that what is said is true (<see cref="Untrue"/>) narrow this, but don't close it. And a
+/// refusal is checked for having a reason, not for being the only answer: where moving the node alone would do harm but
+/// carrying something with it wouldn't, a refusal is not caught.
+/// </para>
+/// <para>
+/// Its time: each result is measured once (the evaluator's cache gives a result it already worked out as the same
+/// object), and the assistants' tools share the sweep's evaluator. About 55 seconds for the eight graphs on the owner's
+/// machine, where it took about four minutes before.
+/// </para>
 /// </summary>
 public sealed class EditSweepTests
 {
@@ -207,7 +225,7 @@ public sealed class EditSweepTests
         var before = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
-        var (moved, spliced, pasted, refused) = (0, 0, 0, 0);
+        var (moved, spliced, pasted, refused, reasoned) = (0, 0, 0, 0, 0);
         var failures = new List<string>();
 
         // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
@@ -293,7 +311,7 @@ public sealed class EditSweepTests
         Assert.True(edits > 30 && compared > edits, $"{name}: only {edits} edits, {compared} nodes compared.");
         // How much was covered, in the test's output (dotnet test --logger "console;verbosity=detailed").
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"{name}: {edits} edits ({tooled} by the assistants' tools; {moved} plain moves, {spliced} splices, {pasted} pastes, {refused} moves refused), " +
+            $"{name}: {edits} edits ({tooled} by the assistants' tools; {moved} plain moves, {spliced} splices, {pasted} pastes, {refused} moves refused, {reasoned} plain ones checked for a reason), " +
             $"{compared} node results compared, {undos} undone and redone, {putBacks} put back.");
         // The constrained link has nothing to splice: its sketch and its extrusion each make something of their own.
         Assert.True(moved > 0 && pasted > 0 && (spliced > 0 || name == "constrained-link"), $"{name}: {moved} moves, {spliced} splices, {pasted} pastes.");
@@ -363,19 +381,25 @@ public sealed class EditSweepTests
         // Every place a node can be moved to, plainly and spliced, and the keys' steps (F4).
         async Task Moving(string label, Node node, AppState at)
         {
+            var place = graph.Find(node.Id)!;
             foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
             {
-                var outcomes = new List<(string What, MoveOutcome Outcome)>();
+                // Each with where the node alone would go (null where there is nowhere: first already, no block above).
+                var outcomes = new List<(string What, MoveOutcome Outcome, Slot? Alone)>();
                 foreach (var slot in Slots(graph, node.Id))
                 {
-                    outcomes.Add(($"to {Where(slot)}", Moves.Into(at, node.Id, slot, mode)));
+                    outcomes.Add(($"to {Where(slot)}", Moves.Into(at, node.Id, slot, mode), slot));
                 }
 
-                outcomes.Add(("one up", Moves.Step(at, node.Id, -1, mode)));
-                outcomes.Add(("one down", Moves.Step(at, node.Id, 1, mode)));
-                outcomes.Add(("in", Moves.In(at, node.Id, mode)));
-                outcomes.Add(("out", Moves.Out(at, node.Id, mode)));
-                foreach (var (what, outcome) in outcomes)
+                var (owner, block) = place.Owners.Count > 0 ? ((NodeId?)place.Owners[^1].Owner.Id, place.Owners[^1].Block) : (null, null);
+                var above = place.Index > 0 && place.Nodes[place.Index - 1].Blocks.Count > 0 ? place.Nodes[place.Index - 1] : null;
+                var outer = owner is { } o ? graph.Find(o) : null;
+                outcomes.Add(("one up", Moves.Step(at, node.Id, -1, mode), place.Index > 0 ? new Slot(owner, block, place.Index - 1) : null));
+                outcomes.Add(("one down", Moves.Step(at, node.Id, 1, mode), place.Index + 1 < place.Nodes.Count ? new Slot(owner, block, place.Index + 2) : null));
+                outcomes.Add(("in", Moves.In(at, node.Id, mode), above is null ? null : new Slot(above.Id, above.Blocks[^1].Name, above.Blocks[^1].Nodes.Count)));
+                outcomes.Add(("out", Moves.Out(at, node.Id, mode),
+                    outer is null ? null : new Slot(outer.Owners.Count > 0 ? outer.Owners[^1].Owner.Id : null, outer.Owners.Count > 0 ? outer.Owners[^1].Block : null, outer.Index + 1)));
+                foreach (var (what, outcome, alone) in outcomes)
                 {
                     var edit = $"{(mode == MoveMode.Carry ? "move" : "splice")} {label} {what}";
                     if (!outcome.Moved || ReferenceEquals(outcome.State.Graph, at.Graph))
@@ -384,6 +408,19 @@ public sealed class EditSweepTests
                         if (!outcome.Moved && string.IsNullOrWhiteSpace(outcome.Refused))
                         {
                             failures.Add($"{edit}: refused without saying why.");
+                        }
+
+                        // A refused plain move must have had a reason: the node moved there alone, every reference kept
+                        // meaning what it meant where a path can say it, would lose a reference, leave one its node can't
+                        // see (above all, a node above what it uses), change an input or what a block gives, or break a
+                        // sketch's rules. Moved alone and harmless, nothing needed carrying and the refusal was wrong.
+                        if (mode == MoveMode.Carry && !outcome.Moved && alone is { } to)
+                        {
+                            reasoned++;
+                            if (Harmless(graph, node.Id, to) is { } why)
+                            {
+                                failures.Add($"{edit}: refused (\"{outcome.Refused}\"), though {why}.");
+                            }
                         }
 
                         continue;
@@ -513,6 +550,36 @@ public sealed class EditSweepTests
         }
     }
 
+    /// <summary>
+    /// Null if moving a node alone to a slot (its index as among the nodes there now) would do harm a plain move must
+    /// refuse; else what shows it wouldn't. Harm: a reference that can't be written to reach what it reached, one its
+    /// node couldn't see (one below it among them), an input that would mean something else, a block giving something
+    /// else, or a sketch's rules broken. Worked out here, apart from the move's own code, by the graph's plainest edits.
+    /// </summary>
+    private static string? Harmless(Graph graph, NodeId id, Slot slot)
+    {
+        var place = graph.Find(id)!;
+        var node = place.Node;
+        var owner = place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : (NodeId?)null;
+        var block = place.Owners.Count > 0 ? place.Owners[^1].Block : null;
+        var index = slot.Owner == owner && slot.Block == block && slot.Index > place.Index ? slot.Index - 1 : slot.Index;
+        if (slot.Owner == owner && slot.Block == block && index == place.Index)
+        {
+            return null; // where it is already
+        }
+
+        var without = graph.Remove(id);
+        var alone = slot.Owner is { } o ? without.InsertInto(o, slot.Block!, index, node)
+            : place.Function is { } f ? without.InsertIntoFunction(f.Id, index, node) : without.Insert(index, node);
+        var (moved, lost) = References.Rewrite(graph, alone);
+        if (lost.Count > 0 || Moves.Invalid(moved) is not null || References.InputsChanged(graph, moved).Count > 0 || Moves.Owners(graph, moved, Registry).Count > 0)
+        {
+            return null;
+        }
+
+        return "moved there alone it keeps every input, every block's result, and every node below what it uses";
+    }
+
     private static string Where(Slot slot) => slot.Owner is null ? $"the top, at {slot.Index}" : $"{slot.Block} of {slot.Owner.Value.Value}, at {slot.Index}";
 
     [Fact]
@@ -562,6 +629,12 @@ public sealed class EditSweepTests
         // What is said must be true: an account naming the fillet as now using the chamfer, where it doesn't.
         var untrue = added with { Graph = added.Graph.Replace(added.Graph[corners.Id].WithArgument("shape", new NodeReference(plate.Id))) };
         Assert.Contains(await Of(untrue), p => p.StartsWith("it says corners's shape is now", StringComparison.Ordinal) || p.Contains("and it isn't.", StringComparison.Ordinal));
+
+        // A plain move refused for no reason: moved alone, a node nothing uses and that uses nothing harms nothing, and the
+        // check says so; one moved below what uses it is harm, and the check finds the reason.
+        var (a, b) = (Node.Create("part.box", 1), Node.Create("part.box", 1));
+        Assert.NotNull(Harmless(Graph.Of(a, b), b.Id, new Slot(null, null, 0)));
+        Assert.Null(Harmless(graph, plate.Id, new Slot(null, null, 2)));
 
         // A switch's case removed in silence: the review of F3b's find.
         var switched = Switched();
