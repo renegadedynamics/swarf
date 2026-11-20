@@ -65,6 +65,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | A selector's solid, its `shape`; Fillet's, Chamfer's, Shell's and Draft's Shape | the selector's **of** (`"of"`, `Selector.Of`, **Of** in the inspector): the shape it selects of, which is the shape those four work on | C7, C11, C14 (F5) |
 | `SelectorOf` (edges or faces), beside `Selector.Of` (the shape) | **`Selects`**: what a selector selects, edges or faces. `Of` is only ever the shape | C14 (F5) |
 | `SelectionValue.Selected` (what a selection is now), beside the selected node | **`SelectionValue.Now`** | C14 (F5) |
+| A primitive's Origin (`origin`: Base, Centre) | **Align** (`align`). **Origin** is a point: a sketch's own (0, 0) on its plane (`origin` in its constraints), and the point Plane of a face's Origin chooses | C20 (F11) |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -1058,6 +1059,18 @@ each older format version is kept, with tests.
   `tube`), with the same solids; and `bracket`, whose boss stands 18 mm tall on the bed where it was 14 mm lifted 4 by
   a Move, so it has one node fewer and every other node's volume, area and counts as they were. Every other result is
   identical. Thicken's `each-side` is in no kept file: a new Thicken goes Out.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **draft
+  10. What a Sketch takes.** A Sketch (`sketch.drawn`) and a Text (`sketch.text`) may hold `plane`, a plane argument as
+  any other (XY when it isn't written); a constraint inside a sketch may refer to the sketch itself, which is its origin
+  (C20); a primitive's `origin` is `align`, and `origin` there is refused, naming it. The kept files were written again
+  at draft 10: 100 results where there were 96, `forms/sketch-on-a-face`, `forms/sketch-with-its-origin-moved`,
+  `forms/sketch-empty` and `forms/text-on-a-face` new. Every file changed in its draft, a primitive's `align` and a new
+  Sketch's and Text's written `plane`; of the 96 results, 94 are the same to the byte, and two changed as F11 means:
+  `operations/sketch.drawn`, a new Sketch, is now empty (it was the 40 × 20 rectangle); and `sketched-link`, whose boss
+  is drawn on the link's top face where a Place put it, has one node fewer: the boss is the placed sketch it was (its
+  bounds 8 mm up) and the part is exactly what it was (10,414.05 mm³, the same faces, edges and bounds). The graphs a
+  new node of an operation that works on a sketch is added after still hold that rectangle, given by hand, so they are
+  unchanged.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -2086,6 +2099,50 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 `swarf.join-apart` does; so does a Mirror whose copy is the solid itself (`swarf.mirror-same`) and a Split whose plane
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **what a
+Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is replaced again for sketches themselves:
+
+- **A Sketch takes a `plane`** (Plane, XY by default): a standard plane, moved along its normal or not, a plane node, or
+  one flat face by a selector, with the face's frame (`Planes.FrameOf`, F9's rule). It is drawn in its own XY, solved
+  there, then put on the plane (`BuiltIn.OnPlane`): left exactly as it is on XY itself, so a sketch on XY is the very
+  sketch it was. Its named values (`base.width`, `base.bottom.end`) stay in its own coordinates. The plane's warnings
+  (a face's selection changed, its frame turned) are the sketch's too. A plane that isn't one flat face is the
+  sketch's error, and its nodes don't run. A Sketch is a source (no lead, no base: D2 rule 5); its plane is a
+  reference like any other, so a step that takes the face's solid's place re-points it (D2 rule 3), and a new
+  Extrude's target is followed back through it to the solid (`PlaneArguments.Through`). **Place stays,** for a finished
+  sketch put on another plane. **Text takes a plane** too (D12's last row), by the same rule.
+- **Every sketch has an origin** (`SketchNodes.Origin`, the name `origin`): the point (0, 0) on its plane, which no node
+  is. A constraint holds something to it by naming it (`coincident c.center origin`, `symmetric a b about origin`). In
+  the file it is a reference to the sketch itself from inside it (`{"node": "<the sketch's id>"}`), so everything that
+  follows references (a copy, a delete, a step taking another's place) follows it with no case of its own; in the solve
+  it is Kerf's reference geometry, a point the solve never moves (`ConstrainedSketch.Point(…).Reference("origin")`),
+  given only to a sketch that holds something to it, so every other sketch reaches the solver exactly as before. No
+  entity may be called `origin` (refused by the text form, and a node so named in a file is its own error), and no
+  constraint is ever given it as Kerf's id. **The starters hold themselves to it**, where each had a construction
+  point fixed at (0, 0): a point and a constraint fewer each. Sketch mode's click on the origin still adds
+  `fix … at (0, 0)`, which holds the same.
+- **A new Sketch starts empty** (D13), where it held a 40 × 20 rectangle; from the palette it opens in sketch mode,
+  which says what to do first, and with one face of a solid picked (or **Sketch on it** beside the picks) its plane is
+  that face. **An empty sketch is a value**, "an empty sketch", with no error and no warning: a sketch with no
+  geometry, constraint or dimension in it (Numbers alone count as nothing drawn). One with only construction is still
+  the error it was. What needs faces says it has none, as before.
+- **Sketch mode on the sketch's plane:** the drawing plane is the sketch's, and entering it, or the plane moving, turns
+  the camera to look square at it, against its normal (on XY, straight down, as before; the turntable never rolls, so
+  on a face facing down X runs as the frame has it, seen from below). Its marks, notes, the size and dimension boxes,
+  the toolbar and the arrows of what's free are worked out in the sketch's own XY and put on the plane at the view's
+  edge (`ModelView.World`, `Local`); clicks and drags are read back into it. *Not done here, as D11 leaves it to the
+  roadmap's "Drawing in context":* the rest of the model ghosted behind the sketch, or sliced at its plane. Sketch mode
+  still shows the sketch alone.
+- **Not built (F11 left it):** references to the model's edges (`geometry.reference`), D11's second bullet. Kerf 0.9.0
+  projects them (`ConstrainedSketch.Project`); what F11 did leaves room for them: the plane is known at the solve, and
+  the reading of a sketch's nodes is the one place to add a kind.
+
+*Changed* (`docs/format-4.md`, D14, pull request F11, 20 November 2026): **the primitives' Origin is Align** (`align`,
+keys `base` and `centre` as before), since a sketch's origin is a point and one word names one idea. `origin` given to a
+Box, Cylinder, Sphere, Cone, Torus or Wedge is refused by the reader and the tools, naming `align`
+(`BuiltIn.RenamedParameter`). Plane of a face keeps its **Origin** (`model` or `centre`): where the plane's origin is,
+which is where a sketch drawn on it has its origin, the same idea.
 
 ## Assistants
 

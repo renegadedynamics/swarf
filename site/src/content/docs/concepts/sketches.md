@@ -16,7 +16,7 @@ draw it freely in the view, held in place by constraints.
 
 The palette has five **starter sketches**: **Rectangle**, **Circle**, **Polygon** (it asks how many sides), **Slot**
 and **Rounded rectangle**. Each is a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node holding
-the shape, already finished: held in place, centred on the origin in the XY plane, and sized by **named dimensions**
+the shape, already finished: held in place, centred on the sketch's origin, and sized by **named dimensions**
 (a rectangle's `width` and `height`, a circle's `diameter`, a slot's `centres` and `radius`). Expand it in the graph
 and change a dimension's value, or make it use a number above it, and the shape follows.
 
@@ -35,14 +35,21 @@ curves beside faces are kept too, but warned about, as they're most often a gap 
 [Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
 
-## Placing on planes and faces
+## A sketch's plane and origin
 
-Sketches are drawn in XY. [Place](/swarf/reference/operations/sketches/sketch-place/) puts one on another plane: XZ
-or YZ, a plane moved along its normal (`XY + 5 mm`), a work plane, or a flat face of a solid. On a face, the sketch's
-origin is the model's origin dropped onto the face, and it stands upright on a side face; see
-[planes and axes](/swarf/concepts/planes-and-axes/) for the rule. Extrude a sketch placed on a face and Swarf joins
-the result to that solid, or cuts it in if you choose Cut (see
-[new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
+Every sketch is drawn on a **Plane**: XY unless you choose another, XZ or YZ, a plane moved along its normal
+(`XY + 5 mm`), a work plane, or a flat face of a solid. Pick one face of a solid and add a **Sketch** (or choose
+**Sketch on it** beside the pick), and the sketch is drawn on that face from the start. On a face, the sketch's origin is
+the model's origin dropped onto the face, and it stands upright on a side face; see
+[planes and axes](/swarf/concepts/planes-and-axes/) for the rule. Extrude a sketch on a face and Swarf joins the result
+to that solid, or cuts it in if you choose Cut (see
+[new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)). [Text](/swarf/reference/operations/sketches/sketch-text/)
+takes a plane the same way, and [Place](/swarf/reference/operations/sketches/sketch-place/) puts a finished sketch on
+another plane.
+
+Every sketch has an **origin**: the point (0, 0) on its plane. It isn't a node, but a constraint can hold something to
+it by its name, `origin`: `coincident hole.center origin` puts a circle's centre there. The starters hold themselves
+to it, and clicking on it while drawing holds the point you draw there. Nothing in a sketch can be called `origin`.
 
 ## Sketches with constraints
 
@@ -52,12 +59,12 @@ it roughly, then say how it must be: this line horizontal, these two equal, this
 
 Everything in it is a node, listed under the sketch: each point, line, circle and arc, where you drew it; each
 constraint and dimension that holds them; and any **Number** nodes its dimensions use. A new sketch
-starts collapsed, saying what's in it, since you'll usually fill it by drawing in the view; expand it to see every
-node. Each line's output is where the solve put it (its length, an arc's radius), with what's still free; each
+starts **empty**, and opens in the view to draw in, saying where to start; until you draw something it is "an empty
+sketch", with nothing wrong. It starts collapsed in the graph, saying what's in it; expand it to see every node. Each line's output is where the solve put it (its length, an arc's radius), with what's still free; each
 constraint says it holds, or is red if it can't. Select a node in the graph and it's marked in the view; select
 something in the view and its node is selected in the graph.
 
-Click **Draw in the view** in the inspector. The view looks straight down on the sketch, and a bar above it has the
+Click **Draw in the view** in the inspector. The view looks square at the sketch's plane (straight down, on XY), and a bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
 (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
 what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), with Construction for helper lines that aren't part of

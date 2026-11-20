@@ -14,16 +14,16 @@ You'll put the word "Swarf" on the top of a 60 × 20 × 5 mm plate, cut 1 mm in 
    Swarf adds a Faces node after the box that selects that face.
 3. Add a **Text** node. Set Text to `Swarf` and Size to 10 mm: the font's em, a little more than a capital's height.
    Font, Style, Across and Down are optional; by default the text is centred on its origin.
-4. Add **Place**. Its Sketch is the text before it. Set its Plane to the Faces node from step 2 (choose it in the Plane
-   input's list). The text's origin goes to the model's origin dropped onto the face, here its middle, since the box is
-   centred there. For a face away from the origin, use a **Plane of a face** with its Origin at the face's centre.
+4. Set the Text's **Plane** to the Faces node from step 2 (choose it in the Plane input's list). The text's origin goes
+   to the model's origin dropped onto the face, here its middle, since the box is centred there. For a face away from
+   the origin, use a **Plane of a face** with its Origin at the face's centre.
 5. Add **Extrude**. Because the sketch sits on the box's face, Swarf sets Result to **Join** and Target to the
    box. Set Distance to 1 mm.
    - To **emboss**, leave Result on Join: the letters stand 1 mm proud.
    - To **engrave**, choose **Cut**: the letters go 1 mm into the face. Cutting always goes into the face the sketch is
      on, so the distance stays positive.
 
-On the top of a box standing on the XY plane you can place it on XY moved the box's height instead (`XY + 5 mm`).
+On the top of a box standing on the XY plane you can give the Text the plane XY moved the box's height instead (`XY + 5 mm`).
 Then Swarf can't tell which solid you mean, so set Result and Target yourself.
 
 ![A 60 × 20 × 5 mm plate with "Swarf" engraved 1 mm into its top.](../../../assets/generated/screens/engraved-plate.png)
@@ -42,5 +42,5 @@ The plate with the letters cut into it or raised from it. Holes in letters such 
 - **"The extrusion doesn't touch the target: nothing was cut":** the text isn't on the target, or the target is the
   wrong node.
 
-See [Text](/swarf/reference/operations/sketches/sketch-text/), [Place](/swarf/reference/operations/sketches/sketch-place/)
-and [Extrude](/swarf/reference/operations/features/op-extrude/) in the reference.
+See [Text](/swarf/reference/operations/sketches/sketch-text/) and [Extrude](/swarf/reference/operations/features/op-extrude/)
+in the reference. **Place** puts a sketch already made on another plane, if you'd rather keep the Text on XY.

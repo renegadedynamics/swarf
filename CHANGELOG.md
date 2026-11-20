@@ -233,8 +233,9 @@ how to use it all.
 ### One operation per idea, and defaults that don't surprise
 
 - **A new Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the XY plane,** centred over the origin, as a part
-  stands on a printer's bed, where half of it was below. Set its **Origin** to **Centre** to centre it on the origin, as
-  for a tool that should go right through a part.
+  stands on a printer's bed, where half of it was below. Set its **Align** to **Centre** to centre it on the origin, as
+  for a tool that should go right through a part. (It was called Origin in the first builds of format 4; a sketch's
+  origin is a point, so the word now means only that, and `origin` given to a primitive is refused, naming `align`.)
 - **Round things are sized by diameter,** the size callipers measure and screws are named by: a Cylinder's and a
   Sphere's **Diameter**, a Cone's **Diameter** at the bottom and **Tip diameter** at the top, a Torus's outside
   **Diameter** and **Tube diameter**, a Helix's **Diameter**. Fillets and rounded corners keep their radius. A size
@@ -263,6 +264,27 @@ how to use it all.
   extrusion's Intersect alike, where it was an empty shape passed on with a warning.
 - **Files from an earlier development build aren't opened** (draft 9 of format 4); one naming an operation that has
   gone says which does its work now.
+
+### What a sketch takes
+
+- **A sketch is drawn on a plane:** its **Plane** is XY, XZ or YZ, moved along its normal if you like (XZ + 10 mm), a
+  plane node, or a flat face of the model. On a face it is drawn by the face's frame, the same rule Place and Mirror
+  use: its origin is the model's origin dropped onto the face, and on a face nearer flat than upright its X is the
+  model's X, else its Y is up the model's Z. With one face picked, **Sketch on it** (or Sketch from the palette) makes a
+  sketch on that face. Extruding it onto the solid joins that solid, as a sketch placed on a face did. Place stays,
+  for a finished sketch put on another plane.
+- **Sketch mode looks square at the sketch's plane,** wherever it is, and draws and reads your clicks on it: on a side
+  face you draw standing up. The rest of the model isn't shown behind it yet; that comes with drawing in context.
+- **Every sketch has an origin,** the point (0, 0) on its plane, which a constraint can hold things to by its name:
+  `coincident hole.center origin`, `symmetric a.start b.end about origin`. The starters hold themselves to it, where
+  they had a construction point fixed at the origin, so each has one point and one constraint fewer. Nothing in a
+  sketch may be called `origin`.
+- **A new sketch starts empty,** where it started as a 40 × 20 rectangle you usually deleted. It opens in sketch mode,
+  which says where to start; an empty sketch is "an empty sketch", with no error or warning, and what needs faces (an
+  Extrude) says it has none.
+- **Text takes a plane** as a sketch does.
+- **Files from an earlier development build aren't opened** (draft 10 of format 4): a primitive's `origin` is refused,
+  naming `align`.
 
 ### Selectors
 

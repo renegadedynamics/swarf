@@ -65,7 +65,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
 - **Nodes are named by name or place**: `3`, `6.body.2` (node 2 of node 6's block "body"), `hole:1` (node 1 of the
   function hole). `swarf show` prints each node's place first.
 - **A new solid stands on the XY plane**, centred over the origin, Z up, in millimetres: a Box, Cylinder, Sphere,
-  Cone, Torus or Wedge, unless `origin=centre` centres it on the origin (for a tool meant to go right through a part).
+  Cone, Torus or Wedge, unless `align=centre` centres it on the origin (for a tool meant to go right through a part).
   Sketches are drawn about the origin. Move either with `op.move`.
 
 ## Values
@@ -183,7 +183,9 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
 ## Sketches with constraints
 
 Use a `sketch.drawn` node for a profile whose sizes and relations matter, so the user can change it by its
-dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres on XY:
+dimensions (a slot, a bracket's outline). Its drawing is text, one item a line, in millimetres, in the sketch's own
+XY on its `plane` (XY unless given: `plane=XZ + 10 mm`, `plane=@plane1`, or a face, `plane=faces(@plate: .GroupBy(Axis.Z).Last())`).
+Added with no drawing, a sketch is empty ("an empty sketch"), not a shape:
 
 ```
 line top (0, 8) (50, 8)
@@ -210,7 +212,8 @@ radius left = 8 mm                            # or a value written here
   construction stays in the result as a point, where `op.hole` puts a hole; a sketch may be points alone.
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
-  `symmetric A B about L`; `fix POINT`.
+  `symmetric A B about L`; `fix POINT`. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
+  hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); no entity may be called `origin`.
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`, each
   `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
   no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
@@ -229,7 +232,7 @@ radius left = 8 mm                            # or a value written here
 - **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
-  length from the -X end), each with `origin` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
   a sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
   list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or
   any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
@@ -255,18 +258,19 @@ radius left = 8 mm                            # or a value written here
   …) and `sketch.place` it on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies on. Prefer it to a
   cylinder cut for screw holes: the standard sizes are filled in.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
-  across, down) gives the letters as a sketch: place it on a face and extrude it with `result=Join` to emboss, or
-  `result=Cut` to engrave.
+  across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
+  emboss, or `result=Cut` to engrave.
 - **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
-  a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred and fully
+  a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred on its origin and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
-  `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). Sketches are drawn on XY; place one with
-  `sketch.place` (`plane=XZ`, `plane=XY + 5 mm`, or a flat face) only when it belongs on another plane or on a face. On a face it
+  `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
-  than upright, else Y up the model's Z; `plane.of-face` with `origin=centre` puts it at the face's centre instead.
+  than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's
+  centre instead. A sketch on a face, extruded, joins (or cuts) the solid the face is of.
 - **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
   (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
   `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,

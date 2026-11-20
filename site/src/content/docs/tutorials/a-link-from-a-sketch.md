@@ -9,13 +9,13 @@ Many parts are a flat shape made thick. You'll start from the palette's **Slot**
 then add a boss on its top face and join it on. About fifteen minutes; the finished graph is the palette's
 **Example: a link, sketched and extruded**.
 
-Sketches are drawn on the XY plane, in millimetres, with the origin at (0, 0).
+A sketch is drawn on a plane, XY unless you choose another, in millimetres, with its origin at (0, 0).
 
 ## The outline
 
 The palette has **starter sketches**: a Rectangle, a Circle, a Polygon, a Slot and a Rounded rectangle. Each is a
-**Sketch** node holding the shape, already finished: held in place, centred on the origin, and sized by **named
-dimensions** you can change.
+**Sketch** node holding the shape, already finished: held in place, centred on the sketch's origin, and sized by
+**named dimensions** you can change. (A plain **Sketch** starts empty, for a shape of your own.)
 
 1. Start a new graph (**Ctrl+N**), and add a **Slot** from the palette. Name it `outline`.
 2. Expand it in the graph (the arrow beside it) to see what it holds: two lines, two arcs, the constraints that
@@ -54,8 +54,9 @@ To sketch on a face, Swarf needs to know which face. Picking it and keeping the 
    **Top faces**: the faces highest up, so it still finds the top if you change the thickness.
 8. Add a **Rounded rectangle** from the palette, named `boss`, and set its `width` to `14`, its `height` to `10`
    and its `radius` to `3`.
-9. Add a **Place**: its **Sketch** is the node before it, and its **Plane** the selector node (node 6). The
-   rectangle moves onto the top face, over the model's origin: the middle of the slot, between its two ends.
+9. Select `boss` and set its **Plane** to the selector node (node 6). The sketch is now drawn on the top face, its
+   origin over the model's origin: the middle of the slot, between its two ends. (With the top face picked, a Sketch
+   added from the palette, or **Sketch on it** beside the pick, is drawn on it from the start.)
 10. Add an **Extrude**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.
 
@@ -66,6 +67,7 @@ The finished part is **10,414 mm³**.
 ## What you've learnt
 
 - Starter sketches: a shape, finished and sized by named dimensions you change in the graph.
+- A sketch is drawn on a plane, which can be a face of the model.
 - Sketches can be moved, joined, cut and intersected, as solids can.
 - **Extrude** makes them solid, and can join, cut or intersect a target in the same node:
   [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/).

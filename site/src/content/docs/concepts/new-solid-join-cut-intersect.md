@@ -36,7 +36,7 @@ wrong way round, **Swap target and tool** in the inspector exchanges them.
 
 The target is always an argument you can see and change, never a guess made behind your back. When you add one of
 these nodes, from the palette, from picks in the view, or by an assistant, Swarf follows its faces or sketch back to
-the solid they came from: through selectors, and through a sketch placed on a face. If it finds one, that solid
+the solid they came from: through selectors, and through a sketch drawn or placed on a face. If it finds one, that solid
 becomes the target and the node is set to **Join**, which is what most extrusions mean. If it can't tell, the node stays
 a **new solid**, for you to choose.
 
@@ -49,7 +49,7 @@ into a row of bosses. For a row of holes, choose Cut and the plate as the target
 ## Cut and intersect go into the material
 
 When the result is Cut or Intersect, the distance is a **depth**: the extrusion goes into the solid, against the
-faces' outward direction, or into the face a sketch is placed on. So "Cut, 4 mm" on a top face makes a pocket 4 mm
+faces' outward direction, or into the face a sketch is drawn on. So "Cut, 4 mm" on a top face makes a pocket 4 mm
 deep. A negative distance goes the other way, and a distance of zero is an error, since nothing would be made.
 
 ## When it doesn't do what you meant
@@ -63,4 +63,4 @@ Each of these is a **warning** on the node, not a quiet result:
 If the combining itself fails, the error says that the feature worked and the joining (or cutting) didn't, so you know
 where to look.
 
-![A rounded rectangle placed on the link's top face and extruded, the inspector showing Result set to Join and Target set to the link.](../../../assets/generated/screens/link-finished.png)
+![A rounded rectangle drawn on the link's top face and extruded, the inspector showing Result set to Join and Target set to the link.](../../../assets/generated/screens/link-finished.png)

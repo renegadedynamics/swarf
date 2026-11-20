@@ -51,7 +51,7 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 
 ## The hole
 
-10. Add a **Cylinder**, **Diameter** `14`, **Height** `60`, named `bore`, and set its **Origin** to **Centre**: it is
+10. Add a **Cylinder**, **Diameter** `14`, **Height** `60`, named `bore`, and set its **Align** to **Centre**: it is
     then centred on the origin, reaching as far below the plate as above, so it passes right through.
 11. Add a **Cut**. Again its **Tool** is the node before it, the bore, and its **Target** the solid above that, the join
     (node 4): the bore is cut from the bracket.
@@ -67,7 +67,7 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 
 ## The slot
 
-13. Add a **Box**, `40` × `6` × `20`, named `slot`, its **Origin** **Centre**, so it too goes right through.
+13. Add a **Box**, `40` × `6` × `20`, named `slot`, its **Align** **Centre**, so it too goes right through.
 14. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
 15. Add a **Cut**. Its tool is the moved slot and its target the rounded bracket (node 7), the nearest solid above that
     isn't the slot or its move. Name it `bracket`.

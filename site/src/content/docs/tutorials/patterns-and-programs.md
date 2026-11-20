@@ -12,7 +12,7 @@ a **function**, a few nodes become one operation of your own. About twenty minut
 ## A row of holes with a pattern
 
 1. Start a new graph and add a **Box**, `90` × `24` × `6`, named `plate`.
-2. Add a **Cylinder**, **Diameter** `6`, **Height** `20`, its **Origin** **Centre**, so it goes through the plate.
+2. Add a **Cylinder**, **Diameter** `6`, **Height** `20`, its **Align** **Centre**, so it goes through the plate.
 3. Add a **Move**, **By** `-36`, `0`, `0`: the first hole's place, near the left end.
 4. Add a **Pattern in a line**: **Step** `18`, `0`, `0`, **Count** `5`. Set **Result** to **Cut** and **Target**
    to `plate`.

@@ -7,7 +7,7 @@ sidebar:
 
 Several operations work about a plane or an axis: [Mirror](/swarf/reference/operations/patterns/op-mirror/),
 [Split](/swarf/reference/operations/features/op-split/), [Draft](/swarf/reference/operations/features/op-draft/) and
-[Place](/swarf/reference/operations/sketches/sketch-place/) take a **plane**;
+[Place](/swarf/reference/operations/sketches/sketch-place/) take a **plane**, and so do a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) and [Text](/swarf/reference/operations/sketches/sketch-text/), which are drawn on one;
 [Rotate](/swarf/reference/operations/placing/op-rotate/),
 [Revolve](/swarf/reference/operations/features/op-revolve/) and
 [Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) take an **axis**.
@@ -55,7 +55,7 @@ circle's edge where an axis goes, a flat face where an axis goes.
 
 ## How a face stands for a plane
 
-A plane has an origin and directions in it, X and Y, as well as a normal: a sketch placed on it is drawn in them. Swarf
+A plane has an origin and directions in it, X and Y, as well as a normal: a sketch on it is drawn in them, its own origin at the plane's. Swarf
 gives every face the same frame, by one rule, so a sketch lands where you expect and stays there when the model changes:
 
 - **The normal** is the face's, out of the solid.
@@ -72,4 +72,4 @@ selector of the face warns that its frame has turned; if it makes the face face 
 more than 30°), it warns of that.
 
 For a sketch at the face's own centre instead, put a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/)
-with its Origin at **The face's centre** between them.
+with its Origin at **The face's centre** between them, and give it as the sketch's Plane: the sketch's origin is then at the face's centre.
