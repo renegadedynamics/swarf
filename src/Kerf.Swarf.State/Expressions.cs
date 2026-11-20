@@ -1133,6 +1133,8 @@ public static partial class Expressions
                 return Write(graph, from, p.Root, 7) + string.Concat(p.Steps.Select(s => s.ToString()));
             case Input i:
                 return i.Name;
+            case Missing m:
+                return $"(missing: was {m.Was})";
             case LoopVariable v:
                 return from is { } here && Tree.Loops(graph, here).FirstOrDefault()?.Id == v.Loop
                     ? "pass"

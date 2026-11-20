@@ -31,15 +31,17 @@ public sealed class RowTextTests
     private static Node Cut(Node target, Node tool) => Node.Create("op.cut", 1, ("target", Ref(target.Id)), ("tool", Ref(tool.Id)));
 
     [Theory]
-    [InlineData("plate", "Cut: tool cyl", "Cut: target cyl, tool plate", "Cut: tool plate")]
-    [InlineData(null, "Cut: tool cyl", "Cut: target cyl, tool the node before", "Cut: tool the node before")]
+    [InlineData("plate", "Cut: target plate, tool cyl", "Cut: target cyl", "Cut: target plate")]
+    [InlineData(null, "Cut: target the node before, tool cyl", "Cut: target cyl", "Cut: target the node before")]
     public void A_cuts_row_says_which_solid_is_the_target_and_which_the_tool(string? name, string targetBefore, string toolBefore, string bothBefore)
     {
+        // Rewritten with D2's defaults (F3b): a Cut's lead is its tool, where it was its target, so it is the tool that
+        // the row leaves out when it is the node before, as a new Cut's is.
         var plate = Plate(name);
         string Of(Node cut) => Row(Graph.Of(Cylinder, plate, cut), cut);
 
-        Assert.Equal(targetBefore, Of(Cut(plate, Cylinder)));  // the lead, the target, is the node before: left out
-        Assert.Equal(toolBefore, Of(Cut(Cylinder, plate)));    // the tool is the node before: written, as it isn't the lead
+        Assert.Equal(targetBefore, Of(Cut(plate, Cylinder)));  // the target is the node before: written, as it isn't the lead
+        Assert.Equal(toolBefore, Of(Cut(Cylinder, plate)));    // the lead, the tool, is the node before: left out
         Assert.Equal(bothBefore, Of(Cut(plate, plate)));
         Assert.NotEqual(Of(Cut(plate, Cylinder)), Of(Cut(Cylinder, plate)));
     }
@@ -53,8 +55,9 @@ public sealed class RowTextTests
 
         var a = SketchCut(slot, outline);
         var b = SketchCut(outline, slot);
-        Assert.Equal("Sketch cut: tool outline", Row(Graph.Of(outline, slot, a), a));
-        Assert.Equal("Sketch cut: sketch outline, tool slot", Row(Graph.Of(outline, slot, b), b));
+        // The tool leads, as a Cut's does (F3b): where it is the node before, it is the one left out.
+        Assert.Equal("Sketch cut: sketch slot, tool outline", Row(Graph.Of(outline, slot, a), a));
+        Assert.Equal("Sketch cut: sketch outline", Row(Graph.Of(outline, slot, b), b));
     }
 
     [Fact]
