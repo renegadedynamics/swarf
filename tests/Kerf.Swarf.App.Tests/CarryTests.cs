@@ -66,26 +66,33 @@ public sealed class CarryTests
         Assert.Equal(((PartValue)before[cut.Id]).Part.Volume, ((PartValue)after[cut.Id]).Part.Volume);
     }
 
+    // Rewritten for F4 (was On_its_own_it_cant_reach_what_it_uses_from_inside, moved alone): a box has no base, so it
+    // can't be spliced, and is told to move without Shift.
     [Fact]
-    public void On_its_own_it_cant_reach_what_it_uses_from_inside()
+    public void A_node_with_no_base_cant_be_spliced_into_a_group()
     {
         var group = Group("parts");
         var size = Number("size", 10);
         var plate = Box("plate", new NodeReference(size.Id));
-        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Relink);
+        var outcome = Moves.Into(State(group, size, plate), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Splice);
         Assert.False(outcome.Moved);
-        Assert.Contains("plate uses size", outcome.Refused);
+        Assert.Contains("can't be spliced", outcome.Refused);
     }
 
+    // Rewritten for F4 (was Nodes_working_on_it_as_the_node_before_go_in_with_it): a run doesn't move as one. Going up,
+    // the plate brings what it uses, not what uses it; the fillet reaches it in the group by its path.
     [Fact]
-    public void Nodes_working_on_it_as_the_node_before_go_in_with_it()
+    public void Going_up_into_a_group_what_uses_it_stays_and_reaches_it_by_its_path()
     {
         var group = Group("parts");
         var plate = Box("plate", Mm(10));
         var fillet = Fillet(plate);
-        var outcome = Moves.Into(State(group, plate, fillet), plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
+        var s = State(group, plate, fillet);
+        var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
-        Assert.Equal([plate.Id, fillet.Id], Inside(outcome.State.Graph, group.Id));
+        Assert.Equal([plate.Id], Inside(outcome.State.Graph, group.Id));
+        Assert.Equal(new PathReference(new NodeReference(group.Id), [new NameStep("plate")]), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Empty(References.InputsChanged(s.Graph, outcome.State.Graph));
     }
 
     [Fact]
@@ -96,7 +103,7 @@ public sealed class CarryTests
         var cut = Cut(new NodeReference(plate.Id));
         var group = Group("parts");
         var s = State(plate, between, cut, group);
-        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Relink).Moved);
+        Assert.False(Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Splice).Moved);
 
         var outcome = Moves.Into(s, plate.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
@@ -104,15 +111,18 @@ public sealed class CarryTests
         Assert.Equal([between.Id, group.Id], outcome.State.Graph.Nodes.Select(n => n.Id));
     }
 
+    // Rewritten for F4 (was Dragged_down_it_brings_the_node_before_that_it_works_on): going down, the fillet pushes what
+    // uses it, and the plate it works on stays above, where it still sees it.
     [Fact]
-    public void Dragged_down_it_brings_the_node_before_that_it_works_on()
+    public void Dragged_down_it_leaves_the_node_before_that_it_works_on()
     {
         var plate = Box("plate", Mm(10));
         var fillet = Fillet(plate);
         var group = Group("parts");
         var outcome = Moves.Into(State(plate, fillet, group), fillet.Id, new Slot(group.Id, "nodes", 0), MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
-        Assert.Equal([plate.Id, fillet.Id], Inside(outcome.State.Graph, group.Id));
+        Assert.Equal([fillet.Id], Inside(outcome.State.Graph, group.Id));
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
     }
 
     [Fact]
@@ -123,7 +133,7 @@ public sealed class CarryTests
         var keep = Number("thickness", 2);
         var group = Group("parts", plate, keep, cut);
         var s = State(group);
-        Assert.False(Moves.Out(s, plate.Id, MoveMode.Relink).Moved);
+        Assert.False(Moves.Out(s, plate.Id, MoveMode.Splice).Moved);
 
         var outcome = Moves.Out(s, plate.Id, MoveMode.Carry);
         Assert.True(outcome.Moved, outcome.Refused);
@@ -144,15 +154,17 @@ public sealed class CarryTests
         Assert.Equal([other.Id], Inside(outcome.State.Graph, group.Id));
     }
 
+    // Rewritten for F4 (was A_carry_that_would_change_what_a_node_uses_is_refused): into a list, the list gains an item.
+    // No input changes, so it moves, and what the list gives is asked first.
     [Fact]
-    public void A_carry_that_would_change_what_a_node_uses_is_refused()
+    public void A_carry_that_changes_what_a_block_gives_is_asked()
     {
-        // Into a list, the list gains items: its value changes, which carrying never does.
         var list = List("parts");
         var plate = Box("plate", Mm(10));
         var outcome = Moves.Into(State(list, plate), plate.Id, new Slot(list.Id, "items", 0), MoveMode.Carry);
-        Assert.False(outcome.Moved);
-        Assert.Contains("Hold Shift", outcome.Refused);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal("Move plate? parts will have 1 item.", outcome.Question);
+        Assert.Equal([list.Id], outcome.Changed);
     }
 
     [Fact]
@@ -185,10 +197,12 @@ public sealed class RelationTests
         var r = Relations.Of(Graph.Of(size, half, box, fillet, again, between, cut, after), box.Id);
         Assert.Equal(Relation.UsesDirect, r[half.Id]);
         Assert.Equal(Relation.UsesIndirect, r[size.Id]);
-        Assert.Equal(Relation.AboveDirect, r[fillet.Id]);  // works on the box, straight after it
-        Assert.Equal(Relation.AboveIndirect, r[again.Id]); // further along the run
+        Assert.Equal(Relation.JoinedDirect, r[fillet.Id]);  // works on the box, straight after it
+        Assert.Equal(Relation.JoinedIndirect, r[again.Id]); // further along the run
         Assert.False(r.ContainsKey(between.Id));
-        Assert.Equal(Relation.UsedByDirect, r[cut.Id]); // uses the fillet, in the box's run, from further away
-        Assert.Equal(Relation.UsedByIndirect, r[after.Id]); // works on the cut
+        // Rewritten for F4 (was UsedByDirect: links were counted for the whole run, which moved as one): the cut uses
+        // the box through the fillet, so indirectly, as what follows it.
+        Assert.Equal(Relation.UsedByIndirect, r[cut.Id]);
+        Assert.Equal(Relation.UsedByIndirect, r[after.Id]);
     }
 }

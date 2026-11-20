@@ -7,10 +7,9 @@ using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
-/// <summary>Reordering nodes within a block (release-0.2.0.md): no move leaves the graph invalid, and the mode says what
-/// may change: nothing while carrying what must come (Carry), or, moved alone, what the nodes that work on the node
-/// before them work on (Relink). Inputs are references by id (docs/format-4.md, D1): a node "works on the node before"
-/// when its lead, or another solid it takes, refers to that node.</summary>
+/// <summary>Reordering nodes within a block (release-0.2.0.md; F4 of docs/format-4.md): no move leaves a reference a node
+/// can't see. A plain move (Carry) never changes what a node uses, carrying by real dependencies alone; a splice (Shift)
+/// is a delete's hand-on and an add's lead and timeline, asked first.</summary>
 public sealed class MoveTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
@@ -35,74 +34,111 @@ public sealed class MoveTests
 
     private static string[] Order(AppState s) => [.. s.Graph.Nodes.Select(n => n.Name ?? n.Operation)];
 
+    private static Node Named(Node node, string name) => node.WithName(name);
+
+    // Rewritten for F4 (was On_its_own_it_swaps_nodes_that_dont_depend_on_each_other_with_nothing_to_ask): moved alone
+    // is now a plain move.
     [Fact]
-    public void On_its_own_it_swaps_nodes_that_dont_depend_on_each_other_with_nothing_to_ask()
+    public void A_plain_move_swaps_nodes_that_dont_depend_on_each_other_with_nothing_to_ask()
     {
         var a = Number("a");
         var b = Number("b");
-        var outcome = Moves.Step(State(a, b), b.Id, -1, MoveMode.Relink);
+        var outcome = Moves.Step(State(a, b), b.Id, -1, MoveMode.Carry);
         Assert.True(outcome.Moved);
-        Assert.Empty(outcome.Relinked);
+        Assert.Null(outcome.Question);
         Assert.Equal(["b", "a"], Order(outcome.State));
         Assert.Equal(b.Id, outcome.State.Selected);
         Assert.True(outcome.State.CanUndo); // one undo step
     }
 
+    // Rewritten for F4 (was On_its_own_it_stops_above_a_node_it_uses_by_name and
+    // No_mode_lets_a_named_reference_end_up_below_what_it_names): neither way of moving puts a node above what it uses.
     [Fact]
-    public void On_its_own_it_stops_above_a_node_it_uses_by_name()
+    public void No_move_lets_a_reference_end_up_below_what_it_names()
     {
         var a = Number("a");
         var box = Box("plate", new NodeReference(a.Id));
-        var outcome = Moves.Step(State(a, box), box.Id, -1, MoveMode.Relink);
-        Assert.False(outcome.Moved);
-        Assert.Contains("plate uses a", outcome.Refused);
+        var carried = Moves.Step(State(a, box), box.Id, -1, MoveMode.Carry);
+        Assert.False(carried.Moved);
+        Assert.Contains("as high as what it uses", carried.Refused);
+
+        // Spliced above its tool, a cut would use the tool from above it: refused, saying so.
+        var plate = Box("plate");
+        var hole = Cylinder("hole");
+        var cut = Make("op.cut", "cut", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(hole.Id)));
+        var spliced = Moves.Step(State(plate, hole, cut), cut.Id, -1, MoveMode.Splice);
+        Assert.False(spliced.Moved);
+        Assert.Contains("cut uses hole, which would be below it", spliced.Refused);
     }
 
+    // Rewritten for F4 (was On_its_own_it_comes_between_a_node_and_the_one_working_on_it_saying_so, which re-linked the
+    // fillet onto the boss): a plain move changes nothing; the rail goes and the fillet's row names the plate.
     [Fact]
-    public void On_its_own_it_comes_between_a_node_and_the_one_working_on_it_saying_so()
+    public void A_node_moved_between_a_node_and_the_one_working_on_it_changes_neither()
     {
-        // The fillet works on the plate, the node before it: with the boss put between them, alone, it works on the
-        // boss, as Shift has always meant, and the move says so. Its inputs are references, to the boss now.
         var plate = Box("plate");
         var fillet = Fillet(plate);
         var boss = Cylinder("boss");
-        var outcome = Moves.Step(State(plate, fillet, boss), boss.Id, -1, MoveMode.Relink);
+        var s = State(plate, fillet, boss);
+        var outcome = Moves.Step(s, boss.Id, -1, MoveMode.Carry);
         Assert.True(outcome.Moved);
-        Assert.Equal([fillet.Id], outcome.Relinked);
-        Assert.Equal(new NodeReference(boss.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(["plate", "boss", "op.fillet"], Order(outcome.State));
+        Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal([plate.Id], Moves.Run(outcome.State.Graph, plate.Id)); // the rail is a picture: it goes
     }
 
+    // Rewritten for F4 (was On_its_own_a_node_left_first_with_nothing_before_it_has_its_input_taken_away_and_says_what_it_needs):
+    // the question F4 closes, an input taken away in silence, now can't arise: a splice with nothing to work on is refused.
     [Fact]
-    public void On_its_own_a_node_left_first_with_nothing_before_it_has_its_input_taken_away_and_says_what_it_needs()
+    public void A_splice_with_nothing_above_that_fits_its_base_is_refused_saying_why()
     {
-        // The fillet, moved alone above the plate it worked on, has no node before it: the input is missing, never left
-        // pointing at a node now below it, and never pointed at something else.
         var plate = Box("plate");
         var fillet = Fillet(plate);
-        var outcome = Moves.Step(State(plate, fillet), fillet.Id, -1, MoveMode.Relink);
-        Assert.True(outcome.Moved);
-        Assert.Equal([fillet.Id], outcome.Relinked);
-        Assert.False(outcome.State.Graph[fillet.Id].Arguments.ContainsKey("shape"));
+        var outcome = Moves.Step(State(plate, fillet), fillet.Id, -1, MoveMode.Splice);
+        Assert.False(outcome.Moved);
+        Assert.Contains("nothing above it there gives what its shape takes", outcome.Refused);
     }
 
     [Fact]
-    public void Carry_moves_a_chain_of_nodes_each_working_on_the_one_before_as_one_and_keeps_the_graph()
+    public void A_node_with_no_base_cant_be_spliced_and_is_told_to_move_without_Shift()
+    {
+        var boss = Cylinder("boss");
+        var outcome = Moves.Step(State(Box("plate"), boss), boss.Id, -1, MoveMode.Splice);
+        Assert.False(outcome.Moved);
+        Assert.Contains("can't be spliced", outcome.Refused);
+        Assert.Contains("without Shift", outcome.Refused);
+    }
+
+    // Rewritten for F4 (was Carry_moves_a_chain_of_nodes_each_working_on_the_one_before_as_one_and_keeps_the_graph): a
+    // run no longer moves as one; what moves with a node is what it uses (up) or what uses it (down).
+    [Fact]
+    public void A_plain_move_carries_by_what_is_used_not_by_runs()
     {
         var plate = Box("plate");
         var fillet = Fillet(plate);
         var boss = Cylinder("boss");
         var raised = Move(boss);
         var s = State(plate, fillet, boss, raised);
-        var outcome = Moves.Step(s, boss.Id, -1, MoveMode.Carry);
-        Assert.True(outcome.Moved);
-        Assert.Equal(["boss", "op.move", "plate", "op.fillet"], Order(outcome.State));
-        Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
 
-        // And back down, carried the same way.
-        var back = Moves.Step(outcome.State, boss.Id, 1, MoveMode.Carry);
-        Assert.Equal(["plate", "op.fillet", "boss", "op.move"], Order(back.State));
-        // Every input as it was, and nothing named: each node still comes straight after what it works on.
-        Assert.All(back.State.Graph.Nodes, n => Assert.True(n.Name == s.Graph[n.Id].Name && n.Arguments.SequenceEqual(s.Graph[n.Id].Arguments)));
+        // The boss needs nothing: up past the fillet alone, its move staying where it was.
+        var outcome = Moves.Step(s, boss.Id, -1, MoveMode.Carry);
+        Assert.Equal(["plate", "boss", "op.fillet", "op.move"], Order(outcome.State));
+        // The move needs the boss, which is above it: up past the fillet.
+        var again = Moves.Step(outcome.State, raised.Id, -1, MoveMode.Carry);
+        Assert.Equal(["plate", "boss", "op.move", "op.fillet"], Order(again.State));
+        // The fillet down: nothing needs it, so it goes alone, and the plate stays.
+        var down = Moves.Step(s, fillet.Id, 1, MoveMode.Carry);
+        Assert.Equal(["plate", "boss", "op.fillet", "op.move"], Order(down.State));
+        // The plate down: the fillet needs it, so the fillet is pushed down with it.
+        var pushed = Moves.Step(s, plate.Id, 1, MoveMode.Carry);
+        Assert.Equal(["boss", "plate", "op.fillet", "op.move"], Order(pushed.State));
+
+        foreach (var after in new[] { outcome, again, down, pushed })
+        {
+            Assert.Empty(Moves.Changed(s.Graph, after.State.Graph));
+            Assert.All(after.State.Graph.Nodes, n => Assert.True(n.Arguments.SequenceEqual(s.Graph[n.Id].Arguments)));
+        }
     }
 
     [Fact]
@@ -133,64 +169,67 @@ public sealed class MoveTests
         Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
     }
 
+    // Rewritten for F4 (was Relink_moves_the_node_alone_and_says_whose_input_changes): worked case 10 of
+    // docs/format-4.md, in its words.
     [Fact]
-    public void Relink_moves_the_node_alone_and_says_whose_input_changes()
+    public void Case_10_a_splice_hands_on_what_used_it_and_takes_the_place_of_what_is_before_it_asking_first()
     {
+        var cylinder = Cylinder("cylinder1");
         var plate = Box("plate");
-        var fillet = Fillet(plate);
-        var boss = Cylinder("boss");
-        var raised = Move(boss);
-        var outcome = Moves.Step(State(plate, fillet, boss, raised), boss.Id, -1, MoveMode.Relink);
-        Assert.True(outcome.Moved);
-        Assert.Equal(["plate", "boss", "op.fillet", "op.move"], Order(outcome.State));
-        Assert.Equal(new HashSet<NodeId> { fillet.Id, raised.Id }, outcome.Relinked.ToHashSet()); // each now works on another
-        Assert.Equal(new NodeReference(boss.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
-        Assert.Equal(new NodeReference(fillet.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
+        var cut = Make("op.cut", "cut1", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(cylinder.Id)));
+        var fillet = Named(Fillet(cut), "fillet1");
+        var s = State(cylinder, plate, cut, fillet);
+        var outcome = Moves.Step(s, fillet.Id, -1, MoveMode.Splice);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal(["cylinder1", "plate", "fillet1", "cut1"], Order(outcome.State));
+        var graph = outcome.State.Graph;
+        Assert.Equal(new NodeReference(plate.Id), graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(fillet.Id), graph[cut.Id].Arguments["target"]);
+        Assert.Equal(new NodeReference(cylinder.Id), graph[cut.Id].Arguments["tool"]);
+        Assert.True(outcome.Spliced);
+        Assert.Equal("Splice fillet1? fillet1 will round plate; cut1 will cut from fillet1.", outcome.Question);
+        Assert.Equal(new HashSet<NodeId> { fillet.Id, cut.Id }, outcome.Changed.ToHashSet());
+        Assert.Single(outcome.State.History.Undo);
+        // Said, where it isn't asked ("Don't ask again"): what each input now uses.
+        Assert.Equal("1 input now uses plate: fillet1. 1 input now uses fillet1: cut1's target.", Telling.Text(graph, Registry.Default, outcome.State.Told!));
     }
 
+    // Rewritten for F4 (was A_first_node_that_works_on_what_its_block_starts_from_stays_first): what the block works on is
+    // a reference to its owner, kept wherever the node is, so nothing pins it first. That the loop's body then gives
+    // another node is asked.
     [Fact]
-    public void No_mode_lets_a_named_reference_end_up_below_what_it_names()
+    public void A_first_node_that_works_on_what_its_block_starts_from_moves_and_its_block_giving_another_is_asked()
     {
-        var a = Number("a");
-        var box = Box("plate", new NodeReference(a.Id));
-        var outcome = Moves.Step(State(a, box), box.Id, -1, MoveMode.Relink);
-        Assert.False(outcome.Moved);
-        Assert.Contains("which would be below it", outcome.Refused);
-    }
-
-    [Fact]
-    public void A_first_node_that_works_on_what_its_block_starts_from_stays_first()
-    {
-        // A loop's body: its first node cuts from the running result, by a reference to the loop.
         var plate = Box("plate");
         var loop = Node.Create(Flow.Repeat, 1, ("from", new NodeReference(plate.Id))).WithName("drill");
-        var cut = Make("op.cut", null, ("target", new NodeReference(loop.Id)), ("tool", Mm(1)));
+        var cut = Make("op.cut", "pass", ("target", new NodeReference(loop.Id)), ("tool", Mm(1)));
         var hole = Cylinder("hole");
         loop = loop.WithBlocks(Block.Of("body", cut, hole));
         var s = State(plate, loop);
         var outcome = Moves.Step(s, cut.Id, 1, MoveMode.Carry);
-        Assert.False(outcome.Moved);
-        Assert.Contains("stays first", outcome.Refused);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal(new NodeReference(loop.Id), outcome.State.Graph[cut.Id].Arguments["target"]);
+        Assert.Empty(References.InputsChanged(s.Graph, outcome.State.Graph));
+        Assert.Equal("Move pass? each pass of drill will give pass instead.", outcome.Question);
+        Assert.Equal([loop.Id], outcome.Changed);
     }
 
+    // Rewritten for F4 (was A_drop_on_its_own_checks_where_the_node_ends_not_the_steps_between): a spliced drop goes
+    // straight where it is let go; with nothing changed, nothing is asked.
     [Fact]
-    public void A_drop_on_its_own_checks_where_the_node_ends_not_the_steps_between()
+    public void A_spliced_drop_goes_straight_there_and_asks_nothing_where_nothing_changes()
     {
+        var plate = Box("plate");
         var a = Number("a");
         var b = Number("b");
-        var c = Number("c");
-        var s = State(a, b, c);
-        var outcome = Moves.To(s, c.Id, 0, MoveMode.Relink);
-        Assert.Equal(["c", "a", "b"], Order(outcome.State));
-        Assert.Empty(outcome.Relinked);
-        Assert.Single(outcome.State.History.Undo); // one undo step
-
-        // Dropped first, the box would end above x, which it uses by name: never allowed.
-        var x = Number("x");
-        var box = Box("box", new NodeReference(x.Id));
-        var refused = Moves.To(State(x, Number("y"), box), box.Id, 0, MoveMode.Relink);
-        Assert.False(refused.Moved);
-        Assert.Contains("can't go there", refused.Refused);
+        var fillet = Named(Fillet(plate), "eased");
+        var s = State(plate, a, b, fillet);
+        var outcome = Moves.To(s, fillet.Id, 1, MoveMode.Splice);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal(["plate", "eased", "a", "b"], Order(outcome.State));
+        Assert.Null(outcome.Question); // its base is still the plate, by rule 1, which steps over numbers
+        Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
+        Assert.Single(outcome.State.History.Undo);
     }
 
     [Fact]
@@ -208,18 +247,19 @@ public sealed class MoveTests
         Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
     }
 
+    // Rewritten for F4 (was A_re_linked_drop_says_whose_input_changes): a splice to the end hands its user its base and
+    // works on what is before it there.
     [Fact]
-    public void A_re_linked_drop_says_whose_input_changes()
+    public void A_spliced_drop_hands_its_users_its_base_and_works_on_the_node_before_it()
     {
         var plate = Box("plate");
-        var fillet = Fillet(plate);
-        var boss = Cylinder("boss");
-        var raised = Move(boss);
-        var outcome = Moves.To(State(plate, fillet, boss, raised), boss.Id, 0, MoveMode.Relink);
-        Assert.Equal(["boss", "plate", "op.fillet", "op.move"], Order(outcome.State));
-        Assert.Equal([raised.Id], outcome.Relinked); // the move now works on the fillet
-        Assert.Equal(new NodeReference(fillet.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
-        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        var fillet = Named(Fillet(plate), "eased");
+        var raised = Named(Move(fillet), "raised");
+        var outcome = Moves.To(State(plate, fillet, raised), fillet.Id, 2, MoveMode.Splice);
+        Assert.Equal(["plate", "raised", "eased"], Order(outcome.State));
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[raised.Id].Arguments["shape"]);
+        Assert.Equal(new NodeReference(raised.Id), outcome.State.Graph[fillet.Id].Arguments["shape"]);
+        Assert.Equal("Splice eased? eased will round raised; raised will move plate.", outcome.Question);
     }
 
     [Fact]
@@ -230,37 +270,35 @@ public sealed class MoveTests
         Assert.Contains("already first", outcome.Refused);
     }
 
+    // Rewritten for F4 (was A_first_node_working_on_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses):
+    // nothing is pinned first; the branch giving another node is asked.
     [Fact]
-    public void A_first_node_working_on_what_the_block_starts_from_is_named_as_the_reason_not_what_the_mover_uses()
+    public void In_a_branch_a_node_goes_above_the_first_and_the_branch_giving_another_node_is_asked()
     {
-        // In an if's branch: the fillet works on what the if is given, and a group after it can't be carried above it.
         var plate = Box("plate");
         var test = Node.Create(Flow.If, 1, ("from", new NodeReference(plate.Id))).WithName("test");
-        var fillet = Fillet(test);
+        var fillet = Named(Fillet(test), "eased");
         var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes"));
         var outcome = Moves.Step(State(plate, test.WithBlocks(Block.Of("then", fillet, group), Block.Of("else"))), group.Id, -1, MoveMode.Carry);
-        Assert.False(outcome.Moved);
-        Assert.Contains("stays first", outcome.Refused);
-        Assert.DoesNotContain("what it uses", outcome.Refused);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal("Move g? test's then branch will give eased instead.", outcome.Question);
     }
 
+    // Rewritten for F4 (was A_named_reference_to_the_node_before_joins_as_any_does_and_one_further_away_never_follows_the_order):
+    // no input follows the order at all.
     [Fact]
-    public void A_named_reference_to_the_node_before_joins_as_any_does_and_one_further_away_never_follows_the_order()
+    public void A_node_moved_between_a_node_and_its_users_changes_none_of_them()
     {
-        // Two cuts of the same plate. The first comes straight after the plate, so it is joined to it; the second
-        // refers to it from further away. Moving the hole between the plate and the first cut, alone, re-links that cut
-        // and never the second: only what works on the node before follows the order.
         var plate = Box("plate");
         var first = Make("op.cut", "first", ("target", new NodeReference(plate.Id)), ("tool", Mm(1)));
         var second = Make("op.cut", "second", ("target", new NodeReference(plate.Id)), ("tool", Mm(1)));
         var hole = Cylinder("hole");
         var s = State(plate, first, second, hole);
         Assert.Equal([plate.Id, first.Id], Moves.Run(s.Graph, plate.Id));
-        var outcome = Moves.To(s, hole.Id, 1, MoveMode.Relink);
+        var outcome = Moves.To(s, hole.Id, 1, MoveMode.Carry);
         Assert.Equal(["plate", "hole", "first", "second"], Order(outcome.State));
-        Assert.Equal([first.Id], outcome.Relinked);
-        Assert.Equal(new NodeReference(hole.Id), outcome.State.Graph[first.Id].Arguments["target"]);
-        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[second.Id].Arguments["target"]);
+        Assert.Empty(Moves.Changed(s.Graph, outcome.State.Graph));
+        Assert.Equal(new NodeReference(plate.Id), outcome.State.Graph[first.Id].Arguments["target"]);
     }
 }
 
@@ -289,8 +327,10 @@ public sealed class MoveUiTests
     private static void Press(Avalonia.Controls.Window window, Avalonia.Input.Key key, Avalonia.Input.RawInputModifiers modifiers) =>
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, key, modifiers, key == Avalonia.Input.Key.Up ? Avalonia.Input.PhysicalKey.ArrowUp : Avalonia.Input.PhysicalKey.ArrowDown, null);
 
+    // Rewritten for F4 (was Alt_up_carries_and_Shift_moves_it_alone_asking_before_re_linking_unless_told_not_to): Alt
+    // carries by what is used, a step at a time; Shift splices, asked first unless told not to.
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task Alt_up_carries_and_Shift_moves_it_alone_asking_before_re_linking_unless_told_not_to()
+    public async Task Alt_up_carries_and_Shift_splices_asking_first_unless_told_not_to()
     {
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
@@ -299,6 +339,7 @@ public sealed class MoveUiTests
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet")); // works on the box, the node before it
+        var fillet = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
         await Settle(view);
         var cylinder = view.Store.State.Selected!.Value;
@@ -306,10 +347,15 @@ public sealed class MoveUiTests
         var shift = alt | Avalonia.Input.RawInputModifiers.Shift;
         var ctrl = alt | (OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control);
 
-        // Plain Alt carries: it passes the box and its fillet together, and back again.
+        // Plain Alt carries: the cylinder needs nothing, so it passes the fillet, then the box; and back down.
+        Press(window, Avalonia.Input.Key.Up, alt);
+        await Settle(view);
+        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[1].Id);
         Press(window, Avalonia.Input.Key.Up, alt);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[0].Id);
+        Press(window, Avalonia.Input.Key.Down, alt);
+        await Settle(view);
         Press(window, Avalonia.Input.Key.Down, alt);
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
@@ -319,25 +365,31 @@ public sealed class MoveUiTests
         await Settle(view);
         Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
 
-        // Alone (Shift), coming between the box and the fillet re-links the fillet: asked first.
-        Press(window, Avalonia.Input.Key.Up, shift);
+        // The fillet spliced down past the cylinder would round the cylinder: asked first.
+        view.Store.Dispatch(s => Commands.Select(s, fillet));
         await Settle(view);
-        Assert.Contains("Re-link?", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
-        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id); // not until asked
+        Press(window, Avalonia.Input.Key.Down, shift);
+        await Settle(view);
+        var question = Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text;
+        Assert.StartsWith("Splice ", question);
+        Assert.Contains("will round", question);
+        Assert.Equal(fillet, view.Store.State.Graph.Nodes[1].Id); // not until asked
         Find<Avalonia.Controls.CheckBox>(view, "BannerDontAsk").IsChecked = true;
         Find<Avalonia.Controls.Button>(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
         await Settle(view);
-        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[1].Id);
+        Assert.Equal(fillet, view.Store.State.Graph.Nodes[2].Id);
+        Assert.Equal(new NodeReference(cylinder), view.Store.State.Graph[fillet].Arguments["shape"]);
 
-        // Not asked again: the next re-link happens straight away.
-        Press(window, Avalonia.Input.Key.Down, shift);
-        await Settle(view);
-        Assert.Equal(cylinder, view.Store.State.Graph.Nodes[2].Id);
-
-        view.AskAgain();
+        // Not asked again: the next splice happens straight away, and what it changed is said instead.
         Press(window, Avalonia.Input.Key.Up, shift);
         await Settle(view);
-        Assert.Contains("Re-link?", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
+        Assert.Equal(fillet, view.Store.State.Graph.Nodes[1].Id);
+        Assert.Contains("now uses", Find<Avalonia.Controls.TextBlock>(view, "ToldText").Text);
+
+        view.AskAgain();
+        Press(window, Avalonia.Input.Key.Down, shift);
+        await Settle(view);
+        Assert.StartsWith("Splice ", Find<Avalonia.Controls.TextBlock>(view, "BannerText").Text);
         window.Close();
     }
 }
@@ -442,6 +494,11 @@ public sealed class DragUiTests
         // further (further up would push it out past the group's top).
         await Drag(view, window, At(window, row, 300, row.Bounds.Height / 2), At(window, row, into, row.Bounds.Height / 2 - 18),
             via: At(window, row, into, row.Bounds.Height / 2));
+        // Rewritten for F4: the plate becomes the group's shape, which until F4 changed in silence; now it is asked.
+        Assert.Equal("Move plate? parts's shape will be plate instead.",
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.TextBlock>().First(t => t.Name == "BannerText").Text);
+        Named(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        await Settle(view);
         var graph = view.Store.State.Graph;
         Assert.Equal([group.Id], graph.Nodes.Select(n => n.Id));
         Assert.Equal([size.Id, plate.Id], graph[group.Id].Blocks[0].Nodes.Select(n => n.Id));
@@ -657,37 +714,39 @@ public sealed class DragUiTests
     private static string LegendText(Avalonia.Visual root) =>
         string.Join(" / ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(Named(root, "Legend")).OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text));
 
+    // Rewritten for F4 (was Shift_pressed_while_dragging_moves_it_alone_at_once_showing_what_would_change_and_asking_on_release,
+    // which re-linked): held, Shift splices, showing what would change and asking on release.
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task Shift_pressed_while_dragging_moves_it_alone_at_once_showing_what_would_change_and_asking_on_release()
+    public async Task Shift_pressed_while_dragging_splices_at_once_showing_what_would_change_and_asking_on_release()
     {
         var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var plate = Node.Create("part.box", 1).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
-        var boss = Node.Create("part.cylinder", 1).WithName("boss");
-        view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, fillet, boss) });
+        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", new Literal(new NumberValue(1, Dimension.Length)))).WithName("eased");
+        var raised = Node.Create("op.move", 1, ("shape", new NodeReference(fillet.Id))).WithName("raised");
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, fillet, raised) });
         await Settle(view);
 
-        var row = Named(view, "Node3");
+        var row = Named(view, "Node2");
         var from = At(window, row, 300, row.Bounds.Height / 2);
         var none = Avalonia.Input.RawInputModifiers.None;
         Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
         await Settle(view);
-        var up = from - new Avalonia.Point(0, 40);
-        await Move(view, window, from, from - new Avalonia.Point(0, 6));
+        var down = from + new Avalonia.Point(0, 40);
+        await Move(view, window, from, from + new Avalonia.Point(0, 6));
 
-        // Shift down, without moving: alone from now on, and the legend says what amber means.
+        // Shift down, without moving: spliced from now on, and the legend says what amber means.
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.LeftShift, Avalonia.Input.RawInputModifiers.Shift,
             Avalonia.Input.PhysicalKey.ShiftLeft, null);
         await Settle(view);
         Assert.Contains("will take a different input", LegendText(view));
 
-        // Pushed up one place, alone: between the plate and its fillet, which would now work on the boss (amber).
+        // Pushed down one place, spliced: past the move, which would be handed the plate (amber).
         for (var k = 1; k <= 20; k++)
         {
-            var at = from - new Avalonia.Point(0, 6) + (up - from + new Avalonia.Point(0, 6)) * (k / 20.0);
+            var at = from + new Avalonia.Point(0, 6) + (down - from - new Avalonia.Point(0, 6)) * (k / 20.0);
             Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, at, Avalonia.Input.RawInputModifiers.LeftMouseButton | Avalonia.Input.RawInputModifiers.Shift);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         }
@@ -696,14 +755,15 @@ public sealed class DragUiTests
         var tinted = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view.Graph).OfType<Avalonia.Controls.Border>()
             .Where(b => Equals(b.Tag, Tokens.Tint(Tokens.Warning))).ToList();
         Assert.Single(tinted);
-        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, up, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.Shift);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, down, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.Shift);
         await Settle(view);
-        Assert.Contains("Re-link?", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view).OfType<Avalonia.Controls.TextBlock>()
-            .First(t => t.Name == "BannerText").Text);
-        Assert.Equal(["plate", null, "boss"], view.Store.State.Graph.Nodes.Select(n => n.Name)); // not until asked
+        Assert.Equal("Splice eased? eased will round raised; raised will move plate.", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view)
+            .OfType<Avalonia.Controls.TextBlock>().First(t => t.Name == "BannerText").Text);
+        Assert.Equal(["plate", "eased", "raised"], view.Store.State.Graph.Nodes.Select(n => n.Name)); // not until asked
         Named(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
         await Settle(view);
-        Assert.Equal(["plate", "boss", null], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(["plate", "raised", "eased"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(new NodeReference(plate.Id), view.Store.State.Graph[raised.Id].Arguments["shape"]);
         window.Close();
     }
 

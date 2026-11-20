@@ -86,9 +86,10 @@ public static class Relations
         void Spread(IEnumerable<NodeId> direct, Func<NodeId, IEnumerable<NodeId>> next, Relation near, Relation far)
         {
             var todo = new Queue<NodeId>();
-            foreach (var d in direct.Where(d => !run.Contains(d)))
+            // The run's nodes keep their joined tint, but what goes through them is still followed.
+            foreach (var d in direct.Where(d => d != id))
             {
-                if (result.TryAdd(d, near) || result[d] is Relation.UsesIndirect or Relation.UsedByIndirect)
+                if (!run.Contains(d) && (result.TryAdd(d, near) || result[d] is Relation.UsesIndirect or Relation.UsedByIndirect))
                 {
                     result[d] = near;
                 }
@@ -101,9 +102,13 @@ public static class Relations
             {
                 foreach (var m in next(n))
                 {
-                    if (!run.Contains(m) && seen.Add(m))
+                    if (m != id && seen.Add(m))
                     {
-                        result.TryAdd(m, far);
+                        if (!run.Contains(m))
+                        {
+                            result.TryAdd(m, far);
+                        }
+
                         todo.Enqueue(m);
                     }
                 }

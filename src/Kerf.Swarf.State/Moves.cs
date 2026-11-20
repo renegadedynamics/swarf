@@ -1,5 +1,6 @@
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
@@ -291,7 +292,7 @@ public static class Moves
         if (lost.Count > 0)
         {
             var (user, target) = lost[0];
-            return new MoveOutcome(s, $"{name} can't move {where}: {Called(graph, user)} uses {Called(graph, target)}, and couldn't reach it there." +
+            return new MoveOutcome(s, $"{name} can't move {where}: {Called(graph, user)} uses {Called(graph, target)}, {Lost(moved, user, target)}." +
                                       (target == id ? Hint(graph, id) : ""), []);
         }
 
@@ -605,20 +606,22 @@ public static class Moves
             return new MoveOutcome(s, $"{name} can't go inside itself.", []);
         }
 
-        // Out, as a delete would take it: its users handed its base.
+        // Out, as a delete would take it: its users handed its base. Its own base is held apart until it is put in, as
+        // what it was can't always be reached from there, and is replaced in any case.
         var plan = Deleting.Plan(graph, Registry, id)!;
-        var put = Put(plan.After, [place.Node], owner, block, before, place.Function?.Id);
+        var oldBase = Chains.BaseOf(graph, Registry, place.Node)!.Value.Reference;
+        var held = place.Node with { Arguments = place.Node.Arguments.ToSchematiqDictionary(a => a.Key, a => Rebased(a.Value, oldBase, Held.Instance), StringComparer.Ordinal) };
+        var put = Put(plan.After, [held], owner, block, before, place.Function?.Id);
         var (moved, lost) = References.Rewrite(graph, put);
         if (lost.Count > 0)
         {
             var (user, target) = lost[0];
-            return new MoveOutcome(s, $"{name} can't be spliced {where}: {Called(graph, user)} uses {Called(graph, target)}, and couldn't reach it there.", []);
+            return new MoveOutcome(s, $"{name} can't be spliced {where}: {Called(graph, user)} uses {Called(graph, target)}, {Lost(put, user, target)}.", []);
         }
 
         // In, as an add would put it: its base what is before its new place.
         var at = moved.Find(id)!;
         var spot = Spot.Above(at);
-        var written = Chains.BaseOf(moved, Registry, at.Node)!.Value.Reference;
         var given = Commands.Swappable(operation) is var (tool, _) && at.Node.Arguments.GetValueOrDefault(tool) is { } toolArgument
             ? Chains.Target(moved, Registry, parameter, toolArgument, spot)
             : Chains.Above(moved, Registry, spot).FirstOrDefault(c => Chains.Fits(operation, parameter, c.Gives))?.Reference;
@@ -631,11 +634,11 @@ public static class Moves
         var node = at.Node;
         foreach (var (key, argument) in at.Node.Arguments)
         {
-            var now = Rebased(argument, written, given);
+            var now = Rebased(argument, Held.Instance, given);
             if (!ReferenceEquals(now, argument))
             {
                 node = node.WithArgument(key, now);
-                own.Add(new InputChange(id, key, argument, now));
+                own.Add(new InputChange(id, key, place.Node.Arguments[key], now));
             }
         }
 
@@ -689,6 +692,12 @@ public static class Moves
                 }
             }
         }
+    }
+
+    /// <summary>A spliced node's base while it is being put in: never in a graph a move returns.</summary>
+    private sealed record Held : Argument
+    {
+        public static Held Instance { get; } = new();
     }
 
     /// <summary>An argument with each plain use of the node's old base (its base input, and a selector's solid written
@@ -839,6 +848,11 @@ public static class Moves
 
         return null;
     }
+
+    // Why a reference a move would leave couldn't be written: what it names would be below it, or out of its sight
+    // (inside an if, a loop or a sketch it isn't in).
+    private static string Lost(Graph graph, NodeId user, NodeId target) =>
+        Below(graph, user, target) ? "which would be below it" : "and couldn't reach it there";
 
     // Whether a node comes after another in reading order (in the same graph or function).
     private static bool Below(Graph graph, NodeId from, NodeId target)
