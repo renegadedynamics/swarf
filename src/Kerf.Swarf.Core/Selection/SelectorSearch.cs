@@ -28,7 +28,7 @@ public static class SelectorSearch
         }
 
         // Kerf applies each selector before returning it; applying it again here, in Swarf's numbering, is the proof the
-        // viewer's picks and the selection agree (C17), which the warnings and fingerprints rely on.
+        // viewer's picks and the selection agree (C17), which the warnings and what a selector remembers rely on.
         var found = new List<SelectorSteps>();
         foreach (var selector in Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps))
         {
