@@ -34,8 +34,8 @@ Some sizes follow from others. Keep those in a second group, so it's clear which
 7. Pick one upright edge, **Select similar**, **Fillet**, as in [the bracket](/swarf/tutorials/a-bracket/), and set
    its **Radius** to `inputs.corner`.
 8. Add a **Cylinder**, **Diameter** `inputs.hole`, **Height** `derived.bore_length`, named `bore`, and set its
-   **Origin** to **Centre**, so it reaches through the plate both ways. A cylinder is sized by its diameter, the size you
-   measure with calipers.
+   **Origin** to **Centre**, so it comes out of the plate on both sides. A cylinder is sized by its diameter, the size you
+   measure with callipers.
 9. Add a **Cut**. Its **Tool** is the bore, the node before it, and its **Target** the fillet (node 4), the solid above
    it. Name it `spacer`.
 

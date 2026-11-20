@@ -51,7 +51,11 @@ public static class McpTools
         solid or a sketch, and give what they were given. Extrude takes a profile: a sketch, or faces of a solid;
         extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
         XY plane, centred over the origin; origin=centre centres it on the origin, as for a tool that goes right
-        through a part. Round ones are sized by diameter: a Cylinder's diameter, a Torus's ring and tube. An if,
+        through a part. Round ones are sized by diameter, as callipers measure them: a Cylinder's diameter, a Cone's
+        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube. A new Split's plane goes through the
+        middle of the solid. An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
+        refused naming what replaced it. A result that may not be what you meant warns, by code: read every warning in
+        the reply (a cut into pieces, a split or a mirror that changes nothing, an item of a list that missed). An if,
         a switch and a loop work on their From: an empty branch gives
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:

@@ -226,14 +226,25 @@ radius left = 8 mm                            # or a value written here
 
 ## Building blocks
 
-- **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (bottom and top
-  diameter, 0 for a point), `part.torus` (ring and tube diameter), `part.wedge` (a ramp: length, width, height, top length
-  from the -X end), each with `origin` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or a
-  sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
-  list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool
-  wasn't made from; an intersection that leaves nothing is an error); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
+- **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
+  bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
+  measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
+  length from the -X end), each with `origin` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  a sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
+  list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or
+  any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
+  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane).
+  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
+  sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
+  Symmetric).
+- **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
+  Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), an
+  item of a list that missed ("Item 1 of the tool cut nothing"), a Split whose plane misses (`swarf.split-nothing`), a
+  Mirror onto itself (`swarf.mirror-same`). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY
+  revolved about Z gives. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`

@@ -70,7 +70,9 @@ under its dates; read them through this glossary. New text uses the new words.*
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
 **Offset** (`op.offset`). Extrude's Both ways is its **Extent**, Symmetric. A primitive's radius is its **Diameter**;
-a torus's major and minor radii its **Ring** and **Tube** diameters.
+a torus's major and minor radii its outside **Diameter** and **Tube** diameter; a cone's bottom and top its
+**Diameter** and **Tip**. Thicken's Both ways is **Each side** (`each-side`), the whole thickness on each side, so it
+isn't read as Extrude's Symmetric, half on each side (F10's review).
 Place on a plane and Place on a face are one **Place**, and a plane's offset is the **Distance** of `plane.offset`
 (D10, D12, F9). Selector and selection are told apart, and the fingerprint is `expect`, since F5 (D4, D6; the rows
 above).*
@@ -881,6 +883,18 @@ lists operations of its own. A function defined in a sheet registers like any ot
   operation "sketch.cut" is gone: Cut ("op.cut") does its work now." A Join, a Cut or an Intersect given a tool of
   the other kind is its error, saying which: "Cut takes two solids or two sketches: the target is a solid, and the
   tool is a sketch." The palette finds each by its old name too (`PaletteSynonyms`).
+
+  *With F10's review* (owner's decisions, 20 November 2026): **an old name is refused naming its replacement,** by the
+  assistants' tools as by the file reader. An old id or display name ("Union all (op.union-all) is gone: Join (op.join)
+  does its work now; give target: the first solid; tool: a list of the rest", `BuiltIn.Gone`), and the tools' search
+  finds the merged operations by their old names (`BuiltIn.OldNamesOf`). **A parameter that changes its meaning changes
+  its name,** so no text written for the old meaning is read in the new; each parameter renamed in format 4's drafts is
+  refused saying what it is now ("bottom is now diameter: the diameter at the bottom, twice the radius bottom once
+  was.", `BuiltIn.RenamedParameter`). **Rule 2 with a list as the tool** leaves out every item's chain, and takes the
+  items' kind: a new Cut after a list of moved pins cuts them from the plate, not the pin. **A list of tools is checked
+  item by item**, an item that missed named, and an empty list said (an error for Intersect). **A new node may start
+  from the shape it works on** (`Parameter.StartsThroughMiddle`, read in `Commands.NewNode` from the lead's result as
+  shown): a Split's plane through the middle of its solid.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -1875,9 +1889,12 @@ same test, C14.)*
 bullets **Planes** and **Extrude both ways** above are replaced. Sketches are still drawn about the origin in XY; a
 **solid primitive** (Box, Cylinder, Sphere, Cone, Torus, Wedge) **stands on the XY plane, centred over the origin**,
 its **Origin** `base`, as a part stands on a printer's bed, or is centred on the origin with Origin `centre`, by
-Kerf's own alignment (`Alignment`), which the export writes. Round ones are sized by **diameter**, the size calipers
-measure and screws are named by: a Cylinder's and a Sphere's Diameter, a Cone's Bottom and Top diameter, a Torus's Ring
-diameter (through the tube's middle) and Tube diameter, a Helix's Diameter. A fillet's and a rounded corner's stay
+Kerf's own alignment (`Alignment`), which the export writes. Round ones are sized by **diameter**, the size callipers
+measure and screws are named by: a Cylinder's and a Sphere's Diameter, a Cone's Diameter (at the bottom, `diameter`)
+and Tip diameter (`tip`), a Torus's outside Diameter (`diameter`) and Tube diameter (`tube`), a Helix's Diameter. (F10's
+review: the Cone's names were `bottom` and `top`, which were radii before, and the Torus's `ring`, through the tube's
+middle, which no calliper measures.) A new Split's plane starts through the middle of the solid, since XY is the bottom
+of every part on the bed (C11). A fillet's and a rounded corner's stay
 radii, and so do a sketch's circles and arcs, which are where the solver put them (D13). Extrude's Extent is One way or
 Symmetric, the whole distance (C22). Move, Rotate, Join, Cut, Intersect and Offset work on sketches as on solids, one
 operation each (C11).
@@ -1936,6 +1953,13 @@ so Union all, Cut all and the sketch Booleans have gone (C11). **An intersection
 leaves nothing."), for solids, for sketches and for a feature's Intersect alike, where it was a warning with an empty
 shape passed on; and so is any Boolean of sketches that leaves nothing, as a cut of solids already was. The bullet
 "Loud" above is read with that: an empty intersection is no longer a warning.
+
+*Changed* (owner's decisions on F10's review, 20 November 2026): **what was quiet and wrong after a new Box is loud.** A
+solid with no volume is an error from any operation (`swarf.no-volume`; a circle on XY revolved about Z). A Cut or an
+Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, `swarf.intersect-apart`), as Join's
+`swarf.join-apart` does; so does a Mirror whose copy is the solid itself (`swarf.mirror-same`) and a Split whose plane
+misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
+it isn't read as Extrude's Symmetric.
 
 ## Assistants
 

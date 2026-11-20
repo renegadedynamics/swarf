@@ -21,7 +21,7 @@ public static partial class BuiltIn
     private static Parameter OriginInput() => ChoiceOf("origin", "Origin", PrimitiveOrigins, OnBase) with
     {
         Documentation = "Where it sits: Base stands it on the XY plane, centred over the origin, as a part stands on a printer's bed; " +
-                        "Centre puts its middle on the origin, as for a tool that should go through a part both ways.",
+                        "Centre puts its middle on the origin, as for a tool that should come out of a part on both sides.",
     };
 
     private static bool Centred(Inputs i) => i.Choice("origin") == Centre;
