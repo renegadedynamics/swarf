@@ -112,6 +112,12 @@ internal static class Program
         // An AppImage on Linux registers nothing: Swarf offers its menu entry and the .swarf file type (LinuxDesktopOffer),
         // once, after the window is up, and the palette adds or removes them.
         var appImage = LinuxDesktop.AppImage();
+        if (LinuxDesktop.Doubt is { } doubt)
+        {
+            // It looks like Swarf's own AppImage but failed the test: said, not passed over (it's on standard error too).
+            view.ShowMessage(doubt, error: false, warning: true, waits: true);
+        }
+
         if (appImage is not null)
         {
             var entry = LinuxDesktop.Entry(appImage);

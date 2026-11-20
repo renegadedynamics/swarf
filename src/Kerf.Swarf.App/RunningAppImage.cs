@@ -28,8 +28,14 @@ public static class RunningAppImage
     /// <summary>The AppImage this process is running from, or null if it isn't running from one of Swarf's.</summary>
     /// <param name="environment">The process's environment (APPIMAGE and APPDIR are read).</param>
     /// <param name="processPath">This process's own program (Environment.ProcessPath).</param>
-    public static string? Find(Func<string, string?> environment, string? processPath)
+    public static string? Find(Func<string, string?> environment, string? processPath) => Find(environment, processPath, out _);
+
+    /// <param name="doubt">Where it looks like Swarf's own AppImage (APPIMAGE and APPDIR set, Velopack's updater beside
+    /// the program) and yet the test fails, why, with the paths compared: for the maker and a bug report to see, rather
+    /// than Swarf offering no menu entry and no update and saying nothing. Null otherwise.</param>
+    public static string? Find(Func<string, string?> environment, string? processPath, out string? doubt)
     {
+        doubt = null;
         var appImage = environment("APPIMAGE");
         var appDir = environment("APPDIR");
         if (string.IsNullOrEmpty(appImage) || string.IsNullOrEmpty(appDir) || string.IsNullOrEmpty(processPath) ||
@@ -39,20 +45,68 @@ public static class RunningAppImage
         }
 
         // The program must be in $APPDIR/usr/bin, where Velopack puts it: one inherited from another program's AppImage
-        // has its APPDIR elsewhere.
-        var programs = Path.GetFullPath(Path.Combine(appDir, "usr", "bin"));
-        if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(processPath)), programs, StringComparison.Ordinal))
+        // has its APPDIR elsewhere. Compared as real paths, symbolic links followed on both sides: the runtime gives
+        // Environment.ProcessPath from /proc/self/exe, always resolved, while $APPDIR is the mount point as named, which
+        // may run through a link (a TMPDIR or home reached through one: Fedora Silverblue's /home is /var/home).
+        var program = Path.GetDirectoryName(Path.GetFullPath(processPath))!;
+        var programs = Path.Combine(appDir, "usr", "bin");
+        var updaterBeside = File.Exists(Path.Combine(program, Updater));
+        if (!string.Equals(RealPath(program), RealPath(programs), StringComparison.Ordinal))
         {
+            if (updaterBeside)
+            {
+                doubt = $"Swarf looks like an AppImage packed by Velopack (APPIMAGE is {appImage}, and Velopack's updater is beside the program), " +
+                        $"but its program's folder, {RealPath(program)}, isn't $APPDIR/usr/bin, {RealPath(programs)}. So it doesn't take itself for that AppImage: " +
+                        "it offers no menu entry and looks for no updates. If this is Swarf's own AppImage, please report it with these two paths.";
+            }
+
             return null;
         }
 
         // Packed by Velopack: its updater and the manifest beside the program, as Velopack's locator wants them.
-        if (!File.Exists(Path.Combine(programs, Updater)) || !File.Exists(Path.Combine(programs, Manifest)))
+        if (!updaterBeside || !File.Exists(Path.Combine(program, Manifest)))
         {
             return null;
         }
 
-        return IsAppImageFile(appImage) ? Path.GetFullPath(appImage) : null;
+        if (!IsAppImageFile(appImage))
+        {
+            doubt = $"Swarf is running from an AppImage's folder ({appDir}) with Velopack's updater beside it, but APPIMAGE, {appImage}, isn't an AppImage file. " +
+                    "So it offers no menu entry and looks for no updates. If this is Swarf's own AppImage, please report it with this path.";
+            return null;
+        }
+
+        return Path.GetFullPath(appImage);
+    }
+
+    /// <summary>A path with every symbolic link in it followed, as realpath(3) gives it, for comparing paths that may
+    /// reach one folder by different routes. A part that doesn't exist is kept as written.</summary>
+    public static string RealPath(string path) => RealPath(path, 0);
+
+    private static string RealPath(string path, int depth)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full) ?? "";
+        var real = root;
+        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = Path.Combine(real, part);
+            FileSystemInfo? target;
+            try
+            {
+                target = File.ResolveLinkTarget(next, returnFinalTarget: false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                target = null;
+            }
+
+            // A link's target may itself run through links, in any of its folders: resolved again from its root, up to
+            // a depth no real system needs (a loop of links ends there, as realpath's ELOOP).
+            real = target is null || depth > 40 ? next : RealPath(target.FullName, depth + 1);
+        }
+
+        return real;
     }
 
     /// <summary>True if the file is an AppImage (type 1 or 2): an ELF program with "AI" and the type at byte 8, as the

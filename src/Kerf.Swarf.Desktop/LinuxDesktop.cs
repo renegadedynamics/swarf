@@ -13,8 +13,28 @@ internal static class LinuxDesktop
 {
     /// <summary>The AppImage Swarf is running from, or null when Swarf isn't running from one of its own: not $APPIMAGE
     /// alone, which a program started from inside another AppImage inherits (RunningAppImage says how it's told).</summary>
-    public static string? AppImage() =>
-        OperatingSystem.IsLinux() ? RunningAppImage.Find(Environment.GetEnvironmentVariable, Environment.ProcessPath) : null;
+    public static string? AppImage() => Found.Value.AppImage;
+
+    /// <summary>Why Swarf, which looks like its own AppImage, didn't take itself for one (RunningAppImage), or null: said
+    /// on standard error as Swarf starts, and in the window, so a maker or a bug report sees it.</summary>
+    public static string? Doubt => Found.Value.Doubt;
+
+    // Once a run: the environment and the program don't change while it runs.
+    private static readonly Lazy<(string? AppImage, string? Doubt)> Found = new(() =>
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return (null, null);
+        }
+
+        var appImage = RunningAppImage.Find(Environment.GetEnvironmentVariable, Environment.ProcessPath, out var doubt);
+        if (doubt is not null)
+        {
+            Console.Error.WriteLine($"Swarf: {doubt}");
+        }
+
+        return (appImage, doubt);
+    });
 
     public static LinuxDesktopEntry Entry(string appImage) => new(
         LinuxDesktopEntry.DataHomeFrom(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), appImage);
