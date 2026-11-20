@@ -23,8 +23,9 @@ A **group** is a node that holds other nodes, used elsewhere by name with a dot:
 Some sizes follow from others. Keep those in a second group, so it's clear which you set and which are worked out.
 
 4. Add another **Group** after `inputs`, named `derived`.
-5. Inside it, add a **Number**, and type `inputs.hole / 2` in its **Value**. Name it `hole_radius`. It's 4 mm, shown
-   under the box: a length divided by a plain number is a length.
+5. Inside it, add a **Number**, and type `inputs.thickness + 15` in its **Value**: how long the bore must be to pass
+   right through, with room to spare. Name it `bore_length`. It's 20 mm, shown under the box: a length and a length
+   make a length.
 
 ## The part
 
@@ -32,7 +33,9 @@ Some sizes follow from others. Keep those in a second group, so it's clear which
    `inputs.width` and `inputs.thickness` in each one's list. Name it `plate`.
 7. Pick one upright edge, **Select similar**, **Fillet**, as in [the bracket](/swarf/tutorials/a-bracket/), and set
    its **Radius** to `inputs.corner`.
-8. Add a **Cylinder**, **Radius** `derived.hole_radius`, **Height** `20`, named `bore`.
+8. Add a **Cylinder**, **Diameter** `inputs.hole`, **Height** `derived.bore_length`, named `bore`, and set its
+   **Origin** to **Centre**, so it reaches through the plate both ways. A cylinder is sized by its diameter, the size you
+   measure with calipers.
 9. Add a **Cut**. Its **Tool** is the bore, the node before it, and its **Target** the fillet (node 4), the solid above
    it. Name it `spacer`.
 

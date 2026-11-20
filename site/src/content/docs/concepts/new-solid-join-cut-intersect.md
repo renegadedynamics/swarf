@@ -13,8 +13,7 @@ from it, or **intersected** with it.
 
 These nodes have a **Result** and a **Target**:
 
-- [Extrude](/swarf/reference/operations/features/op-extrude/) and
-  [Extrude sketch](/swarf/reference/operations/features/op-extrude-sketch/)
+- [Extrude](/swarf/reference/operations/features/op-extrude/), of a sketch or of faces
 - [Revolve](/swarf/reference/operations/features/op-revolve/), [Loft](/swarf/reference/operations/features/op-loft/),
   [Sweep](/swarf/reference/operations/features/op-sweep/) and
   [Thicken](/swarf/reference/operations/features/op-thicken/)
@@ -24,7 +23,7 @@ These nodes have a **Result** and a **Target**:
 
 **Result** is one of *New solid*, *Join*, *Cut* or *Intersect*. **Target** is the solid to join to, cut from or
 intersect with; it's only asked for, and only used, when the result isn't a new solid. The graph reads the way you'd
-say it: "Extrude sketch: 4 mm, joined to link".
+say it: "Extrude: 4 mm, joined to link".
 
 For combining any two solids you already have, the separate
 [Join](/swarf/reference/operations/booleans/op-join/), [Cut](/swarf/reference/operations/booleans/op-cut/) and

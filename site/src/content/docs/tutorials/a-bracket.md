@@ -37,10 +37,10 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 
 ## The boss
 
-8. With the fillet node selected, add a **Cylinder** from the palette: **Radius** `13`, **Height** `14`, named `boss`.
-   A cylinder is centred on the origin, so half of it is below the plate.
-9. Add a **Move** after it: set **By** to `0`, `0`, `7`. It moves the node before it, the boss, up so it sits on the
-   plate.
+8. With the fillet node selected, add a **Cylinder** from the palette: **Diameter** `26`, **Height** `14`, named
+   `boss`. A new cylinder stands on the XY plane, as the plate does, centred over the origin.
+9. Add a **Move** after it: set **By** to `0`, `0`, `4`. It lifts the node before it, the boss, so that its foot is
+   inside the plate: solids that overlap join cleanly, where faces that only touch can fail.
 10. Add a **Join**. It needs no setting up: its **Tool** is the node before it, the moved boss, and its **Target** the
     nearest solid above that the boss wasn't made from, the plate with its rounded corners (node 2). That's the order
     you built them in: the body, then the tool, then Join. Look in the inspector to see both, the node before marked
@@ -52,7 +52,8 @@ The result is **31,753 mm³**: a little less, as the corners are gone.
 
 ## The hole
 
-11. Add a **Cylinder**, **Radius** `7`, **Height** `60`, named `bore`: tall enough to pass right through.
+11. Add a **Cylinder**, **Diameter** `14`, **Height** `60`, named `bore`, and set its **Origin** to **Centre**: it is
+    then centred on the origin, reaching as far below the plate as above, so it passes right through.
 12. Add a **Cut**. Again its **Tool** is the node before it, the bore, and its **Target** the solid above that, the join
     (node 5): the bore is cut from the bracket.
 
@@ -67,7 +68,7 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 
 ## The slot
 
-14. Add a **Box**, `40` × `6` × `20`, named `slot`.
+14. Add a **Box**, `40` × `6` × `20`, named `slot`, its **Origin** **Centre**, so it too goes right through.
 15. Add a **Move**, **By** `0`, `-18`, `0`, to put it near the plate's front edge.
 16. Add a **Cut**. Its tool is the moved slot and its target the rounded bracket (node 8), the nearest solid above that
     isn't the slot or its move. Name it `bracket`.

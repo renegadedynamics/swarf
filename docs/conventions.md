@@ -67,8 +67,10 @@ under its dates; read them through this glossary. New text uses the new words.*
 | `SelectionValue.Selected` (what a selection is now), beside the selected node | **`SelectionValue.Now`** | C14 (F5) |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 
-*Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
-cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch: D12, F10).
+*The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
+**Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
+**Offset** (`op.offset`). Extrude's Both ways is its **Extent**, Symmetric. A primitive's radius is its **Diameter**;
+a torus's major and minor radii its **Ring** and **Tube** diameters.
 Place on a plane and Place on a face are one **Place**, and a plane's offset is the **Distance** of `plane.offset`
 (D10, D12, F9). Selector and selection are told apart, and the fingerprint is `expect`, since F5 (D4, D6; the rows
 above).*
@@ -858,6 +860,27 @@ lists operations of its own. A function defined in a sheet registers like any ot
     replaces the defaults with suggestions (D7).
   - A selection of a sketch's edges or faces given to one of the four is that node's error ("A fillet rounds a solid's
     edges, and these are a sketch's."): they reshape solids.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12, pull request F10, 20 November 2026): **one
+  operation per idea, and what it makes said once.** An operation whose result is of the kind one of its inputs is
+  names that input, `Operation.OutputFollows`, and then its `Output` is `Any`, which the registry checks, so nothing
+  can read a fixed kind that isn't so. `Operation.Makes` lists the kinds it can make, and `Operation.Gives(arguments,
+  kindOf)` what a node with these arguments makes, `Any` where that can't be told, never a guess. Every place that
+  worked an output out reads these: the chain's rules (`Chains.Gives`, rule 1's lead, rule 2's target, which is now
+  of the tool's own kind, a sketch for a sketch), the solid behind an input (`Commands.SolidBehind`), a group's shape
+  (`Flow.ShapeOf`), the inspector's sources, the C# export's typing (`Sketch moved1 = …`) and the guide's "Makes".
+  The operations merged, each with its lead and base:
+
+  | Operation | Takes | Lead | Base | Output follows | Went |
+  |---|---|---|---|---|---|
+  | Move, Rotate | `shape`: a solid or a sketch | `shape` | `shape` | `shape` | `sketch.move` |
+  | Join, Cut, Intersect | `target`: a solid or a sketch; `tool`: one of the target's kind, or a list of them | `tool` | `target` | `target` | `sketch.union`, `sketch.cut`, `sketch.intersect`, `op.union-all`, `op.cut-all` |
+  | Extrude | `profile`: a sketch, or faces; `extent`: `distance` (One way) or `symmetric` | `profile` | `target` while it combines | (a solid) | `op.extrude-sketch` |
+  | Offset (`op.offset`) | `shape`: a sketch, so that solids can be added as another kind it takes | `shape` | `shape` | `shape` | `sketch.offset` |
+
+  A file naming an operation that went is refused, naming the one that does its work (`BuiltIn.Merged`): "the
+  operation "sketch.cut" is gone: Cut ("op.cut") does its work now." A Join, a Cut or an Intersect given a tool of
+  the other kind is its error, saying which: "Cut takes two solids or two sketches: the target is a solid, and the
+  tool is a sketch." The palette finds each by its old name too (`PaletteSynonyms`).
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -994,6 +1017,22 @@ each older format version is kept, with tests.
   were added, in `selectors/`, for a place taken from a Number node and from a loop's pass: 80 results, the 78
   there were unchanged byte for byte. `"expect": "unset"` in a file is filled when the file is opened, which is not
   a change to the document (C14): the file is written with it filled at the next save.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12 and D13, pull request F10, 20 November 2026):
+  **draft 9. The merged operations and the primitives' new inputs.** `op.extrude-sketch`, `sketch.move`,
+  `sketch.union`, `sketch.cut`, `sketch.intersect`, `op.union-all`, `op.cut-all` and `sketch.offset` are refused,
+  naming the operation that does their work (C11). Extrude's `faces` and `sketch` are its `profile`, and `both` is gone
+  for `extent` (`distance` or `symmetric`); Move's, Rotate's and Offset's input is `shape`; Join's, Cut's and
+  Intersect's are `target` and `tool`, of either kind. A primitive may hold `origin` (`base` or `centre`), and the round
+  ones' `radius` is `diameter` (a Torus's `major` and `minor` are `ring` and `tube`): a file holding `radius` there is
+  refused as holding a parameter the operation hasn't. The kept files were written again at draft 9: 94 results
+  where there were 80. The eight files of the operations that went are gone and `operations/op.offset` is new;
+  `forms/` is new, seventeen files, each merged operation in each of its forms and each primitive centred; and
+  `problems/` gains an empty intersection of solids, of sketches and of an extrusion, and a tool of the other kind.
+  Of the rest, every volume, area and count of solids, faces and edges is as it was, but for `operations/op.extrude`
+  (a new Extrude now extrudes a sketch), `operations/op.draft` and `operations/op.split` (their default plane, XY, is
+  now the bottom of the box they work on, which stands on it); every other change is a solid moved up by the
+  amount D13's Origin moves it, half its height, and the bracket, the hole plate and the spacer by half their
+  plate's thickness, where the example was rebuilt to keep its shape.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -1685,6 +1724,17 @@ before: over the model's origin, not the face's centre, which Plane of a face's 
 *(F5, 20 November 2026: the frame's two directions are now `expect`'s `frame`, `{"x": […], "normal": […]}`, with the
 same test, C14.)*
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12 and D13, pull request F10, 20 November 2026): the
+bullets **Planes** and **Extrude both ways** above are replaced. Sketches are still drawn about the origin in XY; a
+**solid primitive** (Box, Cylinder, Sphere, Cone, Torus, Wedge) **stands on the XY plane, centred over the origin**,
+its **Origin** `base`, as a part stands on a printer's bed, or is centred on the origin with Origin `centre`, by
+Kerf's own alignment (`Alignment`), which the export writes. Round ones are sized by **diameter**, the size calipers
+measure and screws are named by: a Cylinder's and a Sphere's Diameter, a Cone's Bottom and Top diameter, a Torus's Ring
+diameter (through the tube's middle) and Tube diameter, a Helix's Diameter. A fillet's and a rounded corner's stay
+radii, and so do a sketch's circles and arcs, which are where the solver put them (D13). Extrude's Extent is One way or
+Symmetric, the whole distance (C22). Move, Rotate, Join, Cut, Intersect and Offset work on sketches as on solids, one
+operation each (C11).
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
@@ -1728,6 +1778,17 @@ target is followed back to its solid through a **Place**'s plane where that is a
 `plane.of-face` (`PlaneArguments.Through`), where it went through Place on a face's face. A hole's points placed on a
 face are placed by the face's frame (C20), so a sketch of points drawn about the origin lands over the model's origin.
 Revolve's axis is an axis (C10): X, Y or Z through the origin as before, or an edge, a round face or an axis node.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12 and D13, pull request F10, 20 November 2026):
+**one Extrude, and Booleans of solids or sketches.** Extrude's `profile` is a sketch or faces (Extrude sketch has
+gone), and its **Extent** is One way (`distance`) or Symmetric (`symmetric`), where Symmetric goes half the distance
+each side, so the solid is the distance long: "Both ways", which went the distance each way as build123d does, has
+gone. Join, Cut and Intersect take two solids or two sketches, and the tool may be a list, folded in one at a time,
+so Union all, Cut all and the sketch Booleans have gone (C11). **An intersection that leaves nothing is an error**,
+`swarf.empty-intersection`, saying what didn't overlap ("The target and the tool don't overlap, so intersecting them
+leaves nothing."), for solids, for sketches and for a feature's Intersect alike, where it was a warning with an empty
+shape passed on; and so is any Boolean of sketches that leaves nothing, as a cut of solids already was. The bullet
+"Loud" above is read with that: an empty intersection is no longer a warning.
 
 ## Assistants
 

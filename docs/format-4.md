@@ -704,6 +704,24 @@ twice, and some ideas exist twice for other reasons.
 **Why.** Anti-pattern 8, and the palette: "cut" finds one thing. `Flow.ShapeOf`, the defaults in D2 and the export's
 typing read `OutputFollows`.
 
+*As built (F10, 20 November 2026), where this left a particular open:*
+
+- `OutputFollows` names `shape` on Move, Rotate and Offset and `target` on Join, Cut and Intersect; an operation that
+  has one states its `Output` as `Any`, which the registry checks, and `Operation.Makes` and `Operation.Gives` are
+  what every caller reads. Extrude's output is a solid whatever its profile, so it has none.
+- **Offset's input is `shape`,** not `sketch`, though it takes only a sketch for now: solids are to be added as another
+  kind it takes, and a parameter renamed then would change the file after the freeze.
+- **The tool may be a list for all three Booleans,** Intersect too: the result is inside the target and every tool.
+  The tool's kind must be the target's (a solid with solids, a sketch with sketches); anything else is the node's
+  error, naming which input is of which kind. Rule 2's target is of the tool's own kind: a new Cut after a moved
+  circle cuts it from the nearest sketch above, not the nearest solid.
+- **Extrude's `profile`** takes a sketch, or faces (a selector, or an Edges or a Faces node), and its Extent (D13)
+  applies to both.
+- An id that went is refused by the reader naming the operation that does its work (`BuiltIn.Merged`), and the palette
+  finds each operation by its old name.
+- **Text's `plane`** is not part of F10 and is not built: it waits for F11, which owns what a sketch-making operation
+  takes.
+
 **Conventions:** C11, C22.
 
 ## D13. Defaults that don't surprise
@@ -730,6 +748,14 @@ solver put them, in Kerf's terms, not sizes a maker types. The size a maker type
 Diameter exist; sketch mode offers Diameter first on a circle and Radius on an arc, and the Circle starter is sized
 by `diameter` already. Pattern round a circle has no radius: the copies turn about the axis from where the solid is.
 Sweep has none either.
+
+*As built (F10, 20 November 2026), where the table left a particular open:* Origin's options are shown as **Base**
+and **Centre**; Base centres the solid across X and Y and puts its least Z on the plane (for the Wedge, whose height
+Kerf builds along Y and then turns up, the least Y before the turn). A Torus's diameters are `ring` (Ring diameter,
+through the middle of the tube) and `tube` (Tube diameter). A Cone keeps `bottom` and `top`, now Bottom and Top
+diameter. Extent's options are `distance`, shown as **One way**, beside the Distance it goes, and `symmetric`, shown as
+**Symmetric**; the merged Extrude's distance starts at 10 mm, Extrude sketch's, where Extrude of faces had 5. Any Boolean whose result is empty is an error: an intersection, `swarf.empty-intersection`; a cut, as
+before; a Boolean of sketches likewise, which before warned or passed an empty sketch on.
 
 Read and left as they are: a Cut or Intersect feature going into the material (C22); a pattern's count including the
 original; a loop's variable counting from 0; a through hole's depth; Thicken's directions; Sweep's profile placing.

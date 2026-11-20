@@ -38,10 +38,10 @@ where it works.
 
 Type the word you know, from another program or plain English; you don't need Swarf's.
 
-- **Other programs' words** find Swarf's, and the row says why: "pocket", "pad" or "boss" finds **Extrude sketch**,
+- **Other programs' words** find Swarf's, and the row says why: "pocket", "pad" or "boss" finds **Extrude**,
   "subtract" or "difference" **Cut**, "combine" **Join**, "bevel" **Chamfer**, "hollow" **Shell**, "array"
   the patterns, and "round" **Fillet**, marked *matches ‘round’*, so you learn Swarf's word as you go.
-- **Anywhere, in any order:** "rude" finds Extrude, and "sketch extrude" finds Extrude sketch.
+- **Anywhere, in any order:** "rude" finds Extrude, and so does "extrude sketch", the name it once had.
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
 - **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
 - **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "thread" says Swarf has no

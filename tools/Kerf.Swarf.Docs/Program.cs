@@ -266,7 +266,7 @@ public static class Reference
             { Lead: true } when Chain.IsSelection(p.Kind) => $"the selection the node before it gives, if it gives {what}; else a selector of the top {what} of {of}",
             { Lead: true } => "the node before it (the nearest above that fits)",
             _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
-                $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
+                p.AlsoAccepts.Contains(ValueKind.Sketch) ? "the nearest solid or sketch above the tool, of its kind, that the tool wasn't made from" : $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
             { DefaultSteps: { } steps } => $"a selector of the {what} of the node before it by `{steps}`",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the top {what} of the node before it",
             { OnlyWhen: not null } => "found for you",

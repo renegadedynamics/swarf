@@ -230,6 +230,28 @@ how to use it all.
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
 
+### One operation per idea, and defaults that don't surprise
+
+- **A new Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the XY plane,** centred over the origin, as a part
+  stands on a printer's bed, where half of it was below. Set its **Origin** to **Centre** to centre it on the origin, as
+  for a tool that should go right through a part.
+- **Round things are sized by diameter,** the size calipers measure and screws are named by: a Cylinder's and a
+  Sphere's **Diameter**, a Cone's **Bottom** and **Top diameter**, a Torus's **Ring** and **Tube diameter**, a Helix's
+  **Diameter**. Fillets and rounded corners keep their radius.
+- **Move, Rotate, Join, Cut and Intersect work on sketches as on solids:** Move sketch, Sketch union, Sketch cut and
+  Sketch intersection have gone into them. The result is what they were given: a Move of a sketch is a sketch. Typing
+  an old name in the palette still finds the operation.
+- **A Join or a Cut takes a list as its tool,** joining or cutting each in turn: Union all and Cut all have gone into
+  them.
+- **One Extrude,** of a sketch or of faces picked on a solid: its **Profile**. Extrude sketch has gone into it. Its
+  **Extent** is One way or **Symmetric**, which goes half the distance each side, so the solid is the distance long,
+  where Both ways went the distance each way and made it twice as long.
+- **Offset sketch is Offset.**
+- **An intersection that leaves nothing is an error** that says the two don't overlap, for solids, sketches and an
+  extrusion's Intersect alike, where it was an empty shape passed on with a warning.
+- **Files from an earlier development build aren't opened** (draft 9 of format 4); one naming an operation that has
+  gone says which does its work now.
+
 ### Selectors
 
 - **A selector knows the shape it selects of, and Fillet, Chamfer, Shell and Draft have no Shape.** A selector, the

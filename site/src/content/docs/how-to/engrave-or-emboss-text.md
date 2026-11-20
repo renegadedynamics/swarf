@@ -17,13 +17,13 @@ You'll put the word "Swarf" on the top of a 60 × 20 × 5 mm plate, cut 1 mm in 
 4. Add **Place**. Its Sketch is the text before it. Set its Plane to the Faces node from step 2 (choose it in the Plane
    input's list). The text's origin goes to the model's origin dropped onto the face, here its middle, since the box is
    centred there. For a face away from the origin, use a **Plane of a face** with its Origin at the face's centre.
-5. Add **Extrude sketch**. Because the sketch sits on the box's face, Swarf sets Result to **Join** and Target to the
+5. Add **Extrude**. Because the sketch sits on the box's face, Swarf sets Result to **Join** and Target to the
    box. Set Distance to 1 mm.
    - To **emboss**, leave Result on Join: the letters stand 1 mm proud.
    - To **engrave**, choose **Cut**: the letters go 1 mm into the face. Cutting always goes into the face the sketch is
      on, so the distance stays positive.
 
-On the top of a box centred on the origin you can place it on XY moved half the box's height instead (`XY + 2.5 mm`).
+On the top of a box standing on the XY plane you can place it on XY moved the box's height instead (`XY + 5 mm`).
 Then Swarf can't tell which solid you mean, so set Result and Target yourself.
 
 ![A 60 × 20 × 5 mm plate with "Swarf" engraved 1 mm into its top.](../../../assets/generated/screens/engraved-plate.png)
@@ -43,4 +43,4 @@ The plate with the letters cut into it or raised from it. Holes in letters such 
   wrong node.
 
 See [Text](/swarf/reference/operations/sketches/sketch-text/), [Place](/swarf/reference/operations/sketches/sketch-place/)
-and [Extrude sketch](/swarf/reference/operations/features/op-extrude-sketch/) in the reference.
+and [Extrude](/swarf/reference/operations/features/op-extrude/) in the reference.

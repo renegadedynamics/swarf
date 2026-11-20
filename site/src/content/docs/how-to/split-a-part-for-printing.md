@@ -15,8 +15,8 @@ keep only the half you need.
 3. Choose the Plane: **XY** cuts across Z (a horizontal cut), **XZ** across Y, **YZ** across X. Each goes through the
    origin. Or pick a flat face in the view and choose **Use for Split's Plane**, to cut along that face (see
    [planes and axes](/swarf/concepts/planes-and-axes/)).
-4. Set the plane's distance along its normal to move it. For the 10 mm box, which runs from Z −5 to 5, XY moved 2 mm
-   (written `XY + 2 mm`) cuts 3 mm off the top.
+4. Set the plane's distance along its normal to move it. For the 10 mm box, which stands on the XY plane and runs from Z 0 to 10, XY moved 7 mm
+   (written `XY + 7 mm`) cuts 3 mm off the top.
 5. Choose what to Keep:
    - **Top**: the side the plane faces, +Z for XY, −Y for XZ, +X for YZ.
    - **Bottom**: the other side.
@@ -43,7 +43,7 @@ To print one piece on its own, keep Top or Bottom. To print it the other way up,
 
 - **"Nothing of the solid is on the top side of the plane":** the plane misses the solid, or the whole solid is on the
   other side. Check the plane's distance against the solid's Size in the inspector.
-- **The cut is in the wrong place:** remember the box primitives are centred on the origin, so XY with no distance
-  cuts through the middle.
+- **The cut is in the wrong place:** remember a new primitive stands on the XY plane, so XY with no distance cuts
+  along its bottom and leaves nothing on one side; one whose Origin is Centre is cut through the middle.
 
 The [Split reference](/swarf/reference/operations/features/op-split/) lists every parameter.
