@@ -107,6 +107,11 @@ public sealed record AppState
 
     public bool Evaluating { get; init; }
 
+    /// <summary>What the last edit changed besides the node it was about (D2 of docs/format-4.md): the inputs that now
+    /// use an added step, what a delete handed on or left missing, what a block's owner now gives. Said to the maker,
+    /// its rows marked, and each change able to be put back, until the next edit. Null when it changed nothing else.</summary>
+    public Told? Told { get; init; }
+
     public History History { get; init; } = History.Empty;
 
     /// <summary>The open file's name, or null for a new graph.</summary>

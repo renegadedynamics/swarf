@@ -75,9 +75,18 @@ public sealed class CommandsTests
         Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
         Assert.Null(box.Name);
 
+        // A Join takes the node before as its tool, and as its target the nearest solid above the tool that isn't on
+        // the tool's own chain (D2 of docs/format-4.md, rule 2). Here the fillet's chain is the fillet and the box, so
+        // there is none: the target is left for the maker, and shown as missing. (It took the node before as its
+        // target, and had no tool, until F3b.)
         var join = Commands.AddNode(s, Registry, "op.join").Graph.Nodes[2];
-        Assert.Equal(new NodeReference(fillet.Id), join.Arguments["target"]);
-        Assert.False(join.Arguments.ContainsKey("tool")); // left for the user, and shown as missing
+        Assert.Equal(new NodeReference(fillet.Id), join.Arguments["tool"]);
+        Assert.False(join.Arguments.ContainsKey("target"));
+
+        // With a solid of its own after them, that is the tool, and the fillet the target.
+        var built = Commands.AddNode(Commands.AddNode(s, Registry, "part.cylinder"), Registry, "op.join").Graph;
+        Assert.Equal(new NodeReference(built.Nodes[2].Id), built.Nodes[3].Arguments["tool"]);
+        Assert.Equal(new NodeReference(fillet.Id), built.Nodes[3].Arguments["target"]);
     }
 
     [Fact]
@@ -467,11 +476,11 @@ public sealed class NodeTextTests
         string Text(int i) => NodeText.Describe(graph, Registry.Default, graph.Nodes[i]);
         Assert.Equal("Box: 80 × 50 × 8 mm", Text(0));
         Assert.Equal("Fillet: edges › parallel to Z, 6 mm", Text(1));
-        // The tool is the node before, joined by the rail; only the lead is left out of the text, and a Join's lead is
-        // its target, so both are written, labelled, and the unnamed node before isn't written by its place.
-        Assert.Equal("Join: target node 2, tool the node before", Text(4));
+        // The tool is the node before, joined by the rail, and a Join's lead is its tool (D1; it was its target until
+        // F3b): so it is left out of the text, and the target is written, labelled.
+        Assert.Equal("Join: target node 2", Text(4));
         Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
-        Assert.Equal("Cut: target node 8, tool the node before", Text(10));
+        Assert.Equal("Cut: target node 8", Text(10));
 
         // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.
         Assert.Equal("Cut: target node 8, tool node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));

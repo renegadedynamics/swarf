@@ -15,9 +15,10 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// A file may hold a reference to a node that isn't in it (C13; until no edit can leave one, F3b of docs/format-4.md).
-/// Nothing that reads such a reference may throw: it is an error on the node that holds it, and every command, view and
-/// tool goes on working round it. One graph holds one in every place a reference can be.
+/// A graph may hold a reference to a node that isn't in it. No edit leaves one, and a file holding one is refused on
+/// opening and on saving (C13; D2 of docs/format-4.md, pull request F3b), but a graph built in code can, and nothing
+/// that reads such a reference may throw: it is an error on the node that holds it, and every command, view and tool
+/// goes on working round it. One graph holds one in every place a reference can be.
 /// </summary>
 public sealed class MissingReferenceTests
 {
@@ -55,10 +56,24 @@ public sealed class MissingReferenceTests
     }
 
     [Fact]
-    public void The_graph_is_read_and_written_with_its_missing_references()
+    public void The_graph_isnt_saved_with_its_missing_references_and_the_save_says_where()
     {
+        // Rewritten with D2's delete (F3b): such a graph was read and written, as a delete could still leave one. Now no
+        // edit does, so a save refuses it, naming the first, before a byte is written.
+        var refused = Assert.Throws<GraphFileException>(() => GraphFile.Write(Dangling()));
+        Assert.Contains("node 2, argument \"shape\": it refers to a node, \"gone000000\", that isn't in the file.", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deleting_a_node_takes_no_part_of_what_is_already_missing_and_leaves_none_of_its_own()
+    {
+        // The plate, which the extrusion and the cut use: after the delete neither refers to it, and what was missing
+        // before is as it was.
         var graph = Dangling();
-        Assert.Equal(GraphFile.Write(graph), GraphFile.Write(GraphFile.Read(GraphFile.Write(graph))));
+        var plate = graph.Nodes[0].Id;
+        var s = Commands.DeleteNode(Commands.Opened(graph, "dangling.swarf"), plate, Registry);
+        Assert.DoesNotContain(plate.Value, string.Join(" ", Tree.AllNodes(s.Graph).SelectMany(n => n.Arguments.Values).Select(a => a.ToString())), StringComparison.Ordinal);
+        Assert.Equal(Ref(Gone), s.Graph.Nodes[0].Arguments["shape"]);
     }
 
     [Fact]
