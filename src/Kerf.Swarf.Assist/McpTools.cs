@@ -27,16 +27,21 @@ public static class McpTools
         WARNING is never noise: fix its cause.
 
         Nodes run top to bottom, and most operations take the node above as their shape. Nodes are named by name or place:
-        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, a choice by its name
+        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 1.5 in, 4 cm, 90°, (10, 0, 5) (a vector:
+        three numbers or expressions), yes, a choice by its name
         or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
-        a number's expression (inputs.length - 2 * wall, floor(inner / 15), wall + 2: names bare or with @; + - * /,
-        min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi; a bare number beside a
-        length in + or - is mm), and a condition's (width > 30 and not (holes = 4): < <= = != >= >, and, or, not; an
+        a number's expression (inputs.length - 2 * wall, floor(inner / 15 mm), wall + 2 mm: names bare or with @; + - * /,
+        min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi), and a condition's
+        (width > 30 mm and not (holes = 4): < <= = != >= >, and, or, not; an
         If's condition, or a value.boolean, Yes or no, node),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Write the unit for Number nodes
-        (value=100 mm). Selectors use Kerf's steps (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
+        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Always write the unit of a
+        length or an angle (mm, cm, m, in, ft, °): a number keeps it. A bare number is given one as it's read: a
+        length's is the document's unit, an angle's degrees, beside a length in + - or a comparison the document's
+        unit, beside * / none, in a Number node none (so write value=100 mm); beside a function's result or a list's
+        item it is refused. Never write a decimal comma: (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
+        (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
         edges); `selection` gives selectors for what the maker has picked in Swarf's view.
 
         Real objects: find their true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF,
@@ -156,9 +161,9 @@ public static class McpTools
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.AddCase(node, key)));
-        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group). Add its nodes with into \"name:\".",
+        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group); a default is a number, an expression of numbers or a vector that names no node. Add its nodes with into \"name:\".",
             ([Description("The function's name.")] string name,
-             [Description("Its inputs, as [\"shape:solid\", \"radius:length=3\"].")] string[]? inputs = null,
+             [Description("Its inputs, as [\"shape:solid\", \"radius:length=3 mm\", \"at:vector=(0, 0, 5 mm)\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => Task.FromResult(t.NewFunction(name, inputs ?? []))));
         Add("new_graph", "Makes an empty .swarf file.",
