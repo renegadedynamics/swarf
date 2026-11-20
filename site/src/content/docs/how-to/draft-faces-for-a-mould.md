@@ -11,8 +11,8 @@ Draft tilts faces by a small angle, so a part comes out of a mould, or a mould o
 ## Steps
 
 1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 20 × 20 × 10 mm.
-2. Add a **Draft** after it. A new draft starts with the faces halfway up the solid: a box's four sides. For other
-   faces, click one in the view, **Shift**+click the rest (orbit to reach the back ones), and choose **Draft** in the
+2. Add a **Draft** after it. A new draft starts with no faces chosen, and tilts nothing until you choose: the
+   inspector offers the faces halfway up the solid first, a box's four sides, so choose that. For other faces, click one in the view, **Shift**+click the rest (orbit to reach the back ones), and choose **Draft** in the
    panel instead. A Draft has no Shape to set: it tilts faces of the solid they are selected of, which its **Faces**
    input shows as **Of** in the inspector.
 3. The new node tilts the faces by 3°.

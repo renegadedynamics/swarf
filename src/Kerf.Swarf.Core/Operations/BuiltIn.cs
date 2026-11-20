@@ -429,12 +429,12 @@ public static partial class BuiltIn
             if (of == Selects.Edges)
             {
                 var edges = steps.Edges(shape);
-                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges) };
+                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges, shape) };
             }
             else
             {
                 var faces = steps.Faces(shape);
-                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces) };
+                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces, shape) };
             }
 
             if (value.Count == 0)
@@ -496,6 +496,7 @@ public static partial class BuiltIn
             warning = new Notice(SelectionChanged, difference)
             {
                 Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
+                Where = expect.Where(now, value is EdgesValue e ? [.. e.Edges.Select(x => x.AsShape())] : [.. ((FacesValue)value).Faces.Select(x => x.AsShape())], what),
             };
         }
 

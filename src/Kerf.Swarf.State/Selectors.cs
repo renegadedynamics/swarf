@@ -39,7 +39,8 @@ public static class Selectors
     /// <summary>What a selector that gives a kind of value selects: faces for faces, else edges.</summary>
     public static Selects Selecting(ValueKind kind) => kind == ValueKind.Faces ? Selects.Faces : Selects.Edges;
 
-    /// <summary>The top ones, grouped along Z, the last group: a maker's usual first choice, and easy to change.</summary>
+    /// <summary>The top ones, grouped along Z, the last group: one rule among those offered (D7), never chosen for the
+    /// maker.</summary>
     public static SelectorSteps Top { get; } = SelectorSteps.Of([GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1)]);
 
     /// <summary>The shape a selector selects of, as an input (D4): a solid or a sketch. What deciding whether a
@@ -61,8 +62,9 @@ public static class Selectors
     /// spelling. A <see cref="SelectorException"/> says what can't be read.
     /// </summary>
     /// <param name="text">The steps.</param>
-    /// <param name="argument">Reads a group's place that isn't a number written in; null to refuse one.</param>
-    public static SelectorSteps? Read(string? text, Func<string, Argument>? argument = null) =>
+    /// <param name="argument">Reads what a step is given that isn't a plain number written in (a group's place, an
+    /// axis from a node, an <c>of</c> step's faces, a point), with what it is given as; null to refuse one.</param>
+    public static SelectorSteps? Read(string? text, Func<string, Parameter, Argument>? argument = null) =>
         (text ?? "").Trim() is var t && t.Equals(Unset, StringComparison.OrdinalIgnoreCase) ? null : SelectorSteps.Parse(t, argument);
 
     /// <summary>How the tools' text writes the node before the one a selector is written in, where that node has no
@@ -107,13 +109,18 @@ public static class Selectors
         _ => "?",
     };
 
-    // Which group a step takes, where that isn't a number written in: a reference, a loop's pass or an input as the
-    // tools write one anywhere, an expression as the graph shows it, and a number that can't be a place as it is typed
-    // (the selector's own error says why it can't).
+    // What a step is given, where that isn't a number written in: a reference, a loop's pass or an input as the tools
+    // write one anywhere, an expression as the graph shows it, a number as it is typed (the selector's own error says
+    // why one can't be a place), an "of" step's faces as the tools write a selector, and an axis moved through a point
+    // as the tools write that.
     private static string Taken(Graph graph, NodeId? from, Argument take) => take switch
     {
         Literal { Value: NumberValue } number => Expressions.Number(number),
+        Literal { Value: AxisValue { Key: { } key } } => key,
+        Selector selector => Written(graph, from, selector),
         Call call when Expressions.Is(call) => Expressions.Write(graph, from, call),
+        Call call when PlaneArguments.Text(graph, Registry.Default, from, call, nameBefore: true) is { } axis => axis,
+        Call call => NodeText.Argument(graph, Registry.Default, from, call, nameBefore: true),
         _ => Referred(graph, from, take, above: false),
     };
 
@@ -130,7 +137,17 @@ public static class Selectors
         new(selects, shape, steps, steps is null ? null : expect);
 
     /// <summary>
-    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: the top ones of the nearest
+    /// A selector's rule, of another shape chosen (the inspector's Of): another selector, owed anew. Every selector
+    /// written inside its steps that was of the same shape (an "of" step's faces, D5, at any depth) is of the new one
+    /// too, and owed anew: they select of one solid, and one left on the old shape would be the node's error.
+    /// </summary>
+    public static Selector OfAnother(Selector selector, Argument shape) => Make(selector.Selects, StepsOf(selector, selector.Of, shape), shape);
+
+    private static SelectorSteps? StepsOf(Selector selector, Argument was, Argument now) =>
+        selector.Steps?.With(inner => inner is Selector nested && Literals.Same(nested.Of, was) ? Make(nested.Selects, StepsOf(nested, was, now), now) : inner);
+
+    /// <summary>
+    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: no rule yet, of the nearest
     /// shape above it that the input can work on, by reference (D1 of docs/format-4.md). The nearest, as a new node's
     /// lead is found (<see cref="Chains.Above"/>), not simply the node before: a Number or a selection there is stepped
     /// over, and from a block or a function's body it is what the block works on or the function's input. An input
@@ -142,7 +159,7 @@ public static class Selectors
     public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter) =>
         s.Graph.Find(node) is { } place &&
         Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
-            ? Make(Selecting(parameter.Kind is ValueKind.Edges or ValueKind.Faces ? parameter.Kind : ValueKind.Faces), Top, shape.Reference) // an Extrude's profile: its faces (D12)
+            ? Make(Selecting(parameter.Kind is ValueKind.Edges or ValueKind.Faces ? parameter.Kind : ValueKind.Faces), null, shape.Reference) // no rule chosen for the maker (D7): the editor offers some; an Extrude's profile selects faces (D12)
             : null;
 
     /// <summary>
@@ -209,7 +226,43 @@ public static class Selectors
     /// be applied or selects nothing. For picks, which are made on a solid in the view and know it; everything else
     /// goes by <see cref="Selection"/>. The rule's arguments must be written in.</summary>
     public static Expectation? Picked(ModelShape shape, Selects selects, SelectorSteps steps) =>
-        BuiltIn.Select(shape, selects, steps) is SelectionValue selection ? selection.Now : null;
+        BuiltIn.Select(shape, selects, steps.On(shape)) is SelectionValue selection ? selection.Now : null;
+
+    /// <summary>
+    /// The rules offered for a selector with none chosen yet (D7 of docs/format-4.md), in place of one chosen for the
+    /// maker: the input's own first (a draft's sides), then, for edges, the outer edges of the top, the top edges, the
+    /// upright ones and all of them; for faces, the top, the bottom, the sides and all of them. Each is of the
+    /// selector's own shape. The maker chooses; nothing is chosen until then.
+    /// </summary>
+    public static IReadOnlyList<SelectorSteps> Suggestions(Parameter? parameter, Selects selects, Argument of)
+    {
+        static Argument Z() => SelectorStep.Axis("Z");
+        var top = new Selector(Selects.Faces, of, SelectorSteps.Of([GroupStep.AlongAxis(Z(), -1)]), null);
+        IEnumerable<SelectorSteps> general = selects == Selects.Edges
+            ?
+            [
+                SelectorSteps.Of([new OfStep(top, EdgeLoop.Outer)]), Top, SelectorSteps.Of([new ParallelStep(Z())]), SelectorSteps.All,
+            ]
+            :
+            [
+                Top, SelectorSteps.Of([GroupStep.AlongAxis(Z(), 0)]), SelectorSteps.Of([GroupStep.AlongAxis(Z(), 1)]), SelectorSteps.All,
+            ];
+        var own = parameter?.Suggestions ?? [];
+        return [.. own.Concat(general).Distinct()];
+    }
+
+    /// <summary>How many edges or faces a rule selects of a shape in hand, or null if it can't be applied there.</summary>
+    public static int? Count(ModelShape shape, Selects selects, SelectorSteps steps)
+    {
+        try
+        {
+            return BuiltIn.Select(shape, selects, steps.On(shape)) is SelectionValue selection ? selection.Count : 0;
+        }
+        catch (SelectorException)
+        {
+            return null;
+        }
+    }
 
     // ----- What a selector is owed, and paying it (D6)
 
@@ -233,7 +286,8 @@ public static class Selectors
         var payments = new List<(SelectorPlace, Owed, Expectation)>();
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now })
+            // Never from a body previewed while its reference case can't be worked out (D6).
+            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now, Unreached: null })
             {
                 payments.Add((place, selector.Owed, now));
             }
@@ -347,11 +401,10 @@ public static class Selectors
 
     /// <summary>
     /// A graph evaluated whole, as what is owed is paid from: its nodes, then each function's body previewed with its
-    /// first call's inputs, or its inputs' defaults where nothing calls it. That choice never depends on which call the
-    /// maker happens to be looking at, so the app and the assistants' tools pay the same. It is the preview's own
-    /// order (<see cref="Tree.PreviewCall"/>), and the reverse of D6's reference case, which F7 is to pay from instead,
-    /// settled before the format is frozen: the defaults where every input has one, else the first call. A body with
-    /// neither a call nor defaults isn't reached, and its selectors stay owed.
+    /// reference case (D6 of docs/format-4.md; <see cref="Tree.ReferenceCall"/>): its inputs' defaults where every input
+    /// has one, else its first call's inputs. That choice never depends on which call the maker happens to be looking
+    /// at, so the app and the assistants' tools pay the same, and a kept file holds what the reference case selected. A
+    /// body with neither a call nor defaults for every input can't be worked out, and its selectors stay owed.
     /// </summary>
     public static async Task<Evaluation> Evaluated(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
@@ -368,7 +421,12 @@ public static class Selectors
         var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
-            var given = Tree.PreviewCall(graph, function.Id, null) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
+            if (Unreached(graph, function, calls) is not null)
+            {
+                continue; // its reference case can't be worked out: its selectors stay owed, never paid from missing inputs
+            }
+
+            var given = Tree.ReferenceCall(graph, function.Id) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
             foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected).ConfigureAwait(false))
             {
                 results[id] = value;
@@ -392,6 +450,118 @@ public static class Selectors
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
         return Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
+    }
+
+    /// <summary>
+    /// A result of a function's body previewed with another call than its reference case, without what its own
+    /// selections say of being remembered (D6): what they remember is the reference case's, so compared with it a call
+    /// with other inputs would warn falsely. What the reference case says is said in its place (<see cref="Relayed"/>).
+    /// Anything else it warns of stands.
+    /// </summary>
+    public static Value Unremembered(Value value) =>
+        value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
+
+    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered;
+
+    /// <summary>
+    /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As
+    /// Ease is first called, by flat".
+    /// </summary>
+    /// <summary>
+    /// Why a function's reference case can't be worked out, as said on its body's nodes, or null where it can (D6): its
+    /// reference case is its first call, and the graph's own run didn't reach that call (it sits in a branch not
+    /// taken, or a loop that runs no passes), so it has no inputs. Worked out with the defaults instead, some missing,
+    /// it would be another case under that call's name.
+    /// </summary>
+    /// <param name="calls">The inputs each call reached was given, in the graph's run.</param>
+    public static string? Unreached(Graph graph, Function function, IReadOnlyDictionary<NodeId, CallInputs> calls) =>
+        Tree.ReferenceCall(graph, function.Id) is { } call && !calls.ContainsKey(call)
+            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}, it can't be worked out: the graph doesn't reach that call " +
+              "(it sits in a branch not taken, or a loop that runs no passes), so its inputs aren't known"
+            : null;
+
+    /// <summary>The warning on a body's selector whose reference case can't be worked out (<see cref="Unreached"/>):
+    /// it can't be checked against what it remembers, nor remembered.</summary>
+    public const string Unchecked = "swarf.selection-unchecked";
+
+    /// <summary>
+    /// A function's body previewed while its reference case can't be worked out (D6): what the preview gives, without
+    /// what its selections say of remembering (they would be compared with, or paid from, another case), and, at a
+    /// node with a selector or a selector's own place, why nothing is checked or remembered there. A selection so
+    /// shown carries the reason (<see cref="SelectionValue.Unreached"/>), so it is never paid or remembered from.
+    /// </summary>
+    /// <param name="node">The node, for a node's result; null for a selector's own selection.</param>
+    public static Value Unworked(Graph graph, NodeId? node, Value shown, string why)
+    {
+        var without = Unremembered(shown);
+        var selecting = node is not { } id || graph.Find(id) is { } place && SelectorPlace.In(place.Node).Any();
+        var result = !selecting ? without : without with
+        {
+            Warnings =
+            [
+                .. without.Warnings,
+                new Notice(Unchecked, $"{why}. So this selector can't be checked against what it remembers, and nothing can be remembered from it.")
+                {
+                    Try = "Give each of the function's inputs a default (the defaults are then its reference case), or let the graph reach its first call.",
+                },
+            ],
+        };
+        return result is SelectionValue selection ? selection with { Unreached = why, ReferenceCase = null } : result;
+    }
+
+    public static string ReferenceCase(Graph graph, Function function) =>
+        Tree.ReferenceCall(graph, function.Id) is { } call
+            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}"
+            : $"With {function.Name}'s defaults";
+
+    /// <summary>
+    /// A function's body previewed with another call than its reference case (D6, as changed with the review of F7): what
+    /// the call gives, without what its own selections say of remembering (they are compared with what the reference
+    /// case selected, and would warn falsely), and with what the reference case says of it in their place, naming that
+    /// case: "With Ease's defaults, this selector now selects …". So a changed selection, or nothing remembered, is shown
+    /// on the body's node whichever call is previewed. A place in the reference case that selects nothing at all while
+    /// nothing is remembered says that too, since nothing can be remembered from it. The marks of the reference case's
+    /// selection aren't carried: they are of another shape than the one shown.
+    /// </summary>
+    /// <param name="shown">The result or selection the previewed call gave.</param>
+    /// <param name="reference">What the reference case gave at the same node (its result) or place (its selection);
+    /// null where it gave nothing there.</param>
+    /// <param name="owed">The reference case's selections at the node's selectors that remember nothing, each with what
+    /// it gave: only for a node's result, where an error there is said as nothing that can be remembered.</param>
+    /// <param name="said">How the reference case is named (<see cref="ReferenceCase"/>).</param>
+    /// <param name="selections">For a node's result, what the reference case's selectors at the node gave: a node says
+    /// a selector's warning after the input's name ("edges: …"), and the case is named after that.</param>
+    public static Value Relayed(Value shown, Value? reference, IReadOnlyList<Value> selections, IEnumerable<Value> owed, string said)
+    {
+        var relayed = new List<Notice>();
+        foreach (var warning in reference?.Warnings.Where(Remembering) ?? [])
+        {
+            // The selection's own words, which are Swarf's (a selection's warnings are made by Swarf, never Kerf's).
+            var own = selections.SelectMany(v => v.Warnings).Select(w => w is { Message: var said } ? said : "")
+                .FirstOrDefault(m => m.Length > 0 && warning.Message.EndsWith(m, StringComparison.Ordinal)) ?? warning.Message;
+            relayed.Add(warning with
+            {
+                Message = $"{warning.Message[..^own.Length]}{said}, {char.ToLowerInvariant(own[0])}{own[1..]}",
+                Try = $"{warning.Try} Remember this selection remembers what it selects there.".TrimStart(),
+                Where = [],
+            });
+        }
+
+        if (relayed.Count == 0)
+        {
+            // A selector's error is Swarf's words (a rule that selects nothing, a shape that failed, said by Swarf).
+            foreach (var because in owed.OfType<ErrorValue>().Select(e => e is { Message: var m } ? m : ""))
+            {
+                relayed.Add(new Notice(BuiltIn.NotRemembered, $"{said}, this selector gives no selection ({because}), so what it selects isn't recorded, and it can't warn if that changes.")
+                {
+                    Try = "Mend it there (preview that case to see it); what it selects there is what it remembers.",
+                });
+            }
+        }
+
+        var without = Unremembered(shown);
+        var result = relayed.Count == 0 ? without : without with { Warnings = [.. without.Warnings, .. relayed] };
+        return result is SelectionValue selection && reference is SelectionValue referenceCase ? selection with { ReferenceCase = referenceCase } : result;
     }
 
     // ----- In words
@@ -419,6 +589,8 @@ public static class Selectors
                 return $"top {what}";
             case [GroupStep { Index: 0, Along: { } along }] when SelectorStep.AxisKey(along) == "Z":
                 return $"bottom {what}";
+            case [OfStep { Faces: Selector { Steps: { } faces } } o]:
+                return $"{(o.Loop switch { EdgeLoop.Outer => "outer ", EdgeLoop.Holes => "holes' ", _ => "" })}{what} of the {Describe(faces, Selects.Faces)}";
         }
 
         return string.Join(" › ", new[] { what }.Concat(steps.Steps.Select(Describe)));
@@ -434,6 +606,10 @@ public static class Selectors
             _ => t.Is.ToString().ToLowerInvariant(),
         },
         ParallelStep p => $"parallel to {AxisName(p.To)}",
+        OfStep o => (o.Loop switch { EdgeLoop.Outer => "round the outside of ", EdgeLoop.Holes => "round the holes of ", _ => "round " }) +
+                    (o.Faces is Selector { Steps: { } faces } ? $"the {Describe(faces, Selects.Faces)}" : "some faces"),
+        ChainStep => "carried on along smooth edges",
+        NearStep n => SelectorStep.PlaceOf(n.Count) is { } count and not 1 ? $"the {count} nearest a point" : "the nearest a point",
         GroupStep { Along: { } along } g => $"{Ordinal(g)} along {AxisName(along)}",
         GroupStep g => (g.By, g.Index) switch
         {
@@ -449,7 +625,7 @@ public static class Selectors
     };
 
     /// <summary>The axis a step takes, as a maker reads it: X, Y or Z.</summary>
-    public static string AxisName(Argument axis) => SelectorStep.AxisKey(axis) ?? "an axis";
+    public static string AxisName(Argument axis) => SelectorStep.AxisKey(axis) ?? "an axis from another node";
 
     // Which group a step takes, in words; where a number from elsewhere chooses it (a loop's pass, D5), that is said.
     private static string Ordinal(GroupStep step) => step.Index is { } index ? Ordinal(index) : "the group a number chooses,";

@@ -77,7 +77,8 @@ public static class Examples
 
         Argument Fill(Argument argument) => argument switch
         {
-            Selector selector => selector with { Expect = expected[next++] },
+            // A selector, then any written inside its steps (an "of" step's faces), in the order they were collected.
+            Selector selector => (selector with { Expect = expected[next++] }).Following(Fill),
             Call => Nested.With(argument, Fill),
             _ => argument,
         };
@@ -87,7 +88,7 @@ public static class Examples
     private static IEnumerable<Selector> SelectorsOf(Graph graph) =>
         graph.AllNodes().SelectMany(node => Nested.All(node.Arguments.Values)).OfType<Selector>();
 
-    /// <summary>A bracket: a plate with rounded corners, a boss with a bore, a slot, and the boss's top edges rounded.</summary>
+    /// <summary>A bracket: a plate with rounded corners, a boss with a bore, a slot, and the boss's top edge rounded.</summary>
     public static Graph Bracket()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
@@ -103,7 +104,10 @@ public static class Examples
         // Centred on the origin, so it reaches below the bed as far as above: a tool that goes right through (D13).
         var bore = Node("part.cylinder", ("diameter", Mm(14)), ("height", Mm(60)), ("align", Centred)).WithName("bore");
         var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
-        var rounded = Node("op.fillet", ("edges", Edges(bored, Selectors.Top)), ("radius", Mm(1.5)));
+        // The boss's top edge, round the outside of its top face: not the bore's mouth beside it, which the top edges
+        // would round too (D7 of docs/format-4.md says what it means).
+        var bossTop = Selectors.Make(Selects.Faces, Selectors.Top, Ref(bored));
+        var rounded = Node("op.fillet", ("edges", Edges(bored, SelectorSteps.Of([new OfStep(bossTop, EdgeLoop.Outer)]))), ("radius", Mm(1.5)));
         var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("align", Centred)).WithName("slot");
         var placed = Node("op.move", ("shape", Ref(slot)), ("by", Literals.Vector(0, -18, 0)));
         var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");

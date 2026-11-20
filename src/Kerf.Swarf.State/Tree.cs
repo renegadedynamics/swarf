@@ -271,6 +271,29 @@ public static class Tree
         return calls.FirstOrDefault(c => c.Id == choice)?.Id ?? (calls.Count > 0 ? calls[0].Id : null);
     }
 
+    /// <summary>
+    /// A function's reference case (D6 of docs/format-4.md): what a selector in its body is remembered from, whichever
+    /// call is being previewed. Its inputs' defaults where every input has one (null here, as the defaults are for
+    /// <see cref="PreviewCall"/>); otherwise its first call in reading order; and where it has neither, the defaults it
+    /// has, which can't be worked out (the body's selectors stay owed until a call exists). Note that this is the
+    /// reverse of <see cref="PreviewCall"/>'s choice when nothing is chosen, the first call and else the defaults: what
+    /// the preview shows is unchanged, and only what is remembered goes by this.
+    /// </summary>
+    public static NodeId? ReferenceCall(Graph graph, string function)
+    {
+        if (graph.Function(function) is not { } f || f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue))
+        {
+            return null;
+        }
+
+        return CallsOf(graph, function) is [var first, ..] ? first.Id : null;
+    }
+
+    /// <summary>Whether a function is previewed with its reference case: in the app, the call chosen for the function
+    /// being edited, or the preview's own choice for any other (<see cref="PreviewCall"/>).</summary>
+    public static bool PreviewsReference(Graph graph, string function, string? editing, NodeId? previewWith) =>
+        PreviewCall(graph, function, function == editing ? previewWith : null) == ReferenceCall(graph, function);
+
     /// <summary>Every node being edited, in reading order (each before its blocks' nodes), for moving up and down.</summary>
     public static IReadOnlyList<Node> Flat(AppState s) => [.. Flatten(Nodes(s))];
 

@@ -1,0 +1,452 @@
+using System.Globalization;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
+
+namespace Kerf.Swarf.Core.Selection;
+
+/// <summary>
+/// The selector steps Swarf applies itself, over Kerf's topology (D5 of docs/format-4.md): the edges round some faces,
+/// a chain of edges that meet smoothly, and the nearest to a point. Kerf 0.9.0's <c>Selector</c> has none of them; if
+/// it gains them, the export becomes Kerf's text and nothing in the file changes. The C# export writes the same three
+/// as small helpers in the exported class (<see cref="ExportedCode"/>), which do exactly what these do.
+/// </summary>
+public static class SwarfSteps
+{
+    /// <summary>The largest angle, in radians, between two edges' directions at a shared end for them to meet smoothly.
+    /// A fillet's edges meet the faces' edges exactly, to Kerf's own accuracy; a corner a hair off straight is a corner,
+    /// and is not carried on.</summary>
+    public const double Smooth = 1e-5;
+
+    /// <summary>How close two ends are to be one: Kerf's own tolerance.</summary>
+    public const double Meet = 1e-6;
+
+    /// <summary>
+    /// The edges so far that are round the faces an <see cref="OfStep"/> was given, taken together as the region they
+    /// make (D5): all of their edges, each once; the edges on the region's outside boundary; or those round the openings
+    /// inside it. An edge between two of the faces (or a face's own seam) is inside the region, so in neither of the
+    /// last two. The faces must be of the same shape as the edges: faces of another solid share no edge with it, and
+    /// that is said, not shown as nothing.
+    /// </summary>
+    public static ShapeList<Shape> EdgesRound(ModelShape part, ShapeList<Shape> current, OfStep step)
+    {
+        if (step.Faces is not Literal { Value: FacesValue faces })
+        {
+            throw new SelectorException($"The step .{step.Text} needs its faces worked out first.");
+        }
+
+        var own = part.Faces();
+        if (faces.Faces.Any(f => !own.Any(o => o.IsSame(f))))
+        {
+            throw new SelectorException($"The faces the step .{OfStep.Name(step.Loop)}(…) takes are another shape's than the edges it narrows.")
+            {
+                Try = "Select the faces of the same solid as the edges.",
+            };
+        }
+
+        var round = Region([.. faces.Faces], step.Loop);
+        return new ShapeList<Shape>(current.Where(e => round.Any(r => r.IsSame(e))));
+    }
+
+    /// <summary>
+    /// The edges of some faces taken together (D5): all, each once; or the boundary of the region they make, sorted into
+    /// the outside and the openings. It goes by the faces' topology, never by where things happen to be. An edge is on
+    /// the region's boundary where just one of the faces has it, once (an edge between two of them, or a face's own seam,
+    /// which its face has twice, is inside). The boundary's loops follow the vertices the edges share, but a vertex where
+    /// two loops touch doesn't join them unless the faces round it say so: two of a face's edges join there only if they
+    /// are of the same wire (a hole touching the outside at a corner stays a hole), and two of different faces only if
+    /// those faces meet at that vertex through edges between them. Then, within each region (faces joined by edges
+    /// between them), the loop of greatest extent (the diagonal of the box round it) is the outside, and so is any as
+    /// great (both rims of a cylinder's side); the rest are openings. That holds of a region that isn't flat too: a
+    /// plate's top with a hole's wall has the hole's bottom rim for its opening.
+    /// </summary>
+    public static List<Shape> Region(IReadOnlyList<Face> faces, EdgeLoop loop)
+    {
+        // Every use of an edge by a face: by which face, and which of its wires. A seam is used twice by its face.
+        var uses = new Dictionary<Shape, List<(int Face, int Wire)>>(ShapeComparer.Same);
+        var all = new List<Shape>();
+        for (var i = 0; i < faces.Count; i++)
+        {
+            var wires = faces[i].Wires().ToList();
+            for (var w = 0; w < wires.Count; w++)
+            {
+                foreach (var edge in wires[w].Edges().Select(e => e.AsShape()))
+                {
+                    if (!uses.TryGetValue(edge, out var used))
+                    {
+                        uses[edge] = used = [];
+                        all.Add(edge);
+                    }
+
+                    used.Add((i, w));
+                }
+            }
+        }
+
+        if (loop == EdgeLoop.All)
+        {
+            return all;
+        }
+
+        // The regions: faces joined by an edge between two of them.
+        var region = Enumerable.Range(0, faces.Count).ToArray();
+        int Root(int i) => region[i] == i ? i : region[i] = Root(region[i]);
+        foreach (var used in uses.Values)
+        {
+            foreach (var (other, _) in used.Skip(1))
+            {
+                region[Root(other)] = Root(used[0].Face);
+            }
+        }
+
+        // At each vertex, the faces that meet there through an edge between them (or a seam): which loops may join there.
+        var meeting = new Dictionary<Shape, List<(int, int)>>(ShapeComparer.Same);
+        var boundary = new List<(Shape Edge, int Face, int Wire)>();
+        var at = new Dictionary<Shape, List<int>>(ShapeComparer.Same);
+        foreach (var edge in all)
+        {
+            var used = uses[edge];
+            var ends = Vertices(edge);
+            if (used.Count > 1)
+            {
+                foreach (var v in ends)
+                {
+                    if (!meeting.TryGetValue(v, out var pairs))
+                    {
+                        meeting[v] = pairs = [];
+                    }
+
+                    pairs.AddRange(used.Skip(1).Select(u => (used[0].Face, u.Face)));
+                }
+
+                continue;
+            }
+
+            foreach (var v in ends)
+            {
+                if (!at.TryGetValue(v, out var here))
+                {
+                    at[v] = here = [];
+                }
+
+                here.Add(boundary.Count);
+            }
+
+            boundary.Add((edge, used[0].Face, used[0].Wire));
+        }
+
+        // The boundary, in loops.
+        var loops = Enumerable.Range(0, boundary.Count).ToArray();
+        int Loop(int i) => loops[i] == i ? i : loops[i] = Loop(loops[i]);
+        foreach (var (v, here) in at)
+        {
+            var pairs = meeting.GetValueOrDefault(v) ?? [];
+            for (var a = 0; a < here.Count; a++)
+            {
+                for (var b = a + 1; b < here.Count; b++)
+                {
+                    var (x, y) = (boundary[here[a]], boundary[here[b]]);
+                    if (x.Face == y.Face ? x.Wire == y.Wire : MeetThere(x.Face, y.Face, pairs))
+                    {
+                        loops[Loop(here[b])] = Loop(here[a]);
+                    }
+                }
+            }
+        }
+
+        var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
+        {
+            var members = g.ToList();
+            var box = Extent.Round(members.Select(i => boundary[i].Edge.Bounds()));
+            return (Edges: members.Select(i => boundary[i].Edge).ToList(), Region: Root(boundary[members[0]].Face), Extent: Length(box.Size));
+        }).ToList();
+        var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
+        var outside = grouped.Where(l => l.Extent >= greatest[l.Region] - Meet - 1e-9 * greatest[l.Region]).ToList();
+        return [.. (loop == EdgeLoop.Outer ? outside : grouped.Except(outside)).SelectMany(l => l.Edges)];
+    }
+
+    // Whether two faces meet at a vertex through edges between faces there: joined, one to the next, by those edges.
+    private static bool MeetThere(int a, int b, List<(int, int)> pairs)
+    {
+        var reached = new HashSet<int> { a };
+        for (var grew = true; grew && !reached.Contains(b);)
+        {
+            grew = false;
+            foreach (var (x, y) in pairs)
+            {
+                if (reached.Contains(x) != reached.Contains(y))
+                {
+                    reached.Add(x);
+                    reached.Add(y);
+                    grew = true;
+                }
+            }
+        }
+
+        return reached.Contains(b);
+    }
+
+    // An edge's vertices, each once (a closed edge's one).
+    private static List<Shape> Vertices(Shape edge) =>
+        [.. edge.Vertices().Select(v => v.AsShape()).GroupBy(v => v, ShapeComparer.Same).Select(g => g.Key)];
+
+    private static double Length(double[] v) => Math.Sqrt(v.Sum(x => x * x));
+
+    /// <summary>
+    /// The edges so far, each carried on along every edge of the shape that meets it smoothly, and on from those: in the
+    /// shape's own order. Two edges meet smoothly where they share an end and leave it in opposite directions, one line
+    /// to within <see cref="Smooth"/>: a cusp, where they leave it the same way, is a corner.
+    /// </summary>
+    public static ShapeList<Shape> Chained(ModelShape part, ShapeList<Shape> current)
+    {
+        var all = part.Edges().Select(e => e.AsShape()).ToList();
+        var ends = all.Select(Ends).ToList();
+        var inChain = all.Select(e => current.Any(c => c.IsSame(e))).ToArray();
+        var waiting = new Queue<int>(Enumerable.Range(0, all.Count).Where(i => inChain[i]));
+        while (waiting.Count > 0)
+        {
+            var i = waiting.Dequeue();
+            for (var j = 0; j < all.Count; j++)
+            {
+                if (!inChain[j] && MeetSmoothly(ends[i], ends[j]))
+                {
+                    inChain[j] = true;
+                    waiting.Enqueue(j);
+                }
+            }
+        }
+
+        return new ShapeList<Shape>(all.Where((_, i) => inChain[i]));
+    }
+
+    // An edge's two ends, each with the direction the edge leaves it in; none for an edge Kerf can't follow.
+    private static (Point3D At, Vector3D Away)[] Ends(Shape edge)
+    {
+        try
+        {
+            var e = edge.As<Edge>();
+            var (start, end) = (e.PositionAt(0), e.PositionAt(1));
+            var (leaving, arriving) = (Unit(e.TangentAt(0)), Unit(e.TangentAt(1)));
+            return leaving is { } l && arriving is { } a ? [(start, l), (end, new Vector3D(-a.X, -a.Y, -a.Z))] : [];
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            return [];
+        }
+    }
+
+    private static bool MeetSmoothly((Point3D At, Vector3D Away)[] a, (Point3D At, Vector3D Away)[] b)
+    {
+        foreach (var (p, u) in a)
+        {
+            foreach (var (q, v) in b)
+            {
+                var gap = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z));
+                // Leaving the shared end in opposite directions: one carries straight on into the other.
+                if (gap <= Meet && u.X * v.X + u.Y * v.Y + u.Z * v.Z <= -Math.Cos(Smooth))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static Vector3D? Unit(Vector3D v)
+    {
+        var length = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+        return length > 1e-12 ? new Vector3D(v.X / length, v.Y / length, v.Z / length) : null;
+    }
+
+    /// <summary>
+    /// The nearest of the edges or faces so far to the step's point, as many as its count, in order of distance (Kerf's
+    /// distance, to the nearest place on each). Where the last one kept and the first one left are as near as each other,
+    /// which is kept would be a coin toss: an error, saying so.
+    /// </summary>
+    public static ShapeList<Shape> Nearest(ShapeList<Shape> current, NearStep step, string what)
+    {
+        if (step.Point is not Literal { Value: VectorValue p })
+        {
+            throw new SelectorException($"The step .{step.Text} needs a point: three lengths, a vector from the origin.");
+        }
+
+        if (SelectorStep.PlaceOf(step.Count) is not { } count || count < 1)
+        {
+            throw new SelectorException($"The step .{step.Text} keeps a whole number of the nearest, 1 or more.");
+        }
+
+        var point = new Point3D(p.X, p.Y, p.Z);
+        var measured = current.Select(s => (Shape: s, Distance: s.DistanceTo(point))).OrderBy(x => x.Distance).ToList();
+        if (count < measured.Count && measured[count].Distance - measured[count - 1].Distance <= Meet)
+        {
+            throw new SelectorException($"The step .{step.Text} can't choose: {(count == 1 ? $"two {what}" : $"the {Nth(count)} and the {Nth(count + 1)} of the {what}")} " +
+                                        $"nearest the point are as near as each other, {NumberValue.Format(measured[count].Distance)} mm from it.")
+            {
+                Try = "Give a point nearer the one you mean, or keep more of them.",
+            };
+        }
+
+        return new ShapeList<Shape>(measured.Take(count).Select(x => x.Shape));
+    }
+
+    private static string Nth(int n) => n.ToString(CultureInfo.InvariantCulture) + (n % 100 is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
+    /// <summary>Whether exported code calls one of the helpers.</summary>
+    public static bool Used(string code) =>
+        System.Text.RegularExpressions.Regex.IsMatch(code, @"(?<![\w.])(EdgesOf|OuterEdgesOf|HoleEdgesOf|Chain|Near)\(");
+
+    /// <summary>
+    /// The three steps as C#, written into the exported class where it uses one (C9; D5): the same rules as above, so the
+    /// code gives the graph's result. A step that can't choose throws, as the graph's node fails.
+    /// </summary>
+    public const string ExportedCode = """
+
+            /// <summary>The edges so far that are round some faces taken together: all of their edges.</summary>
+            private static ShapeList<Edge> EdgesOf(ShapeList<Edge> edges, ShapeList<Face> faces) => Round(edges, Region(faces, null));
+
+            /// <summary>The edges so far on the outside boundary of the region the faces make together.</summary>
+            private static ShapeList<Edge> OuterEdgesOf(ShapeList<Edge> edges, ShapeList<Face> faces) => Round(edges, Region(faces, true));
+
+            /// <summary>The edges so far round the openings in the region the faces make together.</summary>
+            private static ShapeList<Edge> HoleEdgesOf(ShapeList<Edge> edges, ShapeList<Face> faces) => Round(edges, Region(faces, false));
+
+            private static ShapeList<Edge> Round(ShapeList<Edge> edges, System.Collections.Generic.List<Edge> round) =>
+                new(edges.Where(e => round.Any(x => x.IsSame(e))));
+
+            // All the faces' edges (outer null); or the region's boundary: each edge just one face has, once (a seam, twice
+            // in its face, is inside), in loops along shared vertices, two of a face's edges joining only within one wire
+            // and two of different faces only where those faces meet at that vertex through edges between them. In each
+            // region the loop of greatest extent is the outside (and any as great); the rest are openings.
+            private static System.Collections.Generic.List<Edge> Region(ShapeList<Face> faces, bool? outer)
+            {
+                var same = Kerf.Topology.ShapeComparer<Edge>.Same;
+                var list = faces.ToList();
+                var uses = new System.Collections.Generic.Dictionary<Edge, System.Collections.Generic.List<(int Face, int Wire)>>(same);
+                var all = new System.Collections.Generic.List<Edge>();
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var wires = list[i].Wires().ToList();
+                    for (var w = 0; w < wires.Count; w++)
+                        foreach (var edge in wires[w].Edges())
+                        {
+                            if (!uses.TryGetValue(edge, out var used)) { uses[edge] = used = new(); all.Add(edge); }
+                            used.Add((i, w));
+                        }
+                }
+
+                if (outer is null) return all;
+                var region = Enumerable.Range(0, list.Count).ToArray();
+                int Root(int i) => region[i] == i ? i : region[i] = Root(region[i]);
+                foreach (var used in uses.Values) foreach (var u in used.Skip(1)) region[Root(u.Face)] = Root(used[0].Face);
+                var vertex = Kerf.Topology.ShapeComparer<Vertex>.Same;
+                var meeting = new System.Collections.Generic.Dictionary<Vertex, System.Collections.Generic.List<(int, int)>>(vertex);
+                var at = new System.Collections.Generic.Dictionary<Vertex, System.Collections.Generic.List<int>>(vertex);
+                var boundary = new System.Collections.Generic.List<(Edge Edge, int Face, int Wire)>();
+                foreach (var edge in all)
+                {
+                    var used = uses[edge];
+                    var ends = edge.Vertices().Distinct(vertex).ToList();
+                    foreach (var v in ends)
+                    {
+                        if (used.Count > 1)
+                        {
+                            if (!meeting.TryGetValue(v, out var pairs)) meeting[v] = pairs = new();
+                            pairs.AddRange(used.Skip(1).Select(u => (used[0].Face, u.Face)));
+                        }
+                        else
+                        {
+                            if (!at.TryGetValue(v, out var here)) at[v] = here = new();
+                            here.Add(boundary.Count);
+                        }
+                    }
+
+                    if (used.Count == 1) boundary.Add((edge, used[0].Face, used[0].Wire));
+                }
+
+                var loops = Enumerable.Range(0, boundary.Count).ToArray();
+                int Loop(int i) => loops[i] == i ? i : loops[i] = Loop(loops[i]);
+                foreach (var (v, here) in at)
+                {
+                    var pairs = meeting.TryGetValue(v, out var p) ? p : new();
+                    bool Meet(int a, int b)
+                    {
+                        var reached = new System.Collections.Generic.HashSet<int> { a };
+                        for (var grew = true; grew && !reached.Contains(b);)
+                        {
+                            grew = false;
+                            foreach (var (x, y) in pairs)
+                                if (reached.Contains(x) != reached.Contains(y)) { reached.Add(x); reached.Add(y); grew = true; }
+                        }
+
+                        return reached.Contains(b);
+                    }
+
+                    for (var a = 0; a < here.Count; a++)
+                        for (var b = a + 1; b < here.Count; b++)
+                        {
+                            var (x, y) = (boundary[here[a]], boundary[here[b]]);
+                            if (x.Face == y.Face ? x.Wire == y.Wire : Meet(x.Face, y.Face)) loops[Loop(here[b])] = Loop(here[a]);
+                        }
+                }
+
+                var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
+                {
+                    var members = g.Select(i => boundary[i]).ToList();
+                    var min = new[] { members.Min(m => m.Edge.Bounds().Min.X), members.Min(m => m.Edge.Bounds().Min.Y), members.Min(m => m.Edge.Bounds().Min.Z) };
+                    var max = new[] { members.Max(m => m.Edge.Bounds().Max.X), members.Max(m => m.Edge.Bounds().Max.Y), members.Max(m => m.Edge.Bounds().Max.Z) };
+                    return (Edges: members.Select(m => m.Edge).ToList(), Region: Root(members[0].Face), Extent: Math.Sqrt(Enumerable.Range(0, 3).Sum(i => Math.Pow(max[i] - min[i], 2))));
+                }).ToList();
+                var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
+                var outside = grouped.Where(l => l.Extent >= greatest[l.Region] - 1e-6 - 1e-9 * greatest[l.Region]).ToList();
+                return (outer.Value ? outside : grouped.Except(outside)).SelectMany(l => l.Edges).ToList();
+            }
+
+            /// <summary>The edges so far, carried on along every edge of the shape that meets one smoothly.</summary>
+            private static ShapeList<Edge> Chain(ModelShape shape, ShapeList<Edge> edges)
+            {
+                var all = shape.Edges().ToList();
+                var ends = all.Select(e => new[] { (e.PositionAt(0), Unit(e.TangentAt(0), 1)), (e.PositionAt(1), Unit(e.TangentAt(1), -1)) }).ToList();
+                var chain = all.Select(e => edges.Any(c => c.IsSame(e))).ToArray();
+                var waiting = new System.Collections.Generic.Queue<int>(Enumerable.Range(0, all.Count).Where(i => chain[i]));
+                while (waiting.Count > 0)
+                {
+                    var i = waiting.Dequeue();
+                    for (var j = 0; j < all.Count; j++)
+                    {
+                        if (!chain[j] && ends[i].Any(a => ends[j].Any(b => Math.Sqrt(Math.Pow(a.Item1.X - b.Item1.X, 2) + Math.Pow(a.Item1.Y - b.Item1.Y, 2) + Math.Pow(a.Item1.Z - b.Item1.Z, 2)) <= 1e-6 &&
+                                a.Item2.X * b.Item2.X + a.Item2.Y * b.Item2.Y + a.Item2.Z * b.Item2.Z <= -Math.Cos(1e-5))))
+                        {
+                            chain[j] = true;
+                            waiting.Enqueue(j);
+                        }
+                    }
+                }
+
+                return new ShapeList<Edge>(all.Where((_, i) => chain[i]));
+            }
+
+            private static Vector3D Unit(Vector3D v, double sign)
+            {
+                var length = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+                return new Vector3D(sign * v.X / length, sign * v.Y / length, sign * v.Z / length);
+            }
+
+            /// <summary>The nearest of the shapes so far to a point, as many as count; a tie at the last kept throws.</summary>
+            private static ShapeList<T> Near<T>(ShapeList<T> shapes, Vector3D at, double count) where T : IShape
+            {
+                var point = new Point3D(at.X, at.Y, at.Z);
+                var n = (int)count;
+                var measured = shapes.Select(s => (Shape: s, Distance: s.AsShape().DistanceTo(point))).OrderBy(x => x.Distance).ToList();
+                if (n < measured.Count && measured[n].Distance - measured[n - 1].Distance <= 1e-6)
+                {
+                    throw new ArgumentException($"Two are as near the point as each other, {measured[n].Distance} mm from it.");
+                }
+
+                return new ShapeList<T>(measured.Take(n).Select(x => x.Shape));
+            }
+
+        """;
+}

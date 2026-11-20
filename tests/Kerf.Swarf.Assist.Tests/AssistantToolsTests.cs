@@ -100,11 +100,24 @@ public sealed class AssistantToolsTests
     {
         var (_, tools) = Empty();
         await tools.Add("Box", Args(("length", "10"), ("width", "10"), ("height", "10")), cancellationToken: Token);
-        var said = await tools.Add("op.fillet", Args(("radius", "50")), cancellationToken: Token);
+        var said = await tools.Add("op.fillet", Args(("edges", "edges(above: .GroupBy(Axis.Z).Last())"), ("radius", "50")), cancellationToken: Token);
         Assert.Contains("ERROR", said);
         Assert.Contains("1 error", said);
         var check = await tools.Check(Token);
         Assert.StartsWith("ERROR at 2", check);
+    }
+
+    [Fact]
+    public async Task A_fillet_added_with_no_edges_has_none_chosen_for_it_and_check_says_so()
+    {
+        // D7 of docs/format-4.md: no selection is chosen for an assistant either. The fillet is of the step before, with
+        // no rule: it rounds nothing, and says so, until a rule is given.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "10 mm")), cancellationToken: Token);
+        var said = await tools.Add("op.fillet", Args(("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        Assert.Contains("edges(above: unset)", said);
+        Assert.Contains(Kerf.Swarf.Core.Operations.BuiltIn.NothingChosen, await tools.Check(Token));
+        Assert.Null(Assert.IsType<Selector>(w.State.Graph.Nodes[1].Arguments["edges"]).Steps);
     }
 
     [Fact]

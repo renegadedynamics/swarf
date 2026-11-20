@@ -515,7 +515,7 @@ public sealed class PlaneTests
     public void A_frame_that_changes_rule_across_45_degrees_warns_and_one_carried_round_doesnt()
     {
         // The face that was the top, tilted by t about Y.
-        static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]));
+        static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]), part);
         var before = Top(new Box(30, 20, 10).Rotate(Axis.Y, 44), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.
@@ -524,8 +524,12 @@ public sealed class PlaneTests
         Assert.Contains("frame has turned by", across);
         // Tilting the same way without crossing, or turning the part about Z, carries the frame with it: quiet.
         Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotate(Axis.Y, 40), 40), "faces"));
-        var level = Top(new Box(30, 20, 10));
-        Assert.Null(level.Differences(Top(new Box(30, 20, 10).Rotate(Axis.Z, 90)), "faces"));
+        // (A part with one way round, a hole off its centre: a plain box turned a quarter is the same box turned over too,
+        // so which face was its top can't be told, and that warns, D6.)
+        Part holed = ((Part)new Box(30, 20, 10)).Subtract(new Location(new Point3D(8, 3, 0)) * new Cylinder(2, 20)).Value;
+        var level = Top(holed);
+        Assert.Null(level.Differences(Top(holed.Rotate(Axis.Z, 90)), "faces"));
+        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotate(Axis.Z, 90)), "faces"));
         // And it survives the file: both directions are kept in the selector's "expect", as its frame.
         var graph = Linked(Box(30, 20, 10), Selecting("select.faces", Up, ".GroupBy(Axis.Z).Last()", before));
         var json = Files.GraphFile.Write(graph);
@@ -541,7 +545,7 @@ public sealed class PlaneTests
     {
         // The same X, the normal reversed: a top face become a bottom one. A plane or a sketch on it turns over, and a Split
         // on it keeps the other side, so it is loud, though X hasn't turned at all.
-        static Expectation Face(double[] normal) => new(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = normal };
+        static Expectation Face(double[] normal) => new(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [1, 0, 0], FrameNormal = normal };
         var flipped = Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces");
         Assert.NotNull(flipped);
         Assert.Contains("faces another way, its normal turned by 180°", flipped);
@@ -553,8 +557,8 @@ public sealed class PlaneTests
         // Tipped by less, quiet.
         Assert.Null(Face([0, 0, 1]).Differences(Face([0, Math.Sin(20 * Math.PI / 180), Math.Cos(20 * Math.PI / 180)]), "faces"));
         // Turned in its plane, facing the same way: said as a turn in its plane.
-        var turned = new Expectation(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
-            .Differences(new Expectation(1, ["plane"], [0, 0, 5], [30, 20, 0]) { FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
+        var turned = new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
+            .Differences(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
         Assert.NotNull(turned);
         Assert.Contains("frame has turned by 90° in its plane", turned);
     }

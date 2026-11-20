@@ -36,7 +36,7 @@ public sealed class AddDeleteDuplicateToolTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-        await tools.Add("op.fillet", Args(("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(above: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
         return (w, tools);
     }
 

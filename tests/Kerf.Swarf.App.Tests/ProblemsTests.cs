@@ -82,7 +82,7 @@ public sealed class ProblemsTests
         await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "a", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "50 mm")), name: "first", cancellationToken: Token);
         await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "b", cancellationToken: Token);
-        await tools.Add("op.shell", Args(("thickness", "40 mm")), name: "second", cancellationToken: Token);
+        await tools.Add("op.shell", Args(("openings", "faces(above: .GroupBy(Axis.Z).Last())"), ("thickness", "40 mm")), name: "second", cancellationToken: Token);
         // A cut that misses: a warning, not an error.
         await tools.Add("Cylinder", Args(("diameter", "4"), ("height", "4")), name: "far", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("by", "(80, 0, 0)")), cancellationToken: Token);
@@ -189,7 +189,7 @@ public sealed class ProblemsTests
     {
         var (w, tools) = await Chain();
         await tools.Add("Box", cancellationToken: Token);
-        await tools.Add("op.shell", Args(("thickness", "40 mm")), cancellationToken: Token);
+        await tools.Add("op.shell", Args(("openings", "faces(above: .GroupBy(Axis.Z).Last())"), ("thickness", "40 mm")), cancellationToken: Token);
         await w.Settle(Token);
         var list = Problems.Of(w.State);
         var check = await SameCount(w, tools);

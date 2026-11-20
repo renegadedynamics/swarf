@@ -113,6 +113,13 @@ public sealed class SelectorTextTests
         { "rounded", "edges", "edges(@block: .GroupBy(ShapeKey.Length)[1])", "edges(@block: .GroupBy(ShapeKey.Length)[1])" },
         { "rounded", "edges", "edges(@block: .Numbered(7, 3))", "edges(@block: .Numbered(3, 7))" },
         { "rounded", "edges", "edges( @block : .ParallelTo( Axis.Z ) )", "edges(@block: .ParallelTo(Axis.Z))" },
+        // Swarf's own steps (D5, F7): the edges round faces, a chain, the nearest; and an axis from a node.
+        { "rounded", "edges", "edges(@block: .OuterEdgesOf(faces(@block: .GroupBy(Axis.Z).Last())))", "edges(@block: .OuterEdgesOf(faces(@block: .GroupBy(Axis.Z).Last())))" },
+        { "rounded", "edges", "edges(@block: .EdgesOf(faces(@block: .GroupBy(Axis.X).First())).ParallelTo(Axis.Y))", "edges(@block: .EdgesOf(faces(@block: .GroupBy(Axis.X).First())).ParallelTo(Axis.Y))" },
+        { "rounded", "edges", "edges(@block: .GroupBy(Axis.Z).Last().Chain())", "edges(@block: .GroupBy(Axis.Z).Last().Chain())" },
+        { "rounded", "edges", "edges(@block: .Near(15, 0, 5))", "edges(@block: .Near(15 mm, 0 mm, 5 mm))" },
+        { "rounded", "edges", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))" },
+        { "eased", "edges", "edges(@stepped: .ParallelTo(@pivot))", "edges(@stepped: .ParallelTo(@pivot))" },
         // No steps, which is all of them; and no rule yet, which is none, and never the same thing.
         { "rounded", "edges", "edges(@block)", "edges(@block)" },
         { "rounded", "edges", "edges(@block:)", "edges(@block)" },
@@ -279,7 +286,10 @@ public sealed class SelectorTextTests
         Assert.DoesNotContain(BuiltIn.NotRemembered, said, StringComparison.Ordinal);
         Assert.DoesNotContain(BuiltIn.NotRemembered, await tools.Check(Token), StringComparison.Ordinal);
 
-        // The same edges, far larger: the box round them moved by more than its size, and the node warns.
+        // The longest edges, then the block made far taller: the longest are now the upright ones, the same count of
+        // lines elsewhere, and the node warns (D6: element by element; the same edges, only taller, wouldn't).
+        await tools.Set("rounded", Args(("edges", "edges(@block: .GroupBy(ShapeKey.Length).Last())")), Token);
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);
         await tools.Set("block", Args(("height", "200 mm")), Token);
         var warning = $"WARNING at {Addresses.Of(w.State.Graph, Named(w, "rounded").Id)} (rounded): Edges: This selector now selects";
         Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
@@ -289,21 +299,23 @@ public sealed class SelectorTextTests
         var again = await tools.Set("rounded", Args(("edges", await Printed(tools, "rounded", "edges")), ("radius", "2 mm")), Token);
         Assert.DoesNotContain("edges selects", again, StringComparison.Ordinal); // it wasn't set: nothing to say of it
         Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
-        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
 
         // Remembering anew is its own act, and says what changed.
         var remembered = await tools.Remember("rounded", cancellationToken: Token);
-        Assert.Contains("edges: remembered anew: 12 edges where it remembered the same number, around (0, 0, 100) instead of (0, 0, 5), spanning 30 × 20 × 200 mm instead of 30 × 20 × 10 mm.", remembered, StringComparison.Ordinal);
+        // What is selected in place of what (D6, as changed with the review of F7): never that an edge moved.
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, the line of 0 × 0 × 200 mm through", remembered, StringComparison.Ordinal);
+        Assert.Contains("in place of the one of 30 × 0 × 0 mm through", remembered, StringComparison.Ordinal);
         Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
-        Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
         // Again, there is nothing to do, and it says so; no undo step is made of nothing.
         var undos = w.State.History.Undo.Count;
-        Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 12 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
+        Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 4 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
         Assert.Equal(undos, w.State.History.Undo.Count);
 
         // One undo step for the remembering: back to the selector that warned.
         w.Apply(Commands.Undo);
-        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Around.Size[2], 6);
 
         // What can't be remembered says why; an input that holds no selector, and a node with none, are refused.
         Assert.Contains("edges: nothing is chosen yet (edges(…: unset)), so there is nothing to remember.",
@@ -390,7 +402,10 @@ public sealed class SelectorTextTests
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("op.draft", Args(("faces", "faces(@plate: .GroupBy(Axis.Z)[1])"), ("plane", "faces(@plate: .GroupBy(Axis.Z).First())")), name: "drafted", cancellationToken: Token);
-        await tools.Set("plate", Args(("length", "300 mm"), ("width", "200 mm")), Token);
+        // A post joined under the plate, put in before the draft, takes the plate's place (D2, rule 3): the middle group
+        // along Z is now the plate's underside alone, and the bottom face is the post's, far smaller than the plate's.
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm"), ("align", "centre")), after: "plate", name: "post", cancellationToken: Token);
+        await tools.Add("op.join", Args(("target", "@plate"), ("tool", "@post")), after: "post", name: "joined", cancellationToken: Token);
         Selector Held(string parameter) => Selectors.In(Named(w, "drafted"), parameter)!;
         var before = (Faces: Held("faces").Expect, Plane: Held("plane").Expect);
         Assert.Contains(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);
@@ -459,9 +474,10 @@ public sealed class SelectorTextTests
         Assert.DoesNotContain("Nothing uses", mended, StringComparison.Ordinal);
         Assert.Equal(new NodeReference(Named(w, "drilled").Id), Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Of);
 
-        // A fillet given no edges takes the step before, and says nothing of the kind.
+        // A fillet given no edges takes the step before, with no rule chosen for it (D7), and says nothing of the kind.
         var plain = await tools.Add("op.fillet", Args(("radius", "0.5 mm")), name: "eased", cancellationToken: Token);
         Assert.Equal(new NodeReference(Named(w, "rounded").Id), Assert.IsType<Selector>(Stored(w, "eased", "edges")).Of);
+        Assert.Null(Assert.IsType<Selector>(Stored(w, "eased", "edges")).Steps);
         Assert.DoesNotContain("Nothing uses", plain, StringComparison.Ordinal);
 
         // And set back to the plate, an input set to something else, it is said again, with what to look at.
@@ -523,13 +539,34 @@ public sealed class SelectorTextTests
         var said = await tools.Add("op.chamfer", Args(("edges", "edges(@stepped: .GroupBy(Axis.Z).Last())"), ("length", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
         Assert.Contains("edges selects 4 edges, and remembers them.", said, StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
-        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size); // the last pass's, not the first's 30 × 20
+        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size); // the last pass's, not the first's 30 × 20
 
-        // One more pass: what the last pass selects is a little smaller again, within what a selector lets pass; and
-        // remembering anew takes the last pass's, saying so.
+        Assert.Equal(1, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass); // the second pass, counted from 0
+
+        // One more pass, the commonest edit a loop has: the selector is checked at the pass it was remembered at, the
+        // second, which selects what it did. Quiet (compared with the new last pass's edges, it warned by construction).
         Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
-        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size);
+        // Remembering anew takes the pass shown, the last, and says so.
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
+        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
+        Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
+
+        // Fewer passes than the one remembered at: checked at the last the loop runs, and warning or not as the selection
+        // there deserves, saying which pass it speaks of. With two passes, the second's top edges lie between the top and
+        // the first bevel, at 45°; the third's, remembered, lay between the top and a bevel of that bevel, at 22.5°.
+        // They face otherwise, so they are other edges: it warns.
+        Assert.Contains("In pass 2, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "2")), Token),
+            StringComparison.Ordinal);
+        // With one, the first pass's top edges lie between the top and the upright sides: it warns too.
+        Assert.Contains("In pass 1, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "1")), Token),
+            StringComparison.Ordinal);
+
+        // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
+        // at every pass. It warns at the third pass, and says so.
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
+        await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
+        Assert.Contains("In pass 3, where it was remembered, this selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -635,8 +672,9 @@ public sealed class SelectorTextTests
         Assert.Contains($"({BuiltIn.NothingChosen})", check, StringComparison.Ordinal);
         Assert.Contains("Try: Pick them in the view, or choose a rule.", check, StringComparison.Ordinal);
 
-        // Anywhere else, nothing chosen is the missing input it would be with no selector at all.
-        Assert.Contains("ERROR Extrude needs Profile: no faces are chosen yet. (swarf.missing-argument)",
+        // An Extrude joined to its target carries that on unchanged, and says so, as a Fillet does (D7, with F10's one
+        // Extrude); anywhere else nothing chosen is the missing input it would be with no selector at all.
+        Assert.Contains("WARNING No faces chosen yet: nothing is extruded.",
             await tools.Set("raised", Args(("profile", "faces(@block: unset)")), Token), StringComparison.Ordinal);
         Assert.Contains("ERROR Edges needs Selector: no edges are chosen yet. (swarf.missing-argument)",
             await tools.Set("uprights", Args(("select", "edges(@block: unset)")), Token), StringComparison.Ordinal);

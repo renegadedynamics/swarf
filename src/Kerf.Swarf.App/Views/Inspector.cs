@@ -675,7 +675,7 @@ public sealed partial class Inspector : UserControl
         var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
         _placed.Add(index);
         var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
-        Control swatch = place.Source == PlaceSource.Given
+        Control swatch = place.Source is PlaceSource.Given or PlaceSource.WasSelected
             ? new StackPanel // dashed, as the view draws it, and quieter
             {
                 Orientation = Orientation.Horizontal, Spacing = 3, Opacity = 0.7,
@@ -692,9 +692,14 @@ public sealed partial class Inspector : UserControl
             Child = new DockPanel { Children = { swatch, words } }, Padding = new Thickness(Tokens.SpaceXs, 1), CornerRadius = new CornerRadius(Tokens.RadiusS),
             Background = Brushes.Transparent, Name = $"Place.{index}", Tag = index,
         };
-        ToolTip.SetTip(row, place.Source == PlaceSource.Given
-            ? "Given to the node: Kerf didn't say this one is at fault. Drawn dashed in the view."
-            : "Named by Kerf. Drawn solid in the view.");
+        ToolTip.SetTip(row, place.Source switch
+        {
+            PlaceSource.Given => "Given to the node: Kerf didn't say this one is at fault. Drawn dashed in the view.",
+            PlaceSource.WasSelected => "Where the selection was when its selector was made. Drawn dashed in the view, at that point.",
+            PlaceSource.NowSelected => "What the selector selects now in its place. Drawn solid in the view.",
+            PlaceSource.Candidate => "One of the elements the change fits as well, so which was meant can't be told. Drawn solid in the view.",
+            _ => "Named by Kerf. Drawn solid in the view.",
+        });
         row.PointerEntered += (_, _) =>
         {
             HighlightPlace(index);

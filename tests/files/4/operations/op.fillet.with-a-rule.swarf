@@ -1,0 +1,70 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 11,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "jwruqtkv4i",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "r6u3n8js8t",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "jwruqtkv4i"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "line", "at": [-5, -5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-5, 5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [5, -5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [5, 5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
+            ]
+          }
+        },
+        "radius": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 10,
+  "draft": 11,
   "settings": {
     "units": {
       "length": "mm"
@@ -33,18 +33,10 @@
             "types": [
               "sphere"
             ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                5
-              ],
-              "size": [
-                10,
-                10,
-                10
-              ]
-            }
+            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "sphere", "at": [0, 0, 10], "size": [10, 10, 10], "measure": 314.1593, "facing": [[0, 0, 1]]}
+            ]
           }
         },
         "angle": {

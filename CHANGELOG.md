@@ -290,7 +290,7 @@ how to use it all.
   which says where to start; an empty sketch is "an empty sketch", with no error or warning, and an Extrude of it says
   it's empty and to draw something in it first.
 - **Text takes a plane** as a sketch does.
-- **Files from an earlier development build aren't opened** (draft 10 of format 4): a primitive's `origin` is refused,
+- **Files from an earlier development build aren't opened** (draft 11 of format 4): a primitive's `origin` is refused,
   naming `align`, and a sketch's origin written as a reference to the sketch is refused, saying it is
   `{"sketch": "origin"}` now.
 
@@ -318,7 +318,8 @@ how to use it all.
   five edges where it rounded four. Remembering it the first time is not an edit: a file you only opened isn't marked
   as changed, and nothing is asked when you close it. **Remember this selection** is the only thing that replaces
   what a selector remembers. In a loop, a selector remembers what it selected on the last pass, which is the one you
-  see.
+  see, and which pass that was, and is checked at that pass: a loop given one more pass doesn't warn. Run fewer passes,
+  and it is checked at the last, saying which pass it speaks of.
 - **A step can take which group from a number.** "The third group along X" can be "the group a Number says", or the
   pass of the loop it is in, so a loop can work on one group after another. Type it in the steps box:
   `.GroupBy(Axis.X)[count]`.
@@ -327,25 +328,61 @@ how to use it all.
   works on plate, the step before it."
 - **A selector with no rule yet** is a thing of its own, not "all" and not an error: a Fillet, a Chamfer, a Shell or a
   Draft with one gives its solid unchanged and warns ("No edges chosen yet: nothing is rounded."), so the nodes after
-  it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet."). A new node
-  from the palette still starts with a rule, as before (the top edges or faces; a draft's sides).
+  it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet.").
+- **Swarf never chooses edges or faces for you.** A new Fillet, Chamfer, Shell or Draft, an Edges or Faces node, the
+  inspector's "A selector", and a node an assistant adds without saying which, start with no rule. The inspector
+  offers rules, each with how many it would select: "Outer edges of the top faces · 4", "Top edges · 5", "All edges ·
+  15". Before, a new fillet rounded "the top edges", which after a through hole took the hole's rim too. The bracket
+  example's second fillet now rounds the boss's outer edge only, as it always meant to. An Extrude or a Thicken added after a sketch
+  takes the sketch; after a solid it chooses none of its faces, offers the top ones first, and, joined to its
+  target with nothing chosen, gives the target unchanged and says so.
+- **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
+  the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`; several faces taken together, so an
+  edge between two of them is neither outer nor a hole's, and the loop that reaches furthest is the outside, even
+  where the faces aren't flat; a hole touching the outside at a corner is still a hole), a chain (`.Chain()`: each edge
+  carried on along those that run smoothly into it) and the nearest a point (`.Near(10 mm, 0 mm, 5 mm)`, a tie being an
+  error; its point stays where it is in space while the part moves). A step's axis can come from an axis node
+  (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules first, and the nearest a point after the rest.
+- **A selector remembers each edge or face it selected,** what kind, a point on it, how big and how long (or its
+  area), and which ways the faces at it face, and is checked against the solid as it is now: each one it remembers
+  must still be best matched, among all the solid's edges or faces like it, by one it selects. So a pick that slips to
+  an identical hole beside it warns, even one added later, and so does the inside corner chosen in place of the outer
+  edge at a shaft's shoulder; while a box made taller, a plate made longer with its holes kept in place or measured
+  from an end, a boss's or a fillet's radius changed, a chamfer made larger, a pocket made longer or wider, and a part
+  moved or turned a quarter, don't. Its warning says what is selected in place of what. **Where a change could mean
+  more than one thing, it says so rather than guess:** a row of holes measured from one end, the plate grown by
+  exactly two holes' spacing, or a part the same every way round, turned, warns "This may not be what was chosen: the
+  part changed in a way that fits more than one of its edges", and marks each it could be. A part turned by another
+  angle warns, as does a selection of more than 256, by the box round it, at more changes. Selected, a node whose
+  selection changed shows where the old selection was, dashed, beside what it selects now, with a legend.
+- **In a function,** a selector remembers what it selects with the function's reference case (its inputs' defaults
+  if every input has one, else its first call). Its warning is shown whichever call is looked at, saying which case it
+  is about, and **Remember this selection** there remembers that case's selection. If that first call is never
+  reached (it is in a branch not taken), the node says the case can't be worked out, and nothing is remembered from
+  the defaults in its place.
 - **A selector whose solid was deleted keeps its steps** and says what it selected of: its row reads `top edges of
   (missing: was plate)`, and its node's error is "The selector's shape needs a solid or a sketch: plate was deleted."
   Choose another under **Of**. Before, the node only said it needed a Shape.
 - **The Edges and Faces nodes** hold one selector, shown and edited like any other; use the node by name wherever
   edges or faces go. A Fillet added straight after an Edges node takes it as its edges and works on the solid that
   node selects of: the inspector says which, and you change it at the Edges node's **Of**.
-- **Files from an earlier development build aren't opened** (draft 8 of format 4). A selector is written as a selector,
+- **Files from an earlier development build aren't opened** (draft 10 of format 4: what a selector selected is kept
+  as the shape, `"shape"` (its box, `"centre"` and `"size"`, and the mean of its vertices, `"mean"`), and each element,
+  `"elements"`, by its `"type"`, a point on it, `"at"`, its box's `"size"`, its length or area, `"measure"`, and the
+  ways it faces, `"facing"`; or beyond 256 the box round them all, `"box"`; in a loop's body, with the `"pass"` it was
+  remembered at; and steps may be `"of"`, `"chain"` and `"near"`). A selector is written as a selector,
   with the shape it selects of, its steps as data and what it selected when made, where it was a call holding Kerf's
   text:
 
   ```json
   "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
              "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
-             "expect": { "count": 4, "types": ["line"], "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } }
+             "expect": { "count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0], "size": [80, 50, 8], "mean": [0, 0, 0]},
+                         "elements": [ {"type": "line", "at": [-40, -25, 0], "size": [0, 0, 8], "measure": 8,
+                                        "facing": [[-1, 0, 0], [0, -1, 0]]}, … ] } }
   ```
 
-  A Fillet, a Chamfer, a Shell and a Draft have no `"shape"`. `"steps"` and `"expect"` are never left out: each is its
+  A Fillet, a Chamfer, a Shell and a Draft have no `"shape"` argument. `"steps"` and `"expect"` are never left out: each is its
   data, or `"unset"`. Which group a step takes is written as any argument is: `"take": { "number": -1 }`.
 - **For assistants and the command line,** a selector's text is unchanged (`edges(@plate: .ParallelTo(Axis.Z))`), and
   is now printed exactly as it is read, wherever a selector goes, so what a reply shows can be set back. The shape is

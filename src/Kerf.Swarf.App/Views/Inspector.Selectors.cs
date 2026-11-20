@@ -69,7 +69,7 @@ public sealed partial class Inspector
             Argument? of = chosen is { Node: { } root, Path: { Count: > 0 } steps } ? new PathReference(new NodeReference(root), steps.ToSchematiqList()) : chosen.Make?.Invoke();
             if (of is not null)
             {
-                var updated = Selectors.Make(selector.Selects, selector.Steps, of);
+                var updated = Selectors.OfAnother(selector, of);
                 _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.With(place.Node, parameter, updated) is { } changed
                     ? Commands.SetArgument(s, node.Id, holder, changed.Arguments[holder], Registry)
                     : s);
@@ -184,6 +184,15 @@ public sealed partial class Inspector
         ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
         Named(remember, $"{Label(node, parameter)}: remember this selection");
         panel.Children.Add(remember);
+        if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
+        {
+            // Another call is previewed: what is remembered is the reference case's (D6), and that is said.
+            var whence = Ui.Text($"It remembers what it selects {from}, whichever call is previewed.", Tokens.TextSmall, Tokens.Muted);
+            whence.TextWrapping = TextWrapping.Wrap;
+            whence.Name = $"Remember.{name}.from";
+            panel.Children.Add(whence);
+        }
+
         if (Commands.CanRemember(S, node.Id, parameter) is { } why)
         {
             // Unavailable, and it says why beside it, as an action that needs a result does.
@@ -247,7 +256,7 @@ public sealed partial class Inspector
 
             try
             {
-                return SelectorSearch.Selected(shape, of, candidate).Length;
+                return Selectors.Count(shape, of, candidate);
             }
             catch (SelectorException)
             {
@@ -293,12 +302,32 @@ public sealed partial class Inspector
         {
             if (steps is null)
             {
-                // Choosing a rule: all of them is the plainest, to narrow with the steps below.
-                var all = Ui.Button($"All {what}", () => Set(SelectorSteps.All));
-                all.Name = $"All.{name}";
-                all.HorizontalAlignment = HorizontalAlignment.Left;
-                ToolTip.SetTip(all, $"Start from every one of the shape's {what}, then add steps to narrow them.");
-                panel.Children.Add(all);
+                // Choosing a rule (D7): none is chosen for the maker; the operation's rules are offered, each with what it
+                // would select of the shape ("Outer top edges · 4"), all of them last, to narrow with the steps below.
+                var parameterOf = parameter is null ? null : Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter);
+                var offered = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs, Name = $"Suggested.{name}" };
+                var n = 0;
+                foreach (var rule in Selectors.Suggestions(parameterOf, of, selector.Of))
+                {
+                    var selects = shape is null ? null : Selectors.Count(shape, of, rule);
+                    if (selects is 0)
+                    {
+                        continue; // a rule that would select nothing here isn't offered
+                    }
+
+                    var words = Selectors.Describe(rule, of);
+                    var label = (char.ToUpperInvariant(words[0]) + words[1..]) + (selects is { } k ? $" · {k}" : "");
+                    var chosen = rule;
+                    var offer = Ui.Button(label, () => Set(chosen));
+                    offer.Name = rule.Steps.Count == 0 ? $"All.{name}" : $"Suggestion.{name}.{++n}";
+                    ToolTip.SetTip(offer, rule.Steps.Count == 0
+                        ? $"Start from every one of the shape's {what}, then add steps to narrow them."
+                        : $"Choose this rule: {Selectors.Text(S.Graph, node.Id, rule)}");
+                    Named(offer, $"{Label(node, parameter)}: choose {words}");
+                    offered.Children.Add(offer);
+                }
+
+                panel.Children.Add(offered);
             }
             else if (steps.Steps.Count == 0)
             {
@@ -382,7 +411,7 @@ public sealed partial class Inspector
             {
                 // A group's place that isn't a number is read as the tools read one, from this node: what the box shows
                 // (it is written by the same rule) reads back.
-                var read = Selectors.Read(typed, written => Assist.ArgumentText.GroupPlace(S.Graph, written, node.Id, node.Arguments.GetValueOrDefault(parameter ?? "select")));
+                var read = Selectors.Read(typed, (written, given) => Assist.ArgumentText.StepArgument(S.Graph, written, given, node.Id, node.Arguments.GetValueOrDefault(parameter ?? "select")));
                 Set(read);
             }
             catch (Exception e) when (e is SelectorException or Assist.AssistException)

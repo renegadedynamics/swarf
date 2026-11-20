@@ -1,0 +1,91 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 11,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "sbyvidm475",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "b36vx8d8rk",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "select": "faces",
+          "of": {
+            "node": "sbyvidm475"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 10], "size": [10, 10, 0], "measure": 100, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "distance": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "extent": {
+          "choice": "distance"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "sbyvidm475"
+        }
+      }
+    }
+  ]
+}

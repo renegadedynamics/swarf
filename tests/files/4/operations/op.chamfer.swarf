@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 10,
+  "draft": 11,
   "settings": {
     "units": {
       "length": "mm"
@@ -38,35 +38,8 @@
           "of": {
             "node": "xk37ibadtc"
           },
-          "steps": [
-            {
-              "step": "group",
-              "along": {
-                "axis": "Z"
-              },
-              "take": {
-                "number": -1
-              }
-            }
-          ],
-          "expect": {
-            "count": 4,
-            "types": [
-              "line"
-            ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                10
-              ],
-              "size": [
-                10,
-                10,
-                0
-              ]
-            }
-          }
+          "steps": "unset",
+          "expect": "unset"
         },
         "length": {
           "number": 1,

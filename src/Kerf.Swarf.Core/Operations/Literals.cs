@@ -17,8 +17,11 @@ public static class Literals
     public static Call Vector(double x, double y, double z, NumberUnit? unit = null) =>
         Vector(Literal.Number(x, unit ?? NumberUnit.Millimetre), Literal.Number(y, unit ?? NumberUnit.Millimetre), Literal.Number(z, unit ?? NumberUnit.Millimetre));
 
+    /// <summary>The operation of a vector written in.</summary>
+    public const string VectorOperation = "value.vector";
+
     /// <summary>A vector of three arguments, each any number: <c>value.vector</c> called inline.</summary>
-    public static Call Vector(Argument x, Argument y, Argument z) => new("value.vector", 1, Node.Args(("x", x), ("y", y), ("z", z)));
+    public static Call Vector(Argument x, Argument y, Argument z) => new(VectorOperation, 1,Node.Args(("x", x), ("y", y), ("z", z)));
 
     /// <summary>A value written in as an argument, as the file holds it: a vector as an inline <c>value.vector</c> of its
     /// three numbers in millimetres (D9), anything else as a literal. For a parameter's default given to a new node.</summary>

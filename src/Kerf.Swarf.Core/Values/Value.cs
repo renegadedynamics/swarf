@@ -254,6 +254,16 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// selection with no rule.</summary>
     public Selection.Expectation? Now { get; init; }
 
+    /// <summary>Where a function's body is previewed with another call than its reference case (D6): what this selector
+    /// selected in the reference case, which is what it remembers, and what <i>Remember this selection</i> stores there.
+    /// Null anywhere else.</summary>
+    public SelectionValue? ReferenceCase { get; init; }
+
+    /// <summary>Where a function's body is previewed and its reference case can't be worked out (D6: its first call,
+    /// which the graph's run doesn't reach, so it has no inputs): why, as said on the body's node. Nothing is
+    /// remembered from such a preview, nor checked against what the selector remembers. Null anywhere else.</summary>
+    public string? Unreached { get; init; }
+
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }
@@ -419,6 +429,17 @@ public enum PlaceSource
 
     /// <summary>Kerf named nothing; it is what the node was given (a fillet's edges), not known to be at fault.</summary>
     Given,
+
+    /// <summary>An element a selector selects now that is unlike what it selected when made (D6): where it is.</summary>
+    NowSelected,
+
+    /// <summary>Where an element a selector selected when made was then (D6), beside where the selection is now: a point
+    /// in millimetres, which may be on no shape now.</summary>
+    WasSelected,
+
+    /// <summary>An element of the shape now that a change fitting more than one reading could make of one a selector
+    /// selected when made (D6): one of those it can't tell between, selected or not.</summary>
+    Candidate,
 }
 
 /// <summary>

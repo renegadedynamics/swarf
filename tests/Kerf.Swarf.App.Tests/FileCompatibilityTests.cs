@@ -320,6 +320,52 @@ public sealed class FileCompatibilityTests
             s = Commands.AddNode(s, registry, op.Id);
             await Save(folder, Path.Combine("operations", op.Id), s.Graph);
         }
+
+        // A new node of these chooses no selection (D7), so its own file shows it doing nothing, or failing: kept beside
+        // it, the same with a rule chosen, so that once the format is frozen the kept set still proves each works.
+        foreach (var (id, graph) in WithARule())
+        {
+            await Save(folder, Path.Combine("operations", id + ".with-a-rule"), graph);
+        }
+    }
+
+    /// <summary>The operations that work on a selection, each after a box with a rule chosen for it: the operation's own
+    /// first suggestion where it has one (a Draft's sides), else the box's upright edges or its top face.</summary>
+    public static IEnumerable<(string Id, Graph Graph)> WithARule()
+    {
+        var registry = Registry.Default;
+        foreach (var id in SelectionOperations)
+        {
+            var s = Commands.AddNode(Commands.AddNode(AppState.Empty, registry, "part.box"), registry, id);
+            var node = s.Graph.Nodes[^1];
+            // The selection it is given: its lead (an Extrude's profile, a sketch or faces, D12), or its edges or faces.
+            var parameter = registry.Find(id)!.Parameters.First(p => p.Lead || p.Kind is ValueKind.Edges or ValueKind.Faces);
+            var rule = parameter.Suggestions?.FirstOrDefault() ?? SelectorSteps.Parse(parameter.Kind == ValueKind.Edges ? ".ParallelTo(Axis.Z)" : ".GroupBy(Axis.Z).Last()");
+            yield return (id, Commands.SetSteps(s, node.Id, parameter.Name, rule).Graph);
+        }
+    }
+
+    /// <summary>Each operation whose first input is a selection that a new node starts with nothing chosen for.</summary>
+    public static readonly string[] SelectionOperations = ["op.chamfer", "op.draft", "op.extrude", "op.fillet", "op.shell", "op.thicken"];
+
+    [Fact]
+    public async Task Each_operation_on_a_selection_works_in_the_kept_set_with_a_rule_chosen()
+    {
+        // Each kept "with a rule" file, read back: its operation gives a solid, with no error and no warning, and not the
+        // box as it was (a new node of these, nothing chosen, gives the box unchanged or an error).
+        foreach (var id in SelectionOperations)
+        {
+            var path = Path.Combine(Root(), Current, "operations", id + ".with-a-rule.swarf");
+            Assert.True(File.Exists(path), $"{path} is missing: write the kept files again with {RewriteSwitch}=1.");
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+            var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+            var (box, made) = (Assert.IsType<PartValue>(results[graph.Nodes[0].Id]), results[graph.Nodes[^1].Id]);
+            var part = Assert.IsType<PartValue>(made);
+            Assert.True(part.Warnings.Count == 0, $"{id}: {string.Join("; ", part.Warnings.Select(w => w.Message))}");
+            // A draft about its sides' middle keeps the volume and widens the box; anything else changes the volume.
+            var (before, after) = (box.Part.Bounds(), part.Part.Bounds());
+            Assert.True(Math.Abs(box.Part.ComputeVolume() - part.Part.ComputeVolume()) > 1 || Math.Abs(before.Size.X - after.Size.X) > 1e-3, $"{id}: the box unchanged");
+        }
     }
 
     /// <summary>
@@ -351,6 +397,40 @@ public sealed class FileCompatibilityTests
             var take = new Call("math.subtract", 1, Node.Args(("a", new Literal(new NumberValue(0, Dimension.None))), ("b", new LoopVariable(loop.Id))));
             loop = loop.WithBlocks(Block.Of("body", N("op.fillet", ("edges", Uprights(Ref(loop), take)), ("radius", Mm(2)))));
             yield return ("group-by-a-loops-pass", Graph.Of(box, loop));
+        }
+
+        // Swarf's own steps (D5; pull request F7), each in the file's form, and a step's axis from a node.
+        {
+            // The top's outer edges of a drilled plate, not the hole's rim: an "of" step, its faces a selector of their own.
+            var plate = Box();
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
+            var top = new Selector(Selects.Faces, Ref(drilled), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+            var outer = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new OfStep(top, EdgeLoop.Outer)]), null);
+            yield return ("edges-round-a-face", Graph.Of(plate, bore, drilled, N("op.fillet", ("edges", outer), ("radius", Mm(2)))));
+        }
+
+        {
+            // A box with rounded uprights; one straight top edge carried on round the whole rounded top: a chain.
+            var box = Box();
+            var round = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(box), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(3)));
+            var chain = new Selector(Selects.Edges, Ref(round), SelectorSteps.Parse(".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).Last().Chain()"), null);
+            yield return ("chain", Graph.Of(box, round, N("op.chamfer", ("edges", chain), ("length", Mm(1)))));
+        }
+
+        {
+            // The edge nearest a point.
+            var box = Box();
+            var near = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(15, 0, 5), SelectorStep.Plain(1))]), null);
+            yield return ("near", Graph.Of(box, N("op.fillet", ("edges", near), ("radius", Mm(2)))));
+        }
+
+        {
+            // The edges parallel to an axis node, by reference (D5, D10).
+            var box = Box();
+            var pivot = N("axis.through", ("axis", new Literal(AxisValue.Named("Z")!)), ("point", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0)));
+            var along = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(pivot))]), null);
+            yield return ("axis-from-a-node", Graph.Of(box, pivot, N("op.fillet", ("edges", along), ("radius", Mm(2)))));
         }
     }
 
@@ -556,10 +636,21 @@ public sealed class FileCompatibilityTests
         {
             // A selector whose shape was deleted (D2, D4): its steps and what it selected kept, its shape a missing input,
             // which is the node's error by its code, and what waits on it.
-            var remembered = new Core.Selection.Expectation(4, ["line"], [0, 0, 0], [40, 30, 20]);
+            var remembered = Selectors.Picked(new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
             var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"),
                                                                  new Missing("plate", "plate"), remembered)), ("radius", Mm(2)));
             yield return ("selector-shape-deleted", Graph.Of(fillet, N("op.move", ("shape", Ref(fillet)), ("by", By(1)))));
+        }
+
+        {
+            // A selection whose elements changed (D6; pull request F7): it remembers the box's four top edges, and its rule
+            // now gives the four bottom ones. The same count and type, and a box round them the same size: only the
+            // elements, the box's top edges still there and unselected, say so (swarf.selection-changed).
+            var box = Box();
+            var top = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+            var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"),
+                                                                 Ref(box), top)), ("radius", Mm(2)));
+            yield return ("selection-elements-changed", Graph.Of(box, fillet));
         }
 
         {

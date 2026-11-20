@@ -37,7 +37,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddNode(s, Registry, Flow.Repeat);
         var (box, loop) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         Assert.Equal(Ref(box), s.Graph[loop].Arguments[Flow.From]);
-        s = Commands.AddInto(s, Registry, operation, loop, "body");
+        s = Sel.Ruled(Commands.AddInto(s, Registry, operation, loop, "body")); // its faces chosen, the top (D7 chooses none)
         return (s, box, loop, s.Graph[loop].Blocks[0].Nodes[0].Id);
     }
 
@@ -116,7 +116,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddNode(s, Registry, Flow.If);
         var (box, cylinder, test) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.SetArgument(s, test, Flow.From, Ref(box));
-        s = Commands.AddInto(s, Registry, "op.extrude", test, "then");
+        s = Sel.Ruled(Commands.AddInto(s, Registry, "op.extrude", test, "then")); // its faces chosen, the top (D7)
         var extrusion = s.Graph[test].Blocks[0].Nodes[0].Id;
         Assert.Equal(Ref(test), s.Graph[extrusion].Arguments["target"]); // what the if works on, not the box by name
 

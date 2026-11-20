@@ -144,7 +144,7 @@ public sealed class SelectorArgumentTests
         Assert.Equal(".GroupBy(Axis.X)[…].GroupBy(ShapeKey.Length)[2]", steps.ToString()); // for a message: never read back
         Assert.False(steps.IsWrittenIn);
 
-        var read = SelectorSteps.Parse(".GroupBy(Axis.X)[pass(@holes[0]) + 1].GroupBy(ShapeKey.Length)[2]", written =>
+        var read = SelectorSteps.Parse(".GroupBy(Axis.X)[pass(@holes[0]) + 1].GroupBy(ShapeKey.Length)[2]", (written, _) =>
         {
             Assert.Equal("pass(@holes[0]) + 1", written); // whole, brackets inside it and all
             return count;
@@ -152,7 +152,7 @@ public sealed class SelectorArgumentTests
         Assert.Equal(steps, read);
 
         // A number written in is never passed to the caller, and with no caller anything else is refused.
-        Assert.Equal(SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]"), SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]", _ => throw new InvalidOperationException()));
+        Assert.Equal(SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]"), SelectorSteps.Parse(".GroupBy(Axis.Z)[^2]", (_, _) => throw new InvalidOperationException()));
         var refused = Assert.Throws<SelectorException>(() => SelectorSteps.Parse(".GroupBy(Axis.Z)[@count]"));
         Assert.Contains("not \"@count\"", refused.Message, StringComparison.Ordinal);
     }
@@ -222,10 +222,10 @@ public sealed class SelectorArgumentTests
         Assert.Equal(new Box(30, 20, 10).Volume, Assert.IsType<Part>(given.Of, exactMatch: false).Volume, 6);
 
         // And one written at a place can be changed there, leaving the rest of the node as it was.
-        var changed = SelectorPlace.With(mirror, "plane/plane", selector => selector.Paid(new Expectation(1, ["plane"], [0, 0, 10], [30, 20, 0])));
+        var changed = SelectorPlace.With(mirror, "plane/plane", selector => selector.Paid(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 10], [30, 20, 0], 600, [[0, 0, 1]])] }));
         Assert.NotNull(SelectorPlace.In(changed).Single().Selector.Expect);
         Assert.Equal(Mm(2), ((Call)changed.Arguments["plane"]).Arguments["distance"]);
-        Assert.Same(mirror, SelectorPlace.With(mirror, "plane/nothing", selector => selector.Paid(new Expectation(1, ["plane"], [0, 0, 0], [0, 0, 0]))));
+        Assert.Same(mirror, SelectorPlace.With(mirror, "plane/nothing", selector => selector.Paid(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 0], [0, 0, 0], 0, [[0, 0, 1]])] })));
     }
 
     // ----- What a step holds can be reached, and changed
@@ -275,7 +275,7 @@ public sealed class SelectorArgumentTests
     {
         var plate = new NodeReference(new NodeId("plate"));
         var cut = new NodeReference(new NodeId("cut"));
-        var expect = new Expectation(4, ["line"], [0, 0, 5], [30, 20, 0]);
+        var expect = new Expectation(4, ["line"]) { Elements = [.. Enumerable.Repeat(new Element("line", [0, 0, 5], [30, 0, 0], 30, [[0, -1, 0], [0, 0, 1]]), 4)] };
         var selector = new Selector(Selects.Edges, plate, SelectorSteps.Parse(Uprights), null);
         Assert.True(selector.IsOwed);
 

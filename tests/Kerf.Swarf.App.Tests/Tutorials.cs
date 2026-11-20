@@ -180,8 +180,15 @@ internal static class Tutorials
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
         page.Node(Place(s.Graph, cut.Arguments["target"]));
 
-        // Step 12: a Fillet after the cut, which starts with the top edges of the node before it.
+        // Step 12: a Fillet after the cut, with no edges chosen (D7); the first rule offered is chosen, the outer edges
+        // of the top faces: the boss's top edge, not the bore's mouth beside it.
         s = Add(s, "op.fillet", null, ("radius", "1.5"));
+        var rounding = s.Selected!.Value;
+        Assert.Null(Sel.In(s.Graph[rounding]).Steps);
+        var offered = Selectors.Suggestions(Registry.Find("op.fillet")!.Parameter("edges"), Selects.Edges, Sel.Of(s.Graph[rounding]));
+        Assert.Equal("outer edges of the top faces", Selectors.Describe(offered[0], Selects.Edges));
+        s = Commands.SetSteps(s, rounding, "edges", offered[0]);
+        page.States("choose Outer edges of the top faces");
         at["12"] = s;
 
         // Steps 13 to 15: the slot, moved, and a Cut from the rounded bracket, named bracket.
@@ -214,6 +221,8 @@ internal static class Tutorials
         page.Node(Place(s.Graph, new NodeReference(fillet)));
         s = Commands.AddNode(Commands.Select(s, fillet), Registry, "op.chamfer");
         page.States(Telling.Text(s.Graph, Registry, s.Told!)!.TrimEnd('.'));
+        s = Sel.Ruled(s); // its top edges chosen, as the page says
+        page.States("choose Top edges for it");
         var chamfer = s.Selected!.Value;
         page.States(Deleting.Question(s.Graph, Registry, Deleting.Plan(s.Graph, Registry, chamfer)!).TrimEnd('.'));
         s = Commands.DeleteNode(s, chamfer, Registry);

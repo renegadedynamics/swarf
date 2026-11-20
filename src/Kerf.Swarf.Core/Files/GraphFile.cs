@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 10;
+    public const int Draft = 11;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -296,7 +296,8 @@ public static class GraphFile
     /// it selected when made. All four are always written: a selector with no rule yet has <c>"steps": "unset"</c>, and
     /// one that remembers nothing <c>"expect": "unset"</c>, so neither is ever simply absent.
     /// <code>{"select": "edges", "of": {"node": "…"}, "steps": [{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}],
-    ///  "expect": {"count": 4, "types": ["line"], "box": {"centre": [0, 0, 0], "size": [30, 20, 10]}}}</code>
+    ///  "expect": {"count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0], "size": [30, 20, 10], "mean": [0, 0, 0]},
+    ///  "elements": [{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}, …]}}</code>
     /// </summary>
     private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
     {
@@ -354,6 +355,23 @@ public static class GraphFile
                         w.WritePropertyName("take");
                         WriteArgument(w, group.Take, registry);
                         break;
+                    case Selection.OfStep of:
+                        // The edges round some faces (D5): the faces a selector of their own, and which loop by key.
+                        w.WriteString("step", "of");
+                        w.WritePropertyName("faces");
+                        WriteArgument(w, of.Faces, registry);
+                        w.WriteString("loop", Selection.OfStep.Key(of.Loop));
+                        break;
+                    case Selection.ChainStep:
+                        w.WriteString("step", "chain");
+                        break;
+                    case Selection.NearStep near:
+                        w.WriteString("step", "near");
+                        w.WritePropertyName("point");
+                        WriteArgument(w, near.Point, registry);
+                        w.WritePropertyName("count");
+                        WriteArgument(w, near.Count, registry);
+                        break;
                     default:
                         throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
                 }
@@ -379,10 +397,41 @@ public static class GraphFile
             }
 
             w.WriteEndArray();
-            w.WriteStartObject("box");
-            WriteNumbers(w, "centre", expect.Centre);
-            WriteNumbers(w, "size", expect.Size);
-            w.WriteEndObject();
+            // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
+            // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
+            // own, so 256 elements cost 256 lines.
+            if (expect.Shape is { } shape)
+            {
+                w.WritePropertyName("shape");
+                w.WriteRawValue(expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape));
+            }
+
+            if (expect.Elements is { } elements)
+            {
+                w.WriteStartArray("elements");
+                foreach (var e in elements)
+                {
+                    // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
+                    // before a raw one.
+                    w.WriteRawValue($"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
+                                    $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}");
+                }
+
+                w.WriteEndArray();
+            }
+
+            if (expect.Box is { } box)
+            {
+                w.WritePropertyName("box");
+                w.WriteRawValue(Compact(box));
+            }
+
+            if (expect.Pass is { } pass)
+            {
+                // In a loop's body, the pass whose selection this is: the selector is checked at that pass.
+                w.WriteNumber("pass", pass);
+            }
+
             if (expect is { FrameX: { } x, FrameNormal: { } normal })
             {
                 // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
@@ -400,6 +449,13 @@ public static class GraphFile
 
     /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
     private const string Unset = "unset";
+
+    // A box on one line, as JSON writes its numbers: {"centre": [0, 0, 5], "size": [30, 20, 10]}.
+    private static string Compact(Selection.Extent box) => $"{{\"centre\": {Numbers(box.Centre)}, \"size\": {Numbers(box.Size)}}}";
+
+    private static string Numbers(double[] xs) => "[" + string.Join(", ", xs.Select(Number)) + "]";
+
+    private static string Number(double x) => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
     private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
     {
@@ -1015,6 +1071,33 @@ public static class GraphFile
                     }
 
                     break;
+                case "of":
+                {
+                    Fields(step, here, "step", "faces", "loop");
+                    if (!step.TryGetProperty("faces", out var faces) || faces.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new GraphFileException($"{here}: an \"of\" step needs \"faces\", a selector of the faces whose edges it takes.");
+                    }
+
+                    var loop = String(step, "loop", here);
+                    steps.Add(new Selection.OfStep(Argument(faces, $"{here}, its faces"), Selection.OfStep.LoopOf(loop) ?? throw new GraphFileException(
+                        $"{here}: \"{loop}\" isn't a loop of a face's edges (all, outer, holes).")));
+                    break;
+                }
+
+                case "chain":
+                    Fields(step, here, "step");
+                    steps.Add(new Selection.ChainStep());
+                    break;
+                case "near":
+                {
+                    Fields(step, here, "step", "point", "count");
+                    var point = Property(step, "point", here, JsonValueKind.Object);
+                    var count = Property(step, "count", here, JsonValueKind.Object);
+                    steps.Add(new Selection.NearStep(Argument(point, $"{here}, its point"), Argument(count, $"{here}, its count")));
+                    break;
+                }
+
                 case "numbered":
                     Fields(step, here, "step", "numbers");
                     numbers = [.. Property(step, "numbers", here, JsonValueKind.Array).EnumerateArray().Select(x =>
@@ -1037,12 +1120,27 @@ public static class GraphFile
 
     private static Selection.Expectation Expect(JsonElement e, string where)
     {
-        Fields(e, where, "count", "types", "box", "frame");
+        Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "pass");
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
-        var box = Property(e, "box", where, JsonValueKind.Object);
-        Fields(box, $"{where}, its box", "centre", "size");
-        var expect = new Selection.Expectation(Int(e, "count", where), types, Three(box, "centre", $"{where}, its box"), Three(box, "size", $"{where}, its box"));
+        // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
+        // and never neither (D6).
+        var (hasElements, hasBox) = (e.TryGetProperty("elements", out _), e.TryGetProperty("box", out _));
+        if (hasElements == hasBox)
+        {
+            throw new GraphFileException(hasElements
+                ? $"{where}: it holds \"elements\" and \"box\" both: each element it selected, or, beyond {Selection.Expectation.MostElements}, the box round them all, never both."
+                : $"{where}: \"elements\" is missing: what it selected is remembered element by element (or, beyond {Selection.Expectation.MostElements}, by \"box\").");
+        }
+
+        var expect = new Selection.Expectation(Int(e, "count", where), types)
+        {
+            Shape = Extent(Property(e, "shape", where, JsonValueKind.Object), $"{where}, its shape", "mean"),
+            Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
+            Elements = hasElements ? Elements(e, where) : null,
+            Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
+            Pass = e.TryGetProperty("pass", out _) ? Int(e, "pass", where) : null,
+        };
         if (!e.TryGetProperty("frame", out var frame))
         {
             return expect;
@@ -1055,6 +1153,35 @@ public static class GraphFile
 
         Fields(frame, $"{where}, its frame", "x", "normal");
         return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
+    }
+
+    // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length
+    // or area, and which ways it faces.
+    private static Selection.Element[] Elements(JsonElement e, string where)
+    {
+        var n = 0;
+        return [.. Property(e, "elements", where, JsonValueKind.Array).EnumerateArray().Select(x =>
+        {
+            n++;
+            var here = $"{where}, element {n}";
+            if (x.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{here}: an element is an object, with its type, a point on it (at), its size, its measure and its facing.");
+            }
+
+            Fields(x, here, "type", "at", "size", "measure", "facing");
+            var facing = Property(x, "facing", here, JsonValueKind.Array).EnumerateArray()
+                .Select(n => n.ValueKind == JsonValueKind.Array && n.GetArrayLength() == 3 ? n.EnumerateArray().Select(c => Number(c, here)).ToArray()
+                    : throw new GraphFileException($"{here}: \"facing\" is a list of directions, each three numbers: [[x, y, z], …].")).ToArray();
+            return new Selection.Element(String(x, "type", here), Three(x, "at", here), Three(x, "size", here), Number(Property(x, "measure", here, JsonValueKind.Number), here), facing);
+        })];
+    }
+
+    // A box an expectation holds (D6): its centre and its size, in millimetres.
+    private static Selection.Extent Extent(JsonElement e, string where, params string[] also)
+    {
+        Fields(e, where, ["centre", "size", .. also]);
+        return new Selection.Extent(Three(e, "centre", where), Three(e, "size", where));
     }
 
     private static double[] Three(JsonElement owner, string name, string where)

@@ -274,4 +274,46 @@ public sealed class SketchTakesStateTests
         Assert.Equal(10, drawn.Min.Z, 6);
         Assert.Equal(20, drawn.Max.X - drawn.Min.X, 6);
     }
+
+    // ----- Item 4: a sketch on a face that a change above moves to another face says so
+
+    // Skipped, and loud in every run's list, rather than written to pass: under the rule F7 (#182) merged with, this
+    // selection is judged the same. It remembered a plane at (0, 0, 10), 60 × 40 mm, area 2,400 mm², of a shape
+    // 60 × 40 × 10; it now selects one at (0, 0, 18), 12 × 12 mm, area 113 mm², of a shape 60 × 40 × 18, and
+    // Expectation.Differences says nothing, though the plate's own top (area 2,287 mm², at z = 10) is still there. So the
+    // sketch moves to the boss's top in silence. Reported to the owner; the selectors' rule is F7's, not this pull
+    // request's to change.
+    [Fact(Skip = "F7's rule judges the boss's top the same as the plate's top it remembered: the sketch moves in silence (reported).")]
+    public async Task A_sketch_on_a_face_moved_to_another_face_by_a_step_above_warns_and_is_not_moved_in_silence()
+    {
+        // A sketch on the plate's top, remembering that face. A cylinder boss, standing on the bed and 18 mm tall, is
+        // joined in before the sketch: the Join takes the plate's place for everything below it (D2 rule 3), so the
+        // sketch's selector now selects of the joined solid, whose highest faces are the boss's top, at z = 18.
+        var plate = Node.Create("part.box", 1, ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).WithName("plate");
+        var marks = SketchNodes.Create(Starters.Circle(6)).WithArgument("plane",
+            Sel.Faces(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()"))
+            .WithName("marks");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(plate, marks), "plate.swarf"));
+        await store.Settle(); // what the selector selects is remembered, as the app remembers a new one's (D6)
+        Assert.NotNull(Sel.In(store.State.Graph[marks.Id], "plane").Expect);
+        Assert.Empty(store.State.ResultOf(marks.Id)!.Warnings);
+        Assert.Equal(10, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+
+        store.Dispatch(s => Commands.AddNode(s with { Selected = plate.Id }, Registry, "part.cylinder"));
+        var boss = store.State.Selected!.Value;
+        store.Dispatch(s => Commands.SetArgument(Commands.SetArgument(s, boss, "diameter", Mm(12)), boss, "height", Mm(18)));
+        store.Dispatch(s => Commands.AddNode(s, Registry, "op.join"));
+        var joined = store.State.Graph[store.State.Selected!.Value];
+        Assert.Equal(new NodeReference(plate.Id), joined.Arguments["target"]);
+        Assert.Equal(new NodeReference(boss), joined.Arguments["tool"]);
+        Assert.Equal(new NodeReference(joined.Id), Sel.In(store.State.Graph[marks.Id], "plane").Of); // re-pointed (D2 rule 3)
+        await store.Settle();
+
+        // It does stand on the boss's top now; but it says so, on the sketch, that the face selected isn't the one it
+        // remembers.
+        Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+        var warning = Assert.Single(store.State.ResultOf(marks.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.Contains("face", warning.Message, StringComparison.Ordinal);
+    }
 }
