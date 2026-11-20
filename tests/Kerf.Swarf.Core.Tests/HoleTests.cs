@@ -200,6 +200,55 @@ public sealed class HoleTests
     }
 
     [Theory]
+    // The top face, z = 2.5, flat: the sketch's X is the model's, its origin (0, 0, 2.5); (12, 4) is (12, 4, 2.5), drilled
+    // down. Neither coordinate is 0 and they differ, so a point read in the sketch's own coordinates, or with its axes
+    // swapped or turned, misses.
+    [InlineData("top", 12, 4, 0, 0, -1)]
+    // The end face, x = 20, upright (normal +X): the sketch's Y is the model's Z and its X = Y × n the model's Y, its origin
+    // (20, 0, 0); (4, 1) is (20, 4, 1), drilled along −X.
+    [InlineData("end", 4, 1, -1, 0, 0)]
+    // XZ moved 10 mm along its normal, −Y, is the front face's plane, y = −10: the sketch's X is the model's X and its Y the
+    // model's Z; (6, 1) is (6, −10, 1), drilled along +Y.
+    [InlineData("XZ moved", 6, 1, 0, 1, 0)]
+    public async Task A_sketch_on_a_face_or_a_moved_plane_has_its_holes_where_its_points_are_in_the_model(string on, double u, double v,
+                                                                                                         double dx, double dy, double dz)
+    {
+        var plate = Box(40, 20, 5);
+        var plane = on switch
+        {
+            "top" => (Argument)TopOf("select.faces", Ref(plate)),
+            "end" => Select("select.faces", Ref(plate), ".GroupBy(Axis.X).Last()"),
+            _ => PlaneOf("XZ", 10),
+        };
+        var points = Sketch($"point a ({u}, {v})\nfix a").WithArgument("plane", plane);
+        var part = PartOf(await Last(plate, points,
+            Node("op.hole", ("at", Up), ("target", Ref(plate)), ("size", Choice("custom")), ("diameter", Mm(1)), ("ends", Choice("to-depth")),
+                 ("depth", Mm(3)))));
+
+        // One hole 1 mm across and 3 deep, small enough to stay inside the 5 mm plate on any of its faces: π × 0.5² × 3 = 2.36 mm³.
+        Assert.Equal(Plate - Cylinder(1, 3), part.Volume, 6);
+        var (x, y, z) = on switch
+        {
+            "top" => (u, v, 2.5),
+            "end" => (20, u, v),
+            _ => (u, -10.0, v),
+        };
+        var solid = Assert.Single(part.Solids());
+        // Halfway down the hole is empty; the same depth at the point mirrored in the sketch's X or Y, which is where
+        // its own coordinates read in the model would be, is solid; and so is a millimetre past the hole's bottom.
+        Point3D Along(double depth, double sx = 1, double sy = 1) => on switch
+        {
+            "top" => new Point3D(sx * x, sy * y, z + dz * depth),
+            "end" => new Point3D(x + dx * depth, sx * y, sy * z),
+            _ => new Point3D(sx * x, y + dy * depth, sy * z),
+        };
+        Assert.False(solid.IsInside(Along(1.5)), $"No hole at ({x}, {y}, {z}).");
+        Assert.True(solid.IsInside(Along(1.5, sx: -1)));
+        Assert.True(solid.IsInside(Along(1.5, sy: -1)));
+        Assert.True(solid.IsInside(Along(4)));
+    }
+
+    [Theory]
     [InlineData("counterbored", 3, 3, 2, "through", 10, "The counterbore must be wider than the hole")]
     [InlineData("countersunk", 4, 3, 2, "through", 10, "The countersink must be wider than the hole")]
     [InlineData("counterbored", 3, 6, 2, "to-depth", 2, "The hole must be deeper than its counterbore: it is 2 mm deep, and the counterbore 2 mm.")]
