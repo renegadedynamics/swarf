@@ -30,7 +30,8 @@ public readonly record struct NodeId(string Value)
 
 /// <summary>
 /// What a parameter is given (C7; D1 of docs/format-4.md): a literal, a reference to another node's result, a path from
-/// one, an inline call, a loop's variable or a function's input. Every input that is another node's result is a
+/// one, an inline call, a loop's variable or a function's input; or <see cref="Missing"/>, an input whose source was
+/// deleted. Every input that is another node's result is a
 /// reference by that node's id. There is no "the node above": that is a default when a node is made (its lead is given
 /// the node before it) and a way of showing a reference (the list's rail), and never part of the structure, so no
 /// insert, delete or move changes what a node uses unless it changes the reference and says so.
@@ -97,6 +98,18 @@ public sealed record LoopVariable(NodeId Loop) : Argument;
 
 /// <summary>One of a function's inputs (C8), usable in the function's body: by name.</summary>
 public sealed record Input(string Name) : Argument;
+
+/// <summary>
+/// An input whose source has gone (D2 of docs/format-4.md): the node, or the function's input, that it used was deleted,
+/// and nothing could be handed to it in its place. It keeps what the input was, as the maker read it
+/// (<c>plate.length</c>), and what was deleted, and it always works out to its node's own error, "Length needs a length:
+/// plate was deleted", never to the parameter's default: an input that quietly fell back to 10 mm would be a result
+/// shown as right. With it, no edit leaves a reference to something that isn't there, so a file holding one is refused
+/// (C13).
+/// </summary>
+/// <param name="Was">What the input was, as its row wrote it: <c>plate.length</c>, <c>width + 0.5 mm</c>.</param>
+/// <param name="Deleted">What was deleted, as a message names it: <c>plate</c>, <c>the input radius</c>.</param>
+public sealed record Missing(string Was, string Deleted) : Argument;
 
 /// <summary>A step into a group or a list (C8): a name, or an item by index from 0.</summary>
 public abstract record PathStep;

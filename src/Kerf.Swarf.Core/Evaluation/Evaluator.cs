@@ -29,6 +29,10 @@ public delegate Task<Value> Scheduler(Func<Value> work, CancellationToken cancel
 /// </summary>
 public sealed class Evaluator
 {
+    /// <summary>The error of an input whose source was deleted, and that nothing could be handed in its place (D2 of
+    /// docs/format-4.md; <see cref="Missing"/>).</summary>
+    public const string MissingInputCode = "swarf.missing-input";
+
     private readonly Registry _registry;
     private readonly Scheduler _schedule;
     private readonly object _lock = new();
@@ -232,6 +236,13 @@ public sealed class Evaluator
             // only what uses it.
             var own = Flow.TakesFrom(operation.Id) ? node.Arguments.Remove(Flow.From) : node.Arguments;
             var (values, failure) = await Arguments(operation, own, scope, index).ConfigureAwait(false);
+            // A From whose node was deleted is this node's own fault, not a failure further up: it says so itself, and
+            // its blocks wait on it, whether or not they use what it worked on (D2).
+            if (failure is null && node.Arguments.GetValueOrDefault(Flow.From) is Missing gone)
+            {
+                failure = MissingInput(operation.Parameter(Flow.From)!, gone);
+            }
+
             if (failure is not null)
             {
                 Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", failure, node.Id));
@@ -624,6 +635,12 @@ public sealed class Evaluator
                     argument = new Literal(parameter.Default);
                 }
 
+                // What it used was deleted (D2): the node's own error, whatever the parameter would accept or fall back to.
+                if (argument is Missing gone)
+                {
+                    return ([], MissingInput(parameter, gone));
+                }
+
                 if (parameter.Kind == ValueKind.Choice && argument is not Literal)
                 {
                     return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another node."));
@@ -705,6 +722,8 @@ public sealed class Evaluator
                     return (Fail("swarf.not-in-function", $"{parameter.DisplayName} takes a function's input, but this node isn't in a function."), "");
                 case Call call:
                     return (Inline(call, scope, index), "");
+                case Missing gone:
+                    return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
                 case PathReference path:
                 {
                     // The walk says why a step fails; a failed root says it didn't run, as any failed input does.
@@ -758,10 +777,12 @@ public sealed class Evaluator
                 }
             }
 
+            // A reference to a node that isn't in the graph can't be opened or saved (C13), and no edit leaves one (D2);
+            // a graph built in code may still hold one, and it is still an error, never a guess.
             return graph.Contains(id)
                 ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block, which can't be seen from here."), "")
                 : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph.",
-                                 $"Choose another node for {parameter.DisplayName}, or undo the delete that took it away."), "");
+                                 $"Choose another node for {parameter.DisplayName}."), "");
         }
 
         /// <summary>Steps into a group or list (C8): a missing name or an index past the end is an error saying
@@ -818,6 +839,22 @@ public sealed class Evaluator
             (await Operation(call.Operation, call.Version, call.Arguments, scope, index).ConfigureAwait(false)).Value;
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
+
+        /// <summary>The error of an input whose source was deleted (D2 of docs/format-4.md): what it needs and what
+        /// went, with what it was as the thing to go by. Never the parameter's default.</summary>
+        private static ErrorValue MissingInput(Parameter parameter, Missing gone) =>
+            new(MissingInputCode, $"{parameter.DisplayName} needs {Needed(parameter)}: {gone.Deleted} was deleted.")
+            {
+                Try = $"It was {gone.Was}. Give {parameter.DisplayName} something else, or undo the delete.",
+            };
+
+        private static string Needed(Parameter parameter) => parameter.Kind switch
+        {
+            ValueKind.Number when parameter.Dimension is { } dimension => Parameter.Describe(dimension),
+            ValueKind.Boolean => "a yes or no",
+            ValueKind.Text => "text",
+            _ => string.Join(" or ", parameter.AlsoAccepts.Prepend(parameter.Kind).Select(Parameter.Describe)),
+        };
 
         private static Task<Value> Fail(string code, string message, string? tryThis = null) =>
             Task.FromResult<Value>(new ErrorValue(code, message) { Try = tryThis });

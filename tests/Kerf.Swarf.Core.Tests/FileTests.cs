@@ -351,29 +351,35 @@ public sealed class FileTests
     }
 
     [Fact]
-    public async Task A_reference_to_a_node_that_isnt_there_is_read_and_saved_and_is_its_nodes_own_error()
+    public async Task A_reference_to_a_node_that_isnt_there_is_refused_on_reading_and_on_saving()
     {
-        // Decided with inputs by id (docs/format-4.md, D1; pull request F3a): a reference to a node the file doesn't
-        // hold is not refused, on reading or on saving. An edit can still leave one: deleting a node takes its users'
-        // inputs away where that is loud, but an input with a default keeps its reference, since without it the default
-        // would stand in unseen. So such a file must open, and must save (a save is never refused for what the app can
-        // make), and the node says what is wrong, every time it is worked out. When D2's delete hands a deleted node's
-        // users on and asks first (F3b), none can be made, and reading and saving can refuse them.
-        var json = File("""
-            { "id": "a", "operation": "part.box", "arguments": { "length": { "node": "gone" } } },
-            { "id": "b", "operation": "op.move", "arguments": { "shape": { "node": "missing" } } },
-            { "id": "c", "operation": "value.vector", "arguments": { "x": { "loop": "nowhere" } } }
-            """, "\"settings\": {},");
-        var graph = GraphFile.Read(json);
-        Assert.Equal(new NodeReference(new NodeId("gone")), graph.Nodes[0].Arguments["length"]);
-        Assert.Equal(GraphFile.Write(graph), GraphFile.Write(GraphFile.Read(GraphFile.Write(graph))));
+        // Rewritten with D2's delete (docs/format-4.md; pull request F3b). With inputs by id (F3a) such a file was read
+        // and saved, since deleting a node could still leave a reference in an input with a default. Now a delete hands
+        // the node's users its base or leaves an explicit missing input, so no edit leaves a reference to a node that
+        // isn't there: a file holding one was made some other way, and is refused, naming the place, as anything else
+        // a file can't mean is. A graph built in code that holds one is still its node's error, never a guess.
+        foreach (var (node, expected) in new[]
+                 {
+                     ("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "node": "gone" } } }""",
+                      "node 1, argument \"length\": it refers to a node, \"gone\", that isn't in the file."),
+                     ("""{ "id": "b", "operation": "op.move", "arguments": { "shape": { "node": "missing" } } }""",
+                      "node 1, argument \"shape\": it refers to a node, \"missing\", that isn't in the file."),
+                     ("""{ "id": "c", "operation": "value.vector", "arguments": { "x": { "loop": "nowhere" } } }""",
+                      "node 1, argument \"x\": it takes the variable of a loop, \"nowhere\", that isn't in the file."),
+                 })
+        {
+            Assert.Equal(expected, Assert.Throws<GraphFileException>(() => GraphFile.Read(File(node, "\"settings\": {},"))).Message);
+        }
+
+        var box = Node("part.box", ("length", new NodeReference(new NodeId("gone"))));
+        var graph = Graph.Of(box);
+        var refused = Assert.Throws<GraphFileException>(() => GraphFile.Write(graph));
+        Assert.StartsWith("The graph wasn't saved, as Swarf would refuse the file on opening it: node 1, argument \"length\": it refers to a node, \"gone\"", refused.Message);
 
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
-        var box = Assert.IsType<ErrorValue>(results[graph.Nodes[0].Id]);
-        Assert.Equal("swarf.missing-node", box.Code);
-        Assert.Equal("Length refers to a node that isn't in the graph.", box.Message);
-        Assert.Equal("swarf.missing-node", Assert.IsType<ErrorValue>(results[graph.Nodes[1].Id]).Code);
-        Assert.Equal("swarf.not-in-loop", Assert.IsType<ErrorValue>(results[graph.Nodes[2].Id]).Code);
+        var error = Assert.IsType<ErrorValue>(results[box.Id]);
+        Assert.Equal("swarf.missing-node", error.Code);
+        Assert.Equal("Length refers to a node that isn't in the graph.", error.Message);
     }
 
     [Fact]
