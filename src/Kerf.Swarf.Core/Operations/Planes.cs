@@ -19,13 +19,21 @@ public static class Planes
     public static readonly double Flat = Math.Sqrt(0.5);
 
     /// <summary>
+    /// How near a figure must be to a knife-edge to be taken as on it: a 45° face (an ordinary chamfer) has |n · Z| equal
+    /// to cos 45° only to the last bit, and which side of an exact test it fell would depend on the chamfer's size; an
+    /// edge's direction across Z is nought only to rounding. Far below anything a maker draws, far above rounding.
+    /// </summary>
+    public const double Hair = 1e-9;
+
+    /// <summary>
     /// A flat face's frame (D10), the plane Swarf gives Kerf wherever a face stands for one, never Kerf's own
     /// <c>new Plane(face)</c>, which chooses another: its normal is the face's, out of the solid; its origin the model's
     /// origin dropped onto the plane. A face nearer flat than upright (|n · Z| ≥ cos 45°) has X the model's X dropped onto
     /// the plane, and Y = n × X; any other has Y the model's Z dropped onto the plane, and X = Y × n. So a box's top,
     /// front and right faces give XY, XZ and YZ moved along their normals, every side face stands upright, and resizing
     /// a face moves nothing: only moving its plane does. There is no knife-edge at a level or an upright face; the frame
-    /// can only change rule where a face crosses 45°. Null for a face that isn't flat.
+    /// can only change rule where a face crosses 45°, and a face at 45° itself, within a <see cref="Hair"/>, is nearer
+    /// flat, so a chamfer's frame never turns with its size. Null for a face that isn't flat.
     /// </summary>
     public static Plane? FrameOf(Face face)
     {
@@ -48,7 +56,10 @@ public static class Planes
         // The model's origin dropped onto the plane: along the normal, as far as the plane is from it.
         var d = nx * px + ny * py + nz * pz;
         double xx, xy, xz;
-        if (Math.Abs(nz) >= Flat)
+        // A 45° face is taken as nearer flat, whatever its last bit: an exact test would turn a chamfer's frame by a right
+        // angle as its size changed. Neither branch can drop its direction to nothing: on the flat side |nx| ≤ cos 45°,
+        // on the upright side |nz| < cos 45°, so the dropped direction is at least cos 45° long.
+        if (Math.Abs(nz) >= Flat - Hair)
         {
             // Nearer flat: the model's X dropped onto the plane.
             (xx, xy, xz) = (1 - nx * nx, -nx * ny, -nx * nz);
@@ -86,9 +97,10 @@ public static class Planes
     }
 
     /// <summary>
-    /// How far a frame's X has turned (degrees) between what was remembered and now, after the old frame is carried onto
-    /// the new normal by the smallest turn (D10): a part turned about Z carries its side face's frame with it, and doesn't
-    /// count; a face that crosses 45°, where the frame changes rule, does.
+    /// How far a frame's X has turned in its plane (degrees) between what was remembered and now, after the old frame is
+    /// carried onto the new normal by the smallest turn (D10): a part turned about Z carries its side face's frame with
+    /// it, and doesn't count; a face that crosses 45°, where the frame changes rule, does. A face that now faces another
+    /// way is <see cref="Faced"/>'s to catch: a half turn has no one smallest turn, so here X is compared as it stands.
     /// </summary>
     public static double Turned(double[] oldX, double[] oldNormal, double[] newX, double[] newNormal)
     {
@@ -98,10 +110,10 @@ public static class Planes
         var sin = Math.Sqrt(ax * ax + ay * ay + az * az);
         var cos = oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2];
         double[] carried;
-        if (sin < 1e-12)
+        if (sin < Hair)
         {
-            // Parallel: no turn, or a half turn about any axis square to it, which flips the face; either way X is
-            // compared as it is, and a flipped face shows as a turn.
+            // Parallel, to rounding: no turn, or a half turn about any axis square to it, which flips the face (Faced says
+            // so); either way X is compared as it stands.
             carried = oldX;
         }
         else
@@ -118,7 +130,15 @@ public static class Planes
         return Math.Acos(c) * 180 / Math.PI;
     }
 
-    /// <summary>How far a frame's X may turn before what it was made on warns (D10).</summary>
+    /// <summary>How far a face's normal has turned (degrees) between what was remembered and now: a face that now faces
+    /// another way, which turns a plane or a sketch on it over and changes which side Split keeps (D10).</summary>
+    public static double Faced(double[] oldNormal, double[] newNormal)
+    {
+        var c = Math.Clamp(oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2], -1, 1);
+        return Math.Acos(c) * 180 / Math.PI;
+    }
+
+    /// <summary>How far a frame's X, or a face's normal, may turn before what it was made on warns (D10).</summary>
     public const double TurnAllowed = 30;
 
     // ----- Conversions: where a plane goes, one flat face; where an axis goes, one straight edge or one round face.
@@ -174,7 +194,7 @@ public static class Planes
         }
 
         return edges[0].GeomType == GeomType.Line
-            ? new AxisValue(new Axis(edges[0]))
+            ? new AxisValue(Pointed(new Axis(edges[0])))
             : NotAnAxis(input, $"{Type(edges[0])} edge, which isn't straight");
     }
 
@@ -187,8 +207,37 @@ public static class Planes
         }
 
         return faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
-            ? new AxisValue(axis)
+            ? new AxisValue(Pointed(axis))
             : NotAnAxis(input, $"{Type(faces[0])} face, which has no one axis");
+    }
+
+    /// <summary>
+    /// An axis taken from geometry, pointed the way Swarf states (D10), never the way the model's history happened to
+    /// build it: of the two ways along the line, the one going up (+Z); for a level line, the one going towards +X; for a
+    /// line along Y, +Y. An edge's curve runs whichever way it was made, and a hole drilled down has its axis down, so
+    /// without this a turn about either would go whichever way the history chose, silently. A positive angle turns
+    /// anticlockwise seen from the axis's tip, as about X, Y and Z.
+    /// </summary>
+    public static Axis Pointed(Axis axis)
+    {
+        var d = axis.Direction;
+        var reversed = Math.Abs(d.Z) > Hair ? d.Z < 0 : Math.Abs(d.X) > Hair ? d.X < 0 : d.Y < 0;
+        return reversed ? axis.Reverse() : axis;
+    }
+
+    /// <summary>Which way a derived axis points, in words, by <see cref="Pointed"/>'s rule: "pointing up (+Z)",
+    /// "pointing along +X", or "pointing upward, along (0.6, 0, 0.8)".</summary>
+    public static string Pointing(Axis axis)
+    {
+        var d = axis.Direction;
+        static bool Is(Direction3D d, double x, double y, double z) => Math.Abs(d.X - x) < Hair && Math.Abs(d.Y - y) < Hair && Math.Abs(d.Z - z) < Hair;
+        return Is(d, 0, 0, 1) ? "pointing up (+Z)"
+            : Is(d, 0, 0, -1) ? "pointing down (−Z)"
+            : Is(d, 1, 0, 0) ? "pointing along +X"
+            : Is(d, -1, 0, 0) ? "pointing along −X"
+            : Is(d, 0, 1, 0) ? "pointing along +Y"
+            : Is(d, 0, -1, 0) ? "pointing along −Y"
+            : $"pointing {(d.Z > Hair ? "upward" : d.Z < -Hair ? "downward" : "level")}, along {Direction(d.X, d.Y, d.Z)}";
     }
 
     private static ErrorValue NotAnAxis(string input, string given) =>
@@ -243,8 +292,9 @@ public static class Planes
         return $"a plane through {Point(o.X, o.Y, o.Z, unit)}, facing {Direction(n.X, n.Y, n.Z)}";
     }
 
-    /// <summary>An axis as a maker reads it: <c>Z</c>, <c>-Z</c>, <c>Z through (5, 0, 0) mm</c>, or through where along
-    /// which way.</summary>
+    /// <summary>An axis as a maker reads it: <c>Z</c>, <c>Z through (5, 0, 0) mm</c>, or through where along which way.
+    /// Only a standard axis's own way is written by its key, so what is printed reads back as the same axis: one along a
+    /// standard axis the other way (which no axis Swarf makes is: <see cref="Pointed"/>) is said in words.</summary>
     public static string Describe(Axis axis, NumberUnit unit)
     {
         var (p, d) = (axis.Position, axis.Direction);
@@ -255,9 +305,9 @@ public static class Planes
         foreach (var (key, standard) in AxisValue.Standard)
         {
             var dot = d.X * standard.Direction.X + d.Y * standard.Direction.Y + d.Z * standard.Direction.Z;
-            if (Math.Abs(Math.Abs(dot) - 1) < 1e-9)
+            if (Math.Abs(dot - 1) < Hair)
             {
-                return (dot > 0 ? key : "-" + key) + through;
+                return key + through;
             }
         }
 
@@ -311,7 +361,7 @@ public static class Planes
                 (nx, ny, nz) = (nx / length, ny / length, nz / length);
                 var d = nx * px + ny * py + nz * pz;
                 double xx, xy, xz;
-                if (Math.Abs(nz) >= Math.Sqrt(0.5))
+                if (Math.Abs(nz) >= Math.Sqrt(0.5) - 1e-9) // a 45° face is nearer flat, whatever its last bit
                 {
                     (xx, xy, xz) = (1 - nx * nx, -nx * ny, -nx * nz);
                 }
@@ -328,17 +378,26 @@ public static class Planes
             /// <summary>One flat face's frame, its origin moved to the face's centre.</summary>
             private static Plane FaceCentre(ShapeList<Face> faces) => FaceFrame(faces).WithOrigin(faces[0].Center());
 
-            /// <summary>One straight edge's axis.</summary>
+            /// <summary>One straight edge's axis, pointed by Swarf's rule.</summary>
             private static Axis EdgeAxis(ShapeList<Edge> edges) =>
                 edges.Count == 1 && edges[0].GeomType == GeomType.Line
-                    ? new Axis(edges[0])
+                    ? Pointed(new Axis(edges[0]))
                     : throw new ArgumentException("An axis is one straight edge.");
 
-            /// <summary>One cylinder's or cone's axis.</summary>
+            /// <summary>One cylinder's or cone's axis, pointed by Swarf's rule.</summary>
             private static Axis FaceAxis(ShapeList<Face> faces) =>
                 faces.Count == 1 && faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
-                    ? axis
+                    ? Pointed(axis)
                     : throw new ArgumentException("An axis is one cylinder's or cone's face.");
+
+            /// <summary>An axis from geometry pointed one stated way, not the way its history built it: up (+Z); for a
+            /// level one, towards +X; else +Y. A positive angle turns anticlockwise seen from its tip.</summary>
+            private static Axis Pointed(Axis axis)
+            {
+                var d = axis.Direction;
+                var reversed = Math.Abs(d.Z) > 1e-9 ? d.Z < 0 : Math.Abs(d.X) > 1e-9 ? d.X < 0 : d.Y < 0;
+                return reversed ? axis.Reverse() : axis;
+            }
 
             /// <summary>An axis moved to pass through a point.</summary>
             private static Axis AxisThrough(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));

@@ -115,11 +115,20 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
             changes.Add($"spanning {Point(now.Size, " × ")} mm instead of {Point(Size, " × ")} mm");
         }
 
-        // A frame that turns (D10): the old one carried onto the new normal by the smallest turn, its X compared.
-        if (FrameX is { } oldX && FrameNormal is { } oldN && now.FrameX is { } newX && now.FrameNormal is { } newN &&
-            Operations.Planes.Turned(oldX, oldN, newX, newN) is var turned && turned > Operations.Planes.TurnAllowed)
+        // A frame that turns (D10): a face that now faces another way (flipped over, or tipped), which turns a plane or a
+        // sketch on it over and changes which side Split keeps; or, facing the same way, one whose X has turned in its
+        // plane once the old frame is carried onto the new normal by the smallest turn.
+        if (FrameX is { } oldX && FrameNormal is { } oldN && now.FrameX is { } newX && now.FrameNormal is { } newN)
         {
-            changes.Add($"a face whose frame has turned by {Math.Round(turned)}° (a plane or a sketch on it turns with it)");
+            if (Operations.Planes.Faced(oldN, newN) is var faced && faced > Operations.Planes.TurnAllowed)
+            {
+                changes.Add($"a face that now faces another way, its normal turned by {Math.Round(faced)}° (a plane or a sketch on it turns over with it, " +
+                            "and a Split on it keeps another side)");
+            }
+            else if (Operations.Planes.Turned(oldX, oldN, newX, newN) is var turned && turned > Operations.Planes.TurnAllowed)
+            {
+                changes.Add($"a face whose frame has turned by {Math.Round(turned)}° in its plane (a plane or a sketch on it turns with it)");
+            }
         }
 
         return changes.Count == 0 ? null : $"This selector now selects {string.Join(", ", changes)}, unlike when it was made.";

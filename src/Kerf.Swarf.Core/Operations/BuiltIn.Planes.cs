@@ -26,6 +26,12 @@ public static partial class BuiltIn
     private static Parameter AxisInput(string name, string display, string key) =>
         new(name, display, ValueKind.Axis) { Default = AxisValue.Named(key) };
 
+    /// <summary>What the guide says of the way a turn about an axis goes, and which way a derived axis points (D10):
+    /// stated, so a maker who wants the other way knows to give a negative angle.</summary>
+    internal const string Turning = "A positive angle turns anticlockwise, seen from the axis's tip. X, Y and Z point along +X, +Y and +Z; an " +
+                                    "axis from an edge or a round face points up (+Z), or for a level one towards +X, or else +Y, however the " +
+                                    "model was built. For the other way, give a negative angle.";
+
     /// <summary>What the guide and the inspector say of a plane parameter's normals, which are Kerf's.</summary>
     private const string Normals = "XY's normal is +Z, XZ's is −Y and YZ's is +X, as Kerf has them; a face's is out of the solid.";
 
@@ -76,8 +82,8 @@ public static partial class BuiltIn
     private static Operation AxisOfEdge() => new()
     {
         Id = "axis.of-edge", DisplayName = "Axis of an edge", Category = PlanesCategory, Icon = "move-right", NameStem = "axis",
-        Documentation = "The axis along one straight edge, from where the edge starts. Where an axis goes an edge can be given as it is; this " +
-                        "names it once, to use in several nodes.",
+        Documentation = "The axis along one straight edge. Where an axis goes an edge can be given as it is; this names it once, to use in " +
+                        "several nodes. " + Turning,
         Parameters = [new Parameter("edge", "Edge", ValueKind.Edges) { Documentation = "One straight edge: pick it in the view." }],
         Output = ValueKind.Axis,
         Chain = Chain.None,
@@ -89,7 +95,7 @@ public static partial class BuiltIn
     {
         Id = "axis.of-face", DisplayName = "Axis of a round face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "axis",
         Documentation = "The axis of one cylinder's or cone's face: a hole's, a boss's, a shaft's. Where an axis goes a round face can be given " +
-                        "as it is; this names it once, to use in several nodes.",
+                        "as it is; this names it once, to use in several nodes. " + Turning,
         Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face: pick it in the view." }],
         Output = ValueKind.Axis,
         Chain = Chain.None,
@@ -101,7 +107,7 @@ public static partial class BuiltIn
     {
         Id = "axis.through", DisplayName = "Axis through a point", Category = PlanesCategory, Icon = "move-3d", NameStem = "axis",
         Documentation = "An axis moved, keeping its direction, to pass through a point: Z through (20, 0, 0) mm, to turn a part about a line " +
-                        "beside it.",
+                        "beside it. " + Turning,
         Parameters =
         [
             AxisInput("axis", "Axis", "Z") with { Documentation = "The axis to move: a standard axis, an axis node, a straight edge or a round face." },

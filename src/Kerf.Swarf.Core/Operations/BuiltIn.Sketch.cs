@@ -462,7 +462,7 @@ public static partial class BuiltIn
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
         Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. Place the " +
-                        "sketch on a plane containing the axis, to one side of it.",
+                        "sketch on a plane containing the axis, to one side of it. " + Turning,
         Parameters =
         [
             SketchInput("sketch", "Sketch") with
@@ -474,14 +474,15 @@ public static partial class BuiltIn
                 Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
-            { Documentation = "How far round: 360° makes a whole turn.",
-                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
+            { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
+                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
             },
             .. Combining("revolution"),
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
+        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ??
+                        Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 }

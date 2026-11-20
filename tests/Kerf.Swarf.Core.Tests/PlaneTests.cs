@@ -254,14 +254,259 @@ public sealed class PlaneTests
     [Fact]
     public async Task A_straight_edge_is_an_axis()
     {
-        // Turned 90° about the box's edge along Y at x = 5, z = 5 (the top right one): it swings round that edge.
+        // Turned 90° about the box's edge along Y at x = 5, z = 5 (the top right one). A level edge's axis points towards
+        // +X, else +Y (D10): this one +Y, so the turn is anticlockwise seen from +Y, Z towards X: the box swings up over
+        // the edge, x from −5 to 5 and z from 5 to 15, whichever way the edge's curve runs.
         var box = Box(10, 10, 10);
         var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
         var turned = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", edge), ("angle", Deg(90)))));
-        // Swung a quarter turn round the edge, one way or the other: past it in x, or above it in z.
         Assert.Equal(1000, turned.Volume, 6);
         var b = turned.Bounds();
-        Assert.True(Math.Abs(b.Min.X - 5) < 1e-6 || Math.Abs(b.Min.Z - 5) < 1e-6, $"From ({b.Min.X}, {b.Min.Z}) to ({b.Max.X}, {b.Max.Z}).");
+        Assert.Equal(-5, b.Min.X, 6);
+        Assert.Equal(5, b.Max.X, 6);
+        Assert.Equal(5, b.Min.Z, 6);
+        Assert.Equal(15, b.Max.Z, 6);
+    }
+
+    // ----- An axis from geometry points one stated way (D10): up, else towards +X, else +Y, whatever the history
+
+    private static Axis Given(Value v) => Assert.IsType<AxisValue>(v).Axis;
+
+    [Theory]
+    [InlineData(0, 0, 0, 0, 0, 7, 0, 0, 1)] // along Z
+    [InlineData(3, 1, 0, 4, 5, 9, 0.10101525445522108, 0.4040610178208843, 0.9091372900969897)] // climbing
+    [InlineData(0, 0, 5, 10, 0, 5, 1, 0, 0)] // level, along X
+    [InlineData(0, 0, 0, 3, 4, 0, 0.6, 0.8, 0)] // level, across
+    [InlineData(0, 0, 0, -3, 4, 0, 0.6, -0.8, 0)] // level, the other way across: towards +X still
+    [InlineData(2, 0, 1, 2, 6, 1, 0, 1, 0)] // along Y
+    public void An_edge_and_the_same_edge_reversed_give_the_same_axis(double ax, double ay, double az, double bx, double by, double bz, double dx, double dy, double dz)
+    {
+        var (a, b) = (new Point3D(ax, ay, az), new Point3D(bx, by, bz));
+        var forward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(a, b)]), "Axis"));
+        var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(b, a)]), "Axis"));
+        Near([dx, dy, dz], forward.Direction, "forward");
+        Near([dx, dy, dz], backward.Direction, "backward");
+        Assert.True(forward.IsCoaxial(backward), "the same line");
+    }
+
+    [Fact]
+    public void An_edge_level_to_rounding_points_towards_X_not_by_its_last_bit()
+    {
+        // A level edge whose ends differ in z by rounding alone: towards +X either way, not up or down by the noise.
+        foreach (var noise in new[] { 1e-13, -1e-13 })
+        {
+            var axis = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(new Point3D(10, 0, 5), new Point3D(0, 0, 5 + noise))]), "Axis"));
+            Assert.True(axis.Direction.X > 0.999, $"noise {noise}: ({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
+        }
+    }
+
+    // A plate with a hole at x = 8, drilled by a cylinder pointing up, or one turned over to point down.
+    private static (Node[] Nodes, Call Bore) Drilled(bool down)
+    {
+        var plate = Box(30, 20, 4);
+        var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(10)));
+        var turned = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(down ? 180 : 0)));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
+        var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
+        return ([plate, drill, turned, placed, bored], Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)"))));
+    }
+
+    [Fact]
+    public async Task A_hole_drilled_down_and_one_drilled_up_have_the_same_axis_and_turn_the_same_way()
+    {
+        var parts = new List<Part>();
+        var raw = new List<double>();
+        foreach (var down in new[] { false, true })
+        {
+            var (nodes, bore) = Drilled(down);
+            var bored = PartOf(await Last(nodes));
+            var face = bored.Faces().First(f => f.GeomType == GeomType.Cylinder);
+            raw.Add(face.AxisOfRotation!.Value.Direction.Z);
+            Near([0, 0, 1], Given(Planes.AxisOfFaces(new ShapeList<Face>([face]), "Axis")).Direction, down ? "drilled down" : "drilled up");
+            parts.Add(PartOf(await Last([.. nodes, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)))])));
+        }
+
+        // The surfaces themselves point opposite ways, which is what the rule is for.
+        Assert.True(raw[0] * raw[1] < 0, $"The bores' own axes: {raw[0]}, {raw[1]}.");
+        // Turned 90° anticlockwise seen from above, about x = 8: the plate (x −15 to 15, y −10 to 10) swings to x −2 to 18,
+        // y −23 to 7, both times.
+        foreach (var turned in parts)
+        {
+            var b = turned.Bounds();
+            Assert.Equal(-2, b.Min.X, 6);
+            Assert.Equal(18, b.Max.X, 6);
+            Assert.Equal(-23, b.Min.Y, 6);
+            Assert.Equal(7, b.Max.Y, 6);
+        }
+    }
+
+    [Fact]
+    public void A_cylinder_and_its_mirror_image_have_the_same_axis()
+    {
+        var cylinder = new Cylinder(5, 10).Translate(new Vector3D(3, 4, 0));
+        var mirrored = cylinder.Mirror(Plane.XY);
+        Face Side(Part p) => p.Faces().First(f => f.GeomType == GeomType.Cylinder);
+        Assert.True(Side(cylinder).AxisOfRotation!.Value.Direction.Z * Side(mirrored).AxisOfRotation!.Value.Direction.Z < 0, "the surfaces' own axes are opposite");
+        var a = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(cylinder)]), "Axis"));
+        var b = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(mirrored)]), "Axis"));
+        Near([0, 0, 1], a.Direction, "the cylinder");
+        Near([0, 0, 1], b.Direction, "its mirror image");
+        Assert.True(a.IsCoaxial(b));
+    }
+
+    [Theory]
+    [InlineData(0, 0, -1, 0, 0, 1)]
+    [InlineData(-1, 0, 0, 1, 0, 0)]
+    [InlineData(0, -1, 0, 0, 1, 0)]
+    [InlineData(-0.6, 0, -0.8, 0.6, 0, 0.8)]
+    [InlineData(0.6, 0, -0.8, -0.6, 0, 0.8)]
+    [InlineData(1e-12, -1, 0, 0, 1, 0)] // across Z and X only by rounding: by +Y
+    public void Pointed_turns_an_axis_to_the_stated_way(double x, double y, double z, double px, double py, double pz)
+    {
+        var axis = Planes.Pointed(new Axis(new Point3D(1, 2, 3), new Vector3D(x, y, z)));
+        Assert.True(Math.Abs(axis.Direction.X - px) < 1e-9 && Math.Abs(axis.Direction.Y - py) < 1e-9 && Math.Abs(axis.Direction.Z - pz) < 1e-9,
+            $"({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
+        Assert.Equal(new Point3D(1, 2, 3), axis.Position);
+    }
+
+    [Fact]
+    public void A_derived_axis_says_which_way_it_points()
+    {
+        Assert.Equal("pointing up (+Z)", Planes.Pointing(Axis.Z));
+        Assert.Equal("pointing along +X", Planes.Pointing(Axis.X));
+        Assert.Equal("pointing along +Y", Planes.Pointing(Axis.Y));
+        Assert.Equal("pointing upward, along (0.6, 0, 0.8)", Planes.Pointing(new Axis(Point3D.Origin, new Vector3D(0.6, 0, 0.8))));
+        Assert.Equal("pointing level, along (0.6, 0.8, 0)", Planes.Pointing(new Axis(Point3D.Origin, new Vector3D(0.6, 0.8, 0))));
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(-90)]
+    public async Task Revolve_and_a_pattern_round_a_circle_turn_the_other_way_for_a_negative_angle(double angle)
+    {
+        // A pattern of three copies of a small block at x = 10, over the angle about Z: positive goes anticlockwise seen
+        // from above, towards +Y; negative towards −Y.
+        var block = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
+        var pattern = PartOf(await Last(Box(2, 2, 2), block, Node("op.pattern-circle", ("shape", Up), ("count", Plain(3)), ("axis", AxisOf("Z")), ("angle", Deg(angle)))));
+        var b = pattern.Bounds();
+        Assert.Equal(angle > 0 ? 11 : 1, b.Max.Y, 6);
+        Assert.Equal(angle > 0 ? -1 : -11, b.Min.Y, 6);
+
+        // A square in XY, revolved about X through y = 5: positive turns anticlockwise seen from +X, Y towards Z, so the
+        // square, below the axis in y, swings down in z; negative swings it up.
+        var about = Call("axis.through", ("axis", AxisOf("X")), ("point", Vector(0, 5, 0)));
+        var revolved = PartOf(await Last(Rect(2, 2), Node("op.revolve", ("sketch", Up), ("axis", about), ("angle", Deg(angle)))));
+        var r = revolved.Bounds();
+        Assert.True(angle > 0 ? r.Max.Z < 1e-6 && r.Min.Z < -3 : r.Min.Z > -1e-6 && r.Max.Z > 3, $"z from {r.Min.Z} to {r.Max.Z}");
+    }
+
+    [Fact]
+    public async Task A_turn_of_nothing_is_refused()
+    {
+        var e = Assert.IsType<ErrorValue>(await Last(Box(2, 2, 2), Node("op.pattern-circle", ("shape", Up), ("count", Plain(3)), ("angle", Deg(0)))));
+        Assert.Equal("swarf.zero-angle", e.Code);
+    }
+
+    // ----- A 45° face, an ordinary chamfer, keeps one frame whatever its size (D10)
+
+    [Theory]
+    [InlineData(10, 2)]
+    [InlineData(10, 3)]
+    [InlineData(10, 4.1)]
+    [InlineData(10, 3.7)]
+    [InlineData(11.3, 2.7)]
+    [InlineData(10, 0.5)]
+    [InlineData(10, 1.1)]
+    [InlineData(10, 2.2)]
+    [InlineData(12, 5.3)]
+    [InlineData(7.5, 1.25)]
+    [InlineData(13.7, 3.3)]
+    [InlineData(20, 6.6)]
+    [InlineData(9.9, 0.7)]
+    public async Task A_chamfers_frame_doesnt_turn_with_its_size(double height, double length)
+    {
+        // The chamfer on the top edge along Y at +X: its face's normal is (1, 0, 1)/√2, at 45° exactly, so on a knife-edge
+        // to the last bit. Taken as nearer flat, always: X is the model's X dropped onto it, (1, 0, −1)/√2.
+        var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
+        var chamfered = PartOf(await Last(Box(30, 20, height), Node("op.chamfer", ("shape", Up), ("edges", edge), ("length", Mm(length)))));
+        var frame = FrameOf(Facing(chamfered, 1, 0, 1));
+        var h = Math.Sqrt(0.5);
+        Near([h, 0, h], frame.ZDir, "the normal");
+        Near([h, 0, -h], frame.XDir, "X");
+        Near([0, 1, 0], frame.YDir, "Y");
+    }
+
+    [Theory]
+    [InlineData(44.999, true)]
+    [InlineData(45, true)]
+    [InlineData(45.001, false)]
+    [InlineData(-44.999, true)]
+    [InlineData(-45, true)]
+    [InlineData(-45.001, false)]
+    [InlineData(134.999, false)]
+    [InlineData(135, true)]
+    [InlineData(135.001, true)]
+    public void A_face_at_45_degrees_is_nearer_flat_tilted_about_X_or_Y(double tilt, bool flat)
+    {
+        var t = tilt * Math.PI / 180;
+        // Tilted about Y, normal (sin t, 0, cos t); about X, (0, −sin t, cos t); worked out, and on a box turned so.
+        foreach (var (about, n) in new[] { (Axis.Y, (Math.Sin(t), 0.0, Math.Cos(t))), (Axis.X, (0.0, -Math.Sin(t), Math.Cos(t))) })
+        {
+            var sums = Planes.Frame(n.Item1, n.Item2, n.Item3, 0, 0, 0);
+            var face = FrameOf(Facing(new Box(30, 20, 10).Rotate(about, tilt), n.Item1, n.Item2, n.Item3));
+            foreach (var (frame, what) in new[] { (sums, "sums"), (face, "face") })
+            {
+                var label = $"{tilt}° about {(about == Axis.Y ? "Y" : "X")}, {what}";
+                if (flat)
+                {
+                    // X is the model's X dropped onto the plane: no Y in it.
+                    Assert.True(Math.Abs(frame.XDir.Y) < 1e-9 && frame.XDir.X > 0, $"{label}: X ({frame.XDir.X}, {frame.XDir.Y}, {frame.XDir.Z})");
+                }
+                else
+                {
+                    // Y is the model's Z dropped onto the plane: X is level.
+                    Assert.True(Math.Abs(frame.XDir.Z) < 1e-9 && frame.YDir.Z > 0, $"{label}: X ({frame.XDir.X}, {frame.XDir.Y}, {frame.XDir.Z})");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(0, 0, -1)]
+    [InlineData(1, 0, 0)]
+    [InlineData(-1, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(0, -1, 0)]
+    public void A_normal_along_an_axis_to_rounding_keeps_its_frame(double x, double y, double z)
+    {
+        // A normal exactly along an axis is no knife-edge: the frame of one a hair off it, either way, is the same to a hair.
+        var exact = Planes.Frame(x, y, z, 0, 0, 5);
+        foreach (var (dx, dy, dz) in new[] { (1e-12, 0.0, 0.0), (-1e-12, 0, 0), (0, 1e-12, 0), (0, -1e-12, 0), (0, 0, 1e-12), (0, 0, -1e-12) })
+        {
+            var near = Planes.Frame(x + dx, y + dy, z + dz, 0, 0, 5);
+            Assert.True(Dot(exact.XDir, near.XDir) > 1 - 1e-12 && Dot(exact.ZDir, near.ZDir) > 1 - 1e-12, $"({x}, {y}, {z}) moved by ({dx}, {dy}, {dz})");
+        }
+    }
+
+    [Fact]
+    public void Every_normal_gives_a_square_frame_its_X_never_dropped_to_nothing()
+    {
+        // The model's X (or Z) dropped onto the plane is at least cos 45° long on the side of 45° it is used, so no normal,
+        // even one along X under the flat rule's knife-edge, makes it vanish. Swept over the sphere, and the 45° cone.
+        var angles = Enumerable.Range(0, 73).Select(i => i * 5.0).Concat([44.9999999, 45, 45.0000001, 134.9999999, 135, 135.0000001]).ToList();
+        foreach (var polar in angles.Where(a => a <= 180))
+        {
+            foreach (var azimuth in angles)
+            {
+                var (p, a) = (polar * Math.PI / 180, azimuth * Math.PI / 180);
+                var frame = Planes.Frame(Math.Sin(p) * Math.Cos(a), Math.Sin(p) * Math.Sin(a), Math.Cos(p), 0, 0, 0);
+                var label = $"polar {polar}°, azimuth {azimuth}°";
+                Assert.True(Math.Abs(Dot(frame.XDir, frame.XDir) - 1) < 1e-9, label);
+                Assert.True(Math.Abs(Dot(frame.XDir, frame.ZDir)) < 1e-9, label);
+                Assert.True(double.IsFinite(frame.XDir.X) && double.IsFinite(frame.Origin.X), label);
+            }
+        }
     }
 
     // ----- A frame that turns warns (D10): remembered with the selection
@@ -286,6 +531,29 @@ public sealed class PlaneTests
     }
 
     [Fact]
+    public void A_face_that_flips_over_warns_that_it_faces_another_way()
+    {
+        // The same X, the normal reversed: a top face become a bottom one. A plane or a sketch on it turns over, and a Split
+        // on it keeps the other side, so it is loud, though X hasn't turned at all.
+        static Fingerprint Face(double[] normal) => new(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = normal };
+        var flipped = Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces");
+        Assert.NotNull(flipped);
+        Assert.Contains("faces another way, its normal turned by 180°", flipped);
+        Assert.DoesNotContain("in its plane", flipped);
+        // Tipped by more than 30°, X carried with it: the same warning, for the normal.
+        var tipped = Face([0, 0, 1]).Differences(Face([0, Math.Sin(40 * Math.PI / 180), Math.Cos(40 * Math.PI / 180)]), "faces");
+        Assert.NotNull(tipped);
+        Assert.Contains("its normal turned by 40°", tipped);
+        // Tipped by less, quiet.
+        Assert.Null(Face([0, 0, 1]).Differences(Face([0, Math.Sin(20 * Math.PI / 180), Math.Cos(20 * Math.PI / 180)]), "faces"));
+        // Turned in its plane, facing the same way: said as a turn in its plane.
+        var turned = new Fingerprint(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
+            .Differences(new Fingerprint(1, "Plane", [0, 0, 5], [30, 20, 0]) { FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
+        Assert.NotNull(turned);
+        Assert.Contains("frame has turned by 90° in its plane", turned);
+    }
+
+    [Fact]
     public void Planes_and_axes_read_as_a_maker_says_them()
     {
         Assert.Equal("XY", PlaneValue.Named("XY")!.Summary);
@@ -293,6 +561,7 @@ public sealed class PlaneTests
         Assert.Equal("XY + 1 in", Planes.Describe(Plane.XY.Offset(25.4), NumberUnit.Inch));
         Assert.Equal("Z", AxisValue.Named("Z")!.Summary);
         Assert.Equal("Z through (5, 0, 0) mm", Planes.Describe(Axis.Z.WithPosition(new Point3D(5, 0, 7)), NumberUnit.Millimetre));
-        Assert.Equal("-X", Planes.Describe(Axis.X.Reverse(), NumberUnit.Millimetre));
+        // Only a standard axis's own way is written by its key, so what is printed reads back (no -X, which isn't read).
+        Assert.Equal("an axis through the origin, along (-1, 0, 0)", Planes.Describe(Axis.X.Reverse(), NumberUnit.Millimetre));
     }
 }

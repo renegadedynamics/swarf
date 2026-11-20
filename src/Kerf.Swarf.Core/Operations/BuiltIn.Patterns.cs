@@ -73,7 +73,7 @@ public static partial class BuiltIn
         Id = "op.pattern-circle", DisplayName = "Pattern round a circle", Category = "Patterns", Icon = "orbit", NameStem = "pattern",
         Documentation = "Copies of a solid turned about an axis, the solid itself the first, spread over the angle (360° all the way round): " +
                         "joined to it by default, or cut from a target (a bolt circle). The axis is X, Y or Z through the origin, an axis node, a " +
-                        "straight edge, or a round face's axis (a ring of holes round a boss).",
+                        "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
@@ -84,8 +84,9 @@ public static partial class BuiltIn
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
-                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
-                Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last.",
+                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last; positive is anticlockwise, " +
+                                "seen from the axis's tip, negative the other way.",
             },
             .. Combining("pattern"),
         ],
@@ -98,6 +99,11 @@ public static partial class BuiltIn
                 return wrong;
             }
 
+            if (NoTurn(i.Number("angle")) is { } none)
+            {
+                return none;
+            }
+
             var count = (int)i.Number("count");
             var step = AngleStep(i.Number("angle"), count);
             var shape = i.Part("shape");
@@ -108,7 +114,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
-            var step = e.Literal("angle") is NumberValue { Number: 360 } ? $"360.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
+            var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
             return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
         },
     };
@@ -127,7 +133,13 @@ public static partial class BuiltIn
             : null;
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
-    private static double AngleStep(double angle, int count) => count <= 1 ? 0 : angle >= 360 ? 360.0 / count : angle / (count - 1);
+    // All the way round either way (±360°): a share of it; less, the first copy and the last are the angle apart.
+    private static double AngleStep(double angle, int count) => count <= 1 ? 0 : Math.Abs(angle) >= 360 ? angle / count : angle / (count - 1);
+
+    /// <summary>A turn of nothing, refused: a negative angle turns the other way (D10), so the range is ±360° but not 0.</summary>
+    internal static ErrorValue? NoTurn(double angle) => angle == 0
+        ? new ErrorValue("swarf.zero-angle", "The angle can't be 0°: give a positive angle to turn anticlockwise, seen from the axis's tip, or a negative one for the other way.")
+        : null;
 
     private static Result<Part> Joined(Part shape, IEnumerable<Shape> copies)
     {

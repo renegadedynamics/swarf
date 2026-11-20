@@ -22,6 +22,7 @@ public sealed class ExportTests
     public static TheoryData<string> Graphs => new()
     {
         "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number", "planes and axes", "a sketch on a tilted face",
+        "a chamfer's face and a hole drilled down",
     };
 
     private static Graph Build(string name)
@@ -89,6 +90,26 @@ public sealed class ExportTests
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", ramp with { Arguments = ramp.Arguments.SetItem("shape", Ref(wedge)) }));
                 return Linked(wedge, disc, placed,
                               Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
+            }
+
+            case "a chamfer's face and a hole drilled down":
+            {
+                // D10's two knife-edges, as the C# meets them: a slot on a 45° chamfer's face, whose frame is the flat rule's
+                // at every size (3.7 mm fell the other way by rounding once), and a turn about a hole drilled downward,
+                // whose axis is pointed up as the graph's is.
+                var block = Box(30, 20, 10).Named("block");
+                var edge = Call("select.edges", ("shape", Up), ("steps", Steps(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")));
+                var chamfered = Node("op.chamfer", ("shape", Up), ("edges", edge), ("length", Mm(3.7))).Named("chamfered");
+                var slope = Call("select.faces", ("shape", Ref(chamfered)), ("steps", Steps(".Where(GeomType.Plane).GroupBy(Axis.X)[^2]")));
+                var slot = Rect(6, 2);
+                var placed = Node("sketch.place", ("sketch", Up), ("plane", slope));
+                var raised = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
+                var drill = Node("part.cylinder", ("radius", Mm(2)), ("height", Mm(30)));
+                var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
+                var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));
+                var bored = Node("op.cut", ("target", Ref(raised)), ("tool", Up)).Named("bored");
+                var bore = Call("select.faces", ("shape", Up), ("steps", Steps(".Where(GeomType.Cylinder)")));
+                return Linked(block, chamfered, slot, placed, raised, drill, down, off, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(30))));
             }
 
             default:

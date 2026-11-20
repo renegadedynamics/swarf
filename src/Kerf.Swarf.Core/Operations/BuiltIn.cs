@@ -232,7 +232,7 @@ public static partial class BuiltIn
     {
         Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
         Documentation = "Rotates a solid about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round face's axis " +
-                        "(turn a part about a hole). Positive is anticlockwise, seen from the axis's positive end.",
+                        "(turn a part about a hole). " + Turning,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "rotate", Documentation = "The solid to rotate." },
@@ -242,7 +242,7 @@ public static partial class BuiltIn
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
-                Documentation = "How far it turns; positive is anticlockwise, seen from the axis's positive end.",
+                Documentation = "How far it turns: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
                 Dimension = Dimension.Angle,
                 Default = new NumberValue(90, Dimension.Angle),
             },
