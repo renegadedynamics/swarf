@@ -38,6 +38,35 @@ public sealed class CommandLineTests : IDisposable
     }
 
     [Fact]
+    public async Task Delete_and_duplicate_say_what_they_change_and_a_file_with_a_byte_order_mark_opens()
+    {
+        // D2 of docs/format-4.md (F3b), from the command line: a Cut added with nothing given takes the node before as
+        // its tool and the plate as its target; duplicating and deleting it say what they change; and the file is
+        // written without a byte-order mark even when it was opened with one (some Windows editors write one).
+        var graph = File("plate.swarf");
+        await Program.Run(["new", graph]);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
+        await Program.Run(["add", graph, "Cylinder", "radius=3 mm", "height=20 mm", "--name", "pin"]);
+        var bytes = await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken);
+        await System.IO.File.WriteAllBytesAsync(graph, [0xEF, 0xBB, 0xBF, .. bytes], TestContext.Current.CancellationToken);
+
+        var cut = await Program.Run(["add", graph, "Cut", "--name", "bored"]);
+        Assert.Contains("Added 3 bored [yours, not yet looked over]: Cut: target plate, tool pin", cut);
+        Assert.Equal((byte)'{', (await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken))[0]);
+        await Program.Run(["add", graph, "op.fillet", "radius=1 mm", "--name", "rounded"]);
+
+        var copy = await Program.Run(["duplicate", graph, "bored"]);
+        Assert.Contains("Duplicated, as 4 bored2", copy);
+        Assert.Contains("Nothing uses 4 (bored2).", copy);
+
+        var deleted = await Program.Run(["delete", graph, "bored"]);
+        Assert.Contains("Now using something different (2 inputs), in place of bored: 4 (rounded)'s shape is plate", deleted);
+        var read = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
+        Assert.Equal(["plate", "pin", "bored2", "rounded"], read.Nodes.Select(n => n.Name));
+        Assert.Contains("swarf duplicate FILE NODE", Program.Usage);
+    }
+
+    [Fact]
     public async Task A_mistake_leaves_the_file_as_it_was()
     {
         var graph = File("box.swarf");

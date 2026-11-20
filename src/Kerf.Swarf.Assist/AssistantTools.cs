@@ -168,7 +168,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         else if (p.Lead)
         {
-            parts.Add("a new node is given the node before it, unless you give another");
+            parts.Add("a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
+        }
+        else if (Commands.Swappable(op) is var (_, target) && target == p.Name)
+        {
+            parts.Add("a new node is given the nearest above it that the tool wasn't made from, unless you give another");
         }
         else
         {
@@ -370,7 +374,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>
     /// Adds a node of an operation (by id, such as part.box, or name, such as Box; or a function's name): after a node,
     /// into a block (<c>6.body</c>) or a function's body (<c>hole:</c>), or at the end of the graph. Arguments by
-    /// parameter name, as text (<see cref="ArgumentText"/>); parameters not given take Swarf's usual guesses.
+    /// parameter name, as text (<see cref="ArgumentText"/>); parameters not given are filled in as a maker's new node is
+    /// (D2 of docs/format-4.md). With its inputs set, the node takes its base's place for everything below it, and the
+    /// reply lists every input that now uses it.
     /// </summary>
     public async Task<string> Add(string operation, IReadOnlyDictionary<string, string>? arguments = null, string? after = null, string? into = null,
                                   string? name = null, CancellationToken cancellationToken = default)
@@ -385,6 +391,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         var op = FindOperation(operation);
         NodeId? added = null;
+        var before = Graph;
 
         // A sketch's drawing, given whole in its text form, becomes its geometry and constraint nodes (docs/sketch-nodes.md).
         if (op.Id == Flow.Sketch && arguments?.FirstOrDefault(a => string.Equals(a.Key, "drawing", StringComparison.OrdinalIgnoreCase)) is { Key: not null } given)
@@ -402,21 +409,21 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 {
                     var function = s.Graph.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
-                    a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id);
+                    a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false);
                 }
                 else
                 {
                     var (owner, blockName) = Addresses.FindBlock(s.Graph, block);
-                    a = Commands.AddInto(s, Registry, op.Id, owner, blockName);
+                    a = Commands.AddInto(s, Registry, op.Id, owner, blockName, settle: false);
                 }
             }
             else if (after is { } a1)
             {
-                a = Commands.AddNode(s with { Selected = Addresses.Find(s.Graph, a1), Editing = null }, Registry, op.Id);
+                a = Commands.AddNode(s with { Selected = Addresses.Find(s.Graph, a1), Editing = null }, Registry, op.Id, settle: false);
             }
             else
             {
-                a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id);
+                a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id, settle: false);
             }
 
             added = a.Selected!.Value;
@@ -433,8 +440,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 a = Rename(a, added.Value, name);
             }
 
+            // With its inputs as the assistant gave them, the node takes its base's place for everything below it (D2,
+            // rule 3): last, so it is the base given that is followed, not the one a new node would have guessed.
+            a = Commands.TakePlace(a, Registry, added.Value);
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
+
+        // A node named along the way, so that a row can name it (C7), is said: the new node's own guesses (a Cut's
+        // target, two nodes up) and the nodes it took the place of name nodes as well as the references given.
+        foreach (var node in Tree.AllNodes(Graph).Where(n => n.Id != added && n.Name is not null && before.Find(n.Id) is { Node.Name: null }))
+        {
+            if (!_notes.Any(note => note.Contains($" was named {node.Name},", StringComparison.Ordinal)))
+            {
+                var by = new Dependencies(Graph).Uses(added!.Value).Contains(node.Id) ? $"so {Addresses.Of(Graph, added.Value)} can refer to it" : "as a node that isn't next to it now uses it";
+                _notes.Add($"Note: node {Addresses.Of(Graph, node.Id)} was named {node.Name}, {by}.");
+            }
+        }
+
         return await Report("Added", added!.Value, cancellationToken).ConfigureAwait(false);
 
         bool Given(string parameter) => arguments?.Keys.Any(k => string.Equals(k, parameter, StringComparison.OrdinalIgnoreCase)) == true;
@@ -457,15 +479,85 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return await Report("Named", id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes a node, with its blocks. No other node comes to use something else: an input that used it is
-    /// left missing, or keeps a reference that fails, and its node says so, loudly (Commands.DeleteNode).</summary>
+    /// <summary>Deletes a node, with its blocks, as the app does (D2 of docs/format-4.md) but without a question: its
+    /// users are handed its base where it has one and the kind fits, and every other input that used it is left missing.
+    /// The reply lists every input changed or left missing (Commands.DeleteNode).</summary>
     public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
         var said = Line(Graph[id]);
         Edit(s => Commands.DeleteNode(s, id, Registry));
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
-        return $"Deleted {said}\n{Summary()}";
+        return $"Deleted {said}\n{Changed()}{Summary()}";
+    }
+
+    /// <summary>Duplicates a node, with its blocks: a copy directly below it, its inner references pointing inside the
+    /// copy and its references outwards kept (D2 of docs/format-4.md). Nothing uses the copy until an input is set to it.</summary>
+    public async Task<string> Duplicate(string node, CancellationToken cancellationToken = default)
+    {
+        var id = Addresses.Find(Graph, node);
+        NodeId? copy = null;
+        Edit(s =>
+        {
+            var a = Commands.Duplicate(s, Registry, id);
+            copy = a.Selected;
+            return a with { Editing = s.Editing, Selected = s.Selected };
+        });
+        return await Report("Duplicated, as", copy!.Value, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What the last edit changed besides the node it was about (D19 of docs/format-4.md): every input that now uses
+    /// something else, with what it was and is; every input left missing; what a block's owner now gives; and what
+    /// nothing uses. Empty if it changed nothing else.
+    /// </summary>
+    private string Changed()
+    {
+        if (workspace.State.Told is not { } told)
+        {
+            return "";
+        }
+
+        var lines = new List<string>();
+        string Named(NodeId id) => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}";
+        string Written(InputChange c, Argument? a) => a is null ? "nothing" : NodeText.Argument(Graph, Registry, c.Node, a, nameBefore: true);
+        var changes = told.Changes.Where(c => Graph.Find(c.Node) is not null).ToList();
+        if (changes.Count > 0)
+        {
+            // After an add, what each was and is; after a delete, what each was is the node deleted, which has gone.
+            lines.Add(told.Node is not null
+                ? $"Now using something different ({Telling.Count(changes.Count, "input")}): " +
+                  $"{string.Join("; ", changes.Select(c => $"{Named(c.Node)}'s {c.Parameter} was {Written(c, c.Was)}, is {Written(c, c.Now)}"))}. Set back any you meant to keep."
+                : $"Now using something different ({Telling.Count(changes.Count, "input")}), in place of {told.Deleted}: " +
+                  $"{string.Join("; ", changes.Select(c => $"{Named(c.Node)}'s {c.Parameter} is {Written(c, c.Now)}"))}.");
+        }
+
+        var missing = told.Missing.Where(c => Graph.Find(c.Node) is not null).ToList();
+        if (missing.Count > 0)
+        {
+            // What each was: as its missing input keeps it, or, where the input was taken away whole, the node deleted.
+            string Was(InputChange c) => c.Now switch
+            {
+                Missing gone => $"was {gone.Was}",
+                null => $"was {told.Deleted}",
+                var now => $"is now {Written(c, now)}",
+            };
+            lines.Add($"Left missing ({Telling.Count(missing.Count, "input")}): " +
+                      $"{string.Join("; ", missing.Select(c => $"{Named(c.Node)}'s {c.Parameter} {Was(c)}"))}. Each says what it needs: set it to something else.");
+        }
+
+        if (told.Owner is { } owner && Telling.Owner(Graph, owner, now: true) is { } said)
+        {
+            lines.Add(char.ToUpperInvariant(said[0]) + said[1..] + ".");
+        }
+
+        var unused = told.Unused.Where(id => Graph.Find(id) is not null).Select(Named).ToList();
+        if (unused.Count > 0)
+        {
+            lines.Add($"Nothing uses {Telling.Listed(unused)}.");
+        }
+
+        return string.Concat(lines.Select(l => l + "\n"));
     }
 
     /// <summary>Moves a node: up or down in its block, in (into the block shown above it) or out (after its block's
@@ -792,7 +884,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var notes = string.Concat(_notes.Select(n => n + "\n"));
-        return $"{did} {Line(Graph[id])}\n{notes}{Summary()}";
+        return $"{did} {Line(Graph[id])}\n{notes}{Changed()}{Summary()}";
     }
 
     // ----- Seeing
