@@ -2,6 +2,7 @@
   "1": {
     "kind": "error",
     "code": "swarf.empty-block",
-    "warnings": 0
+    "cause": "1",
+    "warnings": []
   }
 }

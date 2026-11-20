@@ -18,7 +18,7 @@ namespace Kerf.Swarf.App.Tests;
 /// format, each example and a graph for every operation as a new node makes it, each beside its recorded results: every
 /// top-level node's kind and measures. Every build opens every one and must get the same model: the same kinds and counts
 /// of solids, faces and edges exactly; volumes, areas and bounds to a part in a million (bounds to 1e-6 mm at least);
-/// errors by their codes, and the same number of warnings.
+/// errors by their codes and causes, and warnings by their codes.
 /// <para>
 /// Until format 4 is released, the current format's files are written again from the build, never merged by hand: run
 /// this test with <c>SWARF_REWRITE_CORPUS=1</c>. A file in the current format must also be written exactly as this build
@@ -60,6 +60,23 @@ public sealed class FileCompatibilityTests
         Assert.True(count > 0, "No kept files were found.");
         Assert.True(failures.Count == 0,
             $"{failures.Count} of {count} kept files differ (if the change is meant, run this test with {RewriteSwitch}=1):\n{string.Join("\n", failures)}");
+    }
+
+    [Fact]
+    public void Every_not_run_in_the_kept_results_names_its_cause()
+    {
+        // Wrong must be loud (D17): a node that didn't run always says which failure it waits on.
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(Root(), Current), "*.results.json", SearchOption.AllDirectories))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var node in document.RootElement.EnumerateObject())
+            {
+                if (node.Value.TryGetProperty("code", out var code) && code.GetString() == ErrorValue.NotRunCode)
+                {
+                    Assert.True(node.Value.GetProperty("cause").GetString() != "none", $"{Path.GetFileName(path)}, node {node.Name}: a not run with no cause.");
+                }
+            }
+        }
     }
 
     [Fact]
@@ -315,11 +332,15 @@ public sealed class FileCompatibilityTests
                     break;
                 case ErrorValue e:
                     r["code"] = e.Code;
+                    // The node whose failure is the root (D17): by its place from 1 at the top level, or "inside" a
+                    // block; a "not run" must always name one.
+                    r["cause"] = e.Cause is { } cause ? graph.Nodes.ToList().FindIndex(n => n.Id == cause) is var at and >= 0
+                        ? (at + 1).ToString(CultureInfo.InvariantCulture) : "inside" : "none";
                     break;
             }
 
-            // Warnings by their number for now: they gain codes, to compare by, with errors as data (D17).
-            r["warnings"] = value.Warnings.Count;
+            // Warnings by their codes, in order (D17).
+            r["warnings"] = value.Warnings.Select(w => w.Code).ToArray();
             results[(i + 1).ToString(CultureInfo.InvariantCulture)] = r.ToDictionary(x => x.Key, x => JsonSerializer.SerializeToElement(x.Value));
         }
 

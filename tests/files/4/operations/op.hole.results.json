@@ -12,11 +12,12 @@
       20,
       0
     ],
-    "warnings": 0
+    "warnings": []
   },
   "2": {
     "kind": "error",
     "code": "swarf.missing-argument",
-    "warnings": 0
+    "cause": "2",
+    "warnings": []
   }
 }

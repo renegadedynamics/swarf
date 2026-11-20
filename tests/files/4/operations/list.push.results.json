@@ -2,6 +2,7 @@
   "1": {
     "kind": "error",
     "code": "swarf.missing-argument",
-    "warnings": 0
+    "cause": "1",
+    "warnings": []
   }
 }
