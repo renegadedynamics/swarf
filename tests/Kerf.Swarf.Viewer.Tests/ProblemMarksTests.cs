@@ -157,6 +157,19 @@ public sealed class ProblemMarksTests
     }
 
     [Fact]
+    public void A_legend_with_no_marks_is_still_drawn_so_saying_nothing_is_marked_is_seen()
+    {
+        _gl.Draws.Clear();
+        _session.Render();
+        var without = _gl.Draws.Count;
+
+        _session.Legend = [new LegendLine("Kerf didn't say where this failed, so nothing is marked", Quiet, false) { Swatch = false }];
+        _gl.Draws.Clear();
+        _session.Render();
+        Assert.Equal(without + 3, _gl.Draws.Count); // the panel's edge and fill, and the line's text: no swatch
+    }
+
+    [Fact]
     public void The_legend_is_drawn_and_marks_gone_are_drawn_no_more()
     {
         _session.ProblemMarks = Marks();

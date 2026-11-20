@@ -55,7 +55,7 @@ the view never fits round them (**F** still fits the model), and they're never e
 
 ## The list of problems
 
-![The problems list under the view: one error, "round (node 2)", with its message, what to try, and "3 nodes wait on this" opened to show the three nodes after it; the count "1 error" at the left of the status line.](../../../assets/generated/screens/problems-list.png)
+![The problems list under the view: one error, "round (node 2)", with its message, what to try, and "3 nodes wait on this", folded, under it; the count "1 error" at the left of the status line.](../../../assets/generated/screens/problems-list.png)
 
 The count at the left of the view's status line says how the model stands: **1 error**, **2 errors, 1 warning**,
 or **No problems**, and **Working…** while it's still being worked out. Click it to open the list of every error and

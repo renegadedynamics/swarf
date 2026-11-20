@@ -1128,7 +1128,7 @@ public sealed class ViewerSession
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
-                Problems = _problemMarks.Count == 0 ? null : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, _legend),
+                Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, _legend),
             });
         }
         catch (Exception e)
