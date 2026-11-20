@@ -143,9 +143,31 @@ public sealed partial class Inspector : UserControl
             edit.HorizontalAlignment = HorizontalAlignment.Left;
             _parameters.Children.Add(edit);
         }
+        if (Commands.Swappable(op) is var (tool, target))
+        {
+            // A new Cut takes the node before as its tool and the solid before that as its target (D2 of
+            // docs/format-4.md, rule 2): where that is the wrong way round, one press puts it right.
+            var swap = Ui.Button($"Swap {op.Parameter(target)!.DisplayName.ToLowerInvariant()} and {op.Parameter(tool)!.DisplayName.ToLowerInvariant()}",
+                                 () => _store.Dispatch(s => Commands.Swap(s, _store.Registry, node.Id)));
+            swap.Name = "Swap";
+            swap.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetTip(swap, "Each takes what the other had. Only this node changes: what uses it still uses it.");
+            _parameters.Children.Add(swap);
+        }
+
         var selectorNode = Selectors.OfOperation(op.Id);
         foreach (var p in op.Parameters)
         {
+            if (node.Arguments.GetValueOrDefault(p.Name) is Missing gone && op.Uses(p, node.Arguments))
+            {
+                // What this input used was deleted (D2): said here with what it was, beside the place to give it something else.
+                var note = Ui.Text($"{p.DisplayName} is missing: {gone.Deleted} was deleted. It was {gone.Was}.", Tokens.TextSmall, Tokens.Error);
+                note.TextWrapping = TextWrapping.Wrap;
+                note.Name = $"Missing.{p.Name}";
+                _parameters.Children.Add(note);
+            }
+
+
             if (selectorNode is { } of && p.Name == "steps")
             {
                 var input = node.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, node.Id, shape) : null;
