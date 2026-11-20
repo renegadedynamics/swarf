@@ -12,8 +12,8 @@ graph is the palette's **Example: a bracket**, if you want to compare.
 ## The plate
 
 1. Press **Ctrl+K** (or **Space**) to open the palette, type `box`, and press **Enter**. A node appears: a 10 mm cube.
-2. In the inspector, set **Length** to `80`, **Width** to `50` and **Height** to `8`. A length without a unit is in
-   millimetres.
+2. In the inspector, set **Length** to `80`, **Width** to `50` and **Height** to `8`. A length without a unit is in the
+   document's unit, millimetres to begin with; type `1 in` or `2 cm` for another, and it keeps it.
 3. In the graph, double-click the box's name (a faint *name*, or press **F2**), type `plate` and press **Enter**. Names
    make nodes easy to find and to refer to.
 

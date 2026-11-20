@@ -13,8 +13,8 @@ namespace Kerf.Swarf.Core.Files;
 /// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a reference to a node,
 /// a loop or a function's input that isn't there (deleting a node still leaves one in an input that has a default,
 /// which would otherwise fall back to the default unseen, until docs/format-4.md's D2 hands a deleted node's users on
-/// and asks first); a number of the wrong dimension (a bare number is a plain one until D8); a call's argument of a
-/// kind its function's input no longer takes (an input's kind can be changed after calls are made).
+/// and asks first); a number worked out to the wrong dimension (a name of a plain number given for a length); a call's
+/// argument of a kind its function's input no longer takes (an input's kind can be changed after calls are made).
 /// </para>
 /// </summary>
 internal static class GraphCheck
@@ -23,6 +23,7 @@ internal static class GraphCheck
     public static void Check(Graph graph, Registry registry)
     {
         var functions = new Dictionary<string, Operation>(StringComparer.Ordinal);
+        var check = new Checker(registry, functions);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var f = graph.Functions[i];
@@ -53,12 +54,17 @@ internal static class GraphCheck
 
                 if (input.Default is { } value)
                 {
-                    Literal(value, $"{here}, its default");
+                    // Any argument that refers to nothing (D9): worked out where the function is, with no graph to run.
+                    if (!Literals.RefersToNothing(value))
+                    {
+                        throw new GraphFileException($"{here}, its default: a default must be written in, not taken from a node, an input or a loop.");
+                    }
+
+                    check.Argument(value, null, $"{here}, its default", builtIn: true, inSketch: false);
                 }
             }
         }
 
-        var check = new Checker(registry, functions);
         check.Nodes(graph.Nodes, "", inSketch: false);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
@@ -98,7 +104,7 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
                 }
 
-                Arguments(operation, node.Arguments, where);
+                Arguments(operation, node.Arguments, where, inSketch);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var block in node.Blocks)
                 {
@@ -133,7 +139,7 @@ internal static class GraphCheck
             return operation;
         }
 
-        private void Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, string where)
+        private void Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, string where, bool inSketch)
         {
             // A call of the graph's own function: its inputs' kinds can change after calls are made, so a literal's kind
             // is left to evaluation there (see the class's summary).
@@ -142,16 +148,25 @@ internal static class GraphCheck
             {
                 var here = Places.Argument(where, name);
                 var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
-                Argument(argument, parameter, here, builtIn);
+                Argument(argument, parameter, here, builtIn, inSketch);
             }
         }
 
-        private void Argument(Argument argument, Parameter? parameter, string where, bool builtIn)
+        public void Argument(Argument argument, Parameter? parameter, string where, bool builtIn, bool inSketch)
         {
             switch (argument)
             {
                 case Literal { Value: var value }:
                     Literal(value, where);
+                    // A vector is three numbers, each an argument (D9); only a sketch's point, where the maker drew, is
+                    // written in as one, on the sketch's plane.
+                    if (value is VectorValue v && (!inSketch || v.Z != 0))
+                    {
+                        throw new GraphFileException(inSketch
+                            ? $"{where}: a sketch's point is on its plane, so it has no z."
+                            : $"{where}: a vector is written as three numbers, an inline \"value.vector\" call, not as one value.");
+                    }
+
                     if (parameter is null)
                     {
                         break;
@@ -163,6 +178,15 @@ internal static class GraphCheck
                             $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
                     }
 
+                    // A number written in of another kind than the parameter's (a plain 20 for a sketch's length) would be
+                    // read as a different quantity: a number is stored with the unit it was typed in (D8), so this is never
+                    // what Swarf writes.
+                    if (builtIn && value is NumberValue n && parameter.Dimension is { } wanted && n.Dimension != wanted)
+                    {
+                        throw new GraphFileException(
+                            $"{where}: {parameter.DisplayName} takes {Parameter.Describe(wanted)}, not {Parameter.Describe(n.Dimension)} ({NumberValue.Format(n.Number)}).");
+                    }
+
                     // A literal is given to the operation as it is, so one of a kind the parameter can't take is plainly wrong.
                     if (builtIn && parameter.Kind != ValueKind.Any && !parameter.Accepts(value.Kind))
                     {
@@ -171,10 +195,11 @@ internal static class GraphCheck
 
                     break;
                 case PathReference path:
-                    Argument(path.Root, null, $"{where}, the path's root", builtIn);
+                    Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch);
                     break;
                 case Call call:
-                    Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where);
+                    // A call's own arguments aren't a sketch's points: an inline vector's numbers are numbers.
+                    Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where, inSketch: false);
                     break;
                 case NodeReference or LoopVariable or Input:
                     break; // checked as the node runs: see the class's summary
@@ -184,7 +209,7 @@ internal static class GraphCheck
         }
     }
 
-    /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a vector; never a result.</summary>
+    /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)
     {
         switch (value)

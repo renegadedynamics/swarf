@@ -3,11 +3,11 @@
 `tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples, and in `operations/` a
 graph for every operation as a new node makes it. Beside each is `<name>.results.json`, the result of every top-level
 node when the file was written: its kind and its measures (counts of solids, faces and edges; volume, area and bounds;
-a number's value; an error's code; how many warnings).
+a number's value; an error's code and the node that is its cause; each warning's code).
 
 `FileCompatibilityTests` (in `tests/Kerf.Swarf.App.Tests`) opens every file here with the current build and checks it
 gives the same model (docs/format-4.md, D16): the same kinds and counts exactly; volumes, areas and bounds to a part in a
-million (bounds to 1e-6 mm at least); errors by their codes, and the same number of warnings. A file in the current
+million (bounds to 1e-6 mm at least); errors by their codes and causes, and warnings by their codes, in order. A file in the current
 format must also be written exactly as the build writes it, so a change to the file is noticed.
 
 ## Writing them again

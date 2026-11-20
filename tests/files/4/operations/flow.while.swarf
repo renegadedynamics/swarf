@@ -1,16 +1,19 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
-  "settings": {},
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "92tbnx8sv5",
       "operation": "flow.while",
       "arguments": {
         "limit": {
-          "number": 1000,
-          "unit": ""
+          "number": 1000
         }
       },
       "blocks": [

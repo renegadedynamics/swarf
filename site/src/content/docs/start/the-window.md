@@ -14,7 +14,8 @@ Swarf's window has four parts.
   bottom, and most work on the node before them. Click a node to select it; **Up** and **Down** move
   between nodes.
 - **The inspector,** below the graph: the selected node's parameters, each with what it means. Type a value and press
-  **Enter**; a length without a unit is in millimetres. The **?** beside the operation's name opens its page in this
+  **Enter**; a length without a unit is in the document's unit, millimetres unless you choose inches (**Lengths in
+  inches** in the palette; the status line says which). The **?** beside the operation's name opens its page in this
   guide, as **F1** does.
 - **The view,** on the right: the selected node's result. Pick faces and edges here to work on them.
 - **The palette,** the search box above the graph: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few

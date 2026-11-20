@@ -1,16 +1,19 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
-  "settings": {},
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "47f35r3usm",
       "operation": "flow.repeat",
       "arguments": {
         "count": {
-          "number": 3,
-          "unit": ""
+          "number": 3
         }
       },
       "blocks": [

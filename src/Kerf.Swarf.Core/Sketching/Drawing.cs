@@ -136,6 +136,15 @@ public sealed partial class Drawing
             }
 
             var words = Word().Matches(content).Select(m => m.Value).ToList();
+            // A number's unit is part of it: a circle's radius 0.2 in is one word, as 40 mm is one value.
+            for (var k = words.Count - 1; k > 0; k--)
+            {
+                if ((NumberUnit.Typed(words[k]) is not null || words[k].Equals("degrees", StringComparison.OrdinalIgnoreCase)) && Typed(words[k - 1]) is (_, null))
+                {
+                    words[k - 1] += " " + words[k];
+                    words.RemoveAt(k);
+                }
+            }
             var kind = words.Count > 0 ? words[0].ToLowerInvariant() : "";
             words = words.Skip(1).ToList();
             var construction = words.Count > 0 && words[^1].Equals("construction", StringComparison.OrdinalIgnoreCase);
@@ -434,16 +443,58 @@ public sealed partial class Drawing
         }
     }
 
-    // A value written in the drawing: 40 mm, 40 (millimetres), 30°, 30 deg; null if it's a node's name.
-    internal static NumberValue? Literal(string text)
+    // A value written in the drawing: 40 mm, 1.5 in, 2 cm, 30°, 30 deg, or a bare 40 (a length in millimetres, or a
+    // plain number where the line says so); null if it's a node's name or a sum. In millimetres or degrees.
+    internal static NumberValue? Literal(string text) =>
+        Typed(text) is var (x, unit) ? new NumberValue(unit?.ToValue(x) ?? x, unit?.Dimension ?? Dimension.None) : null;
+
+    /// <summary>A number written in the drawing, as typed: the number and its unit (any of <see cref="NumberUnit"/>'s, or
+    /// degrees written "degrees"), the unit null where none is written; null if it isn't one number.</summary>
+    public static (double Number, NumberUnit? Unit)? Typed(string text)
     {
-        var t = text.Trim();
-        var (cut, dimension) = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? (2, Dimension.Length)
-            : t.EndsWith('°') ? (1, Dimension.Angle)
-            : t.EndsWith("deg", StringComparison.OrdinalIgnoreCase) ? (3, Dimension.Angle)
-            : (0, Dimension.None);
-        return double.TryParse(t[..^cut].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? new NumberValue(x, dimension) : null;
+        var m = TypedNumber().Match(text.Trim());
+        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x))
+        {
+            return null;
+        }
+
+        var unit = m.Groups[2].Value.ToLowerInvariant() switch { "" => null, "degrees" => NumberUnit.Degree, var u => NumberUnit.Typed(u) };
+        return (x, unit);
     }
+
+    /// <summary>
+    /// A number written in the drawing without a unit where a length goes (a point's x or y, a circle's radius, a length's
+    /// dimension), or null if every length has its unit: for the assistants' tools in a document whose unit isn't the
+    /// millimetre, which refuse a bare length rather than guess (owner's ruling on #158).
+    /// </summary>
+    public static string? BareLength(Drawing drawing)
+    {
+        foreach (var line in drawing.Lines)
+        {
+            foreach (var word in line.Words.Where(x => x.StartsWith('(')))
+            {
+                if (word.Trim('(', ')').Split(',').Select(c => Typed(c)).FirstOrDefault(c => c is { Unit: null }) is { } bare)
+                {
+                    return $"Line {line.Number}: {word} has a number without its unit ({NumberValue.Format(bare.Number)})";
+                }
+            }
+
+            if (line.Kind == "circle" && line.Words.Count > 2 && Typed(line.Words[2]) is { Unit: null } r)
+            {
+                return $"Line {line.Number}: the radius {NumberValue.Format(r.Number)} has no unit";
+            }
+
+            if (line.Value is { } v && !TakesAngle(line.Kind) && Typed(v) is { Unit: null } d)
+            {
+                return $"Line {line.Number}: the value {NumberValue.Format(d.Number)} has no unit";
+            }
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(mm|cm|m|in|ft|°|degrees|deg)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex TypedNumber();
 
     private static bool TakesAngle(string kind) => kind is "angle" or "arc-angle";
 
@@ -460,9 +511,9 @@ public sealed partial class Drawing
     /// <summary>
     /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension node's, by name, or one written in
     /// the drawing. Or why not, naming the line: a value of the wrong kind, a node that isn't there, an id Kerf doesn't
-    /// know.
+    /// know; with Kerf's own words as the detail where it was Kerf that refused.
     /// </summary>
-    public (ConstrainedSketch? Sketch, string? Problem) Build(IReadOnlyDictionary<string, Value> nodes)
+    public (ConstrainedSketch? Sketch, string? Problem, string? Detail) Build(IReadOnlyDictionary<string, Value> nodes)
     {
         var sketch = new ConstrainedSketch(Plane.XY);
         foreach (var line in Lines)
@@ -470,7 +521,7 @@ public sealed partial class Drawing
             var (next, problem) = Shape(line);
             if (problem is not null)
             {
-                return (null, $"Line {line.Number}: {problem}");
+                return (null, $"Line {line.Number}: {problem}", null);
             }
 
             try
@@ -478,19 +529,20 @@ public sealed partial class Drawing
                 var (added, refused) = Add(sketch, line, next!, nodes);
                 if (refused is not null)
                 {
-                    return (null, $"Line {line.Number}: {refused}");
+                    return (null, $"Line {line.Number}: {refused}", null);
                 }
 
                 sketch = added!;
             }
             catch (ArgumentException e)
             {
-                // Kerf's word for misuse: an id it doesn't know, the wrong kind of entity, a negative length.
-                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): {e.Message}");
+                // Kerf's word for misuse (an id it doesn't know, the wrong kind of entity, a negative length): the line
+                // named in Swarf's words, Kerf's kept as the detail (D17).
+                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): Kerf can't add this to the sketch.", e.Message);
             }
         }
 
-        return (sketch, null);
+        return (sketch, null, null);
     }
 
     // A line's points and numbers, read and counted; or what's wrong with them.
@@ -625,12 +677,15 @@ public sealed partial class Drawing
             return null;
         }
 
+        // Each a length: in millimetres where no unit is written, as where the maker drew always is.
         var parts = t[1..^1].Split(',', StringSplitOptions.TrimEntries);
-        return parts.Length == 2 &&
-               double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
-               double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
-            ? new Point2D(x, y)
-            : null;
+        static double? Length(string part) => Typed(part) switch
+        {
+            ({ } n, null) => n,
+            ({ } n, { Dimension: Dimension.Length } unit) => unit.ToValue(n),
+            _ => null,
+        };
+        return parts.Length == 2 && Length(parts[0]) is { } x && Length(parts[1]) is { } y ? new Point2D(x, y) : null;
     }
 
     /// <summary>

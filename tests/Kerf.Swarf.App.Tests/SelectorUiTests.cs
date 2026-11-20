@@ -103,7 +103,7 @@ public sealed class SelectorUiTests
         var selector = view.Store.State.Graph.Nodes[1];
         Assert.Equal($".Numbered({string.Join(", ", awkward)})", ((TextValue)((Literal)selector.Arguments["steps"]).Value).Text);
         var edges = Assert.IsType<EdgesValue>(view.Store.State.ResultOf(selector.Id));
-        Assert.Contains("Picked by number", Assert.Single(edges.Warnings));
+        Assert.Contains("Picked by number", Assert.Single(edges.Warnings).Message);
         Assert.True(Has<DockPanel>(view, "Warned")); // marked in the graph's output column
         Assert.Contains("Picked by number", Find<TextBlock>(view, "Result.warning").Text);
     }

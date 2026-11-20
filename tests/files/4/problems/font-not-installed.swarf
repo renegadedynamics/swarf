@@ -1,0 +1,28 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "648p6vqv9p",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "Swarf"
+        },
+        "size": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "font": {
+          "text": "No Such Font Anywhere"
+        }
+      }
+    }
+  ]
+}

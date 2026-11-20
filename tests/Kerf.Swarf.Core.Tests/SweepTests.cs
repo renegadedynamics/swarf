@@ -86,9 +86,10 @@ public sealed class SweepTests
         var part = PartOf(await Last(circle, placed, LineNode(30, 0), SweepNode(placed, profile: "where-it-is")));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
 
-        // Left on XY, a circle can't sweep along a line in its own plane into a solid: the node says so (Kerf's words).
+        // Left on XY, a circle can't sweep along a line in its own plane into a solid: the node says so, Kerf's words
+        // as the detail.
         var flat = await Last(circle, LineNode(30, 0), SweepNode(circle, profile: "where-it-is"));
-        Assert.Contains("edge-on", Assert.IsType<ErrorValue>(flat).Message);
+        Assert.Contains("edge-on", Assert.IsType<ErrorValue>(flat).Detail);
     }
 
     [Fact]

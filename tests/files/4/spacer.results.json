@@ -2,12 +2,12 @@
   "1": {
     "kind": "group",
     "count": 5,
-    "warnings": 0
+    "warnings": []
   },
   "2": {
     "kind": "group",
     "count": 1,
-    "warnings": 0
+    "warnings": []
   },
   "3": {
     "kind": "part",
@@ -24,7 +24,7 @@
       15,
       2.5
     ],
-    "warnings": 0
+    "warnings": []
   },
   "4": {
     "kind": "part",
@@ -41,7 +41,7 @@
       15,
       2.5
     ],
-    "warnings": 0
+    "warnings": []
   },
   "5": {
     "kind": "part",
@@ -58,7 +58,7 @@
       4,
       10
     ],
-    "warnings": 0
+    "warnings": []
   },
   "6": {
     "kind": "part",
@@ -75,6 +75,6 @@
       15,
       2.5
     ],
-    "warnings": 0
+    "warnings": []
   }
 }

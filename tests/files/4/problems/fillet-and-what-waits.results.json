@@ -1,0 +1,37 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      -10,
+      20,
+      15,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "error",
+    "code": "modeling.fillet-failed",
+    "cause": "2",
+    "warnings": []
+  },
+  "3": {
+    "kind": "error",
+    "code": "swarf.not-run",
+    "cause": "2",
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.not-run",
+    "cause": "2",
+    "warnings": []
+  }
+}

@@ -18,10 +18,14 @@ public enum ShapeFormat
 }
 
 /// <summary>A file written: its bytes, what it holds, and any warnings Kerf gave (loud, not wrong).</summary>
-public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<string> Warnings);
+public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> Warnings);
 
 /// <summary>Why a result couldn't be written.</summary>
-public sealed class ShapeExportException(string message) : Exception(message);
+public sealed class ShapeExportException(string message) : Exception(message)
+{
+    /// <summary>Kerf's own words, where Kerf couldn't write the file: shown after the message, never in its place (D17).</summary>
+    public string? Detail { get; init; }
+}
 
 /// <summary>
 /// Writes a graph's result as STL, 3MF or STEP with Kerf's exporters, in millimetres. The result is the last top-level
@@ -115,10 +119,10 @@ public static class ShapeExport
         };
         if (result.IsFailure)
         {
-            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}: {result.Error!.Message}");
+            var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.") { Detail = error.Detail };
         }
 
-        var warnings = result.Diagnostics.Where(d => d.Severity == Kerf.Severity.Warning).Select(d => d.Message).ToList();
-        return new ShapeFile(stream.ToArray(), node, warnings);
+        return new ShapeFile(stream.ToArray(), node, Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
     }
 }

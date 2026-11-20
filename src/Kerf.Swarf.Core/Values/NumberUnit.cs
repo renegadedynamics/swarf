@@ -1,0 +1,109 @@
+using Kerf.Modeling;
+
+namespace Kerf.Swarf.Core.Values;
+
+/// <summary>
+/// A unit a number can be typed in (D8 of docs/format-4.md, C10): millimetres, centimetres, metres, inches, feet, or
+/// degrees. A number keeps the unit it was typed in, in the file and wherever it is shown, while its value is held in
+/// millimetres or degrees, as Kerf works, so nothing that computes with it needs to know.
+/// </summary>
+public sealed record NumberUnit
+{
+    private NumberUnit(string key, Dimension dimension, double size, string name, string written)
+    {
+        (Key, Dimension, Size, Name, Written) = (key, dimension, size, name, written);
+    }
+
+    /// <summary>How the file and the assistants' text write it: <c>mm</c>, <c>in</c>, <c>deg</c>.</summary>
+    public string Key { get; }
+
+    public Dimension Dimension { get; }
+
+    /// <summary>One of it in millimetres (or degrees).</summary>
+    public double Size { get; }
+
+    /// <summary>Its name, for messages and menus: "inches".</summary>
+    public string Name { get; }
+
+    /// <summary>What follows a number written in it: " mm", "°".</summary>
+    public string Written { get; }
+
+    public static NumberUnit Millimetre { get; } = new("mm", Dimension.Length, 1, "millimetres", " mm");
+    public static NumberUnit Centimetre { get; } = new("cm", Dimension.Length, 10, "centimetres", " cm");
+    public static NumberUnit Metre { get; } = new("m", Dimension.Length, 1000, "metres", " m");
+    public static NumberUnit Inch { get; } = new("in", Dimension.Length, 25.4, "inches", " in");
+    public static NumberUnit Foot { get; } = new("ft", Dimension.Length, 304.8, "feet", " ft");
+    public static NumberUnit Degree { get; } = new("deg", Dimension.Angle, 1, "degrees", "°");
+
+    public static IReadOnlyList<NumberUnit> All { get; } = [Millimetre, Centimetre, Metre, Inch, Foot, Degree];
+
+    /// <summary>The units a document's lengths can be in (D8): what a bare number typed into a length means, and what
+    /// lengths are shown in.</summary>
+    public static IReadOnlyList<NumberUnit> DocumentLengths { get; } = [Millimetre, Inch];
+
+    /// <summary>A unit by its key in the file (<c>mm</c>, <c>in</c>, <c>deg</c>), or null.</summary>
+    public static NumberUnit? Find(string key) => All.FirstOrDefault(u => u.Key == key);
+
+    /// <summary>A unit as it may be typed after a number, in any case: its key, or <c>°</c> for degrees; or null.</summary>
+    public static NumberUnit? Typed(string text) =>
+        text == "°" ? Degree : All.FirstOrDefault(u => string.Equals(u.Key, text, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The unit a value held in millimetres or degrees is in, unless it was typed otherwise; null for a plain number.</summary>
+    public static NumberUnit? Natural(Dimension dimension) => dimension switch
+    {
+        Dimension.Length => Millimetre,
+        Dimension.Angle => Degree,
+        _ => null,
+    };
+
+    /// <summary>A number typed in this unit, in millimetres (or degrees).</summary>
+    public double ToValue(double typed) => typed * Size;
+
+    /// <summary>A value in millimetres (or degrees), in this unit.</summary>
+    public double FromValue(double value) => value / Size;
+
+    /// <summary>A number in this unit as Swarf shows it, with a point: <c>2.5 in</c>, <c>30°</c>.</summary>
+    public string Show(double typed) => NumberValue.Format(typed) + Written;
+
+    public override string ToString() => Key;
+}
+
+/// <summary>
+/// A document's settings (D16, D18 of docs/format-4.md), in the file's <c>settings</c>: for now its length unit (D8),
+/// which is what a bare number typed into a length means, at the moment it is typed, and what lengths are shown in.
+/// Changing it changes no number already in the graph, so it never changes the model.
+/// </summary>
+public sealed record Settings(NumberUnit Length)
+{
+    public static Settings Default { get; } = new(NumberUnit.Millimetre);
+
+    /// <summary>A number of a dimension as this document shows it: a length in its unit, an angle in degrees, a plain
+    /// number as it is. With a point, always.</summary>
+    public string Show(NumberValue n) => n.Dimension == Dimension.Length ? Length.Show(Length.FromValue(n.Number)) : n.Summary;
+
+    /// <summary>A value as this document shows it: numbers and vectors in its length unit, anything else by its summary.</summary>
+    public string Show(Value value) => value switch
+    {
+        NumberValue n => Show(n),
+        PartValue p when Length != NumberUnit.Millimetre => $"solid, {Volume(p.Part.Volume)}",
+        SketchValue k when Length != NumberUnit.Millimetre => k.Summary.Replace($"{NumberValue.Format(k.Sketch.Area)} mm²", Area(k.Sketch.Area), StringComparison.Ordinal),
+        VectorValue v when Length != NumberUnit.Millimetre =>
+            $"({NumberValue.Format(Length.FromValue(v.X))}, {NumberValue.Format(Length.FromValue(v.Y))}, {NumberValue.Format(Length.FromValue(v.Z))}){Length.Written}",
+        _ => value.Summary,
+    };
+
+    /// <summary>A length in millimetres as this document shows it, the unit after it: <c>1.5 in</c>.</summary>
+    public string ShowLength(double millimetres) => Length.Show(Length.FromValue(millimetres));
+
+    /// <summary>An area in square millimetres, in this document's unit squared: <c>1.5 in²</c>.</summary>
+    public string Area(double squareMillimetres) => $"{NumberValue.Format(squareMillimetres / (Length.Size * Length.Size))} {Length.Key}²";
+
+    /// <summary>A volume in cubic millimetres, in this document's unit cubed: <c>1.5 in³</c>.</summary>
+    public string Volume(double cubicMillimetres) => $"{NumberValue.Format(cubicMillimetres / (Length.Size * Length.Size * Length.Size))} {Length.Key}³";
+
+    /// <summary>Three lengths in millimetres, as a size in this document's unit: <c>30 × 20 × 10 mm</c>.</summary>
+    public string Size(double x, double y, double z) => $"{Number(x)} × {Number(y)} × {Number(z)}{Length.Written}";
+
+    /// <summary>A length in millimetres in this document's unit, as a number alone, for a label beside its unit.</summary>
+    public string Number(double millimetres) => NumberValue.Format(Length.FromValue(millimetres));
+}

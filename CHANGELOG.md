@@ -5,6 +5,13 @@ how to use it all.
 
 ## 0.2.0 (not yet released)
 
+### Kerf 0.9.0
+
+- **Swarf is built on Kerf 0.9.0.** Thickening a curved face inwards past its centre, and extruding, revolving,
+  sweeping or thickening something with no faces, now fail saying why, where Kerf 0.8.0 gave a wrong or empty solid;
+  edges or faces picked from another copy of a shape are refused, not ignored; and a chamfer's time limit holds on a
+  busy machine. Models that worked give the same results as before.
+
 ### A graph of nodes
 
 - **Name nodes in the graph,** in their row: double-click the name, or press F2 or Enter, and type. A name already taken
@@ -52,6 +59,35 @@ how to use it all.
 - **Exported C# writes every input by name,** and a loop starts from its From. A loop with no From isn't exported.
 - **For assistants and the command line,** `above` is a shorthand, read as the node before when it's given and kept as
   a reference to that node; `show` and `describe` name every input.
+- **Numbers keep their units.** Type a length in `mm`, `cm`, `m`, `in` or `ft`, or an angle in `°`, and it stays as
+  typed, in the graph, the inspector, the file and the assistants' replies; units mix in one sum, `2 in + 3 mm`.
+  **A document has a length unit,** millimetres or inches (**Lengths in inches** in the palette; the status line says
+  which): a number typed without a unit into a length is given it, there and then, and results and a sketch's
+  dimensions are shown in it. Changing it never changes the model. In a sum, a number without a unit is given the unit
+  of what it's beside (`wall + 0.5` is kept as `wall + 0.5 in` in an inch document), and beside `×` or `÷` none; where
+  Swarf can't tell what it's beside, it asks for the unit rather than guess. **A decimal comma** is read in a box of one
+  number (`2,5`, `2,5 mm`); `1,234`, which could be either, is refused, saying so. **A Number says its kind,** Length,
+  Angle or Number, beside its box, and a number typed into it is of that kind. A sum of numbers alone where a length
+  goes is in the document's unit (`10 / 2` is `10 in ÷ 2`). What can only fail is refused as you type it, saying what
+  to write: `30°` in a length, a length plus a plain number, `1/2 in`, rounding a length. A box shows every figure, so
+  `0.015625 in` stays exactly that. In a document in inches the assistants must write every length's unit, and they're
+  told every length in inches.
+- **A vector is three numbers, each an expression.** A Move's **By** and every other vector takes `wall * 2`, `1 in` or
+  `2,5` in each of its x, y and z boxes, and says plainly what it can't read, where it used to ignore it; the "Unknown
+  selector" a vector written as a sum showed is gone. A function's vector input can have a default, `(0, 0, 5 mm)`, and
+  any input's default can be a sum. The C# export writes millimetres, with what you typed beside it: `50.8 /* 2 in */`.
+
+### Errors and warnings
+
+- **Errors say what to try, and where.** A node that fails says what failed in Swarf's words, naming the operation and
+  what it was given ("A fillet of radius 16 mm is too large for 2 of its 4 edges (edges 9 and 11)."), then what to try,
+  the edges or faces involved by number and place, and Kerf's own words last, marked "Kerf:", in the inspector and when
+  you hover. Kerf's words are never the message any more.
+- **"Not run" knows its cause:** the inspector names the node whose failure it waits on, however far down the graph.
+- **Kerf's warnings show.** A warning Kerf gave about a solid (a fillet with a crease, a shell whose round corners
+  had to be mitred) is now on the node; before, only a sketch's were. Every warning has a code, and its own line.
+- **For assistants and the command line,** `check` and `describe` give each error's and warning's code, what to try,
+  where and Kerf's words, and under a failure the nodes waiting on it.
 
 ### Keeping your work
 

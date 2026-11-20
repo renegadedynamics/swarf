@@ -108,11 +108,11 @@ public sealed class FromTests
     [InlineData("flow.until", "≥")]
     public async Task While_and_until_test_and_work_on_the_running_result_from_From(string operation, string comparison)
     {
-        var start = Node("value.number", ("value", Plain(1)));
-        var between = Node("value.number", ("value", Plain(1000)));
+        var start = Node("value.number", ("kind", Choice("number")), ("value", Plain(1)));
+        var between = Node("value.number", ("kind", Choice("number")), ("value", Plain(1000)));
         var loop = Node(operation, ("limit", Plain(50)), ("from", Ref(start)));
         var test = Compare(Ref(loop), comparison, Plain(100));
-        var doubled = Calc(Ref(loop), "×", Plain(2));
+        var doubled = Calc(Ref(loop), "×", Plain(2), "number");
         var results = await Run(Graph.Of(start, between, loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled))));
         Assert.Equal(128, Assert.IsType<NumberValue>(results[loop.Id]).Number);
     }
@@ -133,6 +133,35 @@ public sealed class FromTests
         var moved = Node("op.move", ("shape", Ref(uses)), ("by", Vector(1, 0, 0)));
         var stopped = await Run(Graph.Of(box, fillet, uses.WithBlocks(Block.Of("then", moved), Block.Of("else"))));
         Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(stopped[moved.Id]).Code);
+        Assert.Equal(fillet.Id, Assert.IsType<ErrorValue>(stopped[moved.Id]).Cause); // the From's failure, named (D17)
+    }
+
+    [Fact]
+    public async Task What_waits_on_a_failed_From_names_its_cause_through_a_loops_running_result_and_a_function()
+    {
+        var box = Box(30, 20, 10);
+        var fillet = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
+
+        // A loop's first pass works on its From, which failed: the body's node, and what uses the loop, name the fillet.
+        var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(fillet)));
+        var moved = Node("op.move", ("shape", Ref(loop)), ("by", Vector(1, 0, 0)));
+        var after = Node("op.move", ("shape", Ref(loop)), ("by", Vector(1, 0, 0)));
+        var results = await Run(Graph.Of(box, fillet, loop.WithBlocks(Block.Of("body", moved)), after));
+        Assert.Equal(fillet.Id, Assert.IsType<ErrorValue>(results[loop.Id]).Cause);
+        Assert.Equal(fillet.Id, Assert.IsType<ErrorValue>(results[after.Id]).Cause);
+        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[after.Id]).Code);
+
+        // In a function's body, an if whose From is the function's input: given the failed fillet, the call says not run,
+        // naming it.
+        var test = Node("flow.if", ("condition", Bool(true)), ("from", new Input("shape")));
+        var inner = Node("op.move", ("shape", Ref(test)), ("by", Vector(1, 0, 0)));
+        var function = new Function("fn.nudge", "Nudge", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+                                    Schematiq.Collections.SchematiqList.Create(test.WithBlocks(Block.Of("then", inner), Block.Of("else"))));
+        var call = Node("fn.nudge", ("shape", Ref(fillet)));
+        var called = await Run(Graph.Of(box, fillet, call) with { Functions = Schematiq.Collections.SchematiqList.Create(function) });
+        var error = Assert.IsType<ErrorValue>(called[call.Id]);
+        Assert.Equal("swarf.not-run", error.Code);
+        Assert.Equal(fillet.Id, error.Cause);
     }
 
     [Fact]

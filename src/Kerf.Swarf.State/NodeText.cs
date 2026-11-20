@@ -151,6 +151,11 @@ public static class NodeText
                 continue; // a new solid says nothing; joining and the rest read with their target, below
             }
 
+            if (op.Id == "value.number" && p.Name == "kind")
+            {
+                continue; // a Number's value says its kind, with its unit
+            }
+
             if (p.OnlyWhen is { } when)
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
@@ -199,15 +204,17 @@ public static class NodeText
             }
         }
 
-        if (op.Id == "part.box" && parts.Count == 3 && parts.All(p => p.EndsWith(" mm", StringComparison.Ordinal) && p.Count(c => c == ' ') == 1))
+        // Sizes as a maker writes them, when all three were typed in one unit: one unit at the end, "30 × 20 × 10 mm".
+        static string? UnitOf(string part) => part.Split(' ') is [var number, var unit] && double.TryParse(number, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out _) && NumberUnit.Find(unit) is { Dimension: Dimension.Length } ? unit : null;
+        if (op.Id == "part.box" && parts.Count == 3 && UnitOf(parts[0]) is { } shared && parts.All(p => UnitOf(p) == shared))
         {
-            // Sizes as a maker writes them: one unit at the end.
-            return $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p[..^3]))} mm";
+            return $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p[..^(shared.Length + 1)]))} {shared}";
         }
 
         // A box's sizes read as length × width × height, so a size that's a sum is bracketed: "inner × (inner ÷ 2) × 4 mm".
         return parts.Count == 0 ? op.DisplayName
-            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && !p.EndsWith(" mm", StringComparison.Ordinal) || p.Count(c => c == ' ') > 1 ? $"({p})" : p))}"
+            : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null ? $"({p})" : p))}"
             : $"{op.DisplayName}: {string.Join(", ", parts)}";
     }
 
@@ -244,33 +251,106 @@ public static class NodeText
     public static string Output(Value value) => Output(value, null);
 
     /// <summary>A result as the output column shows it, for a node of an operation: a sketch's geometry by its size, a
-    /// constraint as holding, rather than as the group of values or the yes it is.</summary>
-    public static string Output(Value value, string? operation) =>
-        Sized(value, operation) + (value is GroupValue { Named: var p } && p.GetValueOrDefault("free") is TextValue free && Core.Sketching.SketchNodes.InSketchOnly(operation ?? "")
+    /// constraint as holding, rather than as the group of values or the yes it is. Lengths, areas and volumes are in the
+    /// document's unit (D8 of docs/format-4.md), millimetres unless <paramref name="settings"/> says otherwise.</summary>
+    public static string Output(Value value, string? operation, Settings? settings = null) =>
+        Sized(value, operation, settings ?? Settings.Default) + (value is GroupValue { Named: var p } && p.GetValueOrDefault("free") is TextValue free && Core.Sketching.SketchNodes.InSketchOnly(operation ?? "")
             ? $" · free: {free.Text}" : "");
 
-    private static string Sized(Value value, string? operation) => (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
+    private static string Sized(Value value, string? operation, Settings settings)
     {
-        ("line", GroupValue o) when o.Named.GetValueOrDefault("length") is NumberValue l => $"{Round(l.Number)} mm long",
-        ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {Round(r.Number)} mm",
-        ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
-            $"radius {Round(r.Number)} mm, {Round(w.Number)}°",
-        ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(v.X)}, {Round(v.Y)})",
-        (not null, BooleanValue { Boolean: true }) => "holds",
-        (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
-            n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : $"{Round(n.Number)} mm",
-        _ => Plain(value),
-    };
+        var unit = settings.Length;
+        string L(double mm) => $"{Round(unit.FromValue(mm))}{unit.Written}";
+        return (Core.Sketching.SketchNodes.KindOf(operation ?? ""), value) switch
+        {
+            ("line", GroupValue o) when o.Named.GetValueOrDefault("length") is NumberValue l => $"{L(l.Number)} long",
+            ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {L(r.Number)}",
+            ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
+                $"radius {L(r.Number)}, {Round(w.Number)}°",
+            ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(unit.FromValue(v.X))}, {Round(unit.FromValue(v.Y))})",
+            (not null, BooleanValue { Boolean: true }) => "holds",
+            (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
+                n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : L(n.Number),
+            _ => Plain(value, settings),
+        };
+    }
 
-    private static string Plain(Value value) => value switch
+    private static string Plain(Value value, Settings settings)
     {
-        PartValue p => $"solid, {Round(p.Part.Volume)} mm³",
-        SketchValue k => Holes.PointsOf(k.Sketch).Count is var points && points > 0 && k.Sketch.Faces().Count == 0
-            ? $"sketch, {(points == 1 ? "1 point" : $"{points} points")}"
-            : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Round(k.Sketch.Area)} mm²" : $"sketch, {faces} faces, {Round(k.Sketch.Area)} mm²") +
-              (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
-        _ => value.Summary,
-    };
+        var (unit, key) = (settings.Length, settings.Length.Key);
+        string Area(double mm2) => $"{Round(mm2 / (unit.Size * unit.Size))} {key}²";
+        return value switch
+        {
+            PartValue p => $"solid, {Round(p.Part.Volume / (unit.Size * unit.Size * unit.Size))} {key}³",
+            SketchValue k => Holes.PointsOf(k.Sketch).Count is var points && points > 0 && k.Sketch.Faces().Count == 0
+                ? $"sketch, {(points == 1 ? "1 point" : $"{points} points")}"
+                : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Area(k.Sketch.Area)}" : $"sketch, {faces} faces, {Area(k.Sketch.Area)}") +
+                  (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
+            _ => settings.Show(value),
+        };
+    }
+
+    /// <summary>
+    /// An error in full, as the inspector and a hover show it (D17): the message, then what to try, where, and Kerf's own
+    /// words last, under the message, never in its place. A "not run" names the node whose failure is the cause, when the
+    /// graph is given.
+    /// </summary>
+    public static string Explained(ErrorValue error, Graph? graph = null) =>
+        string.Join("\n\n", new[]
+        {
+            Lines(error.Message, error.Try, error.Where, error.Detail, error.DetailCountsGiven, 1,
+                  error.IsNotRun && error.Cause is { } cause && graph?.Find(cause) is { } place ? place.Node.Name ?? Tree.Label(graph, cause) : null),
+        }.Concat(error.Warnings.Select(Explained))); // the warnings Kerf raised before it failed
+
+    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error.</summary>
+    public static string Explained(Notice warning) =>
+        Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+
+    /// <summary>The places a problem concerns, in words: the first few, and how many more.</summary>
+    public static string Places(IReadOnlyList<Place> where) =>
+        where.Count <= 4 ? string.Join("; ", where.Select(p => p.Description)) : $"{string.Join("; ", where.Take(3).Select(p => p.Description))}; and {where.Count - 3} more";
+
+    /// <summary>
+    /// How the places are labelled: "Where" for what Kerf named as at fault; "Given (Kerf named none)" for what the node
+    /// was only given, so they're never read as the ones that failed (D17).
+    /// </summary>
+    public static string WhereLabel(IReadOnlyList<Place> where) =>
+        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "Given (Kerf named none)" : "Where";
+
+    /// <summary>
+    /// How Kerf's words are labelled: "Kerf", or where they number a fillet's edges among those it was given while the
+    /// message numbers them in the solid, "Kerf (numbering the edges among those given)", so the two aren't confused.
+    /// </summary>
+    public static string DetailLabel(bool countsGiven) => countsGiven ? "Kerf (numbering the edges among those given)" : "Kerf";
+
+    /// <summary>A warning raised more than once, said once with how many times.</summary>
+    public static string Counted(string message, int count) => count > 1 ? $"{message} ({count} times)" : message;
+
+    private static string Lines(string message, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven, int count, string? cause)
+    {
+        var lines = new List<string> { Counted(message, count) };
+        if (cause is not null)
+        {
+            lines.Add($"Cause: {cause}, which failed.");
+        }
+
+        if (tryThis is not null)
+        {
+            lines.Add($"Try: {tryThis}");
+        }
+
+        if (where.Count > 0)
+        {
+            lines.Add($"{WhereLabel(where)}: {Places(where)}.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(detail))
+        {
+            lines.Add($"{DetailLabel(countsGiven)}: {detail}");
+        }
+
+        return string.Join('\n', lines);
+    }
 
     private static string Round(double x) =>
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
@@ -287,8 +367,10 @@ public static class NodeText
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
+        // A number as it was typed, in its own unit (D8): "2 in", never what it is in millimetres.
+        Literal { Value: NumberValue } n => Expressions.Number(n),
         Literal l => l.Value.Summary,
-        Call c when Expressions.Is(c) => Expressions.Write(graph, from, c),
+        Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
         Call c => Selector(graph, registry, from, c, nameBefore),
         _ => "?",
     };

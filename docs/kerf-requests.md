@@ -36,9 +36,36 @@ nuget.org; the packages carry IL only, so the desktop app and the command line s
 for a platform; fillets and chamfers build at their limits and refusals state the real limit; a fillet round a
 re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fails.*
 
+## Taking Kerf 0.9.0
+
+*20 November 2026: `Kerf.Modeling` and `Kerf.Sketching` 0.9.0 from nuget.org, taken with no change to Swarf's code:
+every test passes and every kept file gives the result it gave on 0.8.0. What it brings, from Kerf's changelogs and
+the audit of 19 November (roadmap, "Closing the gap", phase 0):*
+
+- *Request 11 is answered: thickening a curved face inwards past its centre fails (`modeling.thicken-failed`), saying
+  the most that fits.*
+- *Request 12 is answered (Kerf pull request 89, from Swarf's side): extruding, revolving, sweeping or thickening
+  something with no faces fails with `modeling.no-faces`, and a loft's section with none likewise. Swarf's own check
+  for a sketch with no faces stays, as it says more (that the sketch has only points, where holes go).*
+- *Edges or faces taken from another copy of a shape fail with `modeling.foreign-selection` in chamfer, draft and an
+  offset's openings (the last was quiet: a closed box came back); fillet's failure takes the same code.*
+- *Operations record what they made (Kerf pull request 88): `Select.New` answers for extrude, revolve, mirror, a solid's
+  offset with no openings and the primitives, as it did for Booleans, fillets, chamfers, drafts and lofts; asked of a
+  shape with no record it selects nothing and warns (`modeling.no-history`), where it threw. Shell, thicken, sweep and
+  a tapered extrude still record nothing. This is what format 4's made-by step (D5, F14) is built on.*
+- *A chamfer's time limit is kept when the thread pool is busy (Kerf pull request 91): it could run for seconds past
+  it and come back as a success.*
+- *Kerf.Sketching gains ellipses, elliptical arcs, splines by their control points, and a solid's points and edges
+  projected into a sketch as fixed reference geometry: what format 4's sketch references (D11, F11) are built on.*
+- *An offset that makes no shape fails as `modeling.offset-failed` (it was `engine.null-object`), and a loop that
+  touches itself as `modeling.loop-touches-itself`.*
+
 ## Open
 
 ### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026): the example below now fails with `modeling.thicken-failed`, saying
+the most that fits.
 
 - **What:** `Thicken` of a cylinder's round face inwards by more than its radius returns a valid solid with no error
   or warning. On a cylinder of radius 5, 10 tall: inwards 1 gives 282.743 (π × (25 − 16) × 10, right), 4 gives
@@ -58,6 +85,10 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
 - *Raised 16 November 2026.*
 
 ### 12. Extruding a sketch with no faces gives an empty solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026; Kerf pull request 89): it fails with `modeling.no-faces`, as do
+revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with loose points beside them fails with
+`modeling.mixed-dimensions` where it threw.
 
 - **What:** `Extrude` of a sketch that has no faces (only vertices, say) succeeds with an empty `Part`: volume 0, no
   error and no diagnostic. It should fail, as `MakeRegions` does for no region, saying there's nothing to extrude.
@@ -81,6 +112,59 @@ re-entrant corner that 0.7.0 mitred (valid and wrong) now rolls round it, or fai
   shallower than the cone gets a conical dimple below its floor. Swarf refuses that depth. In algebra mode a hole needs
   a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
 - *Raised 16 November 2026 (release 0.1.0, B11).*
+
+### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
+
+- **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
+  try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
+  Kerf says something only in words, or throws without a code, Swarf has to say less. Seven gaps, each with where it is
+  in Kerf's source (`main`, 20 November 2026):
+  1. **A warning's code, from a capture scope.** `WarningScope.Raised` (`modeling/src/Kerf.Modeling/Topology/Warnings.cs`)
+     is `internal`, so a caller of `Warnings.Capture()` gets `Messages` only: no code, no shapes. Swarf now captures
+     around every operation and shows each as `swarf.kerf-warning`, "Kerf warns about this …", with Kerf's words. Asked:
+     a public `IReadOnlyList<Diagnostic> Diagnostics` on `WarningScope`, each with its code (`modeling.no-history`,
+     `modeling.sweep-warning`) and shapes, as `Warnings.Warn(Diagnostic)` already has them.
+  2. **The most a fillet or chamfer can be, as a number.** `fillet.too-large` says "the most that fits is 10" only in
+     its message (`Shape3DExtensions.TooLargeMessage`, `FilletFailureDetails` in
+     `modeling/src/Kerf.Modeling/Topology/Shape3D.cs`; `Diagnostic` in
+     `kernel/src/Kerf.Kernel.Foundation/Results/Diagnostic.cs` has no place for a value). Asked: the limit as data, a
+     `double? Limit` on the diagnostic or a `FilletOperations.MostThatFits(Diagnostic)`, so Swarf can say "at most 10 mm"
+     and an assistant can set it.
+  3. **The edges of a fillet that fails for another reason.** Three fillets at a corner: the third fails with
+     `modeling.fillet-failed`, "try a smaller radius, or MaxFillet …", and no diagnostic names an edge (`Shapes` is
+     empty; `FilletFailureDetails` has the contours' edges only for the statuses it lists). Asked: the edges of each
+     faulty contour in `Shapes`, as `fillet.too-large` does. Swarf falls back to the edges it gave.
+  4. **A shell too thick for the solid.** `Offset` with openings hollowing a box 20 mm tall by 16 mm fails as
+     `result.invalid`, "its volume is 24000 from 24000. The offset failed; another kind of join may work."
+     (`Shape3D.cs`, the `Failures.Expected(ModelingDiagnostics.OffsetFailed, …)` near line 257), with no shapes. Asked: a
+     code of its own (as `offset.too-large` is for a face passing its centre), the thickness that fits where it's known,
+     and the faces that meet.
+  5. **A draft of a face it can't take.** `DraftOrThrow` (`modeling/src/Kerf.Modeling/Operations/OperationsPart.cs`)
+     throws `ArgumentException` "Draft not supported on face(s) with geometry: SPHERE", with no code and no face. Asked:
+     a failed `Result` with `modeling.draft-failed` and the faces as `Shapes`, as a face the kernel can't draft has.
+  6. **Loft sections that differ.** `Loft` (`OperationsPart.cs`, near line 287) throws `ArgumentException` "All sections
+     must have the same number of inner wires". Asked: a failed `Result` with `construction.loft-sections-differ` and
+     the sections.
+  7. **A selector step that doesn't suit the shapes.** `GroupBy(ShapeKey.Radius)` over straight edges throws
+     `InvalidOperationException` "Shape could not be reduced to a circle" from `Shape1DExtensions.Radius`
+     (`modeling/src/Kerf.Modeling/Topology/Shape1D.cs`, line 80) through `Selector.Apply`. Asked: a code (such as
+     `selector.not-applicable`) naming the step and the shapes it couldn't measure. Swarf finds the step itself by
+     applying the steps one more at a time.
+- **Why:** wrong must be loud, and a loud message is only useful if it says what to do. With codes, shapes and limits
+  as data, Swarf's table (`Explain`) says each failure in the app's words, the view can draw the edge at fault, and an
+  assistant can act ("make the radius at most 10 mm") without parsing English that Kerf may reword.
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  var box = new Box(40, 30, 20);
+  var r = Fillet(box, box.Edges(), 20);
+  // r.Diagnostics: modeling.fillet-failed (no shapes), then fillet.too-large ×2 (12 edges each);
+  // "the most that fits is 10" only in the words. Asked: 10 as a number.
+  using var scope = Warnings.Capture();
+  // … an operation that warns …
+  scope.Messages;   // the words only: the codes are in the internal Raised
+  ```
+- *Raised 20 November 2026 (format 4, F8).*
 
 ### 13. A 3D joint solver for assemblies
 

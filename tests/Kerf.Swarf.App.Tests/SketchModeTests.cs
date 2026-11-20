@@ -160,7 +160,7 @@ public sealed class SketchModeTests
         Assert.EndsWith("length bottom = 40 mm", Text(store.State));
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
         // A redundant dimension now (the drawing had length bottom = 40 mm): said, not hidden.
-        Assert.Contains(store.State.ResultOf(sketch.Id)!.Warnings, w => w.Contains("redundant", StringComparison.Ordinal));
+        Assert.Contains(store.State.ResultOf(sketch.Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 
     [Fact]

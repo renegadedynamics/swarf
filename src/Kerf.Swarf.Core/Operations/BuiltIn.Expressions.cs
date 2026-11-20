@@ -7,7 +7,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// inline, in a tree of calls in an argument (as inline selectors are), so the evaluator, the dependencies, moves, the
 /// file and the C# export treat an expression as they treat any call. Units are checked: a
 /// length and a length add to a length, a length times a plain number is a length, a length over a length is plain.
-/// A bare number (written without a unit) beside a length or an angle in + or − takes its unit (decision 4).
+/// Every number arrives with its unit: a bare number typed beside a length was given one as it was read (D8 of
+/// docs/format-4.md), so nothing here guesses what a number measures.
 /// </summary>
 public static partial class BuiltIn
 {
@@ -43,15 +44,12 @@ public static partial class BuiltIn
     // worked out two ways differ (wrong must be loud: an equality that quietly fails is worse).
     private static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
 
-    // A comparison of two numbers of the same unit (a bare number beside a length or angle taking its unit, as in + and −).
+    // A comparison of two numbers of the same kind: lengths, angles, or plain numbers.
     private static Operation Compare(string id, string symbol, string csharp, Func<double, double, bool> apply) => Inline(id, symbol,
-        $"Part of an expression: A {symbol} B, true or false, of the same unit.", [Operand("a"), Operand("b"), Bare()],
+        $"Part of an expression: A {symbol} B, true or false, of the same unit.", [Operand("a"), Operand("b")],
         i =>
         {
             var (a, b) = ((NumberValue)i["a"], (NumberValue)i["b"]);
-            var bare = i.Text("bare");
-            (a, b) = (bare.Contains('a') && a.Dimension == Dimension.None ? a with { Dimension = b.Dimension } : a,
-                      bare.Contains('b') && b.Dimension == Dimension.None ? b with { Dimension = a.Dimension } : b);
             return a.Dimension != b.Dimension
                 ? new ErrorValue("swarf.units", $"Can't compare {Kind(a.Dimension)} with {Kind(b.Dimension)}: their units differ.")
                 : new BooleanValue(apply(a.Number, b.Number));
@@ -79,24 +77,9 @@ public static partial class BuiltIn
 
     private static Parameter Operand(string name) => new(name, name, ValueKind.Number) { Documentation = "A number." };
 
-    // Which operands were written as bare numbers ("a", "b", "ab", or nothing): set by the parser, so a bare number
-    // beside a length in + or − is millimetres, while a plain number from a node isn't quietly made one.
-    private static Parameter Bare() => new("bare", "Bare", ValueKind.Text) { Default = new TextValue(""), Documentation = "Which operands were written without a unit." };
-
     private static Operation Binary(string id, string symbol, string csharp) => Inline(id, symbol,
-        $"Part of an expression: A {symbol} B, keeping their units.", [Operand("a"), Operand("b"), Bare()],
-        i =>
-        {
-            var (a, b) = ((NumberValue)i["a"], (NumberValue)i["b"]);
-            if (symbol is "+" or "−")
-            {
-                var bare = i.Text("bare");
-                (a, b) = (bare.Contains('a') && a.Dimension == Dimension.None ? a with { Dimension = b.Dimension } : a,
-                          bare.Contains('b') && b.Dimension == Dimension.None ? b with { Dimension = a.Dimension } : b);
-            }
-
-            return Arithmetic(a, symbol, b);
-        },
+        $"Part of an expression: A {symbol} B, keeping their units.", [Operand("a"), Operand("b")],
+        i => Arithmetic((NumberValue)i["a"], symbol, (NumberValue)i["b"]),
         e => $"({e["a"]} {csharp} {e["b"]})");
 
     private static Operation Unary(string id, string name, Func<double, double> apply, string csharp, bool keepsUnit, Dimension takes = Dimension.None, Dimension gives = Dimension.None) =>
@@ -107,6 +90,13 @@ public static partial class BuiltIn
                 if (!keepsUnit && a.Dimension != takes)
                 {
                     return new ErrorValue("swarf.units", $"{name} takes {Kind(takes)}, not {Kind(a.Dimension)}.");
+                }
+
+                // A length rounded to whole millimetres would be a different length in an inch document's eyes, and
+                // rounding in the document's unit would let the unit change the model (D8): neither, and said.
+                if (name is "round" or "floor" or "ceil" && a.Dimension == Dimension.Length)
+                {
+                    return new ErrorValue("swarf.units", RoundingALength(name));
                 }
 
                 var x = apply(a.Number);
@@ -138,6 +128,10 @@ public static partial class BuiltIn
         e => $"(Math.Atan2({e["a"]}, {e["b"]}) * 180 / Math.PI)");
 
     private static Operation Pi() => Inline("math.pi", "pi", "Part of an expression: π.", [], _ => new NumberValue(Math.PI, Dimension.None), _ => "Math.PI");
+
+    /// <summary>Why a length can't be rounded, floored or ceiled, and what to write instead.</summary>
+    public static string RoundingALength(string name) =>
+        $"{name} of a length would depend on its unit: write {name}(x / 1 in) × 1 in to work in inches, or the same with 1 mm.";
 
     private static string Kind(Dimension d) => d switch { Dimension.Length => "a length", Dimension.Angle => "an angle", _ => "a plain number" };
 }

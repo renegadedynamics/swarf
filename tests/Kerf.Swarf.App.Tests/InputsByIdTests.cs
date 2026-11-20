@@ -333,7 +333,7 @@ public sealed class InputsByIdTests
         // it, with holes2 and hole2, is F3b's.)
         var plate = Node.Create("part.box", 1, ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
         var loop = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(3, Dimension.None))), ("from", Ref(plate.Id))).WithName("holes");
-        var pitch = new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(10)), ("bare", new Literal(new TextValue("")))));
+        var pitch = new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(10))));
         var x = Node.Create("value.vector", 1, ("x", pitch)).WithName("at");
         var tool = Node.Create("part.cylinder", 1, ("radius", Mm(2)), ("height", Mm(20)));
         var placed = Node.Create("op.move", 1, ("shape", Ref(tool.Id)), ("by", Ref(x.Id)));

@@ -31,14 +31,50 @@ edges and radius. Select a node and the inspector shows its arguments, each with
 properties of its result below them. Change an argument and the node, and every node after it that depends on it, works
 itself out again.
 
-A number's argument is one box, and takes more than a number. Type `40` (in the parameter's unit, so 40 mm for a
-length), `40 mm` or `30°`, a node's name (`wall`, `inputs.width`), or an **expression** of them:
-`inputs.length - 2 * wall`, `floor(inner / 15)`, `wall + 2`. What it comes to shows under the box, and the graph shows
-it as written, with `×`, `÷` and `−`. A bare number beside a length in `+` or `−` is millimetres, so `wall + 2` is 2 mm
-more; units that don't go together, such as a length plus an angle, are the node's error, saying so. The functions are
-`min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of an angle), `asin`, `acos`, `atan`,
-`atan2` (giving an angle) and `pi`; inside a loop, `pass` is its pass, from 0. A mistake is said under the box, and
-nothing changes until it reads.
+A number's argument is one box, and takes more than a number. Type `40`, `40 mm` or `30°`, a node's name (`wall`,
+`inputs.width`), or an **expression** of them: `inputs.length - 2 * wall`, `floor(inner / 15 mm)`, `wall + 2`. What it
+comes to shows under the box, and the graph shows it as written, with `×`, `÷` and `−`. Units that don't go together,
+such as a length plus an angle, are the node's error, saying so. The functions are `min`, `max`, `abs`, `round`,
+`floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of an angle), `asin`, `acos`, `atan`, `atan2` (giving an angle) and `pi`;
+inside a loop, `pass` is its pass, from 0. A mistake is said under the box, and nothing changes until it reads.
+
+### Units
+
+A number keeps the unit you type it in: `mm`, `cm`, `m`, `in` or `ft` for a length, `°` or `deg` for an angle. Swarf
+works in millimetres and degrees, but `1 in` stays `1 in` wherever it's shown and in the file, and units mix in one
+expression: `2 in + 3 mm`. A plain number, such as a count or a factor, has no unit.
+
+**The document has a length unit,** millimetres or inches: choose **Lengths in millimetres** or **Lengths in inches** in
+the palette. The status line under the view always says which. It does two things: it's the unit a number typed without
+one is given in a length, and the unit results and a sketch's dimensions are shown in. Changing it never changes the
+model: every number already typed keeps its own unit.
+
+**A number typed without a unit is given one as you type it, and kept with it:**
+
+- in a length's box, the document's unit: `2` in an inch document is `2 in`;
+- in an angle's box, degrees: `45` is `45°`; in a count's, none;
+- beside a length in a sum, a comparison, `min` or `max`, the document's unit: in an inch document, `wall + 0.5` is
+  stored and shown as `wall + 0.5 in`; beside an angle, degrees; beside a count, none;
+- beside `×` or `÷`, none: `3 * wall` is three times the wall, and `length / 2` half the length;
+- inside `sin`, `cos` and `tan`, degrees: `sin(30)` is `sin(30°)`;
+- in a sum worked out of numbers alone, where a length is wanted, the result is in the document's unit, kept on the
+  first number: in an inch document `10 / 2` is `10 in ÷ 2`, and `wall + 2 * 3` is `wall + 2 in × 3`.
+
+Where Swarf can't tell what the other side is, such as a function's result or a list's item, a number without a unit
+is refused, saying so: write its unit.
+
+**What can only go wrong is refused as you type it,** saying what to write: an angle typed into a length (`30°`), a
+length plus a plain number, a length times a length (an area), a number over a length (`1/2 in`: write `1 in / 2`, or
+`0.5 in`). Rounding a length (`round`, `floor`, `ceil`) is refused too, as it would depend on its unit: write
+`round(x / 1 in) × 1 in`, or the same with `1 mm`. Feet and inches are written `ft` and `in`, not `'` and `"`.
+
+A box shows every figure of a number, so `0.015625 in` reads `0.015625`, and leaving a box as it is changes nothing.
+A unit shows beside the box only when it's the one a number typed there without a unit would get; anything else, such
+as `30°` in a length's box or `1 in` in a millimetre document, shows in the box.
+
+**A decimal comma** is read in a box that holds one number, with its unit or without: `2,5` is 2.5, and `2,5 in` is
+2.5 inches. In an expression a comma separates what a function takes (`min(2, 5)`), so write the decimal with a point
+there. `1,234` could be either, and is refused, saying so. Swarf always shows numbers with a point.
 
 Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's.
 
@@ -141,7 +177,7 @@ to export that instead.
 ## Errors and warnings on nodes
 
 A node that fails shows its **error** in red in its output column, in plain words: a fillet too large for its edges says
-so, and says the most that fits. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
+so, naming them, with what to try and Kerf's own words (the most that fits) beneath, in the inspector or on hover. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
 quieter grey, so the red node is the one to fix.
 
 A node that worked but deserves a look shows a **warning** in amber: a selector that now picks something quite

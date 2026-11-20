@@ -23,8 +23,6 @@ public sealed class SafetyNetTests : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "swarf-tests", Guid.NewGuid().ToString("N"));
     private readonly List<FileRecoveryStore> _stores = [];
 
-    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(150);
-
     public void Dispose()
     {
         foreach (var store in _stores)
@@ -65,7 +63,8 @@ public sealed class SafetyNetTests : IDisposable
 
     private static void AddBox(MainView view) => view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
 
-    /// <summary>Runs the UI thread's work for a while, so timers can fire.</summary>
+    /// <summary>Runs the UI thread's work for a while before a screenshot, so what's drawn has settled. Never for
+    /// autosave's wait: that's a <see cref="ManualTimer"/>, moved by hand.</summary>
     private static async Task Pump(TimeSpan time)
     {
         var until = DateTime.UtcNow + time;
@@ -87,19 +86,34 @@ public sealed class SafetyNetTests : IDisposable
     // ----- Autosave
 
     [AvaloniaFact]
-    public async Task A_recovery_copy_is_written_a_moment_after_a_change_and_not_before()
+    public void A_recovery_copy_is_written_a_moment_after_a_change_and_not_before()
     {
+        // The wait is on a clock this test moves, so however long the UI's own work takes (a cold, loaded machine's first
+        // layout can take longer than the delay), the copy is written when the clock says and not before.
+        var clock = new ManualTimer();
         var (_, view, _) = Open();
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), clock);
+        var moment = TimeSpan.FromMilliseconds(100);
+
         AddBox(view);
         Dispatcher.UIThread.RunJobs();
-        Assert.Empty(Copies());
+        clock.Advance(clock.Interval - moment);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Copies()); // not before the delay
 
-        await Pump(Delay * 4);
-        var copy = Read(Assert.Single(Copies()));
-        Assert.Single(GraphFile.Read(copy.Graph).Nodes);
+        // Another change before then: the wait starts again from it, so typing doesn't write on every key.
+        AddBox(view);
+        clock.Advance(moment);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Copies()); // the delay has passed since the first change, but not since the last
+
+        clock.Advance(clock.Interval - moment);
+        Dispatcher.UIThread.RunJobs();
+        var copy = Read(Assert.Single(Copies())); // the delay has passed since the last change: written, with both
+        Assert.Equal(2, GraphFile.Read(copy.Graph).Nodes.Count);
         Assert.Null(copy.Path);
         Assert.EndsWith("untitled.swarf-recovery", Copies()[0], StringComparison.Ordinal);
+        Assert.False(clock.IsEnabled); // written once, and nothing more waits
     }
 
     [Fact]
@@ -149,20 +163,20 @@ public sealed class SafetyNetTests : IDisposable
     {
         var (_, before, _) = Open();
         var crashed = Run();
-        before.UseRecovery(crashed, Delay);
+        before.UseRecovery(crashed, new ManualTimer());
         AddBox(before);
         before.FlushRecovery();
         crashed.Dispose(); // the crash
 
         var (_, view, _) = Open();
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         Assert.True(Find<Border>(view, "Recovery").IsVisible);
         var text = Find<TextBlock>(view, "RecoveryText").Text!;
         Assert.Contains("An untitled graph wasn't saved when Swarf last closed, last changed", text);
         Assert.Empty(view.Store.State.Graph.Nodes); // never restored without being asked
 
         Click(Find<Button>(view, "RecoveryRestore"));
-        await Pump(Delay);
+        Dispatcher.UIThread.RunJobs(); // the restore's work, all queued on the UI thread
         Assert.Single(view.Store.State.Graph.Nodes);
         Assert.True(view.Store.State.Dirty);
         Assert.Null(view.Store.State.FileName);
@@ -183,14 +197,14 @@ public sealed class SafetyNetTests : IDisposable
 
         var (_, view, _) = Open();
         var store = Run();
-        view.UseRecovery(store, Delay);
+        view.UseRecovery(store, new ManualTimer());
         Click(Find<Button>(view, "RecoveryLater"));
         Assert.False(Find<Border>(view, "Recovery").IsVisible);
         Assert.Single(Copies()); // kept, for the next start
         store.Dispose();
 
         var (_, again, _) = Open();
-        again.UseRecovery(Run(), Delay);
+        again.UseRecovery(Run(), new ManualTimer());
         Click(Find<Button>(again, "RecoveryDiscard"));
         Assert.Empty(Copies());
         Assert.Empty(again.Store.State.Graph.Nodes);
@@ -213,7 +227,7 @@ public sealed class SafetyNetTests : IDisposable
         Directory.CreateDirectory(RecoveryFolder);
         File.WriteAllText(Path.Combine(RecoveryFolder, "untitled.swarf-recovery"), "{\"format\": 2, \"graph\": \"{}\"}");
         var (_, view, _) = Open();
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         var text = Find<TextBlock>(view, "RecoveryText").Text;
         Assert.Contains("this Swarf can't read it", text);
         Assert.Contains("written by another version of Swarf", text);
@@ -233,7 +247,7 @@ public sealed class SafetyNetTests : IDisposable
         var files = new FakeFiles { ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(original)), CurrentPath = path };
         var (_, before, _) = Open(files);
         var crashed = Run();
-        before.UseRecovery(crashed, Delay);
+        before.UseRecovery(crashed, new ManualTimer());
         await before.OpenAsync();
         AddBox(before);
         before.FlushRecovery();
@@ -245,7 +259,7 @@ public sealed class SafetyNetTests : IDisposable
         // Unchanged on disk: nothing more to say.
         var (_, same, _) = Open(new FakeFiles { ToOpen = files.ToOpen });
         var sameStore = Run();
-        same.UseRecovery(sameStore, Delay);
+        same.UseRecovery(sameStore, new ManualTimer());
         Assert.Contains("bracket.swarf wasn't saved", Find<TextBlock>(same, "RecoveryText").Text);
         Assert.Throws<Xunit.Sdk.XunitException>(() => Find<TextBlock>(same, "RecoveryNote"));
         sameStore.Dispose();
@@ -254,12 +268,12 @@ public sealed class SafetyNetTests : IDisposable
         File.WriteAllText(path, GraphFile.Write(Examples.Spacer()));
         var (_, changed, _) = Open(new FakeFiles { ToOpen = ("bracket.swarf", File.ReadAllBytes(path)), CurrentPath = path });
         var changedStore = Run();
-        changed.UseRecovery(changedStore, Delay);
+        changed.UseRecovery(changedStore, new ManualTimer());
         Assert.Contains("has changed on disk since", Find<TextBlock>(changed, "RecoveryNote").Text);
 
         // Restored: against the file as it is now, so it counts as unsaved, and saves go to the file.
         Click(Find<Button>(changed, "RecoveryRestore"));
-        await Pump(Delay);
+        Dispatcher.UIThread.RunJobs(); // the restore's work, all queued on the UI thread
         Assert.Equal("bracket.swarf", changed.Store.State.FileName);
         Assert.True(changed.Store.State.Dirty);
         Assert.Equal(Examples.Bracket().Nodes.Count + 1, changed.Store.State.Graph.Nodes.Count);
@@ -270,7 +284,7 @@ public sealed class SafetyNetTests : IDisposable
         // Gone: said, and it opens as a new graph.
         File.Delete(path);
         var (_, gone, _) = Open();
-        gone.UseRecovery(Run(), Delay);
+        gone.UseRecovery(Run(), new ManualTimer());
         Assert.Contains("is no longer at", Find<TextBlock>(gone, "RecoveryNote").Text);
     }
 
@@ -278,7 +292,7 @@ public sealed class SafetyNetTests : IDisposable
     public async Task Saving_or_closing_cleanly_removes_the_copy()
     {
         var (_, view, _) = Open();
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         AddBox(view);
         view.FlushRecovery();
         Assert.Single(Copies());
@@ -319,7 +333,7 @@ public sealed class SafetyNetTests : IDisposable
     {
         var refuse = false;
         var (_, view, _) = Open();
-        view.UseRecovery(Run(), Delay, g => refuse ? throw new GraphFileException("The node box2 can't be written: its input is missing.") : GraphFile.Write(g));
+        view.UseRecovery(Run(), new ManualTimer(), g => refuse ? throw new GraphFileException("The node box2 can't be written: its input is missing.") : GraphFile.Write(g));
         AddBox(view);
         view.FlushRecovery();
         var good = File.ReadAllText(Assert.Single(Copies()));
@@ -352,7 +366,7 @@ public sealed class SafetyNetTests : IDisposable
     {
         var store = Run();
         var (_, view, _) = Open();
-        view.UseRecovery(store, Delay);
+        view.UseRecovery(store, new ManualTimer());
         AddBox(view);
         view.FlushRecovery();
         var good = File.ReadAllText(Assert.Single(Copies()));
@@ -570,7 +584,7 @@ public sealed class SafetyNetTests : IDisposable
             crashed.Dispose();
 
             var (window, view, _) = Open(new FakeFiles());
-            view.UseRecovery(Run(), Delay);
+            view.UseRecovery(Run(), new ManualTimer());
             await Pump(TimeSpan.FromMilliseconds(100));
             using (var frame = window.CaptureRenderedFrame()!)
             {

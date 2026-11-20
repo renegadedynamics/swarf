@@ -115,6 +115,9 @@ public sealed class ProgramUiTests
 
         // A number's box takes the loop's pass by name (docs/expressions.md).
         var number = view.Store.State.Selected!.Value;
+        // A count, as the Number says: a plain sum where a length is wanted is refused (owner's ruling on #158).
+        view.Store.Dispatch(s => Commands.SetArgument(s, number, "kind", new Kerf.Swarf.Core.Graphs.Literal(new ChoiceValue("number"))));
+        await Settle(view);
         Type(window, Find<TextBox>(view, "Edit.value"), "pass * 2");
         await Settle(view);
         Assert.Equal("pass × 2", Expressions.Write(view.Store.State.Graph, number, view.Store.State.Graph[number].Arguments["value"]));

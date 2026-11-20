@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
-  "settings": {},
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "htc47iknbc",
@@ -100,11 +104,7 @@
                       }
                     },
                     "b": {
-                      "number": 2,
-                      "unit": ""
-                    },
-                    "bare": {
-                      "text": "b"
+                      "number": 2
                     }
                   }
                 }

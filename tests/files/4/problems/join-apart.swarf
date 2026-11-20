@@ -1,0 +1,82 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "kujgcejznn",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "sz2kuuxmkj",
+      "operation": "part.cylinder",
+      "arguments": {
+        "radius": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "z8mxkj8mtg",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "sz2kuuxmkj"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rsrea2rmzh",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "node": "kujgcejznn"
+        },
+        "tool": {
+          "node": "z8mxkj8mtg"
+        }
+      }
+    }
+  ]
+}

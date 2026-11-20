@@ -159,6 +159,25 @@ public sealed partial class Inspector : UserControl
             {
                 continue; // not needed for this node's choice: a new solid has no target
             }
+            else if (op.Id == "value.number" && p.Name == "kind")
+            {
+                continue; // beside the value's box, below
+            }
+            else if (op.Id == "value.number" && p.Name == "value" && op.Parameter("kind") is { } kindParameter)
+            {
+                // What a Number holds, beside its box (owner's ruling on #158): what a number typed there without a unit is.
+                var kind = ChoiceEditor(kindParameter, node.Arguments.GetValueOrDefault("kind"),
+                    choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, "kind", choice, _store.Registry)), "Edit.kind");
+                kind.HorizontalAlignment = HorizontalAlignment.Left;
+                kind.MinWidth = 96;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = Tokens.SpaceXs };
+                var value = ParameterEditor(node, p);
+                row.Children.Add(value);
+                Grid.SetColumn(kind, 1);
+                kind.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(kind);
+                _parameters.Children.Add(Field(p.DisplayName, row, p.Documentation + " " + kindParameter.Documentation));
+            }
             else
             {
                 _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
@@ -291,22 +310,31 @@ public sealed partial class Inspector : UserControl
     /// <summary>
     /// A number parameter's one box (docs/expressions.md, decision 5): a number, a name, or an expression of them, typed as
     /// text; what it comes to shown beneath when it isn't a plain number; a mistake said there, in red, and nothing changed
-    /// until it reads. A bare number is in the parameter's unit (or the value's own, for a Number node), as typing a value
-    /// always was.
+    /// until it reads. A number keeps the unit it was typed in (D8 of docs/format-4.md); a bare number is given one as it is
+    /// typed, by <see cref="Expressions.Parse"/>'s rule: in a length, the document's unit. A number on its own may have a
+    /// decimal comma (2,5).
     /// </summary>
     private Control ExpressionEditor(Node node, Parameter p, Argument? argument)
     {
         var current = argument ?? (p.Default is { } d ? new Literal(d) : null);
-        var plain = current is Literal { Value: NumberValue literal } ? literal : null;
-        var unit = p.Dimension ?? plain?.Dimension ?? Dimension.None;
+        var plain = current is Literal { Value: NumberValue } literal ? literal : null;
+        // What a bare number typed here is: the parameter's kind, or for a Number node, the kind it says it holds; for
+        // a parameter of any kind, a plain number.
+        var unit = FieldKind(node, p);
+        // A number shows bare with its unit beside the box only when that unit is the one a bare number typed here would
+        // get: of the field's kind, in the document's unit for a length. Anything else shows in full ("30°", "1.5 in"), so
+        // typing over it, or leaving the box, can't change what it is unseen. Every figure is shown, so it reads back
+        // the same.
+        var bareUnit = unit switch { Dimension.Length => S.Graph.Settings.Length, Dimension.Angle => NumberUnit.Degree, _ => null };
+        var beside = plain is not null && unit is { } field && ((NumberValue)plain.Value).Dimension == field && plain.Written.Unit == bareUnit;
+        var shown = beside ? Expressions.Exact(plain!.Written.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current);
         var box = new TextBox
         {
-            Text = plain is not null ? NumberValue.Format(plain.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current),
-            Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
+            Text = shown, Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
         };
-        if (plain is not null)
+        if (beside)
         {
-            var suffix = plain.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            var suffix = plain!.Written.Unit is { } its ? its.Written.Trim() : "";
             box.InnerRightContent = Ui.Text(suffix, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0));
         }
 
@@ -325,32 +353,45 @@ public sealed partial class Inspector : UserControl
         if (plain is null && current is not null and not Literal)
         {
             var value = Expressions.Value(S, current);
-            comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {value.Summary}" };
+            comes.Text = value switch { null => "= … (worked out as it runs)", ErrorValue e => "", _ => $"= {S.Graph.Settings.Show(value)}" };
             Show(value is ErrorValue failed ? failed.Message : null);
         }
         else
         {
             comes.IsVisible = false;
-            Show(plain is not null ? p.Check(plain) : null);
+            Show(plain is not null ? p.Check(plain.Value) : null);
         }
 
         Ui.OnCommit(box, () =>
         {
-            var parsed = Expressions.Parse(S.Graph, node.Id, box.Text ?? "", unit);
-            if (parsed.Argument is not { } typed)
+            // A box left as it was shown changes nothing: leaving it mustn't make an undo step, or read what's there anew.
+            if ((box.Text ?? "") == shown)
             {
-                Show($"{parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.");
                 return;
             }
 
-            // Changed only if it reads differently: calls don't compare by value, and leaving the box mustn't make an undo step.
-            if (current is null || argument is null || Expressions.Write(S.Graph, node.Id, typed) != Expressions.Write(S.Graph, node.Id, current))
+            var parsed = Expressions.ParseField(S.Graph, node.Id, box.Text ?? "", unit);
+            if (parsed.Argument is not { } typed)
+            {
+                var hint = node.Operation == "value.number" ? " Or change the Number's kind." : "";
+                Show($"\"{box.Text}\" can't be read: {parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.{hint}");
+                return;
+            }
+
+            // Compared as a value, with its typed unit, never as text, which rounds: 0.0313 in isn't 0.03125 in.
+            if (current is null || argument is null || !Literals.Same(typed, current))
             {
                 _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, typed, _store.Registry));
             }
         });
         return new StackPanel { Spacing = 2, Children = { box, comes, message } };
     }
+
+    /// <summary>The kind of number a box takes: the parameter's, or a Number node's own kind; null for any.</summary>
+    private static Dimension? FieldKind(Node node, Parameter p) =>
+        p.Dimension ?? (node.Operation == "value.number" && p.Name == "value"
+            ? BuiltIn.KindOfNumber((node.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null)
+            : null);
 
     // ----- Properties of the result
 
@@ -379,7 +420,16 @@ public sealed partial class Inspector : UserControl
                     Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
                     Children = { Icons.Create(Icons.CircleAlert, 16, Tokens.Error), message },
                 });
+
+                // What to try, where, and Kerf's own words under the message (D17); a "not run" names its cause.
+                if (e.IsNotRun && e.Cause is { } cause && S.Graph.Find(cause) is { } failed)
+                {
+                    _properties.Children.Add(Property("Cause", failed.Node.Name ?? Tree.Label(S.Graph, cause)));
+                }
+
+                Explanation(e.Try, e.Where, e.Detail, e.DetailCountsGiven, "Result.error");
                 _properties.Children.Add(Property("Code", e.Code));
+                Warnings(node, e); // what Kerf warned before it failed
                 break;
             }
 
@@ -390,9 +440,9 @@ public sealed partial class Inspector : UserControl
             case SketchValue sketch:
             {
                 var k = sketch.Sketch;
-                _properties.Children.Add(Property("Area", $"{NumberValue.Format(k.Area)} mm²"));
+                _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 var b = k.Bounds();
-                _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+                _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -400,7 +450,7 @@ public sealed partial class Inspector : UserControl
 
             case CurveValue curve:
             {
-                static string At(Kerf.Geometry.Point3D p) => new VectorValue(p.X, p.Y, p.Z).Summary;
+                string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
@@ -420,7 +470,7 @@ public sealed partial class Inspector : UserControl
                 }));
                 foreach (var (name, v) in o.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
-                    _properties.Children.Add(Property($".{name}", v.Summary));
+                    _properties.Children.Add(Property($".{name}", S.Graph.Settings.Show(v)));
                 }
 
                 Warnings(node, o);
@@ -435,9 +485,37 @@ public sealed partial class Inspector : UserControl
                 Warnings(node, l);
                 break;
             case var value:
-                _properties.Children.Add(Property(value.Kind.ToString(), value.Summary));
+                _properties.Children.Add(Property(value.Kind.ToString(), S.Graph.Settings.Show(value)));
                 Warnings(node, value);
                 break;
+        }
+    }
+
+    /// <summary>Under an error's or a warning's message (D17): what to try, the places it concerns, and Kerf's own words,
+    /// smaller and muted, so they're there to read but the message is what reads first.</summary>
+    private void Explanation(string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven, string name)
+    {
+        void Line(string text, string part)
+        {
+            var line = Ui.Text(text, Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = $"{name}.{part}";
+            _properties.Children.Add(line);
+        }
+
+        if (tryThis is not null)
+        {
+            Line($"Try: {tryThis}", "try");
+        }
+
+        if (where.Count > 0)
+        {
+            Line($"{NodeText.WhereLabel(where)}: {NodeText.Places(where)}.", "where");
+        }
+
+        if (!string.IsNullOrWhiteSpace(detail))
+        {
+            Line($"{NodeText.DetailLabel(countsGiven)}: {detail}", "detail");
         }
     }
 
@@ -446,16 +524,17 @@ public sealed partial class Inspector : UserControl
     {
         foreach (var warning in value.Warnings)
         {
-            var text = Ui.Text(warning, Tokens.TextBody, Tokens.Warning);
+            var text = Ui.Text(NodeText.Counted(warning.Message, warning.Count), Tokens.TextBody, Tokens.Warning);
             text.TextWrapping = TextWrapping.Wrap;
             text.Name = "Result.warning";
             var icon = Icons.Create(Icons.CircleAlert, 16, Tokens.Warning);
             icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
             DockPanel.SetDock(icon, Dock.Left);
             _properties.Children.Add(new DockPanel { Children = { icon, text } });
+            Explanation(warning.Try, warning.Where, warning.Detail, false, "Result.warning");
         }
 
-        if (value.Warnings.Any(w => w.Contains("unlike when it was made", StringComparison.Ordinal)))
+        if (value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
         {
             var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, node.Id)));
             remember.Name = "Remember";
@@ -496,10 +575,10 @@ public sealed partial class Inspector : UserControl
 
     private void PartProperties(Part part)
     {
-        _properties.Children.Add(Property("Volume", $"{NumberValue.Format(part.Volume)} mm³"));
-        _properties.Children.Add(Property("Surface area", $"{NumberValue.Format(part.Area)} mm²"));
+        _properties.Children.Add(Property("Volume", S.Graph.Settings.Volume(part.Volume)));
+        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
         var b = part.Bounds();
-        _properties.Children.Add(Property("Size", $"{NumberValue.Format(b.Max.X - b.Min.X)} × {NumberValue.Format(b.Max.Y - b.Min.Y)} × {NumberValue.Format(b.Max.Z - b.Min.Z)} mm"));
+        _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;
