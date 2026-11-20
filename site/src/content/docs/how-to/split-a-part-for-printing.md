@@ -11,7 +11,7 @@ keep only the half you need.
 ## Steps
 
 1. Start from the solid to split: the last node of your part, or a **Box** of 20 × 20 × 10 mm to try it.
-2. With that node selected, add a **Split** from the palette (**Ctrl+K**). Its Shape is that node, the one before it.
+2. With that node selected, add a **Split** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac). Its Shape is that node, the one before it.
 3. Choose the Plane: **XY** cuts across Z (a horizontal cut), **XZ** across Y, **YZ** across X. Each goes through the
    origin. Or pick a flat face in the view and choose **Use for Split's Plane**, to cut along that face (see
    [planes and axes](/swarf/concepts/planes-and-axes/)).
