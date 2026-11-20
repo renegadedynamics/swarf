@@ -1529,16 +1529,40 @@ public static class Commands
 
     /// <summary>The same, for the selector written at a place: any selector a node holds, however deep in its
     /// arguments.</summary>
-    public static AppState Remember(AppState s, SelectorPlace at)
+    public static AppState Remember(AppState s, SelectorPlace at) => Remember(s, [at]).State;
+
+    /// <summary>
+    /// The same for several places at once: every one remembered from the one state given, in one replacement of the
+    /// graph, as one undo step. (Remembered one after another, each edit would leave the next reading results that are
+    /// another graph's, and so remembering nothing.) With what was done at each place, so that what is said of it is
+    /// what happened.
+    /// </summary>
+    public static (AppState State, IReadOnlyList<Remembering> Done) Remember(AppState s, IReadOnlyList<SelectorPlace> places)
     {
-        if (s.Graph.Find(at.Node) is not { } place || SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector is not { } selector ||
-            s.SelectionAt(at) is not SelectionValue { NoRule: false, Now: { } now } || Equals(now, selector.Expect))
+        var graph = s.Graph;
+        var done = new List<Remembering>();
+        foreach (var at in places)
         {
-            return s;
+            var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
+            var selection = selector is null ? null : s.SelectionAt(at);
+            if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } && !Equals(now, selector.Expect))
+            {
+                graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
+                done.Add(new Remembering(at, selector, selection, now));
+            }
+            else
+            {
+                done.Add(new Remembering(at, selector, selection, null));
+            }
         }
 
-        return Edit(s, s.Graph.Replace(SelectorPlace.With(place.Node, at.Path, remembered => remembered with { Expect = now })));
+        return (ReferenceEquals(graph, s.Graph) ? s : Edit(s, graph), done);
     }
+
+    /// <summary>What remembering a place anew did: the selector there before, what it selected (null where that isn't
+    /// worked out, or there was no selector), and what it remembers now, or null where nothing was remembered (it
+    /// remembered that already, has no rule, or selects nothing that can be).</summary>
+    public sealed record Remembering(SelectorPlace Place, Selector? Was, Value? Selection, Expectation? Now);
 
     /// <summary>
     /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can

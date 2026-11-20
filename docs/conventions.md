@@ -1063,7 +1063,9 @@ written inline in an argument.
        shown only once the graph has settled with the selector still owed.
     5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
        **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
-       `remember` (C21). A selector given again with the `of` and steps it has is the selector it was, and keeps
+       `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says
+       what that did at each (the third review of F5: one after another, the second read the first's stale results,
+       remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector it was, and keeps
        what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other steps it is
        another selector, owed anew.
     6. **In a loop's body, the last pass.** The evaluator says what each selector gave, by where it is written

@@ -357,6 +357,65 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
+    public async Task Remember_on_a_node_with_two_changed_selectors_remembers_both_in_one_step_and_says_what_it_did()
+    {
+        // Confirmed by running (the third review of F5): a Draft whose faces and plane both warn once the plate is made
+        // far larger. Remembered one place after another, the second read results that were the first edit's graph's
+        // to come, so it remembered nothing, while the reply said it had.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("op.draft", Args(("faces", "faces(@plate: .GroupBy(Axis.Z)[1])"), ("plane", "faces(@plate: .GroupBy(Axis.Z).First())")), name: "drafted", cancellationToken: Token);
+        await tools.Set("plate", Args(("length", "300 mm"), ("width", "200 mm")), Token);
+        Selector Held(string parameter) => Selectors.In(Named(w, "drafted"), parameter)!;
+        var before = (Faces: Held("faces").Expect, Plane: Held("plane").Expect);
+        Assert.Contains(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);
+        var steps = w.State.History.Undo.Count;
+
+        var said = await tools.Remember("drafted", cancellationToken: Token);
+        Assert.Contains("faces: remembered anew: 4 faces where it remembered the same number", said, StringComparison.Ordinal);
+        Assert.Contains("plane: remembered anew: 1 face where it remembered the same number", said, StringComparison.Ordinal);
+        Assert.NotEqual(before.Faces, Held("faces").Expect);
+        Assert.NotEqual(before.Plane, Held("plane").Expect); // the second remembered too, not only said to be
+        Assert.Equal(steps + 1, w.State.History.Undo.Count); // one step, undone as one
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, await tools.Check(Token), StringComparison.Ordinal);
+        w.Apply(Commands.Undo);
+        Assert.Equal(before, (Held("faces").Expect, Held("plane").Expect));
+
+        // In the app the command runs on the UI thread, after whatever the maker did meanwhile: there, an edit made
+        // between the tool's look and its command leaves nothing worked out to remember, and the reply says so rather
+        // than what it meant to do.
+        var meddled = new Meddling(w, s => Commands.SetArgument(s, Named(w, "plate").Id, "height", Literal.Number(12, NumberUnit.Millimetre)));
+        said = await new AssistantTools(meddled).Remember("drafted", cancellationToken: Token);
+        Assert.DoesNotContain("remembered anew", said, StringComparison.Ordinal);
+        Assert.Contains("faces: not remembered: what it selects isn't worked out", said, StringComparison.Ordinal);
+        Assert.Equal(before, (Held("faces").Expect, Held("plane").Expect));
+    }
+
+    // A workspace whose first command is preceded by another edit, as the maker's might be in the app.
+    private sealed class Meddling(FileWorkspace inner, Func<AppState, AppState> meddle) : IWorkspace
+    {
+        private bool _done;
+
+        public Registry Registry => inner.Registry;
+
+        public AppState State => inner.State;
+
+        public void Apply(Func<AppState, AppState> command)
+        {
+            if (!_done)
+            {
+                _done = true;
+                inner.Apply(meddle);
+            }
+
+            inner.Apply(command);
+        }
+
+        public Task Settle(CancellationToken cancellationToken = default) => inner.Settle(cancellationToken);
+    }
+
+    [Fact]
     public async Task A_step_that_works_on_an_earlier_solid_says_what_it_left_with_nothing_using_it()
     {
         // The confirmed fault: a plate, a bore, and the bore cut from the plate; then a fillet of the plate's edges. The

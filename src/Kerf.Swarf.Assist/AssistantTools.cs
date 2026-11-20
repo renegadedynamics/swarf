@@ -1054,56 +1054,52 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
         }
 
-        var said = new List<string>();
-        var remember = new List<SelectorPlace>();
-        foreach (var (path, selector) in held)
+        // Every place remembered at once, by one command run on the state as it is when it runs (in the app, on the
+        // UI thread, after anything the maker did meanwhile): one undo step, and the reply says what that command did.
+        var places = held.Select(found => new SelectorPlace(id, found.Path)).ToList();
+        IReadOnlyList<Commands.Remembering> done = [];
+        Edit(s =>
         {
-            var place = new SelectorPlace(id, path);
-            var what = selector.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
-            switch (workspace.State.SelectionAt(place))
-            {
-                case SelectionValue { NoRule: false, Now: { } now } when Equals(now, selector.Expect):
-                    said.Add($"{path}: nothing to remember anew: it remembers exactly what it selects, {Counted(now.Count, what)}.");
-                    break;
-                case SelectionValue { NoRule: false, Now: { } now }:
-                    remember.Add(place);
-                    said.Add($"{path}: remembered anew: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.");
-                    break;
-                case SelectionValue:
-                    said.Add($"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.");
-                    break;
-                case ErrorValue error:
-                    said.Add($"{path}: not remembered: it selects nothing that can be: {error.Message}");
-                    break;
-                default:
-                    said.Add($"{path}: not remembered: what it selects isn't worked out (nothing reaches it).");
-                    break;
-            }
-        }
+            var (after, did) = Commands.Remember(s, places);
+            done = did;
+            return after;
+        });
 
-        if (remember.Count > 0)
-        {
-            Edit(s => remember.Aggregate(s, Commands.Remember));
-        }
-        else
+        if (done.All(d => d.Now is null))
         {
             (_said, _before) = (null, null);
             _notes.Clear();
+        }
+
+        var said = new List<string>();
+        foreach (var (place, selector, selection, remembered) in done)
+        {
+            var path = place.Path;
+            var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+            said.Add((selector, selection, remembered) switch
+            {
+                (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects, {Counted(now.Count, what)}.",
+                (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
+                (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
+                _ => $"{path}: not remembered: what it selects isn't worked out (nothing reaches it, or the model is still being worked out after a change).",
+            });
         }
 
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         return $"{Line(Graph[id])}\n{string.Concat(said.Select(line => line + "\n"))}{Summary()}";
 
         static string Counted(int count, string what) => count == 1 ? $"1 {what[..^1]}" : $"{count} {what}";
-
-        // What it remembered, beside what it selects now: the count where that differs ("5 edges where it remembered 4"),
-        // else whatever else does, in the words the warning used; or that it was only a little moved.
-        static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
-            was is null ? "nothing"
-            : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
-            : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
-            : "the same, a little differently placed";
     }
+
+    // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
+    // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
+    private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
+        was is null ? "nothing"
+        : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
+        : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
+        : "the same, a little differently placed";
 
     // ----- Seeing
 

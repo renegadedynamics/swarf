@@ -460,7 +460,10 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
 7. **Where it can't be remembered, that is said.** The app's button stands beside the warning it answers, and that
    warning is there only once the result is in, so there is nothing to press while the model is being worked out;
    should it ever stand where there is no selection to accept, it is unavailable with the reason beside it ("Wait for
-   the model to be worked out."). The tool says why for each selector it couldn't remember.
+   the model to be worked out."). The tool says why for each selector it couldn't remember. It remembers every
+   selector it is asked to at once, from one state, in one replacement of the graph and one undo step
+   (`Commands.Remember` with several places), and its reply is built from what that command did at each place, never
+   from what it meant to do: in the app the command runs after whatever the maker did meanwhile.
 8. A command that only reads never writes the file it read, and says what is so: which selectors the file still
    holds unset though what they select is now known (the next edit saves it), and which can't be worked out at all.
 
