@@ -1,0 +1,307 @@
+using System.Globalization;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Sketching;
+
+/// <summary>
+/// What the constraint solver is given, read from a sketch's nodes (docs/format-4.md, D11: the solve is built from the
+/// nodes, not through the text): each point, line, circle and arc where it was drawn, the solve's starting guess; each
+/// constraint and dimension with its references; each dimension's value as it was typed, with its unit (D8), or the name
+/// of the number it takes. The nodes are read once, here (<see cref="SketchNodes"/>' reading), and both the solve
+/// (<see cref="Build"/>) and the text form (<see cref="SketchNodes.Text"/>) are made from what was read, so the two
+/// can't disagree, and what a sketch can hold next (references to model edges, an origin) is added in one place.
+/// </summary>
+public sealed partial class SketchInput
+{
+    /// <summary>
+    /// One node as the solver takes it: its kind and Kerf's id for it (an entity's name; a constraint's name, the name of
+    /// what gives its value, or its kind and a count), with what the kind has: drawn points in its arguments' order, a
+    /// circle's radius as typed, references to entities or their points (<c>bottom.end</c>), a fix's place, whether a point
+    /// on a curve is kept within its ends, whether it's construction, a dimension's label, and its value, typed or named.
+    /// </summary>
+    public sealed record Item(NodeId Node, string Kind, string Id)
+    {
+        /// <summary>A constraint's or dimension's own name ("width: length bottom = 40 mm"), if it has one.</summary>
+        public string? Name { get; init; }
+
+        public IReadOnlyList<VectorValue> Points { get; init; } = [];
+
+        public Literal? Radius { get; init; }
+
+        public IReadOnlyList<string> References { get; init; } = [];
+
+        public bool Within { get; init; }
+
+        public VectorValue? At { get; init; }
+
+        public bool Construction { get; init; }
+
+        public VectorValue? Label { get; init; }
+
+        /// <summary>A dimension's value as typed, in its unit.</summary>
+        public Literal? Value { get; init; }
+
+        /// <summary>The name a dimension's value is given to the solver by, when it isn't typed: the value comes from
+        /// <see cref="Build"/>'s values under this name.</summary>
+        public string? Key { get; init; }
+
+        public bool IsEntity => Drawing.Entities.Contains(Kind);
+    }
+
+    private SketchInput(IReadOnlyList<Item> items) => Items = items;
+
+    /// <summary>The sketch's geometry, constraints and dimensions, in its block's order.</summary>
+    public IReadOnlyList<Item> Items { get; }
+
+    /// <summary>
+    /// A sketch's nodes read for the solver; or why one can't be, and which. A dimension's value that refers to a node is
+    /// named as <paramref name="value"/> names it (the evaluator: a name of its own for the value it worked out; the
+    /// graph: a reference as it reads); without that, a node of the sketch by its name.
+    /// </summary>
+    public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null)
+    {
+        var nodes = SketchNodes.NodesOf(sketch);
+        var names = nodes.Where(SketchNodes.IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? SketchNodes.Unnamed(n));
+        var items = new List<Item>();
+        foreach (var node in nodes.Where(n => SketchNodes.InSketchOnly(n.Operation)))
+        {
+            var (item, problem) = SketchNodes.Read(node, names, nodes, value);
+            if (problem is not null)
+            {
+                return (null, problem, node.Id);
+            }
+
+            items.Add(item!);
+        }
+
+        return (new SketchInput(Ids(items)), null, null);
+    }
+
+    // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else by the name of
+    // what gives its value, else its kind and a count (horizontal1, horizontal2); the same every time, so a message keeps
+    // naming the same one. The text form's ids are these (Drawing.Ids gives the same from the text).
+    private static List<Item> Ids(List<Item> items)
+    {
+        var used = items.Where(i => i.IsEntity).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var k = 0; k < items.Count; k++)
+        {
+            var item = items[k];
+            if (item.IsEntity)
+            {
+                continue;
+            }
+
+            var named = item.Name ?? (item.Key is { } v && Drawing.Literal(v) is null ? v : null);
+            if (named is not null && used.Add(named))
+            {
+                items[k] = item with { Id = named };
+                continue;
+            }
+
+            var stem = named ?? item.Kind;
+            string id;
+            do
+            {
+                counts[stem] = counts.GetValueOrDefault(stem) + 1;
+                id = $"{stem}{counts[stem]}";
+            }
+            while (!used.Add(id));
+
+            items[k] = item with { Id = id };
+        }
+
+        return items;
+    }
+
+    /// <summary>The item for a node, if it's one of the sketch's geometry, constraints or dimensions.</summary>
+    public Item? Of(NodeId node) => Items.FirstOrDefault(i => i.Node == node);
+
+    /// <summary>The lines, circles and arcs that aren't construction: what the sketch's faces are made of.</summary>
+    public IReadOnlySet<string> Profile =>
+        Items.Where(i => i.Kind is "line" or "circle" or "arc" && !i.Construction).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The points that aren't construction, in the order drawn: kept in the sketch as points, where holes go.</summary>
+    public IReadOnlyList<string> Points => [.. Items.Where(i => i.Kind == "point" && !i.Construction).Select(i => i.Id)];
+
+    /// <summary>The lines and arcs that aren't construction and enclose nothing (<see cref="Drawing.Loose"/>, the same
+    /// rule from the same drawn positions).</summary>
+    public IReadOnlySet<string> Loose =>
+        Drawing.LooseOf(
+            Items.Where(i => i.Kind is "line" or "arc" && !i.Construction)
+                 .Select(i => (i.Id, P(i.Points[i.Kind == "line" ? 0 : 1]), P(i.Points[i.Kind == "line" ? 1 : 2]))),
+            Items.Where(i => i.Kind == "coincident" && i.References.Count == 2).Select(i => (i.References[0], i.References[1])),
+            Items.Where(i => i.Kind == "on" && i.References.Count >= 2).Select(i => i.References[0]));
+
+    private static Point2D? P(VectorValue v) => new Point2D(v.X, v.Y);
+
+    /// <summary>
+    /// Why the solve wasn't built: the node at fault and the problem, in Swarf's words. Where it was Kerf that refused
+    /// (an id it doesn't know, the wrong kind of entity), <see cref="Words"/> is the node as the text form writes it and
+    /// <see cref="Detail"/> Kerf's own words (D17).
+    /// </summary>
+    public sealed record Refusal(NodeId At, string Problem, string? Words = null, string? Detail = null);
+
+    /// <summary>
+    /// The sketch as Kerf's, in XY, each dimension given its value: typed, or found in <paramref name="values"/> by its
+    /// <see cref="Item.Key"/>. Or why not, naming the node. Items go to Kerf in the block's order, never sorted or hashed,
+    /// so the same sketch is given to the solver the same way on every run and every platform, and solves the same.
+    /// </summary>
+    public (ConstrainedSketch? Sketch, Refusal? Refused) Build(IReadOnlyDictionary<string, Value> values)
+    {
+        var sketch = new ConstrainedSketch(Plane.XY);
+        foreach (var item in Items)
+        {
+            if (Unwritable(item) is { } unwritable)
+            {
+                return (null, new Refusal(item.Node, unwritable));
+            }
+
+            if (Shape(item) is { } problem)
+            {
+                return (null, new Refusal(item.Node, problem));
+            }
+
+            try
+            {
+                var (added, refused) = Add(sketch, item, values);
+                if (refused is not null)
+                {
+                    return (null, new Refusal(item.Node, refused));
+                }
+
+                sketch = added!;
+            }
+            catch (ArgumentException e)
+            {
+                // Kerf's word for misuse (an id it doesn't know, the wrong kind of entity, a negative length): the node
+                // named in Swarf's words, Kerf's kept as the detail (D17).
+                return (null, new Refusal(item.Node, "Kerf can't add this to the sketch.", SketchNodes.Words(item), e.Message));
+            }
+        }
+
+        return (sketch, null);
+    }
+
+    // A name the text form can't carry: the drawing's text is what the view, the assistants and the command line read, so
+    // a sketch it can't be written as would solve here and be wrong or unreadable everywhere else. Refused, saying why.
+    private static string? Unwritable(Item item)
+    {
+        static bool Plain(string name) => name.Length > 0 && !name.Any(c => char.IsWhiteSpace(c) || c is '#' or '=' or ':' or '(' or ')');
+        if (item.IsEntity && (!Plain(item.Id) || item.Id.Equals("construction", StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"\"{item.Id}\" can't be written in the sketch's text form: a point's, line's, circle's or arc's name has no spaces, " +
+                   "#, =, : or brackets, and isn't \"construction\". Rename it.";
+        }
+
+        if (item.Name is { } name && !ConstraintName().IsMatch(name))
+        {
+            return $"\"{name}\" can't be written in the sketch's text form: a constraint's or dimension's name starts with a letter and " +
+                   "has only letters, digits, _ and spaces. Rename it.";
+        }
+
+        return item.Key is { } key && (key.Length == 0 || key.Any(c => c is '#' or '='))
+            ? $"\"{key}\" can't be written in the sketch's text form: a value's name has no # or =. Rename it."
+            : null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z_][\w ]*(?<! )$")]
+    private static partial System.Text.RegularExpressions.Regex ConstraintNamePattern();
+
+    private static System.Text.RegularExpressions.Regex ConstraintName() => ConstraintNamePattern();
+
+    // What's wrong with an item's points and numbers, if anything, in the words the text form's reading used: a point or a
+    // radius that isn't a finite number.
+    private static string? Shape(Item item)
+    {
+        foreach (var p in item.At is { } at ? [.. item.Points, at] : item.Points)
+        {
+            if (!double.IsFinite(p.X) || !double.IsFinite(p.Y))
+            {
+                return $"\"{SketchNodes.Point(p)}\" isn't a point: write (x, y), in millimetres.";
+            }
+        }
+
+        if (item.Radius is { } r && Number(r) is not { Dimension: Dimension.Length or Dimension.None, Number: > 0 })
+        {
+            return $"\"{SketchNodes.RadiusWord(r, units: false)}\" isn't a radius: write it in millimetres, more than 0.";
+        }
+
+        return null;
+    }
+
+    // A number as typed, in millimetres or degrees (a plain one as it is); null if it isn't finite.
+    private static NumberValue? Number(Literal literal)
+    {
+        var (x, unit) = literal.Written;
+        return double.IsFinite(x) ? new NumberValue(unit?.ToValue(x) ?? x, unit?.Dimension ?? Dimension.None) : null;
+    }
+
+    private static Point2D Point(VectorValue v) => new(v.X, v.Y);
+
+    private static (ConstrainedSketch? Sketch, string? Problem) Add(ConstrainedSketch s, Item item, IReadOnlyDictionary<string, Value> values)
+    {
+        var p = item.Points;
+        var w = item.References;
+        var id = item.Id;
+        switch (item.Kind)
+        {
+            case "point": return (s.Point(id, Point(p[0])), null);
+            case "line": return (s.Line(id, Point(p[0]), Point(p[1])), null);
+            case "circle": return (s.Circle(id, Point(p[0]), Number(item.Radius!)!.Number), null);
+            case "arc": return (s.Arc(id, Point(p[0]), Point(p[1]), Point(p[2])), null);
+            case "coincident": return (s.Coincident(id, w[0], w[1]), null);
+            case "parallel": return (s.Parallel(id, w[0], w[1]), null);
+            case "perpendicular": return (s.Perpendicular(id, w[0], w[1]), null);
+            case "collinear": return (s.Collinear(id, w[0], w[1]), null);
+            case "tangent": return (s.Tangent(id, w[0], w[1]), null);
+            case "equal": return (s.Equal(id, w[0], w[1]), null);
+            case "concentric": return (s.Concentric(id, w[0], w[1]), null);
+            case "midpoint": return (s.Midpoint(id, w[0], w[1]), null);
+            case "on": return (s.On(id, w[0], w[1], withinEnds: item.Within), null);
+            case "horizontal": return (w.Count == 1 ? s.Horizontal(id, w[0]) : s.Horizontal(id, w[0], w[1]), null);
+            case "vertical": return (w.Count == 1 ? s.Vertical(id, w[0]) : s.Vertical(id, w[0], w[1]), null);
+            case "symmetric": return (s.Symmetric(id, w[0], w[1], w[2]), null);
+            case "fix": return (item.At is { } at ? s.Fix(id, w[0], Point(at)) : s.Fix(id, w[0]), null);
+        }
+
+        // A dimension: driving with a value, driven (measuring) without one.
+        double? value = null;
+        if (item.Value is not null || item.Key is not null)
+        {
+            // Typed, with its unit (D8): its number in millimetres or degrees, a plain number as a length in millimetres.
+            var text = item.Value is { } typed ? SketchNodes.Typed(typed) : item.Key!;
+            var written = item.Value is { } literal ? Number(literal) : null;
+            var given = written ?? (item.Value is null && values.TryGetValue(text, out var node) ? node as NumberValue : null);
+            if (given is null)
+            {
+                return (null, item.Value is null && values.ContainsKey(text) ? $"the dimension node {text} isn't a number." : $"there's no dimension node called {text} under the sketch.");
+            }
+
+            var wanted = item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length;
+            if (given.Dimension != wanted && !(written is not null && given.Dimension == Dimension.None && wanted == Dimension.Length))
+            {
+                return (null, $"{item.Kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {text} is {given.Summary}.");
+            }
+
+            value = given.Number;
+        }
+
+        var (a, b) = (w[0], w.Count > 1 ? w[1] : "");
+        return (item.Kind switch
+        {
+            "distance" => value is { } v1 ? s.Distance(id, a, b, v1) : s.Distance(id, a, b),
+            "hdistance" => value is { } v2 ? s.HorizontalDistance(id, a, b, v2) : s.HorizontalDistance(id, a, b),
+            "vdistance" => value is { } v3 ? s.VerticalDistance(id, a, b, v3) : s.VerticalDistance(id, a, b),
+            "length" => value is { } v4 ? s.Length(id, a, v4) : s.Length(id, a),
+            "radius" => value is { } v5 ? s.Radius(id, a, v5) : s.Radius(id, a),
+            "diameter" => value is { } v6 ? s.Diameter(id, a, v6) : s.Diameter(id, a),
+            "angle" => value is { } v7 ? s.Angle(id, a, b, v7) : s.Angle(id, a, b),
+            _ => value is { } v8 ? s.Sweep(id, a, v8) : s.Sweep(id, a),
+        }, null);
+    }
+}

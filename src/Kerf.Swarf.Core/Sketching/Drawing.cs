@@ -360,68 +360,79 @@ public sealed partial class Drawing
     /// drawn in the same place. Worked out from the drawing alone, so the C# export makes the same sketch. They stay in
     /// the sketch as edges, beside its faces: a path to sweep along.
     /// </summary>
-    public IReadOnlySet<string> Loose
+    public IReadOnlySet<string> Loose =>
+        LooseOf(
+            Lines.Where(l => l.Kind is "line" or "arc" && !l.Construction).Select(l =>
+            {
+                var points = l.Words.Where(w => w.StartsWith('(')).Select(Point).ToList();
+                return l.Kind == "line" ? (l.Words[0], points[0], points[1]) : (l.Words[0], points[1], points[2]);
+            }),
+            Lines.Where(l => l.Kind == "coincident" && l.Words.Count == 2).Select(l => (l.Words[0], l.Words[1])),
+            Lines.Where(l => l.Kind == "on" && l.Words.Count >= 2).Select(l => l.Words[0]));
+
+    /// <summary>
+    /// The rule <see cref="Loose"/> follows, from the curves (lines and arcs that aren't construction, each with its drawn
+    /// start and end), the pairs of ends joined by a coincident constraint, and the ends held on a curve by an on
+    /// constraint: the text form's and the nodes' (<see cref="SketchInput.Loose"/>) alike, so the two can't differ.
+    /// </summary>
+    internal static IReadOnlySet<string> LooseOf(IEnumerable<(string Id, Point2D? Start, Point2D? End)> curves,
+        IEnumerable<(string A, string B)> coincident, IEnumerable<string> on)
     {
-        get
+        var profile = curves.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var at = new Dictionary<string, Point2D>(StringComparer.Ordinal);
+        foreach (var (id, (_, start, end)) in profile)
         {
-            var profile = Lines.Where(l => l.Kind is "line" or "arc" && !l.Construction).ToDictionary(l => l.Words[0], StringComparer.Ordinal);
-            var at = new Dictionary<string, Point2D>(StringComparer.Ordinal);
-            foreach (var (id, line) in profile)
+            if (start is { } s0 && end is { } e0)
             {
-                var points = line.Words.Where(w => w.StartsWith('(')).Select(Point).ToList();
-                var (start, end) = line.Kind == "line" ? (points[0], points[1]) : (points[1], points[2]);
-                if (start is { } s0 && end is { } e0)
+                at[id + ".start"] = s0;
+                at[id + ".end"] = e0;
+            }
+        }
+
+        // Which ends are joined to which, and which are held on a curve.
+        var parent = at.Keys.ToDictionary(k => k, k => k, StringComparer.Ordinal);
+        string Root(string k) => parent[k] == k ? k : parent[k] = Root(parent[k]);
+        void Join(string a, string b)
+        {
+            if (parent.ContainsKey(a) && parent.ContainsKey(b))
+            {
+                parent[Root(a)] = Root(b);
+            }
+        }
+
+        foreach (var (a, b) in coincident)
+        {
+            Join(a, b);
+        }
+
+        var keys = at.Keys.ToList();
+        for (var i = 0; i < keys.Count; i++)
+        {
+            for (var j = i + 1; j < keys.Count; j++)
+            {
+                if (Math.Abs(at[keys[i]].X - at[keys[j]].X) < 1e-6 && Math.Abs(at[keys[i]].Y - at[keys[j]].Y) < 1e-6)
                 {
-                    at[id + ".start"] = s0;
-                    at[id + ".end"] = e0;
+                    Join(keys[i], keys[j]);
                 }
             }
+        }
 
-            // Which ends are joined to which, and which are held on a curve.
-            var parent = at.Keys.ToDictionary(k => k, k => k, StringComparer.Ordinal);
-            string Root(string k) => parent[k] == k ? k : parent[k] = Root(parent[k]);
-            void Join(string a, string b)
+        var held = on.Where(parent.ContainsKey).Select(Root).ToHashSet(StringComparer.Ordinal);
+        var left = profile.Keys.ToHashSet(StringComparer.Ordinal);
+        var loose = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            var counts = left.SelectMany(c => new[] { Root(c + ".start"), Root(c + ".end") }).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count());
+            var dangling = left.Where(c => new[] { c + ".start", c + ".end" }.Any(e => counts[Root(e)] < 2 && !held.Contains(Root(e)))).ToList();
+            if (dangling.Count == 0)
             {
-                if (parent.ContainsKey(a) && parent.ContainsKey(b))
-                {
-                    parent[Root(a)] = Root(b);
-                }
+                return loose;
             }
 
-            foreach (var line in Lines.Where(l => l.Kind == "coincident" && l.Words.Count == 2))
+            foreach (var c in dangling)
             {
-                Join(line.Words[0], line.Words[1]);
-            }
-
-            var keys = at.Keys.ToList();
-            for (var i = 0; i < keys.Count; i++)
-            {
-                for (var j = i + 1; j < keys.Count; j++)
-                {
-                    if (Math.Abs(at[keys[i]].X - at[keys[j]].X) < 1e-6 && Math.Abs(at[keys[i]].Y - at[keys[j]].Y) < 1e-6)
-                    {
-                        Join(keys[i], keys[j]);
-                    }
-                }
-            }
-
-            var held = Lines.Where(l => l.Kind == "on" && l.Words.Count >= 2).Select(l => l.Words[0]).Where(parent.ContainsKey).Select(Root).ToHashSet(StringComparer.Ordinal);
-            var left = profile.Keys.ToHashSet(StringComparer.Ordinal);
-            var loose = new HashSet<string>(StringComparer.Ordinal);
-            while (true)
-            {
-                var counts = left.SelectMany(c => new[] { Root(c + ".start"), Root(c + ".end") }).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count());
-                var dangling = left.Where(c => new[] { c + ".start", c + ".end" }.Any(e => counts[Root(e)] < 2 && !held.Contains(Root(e)))).ToList();
-                if (dangling.Count == 0)
-                {
-                    return loose;
-                }
-
-                foreach (var c in dangling)
-                {
-                    left.Remove(c);
-                    loose.Add(c);
-                }
+                left.Remove(c);
+                loose.Add(c);
             }
         }
     }
