@@ -67,11 +67,12 @@ public sealed class EditSweepTests
     /// <summary>The kinds of node added after every node and into every block: a value, a source, steps that carry a
     /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
     /// that take one; and, since F5, each of the four whose base is the shape its selection is of (D4): Fillet, Chamfer,
-    /// Shell and Draft, the last two by faces.</summary>
+    /// Shell and Draft, the last two by faces; and, since F10's review, Join, Intersect and Offset, whose result's kind
+    /// follows what they are given.</summary>
     private static readonly string[] Kinds =
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
-        "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft",
+        "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
     ];
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "merged"];
@@ -198,7 +199,18 @@ public sealed class EditSweepTests
         var common = N("op.intersect", ("target", Ref(drilled)), ("tool", Ref(slab))).WithName("common");
         var top = Sel.Faces(Ref(common), ".GroupBy(Axis.Z).Last()");
         var raised = N("op.extrude", ("profile", top), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(common))).WithName("raised");
-        return Graph.Of(outline, circle, moved, turned, profile, grown, slab, plate, pin, pins, drilled, common, raised);
+
+        // Since F10's review: a list of tools for each Boolean, and of sketches. The pins joined to the plate as studs;
+        // the plate kept inside a block and a disc, both at once; two circles cut from the outline at once.
+        var studded = N("op.join", ("target", Ref(plate)), ("tool", Ref(pins))).WithName("studded");
+        var bounds = N(Flow.List).WithName("bounds").WithBlocks(Block.Of("items",
+            N("part.box", ("length", Mm(50)), ("width", Mm(40)), ("height", Mm(40)), ("origin", Choice("centre"))),
+            N("part.cylinder", ("diameter", Mm(50)), ("height", Mm(40)), ("origin", Choice("centre")))));
+        var trimmed = N("op.intersect", ("target", Ref(studded)), ("tool", Ref(bounds))).WithName("trimmed");
+        var holes = N(Flow.List).WithName("holes").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(-6, 0, 0))),
+                                                                           N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(6, 0, 0)))));
+        var perforated = N("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))).WithName("perforated");
+        return Graph.Of(outline, circle, moved, turned, profile, grown, slab, plate, pin, pins, drilled, common, raised, studded, bounds, trimmed, holes, perforated);
     }
 
     /// <summary>
@@ -333,6 +345,8 @@ public sealed class EditSweepTests
         Assert.Equal(ValueKind.Sketch, Kind("grown"));
         Assert.Equal(ValueKind.Part, Kind("drilled"));
         Assert.Equal(ValueKind.Part, Kind("raised"));
+        Assert.Equal(ValueKind.Part, Kind("trimmed"));
+        Assert.Equal(ValueKind.Sketch, Kind("perforated"));
     }
 
     [Fact]
