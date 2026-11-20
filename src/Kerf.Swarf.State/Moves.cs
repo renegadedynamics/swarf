@@ -106,7 +106,7 @@ public static class Moves
         var (moved, refused, carried) = CarryStep(s.Graph, place, from, last, by, held.Count > 1, mode == MoveMode.Run);
         return moved is null
             ? new MoveOutcome(s, $"{Who(s.Graph, id, held)} {refused}.", [])
-            : Said(Finish(s, moved, id, "there"), id, held, mode == MoveMode.Run ? carried : []);
+            : Said(Finish(s, moved, id, "there", held), id, held, mode == MoveMode.Run ? carried : []);
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ public static class Moves
 
         // Said of "it", the node moved: by its place, a note would number it where it stopped, not where the maker
         // took it from (the review of F4).
-        var outcome = Said(Finish(s, graph, id, "there"), id, held, mode == MoveMode.Run ? carried : []);
+        var outcome = Said(Finish(s, graph, id, "there", held), id, held, mode == MoveMode.Run ? carried : []);
         if (stopped is null || !outcome.Moved)
         {
             return outcome;
@@ -212,7 +212,7 @@ public static class Moves
         }
 
         held = Holding(start.Graph, id, mode, held);
-        return Said(Finish(start, preview, id, "there"), id, held, mode == MoveMode.Run ? CarriedBetween(start.Graph, preview, held) : []);
+        return Said(Finish(start, preview, id, "there", held), id, held, mode == MoveMode.Run ? CarriedBetween(start.Graph, preview, held) : []);
     }
 
     /// <summary>
@@ -419,7 +419,7 @@ public static class Moves
                                       (target == id ? Hint(graph, id, moved) : ""), []);
         }
 
-        return Said(Finish(s, rewritten, id, where), id, held, [.. moving.Where(m => !held.Contains(m))]);
+        return Said(Finish(s, rewritten, id, where, held), id, held, [.. moving.Where(m => !held.Contains(m))]);
     }
 
     /// <summary>
@@ -681,9 +681,10 @@ public static class Moves
     /// <summary>
     /// A plain move finished, its references written again: refused if a node would use something it can't see, or use
     /// something different; else made, one undo step. What a block's owner gives can change (a branch's last node, a
-    /// list's items, a group's shape), and that is asked first, naming each (F4: no move changes a result unsaid).
+    /// list's items, a group's shape), and that is asked first, naming each (F4: no move changes a result unsaid), and
+    /// naming the run where a run moves (<paramref name="held"/>).
     /// </summary>
-    private static MoveOutcome Finish(AppState s, Graph moved, NodeId id, string where)
+    private static MoveOutcome Finish(AppState s, Graph moved, NodeId id, string where, IReadOnlyList<NodeId>? held = null)
     {
         var name = Capital(Called(s.Graph, id));
         if (Invalid(moved, s.Graph) is { } bad)
@@ -704,7 +705,10 @@ public static class Moves
         var state = Commands.Edit(s, graph, id, told);
         return new MoveOutcome(state, null, [.. owners.Select(o => o.Owner).OfType<NodeId>()])
         {
-            Question = told is null ? null : $"Move {Called(graph, id)}? {string.Join("; ", Telling.Will(graph, Registry, told, instead: false))}.",
+            // A run moving is asked about as the run, how many nodes go and which, as the maker is answering for them all.
+            Question = told is null ? null
+                : $"Move {(held is { Count: > 1 } ? $"{held.Count} nodes, the whole run {Called(graph, id)} is in ({string.Join(", ", held.Take(5).Select(h => Called(graph, h)))}{(held.Count > 5 ? ", …" : "")})" : Called(graph, id))}? " +
+                  $"{string.Join("; ", Telling.Will(graph, Registry, told, instead: false))}.",
         };
     }
 

@@ -372,6 +372,22 @@ public sealed class RunMoveTests
     }
 
     [Fact]
+    public void The_question_before_a_run_moves_names_the_run_and_how_many_nodes_it_is()
+    {
+        var plate = Box("plate");
+        var eased = Fillet("eased", plate);
+        var group = Group("parts");
+        var s = State(group, plate, eased);
+        var inside = Moves.In(s, eased.Id, MoveMode.Run);
+        Assert.True(inside.Moved, inside.Refused);
+        Assert.Equal("Move 2 nodes, the whole run eased is in (plate, eased)? parts's shape will be eased instead.", inside.Question);
+
+        // The node alone is still asked about as itself.
+        var boss = Box("boss");
+        Assert.Equal("Move boss? parts's shape will be boss instead.", Moves.In(State(group, boss), boss.Id, MoveMode.Run).Question);
+    }
+
+    [Fact]
     public async Task The_assistants_move_moves_the_one_node_it_names_and_says_what_came_with_it()
     {
         var (plate, eased, softened, boss) = Run3();
@@ -585,7 +601,7 @@ public sealed class RunMoveUiTests
         await Settle(view);
 
         // The group's shape changes: asked first.
-        Assert.StartsWith("Move plate?", ((Avalonia.Controls.TextBlock)Named(view, "BannerText")).Text);
+        Assert.StartsWith("Move 2 nodes, the whole run plate is in (plate, eased)?", ((Avalonia.Controls.TextBlock)Named(view, "BannerText")).Text);
         Named(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
         await Settle(view);
         var graph = view.Store.State.Graph;
