@@ -1291,6 +1291,12 @@ written inline in an argument.
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
   polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
+- *Proposed* (the fix round of the sketch tools, 20 November 2026, for the directing session to settle): **sketch mode is
+  kept true of the graph it's shown with.** What it holds by Kerf's ids (a tool's choice and clicks, the selection, the
+  dimension being typed over) refers to one graph, so whatever replaces the graph under it checks it against the new one
+  in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
+  dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
+  names what its graph hasn't got.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -1834,7 +1840,8 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
 - **Three-point arc:** start, end, then a point it passes through (Kerf's arcs run counter-clockwise, so the arc is
   written from whichever end makes that so). Three in line, or the end on the start, has no arc: the click waits. With
   its ends placed, a typed **Radius** gives the arc of that size through both ends, the shorter way, bulging to the
-  pointer's side, held by a radius dimension; less than half the chord is said.
+  pointer's side, held by a radius dimension; less than half the chord is said, and so is one so large for its ends
+  (over about 125 times the chord) that the arc would be all but straight, with the largest that works.
 - **Centre rectangle:** the centre, then a corner: the rectangle's four lines as a corner rectangle's, a construction
   point at the centre, and Symmetric of two opposite corners about it, so a width or height dimensioned later keeps it
   centred. Typed width and height as a corner rectangle's (Tab between). Four freedoms, two once the centre snaps.
@@ -1847,20 +1854,37 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
   big, which way round. Replaces the six-sided polygon the tool drew.
 - **How an editing tool's change is kept** (`SketchCommands.Commit`): its change is written to the nodes (every entity
   first drawn where the solve put it; new entities placed before the first constraint, so every reference is to a node
-  above it), then solved as the evaluator will. One that would leave a solved sketch failing, holding anything twice,
-  with any warning it didn't have, or where Kerf can't count the freedoms for certain, is refused in the bar in Kerf's
-  words, the sketch as it was: an editing tool never leaves the sketch over-constrained.
-- **Fillet:** a corner (a point where exactly two lines end) or two lines clicked; then a radius, dragged (as far from
-  the corner as the click, the arc meeting each line that far along) or typed. The arc is joined to both lines and
-  Tangent to each, the lines shortened to meet it, its radius held by a dimension, so the sketch keeps the freedoms it
-  had (with the corner joined before). **Nothing is left pointing at the corner that's gone:** the join between the
-  lines is the arc; anything else on either corner end (a dimension to it, a fix) moves to a construction point where
-  the lines' extensions meet (On both lines); and what meant a whole line (its Length, Equal to another line, a Midpoint
-  of it, a point On it within its ends, a Fix of it) moves to a construction line that is the line as it was, its far
-  end joined to the line's, its corner end where the lines' extensions meet, which is then the corner point. So a
-  dimension keeps its value and its meaning, and the bar names each moved by what it holds. A radius that doesn't fit
-  (the largest is the shorter line's reach times tan of half the angle), lines that are parallel, cross, or run on
-  straight, are refused, saying so.
+  above it), then solved as the evaluator will (`SketchCommands.EditRefused`, which tests reach directly). One that
+  would leave a solved sketch failing, holding anything twice, with any warning it didn't have, or where Kerf can't
+  count the freedoms for certain, is refused, the sketch as it was: an editing tool never leaves the sketch
+  over-constrained. So is one whose sketch Swarf couldn't build at all: never kept unjudged. **A refusal is in the
+  maker's words:** first what wasn't done and what to do, each constraint named by what it holds (`Tangent: h and
+  arc1`), never by Kerf's id; Kerf's own words are its detail (`SketchSaid.Detail`), shown as the bar's tip.
+- **What a tool holds between clicks** (what Mirror is to copy, Fillet's corner or first line, a drawing tool's
+  clicks, a size typed for the shape, the selection, the dimension being typed over) is checked against the sketch
+  whenever the graph changes under it, by undo, redo, a reload or an edit from the inspector or an assistant
+  (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): kept where Kerf's id still names the
+  same node (a point, where its entity still has that point), else dropped. A tool that loses what it was working on
+  starts again, said in the bar ("Fillet started again: line2 is no longer in the sketch"); Mirror left nothing to copy
+  goes back to selecting. Nothing in sketch mode asks Kerf for an entity or a point by an id held from an earlier
+  sketch without checking it's there (Kerf throws for one it hasn't got).
+- **Fillet:** a corner (a point where exactly two drawn lines end: construction lines ending there, such as one a
+  fillet kept, are helpers and aren't counted unless nothing else ends there) or two lines clicked; then a radius,
+  dragged (as far from the corner as the click, the arc meeting each line that far along) or typed. The arc is joined
+  to both lines and Tangent to each, the lines shortened to meet it, its radius held by a dimension. With the lines
+  joined at the corner before, the sketch keeps the freedoms it had; two lines that weren't joined are joined through
+  the arc, which holds them more. **Nothing is left pointing at the corner that's gone:** what joined the lines there (a
+  Coincident of their ends, or an On of one's end on the other, said) is the arc's join now; anything else on either
+  corner end (a dimension to it, a fix, a join to a point) moves to a construction point where the lines met, named
+  for them (`bottom_right_corner`), On both lines, two that say the same there kept once; and what meant a whole line
+  (its Length, Equal to another line, a Midpoint of it, a point On it within its ends, a Fix of it) moves to a
+  construction line that is the line as it was (`bottom_as_was`), its far end joined to the line's, its corner end where
+  the lines met, which is then the corner point. So a dimension keeps its value and its meaning. What moved is said in
+  the banner, each by what it held, until dismissed (`SketchLost.Account`), with Undo the fillet, as the bar's words go
+  at the next click. A corner already rounded (clicked where it was, on its arc, or by its two lines) says to change
+  that fillet's radius instead. A radius that doesn't fit (the largest is the shorter line's reach times tan of half the
+  angle), lines that are parallel, cross, or run on straight, are refused, saying so; so is a corner where other than
+  two lines end, in words that read ("three lines end here: a, b and c").
 - **Mirror:** what's selected (a line's end stands for its line; nothing selected is refused, saying what to do), about
   a line clicked or the X or Y axis (a fixed construction line drawn along it). Each copy is held Symmetric to its
   original about the line: a point by Symmetric; a line by both ends; a circle by its centre and Equal. An arc's copy
@@ -1871,18 +1895,31 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
 - **Trim:** a click on a line, arc or circle takes away the piece between the places it's cut by the others
   (construction included), or between a cut and its end. A line or an arc cut on one side of the piece is shortened; on
   both sides, split, the part beyond a new entity held Collinear (or Concentric and Equal) with it, and Fixed instead
-  if the original was fixed whole. A circle becomes the arc left, the same node (its name, and all that held the circle:
+  if the original was fixed whole; what has its meaning at the far end goes with that end to the new part, a tangency
+  to a curve that ends there included (Kerf holds it at the shared point: a rounded rectangle's side, a slot's). A circle becomes the arc left, the same node (its name, and all that held the circle:
   none of it was about ends). A curve cut nowhere goes whole. Each new end is joined where it lands: Coincident at
   another's end (an On that held that end on this curve goes, as the join holds it, said), else On. A curve fixed whole
   isn't joined (the fix holds its new ends where they are; a join would hold them twice), said. **What can't be kept is
   taken away and said:** a constraint or dimension on the end that's gone, a Length, an Equal of lines, a Midpoint, an
-  Arc angle, a point On within the piece taken away; what refers to the end now the new part's is moved to it. Each
+  Arc angle, a point On within the piece taken away, a Distance between lines measured from a start that moved; what
+  refers to the end now the new part's is moved to it. Each
   taken away is named by what it held, its value as written (`Length: h = 40 mm`), never by Kerf's id, in the banner
   until dismissed (`SketchSaid.Lost`, `MainView.ShowLost`), with **Undo the trim**, which undoes it while it's still
   the last change and says so otherwise.
 - **Extend:** a line's or an arc's end nearest the click is carried on, along the line or round the circle, to the
-  nearest thing it meets, and joined there (Coincident at an end, else On). An end something holds, a Length, an Equal,
-  an Arc angle or a Fix of it would be parted from or fight what holds it: refused, naming each by what it holds.
+  nearest thing it meets, construction lines included (a centreline is a wall like any other), and joined there
+  (Coincident at an end, else On). The preview draws the extension to where it will stop and says what it stops at,
+  construction or not (`SketchCommands.ExtendStop`). An end something holds, or what depends on where the ends are (a
+  Length, an Equal of lines, a Midpoint, an Arc angle, a Fix of it, a Distance between lines measured from the start
+  carried on), would be parted from, fight, or quietly move what holds it: refused, naming each by what it holds.
+- **What depends on a curve's extent** (Kerf's `sketching/docs/equations.md`), for Trim and Extend: carrying an end
+  along its line or round its circle keeps the line or circle, so On (not within), Horizontal, Vertical, Parallel,
+  Perpendicular, Collinear, Angle, Tangent (a distance from the line or circle), Symmetric about it, a Distance from a
+  point to it, Concentric, Radius and Equal radii hold as they did, and nothing moves. What reads the ends doesn't: a
+  constraint on the end itself; Length and Equal lengths (|B − A|); Midpoint ((A + B)/2, or an arc's bisector of its
+  ends); Arc angle; a Fix of the whole; a Distance between two lines that aren't parallel, which Kerf measures from the
+  first one's start; and a tangency held at a shared end. Extend refuses each; Trim takes each away and says so, or
+  (the far end of a split) moves it with its end; an On within the ends still holds when an end is carried on.
 - **Not built:** pattern and offset within a sketch. A pattern whose count stays live, or an offset held by one
   dimension, would need a node of their own in the file; without one, a pattern can be held copy by copy (a
   construction line from each point to its copy, Parallel and Equal to one step line whose length is the spacing, an

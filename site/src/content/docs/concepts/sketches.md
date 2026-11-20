@@ -141,15 +141,18 @@ the solve would depend on itself, so that's an error, saying so.
 ## The drawing and editing tools
 
 Each tool shows what its next click will do, dotted, before you click. Each finished shape or change is one step to
-undo, and the bar says what it added. A tool that can't do what you asked says why in the bar, and leaves the sketch
-as it was.
+undo, and the bar says what it added. A tool that can't do what you asked says why in the bar, and what to do instead,
+naming what's in the way by what it holds (**Tangent: h and arc1**), and leaves the sketch as it was; hover over the bar
+for Kerf's own words. If you undo, or change the sketch elsewhere, while a tool is part-way through (a corner chosen to
+round, things chosen to mirror, a shape's first click), what has gone is let go of and the tool starts again, saying so.
 
 ### Three-point arc
 
 Click where the arc starts, where it ends, then a point it passes through: it runs from the first to the second by way
 of the third. With its ends placed, type a radius and press **Enter** for the arc of that radius through both ends,
-bulging towards the pointer, held by a radius dimension. Its ends join what they snap to, as a line's do. (**Arc**, A,
-is the other way: its centre, its start, then its end.)
+bulging towards the pointer, held by a radius dimension. A radius so large for its ends that the arc would be all but
+straight (more than about 125 times the distance between them) is said beside the pointer, with the largest that works.
+Its ends join what they snap to, as a line's do. (**Arc**, A, is the other way: its centre, its start, then its end.)
 
 ![A rectangle in sketch mode, a three-point arc from its top left corner to its top right drawn dotted over the top.](../../../assets/generated/screens/sketch-three-point-arc.png)
 
@@ -177,19 +180,22 @@ four freedoms (two fewer if its centre snapped to a point).
 
 Rounds a corner where two lines meet. Click the corner (or click one line, then the other), then click as far from the
 corner as the arc should start, or type its radius and press **Enter**. The corner becomes an arc tangent to both lines,
-joined to them, the lines shortened to meet it, and its radius held by a dimension. The sketch stays as held as it was.
+joined to them, the lines shortened to meet it, and its radius held by a dimension. If the two lines were joined at the
+corner, the sketch stays as held as it was; two lines that weren't joined are joined through the arc, so they're held
+more than before. You can round every corner of a shape one after another by clicking each.
 
 The old corner has gone, so whatever held it is kept deliberately, never left pointing at nothing:
 
-- The join between the two lines is the arc now.
+- What joined the two lines there (their ends joined, or one's end **On** the other) is the arc's join now.
 - Anything else on the corner point, a dimension to it, say, or a **Fix**, is moved to a construction point where the
-  lines' extensions meet, so the dimension still measures to the corner as it was.
+  lines met, named for them (**bottom_right_corner**), so the dimension still measures to the corner as it was.
 - What meant a whole line (its length, its being equal to another, a point at its middle) is kept on a construction line
-  that is the line as it was, from its far end to that corner. So a 40 mm side whose corner is rounded still has a
-  40 mm construction line beside it, and the dimension still says 40.
+  that is the line as it was (**bottom_as_was**), from its far end to that corner. So a 40 mm side whose corner is
+  rounded still has a 40 mm construction line beside it, and the dimension still says 40.
 
-The bar says what went where. A radius too big for the lines, or two lines that cross or are parallel, is refused,
-saying why.
+What moved where is said in a message above the graph, each by what it held, until you dismiss it, with **Undo the
+fillet** to put the corner back. To change a corner that's already rounded, change its fillet's radius: clicking it with
+Fillet again says so. A radius too big for the lines, or two lines that cross or are parallel, is refused, saying why.
 
 ![A rectangle's bottom right corner about to be rounded, the arc and the shortened sides dotted.](../../../assets/generated/screens/sketch-fillet.png)
 
@@ -208,12 +214,14 @@ part of it twice, so the copy is held by its centre and one end, its sweep left 
 
 Click the piece of a line, arc or circle to take away: it goes up to where the curve crosses its neighbours. A line or
 an arc cut at one side of the piece is shortened; cut at both sides, it's split in two, the part beyond held in line with
-the first (or on the same circle). A circle becomes the arc that's left, keeping its name, its radius and what holds its
-centre. A curve that crosses nothing goes whole. Where a new end lands on what cut it, it's joined there.
+the first (or on the same circle), and what was held at its far end, a tangent arc there included, goes with that end.
+A circle becomes the arc that's left, keeping its name, its radius and what holds its centre. A curve that crosses
+nothing goes whole. Where a new end lands on what cut it, it's joined there. Construction lines cut like any other.
 
 What still means something is kept: a direction, a radius, a point on the line, a dimension to an end that's still
 there (moved to the part that has that end now). What can't mean anything any more is taken away: a constraint on an
-end that has gone, a line's whole length, two lengths made equal, a midpoint, an arc's angle. Each is said by what it
+end that has gone, a line's whole length, two lengths made equal, a midpoint, an arc's angle, a distance between two
+lines measured from a start that moved. Each is said by what it
 held (**Length: h = 40 mm**) in a message above the graph that stays until you dismiss it, with **Undo the trim** to
 put everything back. A curve that's fixed stays fixed, its new ends held where they are rather than joined.
 
@@ -222,8 +230,11 @@ put everything back. A curve that's fixed stays fixed, its new ends held where t
 ### Extend
 
 Click near the end of a line or an arc: it's carried on to the next thing it meets (round its circle, for an arc), and
-joined there. An end something holds can't be carried on without parting it from what holds it, so that's refused,
-naming what holds it, as is a line whose length a dimension holds: take that away first.
+joined there. Construction lines count, so a line can stop at a centreline short of the edge beyond: the preview draws
+the extension as far as it will go and says what it stops at, so you see that before you click. An end something holds
+can't be carried on without parting it from what holds it, so that's refused, naming what holds it; so is a curve whose
+length, middle (a **Midpoint**), arc's angle or whole a constraint or dimension holds, as carrying it on would change
+that, or quietly move what hangs on it: take that away first.
 
 ![A line about to be extended to a wall, the extension dotted.](../../../assets/generated/screens/sketch-extend.png)
 
