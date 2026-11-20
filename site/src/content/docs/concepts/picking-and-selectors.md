@@ -53,7 +53,9 @@ There are seven kinds of step:
 
 "The top edges, but not the hole's rim" is the outer edges of the top face. Several faces are taken together, as the
 region they make: an edge between two of them is inside it, so it is neither an outer edge nor a hole's (the top of a
-box and one side together have six outer edges, not eight). Round some faces and Chain select edges only. Two edges run smoothly into one another where they meet with no corner at all; one a hair off straight is a
+box and one side together have six outer edges, not eight). Of the region's edges, the loop that reaches furthest is
+its outside and the rest are its holes, even where the region isn't flat: the top of a plate taken with a hole's wall
+has the hole's bottom rim as its hole. A hole whose corner touches the edge of a face is still a hole. Round some faces and Chain select edges only. Two edges run smoothly into one another where they meet with no corner at all; one a hair off straight is a
 corner, and the chain stops there. Nearest's point stays where it is in space: move the part, or make it bigger, and
 the nearest may be another edge, so prefer another rule where one fits. Where two are exactly as near the point as
 each other and Nearest keeps only one, that is the node's error, never a guess: give a point nearer the one you mean.
@@ -138,26 +140,36 @@ Even a good selector can select something you didn't expect after a big change. 
 "top edges" now finds eight edges, four of them arcs, rather than four straight ones. Usually that's what you want,
 but not always.
 
-So a selector also remembers **what it selected when made**: how many, what kind, and each edge or face by itself,
-where it was and how big. After a change above, Swarf compares that with **the solid as it is now**: for each edge it
-remembers, it finds the one now most like it, nearest where it was (and, of two at the same place, such as the inside
-corner and the outer edge at a shaft's shoulder, the one nearest its size), among *all* the solid's edges, selected or
-not. If those are exactly what the selector selects now, nothing has changed. If not, its node shows a warning saying
-what changed, such as "This selector now selects 8 edges instead of 4, circle and line instead of line, unlike when it
-was made", or "…the circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm…".
+So a selector also remembers **what it selected when made**: how many, what kind, and each edge or face by itself:
+a point on it, how big it is, how long (or, for a face, its area), and which ways the faces at it face. That last is
+what tells the line where a fillet meets the top from the line where it meets the side, whatever the fillet's radius.
+After a change above, Swarf compares that with **the solid as it is now**: for each edge it remembers, it finds the
+one now like it (the same kind, facing the same ways) nearest where it was, among *all* the solid's edges, selected
+or not. A feature made bigger or smaller is still that feature: a boss given a larger radius, a pocket made longer, a
+fillet's radius changed, don't warn. If those are exactly what the selector selects now, nothing has changed. If not,
+its node shows a warning saying what changed, such as "This selector now selects 8 edges instead of 4, circle and
+line instead of line, unlike when it was made", or "…the circle through (9, 0, 2.5) mm in place of the one through
+(-3, 0, 2.5) mm…" (each named by a point on it).
 
-It looks at where things were in more than one way, and any one of them showing the selection is the same is enough:
-in millimetres as they are (a hole that stays put while the plate grows round it); as a share of the solid's size (the
-top edges of a box made longer); with one end of the solid kept (holes measured from the plate's end); and with the
-solid turned a quarter as a whole (a part laid flat to print). So a pick that slips to an identical hole beside it
-warns, even one added later, while a box made taller, wider or moved, or turned a quarter, doesn't.
+It looks at where things were in every way that could explain the change: in millimetres as they are (a hole that
+stays put while the plate grows round it); as a share of the solid's size (the top edges of a box made longer); with
+one end, or the middle, of the solid kept (holes measured from the plate's end); and with the solid turned a quarter as
+a whole (a part laid flat to print). So a pick that slips to an identical hole beside it warns, even one added later,
+while a box made taller, wider or moved, or a part turned a quarter, doesn't.
+
+**Where the change could mean more than one thing, it says so.** Grow a plate with a row of holes measured from its
+left end by exactly two holes' spacing, and each hole now stands where the hole two along was: measured from the left
+end it is one hole, from the middle another. Swarf can't tell which you meant, so it warns: "This may not be what was
+chosen: the part changed in a way that fits more than one of its edges, so which was meant can't be told", and marks
+each hole it could be. The same happens to a part that is the same every way round, turned. Check the selection, and
+remember it if it's right; a selector of the whole row, which only one reading explains, doesn't warn.
 
 Where a selection has changed, the view marks it, when the node is selected: what it selects now, drawn solid in the
 warning's colour, and where each edge it no longer selects was when it was made, drawn dashed and fainter at that
-point, with a legend saying which is which.
+point, and where the change can't be told, each edge it could be, with a legend saying which is which.
 
 Two cases to know: a part turned by some other angle than a quarter warns, since every edge has moved; and a selector
-of more than 64 edges or faces remembers only the box round them all, which warns at more changes than one that
+of more than 256 edges or faces remembers only the box round them all, which warns at more changes than one that
 remembers each. Check it, and remember it if it's right.
 
 When you see the warning, look at what the selector selects now. If it's right, click **Remember this selection** in
@@ -169,11 +181,14 @@ Every selector remembers this, however it was made: from picks, from the palette
 it selected in the model as it stood when the selector was made, so an edit made straight afterwards can't slip a
 different selection in: cut a hole above a fillet of the top edges, and the fillet warns that it now rounds five edges
 where it rounded four. Remembering the first time isn't an edit: there is nothing to undo, and a file you only opened
-isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see.
-In a function, it remembers what it selects with the function's **reference case**: its inputs' defaults where every
-input has one, otherwise its first call. Its node shows the warning whichever call you are looking at, saying which
-case it is about ("With Ease's defaults, this selector now selects…"), and **Remember this selection** there remembers
-what it selects in that case, and says so.
+isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see,
+and which pass that was; it is then checked at that pass, so giving the loop one more pass doesn't warn. If the loop
+now runs fewer passes, it is checked at the last, and the warning says which pass it speaks of ("In pass 2, the last the
+loop runs, …"). In a function, it remembers what it selects with the function's **reference case**: its inputs'
+defaults where every input has one, otherwise its first call. Its node shows the warning whichever call you are
+looking at, saying which case it is about ("With Ease's defaults, this selector now selects…"), and **Remember this
+selection** there remembers what it selects in that case, and says so. If the first call is never reached (it sits in
+a branch not taken), that case can't be worked out: the node says so, and nothing is remembered until it can be.
 
 If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
 soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing

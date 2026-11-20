@@ -104,12 +104,16 @@ public static class McpTools
         left out of the result, and the reply says nothing uses it. shape= is refused. An Edges or a Faces node is a
         named selector (select=edges(@plate: .ParallelTo(Axis.Z))), used by name (edges=@uprights). A selector is
         printed exactly as it is read, so what a reply shows can be set back, and setting it back as printed changes
-        nothing. It remembers what it selected when it was first worked out, edge by edge (each one's type, place and
-        size), and is checked against the shape as it is now (in a function's body, with the function's reference
-        case: the defaults if every input has one, else the first call; its warning is said whichever call is
-        previewed, naming that case): if a change above makes it select something different, its node warns
-        (swarf.selection-changed, saying what is selected in place of what; a box made longer, holes kept where they
-        are or dimensioned from an end, a part moved or turned a quarter, don't); look (`picture`, `describe`), and if the
+        nothing. It remembers what it selected when it was first worked out, edge by edge (each one's type, a point on
+        it, its size, its length or area, and which ways the faces at it face), and is checked against the shape as it
+        is now (in a function's body, with the function's reference case: the defaults if every input has one, else the
+        first call, said where that call isn't reached; its warning is said whichever call is previewed, naming that
+        case; in a loop's body, at the pass it was remembered at, the last, so one more pass doesn't warn): if a change
+        above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
+        place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
+        changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
+        holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
+        never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
         it remembered 4). Nothing else replaces what a selector remembers. edges(@plate: unset) is a selector with
         no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged

@@ -1218,10 +1218,14 @@ written inline in an argument.
        remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector
        it was, and keeps what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other
        steps it is another selector, owed anew.
-    6. **In a loop's body, the last pass.** The evaluator says what each selector gave, by where it is written
-       (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a loop's body
-       each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the inspector's count
-       and "Show what it selects" all read that, and none works a selector out again from its shape. A function's
+    6. **In a loop's body, the pass it was remembered at.** The evaluator says what each selector gave, by where it is
+       written (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a
+       loop's body each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the
+       inspector's count and "Show what it selects" all read that, and none works a selector out again from its shape.
+       So a body's selector remembers the last pass, the one shown, and its `expect` says which (`"pass"`, from 0,
+       present only there); it is checked at that pass, or at the last where the loop now runs fewer, and every later
+       pass says what that pass said, naming it ("In pass 2, where it was remembered, …"). Changed with the second
+       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction. A function's
        reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
        format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
        nothing calls it, whichever call is looked at.
@@ -1275,7 +1279,13 @@ written inline in an argument.
     **Of** keeps the edges so far that are round its faces, taken together as the region they make (with the review
     of F7): all their edges, each once; the region's outside boundary; or the edges round its openings. An edge between
     two of the faces, or a face's seam, is inside the region, in neither of the last two ("the top edges but not the
-    hole's rim" is the top face's outer loop; a box's top and side together have six outer edges, not eight). Its faces are **a selector of their own**,
+    hole's rim" is the top face's outer loop; a box's top and side together have six outer edges, not eight). The
+    loops go by the faces' topology (with the second review of F7, which found shared end points merging a hole that
+    touches the outside at a corner, and 3D boxes calling a hole's bottom rim outside where the top and the hole's wall
+    are taken together): the boundary is the edges just one of the faces has, once; its loops follow shared vertices,
+    two of one face's edges joining only within one of its wires, two of different faces only where those faces meet
+    at the vertex through edges between them; and in each region the loop of greatest extent (the diagonal of the box
+    round it), and any as great, is the outside, the rest openings, whether the region is flat or not. Its faces are **a selector of their own**,
     an argument like any other, of the same solid (faces of another are the selector's error, not an empty
     selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
     owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
@@ -1295,35 +1305,52 @@ written inline in an argument.
     writes `.ParallelTo(@pivot)`; the export writes the axis's own C#.
   - **`expect` remembers each element, and is checked against the shape as it is now** (`Expectation.Elements`,
     `Element`, `Extent`; as changed with the review of F7, 20 November 2026, which found the first build's margins let a
-    different selection pass four ways and warned at ordinary changes). Stored is only what was: the shape's box,
-    `shape`, once; and for a selection of up to 64, each element's geometry type, `at` (its box's centre) and `size`
-    (its box's extent along X, Y and Z), in millimetres, each on a line of its own. Throughout `expect`, `at` and `size`
-    mean exactly that. Beyond 64, no element is held, and `box` (the box round them all) stands in their place; an
-    `expect` holding both, or neither, is refused, as is anything unknown:
+    different selection pass four ways and warned at ordinary changes, and again with its second review, which found
+    ambiguity resolved to silence and ordinary feature edits warning). Stored is only what was: the shape, once, as
+    `shape`: its box (`centre`, `size`) and `mean`, the mean of its vertices' places, which turns with the part and so
+    tells which quarter turn it made; and for a selection of up to 256, each element, on a line of its own: its geometry
+    `type`; `at`, a point on it (an edge's midpoint by length; the point of a face nearest the centre of its box);
+    `size`, its box's extent; `measure`, its length or area; and `facing`, a face's outward normal at `at`, or those of
+    the faces an edge lies between (none for a sketch's edge), each once, in order. Throughout `expect`, `centre` is a
+    box's centre, `size` a box's extent, and `at` a point on an element. Beyond 256, no element is held, and `box` (the
+    box round them all, `centre` and `size`) stands in their place; an `expect` holding both, or neither, is refused, as
+    is anything unknown or missing, a facing that isn't directions of length 1, or a face facing other than one way:
 
     ```json
-    "expect": { "count": 2, "types": ["circle"], "shape": {"at": [0, 0, 0], "size": [200, 50, 5]},
+    "expect": { "count": 2, "types": ["circle"], "shape": {"centre": [0, 0, 0], "size": [200, 50, 5], "mean": [0, 0, 0]},
                 "elements": [
-                  {"type": "circle", "at": [0, 0, 2.5], "size": [6, 6, 0]},
-                  {"type": "circle", "at": [15, 0, 2.5], "size": [6, 6, 0]}
+                  {"type": "circle", "at": [-3, 0, 2.5], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]},
+                  {"type": "circle", "at": [12, 0, 2.5], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]}
                 ] }
     ```
 
-    **It warns** (`swarf.selection-changed`) when the count or the types differ; or when the remembered elements
-    aren't given back by the shape as it is now: the selection is the same if, in some frame, every remembered
-    element's best match among **all** the shape's elements of its type (selected or not) is selected, each a different
-    one, and alike in size to what it maps to (within a half). The best match is the nearest the place it maps to; of
-    several at that one place, the nearest in size (the two circles at a stepped shaft's shoulder). The frames: millimetres as they are, and fractions of the shape's box, in
-    each of which the match must also be plain (no other like it within twice the distance); and frames that count
-    only where they carry every element exactly onto one like it: an end, the centre or the fraction of the box kept
-    along each axis, and, where the box's sizes are those it had in another order, the quarter turns that carry them so.
-    Beyond 64, it warns when the box round the selection isn't what it was in any of those frames (to a hundredth of
-    the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a look-alike added
-    later, or one that shares a centre, warns; holes kept in place or dimensioned from an end, top edges at any length,
-    a part moved or turned a quarter as a whole, don't. Said plainly: a part turned by any other angle warns, and is
-    remembered anew; so does a half turn of a part about its own box's axis, indistinguishable from a swap on a
-    symmetric part. What it says names, for each remembered element not given back, where it was and what is selected
-    in its place, and never that an element moved.
+    **It warns** (`swarf.selection-changed`) when the count or the types differ, or when the remembered elements
+    aren't given back by the shape as it is now. **Every frame** that could explain the change is worked out: millimetres
+    as they are; fractions of the shape's box; and frames that count only where they carry every element exactly onto
+    one like it, an end, the centre or the fraction of the box kept along each axis. Where the box's sizes are those it
+    had in another order and a quarter turn about its centre carries the vertices' mean too, the part was turned as a
+    whole, and the turns that fit are the only frames. In a frame, an element's best match is, of all the shape's
+    elements **like** it (its type, facing the same ways within 10° once turned with the frame), the one nearest the
+    place it maps to; of several at one place, the nearest in measure. Size is no veto: a feature resized is still that
+    feature. A frame **explains** the change where each remembered element's best match is a different element, exactly
+    at its place (the exact frames) or **clear** (the other two: along the line between it and any other like it, the
+    place is less than half as far from it, so what both moved by together, a radius changed, say, doesn't count). If
+    no frame explains it, it differs. If those that do all name the same elements, it is the same exactly when those are
+    what is selected; otherwise it says what is selected in place of what. **If frames that each explain it name
+    different elements, it warns that this may not be what was chosen** ("the part changed in a way that fits more than
+    one of its edges, so which was meant can't be told"), marking each element it could be (`PlaceSource.Candidate`).
+    Ambiguity is loud: a row of holes dimensioned from one end on a plate grown by two pitches warns for every hole
+    picked alone, the true one too, since geometry can't tell which was meant; so does a part the same each way round,
+    turned. Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
+    hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
+    look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
+    length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
+    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
+    of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
+    then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
+    2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
+    costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
+    looks.
   - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
     remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
     and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
@@ -1331,7 +1358,9 @@ written inline in an argument.
     dashed and quieter; never colour alone, a legend line for each ("…: what its selector selects now, unlike when it
     was made", "…: where that selection was when its selector was made"), in both themes; the inspector lists them
     under "Then and now". (C24's marks, and its rule of never colour alone, carry them: `PlaceSource.WasSelected` and
-    `NowSelected` are two more sources beside Named and Given.)
+    `NowSelected` are two more sources beside Named and Given.) Where the change fits more than one reading, each
+    element it could be is marked too, solid (`PlaceSource.Candidate`: "…: what the change fits as well: which was
+    meant can't be told").
   - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
     selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
     otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
@@ -1345,7 +1374,12 @@ written inline in an argument.
     (`SelectionValue.ReferenceCase`) and says so beside the button ("It remembers what it selects with Ease's defaults,
     whichever call is previewed."); the tool `remember` says it in its reply ("remembered anew with Ease's defaults:
     …"). What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults). A
-    function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed.
+    function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed. Nor
+    can one whose first call the graph's run doesn't reach (in a branch not taken, a loop of no passes): it has no
+    inputs, and the defaults, some missing, are another case. That is said on the body's selectors, whichever call is
+    previewed (`swarf.selection-unchecked`: "As Ease is first called, by flat, it can't be worked out …"), they are not
+    checked against what they remember, and nothing is paid or remembered from it (`SelectionValue.Unreached`; the
+    second review of F7 found the defaults worked out and named as the call).
   - **No selection is chosen for the maker** (D7). A new Fillet, Chamfer, Shell or Draft, a new Edges or Faces node,
     an input's "A selector", and an assistant's `add` that gives no selector all get a selector of the node before
     (D2's rule 1) with **no rule**, which F5 already shows as `swarf.nothing-chosen` (or a missing input). A node made

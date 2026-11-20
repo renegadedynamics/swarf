@@ -143,15 +143,22 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   nothing. Setting one with another shape or other steps makes another selector, and the reply says what it selects
   (`edges selects 4 edges, and remembers them.`), and what the one it replaced remembered where that differs
   (`…, and remembers them, where it remembered 4.`): if you didn't mean to accept that change, undo.
-- **It remembers what it selected when it was made,** in the graph as it stood then, edge by edge (each one's type,
-  place and size), and is checked against the solid as it is now: each remembered edge's best match among all the
-  solid's edges must be one selected. If a change above makes it select something different (a different count or
-  kind, or another edge in place of one), its node warns (`swarf.selection-changed`: "5 edges instead of 4", "the
-  circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm"). A box made taller, wider or moved, holes kept in
-  place or measured from an end, a part turned a quarter, don't warn; a part turned by another angle does. In a
-  function's body it remembers what it selects with the function's reference case (its inputs' defaults if every
-  input has one, else its first call); its warning is said whichever call is previewed, naming that case, and
-  `remember` there remembers that case's selection, and says so. Look at it (`swarf render`, `swarf describe`); if the new
+- **It remembers what it selected when it was made,** in the graph as it stood then, edge by edge (each one's type, a
+  point on it, its size, its length or area, and which ways the faces at it face), and is checked against the solid
+  as it is now: each remembered edge's best match among all the solid's edges like it (the same type, facing the same
+  ways) must be one selected. If a change above makes it select something different (a different count or kind, or
+  another edge in place of one), its node warns (`swarf.selection-changed`: "5 edges instead of 4", "the circle
+  through (9, 0, 2.5) mm in place of the one through (-3, 0, 2.5) mm"). A box made taller, wider or moved, holes kept
+  in place or measured from an end, a radius or a pocket changed, a part with one way round turned a quarter, don't
+  warn; a part turned by another angle does. **Where the change fits more than one reading, it says so and never
+  guesses:** "This may not be what was chosen: the part changed in a way that fits more than one of its edges" (a row
+  of holes from one end, the plate grown by two pitches; a part the same each way round, turned). Check it, and
+  `remember` it if it's right. In a loop's body it remembers the last pass and which pass that was, and is checked at
+  that pass, so one more pass doesn't warn; fewer, and it is checked at the last, saying which pass. In a function's
+  body it remembers what it selects with the function's reference case (its inputs' defaults if every input has one,
+  else its first call; if that call is never reached, it says the case can't be worked out and remembers nothing); its
+  warning is said whichever call is previewed, naming that case, and `remember` there remembers that case's
+  selection, and says so. Look at it (`swarf render`, `swarf describe`); if the new
   selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
   `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
   selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.
