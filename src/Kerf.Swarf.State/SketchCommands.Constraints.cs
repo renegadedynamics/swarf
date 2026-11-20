@@ -380,6 +380,10 @@ public static partial class SketchCommands
     /// <para>What Swarf infers (a click's joins and directions, a point dropped on another) is only ever added as it is,
     /// and only where it leaves no warning behind: never substituted, never taking anything away, so a click or a drop adds
     /// exactly what its preview showed. One that isn't clean is refused, saying why (<see cref="Unclean"/>).</para>
+    /// <para>Where Kerf says it can't count the freedoms for certain (<c>sketching.ambiguous</c>, before or after: curves
+    /// that only just touch), nothing clever is done: what the maker chose is neither substituted, nor takes anything
+    /// away, nor is refused as already holding, but added as chosen, Kerf's warnings standing, said; and nothing inferred
+    /// is offered. A clash, which fails the solve outright, is still refused.</para>
     /// <para>Kerf tells the two kinds of redundancy apart only in its message's words ("is partly redundant (1 of its 2
     /// equations)"), so they're told apart here by what Kerf counts, the degrees of freedom: a wholly redundant constraint
     /// leaves them as they were. <paramref name="with"/> is added first (a shape's own lines, the inferences before this
@@ -405,6 +409,16 @@ public static partial class SketchCommands
             return fine with { Refused = refusal };
         }
 
+        // Kerf can't count the freedoms here for certain (sketching.ambiguous, before or after): nothing clever. What the
+        // maker chose is added as chosen, Kerf's warnings standing, said; nothing is inferred.
+        if (Uncertain(before, after))
+        {
+            return !chosen ? fine with { Refused = CantCount }
+                : Redundant(after) > Redundant(before) || Ambiguous(after) is not null
+                    ? fine with { Said = $"; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand. Kerf: {Ambiguous(after) ?? Ambiguous(before)}" }
+                    : fine;
+        }
+
         if (!chosen)
         {
             // Inferred: as it is, and only with no warning left that wasn't there before.
@@ -422,7 +436,7 @@ public static partial class SketchCommands
 
         // Part of it already holds, and the rest takes away a freedom. Holds as well as it would, with no redundancy left:
         // what's wanted of a constraint added in its place, or of the sketch with one taken away.
-        bool Clean(SketchView? v) => v is not null && !v.State.StartsWith(NotSolved, StringComparison.Ordinal) &&
+        bool Clean(SketchView? v) => v is not null && !v.State.StartsWith(NotSolved, StringComparison.Ordinal) && Ambiguous(v) is null &&
                                      Redundant(v) <= Redundant(before) && v.Solution.DegreesOfFreedom == after.Solution.DegreesOfFreedom;
         if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, [], [.. with, weaker])))
         {
@@ -452,9 +466,18 @@ public static partial class SketchCommands
     }
 
     // Why an inferred constraint isn't added, besides a clash and its holding already (Compare): part of it holds already
-    // (Kerf would warn it's partly redundant), or it would leave another warning.
+    // (Kerf would warn it's partly redundant), it would leave another warning, or Kerf can't count the freedoms for certain.
     private const string PartlyHolds = "part of it already holds";
     private const string LeavesWarning = "it would leave a warning";
+    private const string CantCount = "Kerf can't count the freedoms here for certain";
+
+    private const string AmbiguousCode = "sketching.ambiguous";
+
+    // Kerf's words where it says it can't count a solve's freedoms for certain (curves that only just touch), or null.
+    private static string? Ambiguous(SketchView v) => v.Solution.Issues.FirstOrDefault(i => i.Code.Value == AmbiguousCode)?.Message;
+
+    // Whether Kerf says so of either solve, the sketch before a change or after it.
+    private static bool Uncertain(SketchView before, SketchView after) => Ambiguous(before) is not null || Ambiguous(after) is not null;
 
     /// <summary>
     /// Why an inferred constraint wasn't added (<see cref="Judge"/>'s refusal), in a few words for the preview, with what the
@@ -465,6 +488,7 @@ public static partial class SketchCommands
         refused.StartsWith(AlreadyHolds, StringComparison.Ordinal) ? null
         : refused.StartsWith(CantSolve, StringComparison.Ordinal) ? "Moved, not joined: it would clash with what holds it"
         : refused == PartlyHolds ? $"Moved, not joined: part of it holds already. Choose {name} to add it"
+        : refused == CantCount ? $"Moved, not joined: Kerf can't be sure of it here. Choose {name} to add it"
         : $"Moved, not joined: it would leave a warning. Choose {name} to add it";
 
     // How many of each kind of warning a solve has.
@@ -484,7 +508,9 @@ public static partial class SketchCommands
             return ($"{CantSolve}{after.State[NotSolved.Length..].Trim()}", false);
         }
 
-        if (!solved || Redundant(after) <= Redundant(before))
+        // Where Kerf says it can't count the freedoms for certain (curves touching at a point), what it counts can't say
+        // a change only repeats what holds: nothing is refused for that, nor judged partly redundant.
+        if (!solved || Uncertain(before, after) || Redundant(after) <= Redundant(before))
         {
             return (null, false);
         }

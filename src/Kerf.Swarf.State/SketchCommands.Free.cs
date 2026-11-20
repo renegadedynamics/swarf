@@ -33,13 +33,19 @@ public static partial class SketchCommands
             return new("Nothing drawn yet", "Nothing drawn yet: draw with Line, Rectangle, Circle or another tool, then hold it with constraints and dimensions.", false, 0);
         }
 
-        return n switch
+        SketchFreedom counted = n switch
         {
             < 0 => new("Freedom not counted", "Kerf didn't count the degrees of freedom left for this solve, so what's free can't be said.", true, 0),
             0 => new("Fully constrained", "Fully constrained: nothing can move. Every size and place is held.", false, 0),
             _ => new($"{n} free", $"Not fully constrained: {n} degree{(n == 1 ? "" : "s")} of freedom left. Click to select what can still move, " +
                                   "and see which ways.", false, n),
         };
+
+        // Kerf counts the freedoms where curves only just touch, but says it can't be certain of them: said, never shown as
+        // if it were sure.
+        return n >= 0 && Ambiguous(view) is { } unsure
+            ? counted with { Label = $"{counted.Label}, not certain", Tip = $"{counted.Tip} Kerf can't count them here for certain: {unsure}" }
+            : counted;
     }
 
     /// <summary>
@@ -65,7 +71,7 @@ public static partial class SketchCommands
 
         if (freedom.Free == 0)
         {
-            var words = freedom.Problem || freedom.Label == "Nothing drawn yet" ? freedom.Tip : "Nothing is free: the sketch is fully constrained.";
+            var words = freedom.Problem || freedom.Label == "Nothing drawn yet" || Ambiguous(view) is not null ? freedom.Tip : "Nothing is free: the sketch is fully constrained.";
             return s with { Sketching = Said(m, words, freedom.Problem) };
         }
 

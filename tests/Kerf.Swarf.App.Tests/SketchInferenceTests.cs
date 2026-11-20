@@ -191,6 +191,19 @@ public sealed class SketchInferenceTests
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 
+    /// <summary>Where Kerf can't count the freedoms for certain (a point where two fixed circles touch), nothing is inferred:
+    /// a point clicked on it isn't offered a join, nor joined.</summary>
+    [Fact]
+    public async Task Where_Kerf_cant_count_the_freedoms_for_certain_nothing_is_inferred()
+    {
+        var store = await Drawing(SketchTool.Point, "circle a (0, 0) 10\nfix a\ncircle b (20, 0) 10\nfix b\npoint p (10, 0)\non p a\non p b");
+        Assert.Empty(Words(store, 10.1, 0.1));
+        await Click(store, 10.1, 0.1);
+        var text = Text(store.State);
+        Assert.Contains("point point1", text);
+        Assert.DoesNotContain("point1 ", text.Split('\n').Where(l => !l.StartsWith("point ", StringComparison.Ordinal)).Aggregate("", (a, l) => a + l + "\n"));
+    }
+
     /// <summary>A rectangle's corner is two lines' ends, joined: dragged onto a fixed point and let go, it's joined to that
     /// point, shown before the drop. Its partner end, always where it is, was the nearest thing to snap to, and joining it
     /// again was redundant, so nothing was ever joined.</summary>

@@ -204,7 +204,7 @@ public static partial class SketchCommands
     public static IReadOnlyList<string> InferenceWords { get; } =
     [
         "M Midpoint", "On", "+ Origin", "● Centre", "● End", "● Point", "H Horizontal", "V Vertical", "⊥ Perpendicular", "∥ Parallel", "T Tangent",
-        .. new[] { "Coincident", "On", "Midpoint", "Fix" }.SelectMany(name => new[] { CantSolve, PartlyHolds, LeavesWarning }.Select(why => Unclean(why, name)!)).Distinct(),
+        .. new[] { "Coincident", "On", "Midpoint", "Fix" }.SelectMany(name => new[] { CantSolve, PartlyHolds, LeavesWarning, CantCount }.Select(why => Unclean(why, name)!)).Distinct(),
     ];
 
     /// <summary>What a click is inferred to be on, in a few words with its symbol, or null if it's on nothing.</summary>

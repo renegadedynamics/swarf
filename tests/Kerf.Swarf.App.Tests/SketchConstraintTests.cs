@@ -311,6 +311,36 @@ public sealed class SketchConstraintTests
         Assert.Equal("On: p on l is in the sketch already, so nothing was put back.", twice);
     }
 
+    // A point on two fixed circles that touch: Kerf counts its freedoms to second order (none), but says it can't be sure
+    // of them, as a change smaller than its tolerance could give two such points or none (sketching.ambiguous).
+    private const string Touching = "circle a (0, 0) 10\nfix a\ncircle b (20, 0) 10\nfix b\npoint p (10, 0)\non p a\non p b";
+
+    /// <summary>
+    /// Where Kerf can't count the freedoms for certain, nothing clever: Fix on the point where two circles touch isn't
+    /// refused as already holding (which the count would say), nor stands in for anything or takes anything away. It's
+    /// added as chosen, Kerf's warnings standing, and the bar says so; the count in the bar says it's not certain.
+    /// </summary>
+    [Fact]
+    public async Task Where_Kerf_cant_count_the_freedoms_for_certain_a_constraint_is_added_as_chosen()
+    {
+        var store = await Sketching(Touching);
+        var node = store.State.Graph.Nodes[0].Id;
+        Assert.Contains(SketchView.Of(store.State, node)!.Solution.Issues, i => i.Code.Value == "sketching.ambiguous");
+        Assert.EndsWith(", not certain", SketchCommands.Freedom(SketchView.Of(store.State, node)!).Label);
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
+        await store.Settle();
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.False(said.Problem, said.Text);
+        Assert.StartsWith("Fix added; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand.", said.Text);
+        Assert.Empty(said.Taken);
+        var text = Text(store.State);
+        Assert.EndsWith("\nfix p", text);
+        Assert.Contains("on p a", text);
+        Assert.Contains("on p b", text);
+    }
+
     /// <summary>A constraint wholly redundant is still refused, and what's said is true: it takes away nothing, as what's
     /// there holds it already.</summary>
     [Fact]
