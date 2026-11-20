@@ -472,11 +472,15 @@ What a selector is owed has an identity in the graph in memory, never in the fil
 every change that keeps it (its shape's reference followed when a step takes its place, a copy) and is made anew by
 every change that makes another selector of it, so a rule changed while the answer was on its way is never paid the
 old rule's answer. A debt is paid **at each place it is written**: where two places in the graph that pays hold the
-same debt (a copy and its original, the copy's shape another solid), each is paid from its own selection, and a copy
-that turns up at a new place while the debt is still owed is owed by its own graph in turn. What was paid is shared
-only with a graph that arrives later holding the selector at a place no shown graph held it at (a node pasted from
-before the fill), which is given what the debt was first paid, and warns if its own selection differs (the third
-review of F5: paid once, the copy remembered what the original selected).
+same debt (a copy and its original, the copy's shape another solid), each is paid from its own selection (the third
+review of F5: paid once, the copy remembered what the original selected). A place first seen while its debt is still
+waiting, or already paid, at an earlier place, and whose selector is the same selector there (the same `of`,
+resolving to the same node, and the same steps), waits for that earlier answer and is given its payment: a copy made,
+or a node cut and pasted, after an edit and before the answer arrived, and a node pasted from before the fill. It
+then warns, as any selector does, if what it selects in its own graph differs (the fourth review of F5: owed by its
+own graph, a copy made after a Cut moved its original remembered the cut's five edges in silence, where a copy made
+after the answer carried four and warned). A copy whose `of` was followed to another shape (a group duplicated with
+its own solid inside, a paste onto another solid) is a different selection, and is owed by its own graph in turn.
 
 **A reference followed keeps the debt; a shape chosen is another selector.** Every change that follows a selector's
 reference to where an edit moved it keeps its debt, and what it remembers: a step taking its shape's place (D2.3),

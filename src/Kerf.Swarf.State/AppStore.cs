@@ -148,6 +148,13 @@ public sealed class AppStore
     //
     // A debt is a selector's Owed at a place where it is written (a node and the way through its arguments): a copy
     // and its original share an Owed, and are each paid their own selection where both are in the graph that pays.
+    // A place first seen while the debt is still waited for, or already paid, at an earlier place, and holding the same
+    // selector there (the same shape, by the same reference, and the same steps), is the same selection: a copy, or a
+    // node cut and pasted, before the answer arrived. It waits for that earlier answer and is given its payment, and
+    // warns, as any selector does, if it selects otherwise in its own graph; were it owed by its own graph instead, a
+    // copy made after an edit and before the answer would remember the edit's selection in silence. A copy whose shape
+    // was followed to another (a group duplicated with its solid inside, a paste onto another solid) is another
+    // selection, and is owed by its own graph.
     //
     // How: when a graph becomes the shown one, each debt in it that no earlier shown graph held is new, and the graph
     // is queued (_owing) for one evaluation of its own, whole, that no later edit cancels (the evaluator shares its
@@ -208,13 +215,33 @@ public sealed class AppStore
     private Owing? _patient;
 
     // A debt: at each place it has been seen in a shown graph, the evaluation it waits on (null once that answered
-    // without paying it: it floats), and what each place was paid; and the first paid, for a place it turns up at
-    // later (a node pasted from before the fill).
+    // without paying it: it floats), and what each place was paid; the selector each place has been seen holding, to
+    // know a place that turns up later holding the same one; and for such a place, the place it is paid as.
     private sealed class Debt
     {
         public Dictionary<SelectorPlace, Owing?> Waits { get; } = [];
         public Dictionary<SelectorPlace, Core.Selection.Expectation> Paid { get; } = [];
-        public Core.Selection.Expectation? First { get; set; }
+        public Dictionary<SelectorPlace, List<Same>> Seen { get; } = [];
+        public Dictionary<SelectorPlace, SelectorPlace> Leaders { get; } = [];
+
+        public bool Knows(SelectorPlace place) => Waits.ContainsKey(place) || Paid.ContainsKey(place);
+
+        public void See(SelectorPlace place, Same same)
+        {
+            if (!Seen.TryGetValue(place, out var seen))
+            {
+                Seen[place] = seen = [];
+            }
+
+            if (!seen.Any(s => s.Is(same)))
+            {
+                seen.Add(same);
+            }
+        }
+
+        // The places still known to the ledger that have held this same selector: the paid ones first.
+        public IEnumerable<SelectorPlace> Like(Same same) =>
+            Seen.Where(e => Knows(e.Key) && e.Value.Any(s => s.Is(same))).Select(e => e.Key).OrderBy(p => Paid.ContainsKey(p) ? 0 : 1);
 
         public bool Pending(SelectorPlace place) =>
             !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is { GivenUp: false };
@@ -223,6 +250,16 @@ public sealed class AppStore
             !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var waits) && ReferenceEquals(waits, owing);
 
         public bool Floats(SelectorPlace place) => !Paid.ContainsKey(place) && Waits.TryGetValue(place, out var owing) && owing is null;
+    }
+
+    // What makes two places that share a debt the same selection: the shape it is of, by the same reference, its steps,
+    // and the function whose body it is in (an input's name means that function's input, and no other's).
+    private readonly record struct Same(Argument Of, Core.Selection.SelectorSteps? Steps, string? Function)
+    {
+        public static Same At(Graph graph, SelectorPlace place, Selector selector) =>
+            new(selector.Of, selector.Steps, Tree.FunctionOf(graph, place.Node)?.Id);
+
+        public bool Is(Same other) => Literals.Same(Of, other.Of) && Equals(Steps, other.Steps) && Function == other.Function;
     }
 
     private sealed class Owing(Graph graph)
@@ -236,11 +273,23 @@ public sealed class AppStore
     }
 
     // What the ledger pays a selector owed at a place: what that place was paid; or, at a place no shown graph has held
-    // it at, what the debt was first paid. Nothing for a place still waiting, or floating: it is paid as it is there.
-    private Core.Selection.Expectation? PaidAt(Owed owed, SelectorPlace place) =>
-        _debts.TryGetValue(owed, out var debt)
-            ? debt.Paid.TryGetValue(place, out var paid) ? paid : debt.Waits.ContainsKey(place) ? null : debt.First
-            : null;
+    // it at, what was paid at a place that held the same selector (see the notes above). Nothing for a place still
+    // waiting, or floating: it is paid as it is there; nor for another selection, which its own graph pays.
+    private Core.Selection.Expectation? PaidAt(Graph graph, SelectorPlace place, Selector selector)
+    {
+        if (!_debts.TryGetValue(selector.Owed, out var debt))
+        {
+            return null;
+        }
+
+        if (debt.Paid.TryGetValue(place, out var paid))
+        {
+            return paid;
+        }
+
+        return debt.Waits.ContainsKey(place) ? null
+            : debt.Like(Same.At(graph, place, selector)).Where(debt.Paid.ContainsKey).Select(like => debt.Paid[like]).FirstOrDefault();
+    }
 
     /// <summary>
     /// A graph with what this store has paid given to the selectors in it that are still owed it: for a graph made
@@ -250,31 +299,68 @@ public sealed class AppStore
     public Graph Filled(Graph graph) => Selectors.Filled(graph, PaidAt);
 
     // A graph that has just become the shown one: each debt in it that no earlier shown graph held is owed this
-    // graph's evaluation, and the graph is queued for it. (What the store has paid was given to it on its way in, so
-    // what it still owes is unpaid.)
+    // graph's evaluation, and the graph is queued for it; but a place holding the same selector as one the debt is
+    // known at waits for that one's answer, or is given its payment (see the notes above). (What the store has paid
+    // was given to it on its way in, so what it still owes is unpaid.)
     private void Owe(Graph graph)
     {
         _shownDebts = [];
         var owing = new Owing(graph);
-        foreach (var (place, selector) in Selectors.All(graph))
+        var owed = Selectors.All(graph).Where(found => found.Selector.IsOwed)
+            .Select(found => (found.Place, found.Selector.Owed, Debt: _debts.GetValue(found.Selector.Owed, _ => new Debt()), Same: Same.At(graph, found.Place, found.Selector)))
+            .ToList();
+
+        // What each known place holds now, first: an edit that moved the original's shape and copied it at once makes
+        // a copy of the selector as it now is.
+        foreach (var (place, _, debt, same) in owed.Where(o => o.Debt.Knows(o.Place)))
         {
-            if (!selector.IsOwed)
+            debt.See(place, same);
+        }
+
+        foreach (var (place, owedBy, debt, same) in owed)
+        {
+            _shownDebts.Add((debt, place));
+            if (debt.Knows(place))
             {
                 continue;
             }
 
-            var debt = _debts.GetValue(selector.Owed, _ => new Debt());
-            _shownDebts.Add((debt, place));
-            if (!debt.Waits.ContainsKey(place) && !debt.Paid.ContainsKey(place))
+            if (debt.Like(same).Cast<SelectorPlace?>().FirstOrDefault() is { } like)
+            {
+                Follow(owedBy, debt, place, like);
+            }
+            else
             {
                 debt.Waits[place] = owing;
-                owing.Debts.Add((selector.Owed, debt, place));
+                debt.Leaders.Remove(place); // owed anew, by this graph: no longer paid as another place
+                owing.Debts.Add((owedBy, debt, place));
             }
+
+            debt.See(place, same);
         }
 
         if (owing.Debts.Count > 0)
         {
             _owing.Add(owing);
+        }
+    }
+
+    // A place holding the same selector as one the debt is known at: given what that was paid, or waiting with it for
+    // the same answer (floating with it, where that answer couldn't pay), and paid then as the place that answer is of.
+    private void Follow(Owed owed, Debt debt, SelectorPlace place, SelectorPlace like)
+    {
+        if (debt.Paid.TryGetValue(like, out var paid))
+        {
+            Pay(debt, place, paid);
+            return;
+        }
+
+        var waits = debt.Waits[like];
+        debt.Waits[place] = waits;
+        debt.Leaders[place] = debt.Leaders.GetValueOrDefault(like, like);
+        if (waits is { Answered: false })
+        {
+            waits.Debts.Add((owed, debt, place));
         }
     }
 
@@ -374,7 +460,8 @@ public sealed class AppStore
         Idled();
     }
 
-    // An evaluation's answer: each of its debts' places still waiting on it is paid its own selection there, or floats.
+    // An evaluation's answer: each of its debts' places still waiting on it is paid its own selection there (a place
+    // that holds the same selector as one in that graph, that one's), or floats.
     private void Answer(Owing owing, Selectors.Evaluation evaluation)
     {
         owing.Answered = true;
@@ -387,7 +474,7 @@ public sealed class AppStore
             }
 
             debt.Waits[place] = null;
-            if (payments.TryGetValue(place, out var expect))
+            if (payments.TryGetValue(debt.Leaders.GetValueOrDefault(place, place), out var expect))
             {
                 Pay(debt, place, expect);
             }
@@ -397,7 +484,6 @@ public sealed class AppStore
     private void Pay(Debt debt, SelectorPlace place, Core.Selection.Expectation expect)
     {
         debt.Paid[place] = expect;
-        debt.First ??= expect;
         _toFill = true;
     }
 

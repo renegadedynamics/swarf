@@ -520,6 +520,93 @@ public sealed class SelectorFillTests
         Assert.Equal([80, 30, 0], Sel.In(Named(filled, "rb")).Expect!.Size);
     }
 
+    [Fact]
+    public async Task A_copy_made_after_an_edit_and_before_the_answer_is_paid_what_its_original_is_and_warns()
+    {
+        // Confirmed by running (the fourth review of F5): the Cut moves the owed fillet onto the cut, five top edges,
+        // and the fillet is then duplicated, all before any result arrives. The copy is the same selector (the same
+        // shape, the same rule, in the same graph), so it is the same selection: owed what the opened graph pays, four,
+        // and warning of five, as its original does. Owed by its own graph, it remembered the five in silence, and
+        // what a copy remembered depended on whether it was made before the answer or after.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        var original = Named(store.State, "rounded").Id;
+        store.Dispatch(s => Commands.Duplicate(s, Registry, original));
+        var copy = store.State.Selected!.Value;
+        Assert.NotEqual(original, copy);
+        Assert.Equal(Sel.Of(store.State.Graph[original]), Sel.Of(store.State.Graph[copy]));
+        Assert.Same(Sel.In(store.State.Graph[original]).Owed, Sel.In(store.State.Graph[copy]).Owed);
+        Assert.Equal(1, store.Store.Queued); // the copy waits for the opened graph's answer: nothing more is queued
+        await store.Settle();
+
+        var s = store.State;
+        Assert.Equal(TopEdges, Sel.In(s.Graph[original]).Expect);
+        Assert.Equal(TopEdges, Sel.In(s.Graph[copy]).Expect);
+        Assert.Contains("5 edges instead of 4", Changed(s, original), StringComparison.Ordinal);
+        Assert.Contains("5 edges instead of 4", Changed(s, copy), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_selector_cut_and_pasted_before_the_answer_is_paid_what_it_was_owed_and_warns()
+    {
+        // A move, not a copy: the owed fillet, moved onto the cut, is cut and pasted back after the cut before any
+        // result arrives. The paste has new ids and keeps the debt; it is the same selector, so it is paid the opened
+        // graph's four and warns of five.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        var cut = store.State.Graph.Nodes[2].Id;
+        var fillet = Named(store.State, "rounded");
+        var clip = Clip.Of(store.State.Graph, fillet.Id)!;
+        store.Dispatch(s => Commands.DeleteNode(s with { Selected = fillet.Id }, fillet.Id, Registry));
+        store.Dispatch(s => Commands.Paste(s with { Selected = cut }, Registry, clip).State);
+        var pasted = Named(store.State, "rounded");
+        Assert.NotEqual(fillet.Id, pasted.Id);
+        Assert.Same(Sel.In(fillet).Owed, Sel.In(pasted).Owed);
+        Assert.Equal(1, store.Store.Queued);
+        await store.Settle();
+
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect);
+        Assert.Contains("5 edges instead of 4", Changed(store.State, "rounded"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_copy_made_after_the_answer_carries_what_its_original_remembers_and_warns()
+    {
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        await store.Settle();
+        var original = Named(store.State, "rounded").Id;
+        store.Dispatch(s => Commands.Duplicate(s, Registry, original));
+        var copy = store.State.Selected!.Value;
+        await store.Settle();
+
+        Assert.Equal(TopEdges, Sel.In(store.State.Graph[copy]).Expect);
+        Assert.Contains("5 edges instead of 4", Changed(store.State, copy), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_group_duplicated_with_its_solid_before_the_answer_is_another_selection_owed_by_its_own_graph()
+    {
+        // The copy's selector is of the copied solid: another shape, so another selection, and its own graph pays it.
+        var inner = Box("inner");
+        var part = N(Flow.Group).WithName("part").WithBlocks(Block.Of("nodes", inner, Fillet(inner)));
+        var store = Open(part);
+        store.Dispatch(s => Commands.Duplicate(s, Registry, part.Id));
+        var copied = store.State.Selected!.Value;
+        Assert.NotEqual(Sel.Of(store.State.Graph[part.Id].Blocks[0].Nodes[1]), Sel.Of(store.State.Graph[copied].Blocks[0].Nodes[1]));
+        Assert.Equal(2, store.Store.Queued); // the opened graph for the original, the duplicate's for the copy
+        await store.Settle();
+
+        var (original, copy) = (store.State.Graph[part.Id].Blocks[0].Nodes[1], store.State.Graph[copied].Blocks[0].Nodes[1]);
+        Assert.Equal(TopEdges, Sel.In(original).Expect);
+        Assert.Equal(TopEdges, Sel.In(copy).Expect);
+        Assert.Null(Changed(store.State, original.Id));
+        Assert.Null(Changed(store.State, copy.Id));
+    }
+
     // ----- 7. The queue is bounded by new debts, not by edits; and nothing waits for ever
 
     /// <summary>An operation for tests that gives 10 mm, and, given 1, first waits until <see cref="Open"/> is set (or

@@ -1057,8 +1057,11 @@ written inline in an argument.
        never in the file and no part of the selector's equality), kept by what keeps the selector (its references
        followed, a copy) and made anew by what makes another of it (another shape, other steps); the store keeps
        what each was paid at each place it is written, so a copy and its original in the graph that pays are each
-       paid their own selection, and gives what was first paid to a graph that turns up holding one already paid at
-       a place no shown graph held it at (a node pasted from before the fill).
+       paid their own selection. A place first seen while its debt is still waiting, or already paid, at an earlier
+       place, and holding the same selector there (the same `of`, resolving to the same node, and the same steps:
+       a copy or a paste made before the answer, a node pasted from before the fill), waits for that answer and is
+       given its payment, and warns if it selects otherwise; a copy whose `of` was followed to another shape is
+       another selection, owed by its own graph.
     4. **No warning while the answer is on its way.** While the shown graph waits to be paid, a node whose result
        would warn `swarf.selection-not-remembered` is shown as being worked out, like any stale result. The warning
        ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is

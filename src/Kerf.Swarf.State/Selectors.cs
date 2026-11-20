@@ -243,15 +243,16 @@ public static class Selectors
 
     /// <summary>
     /// A graph with every selector that is owed something <paramref name="paid"/> holds given it, wherever it is
-    /// written: <paramref name="paid"/> is asked with the debt and the place, so two places sharing a debt can be paid
-    /// differently. The same graph if none is. This is a fill: the selector is the same selector, now remembering.
+    /// written: <paramref name="paid"/> is asked with the graph, the place and the selector there (its debt, its shape
+    /// and its steps), so two places sharing a debt can be paid differently. The same graph if none is. This is a fill:
+    /// the selector is the same selector, now remembering.
     /// </summary>
-    public static Graph Filled(Graph graph, Func<Owed, SelectorPlace, Expectation?> paid)
+    public static Graph Filled(Graph graph, Func<Graph, SelectorPlace, Selector, Expectation?> paid)
     {
         var filled = graph;
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && paid(selector.Owed, place) is { } expect)
+            if (selector.IsOwed && paid(graph, place, selector) is { } expect)
             {
                 // The node as it is now in the graph being built: its blocks may hold nodes filled before it.
                 filled = filled.Replace(SelectorPlace.With(filled[place.Node], place.Path, owed => owed.Paid(expect)));
@@ -269,7 +270,7 @@ public static class Selectors
     /// those of the graph they were worked out for, which the filled graph is. What the last edit said is untouched
     /// (<see cref="Commands.Applies"/> knows a filled input for the same input). The same state if nothing is paid.
     /// </summary>
-    public static AppState Filled(AppState s, Func<Owed, SelectorPlace, Expectation?> paid)
+    public static AppState Filled(AppState s, Func<Graph, SelectorPlace, Selector, Expectation?> paid)
     {
         // Each graph once: the shown graph is often the saved one too, and must stay the same object as it.
         var done = new Dictionary<Graph, Graph>(ReferenceEqualityComparer.Instance);
@@ -389,7 +390,7 @@ public static class Selectors
 
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
-        return Filled(graph, (_, place) => payments.GetValueOrDefault(place));
+        return Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
     }
 
     // ----- In words

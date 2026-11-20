@@ -133,7 +133,7 @@ public sealed record AppState
     public Graph Saved { get; init; } = Graph.Empty;
 
     /// <summary>Whether there are changes since the last save. A fill isn't one: it replaces the saved graph with the
-    /// filled one wherever it replaces the shown one (<see cref="Selectors.Filled(AppState, Func{Owed, SelectorPlace, Core.Selection.Expectation?})"/>).</summary>
+    /// filled one wherever it replaces the shown one (<see cref="Selectors.Filled(AppState, Func{Graph, SelectorPlace, Selector, Core.Selection.Expectation?})"/>).</summary>
     public bool Dirty => !ReferenceEquals(Graph, Saved);
 
     public bool CanUndo => History.Undo.Count > 0;
