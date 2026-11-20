@@ -25,6 +25,7 @@ public sealed partial class MainView : UserControl
     public GraphPanel Graph => _graph;
     private readonly TextBlock _title;
     private readonly Border _banner;
+    private readonly Border _told;
     private readonly Border _assistants;
     private readonly Border _welcome;
     private readonly Border _recovery;
@@ -49,7 +50,8 @@ public sealed partial class MainView : UserControl
             _into = into;
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
-        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page) };
+        _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
+        var inspector = new Inspector(store) { OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply) };
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -82,6 +84,14 @@ public sealed partial class MainView : UserControl
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
+
+        // What the last edit changed besides its own node (D2 of docs/format-4.md): its own place, so it never takes
+        // the place of an error or a question, nor they its.
+        _told = new Border
+        {
+            IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
+            CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Told",
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent);
 
         _welcome = new Border
         {
@@ -120,7 +130,7 @@ public sealed partial class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, _banner, _assistants })
+        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, _banner, _told, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -148,6 +158,8 @@ public sealed partial class MainView : UserControl
         this.Token(BackgroundProperty, Tokens.Background);
 
         store.Changed += (_, _) => ShowState();
+        // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
+        store.Refused += said => ShowMessage(said);
         ShowState();
     }
 
@@ -226,6 +238,7 @@ public sealed partial class MainView : UserControl
     {
         var s = Store.State;
         RememberFolding(s);
+        ShowTold(s);
         _title.Text = (s.Dirty ? "• " : "") + (s.FileName ?? "Untitled");
         _undo.IsEnabled = s.CanUndo;
         _redo.IsEnabled = s.CanRedo;

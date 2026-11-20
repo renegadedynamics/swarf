@@ -730,6 +730,9 @@ public static class CSharpExport
                     return (Expression(op, c.Arguments, context, nodes, index, where), new Shape(op.Output));
                 }
 
+                case Missing m:
+                    // What it used was deleted (D2): there is nothing to write, and a default would be a guess.
+                    throw new ExportException($"{where}: {m.Deleted} was deleted, and nothing was given in its place (it was {m.Was}).");
                 default:
                     throw new ExportException($"{where}: an argument of an unknown kind.");
             }

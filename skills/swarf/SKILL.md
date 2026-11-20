@@ -16,8 +16,8 @@ wrong in words, and keeps the file one Swarf will open.
 
 1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`). Each command prints the node's result, and the
-   graph's errors and warnings.
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`). Each command prints the node's
+   result, **every other input it changed**, and the graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
@@ -34,11 +34,25 @@ with no name by its place, `node 3`), so check each node works on what you meant
 
 - **Nodes run top to bottom.** A new node is given **the node before it** as what it works on (its shape, its sketch),
   unless you give that input: a box, then a fillet, then a cut is a chain. So add nodes in the order you'd build the
-  part.
-- **Every input is a reference to a node, kept by the node, not its place.** Adding a node between two others changes
-  what neither uses. Deleting a node leaves each input that used it missing (`ERROR … Fillet needs Shape.`), or, where
-  the input has a default, still referring to it and failing: no node is handed another in its place. Fix each with
-  `swarf set`.
+  part. If the node before doesn't give what it takes (a Number, a selector node), the nearest node above that does
+  is used.
+- **A Join, Cut or Intersect leads from its tool.** With nothing given, its tool is the node before it and its target
+  the nearest solid above it that the tool wasn't made from: the body, then the tool, then `Cut`. Give only
+  `tool=@bore` and the target is found the same way. Give both when in doubt, and read them back in the reply.
+- **Every input is a reference to a node, kept by the node, not its place.** No node comes to use something else by
+  where it sits. Three edits change other nodes' inputs on purpose, and **the reply lists every one**:
+  - **`add` of a step that carries a shape on** (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's
+    place for every node below it in its block: `Now using something different (2 inputs): 5 (boss)'s face was top
+    faces of plate, is top faces of fillet1; …`. That is usually what you want of a step added early. `swarf set` back
+    any you meant to keep. `Nothing uses 3 (pin).` says a new node in the middle is waiting for its next step.
+  - **`delete`** hands a node's users what it worked on (a deleted Fillet's solid, a deleted Cut's target) where it has
+    that and it fits, and leaves every other input that used it missing: `Left missing (1 input): 2 (pin)'s radius was
+    size.` A missing input never falls back to a default: it fails (`Radius needs a length: size was deleted.`) until
+    you `swarf set` it. Nothing is asked.
+  - **The last node of a block is its owner's result** (an if's branch, a loop's body, a function, a group's shape),
+    so adding, deleting or duplicating it says what the owner now gives.
+- **`duplicate`** copies a node with its blocks, directly below it; references inside the copy point inside the copy,
+  and nothing uses the copy until you `set` an input to it.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
 - **A node can use only nodes above it** (in its block, or the blocks around it).
@@ -165,7 +179,8 @@ radius left = 8 mm                            # or a value written here
 
 - **Solids:** `part.box`, `part.cylinder`, `part.sphere`, `part.cone` (bottom and top radius, 0 for a point),
   `part.torus` (major and minor radius), `part.wedge` (a ramp: length, width, height, top length from the -X end); `op.move`, `op.rotate`; `op.join`, `op.cut`,
-  `op.intersect` (target and tool); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
+  `op.intersect` (target and tool: the tool is the node before unless given, the target the nearest solid above that
+  the tool wasn't made from); `op.fillet`, `op.chamfer` (shape, edges, size); `op.extrude` (faces, distance);
   `op.shell` (shape, openings: the faces left open, thickness, side Inside or Outside) for enclosures and boxes.
 - **Copies:** `op.mirror` (shape, plane YZ/XZ/XY, offset), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
@@ -225,7 +240,7 @@ swarf new plate.swarf
 swarf add plate.swarf Box length="80 mm" width=50 height=8 --name plate
 swarf add plate.swarf op.fillet 'edges=edges(.ParallelTo(Axis.Z))' radius=6
 swarf add plate.swarf Cylinder radius=7 height=60 --name bore
-swarf add plate.swarf Cut target=@2 tool=@bore
+swarf add plate.swarf Cut                     # its tool is bore, the node before; its target the filleted plate above it
 swarf render plate.swarf --out plate.png
 swarf check plate.swarf
 ```

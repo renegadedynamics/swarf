@@ -196,6 +196,7 @@ public sealed class EvaluatorTests
             Id = "test.slow", DisplayName = "Slow", Category = "Test", NameStem = "slow",
             Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
             Output = ValueKind.Number,
+            Chain = Chain.None,
             Export = e => e["tag"],
             Evaluate = i =>
             {

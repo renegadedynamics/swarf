@@ -31,6 +31,7 @@ public static partial class BuiltIn
             Length0("z", "Z") with { Documentation = "The distance along Z." },
         ],
         Output = ValueKind.Vector,
+        Chain = Chain.None,
         Evaluate = i => new VectorValue(i.Number("x"), i.Number("y"), i.Number("z")),
         Export = e => $"new Vector3D({e["x"]}, {e["y"]}, {e["z"]})",
     };
@@ -73,11 +74,11 @@ public static partial class BuiltIn
             new Parameter("value", "Value", ValueKind.Any)
             {
                 Documentation = "The node to test: true if it failed.",
-                Lead = true,
                 AcceptsErrors = true,
             },
         ],
         Output = ValueKind.Boolean,
+        Chain = Chain.Leads("value", carriesOn: null),
         Evaluate = i => new BooleanValue(i["value"] is ErrorValue),
         Export = e => $"{e["value"]}.Failed", // the exporter wraps the tested node in an Attempt
     };
@@ -93,11 +94,11 @@ public static partial class BuiltIn
             new Parameter("list", "List", ValueKind.List)
             {
                 Documentation = "The list to add to: in a loop that builds one, the loop itself, for its running list.",
-                Lead = true,
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },
         ],
         Output = ValueKind.List,
+        Chain = Chain.Leads("list", carriesOn: "list"),
         Evaluate = i => new ListValue(((ListValue)i["list"]).Items.Push(i["item"])),
         Export = e => $"{e["list"]}.Add({e["item"]})",
     };
@@ -106,8 +107,9 @@ public static partial class BuiltIn
     {
         Id = "list.count", DisplayName = "Count", Category = "Lists", Icon = "hash", NameStem = "count",
         Documentation = "How many items a list has.",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted.", Lead = true }],
+        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted." }],
         Output = ValueKind.Number,
+        Chain = Chain.Leads("list", carriesOn: null),
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),
         Export = e => $"(double){e["list"]}.Count",
     };
@@ -119,7 +121,7 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Booleans", Icon = icon, NameStem = display.Split(' ')[0].ToLowerInvariant(), Documentation = documentation,
         Parameters =
         [
-            Solid("target", "Target", above: true) with
+            Solid("target", "Target") with
             {
                 Documentation = method == "Add" ? "The solid the list's solids are joined to." : "The solid the list's solids are cut from.",
             },
@@ -129,6 +131,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("target", carriesOn: "target"),
         Evaluate = i =>
         {
             var part = i.Part("target");

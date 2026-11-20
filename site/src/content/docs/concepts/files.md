@@ -19,8 +19,14 @@ what the nodes make now.
 
 **Every input that is another node's result is written as a reference to that node,** by an id the node keeps for good
 (`"shape": { "node": "mcqe73p2a6" }`), whether it is the node before or one far above. Nothing in the file means "the
-node above". So comparing two versions shows every change of input: put a node between two others, and the new node is
-all that differs.
+node above". So comparing two versions shows every change of input: put a Number between two nodes, and the new node is
+all that differs; add a step that takes another's place, and each input it took over shows as a changed line.
+
+**A file never refers to a node that isn't in it.** Deleting a node hands its users on or leaves their inputs
+missing, and a missing input is written as what it was (`"length": { "missing": { "was": "plate.length", "deleted":
+"plate" } }`), so it opens as the same error it was. A file that does refer to a node, a function's input or a loop
+that isn't there (one edited by hand, say) is refused on opening, naming the node and the input. A file that starts
+with a byte-order mark, which some Windows editors add, opens as it should; Swarf never writes one.
 
 **A graph saved by Swarf 0.1 opens in every 0.1 release, and gives the same results.** Swarf's tests keep graphs
 saved by 0.1 (every example, and every operation as a new node makes it), and every 0.1 build must open them and get

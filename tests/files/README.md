@@ -1,7 +1,8 @@
 # The kept files
 
-`tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples, and in `operations/` a
-graph for every operation as a new node makes it. Beside each is `<name>.results.json`, the result of every top-level
+`tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples; in `operations/` a
+graph for every operation as a new node makes it; and in `problems/` graphs that fail or warn as makers' do (a failure
+and what waits on it, solids that don't touch, an input whose node was deleted). Beside each is `<name>.results.json`, the result of every top-level
 node when the file was written: its kind and its measures (counts of solids, faces and edges; volume, area and bounds;
 a number's value; an error's code and the node that is its cause; each warning's code).
 

@@ -29,6 +29,13 @@ public sealed partial class Inspector : UserControl
     /// <summary>Opens a page of the user guide, by its path under the guide (MainView.OpenGuideAsync).</summary>
     public Action<string>? OpenGuide { get; set; }
 
+    /// <summary>
+    /// Asks first where a removal changes what others use, then makes it (MainView.AskThenApplyAsync): given what it
+    /// would do, from a state, and the removal. Without it (a view made alone), the removal is made at once, and what it
+    /// changed is said afterwards.
+    /// </summary>
+    public Action<Func<AppState, Deletion?>, Func<AppState, AppState>>? AskFirst { get; set; }
+
     public Inspector(AppStore store)
     {
         _store = store;
@@ -143,9 +150,31 @@ public sealed partial class Inspector : UserControl
             edit.HorizontalAlignment = HorizontalAlignment.Left;
             _parameters.Children.Add(edit);
         }
+        if (Commands.Swappable(op) is var (tool, target))
+        {
+            // A new Cut takes the node before as its tool and the solid before that as its target (D2 of
+            // docs/format-4.md, rule 2): where that is the wrong way round, one press puts it right.
+            var swap = Ui.Button($"Swap {op.Parameter(target)!.DisplayName.ToLowerInvariant()} and {op.Parameter(tool)!.DisplayName.ToLowerInvariant()}",
+                                 () => _store.Dispatch(s => Commands.Swap(s, _store.Registry, node.Id)));
+            swap.Name = "Swap";
+            swap.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetTip(swap, "Each takes what the other had. Only this node changes: what uses it still uses it.");
+            _parameters.Children.Add(swap);
+        }
+
         var selectorNode = Selectors.OfOperation(op.Id);
         foreach (var p in op.Parameters)
         {
+            if (node.Arguments.GetValueOrDefault(p.Name) is Missing gone && op.Uses(p, node.Arguments))
+            {
+                // What this input used was deleted (D2): said here with what it was, beside the place to give it something else.
+                var note = Ui.Text($"{p.DisplayName} is missing: {gone.Deleted} was deleted. It was {gone.Was}.", Tokens.TextSmall, Tokens.Error);
+                note.TextWrapping = TextWrapping.Wrap;
+                note.Name = $"Missing.{p.Name}";
+                _parameters.Children.Add(note);
+            }
+
+
             if (selectorNode is { } of && p.Name == "steps")
             {
                 var input = node.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, node.Id, shape) : null;
@@ -252,12 +281,26 @@ public sealed partial class Inspector : UserControl
     /// <summary>A switch's cases (C8): each with a button to remove it, and a box to add one. The default stays.</summary>
     private Control CasesEditor(Node node)
     {
+        // Removing a case changes what the switch gives for its value, and takes away what used its nodes: asked first.
+        void Remove(string block)
+        {
+            Func<AppState, AppState> apply = s => Commands.RemoveBlock(s, node.Id, block, _store.Registry);
+            if (AskFirst is { } ask)
+            {
+                ask(s => Deleting.PlanCase(s.Graph, _store.Registry, node.Id, block), apply);
+            }
+            else
+            {
+                _store.Dispatch(apply);
+            }
+        }
+
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         foreach (var block in node.Blocks.Where(b => b.Name.StartsWith(Flow.CasePrefix, StringComparison.Ordinal)))
         {
             var key = block.Name[Flow.CasePrefix.Length..];
             var line = new DockPanel();
-            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its nodes", () => _store.Dispatch(s => Commands.RemoveBlock(s, node.Id, block.Name)), $"RemoveCase.{key}");
+            var remove = Ui.IconButton(Icons.X, $"Remove the case {key} and its nodes", () => Remove(block.Name), $"RemoveCase.{key}");
             DockPanel.SetDock(remove, Dock.Right);
             line.Children.Add(remove);
             line.Children.Add(Ui.Text(key).Also(t => t.VerticalAlignment = VerticalAlignment.Center));

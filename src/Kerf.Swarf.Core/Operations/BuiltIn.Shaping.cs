@@ -38,7 +38,7 @@ public static partial class BuiltIn
                         "the way the plane faces: up for XY, -Y for XZ, +X for YZ. Flat, cylindrical and conical faces only.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid whose faces are tilted." },
+            Solid("shape", "Shape") with { Verb = "draft", Documentation = "The solid whose faces are tilted." },
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
                 Documentation = "The faces to tilt: pick a solid's sides. A new node starts with the faces halfway up (a block's sides).",
@@ -56,6 +56,7 @@ public static partial class BuiltIn
             SignedLength("offset", "Offset", 0) with { Documentation = "The neutral plane moved along its normal." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i =>
         {
             if (i.Number("angle") == 0)
@@ -96,7 +97,6 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                Lead = true,
                 AlsoAccepts = [ValueKind.Sketch],
                 Documentation = "A sketch, or faces picked on a solid.",
             },
@@ -108,6 +108,7 @@ public static partial class BuiltIn
             .. Combining("thickening"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("faces", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i =>
         {
             var direction = i.Choice("direction");
@@ -147,7 +148,7 @@ public static partial class BuiltIn
                         "(two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y for XZ, +X for YZ.",
         Parameters =
         [
-            Solid("shape", "Shape", above: true) with { Documentation = "The solid to cut in two." },
+            Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
             ChoiceOf("plane", "Plane", Planes, "xy") with
             {
                 Documentation = "The plane that cuts it, through the origin before the offset moves it.",
@@ -156,6 +157,7 @@ public static partial class BuiltIn
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i =>
         {
             var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));

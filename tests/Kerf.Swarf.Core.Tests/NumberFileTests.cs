@@ -50,15 +50,16 @@ public sealed class NumberFileTests
     public void Every_literal_form_survives_the_file()
     {
         var sketch = Sketch(Sketching.Starters.Rectangle(40, 20));
+        var thin = Node("value.number", ("value", Literal.Number(0.1, NumberUnit.Inch))).Named("thin");
         var nodes = new[]
         {
-            Node("value.number", ("value", Literal.Number(0.1, NumberUnit.Inch))).Named("thin"),
+            thin,
             Node("value.number", ("value", Literal.Number(-2.5, NumberUnit.Centimetre))).Named("back"),
             Node("value.number", ("value", Literal.Number(3, null))).Named("count"),
             Node("value.boolean", ("value", new Literal(new BooleanValue(true)))).Named("on"),
             Node("sketch.text", ("text", new Literal(new TextValue("Swarf")))).Named("words"),
             Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Literal.Number(15, NumberUnit.Degree))),
-            Node("op.move", ("shape", Up), ("by", Literals.Vector(Literal.Number(1, NumberUnit.Inch), new NodeReference(new NodeId("x")), Mm(0)))),
+            Node("op.move", ("shape", Up), ("by", Literals.Vector(Literal.Number(1, NumberUnit.Inch), Ref(thin), Mm(0)))), // a reference must be to a node that is there
             sketch,
         };
         var graph = Linked(nodes) with { Settings = new Settings(NumberUnit.Inch) };

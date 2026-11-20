@@ -33,7 +33,8 @@ Some sizes follow from others. Keep those in a second group, so it's clear which
 7. Pick one upright edge, **Select similar**, **Fillet**, as in [the bracket](/swarf/tutorials/a-bracket/), and set
    its **Radius** to `inputs.corner`.
 8. Add a **Cylinder**, **Radius** `derived.hole_radius`, **Height** `20`, named `bore`.
-9. Add a **Cut**: **Target** the fillet (node 4), **Tool** the bore. Name it `spacer`.
+9. Add a **Cut**. Its **Tool** is the bore, the node before it, and its **Target** the fillet (node 4), the solid above
+   it. Name it `spacer`.
 
 ![The spacer: the inputs and derived groups at the top of the graph, each node using them by name, and the part in the view.](../../../assets/generated/screens/spacer.png)
 

@@ -377,6 +377,13 @@ public sealed class FileCompatibilityTests
             yield return ("three-fillets-at-a-corner", Graph.Of(box, first, second, third));
         }
 
+        {
+            // An input whose source was deleted (D2; pull request F3b): the missing input in the file, its error by its
+            // code, never the box's default length, and what waits on it.
+            var box = N("part.box", ("length", new Missing("plate.length", "plate")), ("width", Mm(30)), ("height", Mm(20)));
+            yield return ("input-missing", Graph.Of(box, N("op.move", ("shape", Ref(box)), ("by", By(1)))));
+        }
+
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
     }
 

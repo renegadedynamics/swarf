@@ -84,23 +84,92 @@ Most nodes work on **the node before them**. A fillet rounds the solid before it
 the node it's added after as what it works on (a fillet's Shape, an extrusion's Sketch), so most models need no wiring
 at all: they read like a recipe, each step taking what the last one made.
 
-That input is a reference to the node itself, kept like any other, and not to "whatever is above". So **adding a node
-changes no other node**: put a Number, or a Cylinder for a hole, between a plate and its fillet, and the fillet still
-rounds the plate. **Deleting a node** never hands the nodes that used it something else: each is left with that input
-missing, and says what it needs ("Fillet needs Shape.") until you choose one. A size or a condition that used the
-deleted node says that the node has gone, rather than quietly going back to its default.
+That input is a reference to the node itself, kept like any other, and not to "whatever is above". So no node ever
+comes to use something else just because of where it sits. When an edit does change what a node uses, it's because
+that is what the edit means, and Swarf **says so**, or **asks first**: see [adding](#adding-a-node),
+[deleting](#deleting-a-node) and [duplicating](#duplicating-a-node) below.
 
 Where a node works on the node directly before it, the list joins the two with a thin **rail** in the left gutter and
 the node's text leaves that input out: `Fillet: top edges, 2 mm`. Where it works on a node further up, there's no rail
 and the text names the node: `Fillet: plate, top edges of plate, 2 mm`. Only what the node mainly works on is left
 out; anything else it uses is written, even the node before. A node that takes two shapes says which is which: a Cut
-whose target is the node before and whose tool is `cyl` reads `Cut: tool cyl`. The node before, if it has no name, is
+mainly works on its tool, so one whose tool is the node before and whose target is `plate` reads `Cut: target plate`.
+The node before, if it has no name, is
 written "the node before": `Extrude: top faces, 5 mm, joined to the node before`. The inspector always names it, with an arrow (↑)
 beside the node before. If a node that now has to be named has no name, Swarf gives it one (`box1`) in the same step.
 
 Nodes joined by the rail form a **run**, and a run moves together. The rail turns purple for the run of the node
 you're on. A short bar at the top of a rail means the run's first node works on what its block starts from (inside a
 loop, the loop's running result), so it stays first in its block.
+
+## Adding a node
+
+A new node goes after the selected node (or at the end of a block, from the block's **+**), and Swarf fills it in:
+
+- **What it works on** is the node before it, if that gives what the node takes. If not, it's the nearest node above
+  that does: a Number or a selector node in the way is stepped over, so a Fillet added after a Number still rounds the
+  solid above it. As the first node of a group or a list, the search carries on above the group; in a branch or a
+  loop's body it's what the block works on; in a function's body, the function's first input. If nothing fits, the
+  input is left empty and the node says what it needs.
+- **A Join, a Cut or an Intersect** takes the node before as its **Tool**, and as its **Target** the nearest solid above
+  the tool that the tool wasn't made from. That's the order most parts are built in: the body, then the tool, then
+  Cut. A cylinder that's been moved is still that cylinder, so neither the move nor the cylinder is taken as the
+  target: the body above them is. If the two are the wrong way round for what you meant, **Swap target and tool** in
+  the inspector exchanges them.
+
+**A step that carries a shape on takes that shape's place for everything below it.** Add a Fillet to a plate that a
+boss is already drawn on and joined to, and the boss is now drawn on, and joined to, the filleted plate: every node
+below that used the plate uses the fillet. This is what a history means: a step put in earlier changes what every later
+step sees. It isn't asked, but it's **said**, by name: "2 inputs now use fillet1: boss's face, part's target." Each of
+those nodes is marked in its row until your next edit, and the message has a **Put back** button for each, for the
+node you meant to keep on the plain plate. It's all one undo step.
+
+A node that makes something of its own (a Box, a Cylinder, a Sketch, a Number, a selector node, an Extrude making a new
+solid) changes nothing below it, ever. If nothing uses a new node and it isn't the last of its block, Swarf says that
+too ("Nothing uses cylinder1."), since a node in the middle that nothing uses is usually waiting for its next step.
+
+What is never changed: a reference to one of a node's values, such as `plate.length`, which is the plate's own; and
+anything outside the block the new node is in.
+
+**The last node of a block is its result.** An If gives its branch's last node, a loop its body's, a function its
+last node, a group its last shape, and every node of a list is an item. So adding a node at the end of a block changes
+what its owner gives to everything that uses it, and Swarf says that as well: "eased's then branch now gives fillet1."
+
+## Deleting a node
+
+Press **Delete**. A node that nothing uses is deleted at once.
+
+A node that something uses is **asked about first**, naming each node that uses it and what becomes of it:
+
+> Delete cut1? fillet1 will round plate instead.
+
+- A node that used the deleted node's result is handed **what the deleted node worked on**, where it has that and it
+  fits: delete a Fillet and the next step works on what the Fillet rounded; delete a Cut and its users go back to its
+  target (not its tool). Afterwards Swarf says what nothing uses any more: "Nothing uses cylinder1."
+- Every other use is **left missing**, and that input says what it needs: a use of a node that had nothing to hand on
+  (a Box, a Sketch, a Number), or of one of its values (`plate.length`). A size, a count or a condition is never
+  allowed to fall back quietly to its default: it becomes a **missing input**, which keeps what it was. The row reads
+  `Box: (missing: was plate.length) × 20 × 10 mm`, the node's error is "Length needs a length: plate was deleted.",
+  and the inspector says what it was beside the box where you give it something else.
+- Deleting the **last node of a block** is asked about too, even if nothing refers to it, since its owner then gives
+  something else: "eased's then branch will give what eased is given (plate) instead." So is deleting an item of a
+  list; the items after it move up one, and references to them (`parts[2]`) are rewritten to keep reaching the same
+  item.
+
+Tick **Don't ask again** if you'd rather not be asked: the same is then said after the delete instead. **Ask again
+before surprises** in the palette turns the question back on. Either way it's one undo step.
+
+## Duplicating a node
+
+**Ctrl+D** (**Cmd+D** on a Mac), or **Duplicate the node** in the palette, puts a copy directly below the node, with
+everything in its blocks. Nothing uses the copy: it's a branch off the original until you give it to a node.
+
+Inside the copy, whatever referred to a node in the original refers to that node's copy: a loop's body to its own loop
+and its own pass, a sketch's constraints and dimensions to its own lines, a selector to its own solid. Whatever
+referred to a node outside still does. A named node's copy takes the next free number (`holes` becomes `holes2`). The
+nodes of a group or a sketch keep their names, which belong to the group or sketch (`lid2.body`); the named nodes
+inside an If or a loop share the names around them, so each takes its next free number too. A parameter's copy is a
+parameter.
 
 ## Moving nodes
 
