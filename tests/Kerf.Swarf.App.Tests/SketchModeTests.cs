@@ -140,7 +140,7 @@ public sealed class SketchModeTests
     {
         // The rectangle with its width free, so a length on the bottom holds it (one already held is added driven:
         // SketchConstraintTests).
-        var store = await Sketching(Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal));
+        var store = await Sketching(Drawings.Without(Core.Sketching.Drawing.Rectangle, "length bottom"));
         await Click(store, 20, 0.3); // the bottom line
         Assert.Equal(["bottom"], store.State.Sketching!.Selected);
 

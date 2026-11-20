@@ -160,7 +160,7 @@ public sealed class SketchEditingTests
     public async Task The_count_of_what_is_free_selects_it_and_shows_which_ways_it_can_move()
     {
         // The rectangle's width freed: the right side can move across, and the top and bottom stretch with it.
-        var store = await Sketching(Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal));
+        var store = await Sketching(Drawings.Without(Core.Sketching.Drawing.Rectangle, "length bottom"));
         var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
         Assert.Equal(new SketchFreedom("1 free", SketchCommands.Freedom(view).Tip, false, 1), SketchCommands.Freedom(view));
         Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", SketchCommands.Freedom(view).Tip);

@@ -215,7 +215,7 @@ public sealed class SketchModeUiTests
     public async Task The_bars_count_of_what_is_free_is_a_button_that_selects_it()
     {
         var (window, view) = Open();
-        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Kerf.Swarf.Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal));
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Drawings.Without(Kerf.Swarf.Core.Sketching.Drawing.Rectangle, "length bottom"));
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
         view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
         await Settle(view);
@@ -245,7 +245,7 @@ public sealed class SketchModeUiTests
     {
         var (window, view) = Open();
         window.RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
-        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Kerf.Swarf.Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal) +
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Drawings.Without(Kerf.Swarf.Core.Sketching.Drawing.Rectangle, "length bottom") +
                                                                  "\nline helper (0, 0) (40, 20) construction");
         await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
         await Settle(view);
