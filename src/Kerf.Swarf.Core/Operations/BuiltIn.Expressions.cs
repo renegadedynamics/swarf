@@ -72,7 +72,7 @@ public static partial class BuiltIn
         ValueKind output = ValueKind.Number) => new()
     {
         Id = id, DisplayName = name, Category = ExpressionCategory, Icon = "calculator", NameStem = "value", Documentation = doc,
-        Parameters = parameters, Output = output, Evaluate = evaluate, Export = export,
+        Parameters = parameters, Output = output, Chain = Chain.None, Evaluate = evaluate, Export = export,
     };
 
     private static Parameter Operand(string name) => new(name, name, ValueKind.Number) { Documentation = "A number." };

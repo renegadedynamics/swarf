@@ -23,11 +23,7 @@ public sealed class Registry
 
     public void Register(Operation operation)
     {
-        if (operation.Parameters.Count(p => p.Lead) > 1)
-        {
-            throw new ArgumentException($"{operation.Id}: at most one parameter may be the lead.", nameof(operation));
-        }
-
+        CheckChain(operation);
         if (operation.Parameters.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != operation.Parameters.Count)
         {
             throw new ArgumentException($"{operation.Id}: parameter names must be unique.", nameof(operation));
@@ -37,6 +33,36 @@ public sealed class Registry
         if (!_operations.TryAdd(operation.Id, operation))
         {
             throw new ArgumentException($"{operation.Id} is registered already.", nameof(operation));
+        }
+    }
+
+    /// <summary>
+    /// An operation's lead and base (D1 of docs/format-4.md) are what a new node is given and what a delete hands on, so
+    /// a name that isn't one of its parameters is refused here, when Swarf starts: the lead and the base must be
+    /// parameters, the base a shape's, and a target carried on only while it is used must be used only sometimes.
+    /// </summary>
+    private static void CheckChain(Operation operation)
+    {
+        var chain = operation.Chain ?? throw new ArgumentException($"{operation.Id}: it must say its lead and its base, or that it has none.", nameof(operation));
+        foreach (var (what, name) in new[] { ("lead", chain.Lead), ("base", chain.Base), ("base when combining", chain.Combining) })
+        {
+            if (name is not null && operation.Parameter(name) is null)
+            {
+                throw new ArgumentException($"{operation.Id}: its {what}, \"{name}\", isn't one of its parameters.", nameof(operation));
+            }
+        }
+
+        foreach (var name in new[] { chain.Base, chain.Combining })
+        {
+            if (name is not null && !Chain.IsShape(operation.Parameter(name)!.Kind))
+            {
+                throw new ArgumentException($"{operation.Id}: its base, \"{name}\", must take a shape, which a result can carry on.", nameof(operation));
+            }
+        }
+
+        if (chain.Combining is { } combining && operation.Parameter(combining)!.OnlyWhen is null)
+        {
+            throw new ArgumentException($"{operation.Id}: \"{combining}\" is carried on only while it's used, so it must be used only for some of a choice's options.", nameof(operation));
         }
     }
 

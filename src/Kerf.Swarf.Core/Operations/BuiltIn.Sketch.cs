@@ -44,11 +44,12 @@ public static partial class BuiltIn
                         "its faces, where a Hole node puts holes.",
         Parameters = [],
         Output = ValueKind.Sketch,
+        Chain = Chain.None,
         Evaluate = _ => new ErrorValue("swarf.internal", "A sketch is run by the evaluator, with its numbers."),
         Export = _ => throw new InvalidOperationException("A sketch is written by the exporter, with its numbers."),
     };
 
-    private static Parameter SketchInput(string name, string display, bool above) => new(name, display, ValueKind.Sketch) { Lead = above };
+    private static Parameter SketchInput(string name, string display) => new(name, display, ValueKind.Sketch);
 
     /// <summary>A length that may be negative or zero: an offset inwards, a plane's offset behind it.</summary>
     private static Parameter SignedLength(string name, string display, double @default) =>
@@ -87,6 +88,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.None,
         Evaluate = i =>
         {
             var result = Kerf.Modeling.Operations.MakeText(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
@@ -162,11 +164,11 @@ public static partial class BuiltIn
             new Parameter("curves", "Curves", ValueKind.List)
             {
                 Documentation = "Curves, sketches, or a list of them: every region they enclose becomes a face.",
-                Lead = true,
                 AlsoAccepts = [ValueKind.Curve, ValueKind.Sketch],
             },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("curves", carriesOn: null),
         Evaluate = i =>
         {
             var curves = new List<IShape>();
@@ -228,13 +230,13 @@ public static partial class BuiltIn
         Id = id, DisplayName = display, Category = "Sketches", Icon = icon, NameStem = stem, Documentation = documentation,
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = method switch
+            SketchInput("sketch", "Sketch") with { Documentation = method switch
             {
                 "Add" => "The sketch the tool is joined to.",
                 "Subtract" => "The sketch the tool is cut from.",
                 _ => "One of the two sketches; what they share is kept.",
             } },
-            SketchInput("tool", "Tool", above: false) with { Documentation = method switch
+            SketchInput("tool", "Tool") with { Documentation = method switch
             {
                 "Add" => "The sketch joined to the first.",
                 "Subtract" => "The sketch cut from the first.",
@@ -242,6 +244,7 @@ public static partial class BuiltIn
             } },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("tool", carriesOn: "sketch"),
         Evaluate = i =>
         {
             if ((HasPoints(i.Sketch("sketch"), "sketch", display) ?? HasPoints(i.Sketch("tool"), "tool sketch", display)) is { } points)
@@ -271,10 +274,11 @@ public static partial class BuiltIn
         Documentation = "Moves a sketch by a vector: to put a shape, which is drawn centred on the origin, where it belongs.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to move." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch to move." },
             new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i => new SketchValue(new Location(i.Vector("by").ToVector()) * i.Sketch("sketch")),
         Export = e => $"new Location({e["by"]}) * {e["sketch"]}",
     };
@@ -285,10 +289,11 @@ public static partial class BuiltIn
         Documentation = "Grows a sketch outwards by a distance, rounding its outside corners; a negative distance shrinks it.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch to grow or shrink." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch to grow or shrink." },
             SignedLength("distance", "Distance", 2) with { Documentation = "How far outwards; negative shrinks it." },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("sketch"), i.Number("distance"))),
         Export = e => $"Offset({e["sketch"]}, {e["distance"]}).Value",
     };
@@ -299,10 +304,11 @@ public static partial class BuiltIn
         Documentation = "Rounds every corner of a sketch to a radius.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch whose corners are rounded." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch whose corners are rounded." },
             Length("radius", "Radius", 2) with { Documentation = "The radius of each rounded corner." },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i =>
         {
             var sketch = i.Sketch("sketch");
@@ -330,11 +336,12 @@ public static partial class BuiltIn
                         "(XY's is +Z, XZ's is −Y, YZ's is +X).",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch, drawn in XY about the origin." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch, drawn in XY about the origin." },
             ChoiceOf("plane", "Plane", Planes, "xy") with { Documentation = "The plane to put it on, through the origin." },
             SignedLength("offset", "Offset", 0) with { Documentation = "Moves it along the plane's normal." },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i =>
         {
             var plane = PlaneNamed(i.Choice("plane"));
@@ -350,10 +357,11 @@ public static partial class BuiltIn
                         "solid, or cut it in.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with { Documentation = "The sketch, drawn in XY about the origin." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch, drawn in XY about the origin." },
             new Parameter("face", "Face", ValueKind.Faces) { Documentation = "The flat face to put it on: pick it in the view." },
         ],
         Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i =>
         {
             var faces = i.Faces("face").Faces;
@@ -377,7 +385,7 @@ public static partial class BuiltIn
                         "is on; a negative distance goes the other way.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with
+            SketchInput("sketch", "Sketch") with
             {
                 Documentation = "The sketch to extrude, placed where the solid should start (on a plane or a face).",
             },
@@ -390,6 +398,7 @@ public static partial class BuiltIn
             .. Combining("extrusion"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i =>
         {
             var both = ((BooleanValue)i["both"]).Boolean;
@@ -416,7 +425,7 @@ public static partial class BuiltIn
                         "number of holes.",
         Parameters =
         [
-            new Parameter("sections", "Sections", ValueKind.List) { Lead = true, Documentation = "The sketches to loft through, in order." },
+            new Parameter("sections", "Sections", ValueKind.List) { Documentation = "The sketches to loft through, in order." },
             new Parameter("ruled", "Ruled", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),
@@ -425,6 +434,7 @@ public static partial class BuiltIn
             .. Combining("loft"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("sections", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i =>
         {
             var items = ((ListValue)i["sections"]).Items;
@@ -474,7 +484,7 @@ public static partial class BuiltIn
                         "intersected with it. Place the sketch on a plane containing the axis, to one side of it.",
         Parameters =
         [
-            SketchInput("sketch", "Sketch", above: true) with
+            SketchInput("sketch", "Sketch") with
             {
                 Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
             },
@@ -486,6 +496,7 @@ public static partial class BuiltIn
             .. Combining("revolution"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{KerfName(e["axis"])}, {e["angle"]}).Value"),
     };
