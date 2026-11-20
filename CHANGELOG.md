@@ -32,6 +32,20 @@ how to use it all.
   follow the names: `value.group`, `sketch.drawn`, `flow.repeat`. A selector's fingerprint reads as what it
   selected when made. Files from an earlier development build aren't opened.
 
+### Keeping your work
+
+- **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never
+  your own file). If Swarf crashes or the power goes, the next start offers it back with the file's name and when it
+  was last changed, to restore or discard; it says too if the file has changed on disk since. Saving, or closing without
+  saving, removes the copy. A discarded copy is kept aside for 30 days. If a copy can't be written, Swarf says so, with
+  why, and keeps the last good one. Two windows, or two browser tabs, never write over each other's copies. The web
+  app's copy in the browser now works the same way.
+- **Closing with unsaved changes asks** whether to save them, not save them, or cancel.
+- **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
+  the welcome panel; a file that's gone is marked missing and can be taken off the list.
+- **Swarf remembers** the theme, the window's size and place (if it still fits a screen), and the sidebar's width and
+  split. Preferences that can't be read are kept aside and said, and Swarf starts with the defaults.
+
 ### Exploring a large graph
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
