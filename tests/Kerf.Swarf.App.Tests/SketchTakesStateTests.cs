@@ -75,4 +75,20 @@ public sealed class SketchTakesStateTests
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(text));
         Assert.Contains("the sketch's own origin", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Sketch_on_it_is_offered_for_one_flat_face_of_a_solid_and_nothing_else()
+    {
+        var box = new Kerf.Modeling.Box(40, 20, 10);
+        var cylinder = new Kerf.Modeling.Cylinder(5, 10);
+        var id = NodeId.New();
+        int Flat(Kerf.Modeling.Part part) => Enumerable.Range(0, part.Faces().Count).First(i => Core.Operations.Planes.FrameOf(part.Faces()[i]) is not null);
+        int Curved(Kerf.Modeling.Part part) => Enumerable.Range(0, part.Faces().Count).First(i => Core.Operations.Planes.FrameOf(part.Faces()[i]) is null);
+
+        Assert.True(new Views.PicksPanel.Picks(id, box, Core.Selection.Selects.Faces, [Flat(box)]).OneFlatFace);
+        Assert.True(new Views.PicksPanel.Picks(id, cylinder, Core.Selection.Selects.Faces, [Flat(cylinder)]).OneFlatFace);
+        Assert.False(new Views.PicksPanel.Picks(id, cylinder, Core.Selection.Selects.Faces, [Curved(cylinder)]).OneFlatFace);
+        Assert.False(new Views.PicksPanel.Picks(id, box, Core.Selection.Selects.Faces, [0, 1]).OneFlatFace);
+        Assert.False(new Views.PicksPanel.Picks(id, box, Core.Selection.Selects.Edges, [0]).OneFlatFace);
+    }
 }

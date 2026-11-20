@@ -43,7 +43,14 @@ public sealed class PicksPanel : UserControl
     }
 
     /// <summary>The picks, made sense of: on which node's solid or sketch, edges or faces, and their numbers.</summary>
-    public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers);
+    public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers)
+    {
+        /// <summary>Whether the picks are one flat face of a solid: what a sketch can be drawn on (D11). A curved face
+        /// stands for no plane, and a sketch's own regions are drawn already.</summary>
+        public bool OneFlatFace =>
+            Of == Selects.Faces && Part is Kerf.Modeling.Part solid && Numbers is [var n] && solid.Faces() is var faces && n >= 0 && n < faces.Count &&
+            Core.Operations.Planes.FrameOf(faces[n]) is not null;
+    }
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
@@ -185,9 +192,10 @@ public sealed class PicksPanel : UserControl
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
             actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
-            if (picks.Part is not Sketch && picks.Numbers.Length == 1)
+            if (picks.OneFlatFace)
             {
                 // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
+                // Only a flat face: a curved one stands for no plane.
                 actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
             }
 

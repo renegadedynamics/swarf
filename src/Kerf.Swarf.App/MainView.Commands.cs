@@ -38,7 +38,7 @@ public sealed partial class MainView
         {
             // A new sketch starts empty and opens in sketch mode (D11 of docs/format-4.md); with one face of a solid
             // picked, on that face.
-            if (into is null && PicksPanel.Read(Store.State).Picks is { Of: Core.Selection.Selects.Faces, Numbers.Length: 1, Part: not Kerf.Modeling.Sketch } picks)
+            if (into is null && PicksPanel.Read(Store.State).Picks is { OneFlatFace: true } picks)
             {
                 PicksPanel.SketchOn(Store, picks);
                 return;
