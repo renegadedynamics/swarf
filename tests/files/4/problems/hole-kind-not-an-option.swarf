@@ -1,0 +1,102 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "m795wr4rg8",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "rxge475wkw",
+      "operation": "fn.drill",
+      "arguments": {
+        "kind": {
+          "choice": "drilled"
+        },
+        "shape": {
+          "node": "m795wr4rg8"
+        }
+      }
+    }
+  ],
+  "functions": [
+    {
+      "id": "fn.drill",
+      "name": "Drill",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        },
+        {
+          "name": "kind",
+          "kind": "choice"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "vc4dbads4i",
+          "operation": "op.hole",
+          "arguments": {
+            "at": {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            },
+            "target": {
+              "input": "shape"
+            },
+            "kind": {
+              "input": "kind"
+            },
+            "size": {
+              "choice": "custom"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

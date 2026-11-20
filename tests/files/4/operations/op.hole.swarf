@@ -1,10 +1,51 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "screws": {
+      "M3": {
+        "clearance": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "tap": {
+          "number": 2.5,
+          "unit": "mm"
+        },
+        "counterbore": {
+          "number": 6.5,
+          "unit": "mm"
+        },
+        "counterbore-depth": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "countersink": {
+          "number": 6.72,
+          "unit": "mm"
+        },
+        "countersink-angle": {
+          "number": 90,
+          "unit": "deg"
+        },
+        "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore for ISO 4762; ISO 10642 countersink"
+      }
     }
   },
   "nodes": [
@@ -282,14 +323,17 @@
       "id": "ezgpp2cbq6",
       "operation": "op.hole",
       "arguments": {
-        "sketch": {
+        "at": {
           "node": "ixvhsxm66r"
         },
         "kind": {
           "choice": "plain"
         },
         "size": {
-          "choice": "m3"
+          "choice": "M3"
+        },
+        "fit": {
+          "choice": "clearance"
         },
         "diameter": {
           "number": 3.4,

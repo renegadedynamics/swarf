@@ -1,0 +1,91 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "u5yjnqcfra",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "u9y6yubr8z",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "u5yjnqcfra"
+        },
+        "kind": {
+          "choice": "countersunk"
+        },
+        "size": {
+          "choice": "custom"
+        },
+        "diameter": {
+          "number": 5,
+          "unit": "mm"
+        },
+        "head": {
+          "number": 9,
+          "unit": "mm"
+        },
+        "bore": {
+          "number": 3,
+          "unit": "mm"
+        },
+        "ends": {
+          "choice": "to-depth"
+        },
+        "depth": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}
