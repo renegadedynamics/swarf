@@ -50,9 +50,19 @@ cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch, Place on a
 Schematiq.Collections (MIT, on nuget.org), but on no Bento package. Bento may depend on Swarf's packages.
 
 **C2. Licence: Apache 2.0.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*): Apache 2.0;
-the browser ships only as the interpreted build, in which Kerf's assemblies stay separate files, until the owner
-decides on AOT (if and when it runs); a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and
-the README says how to build Swarf from source with a changed Kerf. The text as first proposed follows. This matches
+a NOTICE file credits Kerf.Kernel's LGPL 2.1 with Open CASCADE's exception, and the README says how to build Swarf from
+source with a changed Kerf. *Changed* (owner, 19 November 2026, after the AOT spike,
+[write-up](spikes/browser-aot.md)): the browser ships compiled ahead of time, both the web app's multithreaded build
+and `/basic/`, with Kerf.Kernel's code compiled into the one runtime binary with everything else, provided three
+things are in place, and they are: **the notice** (NOTICE and the README say what is true for each build); **the offer
+of source where the program is** (About, in both heads, links to Swarf's commit and to Kerf's tag, says Kerf.Kernel is
+LGPL 2.1 with the Open CASCADE exception and that Swarf can be rebuilt with a changed Kerf, and the web app serves the
+LGPL 2.1, the exception, LICENSE and NOTICE as plain files, which `tools/web/site.mjs` checks); and **the rebuild,
+proved** (CI's "Rebuilt with a changed Kerf" follows the README: Kerf packed at Swarf's tag with a version of its own,
+the web app's build published AOT against it, checked and started). The desktop keeps Kerf's assemblies as separate
+files. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the release
+branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's assemblies stay
+separate files, until the owner decides on AOT (if and when it runs). The text as first proposed follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
@@ -65,6 +75,12 @@ loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are u
 replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
 had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
 be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
+
+*Found in the AOT spike* ([write-up](spikes/browser-aot.md)), with Kerf 0.8.0, which fixed that bug: AOT runs, with no
+trimming warnings, and gives the interpreted build's results to the bit; evaluation is 4.3 times quicker
+single-threaded and 5.2 times multithreaded (about 5 and 3.5 times slower than the desktop, against about 20). The
+download is 21.2 MB compressed against 10.8 MB, and each AOT build takes about 11.5 minutes on GitHub's runners against
+about 2.
 
 **C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
@@ -98,14 +114,16 @@ warnings now go to standard error, not only to the trace.
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
 `WasmEnableThreads` over a previous build's `obj/` gave a runtime that failed at start-up. Trimmed, the interpreted
-build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet. On the desktop, Kerf's recommended runtime
+build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet (it does since Kerf 0.7.0, and ships: C2). On the desktop, Kerf's recommended runtime
 settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
 Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.6.0 now), not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request
-for Kerf's repository rather than changing Kerf from here. If co-development gets heavy, a local package feed is the
-fallback, not project references.
+`Kerf.Modeling` package (0.8.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
+something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here. If
+co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
+maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
+build.
 
 ## Projects
 
@@ -426,8 +444,9 @@ prefers another.
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
   .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
 
-**C23. The maker's work and choices are kept.** *Proposed* (Claude, 19 November 2026, with the desktop's safety nets;
-for the owner to settle). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.
+**C23. The maker's work and choices are kept.** *Settled* (20 November 2026, with the desktop's safety nets, by the
+session directing "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude
+the day before). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.
 
 - **Autosave writes a recovery copy, never the maker's file.** Saving stays the maker's act. `Autosave` (in the app,
   shared by both heads) writes a copy of a graph with unsaved changes a second after the last change, under a key of
