@@ -60,10 +60,46 @@ public sealed class CommandLineTests : IDisposable
         Assert.Contains("Nothing uses 4 (bored2).", copy);
 
         var deleted = await Program.Run(["delete", graph, "bored"]);
-        Assert.Contains("Now using something different (2 inputs), in place of bored: 4 (rounded)'s shape is plate", deleted);
+        Assert.Contains("Now using something different (1 input), in place of bored: 4 (rounded)'s edges is edges(@plate: .GroupBy(Axis.Z).Last())", deleted);
         var read = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
         Assert.Equal(["plate", "pin", "bored2", "rounded"], read.Nodes.Select(n => n.Name));
         Assert.Contains("swarf duplicate FILE NODE", Program.Usage);
+    }
+
+    [Fact]
+    public async Task A_selector_is_written_with_what_it_selected_and_a_file_holding_none_is_filled_and_saved_when_first_worked_out()
+    {
+        // D6 of docs/format-4.md: a selector is never stored without what it selected when made, or the word that it
+        // holds none; and the first good result fills that in, here by any command that works the graph out.
+        var graph = File("rounded.swarf");
+        await Program.Run(["new", graph]);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
+        var added = await Program.Run(["add", graph, "op.fillet", "edges=edges(@plate: .ParallelTo(Axis.Z))", "radius=2 mm", "--name", "rounded"]);
+        Assert.Contains("Fillet: edges(@plate: .ParallelTo(Axis.Z)), 2 mm", added);
+        var text = await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken);
+        Assert.Contains("\"select\": \"edges\"", text);
+        Assert.Contains("\"count\": 4", text);
+        Assert.DoesNotContain("unset", text);
+        Assert.DoesNotContain("ParallelTo", text); // steps are data in the file; Kerf's spelling is the tools' text only
+
+        // The same file as a hand might write it, with nothing remembered: checking it works it out, fills it and saves.
+        var start = text.IndexOf("\"expect\": {", StringComparison.Ordinal);
+        var end = text.IndexOf("\"radius\"", start, StringComparison.Ordinal);
+        var close = text.LastIndexOf('}', text.LastIndexOf('}', end) - 1); // the expectation's own closing brace
+        var unset = text[..start] + "\"expect\": \"unset\"" + text[(close + 1)..];
+        await System.IO.File.WriteAllTextAsync(graph, unset, TestContext.Current.CancellationToken);
+        Assert.Null(Assert.IsType<Selector>(GraphFile.Read(unset).Nodes[1].Arguments["edges"]).Expect);
+        var check = await Program.Run(["check", graph]);
+        Assert.Contains("No errors or warnings", check);
+        var filled = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
+        Assert.Equal(4, Assert.IsType<Selector>(filled.Nodes[1].Arguments["edges"]).Expect!.Count);
+
+        // A file with a selector that has no "expect" at all is refused, saying so.
+        var none = System.Text.RegularExpressions.Regex.Replace(unset, ",\\s*\"expect\": \"unset\"", "");
+        Assert.DoesNotContain("expect", none);
+        await System.IO.File.WriteAllTextAsync(graph, none, TestContext.Current.CancellationToken);
+        var refused = await Assert.ThrowsAsync<GraphFileException>(() => Program.Run(["check", graph]));
+        Assert.Contains("a selector needs \"expect\"", refused.Message);
     }
 
     [Fact]

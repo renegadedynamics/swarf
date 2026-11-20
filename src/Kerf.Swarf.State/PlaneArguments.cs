@@ -64,7 +64,7 @@ public static class PlaneArguments
             case Literal { Value: AxisValue { Key: { } axis } }:
                 return axis;
             case Selector selector when nameBefore:
-                return SelectorText(graph, from, selector);
+                return Selectors.Written(graph, from, selector);
             case Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var axis) && c.Arguments.TryGetValue("point", out var point):
                 return $"{Part(axis)} through {Expressions.Write(graph, from, point)}";
             case Call { Operation: Offset } c when Split(c) is ({ } start, { } distance):
@@ -84,23 +84,6 @@ public static class PlaneArguments
         }
 
         string Part(Argument a) => Text(graph, registry, from, a, nameBefore) ?? NodeText.Argument(graph, registry, from, a, nameBefore: nameBefore);
-    }
-
-    // A selector as the tools read it: faces(.GroupBy(Axis.Z).Last()) of the node before, faces(@plate: …) of another by
-    // name; one with no rule yet has "unset" where its steps would be (Selectors.Text). Null where its shape has no name
-    // the node can use (it is then said in words, as the row says it).
-    private static string? SelectorText(Graph graph, NodeId? from, Selector selector)
-    {
-        var word = selector.Selects == Core.Selection.SelectorOf.Edges ? "edges" : "faces";
-        var steps = Selectors.Text(selector.Steps);
-        if (from is not { } at || selector.Of is not NodeReference r)
-        {
-            return null;
-        }
-
-        return r.Node == Tree.Before(graph, at) ? $"{word}({steps})"
-            : Scopes.Write(graph, at, r.Node) is { } name ? $"{word}(@{name}: {steps})"
-            : null;
     }
 
     /// <summary>

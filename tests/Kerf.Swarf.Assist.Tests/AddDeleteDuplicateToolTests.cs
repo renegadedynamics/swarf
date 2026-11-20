@@ -28,6 +28,9 @@ public sealed class AddDeleteDuplicateToolTests
 
     private static NodeReference Ref(FileWorkspace w, string name) => new(Named(w, name).Id);
 
+    // The shape a fillet works on: the one its edges are selected of (D4), the only reference it has to it.
+    private static Argument RoundedOf(FileWorkspace w) => Assert.IsType<Selector>(Named(w, "rounded").Arguments["edges"]).Of;
+
     // plate, rounded (a fillet of plate).
     private static async Task<(FileWorkspace Workspace, AssistantTools Tools)> PlateAndFillet()
     {
@@ -46,22 +49,26 @@ public sealed class AddDeleteDuplicateToolTests
         var cylinder = await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), after: "plate", name: "pin", cancellationToken: Token);
         Assert.Contains("Nothing uses 2 (pin).", cylinder, StringComparison.Ordinal);
         Assert.DoesNotContain("Now using something different", cylinder, StringComparison.Ordinal);
-        Assert.Equal(Ref(w, "plate"), Named(w, "rounded").Arguments["shape"]);
+        Assert.Equal(Ref(w, "plate"), RoundedOf(w));
 
         // A Cut after it, with nothing given: the pin is its tool, the plate its target, and it takes the plate's place
         // for the fillet below. The reply lists each input, with what it was and is.
         var cut = await tools.Add("op.cut", after: "pin", name: "bored", cancellationToken: Token);
         Assert.Equal(Ref(w, "pin"), Named(w, "bored").Arguments["tool"]);
         Assert.Equal(Ref(w, "plate"), Named(w, "bored").Arguments["target"]);
-        Assert.Equal(Ref(w, "bored"), Named(w, "rounded").Arguments["shape"]);
-        Assert.Contains("Now using something different (2 inputs): 4 (rounded)'s shape was plate, is bored; " +
-                        "4 (rounded)'s edges was top edges of plate, is top edges of bored. Set back any you meant to keep.", cut, StringComparison.Ordinal);
-        Assert.Contains("No errors or warnings", cut, StringComparison.Ordinal);
+        Assert.Equal(Ref(w, "bored"), RoundedOf(w));
+        Assert.False(Named(w, "rounded").Arguments.ContainsKey("shape")); // one input, which can't part from its edges
+        Assert.Contains("Now using something different (1 input): 4 (rounded)'s edges was edges(@plate: .GroupBy(Axis.Z).Last()), " +
+                        "is edges(@bored: .GroupBy(Axis.Z).Last()). Set back any you meant to keep.", cut, StringComparison.Ordinal);
+        // The fillet's top edges now take in the rim of the hole, which they didn't when the selector was made: loud
+        // (D6; worked case 3 of docs/format-4.md), where before F5 a selector the tools made remembered nothing.
+        Assert.Contains("0 errors, 1 warning", cut, StringComparison.Ordinal);
+        Assert.Contains("WARNING at 4 (rounded): Edges: This selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
 
         // One undo step, the re-pointing with the add.
         w.Apply(Commands.Undo);
         Assert.Equal(["plate", "pin", "rounded"], w.State.Graph.Nodes.Select(n => n.Name));
-        Assert.Equal(Ref(w, "plate"), Named(w, "rounded").Arguments["shape"]);
+        Assert.Equal(Ref(w, "plate"), RoundedOf(w));
     }
 
     [Fact]
@@ -155,9 +162,9 @@ public sealed class AddDeleteDuplicateToolTests
         // The Cut: the fillet is handed its target, the plate; and nothing uses the pin any more.
         var deleted = await tools.Delete("bored", Token);
         Assert.StartsWith("Deleted 4 bored", deleted, StringComparison.Ordinal);
-        Assert.Equal(Ref(w, "plate"), Named(w, "rounded").Arguments["shape"]);
-        Assert.Contains("Now using something different (2 inputs), in place of bored: 4 (rounded)'s shape is plate; " +
-                        "4 (rounded)'s edges is top edges of plate.", deleted, StringComparison.Ordinal);
+        Assert.Equal(Ref(w, "plate"), RoundedOf(w));
+        Assert.Contains("Now using something different (1 input), in place of bored: 4 (rounded)'s edges is edges(@plate: .GroupBy(Axis.Z).Last()).",
+            deleted, StringComparison.Ordinal);
         Assert.Contains("Nothing uses 3 (pin).", deleted, StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", deleted, StringComparison.Ordinal);
 
@@ -195,7 +202,7 @@ public sealed class AddDeleteDuplicateToolTests
 
         var said = await tools.Duplicate("rounded", Token);
         Assert.Equal(["plate", "rounded", "rounded2", "moved"], w.State.Graph.Nodes.Select(n => n.Name));
-        Assert.StartsWith("Duplicated, as 3 rounded2 [yours, not yet looked over]: Fillet: plate, top edges of plate, 1 mm", said, StringComparison.Ordinal);
+        Assert.StartsWith("Duplicated, as 3 rounded2 [yours, not yet looked over]: Fillet: edges(@plate: .GroupBy(Axis.Z).Last()), 1 mm", said, StringComparison.Ordinal);
         Assert.Contains("Nothing uses 3 (rounded2).", said, StringComparison.Ordinal);
         Assert.Equal(Ref(w, "rounded"), Named(w, "moved").Arguments["shape"]); // nothing takes the copy
         Assert.True(Named(w, "rounded2").ByAssistant);  // the assistant's own, to be looked over

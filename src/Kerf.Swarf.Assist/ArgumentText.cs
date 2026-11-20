@@ -29,14 +29,15 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// by place, with a path into a group or a list
 /// (<c>@design.plate.length</c>, <c>@radii[1]</c>), and inside a group, <c>@parent.plate</c> or <c>@root.plate</c> for a
 /// name the group's own hides (<see cref="Scopes"/>); <c>pass(@drilled)</c> for a loop's pass; <c>input(radius)</c> for a
-/// function's input; <c>edges(.GroupBy(Axis.Z).Last())</c> or <c>faces(@block: .Where(GeomType.Plane))</c> for a
-/// selector (of the node before unless a solid is named, stored as a reference to it); and <c>default</c> (or nothing)
-/// for the parameter's default.
+/// function's input; <c>edges(@plate: .GroupBy(Axis.Z).Last())</c> or <c>faces(above: .Where(GeomType.Plane))</c> for a
+/// selector, which names the shape it selects of (the node before if it names none), stored as a reference to it, and
+/// reads back exactly as the tools print one (<see cref="Selectors.Written"/>); and <c>default</c> (or nothing) for the
+/// parameter's default.
 /// </summary>
 public static partial class ArgumentText
 {
     public const string Examples = "40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, XY, XY + 5 mm, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
-                                   "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
+                                   "input(radius), edges(@plate: .GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
     public static Given Parse(Graph graph, Parameter p, string text, NodeId? from = null)
@@ -115,7 +116,7 @@ public static partial class ArgumentText
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(TryNumber(graph, t, null) ?? new Literal(new TextValue(Unquote(t)))),
             ValueKind.Edges or ValueKind.Faces => throw new AssistException(
-                $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(.GroupBy(Axis.Z).Last()), or a selector node, as @edges1; not \"{t}\"."),
+                $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(@plate: .GroupBy(Axis.Z).Last()), or a selector node, as @edges1; not \"{t}\"."),
             _ => throw new AssistException(
                 $"{p.DisplayName} takes {Describe(p)} from another node: above, or @name (a node's name or place, such as @3); not \"{t}\"."),
         };
@@ -210,8 +211,18 @@ public static partial class ArgumentText
         return new Given(null, node, path.Count > 0 ? path : null);
     }
 
-    // ----- Selectors: edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), edges() for all
+    // ----- Selectors: edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), edges(@plate) for all
 
+    /// <summary>
+    /// A selector (D4, D19 of docs/format-4.md), read exactly as <see cref="Selectors.Written"/> writes one: the shape
+    /// it selects of, a colon, its steps in Kerf's spelling. The shape is <c>@name</c> (a node, a path into one, or
+    /// from inside an if or a loop that node, meaning what it works on), <c>above</c> (the node before, stored by its
+    /// id), <c>input(name)</c> in a function's body, or, for a selector whose shape was deleted, the
+    /// <c>(missing: was …)</c> it is printed with, which is read only as the missing shape that selector already has.
+    /// With no shape named it is the node before. The steps may be none (all of them), or <c>unset</c>: no rule chosen
+    /// yet, which selects nothing and says so. What the selector selected when made isn't in the text: it is worked out
+    /// from the result when the selector is set.
+    /// </summary>
     private static Given Selector(Graph graph, SelectorOf of, string inside, Parameter p, NodeId? from)
     {
         var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
@@ -220,30 +231,80 @@ public static partial class ArgumentText
             throw new AssistException($"{p.DisplayName} takes {Describe(p)}, not {of.ToString().ToLowerInvariant()}.");
         }
 
+        var (shapeText, stepsText) = ShapeAndSteps(inside);
+        var word = of.ToString().ToLowerInvariant();
         Argument shape;
-        var steps = inside;
-        if (inside.StartsWith('@') && inside.IndexOf(':', StringComparison.Ordinal) is var colon and > 0)
+        if (shapeText is null || shapeText.Equals(Selectors.Above, StringComparison.OrdinalIgnoreCase))
         {
-            var target = Reference(graph, inside[1..colon].Trim(), from);
-            shape = new NodeReference(target.Target!.Value);
-            steps = inside[(colon + 1)..].Trim();
+            shape = new NodeReference(Before(graph, from, shapeText is null ? $"{p.DisplayName}: a selector that names no solid" : $"{p.DisplayName}: {word}(above: …)"));
+        }
+        else if (shapeText.StartsWith('@'))
+        {
+            var target = Reference(graph, shapeText[1..].Trim(), from);
+            shape = target.Path is { Count: > 0 } path
+                ? new PathReference(new NodeReference(target.Target!.Value), path.ToSchematiqList())
+                : new NodeReference(target.Target!.Value);
+        }
+        else if (Call().Match(shapeText) is { Success: true } call && call.Groups[1].Value.Equals("input", StringComparison.OrdinalIgnoreCase))
+        {
+            shape = new Input(FunctionInput(graph, call.Groups[2].Value.Trim(), from));
+        }
+        else if (shapeText.StartsWith("(missing:", StringComparison.OrdinalIgnoreCase))
+        {
+            // A shape that was deleted can't be written anew: there is nothing to name. Read back as printed, it is the
+            // missing shape the selector already has, so a selector's steps can still be changed round it.
+            var was = from is { } at && graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) is { } current
+                ? Nested.All([current]).OfType<Selector>().Select(s => s.Of).OfType<Missing>().FirstOrDefault(m => $"(missing: was {m.Was})" == shapeText)
+                : null;
+            shape = was ?? throw new AssistException(
+                $"{p.DisplayName}: {shapeText} says a shape that was deleted, which can't be given: name the solid to select {word} of, as {word}(@plate: …).");
         }
         else
         {
-            shape = new NodeReference(Before(graph, from, $"{p.DisplayName}: a selector that names no solid"));
+            throw new AssistException($"{p.DisplayName}: a selector's shape is a node (@plate, or above for the node before), a path into one (@parts[0]) " +
+                                      $"or a function's input (input(shape)); not \"{shapeText}\". Its steps come after the shape and a colon, each " +
+                                      $"starting with a dot, as {word}(@plate: .GroupBy(Axis.Z).Last()).");
         }
 
-        SelectorSteps parsed;
-        try
+        SelectorSteps? steps;
+        if (stepsText.Equals(Selectors.Unset, StringComparison.OrdinalIgnoreCase))
         {
-            parsed = SelectorSteps.Parse(steps);
+            steps = null; // no rule chosen yet (D7): nothing is selected, and the node says so
         }
-        catch (SelectorException e)
+        else
         {
-            throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
+            try
+            {
+                steps = SelectorSteps.Parse(stepsText);
+            }
+            catch (SelectorException e)
+            {
+                throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
+            }
         }
 
-        return new Given(Selectors.Inline(of, parsed, shape));
+        return new Given(Selectors.Make(of, steps, shape));
+    }
+
+    // What is inside a selector's brackets, as its shape and its steps: "@plate: .Where(…)" is plate and the steps;
+    // "@plate" alone is plate and no steps (all of them); ".Where(…)" alone names no shape. The colon that parts them
+    // is the first outside any brackets with steps after it (nothing, a dot, or unset): a place in a function's body
+    // (@hole:2) has a colon of its own, and so does a missing shape's text.
+    private static (string? Shape, string Steps) ShapeAndSteps(string inside)
+    {
+        static bool Steps(string text) => text.Length == 0 || text[0] == '.' || text.Equals(Selectors.Unset, StringComparison.OrdinalIgnoreCase);
+        var depth = 0;
+        for (var i = 0; i < inside.Length; i++)
+        {
+            depth += inside[i] switch { '(' or '[' => 1, ')' or ']' => -1, _ => 0 };
+            if (inside[i] == ':' && depth == 0 && Steps(inside[(i + 1)..].Trim()))
+            {
+                return (inside[..i].Trim(), inside[(i + 1)..].Trim());
+            }
+        }
+
+        var whole = inside.Trim();
+        return Steps(whole) ? (null, whole) : (whole, "");
     }
 
     // ----- Planes and axes (D10, D19): XY, XY + 5 mm, XZ - 2 in, Z, @plane1, @top + 5 mm, faces(@plate: .GroupBy(Axis.Z).Last())

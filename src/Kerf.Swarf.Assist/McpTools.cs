@@ -39,7 +39,7 @@ public static class McpTools
         loop, group or function gives. `duplicate` copies a node with its blocks; nothing uses the copy until you set
         an input to it. `move` never changes an input: what the node uses comes up with it and what uses it goes down
         with it, the reply lists them, and a move that can't keep every input is refused saying why; to change an input,
-        `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a loop's From), the nearest node above
+        `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a fillet's edges, a loop's From), the nearest node above
         it that gives what the lead takes (a Number or a selector node between is stepped over), unless you give that
         input; `above` in an argument is shorthand for the node before, read once, when you give it. A Join, Cut or
         Intersect leads from its tool: leave the tool to the node before, or give it, and its target is the nearest
@@ -56,7 +56,7 @@ public static class McpTools
         If's condition, or a value.boolean, Yes or no, node),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. A plane is XY, XZ or YZ
+        edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default. A plane is XY, XZ or YZ
         (normals +Z, -Y, +X, as Kerf has them), moved along its normal as XY + 5 mm, a plane node (@plane1), or one flat
         face (faces(@plate: .GroupBy(Axis.Z).Last())), whose frame is Swarf's: origin the model's dropped onto it, X
         along the model's X on a face nearer flat than upright, else Y up the model's Z. An axis is X, Y or Z, one moved
@@ -69,9 +69,23 @@ public static class McpTools
         number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
         angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
         width * width, 1/2 in, rounding a length) are refused, saying what to write. Never write a decimal comma:
-        (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
-        (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
-        edges); `selection` gives selectors for what the maker has picked in Swarf's view.
+        (2,5, 0, 1) is four numbers.
+
+        Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
+        is plate's vertical edges; faces(@plate: .GroupBy(Axis.Z).Last()) its top face. First the shape: @name, above
+        (the node before), a path (@parts[0]) or input(name); with none named it is the node before. Then a colon and
+        the steps, which are Kerf's: .Where(GeomType.Line), .ParallelTo(Axis.Z), .GroupBy(Axis.Z).Last() (or .First(),
+        [1], [^2]; or by a measure, .GroupBy(ShapeKey.Length).Last()), and .Numbered(3, 7), alone, which always warns.
+        No steps, edges(@plate), is all of them. A Fillet, a Chamfer, a Shell and a Draft have no shape of their own:
+        they work on the solid their edges, openings or faces are selected of, so name the solid in the selector
+        (edges=edges(@plate: .ParallelTo(Axis.Z))); shape= is refused. An Edges or a Faces node is a named selector
+        (select=edges(@plate: .ParallelTo(Axis.Z))), used by name (edges=@uprights). A selector is printed exactly as
+        it is read, so what a reply shows can be set back. It remembers what it selected when it was set: if a change
+        above makes it select something quite different, its node warns (swarf.selection-changed); look, and if it is
+        right, set the selector again as printed, which remembers it anew. edges(@plate: unset) is a selector with no
+        rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged and
+        warns (swarf.nothing-chosen), and anything else says it needs them. `selection` gives selectors for what the
+        maker has picked in Swarf's view.
 
         Real objects: find their true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF,
         which you can read, drawings and all) beats a description; use the maker's own pictures or drawings when they give
@@ -136,13 +150,13 @@ public static class McpTools
                 Run(live, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (Numbers and selector nodes are stepped over); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
-             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
+             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(@plate: .GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
              [Description("Add it after this node (name or place).")] string? after = null,
              [Description("Add it at the end of this block (6.body) or function body (hole:).")] string? into = null,
              [Description("A name for the node, for other nodes to refer to.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Add(operation, arguments, after, into, name)));
-        Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default.",
+        Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default. A selector (edges(@plate: .ParallelTo(Axis.Z))) remembers what it selects when it is set; setting it again as it is printed accepts a selection that has changed.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

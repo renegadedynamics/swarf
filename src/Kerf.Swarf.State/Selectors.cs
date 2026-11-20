@@ -43,6 +43,44 @@ public static class Selectors
     /// <summary>A selector's steps as the tools' text writes them: Kerf's spelling, or <see cref="Unset"/>.</summary>
     public static string Text(SelectorSteps? steps) => steps?.ToString() ?? Unset;
 
+    /// <summary>How the tools' text writes the node before the one a selector is written in, where that node has no
+    /// name: <c>edges(above: .ParallelTo(Axis.Z))</c>. Read when given, stored as a reference to that node (D1).</summary>
+    public const string Above = "above";
+
+    /// <summary>
+    /// A selector as the assistants' tools write it, and read it back to the same selector (D19, D20 of
+    /// docs/format-4.md): what it selects, the shape it selects of, then its steps in Kerf's spelling,
+    /// <c>edges(@plate: .ParallelTo(Axis.Z))</c>. The shape is always written, since it is what the node works on:
+    /// a node by <c>@name</c> (or <c>@parent.name</c>, as the node it is written in can reach it), by <c>above</c> where
+    /// it is the node before and has no name, or by its place (<c>@3</c>); a path into one (<c>@parts[0]</c>); a
+    /// function's input (<c>input(shape)</c>); or, once what it referred to was deleted, <c>(missing: was plate)</c>. No
+    /// steps, which selects them all, is the shape alone, <c>edges(@plate)</c>; no rule yet is <c>edges(@plate:
+    /// unset)</c>. What it selected when made isn't written: it is worked out when the selector is set.
+    /// </summary>
+    /// <param name="graph">The graph.</param>
+    /// <param name="from">The node the selector is written in.</param>
+    /// <param name="selector">The selector.</param>
+    public static string Written(Graph graph, NodeId? from, Selector selector)
+    {
+        var word = selector.Selects == SelectorOf.Edges ? "edges" : "faces";
+        var shape = Shape(selector.Of);
+        var steps = Text(selector.Steps);
+        return steps.Length == 0 ? $"{word}({shape})" : $"{word}({shape}: {steps})";
+
+        string Shape(Argument of) => of switch
+        {
+            NodeReference r when graph.Find(r.Node) is null => "(a deleted node)",
+            NodeReference r when from is { } at && Scopes.Write(graph, at, r.Node) is { } name => $"@{name}",
+            NodeReference r when from is { } at && Tree.Before(graph, at) == r.Node => Above,
+            // A name the node can't write (none, or one hidden where it is): its place, which a reference reads too.
+            NodeReference r => $"@{Tree.Address(graph, r.Node)}",
+            PathReference p => Shape(p.Root) + string.Concat(p.Steps.Select(step => step.ToString())),
+            Input i => $"input({i.Name})",
+            Missing m => $"(missing: was {m.Was})",
+            _ => "?",
+        };
+    }
+
     // ----- Making
 
     /// <summary>
@@ -228,8 +266,9 @@ public static class Selectors
             Argument Fill(Argument argument) => argument switch
             {
                 // A selector node's own selection is its result: exactly what it selected, in a loop the last pass's,
-                // which is the one the maker sees and picks on (D6).
-                Selector { Steps: not null, Expect: null } named when BuiltIn.IsSelectorNode(node.Operation) &&
+                // which is the one the maker sees and picks on (D6). Not for a command filling the node it has just
+                // changed: the result there is still the selector it had, and the shape's result is what to go by.
+                Selector { Steps: not null, Expect: null } named when only is null && BuiltIn.IsSelectorNode(node.Operation) &&
                                                                      result(node.Id) is SelectionValue { NoRule: false, Selected: { } selected } =>
                     named with { Expect = selected },
                 Selector { Steps: { } steps, Expect: null } selector when ShapeOf(graph, node.Id, selector.Of, result, input) is { } shape &&

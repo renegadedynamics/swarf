@@ -124,9 +124,11 @@ public static class NodeText
 
         if (BuiltIn.IsSelectorNode(op.Id))
         {
-            // A selector node reads as its selector does anywhere: its steps in words, and the shape it selects of.
+            // A selector node reads as its selector does anywhere: its steps in words, and the shape it selects of; for
+            // the tools, in their text, which they read back.
             var text = node.Arguments.GetValueOrDefault("select") switch
             {
+                Selector selector when nameBefore => $"{op.DisplayName}: {Selectors.Written(graph, node.Id, selector)}",
                 Selector selector => Selector(graph, registry, node.Id, selector, nameBefore),
                 { } other => Argument(graph, registry, node.Id, other),
                 null => $"{op.DisplayName.ToLowerInvariant()} (no selector yet)",
@@ -198,7 +200,8 @@ public static class NodeText
             // A selector's shape is left out only where it is the node before and the selector is the row's lead, or
             // selects of what the lead works on ("Fillet: top edges"); otherwise "top edges" could be read as edges of
             // the lead's solid.
-            var text = a is Selector written && !(nameBefore && p.Kind is ValueKind.Plane or ValueKind.Axis)
+            // For the tools, a selector is written as they read it (Selectors.Written), whatever input it is given for.
+            var text = a is Selector written && !nameBefore
                 ? Selector(graph, registry, node.Id, written, nameBefore, quiet: p.Lead || leadOnBefore)
                 : BeforeText(graph, before, a, nameBefore) ?? Argument(graph, registry, node.Id, a, p, nameBefore);
             if (text.Length > 0)
@@ -381,8 +384,9 @@ public static class NodeText
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
         // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
         Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
-        // A plane's or an axis's face or edge, in the tools' text, as they read it back (D19).
-        Selector s when nameBefore && parameter?.Kind is ValueKind.Plane or ValueKind.Axis && PlaneArguments.Text(graph, registry, from, s, nameBefore) is { } picked => picked,
+        // A selector in the tools' text, as they read it back (D19), for every input that takes one: edges and faces, and
+        // the face or edge a plane or an axis is taken from.
+        Selector s when nameBefore => Selectors.Written(graph, from, s),
         Selector s => Selector(graph, registry, from, s, nameBefore),
         Call c => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),

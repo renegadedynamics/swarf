@@ -153,6 +153,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         var parts = new List<string> { kind };
+        // Edges or faces are given by a selector, which names the shape it selects of (D4 of docs/format-4.md).
+        if (Chain.IsSelection(p.Kind))
+        {
+            var word = p.Kind == ValueKind.Edges ? "edges" : "faces";
+            parts.Add(BuiltIn.IsSelectorNode(op.Id)
+                ? $"a selector, which names the shape and then its steps: {word}(@plate: .GroupBy(Axis.Z).Last())"
+                : $"a selector, which names the shape and then its steps, {word}(@plate: .GroupBy(Axis.Z).Last()), or a selector node by name (@{word}1)" +
+                  (op.Chain.Base == p.Name ? "; the solid they are selected of is the one this works on" : ""));
+        }
+
         if (p.Choices is { Count: > 0 } choices)
         {
             parts.Add($"one of {string.Join(", ", choices.Select(o => o.Name))}");
@@ -169,7 +179,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         else if (p.Lead)
         {
-            parts.Add("a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
+            parts.Add(Chain.IsSelection(p.Kind)
+                ? "a new node is given a selection of the nearest shape above it (the node before it, as a rule), unless you give another"
+                : "a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
         }
         else if (Commands.Swappable(op) is var (_, target) && target == p.Name)
         {
@@ -729,8 +741,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         foreach (var (parameter, text) in ordered)
         {
             var p = op.Parameters.FirstOrDefault(x => string.Equals(x.Name, parameter, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new AssistException($"{op.DisplayName} has no parameter \"{parameter}\"; its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}.");
+                    ?? throw new AssistException(NoParameter(op, parameter));
             var given = ArgumentText.Parse(s.Graph, p, text, id);
+            if (given.Argument is { } written)
+            {
+                given = given with { Argument = Kept(s, id, s.Graph[id].Arguments.GetValueOrDefault(p.Name), written) };
+            }
 
             if (given.Target is { } target)
             {
@@ -754,6 +770,46 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return s;
+    }
+
+    // What the tools say of a parameter an operation hasn't got. A Fillet, a Chamfer, a Shell and a Draft have no shape
+    // of their own (D4 of docs/format-4.md): they work on the solid their selection is of, so a shape given to one is
+    // refused saying where the solid goes, never dropped.
+    private static string NoParameter(Operation op, string parameter)
+    {
+        var parameters = $"its parameters are {string.Join(", ", op.Parameters.Select(x => x.Name))}";
+        if (parameter.Equals("shape", StringComparison.OrdinalIgnoreCase) && op.Chain.Base is { } name && op.Parameter(name) is { } selection &&
+            Chain.IsSelection(selection.Kind))
+        {
+            var word = selection.Kind == ValueKind.Edges ? "edges" : "faces";
+            return $"{op.DisplayName} has no shape of its own: it works on the solid its {selection.DisplayName.ToLowerInvariant()} are selected of. " +
+                   $"Name that solid in the selector, as {selection.Name}={word}(@plate: .GroupBy(Axis.Z).Last()); {parameters}.";
+        }
+
+        return $"{op.DisplayName} has no parameter \"{parameter}\"; {parameters}.";
+    }
+
+    // A selector set again as it is (the same shape and steps) is the same selector, made anew: it remembers what it
+    // selects now, which is how an assistant accepts a changed selection; and where that can't be worked out (its shape
+    // failed, or was deleted) it keeps what it remembered, rather than forgetting it. Any other selector is new, and is
+    // given what it selects when it is set (Commands.SetArgument), or at the first good result.
+    private static Argument Kept(AppState s, NodeId id, Argument? current, Argument given)
+    {
+        if (current is null)
+        {
+            return given;
+        }
+
+        var old = Nested.All([current]).OfType<Selector>().ToList();
+        return Map(given);
+
+        Argument Map(Argument argument) => argument switch
+        {
+            Selector { Expect: null } now when old.FirstOrDefault(o => o.Selects == now.Selects && Equals(o.Of, now.Of) && Equals(o.Steps, now.Steps)) is { } was =>
+                Selectors.Remembering(s, id, was),
+            Call => Nested.With(argument, Map),
+            _ => argument,
+        };
     }
 
     // What a Number's value says it is, without a kind to go by: a number's unit, or what a sum or a name measures; null

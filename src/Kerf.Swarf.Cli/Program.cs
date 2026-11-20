@@ -53,7 +53,7 @@ public static class Program
 
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
+        edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
         A number keeps the unit written (mm, cm, m, in, ft, °); a bare length is in the document's unit. No decimal commas.
         """;
 

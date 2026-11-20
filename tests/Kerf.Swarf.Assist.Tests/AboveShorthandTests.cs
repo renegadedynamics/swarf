@@ -96,9 +96,31 @@ public sealed class AboveShorthandTests
         await tools.Add("Box", Args(("length", "40"), ("width", "20"), ("height", "10")), cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(.ParallelTo(Axis.Z))"), ("radius", "2")), cancellationToken: Token);
         var (box, fillet) = (w.State.Graph.Nodes[0], w.State.Graph.Nodes[1]);
-        Assert.Equal(new NodeReference(box.Id), Assert.IsType<Call>(fillet.Arguments["edges"]).Arguments["shape"]);
-        Assert.Equal(new NodeReference(box.Id), fillet.Arguments["shape"]);
+        var edges = Assert.IsType<Selector>(fillet.Arguments["edges"]);
+        Assert.Equal(new NodeReference(box.Id), edges.Of); // the fillet's one reference to its solid (D4)
+        Assert.False(fillet.Arguments.ContainsKey("shape"));
         Assert.IsType<PartValue>(w.ResultOf(fillet.Id));
+
+        // What the tools print says which shape, though none was named: the node before, by "above" as it has no name.
+        Assert.Contains("Fillet: edges(above: .ParallelTo(Axis.Z)), 2 mm", await tools.Show(Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Above_in_a_selector_is_the_node_before_stored_by_its_id()
+    {
+        // The shorthand, where a Fillet's solid now is: in its selector (D4). A node put between later changes nothing.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40"), ("width", "20"), ("height", "10")), cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(above: .ParallelTo(Axis.Z))"), ("radius", "2")), name: "rounded", cancellationToken: Token);
+        var box = w.State.Graph.Nodes[0].Id;
+        Assert.Equal(new NodeReference(box), Assert.IsType<Selector>(w.State.Graph.Nodes[1].Arguments["edges"]).Of);
+        Assert.DoesNotContain("above", GraphFile.Write(w.State.Graph), StringComparison.Ordinal);
+
+        await tools.Add("Sphere", Args(("radius", "2")), after: "1", cancellationToken: Token);
+        var rounded = w.State.Graph.Nodes[2];
+        Assert.Equal(new NodeReference(box), Assert.IsType<Selector>(rounded.Arguments["edges"]).Of); // still the box
+        Assert.Equal("box1", w.State.Graph.Nodes[0].Name); // named in the same step, as the fillet's row must now name it
+        Assert.Contains("Fillet: edges(@box1: .ParallelTo(Axis.Z)), 2 mm", await tools.Show(Token), StringComparison.Ordinal);
     }
 
     [Fact]

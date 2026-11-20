@@ -227,6 +227,42 @@ public static class Tree
         return string.Join('.', groups.Append(name));
     }
 
+    /// <summary>
+    /// A node's address, as the assistants' tools write a place: <c>3</c> is the graph's third node, <c>6.body.2</c> the
+    /// second node of node 6's block "body" (spaces in a block's name written as hyphens), and <c>hole:2</c> the second
+    /// node of the function <c>fn.hole</c>'s body. Null for a node that isn't in the graph.
+    /// </summary>
+    public static string? Address(Graph graph, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        if (place.Owners.Count > 0)
+        {
+            var top = graph.Find(place.Owners[0].Owner.Id)!;
+            parts.Add((top.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            for (var o = 0; o < place.Owners.Count; o++)
+            {
+                var (owner, block) = place.Owners[o];
+                var nodes = owner.Block(block)!.Nodes;
+                var next = o + 1 < place.Owners.Count ? place.Owners[o + 1].Owner.Id : id;
+                var position = Enumerable.Range(0, nodes.Count).First(i => nodes[i].Id == next);
+                parts.Add(block.Replace(' ', '-'));
+                parts.Add((position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        else
+        {
+            parts.Add((place.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var address = string.Join('.', parts);
+        return place.Function is { } f ? $"{f.Id[Function.Prefix.Length..]}:{address}" : address;
+    }
+
     public static string Label(Graph graph, NodeId id)
     {
         if (graph.Find(id) is not { } place)
