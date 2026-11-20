@@ -12,8 +12,9 @@ board.
 
 1. Open the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
    to 25 mm.
-2. With the box's node selected, add a **Shell** from the palette. A new Shell node's Openings are the top face of
-   the node before it, and the solid it hollows is the one those faces are of, so it already makes an open box.
+2. With the box's node selected, add a **Shell** from the palette. A new Shell node has no openings chosen, and
+   hollows nothing until you choose: in the inspector, choose **Top faces** under Openings. The solid it hollows is
+   the one those faces are of, the box, so it makes an open box.
 3. Set Thickness to the wall you want (2 mm is the default).
 4. Leave Walls on **Inside** to keep the box's outside size and grow the walls inwards. Choose **Outside** to keep the
    box as the cavity and put the walls round it: useful when the inside size is what matters, such as a board's

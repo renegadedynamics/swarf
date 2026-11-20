@@ -158,7 +158,11 @@ public sealed class UiTests
         source.SelectedItem = source.Items.First(i => i!.ToString() == "A selector");
         await Settle(view);
 
-        // The one form a selector has (D4): the argument, of the solid above, with a rule and what it selects now.
+        // The one form a selector has (D4): the argument, of the solid above, with no rule chosen for the maker (D7);
+        // then the first rule it offers, chosen, and what it selects now remembered.
+        Assert.Null(Sel.In(view.Store.State.Graph[fillet]).Steps);
+        Click(Find<Button>(view, "Suggestion.edges.1"));
+        await Settle(view);
         var edges = Sel.In(view.Store.State.Graph[fillet]);
         Assert.Equal(new Core.Graphs.NodeReference(view.Store.State.Graph.Nodes[0].Id), edges.Of);
         Assert.NotNull(edges.Steps);
@@ -340,7 +344,7 @@ public sealed class UiTests
     {
         var (window, view) = Open();
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.fillet"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, view.Store.Registry, "op.fillet"))); // its top edges chosen (D7 chooses none)
         await Settle(view);
         Type(window, Find<TextBox>(view, "Edit.radius"), "50");
         await Settle(view);
@@ -626,7 +630,7 @@ public sealed class UiTests
             // A selector node after it, in the inspector.
             view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "select.edges"));
             await Settle(view);
-            Assert.Equal("Selects 34 edges.", Find<TextBlock>(view, "Count.steps").Text);
+            Assert.Equal("No edges chosen yet: pick them in the view, or choose a rule here.", Find<TextBlock>(view, "Count.steps").Text); // none chosen for the maker (D7)
             using var selector = window.CaptureRenderedFrame()!;
             selector.Save(Path.Combine(folder, $"app-{theme}-selector.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }

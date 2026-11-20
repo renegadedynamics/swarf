@@ -161,7 +161,7 @@ public static class DocScenes
         ["hole-plate"] = v => Example(v, Examples.HolePlate(), nodes: 6, select: 6),
 
         // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
-        ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | thickness=2 mm"),
+        ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=2 mm"),
         ["engraved-plate"] = v => Script(v,
             "part.box | length=60 mm; width=20 mm; height=5 mm | plate",
             "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
@@ -184,7 +184,7 @@ public static class DocScenes
             "op.thicken | faces=faces(.Where(GeomType.Cylinder)); thickness=1 mm; direction=Out; result=New solid"),
         ["drafted-block"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
-            "op.draft | angle=3°; plane=XY"),
+            "op.draft | faces=faces(.GroupBy(Axis.Z)[1]); angle=3°; plane=XY"),
         ["split-box-both"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
             "op.split | plane=XY + 7 mm; keep=Both"),
@@ -296,7 +296,7 @@ public static class DocScenes
         ["view-below"] = v => Script(v, "part.box | length=20 mm; width=20 mm; height=20 mm"),
         ["view-section-box"] = async v =>
         {
-            await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | thickness=2 mm");
+            await Script(v, "part.box | length=40 mm; width=30 mm; height=20 mm", "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=2 mm");
             v.Store.Dispatch(s => Commands.View(s, o => o with { SectionBox = (new(-25, -20, -15), new(5, 20, 15)) }));
         },
         // Too big for a Prusa MINI+: a warning in the view.
@@ -359,7 +359,7 @@ public static class DocScenes
             "part.box | length=40 mm; width=30 mm; height=20 mm | block",
             "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=16 mm | round",
             "part.box | length=30 mm; width=20 mm; height=10 mm | lid",
-            "op.shell | thickness=40 mm | hollow",
+            "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=40 mm | hollow",
             "part.cylinder | diameter=4 mm; height=4 mm | pin",
             "op.move | shape=@pin; by=(80, 0, 0)",
             "op.cut | target=@lid; tool=above | missed",

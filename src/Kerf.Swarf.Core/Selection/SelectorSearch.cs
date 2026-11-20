@@ -1,5 +1,6 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Selection;
@@ -16,8 +17,21 @@ namespace Kerf.Swarf.Core.Selection;
 /// </remarks>
 public static class SelectorSearch
 {
-    /// <summary>Up to <paramref name="count"/> selectors of up to <paramref name="maxSteps"/> steps that select
-    /// exactly <paramref name="picked"/>; empty if none does (the caller may then pick by number, with a warning).</summary>
+    /// <summary>
+    /// The shape a suggestion's own selectors select of (an <c>of</c> step's faces), before it is known which node the
+    /// selector will be written in: <see cref="SelectorSteps.Bound"/> gives them that node's shape, which is the picks'.
+    /// </summary>
+    public static Argument ThisShape { get; } = new NodeReference(new NodeId("(the picked shape)"));
+
+    /// <summary>
+    /// Up to <paramref name="count"/> selectors that select exactly <paramref name="picked"/>; empty if none does (the
+    /// caller may then pick by number, the last resort, which always warns). Swarf's own rules are tried first (D5): the
+    /// edges round one face (its outer boundary, its holes, or all), and one edge carried on along those meeting it
+    /// smoothly (a chain); then Kerf's own search (<c>Selector.For</c>) of up to <paramref name="maxSteps"/> steps;
+    /// then, for one pick, the one nearest its centre, a point that stays put while the part moves or grows (so after a
+    /// change above it may select another), and so comes after Kerf's, whose rules are ranked with distance last for
+    /// that reason. Each is proved by applying it.
+    /// </summary>
     public static IReadOnlyList<SelectorSteps> Suggest(ModelShape part, Selects of, IEnumerable<int> picked, int count = 5, int maxSteps = 3)
     {
         var all = All(part, of);
@@ -30,22 +44,156 @@ public static class SelectorSearch
         // Kerf applies each selector before returning it; applying it again here, in Swarf's numbering, is the proof the
         // viewer's picks and the selection agree (C17), which the warnings and what a selector remembers rely on.
         var found = new List<SelectorSteps>();
-        foreach (var selector in Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps))
+        void Offer(SelectorSteps candidate)
         {
-            // Kerf's steps as Swarf's own, which is what is stored (D5); one Swarf can't write is passed over.
-            if (SelectorSteps.From(selector.Steps) is { } candidate && Selected(part, of, candidate, all).SequenceEqual(target))
+            if (found.Count < count && !found.Contains(candidate) && Proved(part, of, candidate, all, target))
             {
                 found.Add(candidate);
             }
         }
 
+        if (of == Selects.Edges)
+        {
+            foreach (var candidate in Round(part, all, target, maxSteps).Concat(Chains(part, all, target, maxSteps)))
+            {
+                Offer(candidate);
+            }
+        }
+
+        // For one pick, one place is kept for the nearest its centre, after them.
+        foreach (var steps in Kerfs(part, all, target, target.Length == 1 && count > 1 ? count - 1 : count, maxSteps))
+        {
+            Offer(steps);
+        }
+
+        if (target.Length == 1 && Centre(all[target[0]]) is { } centre)
+        {
+            Offer(SelectorSteps.Of([new NearStep(Operations.Literals.Vector(centre.X, centre.Y, centre.Z), SelectorStep.Plain(1))]));
+        }
+
         return found;
     }
 
-    /// <summary>The numbers (in the solid's list) of what some steps select.</summary>
+    // Kerf's own selectors for the picks, as Swarf's steps; one Swarf can't write is passed over.
+    private static IEnumerable<SelectorSteps> Kerfs(ModelShape part, ShapeList<Shape> all, int[] target, int count, int maxSteps)
+    {
+        IReadOnlyList<Kerf.Modeling.Selector> found;
+        try
+        {
+            found = Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps);
+        }
+        catch (ArgumentException)
+        {
+            yield break;
+        }
+
+        foreach (var selector in found)
+        {
+            if (SelectorSteps.From(selector.Steps) is { } steps)
+            {
+                yield return steps;
+            }
+        }
+    }
+
+    // The edges round one face, where they are exactly the picks: its outer boundary first, then its holes, then all
+    // of them; the face by the simplest of Kerf's rules for it alone.
+    private static IEnumerable<SelectorSteps> Round(ModelShape part, ShapeList<Shape> all, int[] target, int maxSteps)
+    {
+        var faces = part.Faces();
+        for (var f = 0; f < faces.Count; f++)
+        {
+            var face = faces[f];
+            foreach (var loop in new[] { EdgeLoop.Outer, EdgeLoop.Holes, EdgeLoop.All })
+            {
+                IEnumerable<Edge> edges;
+                try
+                {
+                    edges = loop switch
+                    {
+                        EdgeLoop.Outer => face.OuterWire().Edges(),
+                        EdgeLoop.Holes => face.InnerWires().SelectMany(w => w.Edges()),
+                        _ => face.Edges(),
+                    };
+                }
+                catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+                {
+                    continue;
+                }
+
+                var numbers = edges.Select(e => IndexOf(all, e.AsShape())).Where(i => i >= 0).Distinct().Order().ToArray();
+                if (!numbers.SequenceEqual(target))
+                {
+                    continue;
+                }
+
+                // The face's own rule: a selector of faces of the same shape, which the node it is written in binds.
+                foreach (var rule in Kerfs(part, faces.Upcast(), [f], 1, maxSteps))
+                {
+                    yield return SelectorSteps.Of([new OfStep(new Selector(Selects.Faces, ThisShape, rule, null), loop)]);
+                }
+
+                yield break; // the first loop that fits: an outer boundary that is all the edges isn't offered twice
+            }
+        }
+    }
+
+    // One of the picks carried on along the edges that meet it smoothly, where that is exactly the picks: that edge's own
+    // rule, then .Chain().
+    private static IEnumerable<SelectorSteps> Chains(ModelShape part, ShapeList<Shape> all, int[] target, int maxSteps)
+    {
+        if (target.Length < 2)
+        {
+            yield break;
+        }
+
+        foreach (var start in target)
+        {
+            var chained = SwarfSteps.Chained(part, new ShapeList<Shape>([all[start]])).Select(e => IndexOf(all, e)).Order().ToArray();
+            if (!chained.SequenceEqual(target))
+            {
+                continue;
+            }
+
+            foreach (var rule in Kerfs(part, all, [start], 1, maxSteps))
+            {
+                yield return rule.Then(new ChainStep());
+                yield break;
+            }
+        }
+    }
+
+    private static Point3D? Centre(Shape shape)
+    {
+        try
+        {
+            var b = shape.Bounds();
+            return new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Proved(ModelShape part, Selects of, SelectorSteps steps, ShapeList<Shape> all, int[] target)
+    {
+        try
+        {
+            return Selected(part, of, steps, all).SequenceEqual(target);
+        }
+        catch (SelectorException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The numbers (in the solid's list) of what some steps select. A selector inside them (an <c>of</c>
+    /// step's faces) is worked out on the same shape (<see cref="SelectorSteps.On"/>).</summary>
     public static int[] Selected(ModelShape part, Selects of, SelectorSteps steps, ShapeList<Shape>? all = null)
     {
         all ??= All(part, of);
+        steps = steps.On(part);
         var selection = of == Selects.Edges ? steps.Edges(part).Upcast() : steps.Faces(part).Upcast();
         return [.. selection.Select(s => IndexOf(all, s)).Where(i => i >= 0).Distinct().Order()];
     }

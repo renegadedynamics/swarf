@@ -58,8 +58,10 @@ public sealed class TutorialDefaultsTests
         Assert.Equal(Ref(nodes[4]), nodes[5].Arguments["tool"]);
         Assert.Equal(Ref(nodes[3]), nodes[5].Arguments["target"]);  // the join
 
-        // Step 12: the top edges; 13 to 15: the slot, moved, and a Cut.
+        // Step 12: the outer edges of the top faces, chosen (D7); 13 to 15: the slot, moved, and a Cut.
         s = Add(s, "op.fillet", null, ("radius", Mm(1.5)));
+        s = Commands.SetSteps(s, s.Selected!.Value, "edges",
+            Selectors.Suggestions(Registry.Find("op.fillet")!.Parameter("edges"), Selects.Edges, Sel.Of(s.Graph[s.Selected!.Value]))[0]);
         s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.move", null, ("by", Literals.Vector(0, -18, 0)));
         s = Add(s, "op.cut", "bracket");
@@ -76,7 +78,7 @@ public sealed class TutorialDefaultsTests
         // "Try changing it": a Chamfer after the first fillet takes its place for the join, and says so; deleting it
         // is asked, and puts the bracket back.
         var built = s.Graph;
-        s = Commands.AddNode(Commands.Select(s, nodes[1].Id), Registry, "op.chamfer");
+        s = Sel.Ruled(Commands.AddNode(Commands.Select(s, nodes[1].Id), Registry, "op.chamfer")); // its top edges chosen
         // (The join and the first fillet were named, join1 and fillet1, when nodes further down came to use them.)
         Assert.Equal("1 input now uses chamfer1: join1's target.", Telling.Text(s.Graph, Registry, s.Told!));
         Assert.True(await Volume(s.Graph) < await Volume(built));

@@ -3,42 +3,65 @@ namespace Kerf.Swarf.Core.Graphs;
 /// <summary>
 /// Where a selector is written (C14): the node, and the way to it through the node's arguments, by each argument's
 /// name. <c>edges</c> is the selector a Fillet's Edges holds; <c>select</c>, an Edges node's own; <c>plane/plane</c>,
-/// the face a plane moved along its normal is taken from, written inside the node's <c>plane</c>. It names the same
-/// selector before and after anything that keeps the selector there (what it remembers being filled in, its shape's
-/// reference followed), which is what lets a result worked out for one graph be read against the next.
+/// the face a plane moved along its normal is taken from, written inside the node's <c>plane</c>; and
+/// <c>edges/steps/0/faces</c>, the faces an <c>of</c> step of that selector takes (D5), a selector of its own written
+/// inside another's first step. It names the same selector before and after anything that keeps the selector there
+/// (what it remembers being filled in, its shape's reference followed), which is what lets a result worked out for one
+/// graph be read against the next.
 /// </summary>
 public readonly record struct SelectorPlace(NodeId Node, string Path)
 {
     /// <summary>The way to an argument written inside another: the outer one's way, then this one's name.</summary>
     public static string Within(string outer, string name) => outer.Length == 0 ? name : $"{outer}/{name}";
 
-    /// <summary>Every selector a node holds, with the way to each: written straight into an input, or inside an inline
-    /// call there, as deep as calls go. In the arguments' own order.</summary>
+    /// <summary>Whether this place is the other, or written inside it (a selector inside one of its steps).</summary>
+    public bool IsIn(SelectorPlace other) => Node == other.Node && (Path == other.Path || Path.StartsWith(other.Path + "/", StringComparison.Ordinal));
+
+    /// <summary>Every selector a node holds, with the way to each: written straight into an input, inside an inline
+    /// call there, or inside another selector's steps, as deep as they go. In the arguments' own order, each selector
+    /// before those inside it.</summary>
     public static IEnumerable<(string Path, Selector Selector)> In(Node node) => In(node.Arguments, "");
 
     private static IEnumerable<(string Path, Selector Selector)> In(IEnumerable<KeyValuePair<string, Argument>> arguments, string within)
     {
         foreach (var (name, argument) in arguments)
         {
-            var path = Within(within, name);
-            switch (argument)
+            foreach (var found in Inside(argument, Within(within, name)))
             {
-                case Selector selector:
-                    yield return (path, selector);
-                    break;
-                case Call call:
-                    foreach (var inner in In(call.Arguments, path))
-                    {
-                        yield return inner;
-                    }
-
-                    break;
+                yield return found;
             }
         }
     }
 
+    private static IEnumerable<(string Path, Selector Selector)> Inside(Argument argument, string path)
+    {
+        switch (argument)
+        {
+            case Selector selector:
+                yield return (path, selector);
+                var steps = selector.Steps?.Steps ?? [];
+                for (var i = 0; i < steps.Count; i++)
+                {
+                    foreach (var inner in In(steps[i].Arguments, Within(path, $"steps/{i}")))
+                    {
+                        yield return inner;
+                    }
+                }
+
+                break;
+            case Call call:
+                foreach (var inner in In(call.Arguments, path))
+                {
+                    yield return inner;
+                }
+
+                break;
+        }
+    }
+
     /// <summary>A node with the selector at a way through its arguments put through a function; the same node if there
-    /// is none there, or it gives back the same selector.</summary>
+    /// is none there, or it gives back the same selector. A selector inside another's step is changed within it, the
+    /// outer one kept the same selector (<see cref="Selector.Following"/>): what it remembers and what it is owed.</summary>
     public static Node With(Node node, string path, Func<Selector, Selector> change)
     {
         var arguments = With(node.Arguments, path.Split('/'), 0, change);
@@ -53,16 +76,42 @@ public readonly record struct SelectorPlace(NodeId Node, string Path)
             return arguments;
         }
 
-        Argument now = argument;
-        if (at == path.Length - 1)
+        var now = Into(argument, path, at + 1, change);
+        return ReferenceEquals(now, argument) ? arguments : arguments.SetItem(path[at], now);
+    }
+
+    // The argument with what is at the rest of the way changed: itself, where the way ends here.
+    private static Argument Into(Argument argument, string[] path, int at, Func<Selector, Selector> change)
+    {
+        if (at == path.Length)
         {
-            now = argument is Selector selector ? change(selector) : argument;
-        }
-        else if (argument is Call call && With(call.Arguments, path, at + 1, change) is var inner && !ReferenceEquals(inner, call.Arguments))
-        {
-            now = call with { Arguments = inner };
+            return argument is Selector selector ? change(selector) : argument;
         }
 
-        return ReferenceEquals(now, argument) ? arguments : arguments.SetItem(path[at], now);
+        switch (argument)
+        {
+            case Call call:
+            {
+                var inner = With(call.Arguments, path, at, change);
+                return ReferenceEquals(inner, call.Arguments) ? call : call with { Arguments = inner };
+            }
+
+            case Selector { Steps: { } steps } selector when path[at] == "steps" && at + 2 < path.Length &&
+                                                            int.TryParse(path[at + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i) &&
+                                                            i < steps.Steps.Count:
+            {
+                var held = steps.Steps[i].Arguments.FirstOrDefault(a => a.Key == path[at + 2]).Value;
+                if (held is null)
+                {
+                    return argument;
+                }
+
+                var changed = Into(held, path, at + 3, change);
+                return ReferenceEquals(changed, held) ? argument : selector.Following(a => ReferenceEquals(a, held) ? changed : a);
+            }
+
+            default:
+                return argument;
+        }
     }
 }

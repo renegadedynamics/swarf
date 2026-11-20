@@ -1,0 +1,76 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 10,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "mdvvkt7fi6",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "t3hpc2t77m",
+      "operation": "op.draft",
+      "arguments": {
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "mdvvkt7fi6"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": 1
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "plane", "at": [-5, 0, 5], "size": [0, 10, 10], "measure": 100, "facing": [[-1, 0, 0]]},
+              {"type": "plane", "at": [5, 0, 5], "size": [0, 10, 10], "measure": 100, "facing": [[1, 0, 0]]},
+              {"type": "plane", "at": [0, -5, 5], "size": [10, 0, 10], "measure": 100, "facing": [[0, -1, 0]]},
+              {"type": "plane", "at": [0, 5, 5], "size": [10, 0, 10], "measure": 100, "facing": [[0, 1, 0]]}
+            ]
+          }
+        },
+        "angle": {
+          "number": 3,
+          "unit": "deg"
+        },
+        "plane": {
+          "plane": "XY"
+        }
+      }
+    }
+  ]
+}

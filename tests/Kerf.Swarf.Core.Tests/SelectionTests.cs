@@ -51,7 +51,9 @@ public sealed class SelectionTests
         var top = Where(Box, Selects.Edges, ".GroupBy(Axis.Z).Last()");
         Assert.Equal(4, top.Length);
         var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, top);
-        Assert.Equal(".GroupBy(Axis.Z).Last()", suggestions[0].ToString());
+        // Swarf's own rules first (D5): the top face's outer edges; then Kerf's, the top group along Z first.
+        Assert.IsType<OfStep>(Assert.Single(suggestions[0].Steps));
+        Assert.Equal(".GroupBy(Axis.Z).Last()", suggestions.First(s => s.Steps.All(step => step.IsKerfs)).ToString());
         Assert.All(suggestions, s => Assert.Equal(top, SelectorSearch.Selected(Box, Selects.Edges, s))); // every one proved
     }
 
@@ -62,7 +64,9 @@ public sealed class SelectionTests
         var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, one);
         Assert.NotEmpty(suggestions);
         Assert.All(suggestions, s => Assert.Equal(one, SelectorSearch.Selected(Box, Selects.Edges, s)));
-        Assert.True(suggestions[0].Steps.Count <= suggestions[^1].Steps.Count); // fewest steps first
+        var kerfs = suggestions.Where(s => s.Steps.All(step => step.IsKerfs)).ToList();
+        Assert.True(kerfs[0].Steps.Count <= kerfs[^1].Steps.Count); // Kerf's, fewest steps first
+        Assert.IsType<NearStep>(Assert.Single(suggestions[^1].Steps)); // and the nearest its centre after them
     }
 
     [Fact]
@@ -99,25 +103,27 @@ public sealed class SelectionTests
     public void What_a_selector_selected_reads_back_from_the_file_and_notices_a_different_selection_but_not_a_moved_one()
     {
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        var then = Expectation.Of(top.Edges(Box));
+        var then = Expectation.Of(top.Edges(Box), Box);
         Assert.Equal(4, then.Count);
         Assert.Equal(["line"], then.Types);
-        Assert.Equal([0, 0, 5], then.Centre);
-        Assert.Equal([30, 20, 0], then.Size);
+        Assert.Equal([0, 0, 5], then.Around.Centre);
+        Assert.Equal([30, 20, 0], then.Around.Size);
         Assert.Null(then.FrameX); // only one flat face has a frame to remember
 
         // It is the selector's "expect" in the file, each part by name, and reads back the same.
         var json = GraphFile.Write(Linked(S.Box(30, 20, 10), Selecting("select.edges", Up, top.ToString(), then)));
         Assert.Contains("\"count\": 4", json);
-        Assert.Contains("\"box\"", json);
+        Assert.Contains("\"elements\"", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
 
-        // The box made taller: the same top edges, higher up. No warning.
-        Assert.Null(then.Differences(Expectation.Of(top.Edges(new Box(30, 20, 30))), "edges"));
+        // The box made taller: the same top edges, higher up. No warning. (Selected of the shape they are compared in, as a
+        // selection always is: an edge of another shape lies on none of this one's faces.)
+        Part taller = new Box(30, 20, 30);
+        Assert.Null(then.Differences(Expectation.Of(top.Edges(taller), taller), "edges"));
 
         // Filleted vertical edges: the top group now has arcs as well. A warning, saying what changed.
         Part rounded = Fillet(Box, Box.Edges().ParallelTo(Axis.Z), 3).Value;
-        var difference = then.Differences(Expectation.Of(top.Edges(rounded)), "edges");
+        var difference = then.Differences(Expectation.Of(top.Edges(rounded), rounded), "edges");
         Assert.Contains("8 edges instead of 4", difference);
         Assert.Contains("circle and line instead of line", difference);
     }
@@ -125,7 +131,7 @@ public sealed class SelectionTests
     [Fact]
     public async Task A_selector_whose_selection_changes_a_lot_warns_on_its_node()
     {
-        var then = Expectation.Of(SelectorSteps.Parse(".GroupBy(Axis.Z).Last()").Edges(Box));
+        var then = Expectation.Of(SelectorSteps.Parse(".GroupBy(Axis.Z).Last()").Edges(Box), Box);
         var box = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
         var round = Node("op.fillet", ("edges", Select("select.edges", Up, ".ParallelTo(Axis.Z)", Expected(Box, "select.edges", ".ParallelTo(Axis.Z)"))), ("radius", Mm(3)));
         var top = Selecting("select.edges", Up, ".GroupBy(Axis.Z).Last()", then);

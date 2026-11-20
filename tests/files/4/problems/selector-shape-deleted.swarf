@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -33,18 +33,13 @@
             "types": [
               "line"
             ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                0
-              ],
-              "size": [
-                40,
-                30,
-                20
-              ]
-            }
+            "shape": {"centre": [0, 0, 0], "size": [40, 30, 20], "mean": [0, 0, 0]},
+            "elements": [
+              {"type": "line", "at": [-20, -15, 0], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-20, 15, 0], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [20, -15, 0], "size": [0, 0, 20], "measure": 20, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [20, 15, 0], "size": [0, 0, 20], "measure": 20, "facing": [[0, 1, 0], [1, 0, 0]]}
+            ]
           }
         },
         "radius": {

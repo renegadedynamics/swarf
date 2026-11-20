@@ -110,7 +110,10 @@ public static class Deleting
                     var (handedAny, lostAny) = (false, false);
                     var followed = selector.Following(inner =>
                     {
-                        var takes = ReferenceEquals(inner, selector.Of) ? Selectors.Shape : Core.Selection.SelectorStep.TakeParameter;
+                        // What the argument is given as: the shape, or by its name in its step (which group, an axis, an
+                        // "of" step's faces, a point, how many).
+                        var takes = ReferenceEquals(inner, selector.Of) ? Selectors.Shape
+                            : Core.Selection.SelectorStep.ParameterFor(selector.Steps?.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, inner)).Key ?? "take");
                         var (now, wasHanded, lost) = Again(user, takes, inner);
                         (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
                         return wasHanded || lost ? now ?? Gone(user, takes, inner) : inner;

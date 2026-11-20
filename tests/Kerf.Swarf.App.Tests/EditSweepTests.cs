@@ -75,7 +75,7 @@ public sealed class EditSweepTests
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "merged"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged"];
 
     private static Graph GraphOf(string name) => name switch
     {
@@ -83,6 +83,7 @@ public sealed class EditSweepTests
         "merged" => Merged(),
         "selected" => Selected(),
         "driven" => Driven(),
+        "ruled" => Ruled(),
         "bracket" => Examples.Bracket(),
         "sketched-link" => Examples.SketchedLink(),
         "constrained-link" => Examples.ConstrainedLink(),
@@ -312,6 +313,99 @@ public sealed class EditSweepTests
         return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
     }
 
+    /// <summary>
+    /// Swarf's own steps (D5; pull request F7), so every edit is swept over them: a drilled plate whose top's outer
+    /// edges are rounded, by a step whose faces are a selector of their own (so a reference inside a selector inside a
+    /// selector); a chain along the rounded top, a named selection; the edge nearest a point, from a Vector node, filleted;
+    /// and the edges parallel to an axis node, by reference.
+    /// </summary>
+    public static Graph Ruled()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Core.Selection.SelectorSteps Steps(params Core.Selection.SelectorStep[] steps) => Core.Selection.SelectorSteps.Of(steps);
+
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName("bore");
+        var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
+        var outer = new Selector(Core.Selection.Selects.Edges, Ref(drilled),
+            Steps(new Core.Selection.OfStep(Sel.Faces(Ref(drilled), ".GroupBy(Axis.Z).Last()"), Core.Selection.EdgeLoop.Outer)), null);
+        var rounded = N("op.fillet", ("edges", outer), ("radius", Mm(2))).WithName("rounded");
+        var chained = N("select.edges", ("select", Sel.Edges(Ref(rounded), ".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).Last().Chain()"))).WithName("chained");
+        var spot = N("value.vector", ("x", Mm(20)), ("y", Mm(0)), ("z", Mm(-5))).WithName("spot");
+        var nearest = new Selector(Core.Selection.Selects.Edges, Ref(rounded), Steps(new Core.Selection.NearStep(Ref(spot), Core.Selection.SelectorStep.Plain(1))), null);
+        var touched = N("op.fillet", ("edges", nearest), ("radius", Mm(1))).WithName("touched");
+        var upright = N("axis.through", ("axis", new Literal(AxisValue.Named("Z")!)), ("point", Literals.Vector(0, 0, 0))).WithName("upright");
+        var along = new Selector(Core.Selection.Selects.Edges, Ref(touched), Steps(new Core.Selection.ParallelStep(Ref(upright))), null);
+        var uprights = N("select.edges", ("select", along)).WithName("uprights");
+        // A function whose body rounds the outer edges of the top of what it is given: a selector inside a selector, both
+        // of the function's input, so removing the input (and every other edit) is swept over one (the review of F7 found
+        // that removing it left the inner selector a missing input, and the document couldn't be saved).
+        var shape = new Input("shape");
+        var softened = N("op.fillet", ("edges", new Selector(Core.Selection.Selects.Edges, shape,
+            Steps(new Core.Selection.OfStep(Sel.Faces(shape, ".GroupBy(Axis.Z).Last()"), Core.Selection.EdgeLoop.Outer)), null)), ("radius", Mm(0.5)));
+        var soften = new Function("fn.soften-top", "Soften top", [new FunctionInput("shape", ValueKind.Part)], [softened]);
+        var blank = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))).WithName("blank");
+        var soft = N("fn.soften-top", ("shape", Ref(blank))).WithName("soft");
+        return Graph.Of(plate, bore, drilled, rounded, chained, spot, touched, upright, uprights, blank, soft) with { Functions = [soften] };
+    }
+
+    [Fact]
+    public async Task The_ruled_graph_works_and_every_selector_in_it_remembers_what_it_selects()
+    {
+        var graph = await Sel.Filled(Ruled());
+        Assert.Equal(graph, GraphFile.Read(GraphFile.Write(graph)), new GraphComparer());
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+        Assert.All(graph.Nodes, n => Assert.Empty(results[n.Id].Warnings));
+        // Seven selectors, the faces inside each "of" step among them (one in the function's body), each paid what it selects.
+        Assert.Equal(7, Selectors.All(graph).Count());
+        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        Assert.Contains(Selectors.All(graph), found => found.Place.Path == "edges/steps/0/faces");
+    }
+
+    [Fact]
+    public async Task A_splice_and_an_input_taken_away_reach_the_selector_inside_an_of_step()
+    {
+        // Both found by the review of F7, by running them. Spliced to just after the plate, the rounded fillet's base is
+        // the plate: so are the faces its "of" step takes, or the node fails, selecting of two solids.
+        var graph = await Sel.Filled(Ruled());
+        var at = AppState.Empty with { Graph = graph };
+        var rounded = graph.Nodes.Single(n => n.Name == "rounded");
+        var plate = graph.Nodes.Single(n => n.Name == "plate");
+        var spliced = Moves.Into(at, rounded.Id, new Slot(null, null, 1), MoveMode.Splice);
+        Assert.True(spliced.Moved, spliced.Refused);
+        var outer = Assert.IsType<Selector>(spliced.State.Graph[rounded.Id].Arguments["edges"]);
+        var inner = Assert.IsType<Selector>(Assert.IsType<Core.Selection.OfStep>(outer.Steps!.Steps[0]).Faces);
+        Assert.Equal(new NodeReference(plate.Id), outer.Of);
+        Assert.Equal(new NodeReference(plate.Id), inner.Of);
+        var results = await new Evaluator().Evaluate(spliced.State.Graph, TestContext.Current.CancellationToken);
+        Assert.False(results[rounded.Id] is ErrorValue, results[rounded.Id].Summary);
+
+        // The function's input taken away: what the selector and the one inside it took from it says what it was, and the
+        // document can still be saved and opened.
+        var function = graph.Functions.Single();
+        var without = Commands.SetFunction(at, function with { Inputs = [] }, Registry);
+        var read = GraphFile.Read(GraphFile.Write(without.Graph));
+        var body = Assert.IsType<Selector>(read.Functions[0].Body[0].Arguments["edges"]);
+        Assert.IsType<Missing>(body.Of);
+        Assert.IsType<Missing>(Assert.IsType<Selector>(Assert.IsType<Core.Selection.OfStep>(body.Steps!.Steps[0]).Faces).Of);
+
+        // And the Of chosen in the inspector: the faces inside are of the shape chosen, both owed anew.
+        var chosen = Commands.SelectOf(at, Registry, rounded.Id, "edges", plate.Id);
+        var now = Assert.IsType<Selector>(chosen.Graph[rounded.Id].Arguments["edges"]);
+        Assert.Equal(new NodeReference(plate.Id), Assert.IsType<Selector>(Assert.IsType<Core.Selection.OfStep>(now.Steps!.Steps[0]).Faces).Of);
+        Assert.True(Assert.IsType<Selector>(Assert.IsType<Core.Selection.OfStep>(now.Steps!.Steps[0]).Faces).IsOwed);
+    }
+
+    private sealed class GraphComparer : IEqualityComparer<Graph>
+    {
+        public bool Equals(Graph? x, Graph? y) => GraphFile.Write(x!) == GraphFile.Write(y!);
+
+        public int GetHashCode(Graph obj) => 0;
+    }
+
     [Fact]
     public async Task The_driven_graph_works_and_every_selector_in_it_remembers_what_it_selects()
     {
@@ -324,7 +418,7 @@ public sealed class EditSweepTests
         Assert.Equal(3, Selectors.All(graph).Count());
         Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
         // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Centre);
+        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.Centre);
     }
 
     [Fact]
@@ -548,6 +642,15 @@ public sealed class EditSweepTests
                 }
 
                 failures.AddRange(Untrue(back).Select(p => $"{edit}, put back {label}: {p}"));
+                try
+                {
+                    GraphFile.Read(GraphFile.Write(back.Graph));
+                }
+                catch (GraphFileException e)
+                {
+                    failures.Add($"{edit}, put back {label}: the graph can't be saved: {e.Message}");
+                }
+
                 if (!ReferenceEquals(Commands.Undo(back).Graph, added.Graph))
                 {
                     failures.Add($"{edit}, put back {label}: undo doesn't bring back the graph before.");
@@ -775,7 +878,7 @@ public sealed class EditSweepTests
 
         // A step added under the plate takes its place for the corners' fillet: said, it passes; unsaid, it is caught twice
         // over, by what the fillet uses and by every result that changed down the chain.
-        var added = Commands.AddNode(at, Registry, "op.chamfer");
+        var added = Sel.Ruled(Commands.AddNode(at, Registry, "op.chamfer")); // its top edges chosen (D7 chooses none)
         Assert.Empty(await Of(added));
         var unsaid = await Of(added with { Told = null });
         Assert.Contains(unsaid, p => p.EndsWith("uses something different, and it wasn't said.", StringComparison.Ordinal));
@@ -856,6 +959,17 @@ public sealed class EditSweepTests
         catch (GraphFileException e)
         {
             return ([$"the graph can't be saved: {e.Message}"], 0);
+        }
+
+        // 1a. Every selector written inside another's step (an "of" step's faces) still selects of the outer one's shape:
+        // an edit that follows or replaces references reaches them at any depth (the review of F7 found a splice that
+        // moved only the outer one, so the node failed).
+        foreach (var (node, outer, inner) in Nests(after.Graph))
+        {
+            if (!Core.Operations.Literals.Same(outer.Of, inner.Of) && !(outer.Of is Missing && inner.Of is Missing))
+            {
+                failures.Add($"{Called(after.Graph, node)}'s selector selects of {outer.Of}, but the faces inside its step of {inner.Of}.");
+            }
         }
 
         // What the edit reported by name: an input changed or left missing, an owner whose result changed, a switch
@@ -977,6 +1091,19 @@ public sealed class EditSweepTests
     /// ("fillet1 will round plate instead" where fillet1 doesn't), an added node's input that doesn't now use it, or a
     /// block's owner that doesn't give what it says.
     /// </summary>
+    // Each selector inside another's step, with the one it is inside and the node they are in, at any depth.
+    private static IEnumerable<(NodeId Node, Selector Outer, Selector Inner)> Nests(Graph graph)
+    {
+        IEnumerable<(Selector, Selector)> In(Argument argument) => argument switch
+        {
+            Selector outer => Nested.In(outer).SelectMany(a => a is Selector inner ? [(outer, inner), .. In(inner)] : In(a)),
+            Call call => Nested.In(call).SelectMany(In),
+            _ => [],
+        };
+
+        return graph.EveryNode().SelectMany(n => n.Arguments.Values.SelectMany(In).Select(pair => (n.Id, pair.Item1, pair.Item2)));
+    }
+
     private static IEnumerable<string> Untrue(AppState s)
     {
         if (s.Told is not { } told)

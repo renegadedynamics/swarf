@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Selection;
@@ -27,6 +28,27 @@ internal static class Sel
 
     /// <summary>Faces of a shape, by steps written as the tools write them.</summary>
     public static Selector Faces(Argument of, string steps) => Selectors.Make(Selects.Faces, SelectorSteps.Parse(steps), of);
+
+    /// <summary>What a rule selects of a box standing on the XY plane, centred over the origin (as a Box node makes one,
+    /// D13), as a selector remembers it, element by element (D6): what a test expects a selector of such a box to
+    /// remember.</summary>
+    public static Expectation Remembered(double length, double width, double height, string steps, Selects of = Selects.Edges) =>
+        Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(length, width, height), of, SelectorSteps.Parse(steps))
+        ?? throw new InvalidOperationException($"{steps} selects nothing of the box.");
+
+    /// <summary>A node just added (the selected one) given a rule at once, in the same edit, as a maker choosing one of
+    /// those offered: D7 chooses none for the maker. The top ones by default.</summary>
+    public static AppState Ruled(AppState s, string steps = ".GroupBy(Axis.Z).Last()")
+    {
+        var node = s.Graph[s.Selected!.Value];
+        if (node.Arguments.Select(a => (a.Key, a.Value as Selector)).FirstOrDefault(a => a.Item2 is { Steps: null }) is not ({ } name, { } selector))
+        {
+            return s; // nothing unchosen: a node that takes no selection, or one made from picks
+        }
+
+        var ruled = node.WithArgument(name, Selectors.Make(selector.Selects, SelectorSteps.Parse(steps), selector.Of));
+        return s with { Graph = s.Graph.Replace(ruled) };
+    }
 
     /// <summary>A graph with every selector that remembers nothing paid what it selects from the graph's own
     /// evaluation, as the store fills the app's (D6): a fill, never "remembering", which is the maker's own act.</summary>

@@ -500,15 +500,14 @@ public sealed class AppStore
     }
 
     // What floats, paid from a shown run that has finished: each debt the graph holds whose own graph couldn't pay it,
-    // where the run gave a good selection for it. A function's body only where the run previewed it with the call it is
-    // always paid from (Selectors.Evaluated's choice), so that which call the maker is looking at never decides.
+    // where the run gave a good selection for it. A function's body only where the run previewed it with its reference
+    // case (D6; Selectors.Evaluated's choice), so that which call the maker is looking at never decides.
     private void Paying(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> selections, string? editing, NodeId? previewWith)
     {
         foreach (var (place, owed, expect) in Selectors.Payments(graph, selections.GetValueOrDefault))
         {
             if (_debts.TryGetValue(owed, out var debt) && debt.Floats(place) &&
-                (Tree.FunctionOf(graph, place.Node) is not { } function || function.Id != editing ||
-                 Tree.PreviewCall(graph, function.Id, previewWith) == Tree.PreviewCall(graph, function.Id, null)))
+                (Tree.FunctionOf(graph, place.Node) is not { } function || Tree.PreviewsReference(graph, function.Id, editing, previewWith)))
             {
                 Pay(debt, place, expect);
             }
@@ -788,11 +787,43 @@ public sealed class AppStore
                 // Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
                 var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c, OnSelection).ConfigureAwait(false);
-                var previews = graph.Functions.Select(f =>
+                // A body previewed with another call than its reference case: what its selectors remember is the
+                // reference case's (D6), so that case is worked out beside it, and what it says of remembering is shown
+                // on the body's nodes in place of what the call would say, naming the case (Selectors.Relayed).
+                var previews = graph.Functions.Select(async f =>
                 {
                     var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
                     var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
-                    return _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection);
+                    if (Selectors.Unreached(graph, f, calls) is { } unreached)
+                    {
+                        // Its reference case can't be worked out (its first call isn't reached): the preview is shown as
+                        // it is, but nothing in it is checked against what its selectors remember or paid from, and
+                        // that is said, never another case under that call's name (D6).
+                        var unworked = await _evaluator.Preview(graph, f, given, run.Token, n => OnResult(n with { Value = Selectors.Unworked(graph, n.Node, n.Value, unreached) }),
+                            n => OnSelection(n with { Value = Selectors.Unworked(graph, null, n.Value, unreached) })).ConfigureAwait(false);
+                        return (IReadOnlyDictionary<NodeId, Value>)unworked.ToDictionary(n => n.Key, n => Selectors.Unworked(graph, n.Key, n.Value, unreached));
+                    }
+
+                    if (Tree.PreviewsReference(graph, f.Id, editing, previewWith))
+                    {
+                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection).ConfigureAwait(false);
+                    }
+
+                    var reference = Tree.ReferenceCall(graph, f.Id) is { } r && calls.TryGetValue(r, out var referenceInputs) ? referenceInputs.Inputs : null;
+                    var referenceSelections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
+                    var referenceResults = await _evaluator.Preview(graph, f, reference, run.Token, null, n => referenceSelections[n.Place] = n.Value).ConfigureAwait(false);
+                    var said = Selectors.ReferenceCase(graph, f);
+                    Value Result(NodeId node, Value value) =>
+                        Selectors.Relayed(value, referenceResults.GetValueOrDefault(node), [.. referenceSelections.Where(p => p.Key.Node == node).Select(p => p.Value)],
+                            Owed(p => p.Node == node), said);
+                    // What the reference case gave at the selectors that remember nothing, where it is wanted.
+                    IEnumerable<Value> Owed(Func<SelectorPlace, bool> wanted) =>
+                        referenceSelections.Where(p => wanted(p.Key) && graph.Find(p.Key.Node) is { } place &&
+                                                       SelectorPlace.In(place.Node).Any(found => found.Path == p.Key.Path && found.Selector.IsOwed)).Select(p => p.Value);
+                    var shown = await _evaluator.Preview(graph, f, given, run.Token, n => OnResult(n with { Value = Result(n.Node, n.Value) }),
+                        n => OnSelection(n with { Value = Selectors.Relayed(n.Value, referenceSelections.GetValueOrDefault(n.Place), [], Owed(p => p == n.Place), said) }))
+                        .ConfigureAwait(false);
+                    return (IReadOnlyDictionary<NodeId, Value>)shown.ToDictionary(n => n.Key, n => Result(n.Key, n.Value));
                 }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)

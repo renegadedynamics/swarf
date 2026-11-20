@@ -75,9 +75,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
     public UsedWhen? OnlyWhen { get; init; }
 
-    /// <summary>For edges or faces: the rule a new node's selector starts with, in place of the top of the node before it.
-    /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
-    public Selection.SelectorSteps? DefaultSteps { get; init; }
+    /// <summary>For edges or faces: the rules offered first for a new node's selector, which starts with none chosen (D7
+    /// of docs/format-4.md): a draft's sides, which a draft tilts (the top can't be drafted about a plane it's parallel
+    /// to). Offered, never chosen for the maker.</summary>
+    public IReadOnlyList<Selection.SelectorSteps>? Suggestions { get; init; }
 
     /// <summary>
     /// For edges or faces that are the operation's base (a fillet's edges: the result carries on the shape they are
