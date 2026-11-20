@@ -17,7 +17,11 @@ Swarf's window has four parts.
   **Enter**; a length without a unit is in the document's unit, millimetres unless you choose inches (**Lengths in
   inches** in the palette; the status line says which). The **?** beside the operation's name opens its page in this
   guide, as **F1** does.
-- **The view,** on the right: the selected node's result. Pick faces and edges here to work on them.
+- **The view,** on the right: the selected node's result. Pick faces and edges here to work on them. A failed node
+  shows the shape it was given, with the places that failed marked on it.
+- **The problems,** counted at the left of the line under the view ("1 error", "No problems"): click the count for
+  the list of every error and warning, the root cause first. **F8** goes to the next problem, **Shift+F8** the
+  previous. See [errors and warnings](/swarf/concepts/errors-and-warnings/).
 - **The palette,** the search box above the graph: press **Ctrl+K** (**Cmd+K** on a Mac) or **Space**, type a few
   letters, and press **Enter**. It adds nodes (Box, Fillet, Extrude…) and runs every command (Open, Save, Export…),
   with each one's shortcut beside it. The highlighted item's description shows underneath. With nothing typed, what
@@ -111,7 +115,7 @@ says so.
   the view says that, quietly. A sketch shown on its own isn't a print, so it's never warned of.
 
 None of these is part of your model: they're never picked, the view never fits round them, and they're never
-exported. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
+exported. The marks on a failed node's places, and their legend, are the same. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
 palette has each too: type **grid**, **origin** or **printer bed**.
 
 ## What Swarf remembers

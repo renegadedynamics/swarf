@@ -628,6 +628,31 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask
   again".
 
+**C24. Failure is shown where it is, and listed root first.** *Proposed* (Claude, 20 November 2026, with the roadmap's
+"Legible failure", for the owner to settle). On D17's data (C10), in both heads; the command line and the assistants'
+tools are unchanged.
+
+- **On the model.** A failed node has no result, so the view shows the shape it was given that holds its places (else,
+  as before, the nearest shape above), and draws each place on it (`ProblemMarks`, C17): an edge heavier, a face
+  tinted, a point marked, labelled as the message numbers it ("edge 9") while there are twelve or fewer. **A place Kerf
+  named** is drawn solid in the error's colour (a warning's in the warning's); **a place only given** to the node is
+  drawn quieter, its edge thinner and dashed, its face striped, its label's edge dashed, and the legend and the
+  inspector say "given; Kerf didn't say which failed". Never colour alone: a legend line in the view for each kind,
+  with a swatch drawn as the marks are. A place is found in the shape shown by Kerf's own shape, never by its number;
+  one the shape hasn't got is marked at its centre and said to be off the shape; while a new shape is still meshed, no
+  marks. Hovering a mark or its mention shows the other.
+- **One list.** Every error and warning (`Problems`, State), the root cause of each failure first and the nodes
+  waiting on it folded under it ("3 nodes wait on this"), errors before warnings, each in reading order; a "not run"
+  whose cause can't be found is listed alone, never hidden. It reads only the current graph's results, so a fixed
+  problem goes at once and one still being worked out isn't shown. It lives under the view, opened from the count at
+  the left of the view's status line (not a dialogue; in the browser it can't go over the view). **F8** and
+  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio; they were free), selecting the
+  node and framing its places. **Check the model** (the palette) is `check` in the app: the list, with the graph's
+  result and the assistant's unaccepted nodes.
+- **The message,** wherever it's shown: the message, what to try, the places (named, then given, each under a heading
+  that says which), Kerf's words under a "Kerf" label that folds them away, and for a "not run", what it waits on by
+  name, with **Go to**. Selectable, wrapping, and copied whole by **Copy**.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
@@ -657,6 +682,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   switch.
   They're placed on screen by a projection wide enough to hold them but take their depth from the scene's, so the
   scene's near and far planes still hug the model.
+- *Legible failure added* a host command of the same kind (C24): `ProblemMarks`, the places a problem concerns, each an
+  element of the scene (or a point), a colour and whether it was only given, drawn over the model (named solid, given
+  dashed and striped, hidden parts faint, labels over everything) with a `Legend`; `HoveredMark` and `MarkHovered`
+  link a mark with its mention; `FitMarks` frames them. Like the surroundings they're never picked, never in the
+  scene's bounds and never exported; the renderer takes their colours from the host, which takes them from the tokens.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.

@@ -15,18 +15,64 @@ That means you'll see more messages than in some programs. Each one is there bec
 ## Errors: the node failed
 
 A node that couldn't be worked out shows its **error** in red, in its output column, in plain words: what failed,
-naming the operation and what it was given. Hover over it, or select the node and look in the inspector, for the rest:
+naming the operation and what it was given. Hover over it, or select the node and look in the inspector, for the rest,
+in this order:
 
 - **Try:** what to do about it, where Swarf knows.
-- **Where:** the edges or faces involved, by their number in the solid and where they are: "edge 9, a 40 mm line at
-  (0, -15, 10)". The number is the one a numbered selector uses; in a node with two solids, such as a join, it says
-  whose ("the tool's edge 7"). Where Kerf doesn't say which edges failed, the line reads **Given (Kerf named none)**
-  instead: those are the edges the node was given, not ones known to be at fault.
+- **Where Kerf says it failed:** the edges or faces involved, by their number in the solid and where they are: "edge
+  9, a 40 mm line at (0, -15, 10)". The number is the one a numbered selector uses; in a node with two solids, such as a
+  join, it says whose ("the tool's edge 7"). Where Kerf doesn't say which edges failed, the heading reads **What it was
+  given (Kerf didn't say which of these failed)** instead: those are the edges the node was given, not ones known to be
+  at fault.
 - **Kerf:** the words of Kerf, the geometry library Swarf works on, kept as it said them. They're last, and smaller,
   because Swarf's message comes first; but they can say more, such as the largest fillet that fits. For a fillet, Kerf
-  counts the edges among those the node was given ("[2]"), not in the solid, and the line says so.
+  counts the edges among those the node was given ("[2]"), not in the solid, and the label says so. Click the label to
+  fold them away.
 - **Code:** a short name for the kind of error, such as `modeling.fillet-failed`, the same every time. Assistants
   read it.
+
+Every part of the message can be selected and copied, and **Copy** under it takes the whole of it, Kerf's words and the
+code too, ready to paste into a bug report.
+
+## Where it failed, on the model
+
+![A box with a fillet too large for its top long edges: the two edges drawn heavy in red, labelled "edge 9" and "edge 11", with a legend in the view's corner saying "Edges 9 and 11: where Kerf says the fillet failed".](../../../assets/generated/screens/failure-on-the-model.png)
+
+A failed node has no result of its own, so when you select it the view shows the shape it was given, with the places
+the error concerns marked on it: edges drawn heavier, faces tinted, points marked, each labelled with its number as the
+message says it ("edge 9"), so the picture and the sentence match. A legend in the view's bottom-left corner says what
+each kind of mark is.
+
+- **Solid, in red:** a place Kerf named as where it failed.
+- **Dashed and quieter:** a place the node was only given, where Kerf didn't say which failed. One of them may be the
+  culprit, or none; Swarf doesn't pretend to know.
+- **Faint:** the part of a marked edge hidden behind the model, so an edge at the back is still found.
+
+Hover a place in the inspector and its mark lights up, and hover a mark or its label in the view and its line in the
+inspector does. **Show on the model** frames the view on the places. With too many places to label, the legend says
+so, and the inspector lists them all. A warning's places are marked the same way, in amber. The marks are never picked,
+the view never fits round them (**F** still fits the model), and they're never exported.
+
+## The list of problems
+
+![The problems list under the view: one error, "round (node 2)", with its message, what to try, and "3 nodes wait on this" opened to show the three nodes after it; the count "1 error" at the left of the status line.](../../../assets/generated/screens/problems-list.png)
+
+The count at the left of the view's status line says how the model stands: **1 error**, **2 errors, 1 warning**,
+or **No problems**, and **Working…** while it's still being worked out. Click it to open the list of every error and
+warning in the model, under the view:
+
+- **The root cause first.** Each failure is one entry, with its message and what to try, and under it, folded, the
+  nodes waiting on it: "3 nodes wait on this". One failure reads as one problem, however many nodes it stops. A loop,
+  an If, a group or a function that failed only because a node inside it did waits on that node too.
+- **Errors before warnings,** each in the order of the graph.
+- **Choose one** to select its node, show its places on the model, and frame them.
+- **F8** goes to the next problem and **Shift+F8** the previous (on a Mac keyboard, with **fn** if the F keys control
+  the screen and sound). From a node waiting on a failure, **F8** goes to the failure.
+
+The list follows the model as it's worked out: a problem you fix is gone at once, and while a change is still being
+worked out it says so, rather than counting problems that aren't known yet. **Check the model**, in the palette, does
+what the assistants' `check` does: it waits until everything is worked out, opens the list, and says what the graph's
+result is and whether an assistant has changed nodes you haven't looked over.
 
 Some you'll meet:
 
@@ -56,9 +102,10 @@ What to do: read the message, change the node (or the node it names), and the er
 
 ## Not run: an input failed
 
-Nodes that use a failed node don't run. They say "Not run" and which input failed, in **grey**, not red, so the node to
-fix stands out: it's the red one above them. The inspector names it as the **cause**, however far up it is. Fix that,
-and they all run again.
+Nodes that use a failed node don't run. They say what they wait on, by name, in **grey**, not red ("Not run: waits on
+round"), so the node to fix stands out: it's the red one above them, however far up, inside a loop or a function or
+not. In the inspector, **Go to round** selects it, scrolls the graph to it and shows its places. Fix that, and they all
+run again.
 
 **Not taken**, also grey, is the nodes of an If's or a Switch's branch that didn't run. That's normal, not a fault.
 
@@ -90,12 +137,14 @@ can't be read, or a graph whose last node failed, so there's nothing to export),
 for example about the mesh. Kerf's own words, where there are any, come after Swarf's, marked "Kerf:". The banner
 stays until you dismiss it.
 
-The line at the foot of the view says what it's showing, and says so in red if a solid couldn't be drawn.
+The line at the foot of the view says what it's showing, and says so in red if a solid couldn't be drawn. It starts
+with the count of problems, which opens their list.
 
 ## For assistants
 
 Claude, through Swarf's tools, reads the same errors: `check` lists every error and warning with its code, what to
-try, where and Kerf's words, and under each failure the nodes waiting on it; `describe` gives one node's in full.
+try, where and Kerf's words, and under each failure the nodes waiting on it; `describe` gives one node's in full. The
+palette's **Check the model** shows you the same in the list of problems.
 
 ## Errors you can plan for
 
