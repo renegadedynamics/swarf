@@ -5,6 +5,20 @@ how to use it all.
 
 ## 0.2.0 (not yet released)
 
+### Where it runs
+
+- **Linux (x64), as an AppImage:** `Swarf.AppImage`, the whole app in one file, updating itself as the installers do.
+  The first time it starts, it offers to add itself to your applications menu, with its icon, and to open `.swarf`
+  files; the palette adds or removes that whenever you like. If its folder can't be written to, it says it can't update
+  itself there, and what to do, rather than try.
+- **Intel Macs:** `Swarf-osx-x64-Setup.pkg`, a package of its own beside Apple silicon's, signed and notarised the same
+  way, updating from a feed of its own. The Intel app run on Apple silicon (through Rosetta) says it's the wrong
+  package. The `swarf` command line comes for Intel Macs too, as `swarf-osx-x64.tar.gz`.
+- **Both are new,** and tried so far only by the release's automatic checks, which start each package and make it open
+  and draw a graph, not yet on a real Intel Mac or Linux desktop. Reports are welcome.
+- **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
+  AppImage moves each time it starts.
+
 ### Kerf 0.9.0
 
 - **Swarf is built on Kerf 0.9.0.** Thickening a curved face inwards past its centre, and extruding, revolving,

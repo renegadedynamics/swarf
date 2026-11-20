@@ -371,7 +371,8 @@ parameter can drive, export settings; F13 closing the window (the draft counter 
 promise is written down); F14 the made-by selector step.
 
 **Still to do beyond format 4:** phase 2 but for the failures work and measuring; all of phases 3 and 4. Desktop
-packages for Linux and for Intel Macs (phase 4's packaging) are next to start.
+packages for Linux (an AppImage) and for Intel Macs are built by the release workflow from 0.2.0 (release-0.1.0.md,
+"The platforms"), checked there only, and wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -503,7 +504,7 @@ part. Each is closed where the table says.
 | No printability checks | Phase 3 |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
-| An unsigned installer; no Linux package; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
+| An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
 | A file format that later versions can't open | Allowed until 1.0 by the owner's terms; the promise from 1.0 on |
 
 ## Later

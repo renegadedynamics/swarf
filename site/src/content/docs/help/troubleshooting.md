@@ -26,9 +26,36 @@ check it for malicious software". If you downloaded Swarf from its releases page
 On older versions of macOS, Control-click (or right-click) the app, choose **Open**, then **Open** again. Either way,
 macOS remembers your choice.
 
-Swarf for macOS is built for Apple silicon (an M-series Mac), and won't run on an Intel Mac; use the web app there.
-Nor is there a desktop package for Linux: use the web app, or build Swarf from its source (see
-[which computers it runs on](/swarf/help/faq/#which-computers-does-it-run-on)).
+If macOS says Swarf **isn't supported on this Mac**, you have the package for Apple silicon on an Intel Mac. If Swarf
+starts but says it's the Intel version running through Rosetta, you have the Intel package on Apple silicon. Either
+way, install the other package (see [which Mac package](/swarf/start/install/#which-mac-package)): it replaces this
+one, and keeps your preferences and files.
+
+## Swarf won't start on Linux
+
+- **"Permission denied", or nothing happens:** the AppImage isn't executable yet. Run
+  `chmod +x Swarf.AppImage`, or tick **Allow executing file as program** in its properties.
+- **It says it needs FUSE** ("AppImages require FUSE to run"): install your distribution's FUSE 2 library
+  (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on older Ubuntu and Debian, `fuse-libs` on Fedora), or start it with
+  `./Swarf.AppImage --appimage-extract-and-run`.
+- **The window opens but the view is blank,** or says "The viewer can't draw": Swarf draws with OpenGL 3.3 or later.
+  Check your graphics driver is installed (`glxinfo -B`, from `mesa-utils`, names it), then
+  [report it](/swarf/help/reporting-a-problem/), with what that prints.
+
+## Swarf on Linux says it can't update itself
+
+Swarf updates an AppImage by replacing the file, so the folder it's in must be one you can write to. If it isn't (a
+folder of another user's, or a disk mounted read-only), Swarf says so when a new release is out, rather than try.
+Move `Swarf.AppImage` to a folder of your own, such as `~/Applications`, and start it from there (if you added it to
+the applications menu, the menu follows); or download the new one from the
+[releases page](https://github.com/renegadedynamics/swarf/releases) and replace the old file yourself.
+
+## .swarf files don't open with Swarf on Linux
+
+Swarf sets that up only if you said yes to its offer to join the applications menu, or ran **Add Swarf to the
+applications menu** from the palette. If you did and another program still opens them, right-click a `.swarf` file,
+choose **Open With**, pick Swarf, and make it the default. If Swarf said `update-mime-database` wasn't there, install
+your distribution's `shared-mime-info`, then run the palette command again.
 
 ## The web app won't start, or runs slowly
 

@@ -28,15 +28,25 @@ Each release on the [releases page](https://github.com/renegadedynamics/swarf/re
 - **macOS, Apple silicon:** `Swarf-osx-Setup.pkg` puts Swarf in Applications. `Swarf-osx-Portable.zip` is the app on
   its own. Release candidates may be unsigned, and then macOS won't open them at first. Try once, then go to
   System Settings › Privacy & Security and choose **Open Anyway**.
-- **The command line:** `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz` and `swarf-linux-x64.tar.gz`, each a single
-  file, `swarf` (`swarf.exe` on Windows), that needs no .NET. The desktop app includes it too, in its `cli` folder.
+- **macOS, Intel:** `Swarf-osx-x64-Setup.pkg` and `Swarf-osx-x64-Portable.zip`, the same for a Mac with an Intel
+  processor. **About This Mac** says which you have: a Chip (Apple M1 and later) or a Processor (Intel). The Apple
+  silicon app won't open on an Intel Mac; the Intel one runs on Apple silicon through Rosetta, more slowly, and says so.
+- **Linux x64:** `Swarf.AppImage`, the whole app in one file. Keep it in a folder of your own (`~/Applications`, say),
+  `chmod +x` it and run it. The first time, it offers to add itself to the applications menu and to open `.swarf`
+  files; the palette adds or removes that later. It needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04), or
+  `--appimage-extract-and-run`.
+- **The command line:** `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz`, `swarf-osx-x64.tar.gz` and
+  `swarf-linux-x64.tar.gz`, each a single file, `swarf` (`swarf.exe` on Windows), that needs no .NET. The desktop app
+  includes it too, in its `cli` folder.
 - **The Swarf skill** for Claude Code: `swarf-skill.zip`.
 - **The web app** runs in a browser, by invitation while it's in beta: ask the owner.
 
-An installed Swarf offers to update itself when a newer release comes out. The other files on a release
-(`releases.*.json`, `RELEASES*` and the `.nupkg` files) are what those updates read.
+An installed Swarf offers to update itself when a newer release comes out, each package from its own feed. The other
+files on a release (`releases.*.json`, `RELEASES*`, `assets.*.json` and the `.nupkg` files) are what those updates
+read. An AppImage updates by replacing its own file, so it says so, rather than try, if its folder can't be written.
 
-There's no installer for Linux yet. Build the desktop app as below.
+The Linux and Intel Mac packages are new: so far they have been tried only by the release's automatic checks, which
+build them, run them, and start the app and make it draw a graph, not yet on a real Intel Mac or Linux desktop.
 
 ## Building
 
@@ -49,13 +59,14 @@ dotnet test Swarf.slnx -c Release
 dotnet run --project src/Kerf.Swarf.Desktop -c Release
 ```
 
-These work the same on Windows, Linux and macOS (so far run on Apple silicon). On a Mac, start a build with
+These work the same on Windows, Linux and macOS (so far run by hand on Apple silicon; Intel Macs are built and checked
+by the release workflow). On a Mac, start a build with
 `dotnet run` as above, or `dotnet src/Kerf.Swarf.Desktop/bin/Release/net10.0/Swarf.dll`. The `Swarf` program beside it
 only finds .NET where Microsoft's installer puts it, so with .NET from Homebrew it stops with "You must install .NET"
 (setting `DOTNET_ROOT` to `$(brew --prefix dotnet)/libexec` also works). To build one that needs no .NET at all, as the
 installers do, publish it self-contained:
 `dotnet publish src/Kerf.Swarf.Desktop -c Release -r osx-arm64 --self-contained -o artifacts/swarf-osx`, then run
-`artifacts/swarf-osx/Swarf` (`win-x64` and `linux-x64` too).
+`artifacts/swarf-osx/Swarf` (`osx-x64`, `win-x64` and `linux-x64` too).
 
 The browser head has two builds (conventions C4). Build each in a clean folder: switching between them over an old
 `obj/` gives a runtime that fails at start-up.
@@ -122,7 +133,7 @@ it changes on disk).
 1. **Get `swarf`:** download the file for your platform from a [release](https://github.com/renegadedynamics/swarf/releases)
    (it needs no .NET), put it on your PATH, and check it with `swarf ops box`. Or build it:
    `dotnet publish src/Kerf.Swarf.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/swarf`
-   (`osx-arm64`, `linux-x64` and `win-arm64` too).
+   (`osx-arm64`, `osx-x64`, `linux-x64` and `win-arm64` too).
 2. **Add the skill:** copy `skills/swarf` into `~/.claude/skills/` (for every project) or a project's `.claude/skills/`.
 3. Ask Claude Code for a part: "make a bracket in bracket.swarf, 60 by 40 mm, with two M5 holes".
 

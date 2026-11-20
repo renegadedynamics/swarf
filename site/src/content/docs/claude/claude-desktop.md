@@ -9,8 +9,9 @@ Claude Desktop, Anthropic's app for Windows and macOS, can work on the graph ope
 Desktop, and the nodes appear in Swarf as Claude adds them. It runs on your Claude plan, so there's no API key to set up
 and nothing paid per use.
 
-This needs Swarf's desktop app, for Windows or a Mac. Claude Desktop isn't made for Linux, and Swarf has no Linux
-desktop package: on Linux, use [Claude Code](/swarf/claude/claude-code/) with the `swarf` command line instead.
+This needs Swarf's desktop app, for Windows or a Mac. Claude Desktop isn't made for Linux: there, use
+[Claude Code](/swarf/claude/claude-code/) with the `swarf` command line instead, which works with Swarf's AppImage
+the same way.
 
 ## Add Swarf to Claude Desktop
 

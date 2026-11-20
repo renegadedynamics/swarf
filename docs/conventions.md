@@ -132,6 +132,11 @@ OpenGL control, so the view stayed blank and only Avalonia's trace said why. The
 3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
 warnings now go to standard error, not only to the trace.
 
+*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's default rendering, X11 with GLX first and software
+after (Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
+OpenGL, which `DesktopGl` already serves, so nothing is set; the release workflow's start-up check proves it under
+Mesa's software OpenGL.
+
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
@@ -883,8 +888,13 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   to the file as it is then, re-read, so two Swarfs running at once keep each other's changes. One that can't be read
   is moved aside (`preferences.unreadable-<date>.json`), Swarf starts with the defaults, and says so once; one that
   can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
-  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8) and "Don't ask
-  again".
+  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8), "Don't ask
+  again", and (Linux, as an AppImage) the answer to the applications-menu offer.
+- **What Swarf writes outside its own folders is asked first.** *Added* (packaging/linux-and-intel-mac, 20 November
+  2026), as Windows' `.swarf` registration and Claude Desktop's settings already were: on Linux the menu entry, icons
+  and `.swarf` MIME type are offered once at the first run as an AppImage (`LinuxDesktopOffer`), never written unasked,
+  and the palette adds and removes them. Once added they're kept pointing at the AppImage, and a move is said; removed
+  from outside Swarf, they're left removed, and that's said.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
