@@ -168,7 +168,7 @@ public static class References
     /// What each node really uses, references resolved through paths: the nodes it reaches (with any steps left
     /// over), what its own owners work on (a loop's running result), its loops' variables, and, for a node with blocks, what makes
     /// its result: a list's items in order, or another's last node of each block. A group's value is its named nodes,
-    /// reached by name, so what's in it isn't counted. Two graphs with the same uses for every node work the same.
+    /// reached by name, and a sketch is solved as one, so what's in them isn't counted. Two graphs with the same uses for every node work the same.
     /// </summary>
     public static IReadOnlyDictionary<NodeId, IReadOnlySet<string>> Uses(Graph graph)
     {
@@ -194,7 +194,9 @@ public static class References
                         // A list's value is its items in order.
                         set.Add("items:" + string.Join(",", block.Nodes.Select(n => n.Id.Value)));
                     }
-                    else if (node.Operation != Flow.Group && block.Nodes.Count > 0)
+                    // A group's value is its named nodes, and a sketch is solved as one, whatever its order: neither
+                    // gives its last node.
+                    else if (node.Operation is not (Flow.Group or Flow.Sketch) && block.Nodes.Count > 0)
                     {
                         set.Add("last:" + block.Name + ":" + block.Nodes[^1].Id.Value);
                     }

@@ -1,0 +1,141 @@
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>Cut, copy and paste (F4 of docs/format-4.md): a paste follows duplicate, and what it used that can't be seen
+/// where it lands is taken away and said.</summary>
+public sealed class PasteTests
+{
+    private static readonly Registry Registry = Registry.Default;
+
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    [Fact]
+    public void A_paste_is_a_copy_after_the_selected_node_that_nothing_uses_keeping_a_free_name()
+    {
+        var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var fillet = Node.Create("op.fillet", 1, ("shape", new NodeReference(plate.Id)), ("radius", Mm(1))).WithName("eased");
+        var graph = Graph.Of(plate, fillet);
+        var clip = Clip.Of(graph, fillet.Id)!;
+
+        // Cut and pasted back, it keeps its name; pasted beside itself, it takes the next free number, as a duplicate.
+        var cut = Commands.DeleteNode(AppState.Empty with { Graph = graph, Selected = fillet.Id }, fillet.Id, Registry);
+        var (back, refused) = Commands.Paste(cut with { Selected = plate.Id }, Registry, clip);
+        Assert.Null(refused);
+        var pasted = back.Graph.Nodes[1];
+        Assert.NotEqual(fillet.Id, pasted.Id);
+        Assert.Equal("eased", pasted.Name);
+        Assert.Equal(new NodeReference(plate.Id), pasted.Arguments["shape"]);
+
+        var (again, _) = Commands.Paste(AppState.Empty with { Graph = graph, Selected = fillet.Id }, Registry, clip);
+        Assert.Equal(["plate", "eased", "eased2"], again.Graph.Nodes.Select(n => n.Name));
+        Assert.Empty(References.Changed(graph, again.Graph)); // nothing uses it
+        Assert.Single(again.History.Undo);
+    }
+
+    [Fact]
+    public void Pasted_above_what_it_uses_the_input_is_taken_away_and_said()
+    {
+        var size = Node.Create("value.number", 1, ("value", Mm(8))).WithName("size");
+        var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", new NodeReference(size.Id))).WithName("plate");
+        var graph = Graph.Of(size, plate);
+        var (after, _) = Commands.Paste(AppState.Empty with { Graph = graph, Selected = null }, Registry, Clip.Of(graph, plate.Id)!);
+        var copy = after.Graph.Nodes[^1];
+        Assert.Equal(new NodeReference(size.Id), copy.Arguments["height"]); // at the end it sees size: kept
+
+        // A graph of its own (another document), with no size in it: the height is missing, and says why.
+        var (elsewhere, refused) = Commands.Paste(AppState.Empty, Registry, Clip.Of(graph, plate.Id)!);
+        Assert.Null(refused);
+        var lone = elsewhere.Graph.Nodes[0];
+        Assert.Equal(new Missing("size", "size", Missing.NotWherePasted), lone.Arguments["height"]);
+        Assert.Equal("1 input is missing, as what it used can't be seen where it was pasted: plate's height.",
+            Telling.Text(elsewhere.Graph, Registry, elsewhere.Told!));
+        GraphFile.Read(GraphFile.Write(elsewhere.Graph)); // and it saves
+    }
+
+    [Fact]
+    public void Every_node_of_the_program_graph_pastes_into_another_graph_and_saves()
+    {
+        // Between documents: each node of a graph with an if, a group, a loop, a list and a function, pasted into the
+        // bracket. A call of a function the bracket doesn't have is refused, saying so; anything else lands, saves, and
+        // says each input it took away.
+        var program = EditSweepTests.Program();
+        var bracket = AppState.Empty with { Graph = Examples.Bracket() };
+        foreach (var node in program.Nodes)
+        {
+            var (after, refused) = Commands.Paste(bracket, Registry, Clip.Of(program, node.Id)!);
+            if (refused is not null)
+            {
+                Assert.Contains("function", refused);
+                continue;
+            }
+
+            GraphFile.Read(GraphFile.Write(after.Graph));
+            var told = after.Told;
+            foreach (var copy in after.Graph.Nodes.Skip(bracket.Graph.Nodes.Count).SelectMany(n => Deleting.Inside(n)))
+            {
+                foreach (var (name, argument) in after.Graph[copy].Arguments)
+                {
+                    if (argument is Missing { Gone: Missing.NotWherePasted })
+                    {
+                        Assert.Contains(told!.Missing, c => c.Node == copy && c.Parameter == name);
+                    }
+                }
+            }
+        }
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Ctrl_C_and_Ctrl_V_copy_and_paste_the_selected_node_and_Ctrl_X_cuts_it()
+    {
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        view.UsePreferences(new MemoryPreferences());
+        var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var pin = Node.Create("part.cylinder", 1, ("radius", Mm(2)), ("height", Mm(10))).WithName("pin");
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(plate, pin), Selected = plate.Id });
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var command = OperatingSystem.IsMacOS() ? Avalonia.Input.RawInputModifiers.Meta : Avalonia.Input.RawInputModifiers.Control;
+        void Press(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
+        {
+            Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, key, command, physical, null);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        Press(Avalonia.Input.Key.C, Avalonia.Input.PhysicalKey.C);
+        Press(Avalonia.Input.Key.V, Avalonia.Input.PhysicalKey.V);
+        Assert.Equal(["plate", "plate2", "pin"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+
+        // Cut: nothing uses the pin, so it goes at once; pasted after the plate, it keeps its name.
+        view.Store.Dispatch(s => Commands.Select(s, pin.Id));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Press(Avalonia.Input.Key.X, Avalonia.Input.PhysicalKey.X);
+        await Task.Delay(10, TestContext.Current.CancellationToken);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["plate", "plate2"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Press(Avalonia.Input.Key.V, Avalonia.Input.PhysicalKey.V);
+        Assert.Equal(["plate", "pin", "plate2"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        window.Close();
+    }
+
+    [Fact]
+    public void Pasted_into_the_loop_it_used_its_reference_to_the_loop_is_taken_away_not_turned_into_the_running_result()
+    {
+        var program = EditSweepTests.Program();
+        var bored = program.Nodes.Single(n => n.Name == "bored"); // uses the loop drilled's result
+        var drilled = program.Nodes.Single(n => n.Name == "drilled");
+        var pass = drilled.Blocks[0].Nodes[^1];
+        var (after, _) = Commands.Paste(AppState.Empty with { Graph = program, Selected = pass.Id }, Registry, Clip.Of(program, bored.Id)!);
+        var copy = after.Graph[drilled.Id].Blocks[0].Nodes[^1];
+        Assert.NotEqual(new NodeReference(drilled.Id), copy.Arguments.GetValueOrDefault("shape"));
+        Assert.Contains(after.Told!.Missing, c => c.Node == copy.Id && c.Parameter == "shape");
+    }
+}

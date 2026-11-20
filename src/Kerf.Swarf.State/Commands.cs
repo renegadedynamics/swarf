@@ -494,7 +494,13 @@ public static class Commands
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
         }
 
-        // What the pasted nodes use from outside them, where it can't be seen from where they are now: taken away.
+        // What the pasted nodes use from outside them, written again from where they are now (inside the group it reached
+        // into, plate, not parts.plate); and where it can't be seen from there, taken away.
+        graph = References.Rewrite(graph, graph).Graph;
+
+        // What the pasted nodes use from outside them, where it can't be seen from where they are now: taken away. A node
+        // that now holds the pasted node isn't what it used: from inside, a loop or an if means what its block works on,
+        // and a group nothing, so that is taken away too, never left to mean something else.
         var inside = ids.Values.ToHashSet();
         var back = ids.ToDictionary(e => e.Value, e => e.Key);
         var missing = new List<InputChange>();
@@ -530,7 +536,7 @@ public static class Commands
             // Whether everything an argument refers to outside the pasted nodes can be seen from this one.
             bool Seen(Argument argument) => argument switch
             {
-                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node),
+                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node) && !References.Holds(graph, r.Node, id),
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,

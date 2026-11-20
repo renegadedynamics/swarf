@@ -652,7 +652,10 @@ public static class Moves
         var changes = new List<InputChange>(own);
         Merge(changes, plan.Told.Changes);
         Merge(changes, below);
-        changes.RemoveAll(c => Equals(c.Was, c.Now));
+        // Written alike isn't always meaning alike: from inside an if or a loop, the owner's name means what its block
+        // works on, so a base written the same that now means something else is a change, and said.
+        var meaning = References.InputsChanged(graph, placed).ToHashSet();
+        changes.RemoveAll(c => Equals(c.Was, c.Now) && !meaning.Contains(c.Node));
         var told = new Told
         {
             Moved = id, Changes = changes, Missing = plan.Told.Missing, Owners = Owners(graph, placed, Registry),
