@@ -232,12 +232,12 @@ public static class CSharpExport
             var signature = new List<string>();
             foreach (var p in _graph.Nodes.Where(r => r.IsParameter))
             {
-                if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n })
+                if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue } n)
                 {
                     throw new ExportException($"{Describe(p)}: only a number written in its node can be a parameter.");
                 }
 
-                signature.Add($"double {_ids[p.Id]} = {Results.CSharp(n.Number)}");
+                signature.Add($"double {_ids[p.Id]} = {Literal(n, Describe(p))}"); // in mm, with what was typed beside it
                 _shapes[p.Id] = new Shape(ValueKind.Number);
             }
 

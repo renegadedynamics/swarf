@@ -149,6 +149,22 @@ public sealed class NumberFileTests
     }
 
     [Fact]
+    public async Task The_export_of_numbers_in_other_units_compiles_in_millimetres_and_gives_the_same_solid()
+    {
+        var length = Node("value.number", ("value", Literal.Number(2, NumberUnit.Inch))).Named("length") with { IsParameter = true };
+        var box = Node("part.box", ("length", Ref(length)), ("width", Literal.Number(3, NumberUnit.Centimetre)),
+            ("height", Call("math.add", ("a", Literal.Number(0.5, NumberUnit.Inch)), ("b", Mm(1.3)))));
+        var graph = Graph.Of(length, box);
+        var code = CSharpExport.Export(graph);
+        Assert.Contains("double length = 50.8 /* 2 in */", code);
+        Assert.Contains("30.0 /* 3 cm */", code);
+        Assert.Contains("12.7 /* 0.5 in */", code);
+        var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, Token))[box.Id]).Part;
+        Assert.Equal(50.8 * 30 * 14, part.Volume, 6);
+        Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 6);
+    }
+
+    [Fact]
     public void A_default_that_refers_to_something_is_refused()
     {
         var json = File("""{ "id": "a", "operation": "part.box", "arguments": {} }""",
