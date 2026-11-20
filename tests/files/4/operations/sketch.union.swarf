@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "uzm7g5g8if",
       "operation": "sketch.union",
       "arguments": {
-        "sketch": "above"
+        "sketch": {
+          "node": "cfycbbnx9g"
+        }
       }
     }
   ]

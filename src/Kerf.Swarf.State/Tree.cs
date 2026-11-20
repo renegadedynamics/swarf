@@ -7,8 +7,8 @@ namespace Kerf.Swarf.State;
 
 /// <summary>
 /// Questions about nodes in the graph's tree (C7, C8), asked by the views: which nodes are being edited (the graph's, or
-/// a function's body), what the node above a node is, which nodes a node can see, what to call a node in a message, and
-/// which loops and function a node is in.
+/// a function's body), what the node before a node is and whether it works on it, which nodes a node can see, what to
+/// call a node in a message, and which loops and function a node is in.
 /// </summary>
 public static class Tree
 {
@@ -18,25 +18,6 @@ public static class Tree
 
     /// <summary>The function being edited, if any.</summary>
     public static Function? Editing(AppState s) => s.Editing is { } id ? s.Graph.Function(id) : null;
-
-    /// <summary>
-    /// The node a node's "node above" is: the node before it in its block; for a block's first node, what the block starts
-    /// from, the node above its owner (on a loop's first pass; later passes take the previous pass's result).
-    /// </summary>
-    public static NodeId? Above(Graph graph, NodeId id)
-    {
-        if (graph.Find(id) is not { } place)
-        {
-            return null;
-        }
-
-        if (place.Index > 0)
-        {
-            return place.Nodes[place.Index - 1].Id;
-        }
-
-        return place.Owners.Count > 0 ? Above(graph, place.Owners[^1].Owner.Id) : null;
-    }
 
     /// <summary>
     /// The node before a node (D1 of docs/format-4.md): the one a new node's lead is filled from, and the one a row is
@@ -105,20 +86,8 @@ public static class Tree
     /// </summary>
     public static bool Joined(Graph graph, Registry registry, Node node, NodeId? before) =>
         before is { } b &&
-        (Leads(graph, registry, node).Contains(b) || HasAbove(node.Arguments.Values) ||
-         node.Blocks.Any(block => block.Nodes.Count > 0 &&
-                                  (Flow.TakesFrom(node.Operation) ? TakesAbove(block.Nodes[0]) : Joined(graph, registry, block.Nodes[0], b))));
-
-    // "The node above", while it is still in the model: an argument of its own, or through a block's first node.
-    private static bool TakesAbove(Node node) => HasAbove(node.Arguments.Values) || node.Blocks.Any(b => b.Nodes.Count > 0 && TakesAbove(b.Nodes[0]));
-
-    private static bool HasAbove(IEnumerable<Argument> arguments) => arguments.Any(a => a switch
-    {
-        Core.Graphs.Above => true,
-        PathReference p => HasAbove([p.Root]),
-        Call c => HasAbove(c.Arguments.Values),
-        _ => false,
-    });
+        (Leads(graph, registry, node).Contains(b) ||
+         !Flow.TakesFrom(node.Operation) && node.Blocks.Any(block => block.Nodes.Count > 0 && Joined(graph, registry, block.Nodes[0], b)));
 
     /// <summary>
     /// A node with each plain reference in its joining inputs (<see cref="Leads"/>) put through a function: what it

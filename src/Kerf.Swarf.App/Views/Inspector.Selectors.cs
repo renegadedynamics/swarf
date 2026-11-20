@@ -30,7 +30,6 @@ public sealed partial class Inspector
         var current = call.Arguments.TryGetValue("shape", out var a) ? a : null;
         var selected = current switch
         {
-            Above => options.FirstOrDefault(o => o.Make is not null),
             NodeReference rr => options.FirstOrDefault(o => o.Node == rr.Node),
             _ => null,
         };

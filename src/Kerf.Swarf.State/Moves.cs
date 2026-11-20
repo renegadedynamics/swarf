@@ -7,12 +7,13 @@ namespace Kerf.Swarf.State;
 public enum MoveMode
 {
     /// <summary>The graph never changes, and whatever must move with the node comes too: what it uses, moving up; what
-    /// uses it, moving down; and the nodes joined to it by "the node above".</summary>
+    /// uses it, moving down; and the nodes joined to it, each working on the one before (<see cref="Moves.Joined"/>).</summary>
     Carry,
 
     /// <summary>The node moves on its own (Shift; owner, 18 November 2026, replacing a mode that refused instead, and
-    /// Ctrl/Cmd to re-link): "the node above" follows the new order, so nodes may take a different input, asked about
-    /// first; named references still can't end up below what they name.</summary>
+    /// Ctrl/Cmd to re-link): an input that works on the node before follows the new order, so nodes may take a different
+    /// input, asked about first; other references still can't end up below what they name. F4 of docs/format-4.md
+    /// replaces it with the splice.</summary>
     Relink,
 }
 
@@ -127,7 +128,7 @@ public static class Moves
     /// its own, are written again to keep working (<see cref="References"/>): from outside a group it's reached as
     /// <c>group.node</c>, named if it wasn't; in a list, <c>list[3]</c>. Inside an if, a switch, a loop or a sketch there's
     /// no path to it, so a node outside using it is refused, or, re-linking, uses that node's output instead. Carrying,
-    /// the nodes joined to it by "the node above" go in with it.</summary>
+    /// the nodes joined to it go in with it.</summary>
     public static MoveOutcome In(AppState s, NodeId id, MoveMode mode)
     {
         if (s.Graph.Find(id) is not { } place || place.Index == 0 || place.Nodes[place.Index - 1] is not { Blocks.Count: > 0 } owner)
@@ -159,8 +160,9 @@ public static class Moves
     /// <summary>
     /// Moves a node to a place anywhere among the nodes it's with (the graph's, or a function's), as a drag drops it:
     /// into a block, out of one, or within its own (<see cref="To"/>). Carrying (owner, 17 November 2026): moving up, it
-    /// collects what it uses as it passes it; moving down, it pushes along what uses it; and the nodes joined to it by
-    /// "the node above" come too. They all land together at the place, in their order, so into a group they all go in.
+    /// collects what it uses as it passes it; moving down, it pushes along what uses it; and the nodes joined to it,
+    /// each working on the one before, come too. They all land together at the place, in their order, so into a group they
+    /// all go in.
     /// </summary>
     public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode)
     {
@@ -249,7 +251,7 @@ public static class Moves
     }
 
     /// <summary>
-    /// What moves with a node carried to a slot, in reading order: the node and those joined to it by "the node above";
+    /// What moves with a node carried to a slot, in reading order: the node and those joined to it;
     /// moving up, what they use among the nodes passed on the way; moving down, what uses them. A node passed is moved
     /// whole, with its blocks. Whether that keeps the graph is checked after (<see cref="Settle"/>), not assumed here.
     /// </summary>
@@ -370,7 +372,7 @@ public static class Moves
             return Whole(from).Any(f => UsesOf(f).Overlaps(targets));
         }
 
-        // A node's run joined by "the node above", among those allowed to move.
+        // A node's run, each working on the one before, among those allowed to move.
         IEnumerable<NodeId> Run(NodeId n, Func<NodeId, bool> allowed)
         {
             var nodes = blockOf[n];
@@ -457,7 +459,7 @@ public static class Moves
         return new MoveOutcome(Commands.Edit(s, Names.OnDemand(graph, Registry.Default), id), null, changed);
     }
 
-    // ----- Carry: units of nodes joined by "the node above" move together, with what they use or what uses them.
+    // ----- Carry: units of nodes each working on the one before move together, with what they use or what uses them.
 
     private static MoveOutcome Carry(AppState s, NodePlace place, int by, Dependencies before)
     {
@@ -733,7 +735,7 @@ public static class Moves
         }
     }
 
-    /// <summary>The run of nodes a node is in, joined by "the node above" (just the node, if none), in order.</summary>
+    /// <summary>The run of nodes a node is in, each working on the one before (just the node, if none), in order.</summary>
     public static IReadOnlyList<NodeId> Run(Graph graph, NodeId id)
     {
         if (graph.Find(id) is not { } place)

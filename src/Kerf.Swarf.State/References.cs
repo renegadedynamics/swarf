@@ -175,30 +175,28 @@ public static class References
     }
 
     /// <summary>
-    /// What each node really uses, references resolved through paths: the node above, the nodes it reaches (with any
-    /// steps left over), its own owners' running results, its loops' variables, and, for a node with blocks, what makes
+    /// What each node really uses, references resolved through paths: the nodes it reaches (with any steps left
+    /// over), what its own owners work on (a loop's running result), its loops' variables, and, for a node with blocks, what makes
     /// its result: a list's items in order, or another's last node of each block. A group's value is its named nodes,
     /// reached by name, so what's in it isn't counted. Two graphs with the same uses for every node work the same.
     /// </summary>
     public static IReadOnlyDictionary<NodeId, IReadOnlySet<string>> Uses(Graph graph)
     {
         var uses = new Dictionary<NodeId, IReadOnlySet<string>>();
-        Walk(graph.Nodes, null);
+        Walk(graph.Nodes);
         foreach (var f in graph.Functions)
         {
-            Walk(f.Body, null);
+            Walk(f.Body);
         }
 
         return uses;
 
-        void Walk(IReadOnlyList<Node> nodes, NodeId? start)
+        void Walk(IReadOnlyList<Node> nodes)
         {
-            for (var i = 0; i < nodes.Count; i++)
+            foreach (var node in nodes)
             {
-                var node = nodes[i];
-                var above = i > 0 ? nodes[i - 1].Id : start;
                 var set = new HashSet<string>(StringComparer.Ordinal);
-                Collect(node.Arguments.Values, node.Id, above, set);
+                Collect(node.Arguments.Values, node.Id, set);
                 foreach (var block in node.Blocks)
                 {
                     if (node.Operation == Flow.List)
@@ -211,22 +209,19 @@ public static class References
                         set.Add("last:" + block.Name + ":" + block.Nodes[^1].Id.Value);
                     }
 
-                    Walk(block.Nodes, above);
+                    Walk(block.Nodes);
                 }
 
                 uses[node.Id] = set;
             }
         }
 
-        void Collect(IEnumerable<Argument> arguments, NodeId from, NodeId? above, HashSet<string> into)
+        void Collect(IEnumerable<Argument> arguments, NodeId from, HashSet<string> into)
         {
             foreach (var a in arguments)
             {
                 switch (a)
                 {
-                    case Above:
-                        into.Add("above:" + (above?.Value ?? "(start)"));
-                        break;
                     case NodeReference or PathReference when Resolve(graph, a) is { } reached:
                         var rest = string.Concat(reached.Left.Select(r => r.ToString()));
                         into.Add((Holds(graph, reached.Target, from) ? "owner:" : "node:") + reached.Target.Value + rest);
@@ -235,7 +230,7 @@ public static class References
                         into.Add("loop:" + v.Loop.Value);
                         break;
                     case Call c:
-                        Collect(c.Arguments.Values, from, above, into);
+                        Collect(c.Arguments.Values, from, into);
                         break;
                 }
             }

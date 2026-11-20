@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -29,7 +29,9 @@
         "faces": {
           "call": "select.faces",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "w9ebiegdj6"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },
@@ -45,7 +47,9 @@
         "result": {
           "choice": "join"
         },
-        "target": "above"
+        "target": {
+          "node": "w9ebiegdj6"
+        }
       }
     }
   ]

@@ -24,7 +24,7 @@ public sealed class ConstrainedSketchTests
 
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -217,7 +217,7 @@ public sealed class ConstrainedSketchTests
     {
         var radius = Node("value.number", ("value", Mm(7))).Named("end radius");
         var slot = Sketch(Slot, ("centres", Mm(52)), ("radius", Ref(radius))).Named("slot");
-        var graph = Graph.Of(radius, slot, Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
+        var graph = Linked(radius, slot, Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
         var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
         var code = CSharpExport.Export(graph);
         Assert.Contains("using Kerf.Sketching;", code);
@@ -229,7 +229,7 @@ public sealed class ConstrainedSketchTests
     [Fact]
     public async Task It_survives_the_file()
     {
-        var graph = Graph.Of(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
+        var graph = Linked(Sketch(Slot, ("centres", Mm(52)), ("radius", Mm(7))));
         var read = GraphFile.Read(GraphFile.Write(graph));
         var value = (await new Evaluator().Evaluate(read, TestContext.Current.CancellationToken))[read.Nodes[^1].Id];
         Assert.Equal(52 * 14 + Math.PI * 49, SketchOf(value).Area, 9);

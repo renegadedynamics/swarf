@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "ezgpp2cbq6",
       "operation": "op.hole",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "ixvhsxm66r"
+        },
         "kind": {
           "choice": "plain"
         },

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "2v9sxhiqhb",
       "operation": "sketch.move",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "nrhtxk5f2j"
+        },
         "by": {
           "vector": [
             10,

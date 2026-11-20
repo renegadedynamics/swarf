@@ -128,7 +128,7 @@ public static class Flow
                         Limit());
         yield return Structure(Group, "Group", "braces",
             "A block of nodes, the named ones used elsewhere with a dot: bracket.width. Its shape is its last node that makes one, " +
-            "so a part built in a group is used by the group's name, or as the node above the next. Groups nest as deep as you like.",
+            "so a part built in a group is used by the group's name, as any node's result is. Groups nest as deep as you like.",
             ValueKind.Group);
         yield return Structure(List, "List", "list",
             "A block of nodes, each an item, used elsewhere by position from 0: holes[4]. A loop can push onto a list as its running result.",
@@ -183,7 +183,7 @@ public static class Functions
         Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "square-function",
         NameStem = Stem(function.Name),
         Documentation = $"The graph's function \"{function.Name}\".",
-        // The first input takes the node above, as a built-in's solid does, so a call fits into a chain.
+        // The first input is the lead, as a built-in's solid is: a new call is given the node before it, and fits into a chain.
         Parameters = [.. function.Inputs.Select((i, n) => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.Default, Lead = n == 0 })],
         Output = ValueKind.Any,
         Evaluate = _ => throw new InvalidOperationException($"{function.Name} is run by the evaluator."),

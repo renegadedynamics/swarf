@@ -118,13 +118,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         node.Arguments.TryGetValue("shape", out var shape) ? SolidOf(s, node.Id, shape) : null;
 
     /// <summary>The solid an argument means, seen from a node, and the node that made it; null if it isn't a solid (yet).
-    /// The node above of a block's first node is the node above its owner (C8: the first pass's).</summary>
+    /// From inside an if or a loop, a reference to it means what it works on (D3 of docs/format-4.md): the node its From
+    /// refers to, which for a loop is the first pass's.</summary>
     public static (NodeId Node, ModelShape Part)? SolidOf(AppState s, NodeId node, Argument argument)
     {
         NodeId? from = argument switch
         {
-            Above => Tree.Above(s.Graph, node),
-            // From inside an if or a loop, a reference to it means what it works on (D3): its From, the first pass's.
             NodeReference r => Tree.Meant(s.Graph, node, r.Node),
             _ => null,
         };

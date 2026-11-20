@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -155,11 +155,15 @@
       "id": "rcjmv94534",
       "operation": "op.fillet",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "sujkmav72n"
+        },
         "edges": {
           "call": "select.edges",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "sujkmav72n"
+            },
             "steps": {
               "text": ".ParallelTo(Axis.Z)"
             },
@@ -209,7 +213,9 @@
         "target": {
           "node": "rcjmv94534"
         },
-        "tool": "above"
+        "tool": {
+          "node": "2577xzebiv"
+        }
       }
     }
   ]

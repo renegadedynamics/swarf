@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -26,11 +26,15 @@
       "id": "pjgzaqg7r4",
       "operation": "op.draft",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "m4syddrq64"
+        },
         "faces": {
           "call": "select.faces",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "m4syddrq64"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z)[1]"
             },
