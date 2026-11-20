@@ -460,11 +460,14 @@ public static class DocScenes
     }
 
     /// <summary>An example's first nodes (each refers only to nodes before it), opened as a maker would have them, with one
-    /// selected (by its place, from 1) so the view and the inspector show it. Expanded, as a maker who built them in a
-    /// tutorial has them (nodes added with blocks start expanded; only an opened graph starts collapsed).</summary>
+    /// selected (by its place, from 1) so the view and the inspector show it. Expanded and named, as a maker who built
+    /// them in a tutorial has them (nodes added with blocks start expanded, and only an opened graph starts collapsed;
+    /// a node something further down refers to is named when that reference is made).</summary>
     private static async Task Example(MainView view, Graph example, int nodes, int select)
     {
-        var graph = example with { Nodes = [.. example.Nodes.Take(nodes)] };
+        // With the names Swarf gives on demand (fillet1, join1), which the maker who built them has and an opened example
+        // hasn't: a picture of a tutorial's step shows the graph the steps build.
+        var graph = State.Names.OnDemand(example with { Nodes = [.. example.Nodes.Take(nodes)] }, view.Store.Registry);
         await view.OpenExampleAsync(graph, "Example");
         view.Store.Dispatch(Commands.ExpandAll);
         var node = view.Store.State.Graph.Nodes[select - 1];

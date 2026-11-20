@@ -1,0 +1,430 @@
+using System.Globalization;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// The guide's tutorials (site/src/content/docs/tutorials), each followed step by step with the commands a maker's clicks
+/// and typing run, reading its page as it goes (<see cref="GuidePage"/>): each area, volume, node number and degree of
+/// freedom the page states is reached from what Swarf works out, and each claim in prose that is checked is named by
+/// its sentence. A follower keeps the state after each numbered step, and after opening an example, so the pictures
+/// can be checked against the step they follow (DocSceneTests).
+/// </summary>
+internal static class Tutorials
+{
+    private static readonly Registry Registry = Registry.Default;
+
+    /// <summary>Every tutorial page a test follows, by its path under the guide's docs.</summary>
+    public static IReadOnlyDictionary<string, Func<GuidePage, Task<Dictionary<string, AppState>>>> Followed { get; } =
+        new Dictionary<string, Func<GuidePage, Task<Dictionary<string, AppState>>>>(StringComparer.Ordinal)
+        {
+            ["tutorials/a-bracket"] = Bracket,
+            ["tutorials/a-link-from-a-sketch"] = Link,
+            ["tutorials/a-constrained-sketch"] = ConstrainedSketch,
+            ["tutorials/make-it-parametric"] = Parametric,
+            ["tutorials/patterns-and-programs"] = Patterns,
+        };
+
+    // ----- Doing what a maker does
+
+    /// <summary>A node added after the selected one, as the palette adds it, each value typed into its box, and named.</summary>
+    private static AppState Add(AppState s, string operation, string? name = null, params (string Parameter, string Typed)[] typed)
+    {
+        s = Commands.AddNode(s, Registry, operation);
+        var id = s.Selected!.Value;
+        s = typed.Aggregate(s, (st, t) => Type(st, id, t.Parameter, t.Typed));
+        return name is null ? s : Commands.Rename(s, id, name);
+    }
+
+    /// <summary>Text typed into a parameter's box, read as the inspector reads it.</summary>
+    private static AppState Type(AppState s, NodeId id, string parameter, string text)
+    {
+        var unit = s.Graph[id].Arguments.TryGetValue(parameter, out var current) && current is Literal { Value: NumberValue n } ? n.Dimension : (Dimension?)null;
+        var parsed = Expressions.ParseField(s.Graph, id, text, unit);
+        Assert.True(parsed.Argument is not null, $"\"{text}\" typed into {parameter} can't be read: {parsed.Problem}");
+        return Commands.SetArgument(s, id, parameter, parsed.Argument!);
+    }
+
+    /// <summary>A starter sketch from the palette, its named dimensions typed, and named.</summary>
+    private static AppState Starter(AppState s, string kind, string name, params (string Dimension, string Typed)[] sizes)
+    {
+        s = Commands.AddStarter(s, Registry, kind);
+        var sketch = s.Selected!.Value;
+        foreach (var (dimension, typed) in sizes)
+        {
+            s = Type(s, SketchNodes.NodesOf(s.Graph[sketch]).Single(n => n.Name == dimension).Id, "value", typed);
+        }
+
+        return Commands.Select(Commands.Rename(s, sketch, name), sketch);
+    }
+
+    private static AppState Select(AppState s, string name) => Commands.Select(s, Tree.AllNodes(s.Graph).Single(n => n.Name == name).Id);
+
+    // ----- What Swarf works out
+
+    private static async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph) =>
+        await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+
+    public static async Task<double> Volume(Graph graph, NodeId? node = null) =>
+        Assert.IsType<PartValue>((await Evaluate(graph))[node ?? graph.Nodes[^1].Id]).Part.Volume;
+
+    public static async Task<double> Area(Graph graph, NodeId? node = null) =>
+        Assert.IsType<SketchValue>((await Evaluate(graph))[node ?? graph.Nodes[^1].Id]).Sketch.Area;
+
+    private static async Task<Sketch> SketchOf(Graph graph, NodeId node) => Assert.IsType<SketchValue>((await Evaluate(graph))[node]).Sketch;
+
+    private static async Task<IReadOnlyList<Notice>> Warnings(Graph graph, NodeId node) => (await Evaluate(graph))[node].Warnings;
+
+    private static async Task<string?> Problem(Graph graph)
+    {
+        var results = await Evaluate(graph);
+        return Tree.AllNodes(graph).Select(n => results.TryGetValue(n.Id, out var v) ? v as ErrorValue : null).OfType<ErrorValue>().FirstOrDefault()?.Message;
+    }
+
+    /// <summary>A node's place in the graph from 1, as the pages number nodes.</summary>
+    private static int Place(Graph graph, Argument reference) =>
+        graph.Nodes.Select((n, i) => (n, i)).Single(x => x.n.Id == Assert.IsType<NodeReference>(reference).Node).i + 1;
+
+    private static double Number(Node node, string parameter) =>
+        Assert.IsType<NumberValue>(Assert.IsType<Literal>(node.Arguments[parameter]).Value).Number;
+
+    /// <summary>A length as the pages write one: "10 mm", "1.5 mm".</summary>
+    private static string Mm(double x) => $"{x.ToString("R", CultureInfo.InvariantCulture)} mm";
+
+    private static string Word(int n) => n switch
+    {
+        2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", 7 => "seven",
+        _ => n.ToString(CultureInfo.InvariantCulture),
+    };
+
+    private static string Capital(string word) => char.ToUpperInvariant(word[0]) + word[1..];
+
+    private static HashSet<ElementRef> Edges(NodeId node, IEnumerable<int> numbers) =>
+        [.. numbers.Select(n => new ElementRef(node.Value, ElementKind.Edge, n))];
+
+    // ----- 1. A bracket
+
+    private static async Task<Dictionary<string, AppState>> Bracket(GuidePage page)
+    {
+        var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
+
+        // Step 1: a Box from the palette, "a 10 mm cube".
+        var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
+        var plate = s.Selected!.Value;
+        var sides = new[] { "length", "width", "height" }.Select(p => Number(s.Graph[plate], p)).Distinct().ToList();
+        Assert.Single(sides);
+        page.States($"A node appears: a {Mm(sides[0])} cube.");
+        at["1"] = s;
+
+        // Steps 2 and 3: its sizes typed, and named.
+        s = Type(Type(Type(s, plate, "length", "80"), plate, "width", "50"), plate, "height", "8");
+        at["2"] = s;
+        s = Commands.Rename(s, plate, "plate");
+        at["3"] = s;
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // Step 4: one upright corner edge clicked; step 5, Select similar, and the first description chosen.
+        var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[plate]).Part;
+        var upright = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"))[0];
+        s = Commands.Pick(s, Edges(plate, [upright]));
+        at["4"] = s;
+        var similar = SelectorSearch.Similar(part, SelectorOf.Edges, [upright]);
+        s = Commands.Pick(s, Edges(plate, similar));
+        at["5"] = s;
+        page.States($"all {Word(similar.Length)} upright edges are picked");
+        var described = SelectorSearch.Suggest(part, SelectorOf.Edges, similar, count: 1)[0];
+        page.States($"the first description, {Selectors.Describe(described, SelectorOf.Edges)}, is chosen");
+
+        // Step 6: Fillet, after the plate, "rounding those edges by 1 mm"; step 7, its radius.
+        s = Commands.AddForSelection(s, Registry, "op.fillet", SelectorOf.Edges, described, "", plate);
+        var fillet = s.Selected!.Value;
+        Assert.Equal(plate, Assert.IsType<NodeReference>(s.Graph[fillet].Arguments["shape"]).Node);
+        page.States($"A fillet node is added after the plate, rounding those edges by {Mm(Number(s.Graph[fillet], "radius"))}.");
+        at["6"] = s;
+        s = Type(s, fillet, "radius", "6");
+        at["7"] = s;
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // Steps 8 to 10: the boss, moved up, and a Join: its tool the node before it, its target the rounded plate.
+        s = Add(s, "part.cylinder", "boss", ("radius", "13"), ("height", "14"));
+        at["8"] = s;
+        s = Add(s, "op.move");
+        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 7));
+        at["9"] = s;
+        s = Add(s, "op.join");
+        at["10"] = s;
+        var join = s.Graph.Nodes[^1];
+        Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, join.Arguments["tool"]));
+        page.Node(Place(s.Graph, join.Arguments["target"]));
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // Steps 11 and 12: the bore, and a Cut from the join.
+        s = Add(s, "part.cylinder", "bore", ("radius", "7"), ("height", "60"));
+        at["11"] = s;
+        s = Add(s, "op.cut");
+        at["12"] = s;
+        var cut = s.Graph.Nodes[^1];
+        Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
+        page.Node(Place(s.Graph, cut.Arguments["target"]));
+
+        // Step 13: a Fillet after the cut, which starts with the top edges of the node before it.
+        s = Add(s, "op.fillet", null, ("radius", "1.5"));
+        at["13"] = s;
+
+        // Steps 14 to 16: the slot, moved, and a Cut from the rounded bracket, named bracket.
+        s = Add(s, "part.box", "slot", ("length", "40"), ("width", "6"), ("height", "20"));
+        at["14"] = s;
+        s = Add(s, "op.move");
+        s = Commands.SetArgument(s, s.Graph.Nodes[^1].Id, "by", Literals.Vector(0, -18, 0));
+        at["15"] = s;
+        s = Add(s, "op.cut", "bracket");
+        at["16"] = s;
+        page.Node(Place(s.Graph, s.Graph.Nodes[^1].Arguments["target"]));
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // "The finished graph is the palette's Example: a bracket": node for node, and to the cubic millimetre.
+        var example = Examples.Bracket();
+        Assert.Equal(example.Nodes.Select(n => n.Operation), s.Graph.Nodes.Select(n => n.Operation));
+        Assert.Equal(await Volume(example), await Volume(s.Graph), 6);
+        page.States("The finished graph is the palette's Example: a bracket");
+
+        // Try changing it: the plate 100 long, and every node after it follows, with nothing failing.
+        var longer = Type(Commands.Select(s, plate), plate, "length", "100");
+        Assert.Null(await Problem(longer.Graph));
+        Assert.True(await Volume(longer.Graph) > await Volume(s.Graph));
+        page.States("Select the plate and set its Length to 100. Every node after it follows");
+
+        // A Chamfer after the first fillet takes its place for the join, and says so; deleting it is asked, and puts the
+        // bracket back.
+        var built = s.Graph;
+        page.Node(Place(s.Graph, new NodeReference(fillet)));
+        s = Commands.AddNode(Commands.Select(s, fillet), Registry, "op.chamfer");
+        page.States(Telling.Text(s.Graph, Registry, s.Told!)!.TrimEnd('.'));
+        var chamfer = s.Selected!.Value;
+        page.States(Deleting.Question(s.Graph, Registry, Deleting.Plan(s.Graph, Registry, chamfer)!).TrimEnd('.'));
+        s = Commands.DeleteNode(s, chamfer, Registry);
+        Assert.Equal(await Volume(built), await Volume(s.Graph), 6);
+        page.States("deleting it puts the bracket back as it was");
+        return at;
+    }
+
+    // ----- 2. A link from a sketch
+
+    private static async Task<Dictionary<string, AppState>> Link(GuidePage page)
+    {
+        var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
+
+        // Steps 1 and 2: a Slot, its centres and radius typed: "20 mm wide", "a sketch of 1,314 mm²".
+        var s = Starter(AppState.Empty, "Slot", "outline");
+        var outline = s.Selected!.Value;
+        at["1"] = s;
+        foreach (var (dimension, typed) in new[] { ("centres", "50"), ("radius", "10") })
+        {
+            s = Type(s, SketchNodes.NodesOf(s.Graph[outline]).Single(n => n.Name == dimension).Id, "value", typed);
+        }
+
+        s = Commands.Select(s, outline);
+        at["2"] = s;
+        var bounds = (await SketchOf(s.Graph, outline)).Bounds();
+        page.States($"The slot is now 50 mm between its ends' centres and {Mm(Math.Round(bounds.Max.Y - bounds.Min.Y, 9))} wide");
+        page.Figure(await Area(s.Graph), "mm²");
+
+        // Steps 3 to 5: a Circle, moved to the right end's centre, cut from the outline.
+        s = Starter(s, "Circle", "circle", ("diameter", "10"));
+        at["3"] = s;
+        s = Add(s, "sketch.move", "hole");
+        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(25, 0, 0));
+        at["4"] = s;
+        s = Add(s, "sketch.cut", "profile");
+        at["5"] = s;
+        var cut = s.Graph.Nodes[^1];
+        Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
+        page.Node(Place(s.Graph, cut.Arguments["sketch"]));
+        page.Figure(await Area(s.Graph), "mm²");
+
+        // Step 6: extruded.
+        s = Add(s, "op.extrude-sketch", "link", ("distance", "8"));
+        at["6"] = s;
+        var link = s.Selected!.Value;
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // Steps 7 to 10: the top face picked and kept as a Selector node; a Rounded rectangle; Place on the selector; an
+        // Extrude sketch, which starts as Join with the link as its target.
+        var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[link]).Part;
+        var top = SelectorSearch.Selected(part, SelectorOf.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+        var described = SelectorSearch.Suggest(part, SelectorOf.Faces, top, count: 1)[0];
+        s = Commands.AddForSelection(s, Registry, "select.faces", SelectorOf.Faces, described, "", link);
+        at["7"] = s;
+        var selector = s.Selected!.Value;
+        page.States($"A node appears that selects {Capital(Selectors.Describe(described, SelectorOf.Faces))}");
+        s = Starter(s, "Rounded rectangle", "boss", ("width", "14"), ("height", "10"), ("radius", "3"));
+        at["8"] = s;
+        s = Add(s, "sketch.place");
+        s = Commands.SetArgument(s, s.Selected!.Value, "plane", new NodeReference(selector));
+        at["9"] = s;
+        page.Node(Place(s.Graph, s.Graph.Nodes[^1].Arguments["plane"]));
+        s = Add(s, "op.extrude-sketch", "part", ("distance", "4"));
+        at["10"] = s;
+        var extrusion = s.Graph.Nodes[^1];
+        var result = Assert.IsType<Literal>(extrusion.Arguments["result"]).Value;
+        Assert.Equal(link, Assert.IsType<NodeReference>(extrusion.Arguments["target"]).Node);
+        page.States($"A new extrusion on a face starts as {Registry["op.extrude-sketch"].Parameter("result")!.Shown(result)}, with Target the solid the face belongs to");
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        var example = Examples.SketchedLink();
+        Assert.Equal(example.Nodes.Select(n => n.Operation), s.Graph.Nodes.Select(n => n.Operation));
+        Assert.Equal(await Volume(example), await Volume(s.Graph), 6);
+        page.States("the finished graph is the palette's Example: a link, sketched and extruded");
+        return at;
+    }
+
+    // ----- 3. A constrained sketch
+
+    private static async Task<Dictionary<string, AppState>> ConstrainedSketch(GuidePage page)
+    {
+        var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
+
+        // Steps 1 and 2: a Number named length; a Sketch, a rectangle, already finished.
+        var s = Add(AppState.Empty, "value.number", "length", ("value", "50"));
+        var length = s.Selected!.Value;
+        at["1"] = s;
+        s = Add(s, "sketch.drawn");
+        var sketch = s.Selected!.Value;
+        at["2"] = s;
+        Assert.Empty(await Warnings(s.Graph, sketch));
+        var bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        var (width, height) = (bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y);
+        page.States($"It starts as a {Math.Round(width, 9)} × {Mm(Math.Round(height, 9))} rectangle, already finished");
+
+        // Step 3: Draw in the view.
+        s = SketchCommands.Enter(s, sketch);
+        Assert.Equal(sketch, s.Sketching?.Node);
+        at["3"] = s;
+
+        // Step 4: the bottom line's length deleted, read as the graph shows it; one degree of freedom left.
+        var bottom = SketchNodes.NodesOf(s.Graph[sketch]).Single(n => n.Operation == "dimension.length" && NodeText.Describe(s.Graph, Registry, n).StartsWith("Length: bottom ", StringComparison.Ordinal));
+        page.States($"Select the one that reads {NodeText.Describe(s.Graph, Registry, bottom)}, and press Delete.");
+        s = Commands.DeleteNode(s, bottom.Id, Registry);
+        at["4"] = s;
+        page.Freedom((await Warnings(s.Graph, sketch)).Single(w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal)).Message);
+
+        // Step 5: the bottom line selected, and Length clicked: a dimension at the end of the sketch's nodes, finished again.
+        s = SketchCommands.Selecting(s, s.Sketching!, ["bottom"]);
+        Assert.Contains("length", SketchCommands.Offers(s).Select(o => o.Id));
+        s = SketchCommands.Apply(s, Registry, "length");
+        at["5"] = s;
+        var dimension = SketchNodes.NodesOf(s.Graph[sketch])[^1];
+        Assert.Equal("dimension.length", dimension.Operation);
+        Assert.Empty(await Warnings(s.Graph, sketch));
+        page.States("A Length dimension appears at the end of the sketch's nodes, set to the line's length now. The sketch is finished again, and the warning has gone.");
+
+        // Step 6: its Value typed as length: the sketch as wide as length.
+        s = Type(s, dimension.Id, "value", "length");
+        at["6"] = s;
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        page.States($"The sketch is now {Mm(Math.Round(bounds.Max.X - bounds.Min.X, 9))} wide.");
+
+        // Step 7: Finish, and an Extrude sketch. Then length changed: the sketch and the solid follow.
+        s = SketchCommands.Exit(Commands.Select(s, sketch));
+        s = Add(s, "op.extrude-sketch", null, ("distance", "4"));
+        at["7"] = s;
+        var before = await Volume(s.Graph);
+        s = Type(Commands.Select(s, length), length, "value", "70");
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        Assert.Equal(70, bounds.Max.X - bounds.Min.X, 6);
+        Assert.Equal(before * 70 / 50, await Volume(s.Graph), 6);
+        page.States("Now select length, at the top, and change it to 70: the sketch and the solid follow.");
+
+        // The example: the slot's right arc freed by removing equal, and held again by Equal on both arcs.
+        s = AppState.Empty with { Graph = Examples.ConstrainedLink() };
+        at["example"] = s;
+        var outline = s.Graph.Nodes[1].Id;
+        Assert.Empty(await Warnings(s.Graph, outline));
+        var equal = SketchNodes.NodesOf(s.Graph[outline]).Single(n => n.Operation == "constraint.equal");
+        s = Commands.DeleteNode(s, equal.Id, Registry);
+        Assert.Contains(await Warnings(s.Graph, outline), w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal));
+        s = SketchCommands.Enter(s with { Results = await Evaluate(s.Graph), ResultsOf = s.Graph }, outline);
+        s = SketchCommands.Selecting(s, s.Sketching!, ["left", "right"]);
+        Assert.Contains("equal", SketchCommands.Offers(s).Select(o => o.Id));
+        s = SketchCommands.Apply(s, Registry, "equal");
+        Assert.Empty(await Warnings(s.Graph, outline));
+        page.States("remove equal from the drawing's constraints, and the right arc's size becomes free; put it back with Equal, selecting both arcs.");
+        return at;
+    }
+
+    // ----- 4. Make it parametric
+
+    private static async Task<Dictionary<string, AppState>> Parametric(GuidePage page)
+    {
+        var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
+
+        // The finished spacer, as the palette's example has it: its cut's target the fillet, "8,680 mm³".
+        var spacer = Names.OnDemand(Examples.Spacer(), Registry);
+        var s = Commands.Select(AppState.Empty with { Graph = spacer }, spacer.Nodes[^1].Id);
+        at["9"] = s;
+        page.Node(Place(s.Graph, spacer.Nodes[^1].Arguments["target"]));
+        page.Figure(await Volume(s.Graph), "mm³");
+
+        // Step 10: length inside inputs selected, and set to 100.
+        s = Select(s, "length");
+        s = Type(s, s.Selected!.Value, "value", "100");
+        at["10"] = s;
+        page.Figure(await Volume(s.Graph), "mm³");
+        return at;
+    }
+
+    // ----- 5. Patterns and programs
+
+    private static async Task<Dictionary<string, AppState>> Patterns(GuidePage page)
+    {
+        var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
+
+        // Steps 1 to 4: a plate, a cylinder moved to the first hole's place, patterned, cut from the plate.
+        var s = Add(AppState.Empty, "part.box", "plate", ("length", "90"), ("width", "24"), ("height", "6"));
+        var plate = s.Selected!.Value;
+        at["1"] = s;
+        s = Add(s, "part.cylinder", null, ("radius", "3"), ("height", "20"));
+        at["2"] = s;
+        s = Add(s, "op.move");
+        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(-36, 0, 0));
+        at["3"] = s;
+        s = Add(s, "op.pattern-line", null, ("count", "5"));
+        var pattern = s.Selected!.Value;
+        s = Commands.SetArgument(s, pattern, "step", Literals.Vector(18, 0, 0));
+        var cutOption = Registry["op.pattern-line"].Parameter("result")!.OptionNamed("Cut")!;
+        s = Commands.SetArgument(s, pattern, "result", new Literal(new ChoiceValue(cutOption.Key)));
+        s = Commands.SetArgument(s, pattern, "target", new NodeReference(plate));
+        at["4"] = s;
+
+        // "Five holes, 18 mm apart": whole holes, none overlapping, take that many cylinders' worth from the plate.
+        var plateVolume = await Volume(s.Graph, plate);
+        var hole = Math.PI * 3 * 3 * 6;
+        var holes = (plateVolume - await Volume(s.Graph)) / hole;
+        Assert.Equal(Math.Round(holes), holes, 6);
+        page.States($"{Capital(Word((int)Math.Round(holes)))} holes, 18 mm apart, cut from the plate in one node.");
+
+        // The example: length and holes are parameters; changed, the loop runs again and the holes stay evenly spread.
+        var example = Examples.HolePlate();
+        s = AppState.Empty with { Graph = example };
+        at["example"] = s;
+        Assert.All(new[] { "length", "holes" }, n => Assert.True(example.Nodes.Single(x => x.Name == n).IsParameter));
+        page.States("length and holes are marked as parameters");
+        static double Plate(double length, int holes) => length * 24 * 6 - holes * Math.PI * 3 * 3 * 6;
+        Assert.Equal(Plate(90, 5), await Volume(example), 3);
+        var seven = Type(s, example.Nodes.Single(n => n.Name == "holes").Id, "value", "7");
+        Assert.Equal(Plate(90, 7), await Volume(seven.Graph), 3);
+        var longer = Type(s, example.Nodes.Single(n => n.Name == "length").Id, "value", "120");
+        Assert.Equal(Plate(120, 5), await Volume(longer.Graph), 3);
+        page.States("Now change holes to 7, or length to 120: the loop runs again with the new numbers");
+        return at;
+    }
+}
