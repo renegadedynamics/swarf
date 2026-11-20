@@ -92,7 +92,7 @@ public static partial class ArgumentText
                         ? new Given(new LoopVariable(loop))
                         : throw new AssistException($"pass({inside}): node {Addresses.Of(graph, loop)} isn't a loop (repeat, while or until).");
                 case "input":
-                    return new Given(new Input(inside));
+                    return new Given(new Input(FunctionInput(graph, inside, from)));
                 case "edges" or "faces":
                     return Selector(graph, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p, from);
             }
@@ -111,6 +111,23 @@ public static partial class ArgumentText
             _ => throw new AssistException(
                 $"{p.DisplayName} takes {Describe(p)} from another node: above, or @name (a node's name or place, such as @3); not \"{t}\"."),
         };
+    }
+
+    // A function's input, by name, as the node it is for can use it: only in a function's body, and only one its function
+    // has. Refused here, where it is read, rather than left for the node to fail and the file to refuse on saving.
+    private static string FunctionInput(Graph graph, string name, NodeId? from)
+    {
+        var function = from is { } at ? Tree.FunctionOf(graph, at) : null;
+        if (function is null)
+        {
+            throw new AssistException($"input({name}): a function's input is used only by a node in that function's body, and this node isn't in one. " +
+                                      "Add the node with into \"name:\" to put it in a function.");
+        }
+
+        return function.Inputs.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))?.Name
+               ?? throw new AssistException(function.Inputs.Count == 0
+                   ? $"input({name}): {function.Name} has no inputs."
+                   : $"input({name}): {function.Name} has no input called {name}; its inputs are {string.Join(", ", function.Inputs.Select(i => i.Name))}.");
     }
 
     private static string Describe(Parameter p) => string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
