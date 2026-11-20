@@ -62,7 +62,7 @@ public static class Keys
                 P("Move the node alone down", "Move the node down without its run, as it is, pushing what uses it along. No input changes."),
                 P("Move the node alone into the block above"), P("Move the node alone out of its block"),
                 H("Shift", "While dragging a node: take it alone out of its run and splice it, rather than move the whole run. It can be pressed or let go mid-drag."),
-                H("Ctrl+Shift", "While dragging a node: take it alone out of its run as it is, nothing re-linked, rather than move the whole run.", mac: "Cmd+Shift"),
+                H("Ctrl", "While dragging a node, with **Shift**: take it alone out of its run as it is, nothing re-linked, rather than splice it or move the whole run.", mac: "Cmd"),
                 H("Esc", "While dragging a node: cancel the drag, as letting go on the Cancel strip at the left does."),
             ],
             "A Mac's **Delete** key is the one other keyboards call **Backspace**: on a Mac it deletes the node, as " +
@@ -315,6 +315,8 @@ public static class Keys
         "OemCloseBrackets" => "]",
         "LeftShift" or "RightShift" => "Shift",
         "LeftAlt" or "RightAlt" => "Alt",
+        // Ctrl, or Cmd on a Mac, which Avalonia calls the Windows key: the page writes Ctrl, and Cmd for a Mac.
+        "LeftCtrl" or "RightCtrl" or "LWin" or "RWin" => "Ctrl",
         "D5" or "NumPad5" => "5",
         "OemPlus" or "Add" => "+",
         "OemMinus" or "Subtract" => "−",
