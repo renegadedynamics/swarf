@@ -513,6 +513,32 @@ public sealed class SketchModeUiTests
     }
 
     /// <summary>
+    /// Leaving sketch mode gives the maker back the view they had before it turned the camera to look square at the
+    /// sketch's plane (decision d of F11's review): the view's destination is read, so no time passes in the test.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Leaving_sketch_mode_gives_back_the_view_the_maker_had()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("circle c (0, 5) 3\nfix c.center")
+            .WithArgument("plane", new Kerf.Swarf.Core.Graphs.Literal(Kerf.Swarf.Core.Values.PlaneValue.Named("XZ")!));
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        await Settle(view);
+        var session = view.Model.Session;
+        var mine = new Kerf.Swarf.Viewer.CameraPose(new System.Numerics.Vector3(80, -60, 50), 0.7f, -0.4f, 40);
+        session.MoveTo(mine, animate: false);
+
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        Assert.NotEqual(mine, session.Destination); // turned to look along +Y at XZ
+
+        view.Store.Dispatch(SketchCommands.Exit);
+        await Settle(view);
+        Assert.Equal(mine, session.Destination);
+        window.Close();
+    }
+
+    /// <summary>
     /// The commonest way out of the dimension's box, a click on the view, keeps the bar's "Nothing was changed": the press
     /// closes the box and says so, and the click it begins mustn't take that away at once (it did). The click after it
     /// does, as any click takes away what the bar said.

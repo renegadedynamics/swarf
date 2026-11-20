@@ -1212,9 +1212,19 @@ public sealed partial class ModelView : UserControl
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
-            (_sketchNode, _pointer, _sketchFrame) = (null, null, null);
+            // Leaving sketch mode: the maker's own view back, as it was before sketch mode turned the camera.
+            if (_viewBeforeSketch is { } before)
+            {
+                Session.MoveTo(before);
+            }
+
+            (_sketchNode, _pointer, _sketchFrame, _viewBeforeSketch) = (null, null, null, null);
             return;
         }
+
+        // Entering: the view as the maker had it, to give back on leaving (from one sketch straight to another, the first
+        // view is the one kept).
+        _viewBeforeSketch ??= Session.Destination;
 
         if (frame is not null && (_sketchNode != mode.Node || _sketchFrame is not { } was || !SketchCommands.SamePlane(was, _frame)))
         {
@@ -1244,6 +1254,9 @@ public sealed partial class ModelView : UserControl
 
     // The plane sketch mode last turned the camera to: it turns again only when the plane does.
     private Kerf.Modeling.Plane? _sketchFrame;
+
+    // The view the maker had before sketch mode turned the camera, given back when it ends.
+    private CameraPose? _viewBeforeSketch;
 
 
     private SketchMode? _sketchMode;
