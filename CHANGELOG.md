@@ -76,6 +76,11 @@ how to use it all.
   `2,5` in each of its x, y and z boxes, and says plainly what it can't read, where it used to ignore it; the "Unknown
   selector" a vector written as a sum showed is gone. A function's vector input can have a default, `(0, 0, 5 mm)`, and
   any input's default can be a sum. The C# export writes millimetres, with what you typed beside it: `50.8 /* 2 in */`.
+- **A sketch is solved from its nodes,** not by writing them as its text and reading that back, so the text an
+  assistant reads and the sketch that's solved can't differ. Every sketch solves as before. When an assistant or the
+  command line rewrites a sketch's text, a dimension sized by another named dimension now keeps pointing at it (it was
+  left pointing at nothing), and a dimension sized from outside the sketch keeps its place. A point, line, circle or
+  arc whose name has a space, `#`, `=`, `:` or a bracket in it still can't be solved, and now says why.
 
 ### Errors and warnings
 

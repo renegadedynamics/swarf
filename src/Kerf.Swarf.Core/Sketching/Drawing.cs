@@ -10,8 +10,10 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// A sketch's drawing (C20, roadmap step 10, docs/constrained-sketches.md), as text: one entity, constraint
-/// or dimension a line, in the sketch's XY, in millimetres and degrees. The node keeps it as text, so it saves, compares
-/// and can be written by an assistant as it is; sketch mode will edit it for the maker.
+/// or dimension a line, in the sketch's XY, in millimetres and degrees: the text form of a sketch's nodes
+/// (docs/sketch-nodes.md), which the assistants and the command line read and write and sketch mode draws its marks
+/// from. The solve doesn't go through it: it's built from the nodes (<see cref="SketchInput"/>), which this text is
+/// written from.
 /// <code>
 /// line bottom (0, 0) (40, 0)
 /// line right (40, 0) (40, 20)
@@ -519,45 +521,7 @@ public sealed partial class Drawing
         _ => -1, // a constraint, checked as it's added
     };
 
-    /// <summary>
-    /// The drawing as Kerf's sketch, in XY, each dimension given its value: a dimension node's, by name, or one written in
-    /// the drawing. Or why not, naming the line: a value of the wrong kind, a node that isn't there, an id Kerf doesn't
-    /// know; with Kerf's own words as the detail where it was Kerf that refused.
-    /// </summary>
-    public (ConstrainedSketch? Sketch, string? Problem, string? Detail) Build(IReadOnlyDictionary<string, Value> nodes)
-    {
-        var sketch = new ConstrainedSketch(Plane.XY);
-        foreach (var line in Lines)
-        {
-            var (next, problem) = Shape(line);
-            if (problem is not null)
-            {
-                return (null, $"Line {line.Number}: {problem}", null);
-            }
-
-            try
-            {
-                var (added, refused) = Add(sketch, line, next!, nodes);
-                if (refused is not null)
-                {
-                    return (null, $"Line {line.Number}: {refused}", null);
-                }
-
-                sketch = added!;
-            }
-            catch (ArgumentException e)
-            {
-                // Kerf's word for misuse (an id it doesn't know, the wrong kind of entity, a negative length): the line
-                // named in Swarf's words, Kerf's kept as the detail (D17).
-                return (null, $"Line {line.Number} ({line.Kind} {string.Join(' ', line.Words)}): Kerf can't add this to the sketch.", e.Message);
-            }
-        }
-
-        return (sketch, null, null);
-    }
-
-    // A line's points and numbers, read and counted; or what's wrong with them.
-    /// <summary>What's wrong with a line's points and numbers, if anything, in the words <see cref="Build"/> uses.</summary>
+    /// <summary>What's wrong with a line's points and numbers, if anything: a count of words or a point that can't be read.</summary>
     internal static string? Problem(Line line) => Shape(line).Problem;
 
     private static (Parsed? Parsed, string? Problem) Shape(Line line)
@@ -609,76 +573,6 @@ public sealed partial class Drawing
         "arc-angle" => "arc-angle end = 180°",
         _ => $"{kind} bottom = 40 mm",
     };
-
-    private (ConstrainedSketch? Sketch, string? Problem) Add(ConstrainedSketch s, Line line, Parsed read, IReadOnlyDictionary<string, Value> nodes)
-    {
-        var w = line.Words;
-        var p = read.Points;
-        switch (line.Kind)
-        {
-            case "point": return (s.Point(w[0], p[0]), null);
-            case "line": return (s.Line(w[0], p[0], p[1]), null);
-            case "circle": return (s.Circle(w[0], p[0], read.Radius!.Value), null);
-            case "arc": return (s.Arc(w[0], p[0], p[1], p[2]), null);
-        }
-
-        var id = _ids[line];
-        string? Pair() => w.Count == 2 ? null : $"{line.Kind} takes two references, not {w.Count}.";
-        switch (line.Kind)
-        {
-            case "coincident": return Pair() is { } e1 ? (null, e1) : (s.Coincident(id, w[0], w[1]), null);
-            case "parallel": return Pair() is { } e2 ? (null, e2) : (s.Parallel(id, w[0], w[1]), null);
-            case "perpendicular": return Pair() is { } e3 ? (null, e3) : (s.Perpendicular(id, w[0], w[1]), null);
-            case "collinear": return Pair() is { } e4 ? (null, e4) : (s.Collinear(id, w[0], w[1]), null);
-            case "tangent": return Pair() is { } e5 ? (null, e5) : (s.Tangent(id, w[0], w[1]), null);
-            case "equal": return Pair() is { } e6 ? (null, e6) : (s.Equal(id, w[0], w[1]), null);
-            case "concentric": return Pair() is { } e7 ? (null, e7) : (s.Concentric(id, w[0], w[1]), null);
-            case "midpoint": return Pair() is { } e8 ? (null, e8) : (s.Midpoint(id, w[0], w[1]), null);
-            case "on" when w.Count == 2 || (w.Count == 3 && w[2] == "within"): return (s.On(id, w[0], w[1], withinEnds: w.Count == 3), null);
-            case "on": return (null, "on takes a point and a curve, and \"within\" to keep the point between the curve's ends.");
-            case "horizontal" when w.Count is 1 or 2: return (w.Count == 1 ? s.Horizontal(id, w[0]) : s.Horizontal(id, w[0], w[1]), null);
-            case "vertical" when w.Count is 1 or 2: return (w.Count == 1 ? s.Vertical(id, w[0]) : s.Vertical(id, w[0], w[1]), null);
-            case "horizontal" or "vertical": return (null, $"{line.Kind} takes a line, or two points.");
-            case "symmetric" when w.Count == 4 && w[2] == "about": return (s.Symmetric(id, w[0], w[1], w[3]), null);
-            case "symmetric": return (null, "symmetric takes two points, \"about\", and a line or a point: symmetric a.start b.start about axis.");
-            case "fix" when w.Count == 1: return (s.Fix(id, w[0]), null);
-            case "fix" when w.Count == 3 && w[1] == "at" && p.Count == 1: return (s.Fix(id, w[0], p[0]), null);
-            case "fix": return (null, "fix takes a point or an entity, and \"at (x, y)\" to fix a point somewhere else.");
-        }
-
-        // A dimension: driving with a value, driven (measuring) without one.
-        double? value = null;
-        if (line.Value is { } text)
-        {
-            var written = Literal(text);
-            var given = written ?? (nodes.TryGetValue(text, out var node) ? node as NumberValue : null);
-            if (given is null)
-            {
-                return (null, nodes.ContainsKey(text) ? $"the dimension node {text} isn't a number." : $"there's no dimension node called {text} under the sketch.");
-            }
-
-            var wanted = TakesAngle(line.Kind) ? Dimension.Angle : Dimension.Length;
-            if (given.Dimension != wanted && !(written is not null && given.Dimension == Dimension.None && wanted == Dimension.Length))
-            {
-                return (null, $"{line.Kind} needs {(wanted == Dimension.Angle ? "an angle" : "a length")}, and {text} is {given.Summary}.");
-            }
-
-            value = given.Number;
-        }
-
-        var (a, b) = (w[0], w.Count > 1 ? w[1] : "");
-        return (line.Kind switch
-        {
-            "distance" => value is { } v1 ? s.Distance(id, a, b, v1) : s.Distance(id, a, b),
-            "hdistance" => value is { } v2 ? s.HorizontalDistance(id, a, b, v2) : s.HorizontalDistance(id, a, b),
-            "vdistance" => value is { } v3 ? s.VerticalDistance(id, a, b, v3) : s.VerticalDistance(id, a, b),
-            "length" => value is { } v4 ? s.Length(id, a, v4) : s.Length(id, a),
-            "radius" => value is { } v5 ? s.Radius(id, a, v5) : s.Radius(id, a),
-            "diameter" => value is { } v6 ? s.Diameter(id, a, v6) : s.Diameter(id, a),
-            "angle" => value is { } v7 ? s.Angle(id, a, b, v7) : s.Angle(id, a, b),
-            _ => value is { } v8 ? s.Sweep(id, a, v8) : s.Sweep(id, a),
-        }, null);
-    }
 
     internal static Point2D? Point(string text)
     {

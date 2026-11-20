@@ -14,10 +14,11 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// A sketch is solved from its nodes, not through its text (docs/format-4.md, D11, work item S1). Every sketch Swarf
-/// has (each starter, each example's, each kept file's) and a set of hard ones are solved both ways, through the text form
-/// as before and from the nodes, and must agree exactly: every node's result and the sketch's, coordinates to the last bit,
-/// errors and warnings by code, words, places and cause. The text form must describe the same sketch: nodes to text to
-/// nodes gives the same nodes, and Kerf's ids from the text are the solve's.
+/// has (each starter, each example's, each kept file's) and a set of hard ones were solved both ways, through the text
+/// form as before and from the nodes, and agreed to the last bit: every node's result and the sketch's, errors and
+/// warnings by code, words, places and cause. The solves through the text were recorded then, and the solve from the
+/// nodes must still give them. The text form must describe the same sketch: nodes to text to nodes gives the same nodes,
+/// and Kerf's ids from the text are the solve's.
 /// </summary>
 public sealed partial class SketchSolveTests
 {
@@ -355,100 +356,44 @@ public sealed partial class SketchSolveTests
         }
     }
 
-    private static SketchNodes.Solved ThroughText(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name);
-
-    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Solve(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name);
+    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name);
 
     // ----- The comparison
 
-    /// <summary>The switch that records the solves through the text form as the expected values, once for all.</summary>
-    public const string RecordSwitch = "SWARF_RECORD_SKETCH_SOLVES";
-
-    // The solves through the text form, recorded before that path was taken out: what solving from the nodes must give.
+    // The solves through the text form, recorded while both ways were in the code and agreed to the last bit on every
+    // sketch here (S1): what solving from the nodes must give. Never written again; a new case is added to it by hand,
+    // from a solve checked by hand.
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
-        File.Exists(RecordPath())
-            ? ("\n" + File.ReadAllText(RecordPath()).Replace("\r\n", "\n", StringComparison.Ordinal)).Split("\n== ", StringSplitOptions.RemoveEmptyEntries)
-                  .Select(b => b.Split('\n', 2)).ToDictionary(b => b[0], b => b[1], StringComparer.Ordinal)
-            : [];
+        ("\n" + File.ReadAllText(RecordPath()).Replace("\r\n", "\n", StringComparison.Ordinal)).Split("\n== ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(b => b.Split('\n', 2)).ToDictionary(b => b[0], b => b[1], StringComparer.Ordinal);
 
     [Fact]
-    public async Task Every_sketch_solves_the_same_from_its_nodes_as_through_its_text()
+    public async Task Every_sketch_solves_from_its_nodes_as_it_did_through_its_text()
     {
         var cases = await Cases();
-        if (Environment.GetEnvironmentVariable(RecordSwitch) == "1")
-        {
-            await File.WriteAllTextAsync(RecordPath(), string.Concat(cases.Select(c => $"== {c.Name}\n{Print(c, ThroughText(c))}")), Token);
-        }
-
         var recorded = Recorded();
         var differences = new List<string>();
         foreach (var c in cases)
         {
-            // In this process, the two ways must agree to the last bit: the same calls on Kerf's sketch, in the same order.
-            var (before, after) = (Print(c, ThroughText(c)), Print(c, FromNodes(c)));
-            if (before != after)
-            {
-                differences.Add($"{c.Name}:\n--- through the text\n{before}\n--- from the nodes\n{after}");
-            }
-
-            // Against the record, made on one machine: the same in every word and count, and each number to a part in a
-            // thousand million, as another platform's maths library may round the solver's sines and cosines in the last
-            // bit differently. That's still a million times closer than the kept files are held to.
+            // The record was made on one machine: the same in every word and count here, and each number to a part in a
+            // thousand million, as another platform's maths library may round the solver's sines and cosines differently
+            // in the last bit. (On the machine that made it, both ways agreed to the last bit.) That's still a thousand
+            // times closer than the kept files are held to.
+            var after = Print(c, FromNodes(c));
             if (!recorded.TryGetValue(c.Name, out var want))
             {
-                differences.Add($"{c.Name}: not recorded (run this test with {RecordSwitch}=1 while both ways exist)");
+                differences.Add($"{c.Name}: not recorded");
             }
             else if (!Close(want, after))
             {
-                differences.Add($"{c.Name}:\n--- recorded\n{want}\n--- from the nodes\n{after}");
+                differences.Add($"{c.Name}:\n--- recorded through the text\n{want}\n--- from the nodes\n{after}");
             }
         }
 
         Assert.True(differences.Count == 0, $"{differences.Count} of {cases.Count} sketches solve differently:\n{string.Join("\n", differences)}");
         Assert.Equal(recorded.Keys.Order(StringComparer.Ordinal), cases.Select(c => c.Name).Order(StringComparer.Ordinal)); // none lost
-        TestContext.Current.TestOutputHelper?.WriteLine($"{cases.Count} sketches solved both ways: " +
-            $"{cases.Count(c => c.Name.StartsWith("starter", StringComparison.Ordinal))} starters, " +
-            $"{cases.Count(c => c.Name.StartsWith("example", StringComparison.Ordinal))} examples', " +
-            $"{cases.Count(c => c.Name.StartsWith("kept", StringComparison.Ordinal))} kept files', and the rest hard ones.");
-    }
-
-    [Fact]
-    public async Task The_solve_from_the_nodes_is_timed_on_the_largest_example_sketches()
-    {
-        // A measurement, not a check (a machine's speed varies): run with SWARF_TIME_SKETCH_SOLVES=1 to print each way's
-        // median time on the examples' three largest sketches.
-        if (Environment.GetEnvironmentVariable("SWARF_TIME_SKETCH_SOLVES") != "1")
-        {
-            return;
-        }
-
-        var largest = (await Cases()).Where(c => c.Name.StartsWith("example", StringComparison.Ordinal))
-                                     .OrderByDescending(c => SketchNodes.NodesOf(c.Sketch).Count).Take(3).ToList();
-        foreach (var c in largest)
-        {
-            static double Median(Func<SketchNodes.Solved> solve)
-            {
-                for (var i = 0; i < 20; i++)
-                {
-                    solve(); // warmed up
-                }
-
-                var times = new List<double>();
-                for (var i = 0; i < 200; i++)
-                {
-                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
-                    solve();
-                    times.Add(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                }
-
-                return times.Order().ElementAt(times.Count / 2);
-            }
-
-            TestContext.Current.TestOutputHelper?.WriteLine(
-                $"{c.Name} ({SketchNodes.NodesOf(c.Sketch).Count} nodes): through the text {Median(() => ThroughText(c)):0.000} ms, from the nodes {Median(() => FromNodes(c)):0.000} ms");
-        }
     }
 
     // Two printed solves the same but for each number's last bits.
@@ -480,12 +425,21 @@ public sealed partial class SketchSolveTests
     [Fact]
     public async Task Kerfs_ids_from_the_text_are_the_solves()
     {
+        // The view draws its marks from the text form and finds them in the solve by Kerf's ids: the two must agree.
         foreach (var c in await Cases())
         {
-            var fromText = SketchText.Ids(c.Graph, c.Sketch);
-            var (input, _, _) = SketchInput.Of(c.Sketch, SketchText.Writer(c.Graph));
-            var fromNodes = input?.Items.ToDictionary(i => i.Id, i => i.Node, StringComparer.Ordinal) ?? [];
-            Assert.Equal(fromText.OrderBy(kv => kv.Key, StringComparer.Ordinal), fromNodes.OrderBy(kv => kv.Key, StringComparer.Ordinal));
+            var written = SketchText.Of(c.Graph, c.Sketch);
+            var fromText = new Dictionary<string, NodeId>(StringComparer.Ordinal);
+            if (written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _))
+            {
+                for (var i = 0; i < drawing.Lines.Count; i++)
+                {
+                    var line = drawing.Lines[i];
+                    fromText[Core.Sketching.Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
+                }
+            }
+
+            Assert.Equal(fromText.OrderBy(kv => kv.Key, StringComparer.Ordinal), SketchText.Ids(c.Graph, c.Sketch).OrderBy(kv => kv.Key, StringComparer.Ordinal));
         }
     }
 
@@ -528,7 +482,7 @@ public sealed partial class SketchSolveTests
         // regardless would give a sketch nothing else could show, so it's refused, at the node, saying why.
         var sketch = Sketch(Rectangle + "\nlength bottom = 40 mm\nlength left = 20 mm");
         var named = SketchNodes.With(sketch, SketchNodes.NodesOf(sketch)[0].Id, n => n.WithName("the bottom"));
-        var solved = SketchNodes.Solve(named, new Dictionary<NodeId, Value>(), _ => null);
+        var solved = SketchNodes.Evaluate(named, new Dictionary<NodeId, Value>(), _ => null);
         var error = Assert.IsType<ErrorValue>(solved.Nodes[SketchNodes.NodesOf(named)[0].Id]);
         Assert.Equal("swarf.drawing", error.Code);
         Assert.Contains("\"the bottom\" can't be written in the sketch's text form", error.Message, StringComparison.Ordinal);
@@ -555,7 +509,7 @@ public sealed partial class SketchSolveTests
         Assert.Equal((20.0, NumberUnit.Millimetre), (millimetres.Written.Number, millimetres.Written.Unit));
 
         // Solved, it is an inch: the bottom is 25.4 mm long.
-        var solved = SketchNodes.Solve(read!, new Dictionary<NodeId, Value>(), _ => null);
+        var solved = SketchNodes.Evaluate(read!, new Dictionary<NodeId, Value>(), _ => null);
         var bottom = (GroupValue)solved.Nodes[SketchNodes.NodesOf(read!)[0].Id];
         Assert.Equal(25.4, ((NumberValue)bottom.Named["length"]).Number, 9);
     }
