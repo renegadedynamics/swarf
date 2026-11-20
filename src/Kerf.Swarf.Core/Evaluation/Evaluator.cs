@@ -804,9 +804,12 @@ public sealed class Evaluator
                 ? $"{parameter.DisplayName} is {key}, and this document has no {table.Name}."
                 : $"{parameter.DisplayName} is {key}, which isn't a row of this document's {table.Name}.")
             {
+                // What works: choosing the same size again changes nothing and copies nothing, so it isn't offered.
                 Try = TableLibrary.Swarf.Row(table, key) is not null
-                    ? $"Add {key} from Swarf's table: choose it again as the {parameter.DisplayName.ToLowerInvariant()}, or add it in the inspector."
-                    : $"Add a row for {key} to the document's {table.Name} in the inspector, or choose a size it has.",
+                    ? $"Add {key} from Swarf's table: the button under the error in the inspector does it (an assistant: the table tool, given the size " +
+                      $"{key} alone). Or choose a size the document has."
+                    : $"Add a row for {key} to the document's {table.Name} (an assistant: the table tool, given the size {key}, every figure and where " +
+                      "they come from), or choose a size the document has.",
             };
 
         // An argument's value, and how to name it if it failed ("" for an inline call, whose own error is shown). `path`

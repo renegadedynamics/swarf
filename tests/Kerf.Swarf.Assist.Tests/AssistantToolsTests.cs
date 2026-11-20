@@ -502,6 +502,10 @@ public sealed class AssistantToolsTests
         var unknown = Assert.Throws<AssistException>(() => tools.Table("M7", new Dictionary<string, string> { ["clearance"] = "7.6 mm" }));
         Assert.Contains("every figure is needed", unknown.Message);
 
+        // What the no-row error tells an assistant to do: the size alone adds Swarf's row.
+        tools.Table("M5");
+        Assert.Equal(Core.Graphs.TableLibrary.Swarf.Row(Core.Graphs.TableKind.Screws, "M5"), w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M5"));
+
         // 34 typed for 3.4: set, as asked, and the reply warns.
         Assert.Contains("Warning: M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.",
                         tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "34 mm" }));

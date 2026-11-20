@@ -517,6 +517,12 @@ public sealed partial class Inspector : UserControl
                             _properties.Children.Add(go);
                         });
 
+                // A size the document has no row for: the error's own remedy, a button away (D18).
+                if (e.Code == BuiltIn.NoRow)
+                {
+                    AddMissingRows(node);
+                }
+
                 _properties.Children.Add(Property("Code", e.Code));
                 Warnings(node, e); // what Kerf warned before it failed
                 break;

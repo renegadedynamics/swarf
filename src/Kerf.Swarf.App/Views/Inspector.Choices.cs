@@ -172,6 +172,29 @@ public sealed partial class Inspector
         return panel;
     }
 
+    /// <summary>The buttons that add, from the app's table, each size the node has now that the document has no row for:
+    /// what the error <c>swarf.no-row</c> says to do, under it.</summary>
+    private void AddMissingRows(Node node)
+    {
+        if (Commands.OperationOf(S.Graph, _store.Registry, node.Operation) is not { } op)
+        {
+            return;
+        }
+
+        foreach (var p in op.Parameters)
+        {
+            if (Rows.Reached(S.Graph, _store.Registry, node.Operation, p.Name) is { Table: { } table } reads &&
+                Rows.Now(S, _store.Registry, node.Id, p.Name) is { } key && reads.Option(key) is null && S.Graph.Row(table, key) is null &&
+                S.Library.Row(table, key) is not null)
+            {
+                var add = Ui.Button($"Add {key} from {(S.Library.IsMakers(table, key) ? "your" : "Swarf's")} table", () => _store.Dispatch(s => Commands.AddRow(s, table, key)));
+                add.Name = "ErrorAddRow";
+                add.HorizontalAlignment = HorizontalAlignment.Left;
+                _properties.Children.Add(add);
+            }
+        }
+    }
+
     /// <summary>
     /// A Choice node's value (D15): which of its options it holds, and the options themselves, typed with commas between.
     /// Taking away the option it holds gives it the first left.

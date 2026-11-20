@@ -130,7 +130,8 @@ public sealed class HoleTests
         var error = Assert.IsType<ErrorValue>(await Last(graph));
         Assert.Equal(BuiltIn.NoRow, error.Code);
         Assert.Equal("Size is M5, which isn't a row of this document's screw table.", error.Message);
-        Assert.StartsWith("Add M5 from Swarf's table", error.Try);
+        Assert.Equal("Add M5 from Swarf's table: the button under the error in the inspector does it (an assistant: the table tool, given the size M5 " +
+                     "alone). Or choose a size the document has.", error.Try);
 
         var none = Assert.IsType<ErrorValue>(await Last(Linked(Drilled(TwoPoints, ("size", Choice("M7"))))));
         Assert.Equal("Size is M7, and this document has no screw table.", none.Message);

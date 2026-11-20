@@ -161,6 +161,8 @@ public sealed class HoleAndChoiceUiTests
         view.Store.Dispatch(s => Commands.Edit(s, s.Graph.WithoutRow(TableKind.Screws, "M3")));
         await Settle(view);
         Assert.Equal(Core.Operations.BuiltIn.NoRow, Assert.IsType<ErrorValue>(view.Store.State.ResultOf(hole)).Code);
+        // The error's own remedy is under it, as well as under the size: either adds the row.
+        Assert.Equal("Add M3 from Swarf's table", Find<Button>(view, "ErrorAddRow").Content);
         Find<Button>(view, "AddRow").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Settle(view);
         Assert.NotNull(view.Store.State.Graph.Row(TableKind.Screws, "M3"));
