@@ -362,6 +362,17 @@ public static class Explain
 
         var shapes = inputs.All.Select(v => (v.Key, Shape: v.Value switch { PartValue p => (ModelShape?)p.Part, SketchValue k => k.Sketch, _ => null }))
                            .Where(x => x.Shape is not null).ToList();
+
+        // A selection is numbered in the shape it is of (D4): a fillet's edges, among its solid's. Where that shape is
+        // an input in its own right too (an extrusion's faces and its target), it is one shape, counted once.
+        foreach (var (name, value) in inputs.All)
+        {
+            if (value is SelectionValue selection && !shapes.Any(s => ReferenceEquals(s.Shape, selection.Of)))
+            {
+                shapes.Add((name, selection.Of));
+            }
+        }
+
         var named = shapes.Count > 1;
 
         // Each input's edges, faces or corners, listed once however many places look in them.

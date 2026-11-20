@@ -30,10 +30,10 @@ public static class SelectorSearch
         // Kerf applies each selector before returning it; applying it again here, in Swarf's numbering, is the proof the
         // viewer's picks and the selection agree (C17), which the warnings and fingerprints rely on.
         var found = new List<SelectorSteps>();
-        foreach (var selector in Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps))
+        foreach (var selector in Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps))
         {
-            var candidate = SelectorSteps.Of(selector.Steps);
-            if (Selected(part, of, candidate, all).SequenceEqual(target))
+            // Kerf's steps as Swarf's own, which is what is stored (D5); one Swarf can't write is passed over.
+            if (SelectorSteps.From(selector.Steps) is { } candidate && Selected(part, of, candidate, all).SequenceEqual(target))
             {
                 found.Add(candidate);
             }

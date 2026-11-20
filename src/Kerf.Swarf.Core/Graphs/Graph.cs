@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 
@@ -30,8 +31,8 @@ public readonly record struct NodeId(string Value)
 
 /// <summary>
 /// What a parameter is given (C7; D1 of docs/format-4.md): a literal, a reference to another node's result, a path from
-/// one, an inline call, a loop's variable or a function's input; or <see cref="Missing"/>, an input whose source was
-/// deleted. Every input that is another node's result is a
+/// one, an inline call, a selector, a loop's variable or a function's input; or <see cref="Missing"/>, an input whose
+/// source was deleted. Every input that is another node's result is a
 /// reference by that node's id. There is no "the node above": that is a default when a node is made (its lead is given
 /// the node before it) and a way of showing a reference (the list's rail), and never part of the structure, so no
 /// insert, delete or move changes what a node uses unless it changes the reference and says so.
@@ -90,8 +91,33 @@ public sealed record Literal(Value Value) : Argument
 /// </summary>
 public sealed record NodeReference(NodeId Node) : Argument;
 
-/// <summary>An inline call, such as a selector written into an argument (C7, C14): an operation with its arguments.</summary>
+/// <summary>An inline call, such as an expression, a vector or a moved plane written into an argument (C7): an
+/// operation with its arguments. A selector is not one: it is an argument of its own kind, <see cref="Selector"/>.</summary>
 public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
+
+/// <summary>
+/// A selector (C14; D4 of docs/format-4.md): the rule that picks edges or faces of a shape, written into an argument.
+/// It says what it selects, the shape it selects <b>of</b>, its steps, and what it selected when it was made. What it
+/// gives when worked out is a <i>selection</i> (<see cref="Values.EdgesValue"/>, <see cref="Values.FacesValue"/>), which
+/// knows that shape, so an operation that works on a selection needs no shape of its own and the two can't part.
+/// <para>
+/// This is the only form a selector has, here and in the file, and this constructor the only way to make one: the app,
+/// the assistants' tools and the reader all go through it, so a selector can't be built in an older form.
+/// </para>
+/// </summary>
+/// <param name="Selects">Edges or faces.</param>
+/// <param name="Of">The shape it selects of: a solid or a sketch, almost always a reference to a node (or what a block
+/// works on, a function's input, a path); or <see cref="Missing"/> once what it referred to was deleted, which is the
+/// node's error.</param>
+/// <param name="Steps">Its rule, step by step (D5); null where no rule is chosen yet (D7; <c>"steps": "unset"</c> in the
+/// file), which selects nothing and says so: never the same as a rule that selects everything.</param>
+/// <param name="Expect">What it selected when it was made (D6); null where that isn't recorded (<c>"expect":
+/// "unset"</c>), which is itself a warning on the node until it is remembered.</param>
+public sealed record Selector(SelectorOf Selects, Argument Of, SelectorSteps? Steps, Expectation? Expect) : Argument
+{
+    /// <summary>The kind of value it gives: edges or faces.</summary>
+    public ValueKind Gives => Selects == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
+}
 
 /// <summary>A for loop's variable, the pass number from 0 (C8), usable in the loop's block: by the loop node's id.</summary>
 public sealed record LoopVariable(NodeId Loop) : Argument;

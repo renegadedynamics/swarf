@@ -575,13 +575,32 @@ public sealed class Evaluator
                 return (failure, false);
             }
 
+            // A selector node is its selection, named (D4): given as it is, with its own warnings. Not through the cache,
+            // where two selections of the same edges are one value whatever they warn.
+            if (BuiltIn.IsSelectorNode(operation.Id))
+            {
+                return (values[0], false);
+            }
+
+            // No rule chosen yet (D7 of docs/format-4.md): an operation whose base is the selection's shape gives that
+            // shape unchanged and says so, so what follows it has the shape it had, and the solid is there to pick on.
+            if (operation.Base(arguments) is { } @base && Chain.IsSelection(@base.Kind) &&
+                values[operation.Parameters.ToList().IndexOf(@base)] is SelectionValue { NoRule: true, Of: Part unchanged } none)
+            {
+                var what = none is EdgesValue ? "edges" : "faces";
+                return (new PartValue(unchanged)
+                {
+                    Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {@base.NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
+                }, false);
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
             var inline = new List<Notice>();
             for (var p = 0; p < values.Length; p++)
             {
-                if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call)
+                if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
                     inline.AddRange(values[p].Warnings.Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
                 }
@@ -680,6 +699,18 @@ public sealed class Evaluator
                     values[p] = group.Shape;
                 }
 
+                // A selector with no rule yet (D7): where the operation carries the selection's shape on, the node gives
+                // that shape unchanged (Operation, above); anywhere else nothing was chosen for an input that needs
+                // something, which is the missing input it would be with no selector at all.
+                if (values[p] is SelectionValue { NoRule: true } unchosen && operation.Base(arguments)?.Name != operation.Parameters[p].Name)
+                {
+                    var what = unchosen is EdgesValue ? "edges" : "faces";
+                    return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {operation.Parameters[p].DisplayName}: no {what} are chosen yet.")
+                    {
+                        Try = "Pick them in the view, or choose a rule for the selector.",
+                    });
+                }
+
                 // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
                 // of docs/format-4.md); what can't stand for one is an error saying what was given.
                 if (Planes.Convert(values[p], operation.Parameters[p]) is var converted && !ReferenceEquals(converted, values[p]))
@@ -734,6 +765,8 @@ public sealed class Evaluator
                     return (Fail("swarf.not-in-function", $"{parameter.DisplayName} takes a function's input, but this node isn't in a function."), "");
                 case Call call:
                     return (Inline(call, scope, index), "");
+                case Selector selector:
+                    return (Select(selector, scope, index), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
                 case PathReference path:
@@ -850,6 +883,56 @@ public sealed class Evaluator
         private async Task<Value> Inline(Call call, Scope scope, int index) =>
             (await Operation(call.Operation, call.Version, call.Arguments, scope, index).ConfigureAwait(false)).Value;
 
+        /// <summary>
+        /// What a selector gives (C14; D4 of docs/format-4.md): the edges or faces its rule selects of its shape, as a
+        /// selection that knows that shape, checked against what it selected when made. Its shape is an input like any
+        /// other: one that failed means the selector didn't run; one that was deleted is said. With no rule yet it
+        /// selects nothing and says so (D7). The selection is cached by its shape and its rule, so remembering it anew,
+        /// which changes neither, works nothing out again.
+        /// </summary>
+        private async Task<Value> Select(Selector selector, Scope scope, int index)
+        {
+            var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index);
+            var shape = await pending.ConfigureAwait(false);
+            if (shape is ErrorValue failed)
+            {
+                return source == "" ? failed : ErrorValue.NotRun(source, failed);
+            }
+
+            var what = selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces";
+            if (shape is GroupValue group)
+            {
+                // A group stands for its shape here as anywhere a shape goes (Flow.ShapeOf).
+                if (group.Shape is null)
+                {
+                    return new ErrorValue("swarf.wrong-argument", $"The {what} are selected of a group with nothing in it that makes a shape.");
+                }
+
+                shape = group.Shape;
+            }
+
+            ModelShape? model = shape switch { PartValue p => p.Part, SketchValue s => s.Sketch, _ => null };
+            if (model is null)
+            {
+                return new ErrorValue("swarf.wrong-argument", $"The {what} are selected of a solid or a sketch, not {Parameter.Describe(shape.Kind)}.")
+                {
+                    Try = "Choose a solid or a sketch for the selector's shape.",
+                };
+            }
+
+            if (selector.Steps is not { } steps)
+            {
+                return BuiltIn.Unchosen(model, selector.Selects);
+            }
+
+            var key = new CacheKey(selector.Selects == Selection.SelectorOf.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
+            var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
+            return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
+        }
+
+        // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.
+        private static readonly Parameter SelectorShape = new("of", "The selector's shape", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
+
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 
         /// <summary>The error of an input whose source was deleted (D2 of docs/format-4.md): what it needs and what
@@ -872,10 +955,20 @@ public sealed class Evaluator
             Task.FromResult<Value>(new ErrorValue(code, message) { Try = tryThis });
     }
 
-    // Serves a result from the cache, joins a computation in progress, or starts one.
-    private async Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, long run, CancellationToken token)
+    // An operation's result for its argument values: from the cache, a computation in progress, or a new one.
+    private Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, long run, CancellationToken token)
     {
-        var key = new CacheKey(operation.Id, operation.Version, values);
+        var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
+                                               .ToDictionary(x => x.Name, x => x.Value));
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => operation.Evaluate(inputs), run, token,
+            value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+    }
+
+    // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
+    // selection, which is cached by its shape and its rule as an operation is by its inputs.
+    private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
+                                                              Func<Value, Value>? explain = null)
+    {
         Computation computation;
         lock (_lock)
         {
@@ -895,7 +988,7 @@ public sealed class Evaluator
             {
                 computation = new Computation();
                 _running[key] = computation;
-                computation.Task = Start(operation, values, key, computation, run);
+                computation.Task = Start(what, work, explain, key, computation, run);
             }
         }
 
@@ -956,18 +1049,16 @@ public sealed class Evaluator
         }
     }
 
-    private async Task<Value> Start(Operation operation, Value[] values, CacheKey key, Computation computation, long run)
+    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run)
     {
         try
         {
-            var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
-                                                   .ToDictionary(x => x.Name, x => x.Value));
             var value = await _schedule(() =>
             {
                 Interlocked.Increment(ref _computations);
                 using (Cancellation.Use(computation.Token))
                 {
-                    return Safely(operation, inputs);
+                    return Safely(what, work, explain);
                 }
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
@@ -991,7 +1082,7 @@ public sealed class Evaluator
 
     // An operation's result, with any failure as an error value rather than an exception (C10), and Kerf's codes said
     // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
-    private static Value Safely(Operation operation, Inputs inputs)
+    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain)
     {
         // Kerf's warnings raised while it works are kept on what it gives, an error too (KerfWarnings), and said for the
         // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's.
@@ -999,7 +1090,7 @@ public sealed class Evaluator
         {
             try
             {
-                return operation.Evaluate(inputs);
+                return work();
             }
             catch (OperationCanceledException)
             {
@@ -1011,7 +1102,7 @@ public sealed class Evaluator
             }
             catch (Exception e)
             {
-                return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
+                return new ErrorValue("swarf.operation-failed", $"{what} failed in a way Swarf doesn't expect.")
                 {
                     Detail = e.Message,
                     Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
@@ -1019,7 +1110,7 @@ public sealed class Evaluator
             }
         });
 
-        return Explain.Value(operation.Id, operation.DisplayName, inputs, value);
+        return explain is null ? value : explain(value);
     }
 
     /// <summary>A computation in progress, how many runs want it (read and written under the evaluator's lock), and
@@ -1037,23 +1128,24 @@ public sealed class Evaluator
         public void Cancel() => _cancellation.Cancel();
     }
 
-    /// <summary>The cache's key (C12): the operation, its version, and its argument values in the parameters' order.</summary>
-    private sealed class CacheKey(string operation, int version, Value[] values) : IEquatable<CacheKey>
+    /// <summary>The cache's key (C12): the operation, its version, and its argument values in the parameters' order; for
+    /// a selector's selection, its shape and its rule.</summary>
+    private sealed class CacheKey(string operation, int version, object?[] values) : IEquatable<CacheKey>
     {
         private readonly int _hash = Hash(operation, version, values);
 
         public bool Equals(CacheKey? other) =>
             other is not null && _hash == other._hash && operation == other.Operation && version == other.Version &&
-            values.AsSpan().SequenceEqual(other.Values);
+            values.SequenceEqual(other.Values);
 
         public override bool Equals(object? obj) => Equals(obj as CacheKey);
         public override int GetHashCode() => _hash;
 
         private string Operation => operation;
         private int Version => version;
-        private Value[] Values => values;
+        private object?[] Values => values;
 
-        private static int Hash(string operation, int version, Value[] values)
+        private static int Hash(string operation, int version, object?[] values)
         {
             var hash = new HashCode();
             hash.Add(operation);

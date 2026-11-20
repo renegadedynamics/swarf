@@ -881,6 +881,9 @@ public static partial class SketchNodes
                 case PathReference p:
                     todo.Push(p.Root);
                     break;
+                case Selector s:
+                    todo.Push(s.Of);
+                    break;
                 case Call c:
                     foreach (var inner in c.Arguments.Values)
                     {

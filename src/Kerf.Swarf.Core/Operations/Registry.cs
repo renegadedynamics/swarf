@@ -54,9 +54,24 @@ public sealed class Registry
 
         foreach (var name in new[] { chain.Base, chain.Combining })
         {
-            if (name is not null && !Chain.IsShape(operation.Parameter(name)!.Kind))
+            if (name is null)
             {
-                throw new ArgumentException($"{operation.Id}: its base, \"{name}\", must take a shape, which a result can carry on.", nameof(operation));
+                continue;
+            }
+
+            var parameter = operation.Parameter(name)!;
+            if (!Chain.IsShape(parameter.Kind) && !Chain.IsSelection(parameter.Kind))
+            {
+                throw new ArgumentException($"{operation.Id}: its base, \"{name}\", must take a shape, which a result can carry on, or a selection of one.",
+                    nameof(operation));
+            }
+
+            // A base that is a selection: the node gives its shape unchanged while no rule is chosen (D7), and must say what
+            // it isn't doing.
+            if (Chain.IsSelection(parameter.Kind) && string.IsNullOrWhiteSpace(parameter.NothingChosen))
+            {
+                throw new ArgumentException($"{operation.Id}: its base, \"{name}\", is a selection, so it must say what the node does while nothing is chosen.",
+                    nameof(operation));
             }
         }
 

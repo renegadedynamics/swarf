@@ -159,6 +159,12 @@ internal static class GraphCheck
             {
                 var here = Places.Argument(where, name);
                 var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
+                // An Edges or a Faces node is a named selector (D4), as a Number node is a named number: it holds one.
+                if (BuiltIn.IsSelectorNode(operation.Id) && argument is not Selector)
+                {
+                    throw new GraphFileException($"{here}: {operation.DisplayName} holds a selector ({{\"select\": …}}), and this isn't one.");
+                }
+
                 Argument(argument, parameter, here, builtIn, inSketch, inputs);
             }
         }
@@ -209,8 +215,18 @@ internal static class GraphCheck
                     Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch, inputs);
                     break;
                 case Call call:
+                    // A selector is an argument of its own kind (D4), with one form: never a call of a selector node's
+                    // operation, which is how format 4's earlier drafts wrote one.
+                    if (BuiltIn.IsSelectorNode(call.Operation))
+                    {
+                        throw new GraphFileException($"{where}: a selector is written as a selector ({{\"select\": …, \"of\": …, \"steps\": …, \"expect\": …}}), not as a call of {call.Operation}.");
+                    }
+
                     // A call's own arguments aren't a sketch's points: an inline vector's numbers are numbers.
                     Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where, inSketch: false, inputs);
+                    break;
+                case Selector selector:
+                    CheckSelector(selector, parameter, where, builtIn, inputs);
                     break;
                 // What a reference names must exist (D2): no edit leaves one that doesn't, so a file holding one was
                 // made some other way, and would open as a model with a part of it gone.
@@ -255,6 +271,83 @@ internal static class GraphCheck
                     break;
                 default:
                     throw new GraphFileException($"{where}: an argument of a kind files don't hold ({argument.GetType().Name}).");
+            }
+        }
+
+        /// <summary>
+        /// A selector (D4 to D7 of docs/format-4.md), as the app and the tools make one and nothing else: it goes where
+        /// edges or faces go (or a plane or an axis one of them stands for); it selects of a reference, or of a missing
+        /// input once that was deleted; an axis a step takes is X, Y or Z, written in; picking by number stands alone;
+        /// and what it selected when made is whole, or unset. One with no rule has nothing to remember.
+        /// </summary>
+        private void CheckSelector(Selector selector, Parameter? parameter, string where, bool builtIn, IReadOnlySet<string>? inputs)
+        {
+            var what = selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces";
+            if (builtIn && parameter is not null && parameter.Kind != ValueKind.Any && !parameter.Accepts(selector.Gives))
+            {
+                throw new GraphFileException($"{where}: {parameter.DisplayName} takes {parameter.Wanted}, not a selector of {what}.");
+            }
+
+            var of = $"{where}, the selector's shape";
+            if (selector.Of is not (NodeReference or PathReference or Input or Missing))
+            {
+                throw new GraphFileException($"{of}: a selector selects of another node's result, by reference, not of a value written in.");
+            }
+
+            Argument(selector.Of, null, of, builtIn, inSketch: false, inputs);
+            if (selector.Steps is not { } steps)
+            {
+                if (selector.Expect is not null)
+                {
+                    throw new GraphFileException($"{where}: a selector with no rule yet (\"steps\": \"unset\") has selected nothing to remember: its \"expect\" must be \"unset\" too.");
+                }
+
+                return;
+            }
+
+            if (steps.Numbers is { } numbers && (numbers.Count == 0 || numbers.Any(n => n < 0)))
+            {
+                throw new GraphFileException($"{where}: a \"numbered\" step needs at least one number, each a whole number from 0.");
+            }
+
+            for (var n = 0; n < steps.Steps.Count; n++)
+            {
+                var axis = steps.Steps[n] switch
+                {
+                    Selection.ParallelStep parallel => parallel.To,
+                    Selection.GroupStep { Along: { } along } => along,
+                    _ => null,
+                };
+
+                // An argument in the file, so a step may come to take an axis node without the format changing; for now
+                // only a standard axis, written in, which is all that the app and the tools write.
+                if (axis is not null && Selection.SelectorStep.AxisKey(axis) is null)
+                {
+                    throw new GraphFileException($"{where}, step {n + 1}: a step's axis is X, Y or Z, written in ({{\"axis\": \"Z\"}}); Swarf can't yet take it from a node.");
+                }
+            }
+
+            if (selector.Expect is not { } expect)
+            {
+                return;
+            }
+
+            var remembered = $"{where}, what it selected when made";
+            if (expect.Count < 1)
+            {
+                throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
+            }
+
+            if (expect.Types.Count == 0 || expect.Types.Any(t => Selection.SelectorKeys.Type(t) is null) ||
+                !expect.Types.SequenceEqual(expect.Types.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))
+            {
+                throw new GraphFileException($"{remembered}: its types are geometry types ({Selection.SelectorKeys.Types}), each once, in order.");
+            }
+
+            var numbersHeld = new[] { expect.Centre, expect.Size, expect.FrameX ?? [0, 0, 0], expect.FrameNormal ?? [0, 0, 0] };
+            if (numbersHeld.Any(v => v.Length != 3 || v.Any(x => !double.IsFinite(x))) || (expect.FrameX is null) != (expect.FrameNormal is null))
+            {
+                throw new GraphFileException($"{remembered}: its box and its frame are each three finite numbers, and a frame has both an x and a normal.");
             }
         }
     }

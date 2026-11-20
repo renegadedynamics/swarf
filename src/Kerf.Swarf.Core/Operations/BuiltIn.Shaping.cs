@@ -39,11 +39,11 @@ public static partial class BuiltIn
                         "cylindrical and conical faces only.",
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "draft", Documentation = "The solid whose faces are tilted." },
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                Documentation = "The faces to tilt: pick a solid's sides. A new node starts with the faces halfway up (a block's sides).",
-                DefaultSteps = ".GroupBy(Axis.Z)[1]",
+                Verb = "draft", NothingChosen = "nothing is drafted",
+                Documentation = "The faces to tilt, and so the solid: pick a solid's sides. A new node starts with the faces halfway up (a block's sides).",
+                DefaultSteps = Selection.SelectorSteps.Of([Selection.GroupStep.AlongAxis(Selection.SelectorStep.Axis("Z"), 1)]),
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
@@ -56,7 +56,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
-        Chain = Chain.Leads("shape", carriesOn: "shape"),
+        Chain = Chain.Leads("faces", carriesOn: "faces"),
         Evaluate = i =>
         {
             if (i.Number("angle") == 0)
@@ -66,20 +66,21 @@ public static partial class BuiltIn
 
             try
             {
-                return Results.From(Kerf.Modeling.Operations.Draft(i.Part("shape"), i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle")));
+                return OfSolid(i.Faces("faces"), "A draft tilts",
+                    solid => Results.From(Kerf.Modeling.Operations.Draft(solid, i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle"))));
             }
             catch (ArgumentException e)
             {
-                // A sphere's or a spline's face, or faces of another solid, which Kerf 0.8.0 refuses with an exception
+                // A sphere's or a spline's face, which Kerf 0.8.0 refuses with an exception
                 // and no code: said in Swarf's words, Kerf's kept as the detail (D17).
                 return new ErrorValue("swarf.draft", "Those faces can't be drafted.")
                 {
-                    Try = "Draft only flat faces and the sides of cylinders and cones, selected from the solid this node drafts.",
+                    Try = "Draft only flat faces and the sides of cylinders and cones.",
                     Detail = e.Message,
                 };
             }
         },
-        Export = e => $"Draft({e["shape"]}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value",
+        Export = e => $"Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value",
     };
 
     /// <summary>

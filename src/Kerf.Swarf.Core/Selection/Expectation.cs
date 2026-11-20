@@ -5,14 +5,23 @@ using Kerf.Topology;
 namespace Kerf.Swarf.Core.Selection;
 
 /// <summary>
-/// What a selector selected when it was made (C14): how many, of which geometry types, and roughly where and how big.
-/// After an upstream change, a large difference is a warning on the node (loud, not wrong); the user accepts the new
-/// selection or fixes the selector. Stored as short text in the selector's arguments, so it travels with the file:
-/// <c>n=4;t=Line;c=0,0,5;s=30,20,0</c>. A selection of one flat face also remembers its frame (D10 of
-/// docs/format-4.md): the frame's X and normal, <c>fx=1,0,0;fn=0,0,1</c>, so a plane or a sketch on it that turns because
-/// the model changed warns.
+/// What a selector selected when it was made (C14; D6 of docs/format-4.md): how many, of which geometry types, and the
+/// box round them all, by its centre and size in millimetres. After a change above, a large difference is a warning on
+/// the node (loud, not wrong); the maker accepts the new selection or fixes the selector. A selector always holds one,
+/// or says that it holds none (<see cref="Graphs.Selector.Expect"/>). A selection of one flat face also remembers its
+/// frame (D10): the frame's X and normal, so a plane or a sketch on it that turns because the model changed warns.
+/// <para>
+/// In the file it is an object, each part by name, so that what is remembered element by element can be added beside
+/// these without changing them:
+/// <c>{"count": 4, "types": ["line"], "box": {"centre": [0, 0, 5], "size": [30, 20, 0]}, "frame": {"x": [1, 0, 0],
+/// "normal": [0, 0, 1]}}</c>.
+/// </para>
 /// </summary>
-public sealed record Fingerprint(int Count, string Types, double[] Centre, double[] Size)
+/// <param name="Count">How many edges or faces.</param>
+/// <param name="Types">Their geometry types, by key (<see cref="SelectorKeys"/>), each once, in order.</param>
+/// <param name="Centre">The centre of the box round them all, in millimetres.</param>
+/// <param name="Size">That box's size along X, Y and Z, in millimetres.</param>
+public sealed record Expectation(int Count, IReadOnlyList<string> Types, double[] Centre, double[] Size)
 {
     /// <summary>The frame's X, for a selection of one flat face; null otherwise.</summary>
     public double[]? FrameX { get; init; }
@@ -20,10 +29,10 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
     /// <summary>The frame's normal, beside <see cref="FrameX"/>.</summary>
     public double[]? FrameNormal { get; init; }
 
-    /// <summary>The fingerprint of a selection.</summary>
-    public static Fingerprint Of<T>(ShapeList<T> selection) where T : IShape
+    /// <summary>What a selection is now, to be remembered or compared.</summary>
+    public static Expectation Of<T>(ShapeList<T> selection) where T : IShape
     {
-        var types = selection.Select(s => TypeOf(s.AsShape())).Distinct().Order(StringComparer.Ordinal);
+        var types = selection.Select(s => TypeOf(s.AsShape())).Distinct().Order(StringComparer.Ordinal).ToArray();
         double[] min = [double.MaxValue, double.MaxValue, double.MaxValue], max = [double.MinValue, double.MinValue, double.MinValue];
         foreach (var s in selection)
         {
@@ -38,7 +47,7 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
         }
 
         var frame = Operations.Planes.FrameDirections(selection);
-        return new Fingerprint(selection.Count, string.Join("+", types),
+        return new Expectation(selection.Count, types,
             [.. Enumerable.Range(0, 3).Select(i => Round((min[i] + max[i]) / 2))], [.. Enumerable.Range(0, 3).Select(i => Round(max[i] - min[i]))])
         {
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
@@ -50,48 +59,30 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
     {
         try
         {
-            return s.GeomType.ToString();
+            return SelectorKeys.Of(s.GeomType);
         }
         catch (Exception e) when (e is InvalidOperationException or NotSupportedException or ArgumentException)
         {
-            return "Other";
+            return SelectorKeys.Of(GeomType.Other);
         }
     }
 
-    private static double Round(double x) => Math.Round(x, 4);
+    // -0 is written as 0, so what is remembered reads the same however it was reached.
+    private static double Round(double x) => Math.Round(x, 4) is var r && r == 0 ? 0 : r;
 
+    /// <summary>In short, for a test's message or a debugger: never stored.</summary>
     public override string ToString() =>
-        $"n={Count};t={Types};c={Join(Centre)};s={Join(Size)}" + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "");
+        $"n={Count};t={string.Join("+", Types)};c={Join(Centre)};s={Join(Size)}" + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "");
 
     private static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
 
-    /// <summary>Reads <see cref="ToString"/>'s text; null for empty text (no fingerprint) or text it can't read.</summary>
-    public static Fingerprint? Parse(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var parts = text.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0].Trim(), p => p[1].Trim());
-        double[]? Vector(string key) =>
-            parts.TryGetValue(key, out var v) && v.Split(',') is { Length: 3 } xs &&
-            xs.All(x => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-                ? [.. xs.Select(x => double.Parse(x, CultureInfo.InvariantCulture))]
-                : null;
-        return parts.TryGetValue("n", out var n) && int.TryParse(n, CultureInfo.InvariantCulture, out var count) &&
-               Vector("c") is { } centre && Vector("s") is { } size
-            ? new Fingerprint(count, parts.GetValueOrDefault("t", ""), centre, size) { FrameX = Vector("fx"), FrameNormal = Vector("fn") }
-            : null;
-    }
-
     /// <summary>
-    /// Why a selection now differs a lot from this fingerprint, or null if it doesn't. A lot: a different count or
+    /// Why a selection now differs a lot from what was remembered, or null if it doesn't. A lot: a different count or
     /// geometry type, or a centre or size that moved by more than the selection's old size (and a millimetre). So a
     /// parameter change that moves the same edges (a box made taller moves its top edges up) doesn't warn, but a
     /// selector that now lands on other edges does.
     /// </summary>
-    public string? Differences(Fingerprint now, string what)
+    public string? Differences(Expectation now, string what)
     {
         var changes = new List<string>();
         if (now.Count != Count)
@@ -99,7 +90,7 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
             changes.Add($"{now.Count} {what} instead of {Count}");
         }
 
-        if (now.Types != Types)
+        if (!now.Types.SequenceEqual(Types))
         {
             changes.Add($"{Describe(now.Types)} instead of {Describe(Types)}");
         }
@@ -134,15 +125,15 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
         return changes.Count == 0 ? null : $"This selector now selects {string.Join(", ", changes)}, unlike when it was made.";
     }
 
-    private static string Describe(string types) => types.Length == 0 ? "nothing" : types.Replace("+", " and ", StringComparison.Ordinal).ToLowerInvariant();
+    private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
 
     private static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
     private static string Point(double[] p, string separator = ", ") =>
         (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => Math.Round(x, 2).ToString(CultureInfo.InvariantCulture))) + (separator == ", " ? ")" : "");
 
-    public bool Equals(Fingerprint? other) =>
-        other is not null && Count == other.Count && Types == other.Types && Centre.SequenceEqual(other.Centre) && Size.SequenceEqual(other.Size) &&
+    public bool Equals(Expectation? other) =>
+        other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Centre.SequenceEqual(other.Centre) && Size.SequenceEqual(other.Size) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []);
 
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
