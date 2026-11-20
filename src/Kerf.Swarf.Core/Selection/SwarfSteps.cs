@@ -131,7 +131,7 @@ public static class SwarfSteps
         }).ToList();
 
         bool Inside(Extent a, Extent b) =>
-            Enumerable.Range(0, 3).All(i => a.At[i] - a.Size[i] / 2 >= b.At[i] - b.Size[i] / 2 - Meet && a.At[i] + a.Size[i] / 2 <= b.At[i] + b.Size[i] / 2 + Meet) &&
+            Enumerable.Range(0, 3).All(i => a.Centre[i] - a.Size[i] / 2 >= b.Centre[i] - b.Size[i] / 2 - Meet && a.Centre[i] + a.Size[i] / 2 <= b.Centre[i] + b.Size[i] / 2 + Meet) &&
             Length(a.Size) < Length(b.Size) - Meet;
         var outside = grouped.Where(l => l.Outer && !grouped.Any(o => o.Outer && o.Region == l.Region && Inside(l.Box, o.Box))).ToList();
         return [.. (loop == EdgeLoop.Outer ? outside : grouped.Except(outside)).SelectMany(l => l.Edges)];

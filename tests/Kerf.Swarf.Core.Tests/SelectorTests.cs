@@ -74,7 +74,7 @@ public sealed class SelectorTests
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 
-    private const string Expect = """{ "count": 1, "types": [ "line" ], "shape": { "at": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ] } ] }""";
+    private const string Expect = """{ "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] }""";
 
     public static TheoryData<string, string> Refused => new()
     {
@@ -149,10 +149,10 @@ public sealed class SelectorTests
         },
         // A selector selects of a reference, never of a value written in; and what it remembers is whole.
         { Fillet("""{ "select": "edges", "of": { "number": 1 }, "steps": [], "expect": "unset" }"""), "the selector's shape: a selector selects of another node's result, by reference" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "shape": { "at": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [] } }"""), "its count must be 1 or more" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "Line" ], "shape": { "at": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ] } ] } }"""), "its types are geometry types (" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "at": [ 0, 0 ], "size": [ 30, 20, 10 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ] } ] } }"""), "\"at\" is three numbers, [x, y, z]." },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "at": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ] } ], "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 0, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [] } }"""), "its count must be 1 or more" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "Line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "its types are geometry types (" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0 ], "size": [ 30, 20, 10 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ] } }"""), "\"centre\" is three numbers, [x, y, z]." },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": { "count": 1, "types": [ "line" ], "shape": { "centre": [ 0, 0, 0 ], "size": [ 30, 20, 10 ], "mean": [ 0, 0, 0 ] }, "elements": [ { "type": "line", "at": [ 0, -10, 5 ], "size": [ 30, 0, 0 ], "measure": 30, "facing": [ [ 0, -1, 0 ], [ 0, 0, 1 ] ] } ], "frame": [ 1, 0, 0 ] } }"""), "\"frame\" must be an object, with the frame's x and normal." },
         // The one form: an inline call of a selector node's operation, as earlier drafts wrote one, is refused.
         {
             Fillet("""{ "call": "select.edges", "arguments": { "select": { "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset" } } }"""),

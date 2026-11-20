@@ -438,11 +438,17 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its frame is an x and a normal, each three finite numbers.");
             }
 
-            // The shape's box, always (D6), so a place can be compared as a fraction of it.
+            // The shape's box, always (D6), so a place can be compared as a fraction of it; and the mean of its vertices.
             if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
             {
-                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (at, three finite numbers, and size, three from 0) " +
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
                                              "and the mean of the shape's vertices (mean, three finite numbers).");
+            }
+
+            // In a loop's body, the pass it was remembered at: a pass of a loop, counted from 0.
+            if (expect.Pass is < 0)
+            {
+                throw new GraphFileException($"{remembered}: the pass it was remembered at is a whole number from 0 (the first pass).");
             }
 
             // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
@@ -453,7 +459,7 @@ internal static class GraphCheck
                 if (expect.Elements is not null || expect.Box is not { } box || !Box(box))
                 {
                     throw new GraphFileException($"{remembered}: it selected {expect.Count}, more than the {most} remembered one by one, so it holds the box round them all " +
-                                                 "(at and size, three finite numbers each, a size from 0), and no elements.");
+                                                 "(centre and size, three finite numbers each, a size from 0), and no elements.");
                 }
 
                 return;
@@ -478,11 +484,28 @@ internal static class GraphCheck
                 {
                     throw new GraphFileException($"{here}: it is at three finite numbers, in millimetres, and its size is three from 0.");
                 }
+
+                if (!double.IsFinite(element.Measure) || element.Measure < 0)
+                {
+                    throw new GraphFileException($"{here}: its measure, its length or area, is a finite number from 0.");
+                }
+
+                // Which ways it faces: each a direction of length 1; a face's one normal, an edge's one for each face it
+                // lies between (none for a sketch's edge).
+                if (element.Facing.Any(n => !Three(n) || Math.Abs(Math.Sqrt(n.Sum(x => x * x)) - 1) > 1e-3))
+                {
+                    throw new GraphFileException($"{here}: its facing is a list of directions, each a direction of length 1 (three finite numbers).");
+                }
+
+                if (selector.Selects == Selection.Selects.Faces && element.Facing.Count != 1)
+                {
+                    throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
+                }
             }
         }
 
         static bool Three(double[] v) => v.Length == 3 && v.All(double.IsFinite);
-        static bool Box(Selection.Extent e) => Three(e.At) && Three(e.Size) && e.Size.All(x => x >= 0);
+        static bool Box(Selection.Extent e) => Three(e.Centre) && Three(e.Size) && e.Size.All(x => x >= 0);
     }
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>

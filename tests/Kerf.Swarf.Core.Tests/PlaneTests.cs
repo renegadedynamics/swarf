@@ -545,7 +545,7 @@ public sealed class PlaneTests
     {
         // The same X, the normal reversed: a top face become a bottom one. A plane or a sketch on it turns over, and a Split
         // on it keeps the other side, so it is loud, though X hasn't turned at all.
-        static Expectation Face(double[] normal) => new(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0])], FrameX = [1, 0, 0], FrameNormal = normal };
+        static Expectation Face(double[] normal) => new(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [1, 0, 0], FrameNormal = normal };
         var flipped = Face([0, 0, 1]).Differences(Face([0, 0, -1]), "faces");
         Assert.NotNull(flipped);
         Assert.Contains("faces another way, its normal turned by 180°", flipped);
@@ -557,8 +557,8 @@ public sealed class PlaneTests
         // Tipped by less, quiet.
         Assert.Null(Face([0, 0, 1]).Differences(Face([0, Math.Sin(20 * Math.PI / 180), Math.Cos(20 * Math.PI / 180)]), "faces"));
         // Turned in its plane, facing the same way: said as a turn in its plane.
-        var turned = new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0])], FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
-            .Differences(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0])], FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
+        var turned = new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }
+            .Differences(new Expectation(1, ["plane"]) { Elements = [new Element("plane", [0, 0, 5], [30, 20, 0], 600, [[0, 0, 1]])], FrameX = [0, 1, 0], FrameNormal = [0, 0, 1] }, "faces");
         Assert.NotNull(turned);
         Assert.Contains("frame has turned by 90° in its plane", turned);
     }

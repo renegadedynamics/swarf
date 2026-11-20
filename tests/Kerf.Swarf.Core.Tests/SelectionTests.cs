@@ -106,7 +106,7 @@ public sealed class SelectionTests
         var then = Expectation.Of(top.Edges(Box), Box);
         Assert.Equal(4, then.Count);
         Assert.Equal(["line"], then.Types);
-        Assert.Equal([0, 0, 5], then.Around.At);
+        Assert.Equal([0, 0, 5], then.Around.Centre);
         Assert.Equal([30, 20, 0], then.Around.Size);
         Assert.Null(then.FrameX); // only one flat face has a frame to remember
 
@@ -116,8 +116,10 @@ public sealed class SelectionTests
         Assert.Contains("\"elements\"", json);
         Assert.Equal(then, Assert.IsType<Selector>(GraphFile.Read(json).Nodes[1].Arguments["select"]).Expect);
 
-        // The box made taller: the same top edges, higher up. No warning.
-        Assert.Null(then.Differences(Expectation.Of(top.Edges(new Box(30, 20, 30)), new Box(30, 20, 30)), "edges"));
+        // The box made taller: the same top edges, higher up. No warning. (Selected of the shape they are compared in, as a
+        // selection always is: an edge of another shape lies on none of this one's faces.)
+        Part taller = new Box(30, 20, 30);
+        Assert.Null(then.Differences(Expectation.Of(top.Edges(taller), taller), "edges"));
 
         // Filleted vertical edges: the top group now has arcs as well. A warning, saying what changed.
         Part rounded = Fillet(Box, Box.Edges().ParallelTo(Axis.Z), 3).Value;

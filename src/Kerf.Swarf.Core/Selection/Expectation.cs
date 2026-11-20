@@ -1,27 +1,29 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Kerf.Modeling;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Selection;
 
 /// <summary>
-/// What a selector selected when it was made (C14; D6 of docs/format-4.md): how many, of which geometry types, the box
-/// round the shape it was of, and each element by itself (<see cref="Elements"/>): its type, where it was and how big,
-/// in millimetres. After a change above, a selection that differs is a warning on the node (loud, not wrong); the maker
-/// accepts the new selection or fixes the selector. A selector always holds one, or says that it holds none
-/// (<see cref="Graphs.Selector.Expect"/>). A selection of one flat face also remembers its frame (D10): the frame's X and
-/// normal, so a plane or a sketch on it that turns because the model changed warns.
+/// What a selector selected when it was made (C14; D6 of docs/format-4.md): how many, of which geometry types, the shape
+/// it was of (its box, and the mean of its vertices), and each element by itself (<see cref="Elements"/>): what it is,
+/// where it was, and which ways the faces at it faced. After a change above, a selection that differs is a warning on the
+/// node (loud, not wrong); the maker accepts the new selection or fixes the selector. A selector always holds one, or says
+/// that it holds none (<see cref="Graphs.Selector.Expect"/>). A selection of one flat face also remembers its frame (D10):
+/// the frame's X and normal, so a plane or a sketch on it that turns because the model changed warns.
 /// <para>
 /// Nothing derived is stored: no margin worked out against the neighbours there were then. Whether a selection is the
-/// same is decided against the shape <i>as it is now</i> (<see cref="Changes"/>): every remembered element's best match
-/// among all the shape's elements of its kind and type must be one now selected, each a different one.
+/// same is decided against the shape <i>as it is now</i> (<see cref="Changes"/>), in every frame that could explain the
+/// change; where those frames disagree about which elements are meant, that is said, never chosen.
 /// </para>
 /// <para>
-/// In the file it is an object, each part by name: <c>{"count": 4, "types": ["line"], "shape": {"at": [0, 0, 5],
-/// "size": [30, 20, 10]}, "elements": [{"type": "line", "at": [0, -10, 10], "size": [30, 0, 0]}, …]}</c>; or, for a
-/// selection of more than <see cref="MostElements"/>, <c>"box"</c> (the box round the whole selection) in place of
-/// <c>"elements"</c>. Everywhere in it, <c>at</c> is a box's centre and <c>size</c> its extent along X, Y and Z, both in
-/// millimetres.
+/// In the file it is an object, each part by name: <c>{"count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0],
+/// "size": [30, 20, 10], "mean": [0, 0, 0]}, "elements": [{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0],
+/// "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}, …]}</c>; or, for a selection of more than
+/// <see cref="MostElements"/>, <c>"box"</c> (the box round the whole selection, <c>centre</c> and <c>size</c>) in place
+/// of <c>"elements"</c>; and, in a loop's body, <c>"pass"</c>. Everywhere in it, <c>centre</c> is a box's centre,
+/// <c>size</c> a box's extent along X, Y and Z, and <c>at</c> a point on an element, all in millimetres.
 /// </para>
 /// </summary>
 /// <param name="Count">How many edges or faces.</param>
@@ -29,12 +31,22 @@ namespace Kerf.Swarf.Core.Selection;
 public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 {
     /// <summary>The most elements remembered one by one. A larger selection is remembered by its count, its types and
-    /// the box round it all (<see cref="Box"/>).</summary>
-    public const int MostElements = 64;
+    /// the box round it all (<see cref="Box"/>). (Raised from 64 with the second review of F7: comparing 256 against a
+    /// shape of some thousands of edges costs tens of milliseconds, D6.)</summary>
+    public const int MostElements = 256;
 
     /// <summary>The bounding box of the shape the selector was of, when it was made: so that a place can be compared as
     /// a fraction of the shape too. Null only for one built in code without it.</summary>
     public Extent? Shape { get; init; }
+
+    /// <summary>
+    /// The mean of the places of the shape's vertices, when it was made, in millimetres; null for one built in code
+    /// without it. It turns with the part, and is off its box's centre wherever the part has one way round, so it tells
+    /// which of the quarter turns that carry the box's sizes is the one the part made (D6), where the box alone can't.
+    /// Cheap (a sum over the vertices), where the centre of the solid's volume costs a quarter of a second on a plate of
+    /// 400 holes.
+    /// </summary>
+    public double[]? Mean { get; init; }
 
     /// <summary>Each element as it was (D6), in the solid's order, for a selection of up to
     /// <see cref="MostElements"/>; null for a larger one, which holds <see cref="Box"/> instead.</summary>
@@ -44,20 +56,16 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// element is held by itself.</summary>
     public Extent? Box { get; init; }
 
-    /// <summary>The box round the whole selection as remembered: <see cref="Box"/>, or worked out from the elements.
-    /// Never stored beside them; for what is said, and tests.</summary>
+    /// <summary>In a loop's body, the pass (counted from 0, as a loop's own pass is) whose selection this is: the selector
+    /// is checked at that pass, or at the last where the loop now runs fewer (D6). Null anywhere else.</summary>
+    public int? Pass { get; init; }
+
+    /// <summary>The box round the whole selection as remembered: <see cref="Box"/>, or, from the elements, the box round
+    /// each element's box laid about the point remembered on it (exact for straight lines and flat faces about their
+    /// middle; about right for a curve). Never stored beside them; for tests.</summary>
     public Extent Around =>
         Box ?? Extent.Spanning((Elements ?? []).SelectMany(e => new[] { e.At.Select((x, i) => x - e.Size[i] / 2).ToArray(), e.At.Select((x, i) => x + e.Size[i] / 2).ToArray() }))
             .Rounded();
-
-    /// <summary>
-    /// The mean of the places of the shape's vertices, when it was made, in millimetres; null for one built in code
-    /// without it, or a shape with none. It turns with the part, and is off its box's centre wherever the part has one
-    /// way round, so it tells which of the quarter turns that carry the box's sizes is the one the part made (D6), where
-    /// the box alone can't. Cheap (a sum of the vertices), where the centre of the solid's volume costs a quarter of a
-    /// second on a plate of 400 holes.
-    /// </summary>
-    public double[]? Mean { get; init; }
 
     /// <summary>The frame's X, for a selection of one flat face; null otherwise.</summary>
     public double[]? FrameX { get; init; }
@@ -77,44 +85,21 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         var frame = Operations.Planes.FrameDirections(selection);
         var many = shapes.Count > MostElements;
         var faces = typeof(T) == typeof(Face);
+        var measures = Measures.For(shape, faces);
         var expect = new Expectation(shapes.Count, types)
         {
             Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()).Rounded(),
-            Mean = MeanOf(shape) is { } mean ? [.. mean.Select(Round)] : null,
-            Elements = many ? null : [.. shapes.Select(s => Measured(s).Rounded())],
+            Mean = measures.Mean is { } mean ? [.. mean.Select(Round)] : null,
+            Elements = many ? null : [.. shapes.Select(s => measures.Of(s).Rounded())],
             Box = many ? Extent.Round(shapes.Select(s => s.Bounds())).Rounded() : null,
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
             FrameNormal = frame is { } g ? [.. g.Normal.Select(Round)] : null,
         };
-        expect._present = new Lazy<Present>(() => Present.Of(shapes, shape, faces));
+        expect._present = new Lazy<Present>(() => Present.Of(shapes, measures));
         return expect;
     }
 
-    // An element as it is: its type, its box's centre and its box's size, in millimetres.
-    private static Element Measured(Shape s)
-    {
-        var e = Extent.Of(s.Bounds());
-        return new Element(TypeOf(s), e.At, e.Size);
-    }
-
-    // The mean of a shape's vertices' places; null for a shape with none.
-    private static double[]? MeanOf(ModelShape shape)
-    {
-        if (shape.IsEmpty)
-        {
-            return null;
-        }
-
-        var (sum, n) = (new double[3], 0);
-        foreach (var v in shape.Vertices())
-        {
-            (sum[0], sum[1], sum[2], n) = (sum[0] + v.X, sum[1] + v.Y, sum[2] + v.Z, n + 1);
-        }
-
-        return n == 0 ? null : [sum[0] / n, sum[1] / n, sum[2] / n];
-    }
-
-    private static string TypeOf(Shape s)
+    internal static string TypeOf(Shape s)
     {
         try
         {
@@ -131,8 +116,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>In short, for a test's message or a debugger: never stored.</summary>
     public override string ToString() =>
-        $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") + (Box is { } box ? $";box={box}" : "") +
-        (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") + (Elements is { } elements ? $";e={elements.Count}" : "");
+        $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
+        (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
+        (Elements is { } elements ? $";e={elements.Count}" : "") + (Pass is { } pass ? $";pass={pass}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
 
@@ -157,11 +143,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         now.Count == Count && now.Types.SequenceEqual(Types) && Elements is not null && Compared(now) is { Ambiguous.Count: > 0 } verdict ? verdict : null;
 
     /// <summary>
-    /// Each way a selection now differs from what was remembered, as a phrase: "5 edges instead of 4", "the circle at
-    /// (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm". None if it doesn't. It differs (D6) when the count or the
-    /// types differ; or, element by element, when the remembered elements aren't given back by the shape as it is now
-    /// (<see cref="Compared"/>); or, for a selection of more than <see cref="MostElements"/>, when the box round it isn't
-    /// what it was in any frame; or when one flat face's frame has turned.
+    /// Each way a selection now differs from what was remembered, as a phrase: "5 edges instead of 4", "the circle through
+    /// (9, 0, 2.5) mm in place of the one through (-3, 0, 2.5) mm". None if it doesn't. It differs (D6) when the count or
+    /// the types differ; or, element by element, when the shape as it is now doesn't give the remembered elements back,
+    /// or gives them back more than one way (<see cref="Compared"/>); or, for a selection of more than
+    /// <see cref="MostElements"/>, when the box round it isn't what it was in any frame; or when one flat face's frame
+    /// has turned.
     /// </summary>
     public IReadOnlyList<string> Changes(Expectation now, string what)
     {
@@ -188,7 +175,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
             else if (Box is { } box && now.Box is { } nowBox && !Frames.Of(Shape, now.Shape, Mean, now.Mean).Any(f => f.Holds(box, nowBox)))
             {
-                changes.Add($"{what} spanning {Point(nowBox.Size, " × ")} mm around {Point(nowBox.At)} mm, not {Point(box.Size, " × ")} mm around {Point(box.At)} mm");
+                changes.Add($"{what} spanning {Point(nowBox.Size, " × ")} mm around {Point(nowBox.Centre)} mm, not {Point(box.Size, " × ")} mm around {Point(box.Centre)} mm");
             }
         }
 
@@ -213,9 +200,10 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>
     /// Where a selection now differs from what was remembered, for the view to mark (D6): for each remembered element
-    /// the shape as it is now doesn't give back, where it was when the selector was made (a point, at its centre in
-    /// millimetres), and what is selected now in its place (Kerf's shape, so the view draws that very one). None where
-    /// the selection is the same, or no elements are held.
+    /// the shape as it is now doesn't give back, where it was when the selector was made (the point remembered on it, in
+    /// millimetres), and what is selected now in its place (Kerf's shape, so the view draws that very one); and where the
+    /// change fits more than one reading, each element it could be. None where the selection is the same, or no
+    /// elements are held.
     /// </summary>
     /// <param name="now">What the selection is now.</param>
     /// <param name="selected">The selection's own edges or faces, in its order.</param>
@@ -233,31 +221,24 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         foreach (var (was, could) in verdict.Ambiguous)
         {
             // Where the change fits more than one reading: where the element was, and every element it could now be.
-            places.Add(new Values.Place($"where a {was.Type} it selected was when it was made, {Where(was)}")
-            {
-                Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
-            });
+            places.Add(Was(was, kind));
             foreach (var j in could)
             {
-                var e = present.All[j];
+                var e = present.Element(j);
                 places.Add(new Values.Place($"a {e.Type} {Where(e)} that the change fits as well")
                 {
-                    Kind = kind, Shape = present.Shapes is { } shapes ? shapes[j] : null, At = new Kerf.Geometry.Point3D(e.At[0], e.At[1], e.At[2]),
-                    Source = Values.PlaceSource.Candidate,
+                    Kind = kind, Shape = present.ShapeOf(j), At = new Kerf.Geometry.Point3D(e.At[0], e.At[1], e.At[2]), Source = Values.PlaceSource.Candidate,
                 });
             }
         }
 
         foreach (var (was, inPlace) in verdict.Pairs)
         {
-            places.Add(new Values.Place($"where a {was.Type} it selected was when it was made, at {Point(was.At)} mm")
+            places.Add(Was(was, kind));
+            if (inPlace is { } k && k < selected.Count)
             {
-                Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
-            });
-            if (inPlace is { } k && k < selected.Count && now.PresentOrOwn().Selected[k] is var j && j >= 0)
-            {
-                var e = now.PresentOrOwn().All[j];
-                places.Add(new Values.Place($"the {e.Type} it selects now in its place, at {Point(e.At)} mm")
+                var e = present.Element(present.Selected[k]);
+                places.Add(new Values.Place($"the {e.Type} it selects now in its place, {Where(e)}")
                 {
                     Kind = kind, Shape = selected[k], At = new Kerf.Geometry.Point3D(e.At[0], e.At[1], e.At[2]), Source = Values.PlaceSource.NowSelected,
                 });
@@ -265,6 +246,11 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         }
 
         return places;
+
+        static Values.Place Was(Element was, string kind) => new($"where a {was.Type} it selected was when it was made, {Where(was)}")
+        {
+            Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
+        };
     }
 
     // What is now, as the comparison needs it: the shape's every element of the kind where the selection was worked out
@@ -273,13 +259,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>
     /// The remembered elements compared with the shape as it is now (D6), or null where the selection is the same. Each
-    /// is mapped into the shape now by a frame (<see cref="Frames"/>): as it was, in millimetres; as a fraction of the
-    /// shape's box, then and now; and frames that must give every element back exactly (an end of the box kept, a quarter
-    /// turn). In a frame, each remembered element's best match is the element of the shape now, of its type, nearest the
-    /// place it maps to, and of those at that place within tolerance the nearest in size. The selection is the same if in
-    /// any frame every remembered element's best match is selected, each a different one (and, in the two frames that
-    /// don't need an exact place, plainly the nearest: no other like it within twice the distance). Otherwise what is
-    /// said is of the frame that gives most back.
+    /// is mapped into the shape now by every frame (<see cref="Frames"/>) that could explain the change: as it was, in
+    /// millimetres; as a fraction of the shape's box, then and now; frames that must give every element back exactly (an
+    /// end, the centre or the fraction of the box kept along each axis); and, where the part was turned a quarter as a
+    /// whole, only the turns that fit. In a frame, each remembered element's best match is the element of the shape now
+    /// like it (its type, facing the same ways once turned with the frame) nearest the place it maps to; of several at
+    /// that one place, the nearest in measure. A frame explains the change where every remembered element's best match
+    /// is a different element, each exactly at its place (an exact frame) or plainly the nearest (the other two). If no
+    /// frame explains it, it differs; if those that do name the same elements, it is the same exactly when those are
+    /// what is selected; if they name different elements, which was meant can't be told, and that is said.
     /// </summary>
     private Verdict? Compared(Expectation now)
     {
@@ -289,8 +277,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
 
-    // Where an element is, in words: "at (12, 0, 2.5) mm".
-    private static string Where(Element e) => $"at {Point(e.At)} mm";
+    // Where an element is, in words, by the point remembered on it: "through (12, 0, 2.5) mm".
+    private static string Where(Element e) => $"through {Point(e.At)} mm";
+
+    // Its size, where it differs from another's: " of 20 × 20 × 0 mm"; else nothing.
+    private static string Sized(Element e, Element other, double tolerance) =>
+        Distance(e.Size, other.Size) > tolerance ? $" of {Point(e.Size, " × ")} mm" : "";
 
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
@@ -300,28 +292,260 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
-        (Mean ?? []).SequenceEqual(other.Mean ?? []) && (Mean is null) == (other.Mean is null) &&
+        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) && Pass == other.Pass &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []);
 
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
 
+    // ----- An element as it is
+
+    /// <summary>The largest angle, in degrees, between two directions for an element to face the same way: a face's
+    /// normal, or one of an edge's faces' (D6). Wide enough for a part tipped a little, or a draft's angle eased; narrow
+    /// enough that what a maker makes at different angles (a fillet's top and side, a chamfer's two edges, 45° apart, a
+    /// polygon's sides) never face alike. A face tipped further faces another way, and isn't the same element.</summary>
+    public const double FacingAllowed = 10;
+
+    /// <summary>
+    /// Every element of one kind (edges or faces) of one shape, measured as an element is remembered (D6), each when
+    /// first asked: so a shape of thousands of edges costs only what a comparison looks at, and is measured once however
+    /// many selectors of it are compared.
+    /// </summary>
+    private sealed class Measures
+    {
+        private static readonly ConditionalWeakTable<ModelShape, Measures> EdgesOf = [], FacesOf = [];
+
+        private readonly ModelShape _shape;
+        private readonly bool _faces;
+        private readonly Lock _gate = new();
+        private readonly Lazy<Shape[]> _all;
+        private readonly Lazy<Dictionary<Shape, int>> _index;
+        private readonly Lazy<ShapeGraph?> _graph;
+        private readonly Lazy<double[]?> _mean;
+        private readonly Lazy<Extent> _box;
+        private readonly Dictionary<string, Typed> _ofType = [];
+        private double[]?[]? _points;
+        private Element?[]? _elements;
+
+        private Measures(ModelShape shape, bool faces)
+        {
+            (_shape, _faces) = (shape, faces);
+            _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().Upcast() : shape.Edges().Upcast())]);
+            _index = new(() => _all.Value.Select((s, i) => (s, i)).GroupBy(p => p.s, ShapeComparer.Same).ToDictionary(g => g.Key, g => g.First().i, ShapeComparer.Same));
+            // An edge's faces, from the shape's own topology: built once for the shape.
+            _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
+            _mean = new(() => MeanOf(shape));
+            _box = new(() => Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()));
+        }
+
+        public static Measures For(ModelShape shape, bool faces) => (faces ? FacesOf : EdgesOf).GetValue(shape, s => new Measures(s, faces));
+
+        public int Count => _all.Value.Length;
+
+        public Extent Box => _box.Value;
+
+        public double[]? Mean => _mean.Value;
+
+        public Shape ShapeOf(int j) => _all.Value[j];
+
+        public int IndexOf(Shape s) => _index.Value.TryGetValue(s, out var j) ? j : -1;
+
+        /// <summary>The elements of a type, by key, each with the point remembered on it: worked out once for the shape,
+        /// as every search for the nearest needs them.</summary>
+        public Typed OfType(string type)
+        {
+            lock (_gate)
+            {
+                if (_ofType.TryGetValue(type, out var found))
+                {
+                    return found;
+                }
+            }
+
+            int[] index = [.. Enumerable.Range(0, Count).Where(j => TypeOf(_all.Value[j]) == type)];
+            var typed = new Typed(index, [.. index.Select(Point)]);
+            lock (_gate)
+            {
+                _ofType[type] = typed;
+            }
+
+            return typed;
+        }
+
+        /// <summary>The point remembered on an element (<see cref="Element.At"/>), alone: all a search for the nearest
+        /// needs of most of the shape.</summary>
+        public double[] Point(int j)
+        {
+            lock (_gate)
+            {
+                _points ??= new double[]?[Count];
+                if (_points[j] is { } known)
+                {
+                    return known;
+                }
+            }
+
+            var p = PointOn(_all.Value[j], _faces);
+            lock (_gate)
+            {
+                _points[j] = p;
+            }
+
+            return p;
+        }
+
+        /// <summary>An element of the shape, whole.</summary>
+        public Element Element(int j)
+        {
+            lock (_gate)
+            {
+                _elements ??= new Element?[Count];
+                if (_elements[j] is { } known)
+                {
+                    return known;
+                }
+            }
+
+            var e = Measured(_all.Value[j], Point(j));
+            lock (_gate)
+            {
+                _elements[j] = e;
+            }
+
+            return e;
+        }
+
+        /// <summary>Any element, of this shape or not, whole.</summary>
+        public Element Of(Shape s) => IndexOf(s) is var j and >= 0 ? Element(j) : Measured(s, PointOn(s, _faces));
+
+        // An element as it is (D6): its type; a point on it; its box's size; its length or area; and the outward normals
+        // there of a face, or of the faces an edge lies between, each once, in order.
+        private Element Measured(Shape s, double[] at)
+        {
+            var size = Extent.Of(s.Bounds()).Size;
+            var point = new Kerf.Geometry.Point3D(at[0], at[1], at[2]);
+            double measure = 0;
+            var facing = new List<double[]>();
+            try
+            {
+                if (_faces)
+                {
+                    var face = s.As<Face>();
+                    measure = face.Area;
+                    facing.Add(NormalOf(face, point));
+                }
+                else
+                {
+                    measure = s.As<Edge>().Length;
+                    foreach (var f in _graph.Value?.Ancestors(s, ShapeType.Face) ?? [])
+                    {
+                        facing.Add(NormalOf(f.As<Face>(), point));
+                    }
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            {
+                // An element Kerf can't measure (a degenerate edge) is remembered by what could be: it faces no way, so
+                // nothing is like it, and a change near it warns rather than passes.
+                facing.Clear();
+            }
+
+            return new Element(TypeOf(s), at, size, measure, [.. facing.Select(n => n.Select(Round).ToArray()).OrderBy(n => n, Lexical.Instance)]);
+        }
+
+        // The point remembered on an element: an edge's midpoint by length; the point of a face nearest the centre of its
+        // box. Where Kerf can't find it, the box's centre.
+        private static double[] PointOn(Shape s, bool faces)
+        {
+            try
+            {
+                var p = faces ? s.ClosestPoints(s.Bounds().Center()).OnThis : s.As<Edge>().PositionAt(0.5);
+                return [p.X, p.Y, p.Z];
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            {
+                return Extent.Of(s.Bounds()).Centre;
+            }
+        }
+
+        // The mean of a shape's vertices' places; null for a shape with none.
+        private static double[]? MeanOf(ModelShape shape)
+        {
+            if (shape.IsEmpty)
+            {
+                return null;
+            }
+
+            var (sum, n) = (new double[3], 0);
+            foreach (var v in shape.Vertices())
+            {
+                (sum[0], sum[1], sum[2], n) = (sum[0] + v.X, sum[1] + v.Y, sum[2] + v.Z, n + 1);
+            }
+
+            return n == 0 ? null : [sum[0] / n, sum[1] / n, sum[2] / n];
+        }
+
+        // A face's outward normal at a point on it: a flat face's is the same everywhere, so it needn't be found by
+        // projecting the point onto the face, which is most of what measuring an element costs.
+        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeomType == GeomType.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
+
+        private static double[] Unit(Kerf.Geometry.Vector3D v)
+        {
+            var length = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+            return length > 1e-12 ? [v.X / length, v.Y / length, v.Z / length] : throw new ArithmeticException("A normal of no length.");
+        }
+    }
+
+    // Elements of one type, by their places among the shape's, each with the point remembered on it.
+    private sealed record Typed(int[] Index, double[][] Points);
+
+    // Directions in order: by x, then y, then z, so an edge's facings read the same however its faces were found.
+    private sealed class Lexical : IComparer<double[]>
+    {
+        public static Lexical Instance { get; } = new();
+
+        public int Compare(double[]? a, double[]? b) =>
+            a is null || b is null ? Comparer<object?>.Default.Compare(a, b)
+            : a[0] != b[0] ? a[0].CompareTo(b[0]) : a[1] != b[1] ? a[1].CompareTo(b[1]) : a[2].CompareTo(b[2]);
+    }
+
     // ----- The shape as it is now
 
     private sealed class Present
     {
-        public required Element[] All { get; init; }
+        private readonly Measures? _measures;
+        private readonly IReadOnlyList<Element> _own;
 
-        // For each selected element, in the selection's order, its place in All.
-        public required int[] Selected { get; init; }
+        private Present(Measures? measures, IReadOnlyList<Element> own, int[] selected, Extent shape, double[]? mean) =>
+            (_measures, _own, Selected, Shape, Mean) = (measures, own, selected, shape, mean);
 
-        public required Extent Shape { get; init; }
+        // For each selected element, in the selection's order, its place among the shape's.
+        public int[] Selected { get; }
+
+        public Extent Shape { get; }
 
         /// <summary>The mean of the shape's vertices (<see cref="Expectation.Mean"/>); null where it has none.</summary>
-        public double[]? Mean { get; init; }
+        public double[]? Mean { get; }
 
-        /// <summary>Kerf's own shape for each of <see cref="All"/>, so a mark can draw it; null for one built in code.</summary>
-        public Shape[]? Shapes { get; init; }
+        private int Count => _measures?.Count ?? 0;
+
+        public Typed OfType(string type)
+        {
+            var own = Enumerable.Range(0, _own.Count).Where(k => _own[k].Type == type).ToList();
+            if (_measures?.OfType(type) is { } typed && own.Count == 0)
+            {
+                return typed;
+            }
+
+            var shape = _measures?.OfType(type) ?? new Typed([], []);
+            return new Typed([.. shape.Index, .. own.Select(k => Count + k)], [.. shape.Points, .. own.Select(k => _own[k].At)]);
+        }
+
+        public double[] At(int j) => j < Count ? _measures!.Point(j) : _own[j - Count].At;
+
+        public Element Element(int j) => j < Count ? _measures!.Element(j) : _own[j - Count];
+
+        public Shape? ShapeOf(int j) => j < Count ? _measures!.ShapeOf(j) : null;
 
         private (Expectation Then, Verdict? Verdict)? _last;
         private readonly Lock _gate = new();
@@ -346,34 +570,27 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             return verdict;
         }
 
-        public static Present Of(IReadOnlyList<Shape> selected, ModelShape shape, bool faces)
+        public static Present Of(IReadOnlyList<Shape> selected, Measures measures)
         {
-            var all = shape.IsEmpty ? [] : (faces ? shape.Faces().Upcast() : shape.Edges().Upcast()).ToList();
-            var measured = all.Select(Measured).ToList();
+            var own = new List<Element>();
             var at = new int[selected.Count];
             for (var k = 0; k < selected.Count; k++)
             {
-                at[k] = all.FindIndex(s => s.IsSame(selected[k]));
+                at[k] = measures.IndexOf(selected[k]);
                 if (at[k] < 0)
                 {
                     // Not one of the shape's own (it can't be, a selection being of its shape): compared as it is.
-                    at[k] = measured.Count;
-                    measured.Add(Measured(selected[k]));
-                    all.Add(selected[k]);
+                    at[k] = measures.Count + own.Count;
+                    own.Add(measures.Of(selected[k]));
                 }
             }
 
-            return new Present
-            {
-                All = [.. measured], Selected = at, Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()), Mean = MeanOf(shape), Shapes = [.. all],
-            };
+            return new Present(measures, own, at, measures.Box, measures.Mean);
         }
 
         // An expectation built in code, with nothing of the shape: its own elements are all there is.
-        public static Present Own(Expectation e) => new()
-        {
-            All = [.. e.Elements ?? []], Selected = [.. Enumerable.Range(0, e.Elements?.Count ?? 0)], Shape = e.Shape ?? new Extent([0, 0, 0], [0, 0, 0]), Mean = e.Mean,
-        };
+        public static Present Own(Expectation e) =>
+            new(null, e.Elements ?? [], [.. Enumerable.Range(0, e.Elements?.Count ?? 0)], e.Shape ?? new Extent([0, 0, 0], [0, 0, 0]), e.Mean);
     }
 
     // ----- The comparison
@@ -430,8 +647,8 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
             }
 
-            var said = could.Take(3).Select(c => $"the {c.Was.Type} that was {Expectation.Where(c.Was)} could now be " +
-                                                   string.Join(" or ", c.Could.Select(j => "the one " + Expectation.Where(now.All[j])))).ToList();
+            var said = could.Take(3).Select(c => $"the {c.Was.Type} that was {Where(c.Was)} could now be " +
+                                                   string.Join(" or ", c.Could.Select(j => "the one " + Where(now.Element(j))))).ToList();
             if (could.Count > 3)
             {
                 said.Add($"and {could.Count - 3} more");
@@ -465,7 +682,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             // A frame explains the change where it carries every remembered element onto one like it, each a different
             // one, plainly (an exact frame, exactly).
             var claims = matches.Where(m => m.Best >= 0).GroupBy(m => m.Best).ToDictionary(g => g.Key, g => g.Count());
-            var told = matches.Select(m => m.Best >= 0 && claims[m.Best] == 1 && m.Alike && (frame.Exact || m.Plain)).ToArray();
+            var told = matches.Select(m => m.Best >= 0 && claims[m.Best] == 1 && (frame.Exact || m.Clear)).ToArray();
             var good = matches.Select((m, i) => told[i] && selected.Contains(m.Best)).ToArray();
             return new Outcome(frame, matches, good, told.All(t => t));
         }
@@ -479,10 +696,10 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             var pairs = new List<(Element Was, int? InPlace)>();
             var said = new List<string>();
             foreach (var i in Enumerable.Range(0, remembered.Count).Where(i => !Good[i])
-                         .OrderBy(i => free.Count == 0 ? 0 : free.Min(k => Expectation.Distance(now.All[now.Selected[k]].At, Matches[i].Place))))
+                         .OrderBy(i => free.Count == 0 ? 0 : free.Min(k => Distance(now.At(now.Selected[k]), Matches[i].Place))))
             {
                 var was = remembered[i];
-                int? inPlace = free.Count == 0 ? null : free.MinBy(k => Expectation.Distance(now.All[now.Selected[k]].At, Matches[i].Place));
+                int? inPlace = free.Count == 0 ? null : free.MinBy(k => Distance(now.At(now.Selected[k]), Matches[i].Place));
                 if (inPlace is { } k)
                 {
                     free.Remove(k);
@@ -491,29 +708,24 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 pairs.Add((was, inPlace));
                 if (inPlace is not { } j)
                 {
-                    said.Add($"not the {was.Type} that was at {Point(was.At)} mm");
+                    said.Add($"not the {was.Type} that was {Where(was)}");
                     continue;
                 }
 
-                var e = now.All[now.Selected[j]];
-                if (Matches[i].Best == now.Selected[j] && !Matches[i].Alike)
-                {
-                    // Its best match is selected, but isn't of the size it was: another face or edge where it was.
-                    said.Add($"the {e.Type} at {Point(e.At)} mm of {Point(e.Size, " × ")} mm, where the one there was {Point(was.Size, " × ")} mm");
-                }
-                else if (Matches[i].Best == now.Selected[j])
+                var e = now.Element(now.Selected[j]);
+                if (Matches[i].Best == now.Selected[j])
                 {
                     // Its best match is selected, but isn't plainly the nearest: another like it is about as near.
-                    said.Add($"the {e.Type} at {Point(e.At)} mm, which may not be the one that was at {Point(was.At)} mm (another like it is about as near)");
+                    said.Add($"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)} (another like it is about as near)");
                 }
-                else if (Expectation.Distance(e.At, was.At) <= Frame.Tolerance)
+                else if (Distance(e.At, was.At) <= Frame.Tolerance)
                 {
                     // At the same place: only their sizes tell them apart.
-                    said.Add($"the {e.Type} of {Point(e.Size, " × ")} mm at {Point(e.At)} mm in place of the one of {Point(was.Size, " × ")} mm there");
+                    said.Add($"the {e.Type} of {Point(e.Size, " × ")} mm {Where(e)} in place of the one of {Point(was.Size, " × ")} mm there");
                 }
                 else
                 {
-                    said.Add($"the {e.Type} at {Point(e.At)} mm in place of the one at {Point(was.At)} mm");
+                    said.Add($"the {e.Type}{Sized(e, was, Frame.Tolerance)} {Where(e)} in place of the one{Sized(was, e, Frame.Tolerance)} {Where(was)}");
                 }
             }
 
@@ -521,49 +733,116 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         }
     }
 
-    // A remembered element's best match in a frame: the element of the shape now nearest the place it maps to, of its type;
-    // of those at that place within tolerance, the nearest in size; of those as near in size, one selected if one is. -1
-    // where the shape now has none of its type. It is alike where its size is within a half of the size it maps to: a
-    // face at the bottom a third the size of the one that was there is another face.
-    private sealed record Match(double[] Place, int Best, bool Exact, bool Plain, bool Alike)
+    /// <summary>
+    /// A remembered element's best match in a frame (D6): of the elements of the shape now like it (its type, and facing
+    /// the same ways once turned with the frame), the one nearest the place it maps to; of several at that one place, the
+    /// nearest in measure, then in size, then a selected one. -1 where nothing now is like it. Size is no veto: a feature
+    /// resized is still that feature. It is <see cref="Exact"/> where it is at the place, and <see cref="Clear"/> where no
+    /// other like it could be meant: along the line between the two, the place is less than half as far from the best
+    /// as from the other (so what both moved by together, a change of radius, say, doesn't count), and, of two at one
+    /// place, its measure is plainly the nearer.
+    /// </summary>
+    private sealed record Match(double[] Place, int Best, bool Exact, bool Clear)
     {
         public static Match Of(Frame frame, Element was, Present now, HashSet<int> selected, double tolerance)
         {
             var place = frame.Place(was.At);
-            var size = frame.Size(was.Size);
-            var (nearest, next) = (double.PositiveInfinity, double.PositiveInfinity);
-            var distances = new double[now.All.Length];
-            for (var j = 0; j < now.All.Length; j++)
+            var facing = frame.Turn(was.Facing);
+            var typed = now.OfType(was.Type);
+            var distances = new double[typed.Index.Length];
+            var nearest = double.PositiveInfinity;
+            for (var k = 0; k < distances.Length; k++)
             {
-                distances[j] = now.All[j].Type == was.Type ? Expectation.Distance(now.All[j].At, place) : double.PositiveInfinity;
-                nearest = Math.Min(nearest, distances[j]);
+                distances[k] = Distance(typed.Points[k], place);
+                nearest = Math.Min(nearest, distances[k]);
             }
 
-            if (double.IsPositiveInfinity(nearest))
+            // Those like it, nearest first, as far as could matter: beyond four times the nearest like one's distance, no
+            // other can make it unclear (along any line, the place is then plainly the nearest's), so nothing further
+            // need be measured. A frame that must give it back exactly looks only at its place.
+            var like = new List<(int j, double Distance)>();
+            var reach = frame.Exact ? tolerance : 4 * nearest + 4 * tolerance;
+            while (true)
             {
-                return new Match(place, -1, false, false, false);
-            }
-
-            // Those at the nearest's own place (the shared centre of a shoulder's two circles): sizes tell them apart. One
-            // as near but elsewhere is no tie to break: it is the next nearest, and the match isn't plain.
-            // Of several as near, at different places, a selected one is the one compared (and the match isn't plain).
-            var first = Enumerable.Range(0, now.All.Length).Where(j => distances[j] <= nearest + tolerance).OrderBy(j => selected.Contains(j) ? 0 : 1).First();
-            var there = Enumerable.Range(0, now.All.Length)
-                .Where(j => !double.IsPositiveInfinity(distances[j]) && Expectation.Distance(now.All[j].At, now.All[first].At) <= tolerance).ToList();
-            for (var j = 0; j < now.All.Length; j++)
-            {
-                if (!there.Contains(j))
+                like.Clear();
+                foreach (var k in Enumerable.Range(0, distances.Length).Where(k => distances[k] <= reach).OrderBy(k => distances[k]))
                 {
-                    next = Math.Min(next, distances[j]);
+                    if (like.Count > 0 && distances[k] > 4 * like[0].Distance + 4 * tolerance)
+                    {
+                        break;
+                    }
+
+                    if (Alike(now.Element(typed.Index[k]).Facing, facing))
+                    {
+                        like.Add((typed.Index[k], distances[k]));
+                    }
                 }
+
+                // The nearest like it may be further than first looked: look as far as it needs.
+                var needed = like.Count == 0 ? double.PositiveInfinity : 4 * like[0].Distance + 4 * tolerance;
+                if (frame.Exact || needed <= reach || reach >= distances.DefaultIfEmpty(0).Max())
+                {
+                    break;
+                }
+
+                reach = needed;
             }
 
-            var sized = there.Select(j => (j, Off: Expectation.Distance(now.All[j].Size, size))).ToList();
-            var closest = sized.Min(s => s.Off);
-            var alike = sized.Where(s => s.Off <= closest + tolerance).Select(s => s.j).ToList();
-            var best = alike.FirstOrDefault(selected.Contains, alike[0]);
-            var mapped = Math.Sqrt(size.Sum(x => x * x));
-            return new Match(place, best, nearest <= tolerance, 2 * nearest + tolerance < next, Expectation.Distance(now.All[best].Size, size) <= mapped / 2 + tolerance);
+            if (like.Count == 0)
+            {
+                return new Match(place, -1, false, false);
+            }
+
+            var first = now.At(like[0].j);
+            var size = frame.Size(was.Size);
+            var best = like.Where(c => Distance(now.At(c.j), first) <= tolerance)
+                .OrderBy(c => Math.Abs(now.Element(c.j).Measure - was.Measure)).ThenBy(c => Distance(now.Element(c.j).Size, size)).ThenBy(c => selected.Contains(c.j) ? 0 : 1)
+                .First().j;
+            var at = now.At(best);
+            var clear = true;
+            foreach (var (j, _) in like.Where(c => c.j != best))
+            {
+                var other = now.At(j);
+                var apart = Distance(other, at);
+                if (apart <= tolerance)
+                {
+                    // At one place: the measure tells them apart, if plainly.
+                    var (mine, theirs) = (Math.Abs(now.Element(best).Measure - was.Measure), Math.Abs(now.Element(j).Measure - was.Measure));
+                    clear &= 2 * mine + tolerance + 1e-6 * was.Measure < theirs;
+                    continue;
+                }
+
+                // How far along the line from the best to the other the place lies, from the best.
+                var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
+                clear &= 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
+            }
+
+            return new Match(place, best, Distance(at, place) <= tolerance, clear);
+        }
+
+        // Whether two elements' facings are the same: as many directions, each within FacingAllowed of one of the other's.
+        private static bool Alike(IReadOnlyList<double[]> a, IReadOnlyList<double[]> b)
+        {
+            if (a.Count != b.Count)
+            {
+                return false;
+            }
+
+            var cos = Math.Cos(FacingAllowed * Math.PI / 180);
+            var used = new bool[b.Count];
+            foreach (var n in a)
+            {
+                var k = Enumerable.Range(0, b.Count).Where(k => !used[k]).Select(k => (k, Dot: n[0] * b[k][0] + n[1] * b[k][1] + n[2] * b[k][2])).Where(x => x.Dot >= cos)
+                    .OrderByDescending(x => x.Dot).Select(x => (int?)x.k).FirstOrDefault();
+                if (k is not { } found)
+                {
+                    return false;
+                }
+
+                used[found] = true;
+            }
+
+            return true;
         }
     }
 
@@ -571,8 +850,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>
     /// A way of carrying a place, and a size, from the shape as it was to the shape as it is (D6): p' = A p + o, and a
-    /// size by A's magnitudes. <see cref="Exact"/> frames count only where they give every element back at a place where
-    /// one like it is.
+    /// size by A's magnitudes; a direction (a face's facing) by A's signs alone, as a feature keeps its angles when the
+    /// part around it is made longer. <see cref="Exact"/> frames count only where they give every element back at a
+    /// place where one like it is.
     /// </summary>
     /// <param name="Tolerance">Within this of each other, in millimetres, two places are the same place.</param>
     private sealed record Frame(double[,] A, double[] O, bool Exact, double Tolerance)
@@ -583,12 +863,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public double[] Size(double[] s) =>
             [.. Enumerable.Range(0, 3).Select(i => Math.Abs(A[i, 0]) * s[0] + Math.Abs(A[i, 1]) * s[1] + Math.Abs(A[i, 2]) * s[2])];
 
+        public IReadOnlyList<double[]> Turn(IReadOnlyList<double[]> facing) =>
+            [.. facing.Select(n => Enumerable.Range(0, 3).Select(i => Math.Sign(A[i, 0]) * n[0] + Math.Sign(A[i, 1]) * n[1] + Math.Sign(A[i, 2]) * n[2]).ToArray())];
+
         /// <summary>Whether a selection's box as it was is carried onto the box it is now: each side within a hundredth
         /// of the shape's size that way (and a thousandth of a millimetre).</summary>
         public bool Holds(Extent then, Extent now)
         {
-            var (at, size) = (Place(then.At), Size(then.Size));
-            return Enumerable.Range(0, 3).All(i => Math.Abs(at[i] - now.At[i]) <= Slack[i] && Math.Abs(size[i] - now.Size[i]) <= Slack[i]);
+            var (at, size) = (Place(then.Centre), Size(then.Size));
+            return Enumerable.Range(0, 3).All(i => Math.Abs(at[i] - now.Centre[i]) <= Slack[i] && Math.Abs(size[i] - now.Size[i]) <= Slack[i]);
         }
 
         public double[] Slack { get; init; } = [Frames.Fine, Frames.Fine, Frames.Fine];
@@ -603,16 +886,16 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         /// The frames a shape as it was and the shape as it is now are compared in (D6), the two that look for the
         /// nearest first: as it is, in millimetres; as fractions of the shape's box. Then those that must give every
         /// element back exactly: along each axis, the box's low end, its centre or its high end kept, or its fraction
-        /// (one choice for each axis); and, where the box's sizes are those it had in another order, each quarter turn
-        /// about its centre that carries them so.
+        /// (one choice for each axis). But where the box's sizes are those it had in another order, and a quarter turn
+        /// about its centre carries them so and the mean of the part's vertices too, the part was turned as a whole, and
+        /// the turns that fit are the only frames.
         /// </summary>
         public static IReadOnlyList<Frame> Of(Extent? then, Extent? now, double[]? meanThen, double[]? meanNow)
         {
             var tolerance = Fine + 1e-6 * Math.Max(Length(then?.Size), Length(now?.Size));
-            var keep = new Frame(Identity(), [0, 0, 0], false, tolerance);
             if (then is null || now is null)
             {
-                return [keep];
+                return [Kept(tolerance)];
             }
 
             var slack = Enumerable.Range(0, 3).Select(i => Math.Max(Fine, now.Size[i] / 100)).ToArray();
@@ -633,7 +916,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             var options = Enumerable.Range(0, 3).Select(i => Along(then, now, i, tolerance)).ToArray();
-            var frames = new List<Frame> { keep with { Slack = slack } };
+            var frames = new List<Frame> { Kept(tolerance) with { Slack = slack } };
             var scaled = options.Select(o => o[^1]).ToArray();
             frames.Add(Diagonal(scaled, false, tolerance) with { Slack = slack });
             foreach (var x in options[0])
@@ -671,7 +954,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 if (Enumerable.Range(0, 3).All(i => Math.Abs(size[i] - now.Size[i]) <= tolerance))
                 {
                     // About the boxes' centres: p' = c1 + R (p - c0).
-                    var o = Enumerable.Range(0, 3).Select(i => now.At[i] - (turn[i, 0] * then.At[0] + turn[i, 1] * then.At[1] + turn[i, 2] * then.At[2])).ToArray();
+                    var o = Enumerable.Range(0, 3).Select(i => now.Centre[i] - (turn[i, 0] * then.Centre[0] + turn[i, 1] * then.Centre[1] + turn[i, 2] * then.Centre[2])).ToArray();
                     turns.Add(new Frame(turn, o, true, tolerance) { Slack = slack });
                 }
             }
@@ -683,10 +966,10 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         // and last its fraction of the box (scaled about the low end); each once.
         private static List<(double K, double O)> Along(Extent then, Extent now, int i, double tolerance)
         {
-            var (low0, high0, low1, high1) = (then.At[i] - then.Size[i] / 2, then.At[i] + then.Size[i] / 2, now.At[i] - now.Size[i] / 2, now.At[i] + now.Size[i] / 2);
+            var (low0, high0, low1, high1) = (then.Centre[i] - then.Size[i] / 2, then.Centre[i] + then.Size[i] / 2, now.Centre[i] - now.Size[i] / 2, now.Centre[i] + now.Size[i] / 2);
             var k = then.Size[i] > tolerance ? now.Size[i] / then.Size[i] : 1;
             var options = new List<(double K, double O)>();
-            foreach (var option in new[] { (1.0, 0.0), (1.0, low1 - low0), (1.0, now.At[i] - then.At[i]), (1.0, high1 - high0) })
+            foreach (var option in new[] { (1.0, 0.0), (1.0, low1 - low0), (1.0, now.Centre[i] - then.Centre[i]), (1.0, high1 - high0) })
             {
                 if (!options.Any(o => Math.Abs(o.K - option.Item1) < 1e-9 && Math.Abs(o.O - option.Item2) <= tolerance))
                 {
@@ -752,10 +1035,10 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 }
 
 /// <summary>
-/// A box, as an expectation holds one (D6 of docs/format-4.md): <c>at</c>, its centre, and <c>size</c>, its extent
-/// along X, Y and Z, both in millimetres. <c>{"at": [0, 0, 5], "size": [30, 20, 10]}</c>.
+/// A box, as an expectation holds one (D6 of docs/format-4.md): <c>centre</c>, its centre, and <c>size</c>, its extent
+/// along X, Y and Z, both in millimetres. <c>{"centre": [0, 0, 5], "size": [30, 20, 10]}</c>.
 /// </summary>
-public sealed record Extent(double[] At, double[] Size)
+public sealed record Extent(double[] Centre, double[] Size)
 {
     /// <summary>Kerf's box as an extent; an empty box (or none) as nothing at the origin.</summary>
     public static Extent Of(Kerf.Geometry.BoundingBox? box) =>
@@ -785,27 +1068,34 @@ public sealed record Extent(double[] At, double[] Size)
     }
 
     /// <summary>As it is remembered: to a ten-thousandth of a millimetre.</summary>
-    public Extent Rounded() => new([.. At.Select(Expectation.Round)], [.. Size.Select(Expectation.Round)]);
+    public Extent Rounded() => new([.. Centre.Select(Expectation.Round)], [.. Size.Select(Expectation.Round)]);
 
-    public bool Equals(Extent? other) => other is not null && At.SequenceEqual(other.At) && Size.SequenceEqual(other.Size);
+    public bool Equals(Extent? other) => other is not null && Centre.SequenceEqual(other.Centre) && Size.SequenceEqual(other.Size);
 
-    public override int GetHashCode() => HashCode.Combine(At.Length > 0 ? At[0] : 0, Size.Length > 0 ? Size[0] : 0);
+    public override int GetHashCode() => HashCode.Combine(Centre.Length > 0 ? Centre[0] : 0, Size.Length > 0 ? Size[0] : 0);
 
-    public override string ToString() => $"{Expectation.Join(At)}/{Expectation.Join(Size)}";
+    public override string ToString() => $"{Expectation.Join(Centre)}/{Expectation.Join(Size)}";
 }
 
 /// <summary>
-/// One element a selector selected when made (D6 of docs/format-4.md): its geometry type; <c>at</c>, the centre of its
-/// box; and <c>size</c>, that box's extent along X, Y and Z, both in millimetres. Its size is what tells two elements at
-/// one place apart (the inside corner's circle and the outer edge's at a stepped shaft's shoulder).
-/// <c>{"type": "circle", "at": [0, 0, 5], "size": [6, 6, 0]}</c>.
+/// One element a selector selected when made (D6 of docs/format-4.md), as it is: its geometry type; <c>at</c>, a point on
+/// it (an edge's midpoint by length; the point of a face nearest the centre of its box), in millimetres; <c>size</c>, its
+/// box's extent along X, Y and Z, in millimetres; <c>measure</c>, its length (an edge, in millimetres) or area (a face,
+/// in square millimetres); and <c>facing</c>, which ways it faces: a face's outward normal at <c>at</c>, or the outward
+/// normals there of the faces an edge lies between, each once (none for a sketch's edge, which lies on no face), in
+/// order. Facing is what tells the line where a fillet meets the top from the one where it meets the side, whatever the
+/// radius. <c>{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}</c>.
 /// </summary>
-public sealed record Element(string Type, double[] At, double[] Size)
+public sealed record Element(string Type, double[] At, double[] Size, double Measure, IReadOnlyList<double[]> Facing)
 {
-    /// <summary>As it is remembered: to a ten-thousandth of a millimetre.</summary>
-    public Element Rounded() => new(Type, [.. At.Select(Expectation.Round)], [.. Size.Select(Expectation.Round)]);
+    /// <summary>As it is remembered: to a ten-thousandth (of a millimetre, a square millimetre, or of a direction's
+    /// length).</summary>
+    public Element Rounded() => new(Type, [.. At.Select(Expectation.Round)], [.. Size.Select(Expectation.Round)], Expectation.Round(Measure),
+        [.. Facing.Select(n => n.Select(Expectation.Round).ToArray())]);
 
-    public bool Equals(Element? other) => other is not null && Type == other.Type && At.SequenceEqual(other.At) && Size.SequenceEqual(other.Size);
+    public bool Equals(Element? other) =>
+        other is not null && Type == other.Type && At.SequenceEqual(other.At) && Size.SequenceEqual(other.Size) && Measure.Equals(other.Measure) &&
+        Facing.Count == other.Facing.Count && Facing.Zip(other.Facing).All(p => p.First.SequenceEqual(p.Second));
 
-    public override int GetHashCode() => HashCode.Combine(Type, At.Length > 0 ? At[0] : 0);
+    public override int GetHashCode() => HashCode.Combine(Type, At.Length > 0 ? At[0] : 0, Measure);
 }
