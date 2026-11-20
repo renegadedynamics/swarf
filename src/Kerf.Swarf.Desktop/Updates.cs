@@ -38,58 +38,49 @@ internal static class Updates
             }
 
             var current = manager.CurrentVersion?.ToString() ?? "this one";
-            Dispatcher.UIThread.Post(() => SayLastAttempt(view, current));
-
-            var update = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
-            if (update is null)
+            UpdateInfo? update = null;
+            try
             {
-                return;
+                update = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
             }
-
-            var version = update.TargetFullRelease.Version.ToString();
+            catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
+            {
+                // Offline, or GitHub unreachable: nothing is offered, and it looks again next time. An update that failed
+                // last time is still said.
+            }
 
             // An AppImage is updated by moving the new one over it, after Swarf quits: said beforehand if that will ask
             // for an administrator's password, and refused only where nobody could replace the file (AppImageUpdates).
-            var assessment = LinuxDesktop.AppImage() is { } appImage ? AppImageUpdates.Assess(AppImageUpdates.Gather(appImage)) : null;
-            if (assessment?.Way == AppImageUpdates.Way.Impossible)
-            {
-                Dispatcher.UIThread.Post(() => view.ShowMessage(AppImageUpdates.Refusal(version, current, assessment), error: false, warning: true));
-                return;
-            }
-
-            var offer = assessment is null ? $"Swarf {version} is out: you have {current}." : AppImageUpdates.Offer(version, current, assessment);
-            Dispatcher.UIThread.Post(() => view.ShowOffer(offer, "Update and restart", () => _ = Apply(view, manager, update, version, current), "Update"));
+            var assessment = update is not null && LinuxDesktop.AppImage() is { } appImage ? AppImageUpdates.Assess(AppImageUpdates.Gather(appImage)) : null;
+            var logPath = UpdateAttempt.LogPath("Swarf");
+            // Read now, after the check, not at Swarf's first moment: Velopack writes its final error just after starting
+            // this Swarf again, and it's read once more if its last run's reason isn't there yet (UpdateAttempt).
+            var recorded = await Dispatcher.UIThread.InvokeAsync(() => view.Preferences?.Get(UpdateAttempt.Preference));
+            var log = string.IsNullOrEmpty(recorded) ? null : await UpdateAttempt.ReadLogAsync(() => ReadLog(logPath), TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() => Present(view, manager, update, current, assessment, log, logPath));
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
+        catch (Exception e) when (e is IOException or InvalidOperationException)
         {
-            // Offline, or GitHub unreachable: say nothing now, and look again next time.
+            // Velopack couldn't read this install's own manifest: there's nothing to update from.
         }
     });
 
-    /// <summary>An update handed to Velopack at the last run that didn't happen is said, with Velopack's reason
-    /// (UpdateAttempt); either way it's forgotten.</summary>
-    private static void SayLastAttempt(MainView view, string current)
+    private static void Present(MainView view, UpdateManager manager, UpdateInfo? update, string current, AppImageUpdates.Assessment? assessment, string? log, string logPath)
     {
-        var recorded = view.Preferences?.Get(UpdateAttempt.Preference);
-        if (string.IsNullOrEmpty(recorded))
-        {
-            return;
-        }
+        var version = update?.TargetFullRelease.Version.ToString();
+        UpdateAttempt.Present(view, current, log, logPath, version, assessment, () => _ = Apply(view, manager, update!, version!, current));
+    }
 
-        view.Preferences?.Set(UpdateAttempt.Preference, "");
-        var logPath = UpdateAttempt.LogPath("Swarf");
-        string? log = null;
+    /// <summary>Velopack's log, or null if it isn't there or can't be read.</summary>
+    private static string? ReadLog(string logPath)
+    {
         try
         {
-            log = File.Exists(logPath) ? File.ReadAllText(logPath) : null;
+            return File.Exists(logPath) ? File.ReadAllText(logPath) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-        }
-
-        if (UpdateAttempt.Outcome(recorded, current, log, logPath) is { } said)
-        {
-            view.ShowMessage(said, error: false, warning: true);
+            return null;
         }
     }
 

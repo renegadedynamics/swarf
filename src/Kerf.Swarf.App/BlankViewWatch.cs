@@ -93,6 +93,6 @@ public sealed class BlankViewWatch(MainView view, Func<bool> shown, Func<string?
         }
 
         Said = message;
-        view.ShowMessage(message, error: error, warning: !error);
+        view.ShowMessage(message, error: error, warning: !error, waits: true); // a failure, kept until dismissed or withdrawn
     }
 }

@@ -177,3 +177,42 @@ public sealed class AppImageUpdatesTests : IDisposable
         Assert.Null(UpdateAttempt.Outcome("", "0.2.0", FailedLog, "log"));
     }
 }
+
+    [Fact]
+    public void Another_version_starting_says_nothing_of_the_attempt_and_leaves_it()
+    {
+        // 0.2.0 tried to update to 0.2.1; then the maker started another copy, 0.3.0-rc, or installed it by hand.
+        var recorded = UpdateAttempt.Record("0.2.1", "0.2.0");
+        Assert.Null(UpdateAttempt.Outcome(recorded, "0.3.0-rc", FailedLog, "log"));
+        Assert.False(UpdateAttempt.Settled(recorded, "0.3.0-rc")); // still the 0.2.0 copy's to say
+        Assert.NotNull(UpdateAttempt.Outcome(recorded, "0.2.0", FailedLog, "log"));
+        Assert.True(UpdateAttempt.Settled(recorded, "0.2.1"));
+    }
+
+    [Fact]
+    public void A_log_without_this_runs_start_gives_no_reason_rather_than_an_old_one()
+    {
+        const string old = """
+            [update:4120] [10:01:03] [ERROR] An error from months ago
+            [update:4120] [10:01:04] [INFO] something else
+            """;
+        Assert.Null(UpdateAttempt.LastError(old));
+        Assert.Contains("gave no reason in its log (/tmp/velopack_Swarf.log)", UpdateAttempt.Outcome(UpdateAttempt.Record("0.3.0", "0.2.0"), "0.2.0", old, "/tmp/velopack_Swarf.log"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_log_is_read_again_once_if_Velopack_hadnt_written_its_reason_yet()
+    {
+        // Velopack starts the old Swarf, then writes its final error: the first read finds the run started, no reason.
+        var reads = new Queue<string?>([
+            "[update:5230] [11:01:02] [INFO] Starting Velopack Updater (1.2.161)\n",
+            FailedLog,
+        ]);
+        var log = await UpdateAttempt.ReadLogAsync(() => reads.Dequeue(), TimeSpan.Zero);
+        Assert.Equal("Apply error: Error applying package: pkexec failed with status: ExitStatus(126)", UpdateAttempt.LastError(log!));
+
+        // A reason found at once is read once.
+        var once = 0;
+        Assert.Equal(FailedLog, await UpdateAttempt.ReadLogAsync(() => { once++; return FailedLog; }, TimeSpan.Zero));
+        Assert.Equal(1, once);
+    }

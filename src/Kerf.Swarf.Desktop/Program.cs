@@ -82,11 +82,11 @@ internal static class Program
         // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
         // were set aside, and Swarf says so.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swarf");
-        var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true) };
+        var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true, waits: true) };
         view.UsePreferences(preferences);
         if (preferences.Problem is { } problem)
         {
-            view.ShowMessage(problem, error: false, warning: true);
+            view.ShowMessage(problem, error: false, warning: true, waits: true);
         }
 
         // Recovery copies of unsaved changes beside the preferences, and any an earlier run left offered back. The store
@@ -96,7 +96,7 @@ internal static class Program
         // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
         if (Rosetta.Translated())
         {
-            view.ShowMessage(Rosetta.Warning, error: false, warning: true);
+            view.ShowMessage(Rosetta.Warning, error: false, warning: true, waits: true);
         }
 
         // A view with no OpenGL stays blank and says nothing: Avalonia falls back to drawing in software, which can't host

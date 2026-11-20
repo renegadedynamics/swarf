@@ -25,15 +25,17 @@ public sealed partial class MainView
         }
 
         var answer = new TaskCompletionSource<bool>();
+        BannerMessage? asked = null;
         void Answer(bool discard)
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             answer.TrySetResult(discard);
         }
 
-        var text = Ui.Text($"{Store.State.FileName ?? "This graph"} has unsaved changes. Discard them and {doing}?");
+        var question = $"{Store.State.FileName ?? "This graph"} has unsaved changes. Discard them and {doing}?";
+        var text = Ui.Text(question);
         text.TextWrapping = TextWrapping.Wrap;
-        _banner.Child = new StackPanel
+        asked = Ask(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children =
@@ -41,8 +43,7 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        };
-        _banner.IsVisible = true;
+        });
         return answer.Task;
     }
 
@@ -83,6 +84,9 @@ public sealed partial class MainView
     /// Looks at the current file on disk; if it isn't what Swarf last read or wrote, offers to reload it (warning that
     /// unsaved changes would go). Reloading is one undo step, and keeps the assistant's marks.
     /// </summary>
+    // The question about a change on disk, while it's unanswered.
+    private BannerMessage? _diskQuestion;
+
     public async Task CheckDiskAsync()
     {
         if (Files.CurrentPath is not { } path || !File.Exists(path))
@@ -113,9 +117,10 @@ public sealed partial class MainView
             colour: dirty ? Tokens.Warning : Tokens.Text);
         message.TextWrapping = TextWrapping.Wrap;
         message.Name = "BannerText";
+        BannerMessage? asked = null;
         var reload = Ui.Button("Reload", () =>
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             try
             {
                 var graph = ReadGraph(text);
@@ -130,15 +135,21 @@ public sealed partial class MainView
         reload.Name = "Reload";
         var keep = Ui.Button("Keep mine", () =>
         {
-            _banner.IsVisible = false;
+            Dealt(asked);
             _onDisk = text; // asked once for this change
         });
-        _banner.Child = new StackPanel
+        // A newer change on disk replaces the question about an older one, still unanswered: only the newest can be
+        // reloaded.
+        if (_diskQuestion is { } older)
+        {
+            Dealt(older);
+        }
+
+        asked = _diskQuestion = Ask(message.Text!, new StackPanel
         {
             Spacing = Tokens.SpaceS,
             Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
-        };
-        _banner.IsVisible = true;
+        });
     }
 
     public async Task NewAsync()

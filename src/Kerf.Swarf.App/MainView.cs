@@ -435,9 +435,11 @@ public sealed partial class MainView : UserControl
             child.Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceS);
         }
 
-        var close = Ui.IconButton(Icons.X, "Close", () => _banner.IsVisible = false);
+        BannerMessage? shown = null;
+        var close = Ui.IconButton(Icons.X, "Close", () => Dealt(shown));
         DockPanel.SetDock(close, Dock.Right);
-        _banner.Child = new DockPanel
+        // A passing notice: asked for, and asked for again whenever the maker likes.
+        shown = Say(new BannerMessage(text.Text ?? "About Swarf", new DockPanel
         {
             Children =
             {
@@ -448,8 +450,7 @@ public sealed partial class MainView : UserControl
                     Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { guide, report } }, kernel, links },
                 },
             },
-        };
-        _banner.IsVisible = true;
+        }, Waits: false));
     }
 
     private async Task OpenAddressAsync(string address)

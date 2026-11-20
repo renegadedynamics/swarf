@@ -123,12 +123,12 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
     {
         if (Write() is { } problem)
         {
-            view.ShowMessage($"{failed}: {problem}", error: false, warning: true);
+            view.ShowMessage($"{failed}: {problem}", error: false, warning: true, waits: true);
             return;
         }
 
         var warning = await refresh();
-        view.ShowMessage($"{done}{(warning is null ? "" : " But " + warning)}", error: false, warning: warning is not null);
+        view.ShowMessage($"{done}{(warning is null ? "" : " But " + warning)}", error: false, warning: warning is not null, waits: warning is not null);
     }
 
     /// <summary>Adds the menu entry, the icons and the file type, and says so (or why it couldn't).</summary>
@@ -145,7 +145,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
         var warning = await refresh();
         view.ShowMessage(warning is null
             ? $"Swarf is in your applications menu, and .swarf files open with it, starting {entry.AppImage}. If you move the AppImage, start it once from its new place and Swarf follows."
-            : $"Swarf's menu entry is written ({Where}), but {warning}", error: false, warning: warning is not null);
+            : $"Swarf's menu entry is written ({Where}), but {warning}", error: false, warning: warning is not null, waits: warning is not null);
     }
 
     /// <summary>Removes them, and says so.</summary>
@@ -159,7 +159,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
             view.ShowMessage(removed.Count == 0
                 ? "Swarf wasn't in the applications menu, so there was nothing to remove."
                 : $"Swarf's menu entry, icons and .swarf file type are removed ({removed.Count} files, from {entry.DataHome}).{(warning is null ? "" : " But " + warning)}",
-                error: false, warning: warning is not null);
+                error: false, warning: warning is not null, waits: warning is not null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
