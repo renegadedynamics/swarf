@@ -173,6 +173,7 @@ public sealed partial class MainView : UserControl
         {
             ShowState();
             ShowTaken(before, after);
+            ShowLost(before, after);
         };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);

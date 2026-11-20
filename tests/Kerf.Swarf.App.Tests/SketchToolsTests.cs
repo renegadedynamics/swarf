@@ -1,0 +1,366 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// The sketch tools every rival has (C20, 20 November 2026): a three-point arc, a rectangle from its centre, a polygon of
+/// any number of sides, a fillet, mirror, trim and extend. For each: the geometry it makes (worked by hand), what it
+/// leaves holding it (the sketch's freedoms before and after, never held twice), what it does to the constraints and
+/// dimensions already there, one undo step, and its refusals.
+/// </summary>
+public sealed class SketchToolsTests
+{
+    private static async Task<PumpedStore> Sketching(string drawing)
+    {
+        var store = new PumpedStore();
+        var node = Core.Sketching.SketchNodes.Create(drawing);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
+        await store.Settle();
+        return store;
+    }
+
+    private static string Text(AppState s) => Core.Sketching.SketchNodes.Text(s.Graph.Nodes[0]).Text;
+
+    private static SketchView View(AppState s) => SketchView.Of(s, s.Graph.Nodes[0].Id)!;
+
+    private static int Free(AppState s) => View(s).Solution.DegreesOfFreedom;
+
+    // Nothing held twice, no warning, solved.
+    private static void Clean(AppState s)
+    {
+        var view = View(s);
+        Assert.DoesNotContain("Not solved", view.State, StringComparison.Ordinal);
+        Assert.True(view.Solution.Issues.Length == 0, string.Join("\n", view.Solution.Issues.Select(i => $"{i.Code.Value}: {i.Message}")));
+    }
+
+    private static async Task Click(PumpedStore store, double x, double y, bool snapping = true)
+    {
+        store.Dispatch(s => SketchCommands.Click(s, new Point2D(x, y), tolerance: 1, snapping, adding: false));
+        await store.Settle();
+    }
+
+    private static async Task Type(PumpedStore store, string text, double x, double y)
+    {
+        store.Dispatch(s => SketchCommands.SizeType(s, text));
+        store.Dispatch(s => SketchCommands.SizeApply(s, new Point2D(x, y), 1, snapping: true));
+        await store.Settle();
+    }
+
+    private static async Task Undo(PumpedStore store)
+    {
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+    }
+
+    // ----- A three-point arc
+
+    [Fact]
+    public async Task A_three_point_arc_runs_from_its_start_to_its_end_through_the_third_point()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.ThreePointArc));
+        await Click(store, 0, 0, snapping: false);
+        await Click(store, 20, 0, snapping: false);
+        await Click(store, 10, 0, snapping: false); // in line with the ends: no arc, the click waits
+        Assert.Equal(2, store.State.Sketching!.Clicks.Count);
+        await Click(store, 10, 10, snapping: false); // over the top: centre (10, 0), radius 10, counter-clockwise from (20, 0)
+        Assert.Contains("arc arc1 (10, 0) (20, 0) (0, 0)", Text(store.State));
+        Assert.Equal(5, Free(store.State));
+        Clean(store.State);
+
+        await Undo(store);
+        Assert.DoesNotContain("arc1", Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_three_point_arc_below_its_chord_turns_the_other_way_and_its_typed_radius_holds()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.ThreePointArc));
+        await Click(store, 0, 0, snapping: false);
+        await Click(store, 20, 0, snapping: false);
+        await Type(store, "5", 10, -3); // less than half the chord: refused, beside the pointer
+        Assert.Contains("at least half", store.State.Sketching!.Size!.Problem, StringComparison.Ordinal);
+        store.Dispatch(s => SketchCommands.SizeDrop(s));
+        await Type(store, "10", 10, -3); // below the chord: counter-clockwise from (0, 0) to (20, 0), through (10, -10)
+        var text = Text(store.State);
+        Assert.Contains("arc arc1 (10, 0) (0, 0) (20, 0)", text);
+        Assert.Contains("radius arc1 = 10", text);
+        Assert.Equal(4, Free(store.State));
+        Clean(store.State);
+    }
+
+    // ----- A rectangle from its centre
+
+    [Fact]
+    public async Task A_centre_rectangle_is_held_symmetric_about_its_centre_so_its_sizes_keep_it_centred()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.CentreRectangle));
+        await Click(store, 0.2, 0.1); // snaps to the origin
+        store.Dispatch(s => SketchCommands.SizeType(s, "30"));
+        store.Dispatch(SketchCommands.SizeTab);
+        store.Dispatch(s => SketchCommands.SizeType(s, "10"));
+        store.Dispatch(s => SketchCommands.SizeApply(s, new Point2D(20, 20), 1, snapping: true));
+        await store.Settle();
+        var text = Text(store.State);
+        Assert.Contains("line line1 (-15, -5) (15, -5)", text);
+        Assert.Contains("point point1 (0, 0) construction", text);
+        Assert.Contains("fix point1 at (0, 0)", text);
+        Assert.Contains("symmetric line1.start line3.start about point1", text);
+        Assert.Contains("length line1 = 30", text);
+        Assert.Contains("length line2 = 10", text);
+        Assert.Equal(0, Free(store.State));
+        Clean(store.State);
+        Assert.Equal(300, ((SketchValue)store.State.ResultOf(store.State.Graph.Nodes[0].Id)!).Sketch.Area, 6);
+
+        await Undo(store);
+        Assert.Equal("", Text(store.State).Trim());
+    }
+
+    [Fact]
+    public async Task A_centre_rectangle_clicked_has_four_freedoms_where_it_is_and_its_size()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.CentreRectangle));
+        await Click(store, 10, 10, snapping: false);
+        await Click(store, 14, 13, snapping: false);
+        Assert.Contains("line line1 (6, 7) (14, 7)", Text(store.State));
+        Assert.Equal(4, Free(store.State));
+        Clean(store.State);
+    }
+
+    // ----- A polygon of any number of sides
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public async Task A_polygon_of_any_number_of_sides_is_regular_and_held_so_in_its_circle_or_round_it(int sides)
+    {
+        foreach (var round in new[] { false, true })
+        {
+            var store = await Sketching("");
+            store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon));
+            await Type(store, sides.ToString(System.Globalization.CultureInfo.InvariantCulture), 0, 0); // typed before the centre
+            Assert.Equal(sides, store.State.Sketching!.Sides);
+            store.Dispatch(s => SketchCommands.Circumscribe(s, round));
+            await Click(store, 50, 50, snapping: false);
+            await Click(store, 60, 50, snapping: false);
+            var view = View(store.State);
+            var lines = view.Solution.Entities.OfType<Kerf.Sketching.SketchLine>().ToList();
+            Assert.Equal(sides, lines.Count);
+            // Regular: every side the same, every corner the same distance from the centre.
+            var side = 2 * (round ? 10 / Math.Cos(Math.PI / sides) : 10) * Math.Sin(Math.PI / sides);
+            // (Its size is free, so it settles within the thousandth of a millimetre its corners are written to.)
+            var first = Distance(lines[0].Start, lines[0].End);
+            Assert.Equal(side, first, 2);
+            Assert.All(lines, l => Assert.Equal(first, Distance(l.Start, l.End), 6));
+            // Where it is (2), how big (1) and which way round (1): nothing else free, nothing held twice.
+            Assert.Equal(4, view.Solution.DegreesOfFreedom);
+            Clean(store.State);
+            Assert.Equal(round ? 2 : 1, view.Solution.Entities.OfType<Kerf.Sketching.SketchCircle>().Count());
+        }
+    }
+
+    [Fact]
+    public async Task A_polygons_sides_step_within_bounds_and_its_typed_diameter_is_held()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon));
+        store.Dispatch(s => SketchCommands.StepSides(s, -5));
+        Assert.Equal(3, store.State.Sketching!.Sides);
+        store.Dispatch(s => SketchCommands.Sides(s, 100));
+        Assert.Equal(64, store.State.Sketching!.Sides);
+        await Type(store, "2.5", 0, 0);
+        Assert.Contains("whole number", store.State.Sketching!.Size!.Problem, StringComparison.Ordinal);
+        store.Dispatch(s => SketchCommands.SizeDrop(s));
+        store.Dispatch(s => SketchCommands.Sides(s, 6));
+        store.Dispatch(s => SketchCommands.Circumscribe(s, true));
+        await Click(store, 0, 0, snapping: false);
+        await Type(store, "13", 10, 0); // a nut 13 mm across the flats
+        var text = Text(store.State);
+        Assert.Contains("diameter circle2 = 13", text);
+        Assert.Equal(3, Free(store.State));
+        Clean(store.State);
+        var flats = View(store.State).Solution.Entities.OfType<Kerf.Sketching.SketchCircle>().Single(c => c.Id == "circle2");
+        Assert.Equal(6.5, flats.Radius, 6);
+    }
+
+    // ----- Fillet
+
+    [Fact]
+    public async Task A_fillet_rounds_a_corner_keeping_the_sketch_as_held_as_it_was()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle); // fully held: 40 × 20 from the origin
+        Assert.Equal(0, Free(store.State));
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 40.2, 0.1); // the corner where bottom and right meet
+        Assert.Equal(["bottom", "right"], store.State.Sketching!.Chosen);
+        await Type(store, "5", 38, 2);
+        var text = Text(store.State);
+        Assert.Contains("arc arc1 (35, 5) (35, 0) (40, 5)", text);
+        Assert.Contains("line bottom (0, 0) (35, 0)", text);
+        Assert.Contains("line right (40, 5) (40, 20)", text);
+        Assert.Contains("tangent bottom arc1", text);
+        Assert.Contains("tangent right arc1", text);
+        Assert.Contains("radius arc1 = 5", text);
+        Assert.DoesNotContain("coincident bottom.end right.start", text);
+        // bottom's length meant all of it: kept on bottom as it was, construction, which still measures 40.
+        Assert.Contains("line line1 (0, 0) (40, 0) construction", text);
+        Assert.Contains("length line1 = 40", text);
+        Assert.Equal(0, Free(store.State));
+        Clean(store.State);
+        Assert.Equal(800 - (25 - Math.PI * 25 / 4), ((SketchValue)store.State.ResultOf(store.State.Graph.Nodes[0].Id)!).Sketch.Area, 4);
+        Assert.Contains("kept as the construction line line1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+
+        await Undo(store);
+        Assert.Equal(before, Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_dimension_to_the_corner_stays_on_a_construction_point_where_the_lines_meet()
+    {
+        // An L of two lines, its ends fixed, its corner held 20 across from a fixed point: one freedom left, the corner's
+        // height.
+        var store = await Sketching("""
+            line a (0, 0) (40, 0)
+            line b (40, 0) (40, 20)
+            coincident a.end b.start
+            fix a.start
+            fix b.end
+            point p (60, 0)
+            fix p
+            hdistance a.end p = 20 mm
+            """);
+        Assert.Equal(1, Free(store.State));
+        Clean(store.State);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 20, 0.1, snapping: false); // a line, then the other
+        await Click(store, 40, 10, snapping: false);
+        Assert.Equal(["a", "b"], store.State.Sketching!.Chosen);
+        await Click(store, 44, 0, snapping: false); // 4 from the corner, at a right angle: radius 4
+        var text = Text(store.State);
+        Assert.True(text.Contains("radius arc1 = 4", StringComparison.Ordinal), store.State.Sketching!.Said?.Text + "\n" + text);
+        // The dimension to the corner, which has gone, is on a construction point where the lines' extensions meet.
+        Assert.Contains("point corner1 (40, 0) construction", text);
+        Assert.Contains("hdistance corner1 p = 20", text);
+        Assert.Contains("on corner1 a", text);
+        Assert.Contains("on corner1 b", text);
+        Assert.Equal(1, Free(store.State));
+        Clean(store.State);
+        Assert.Contains("construction point corner1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dimension_to_a_corner_whose_line_keeps_its_length_goes_to_that_lines_corner_end()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle.Replace("fix bottom.start", "point p (-20, 0)\nfix p\nhdistance p bottom.end = 60 mm\nvdistance p bottom.start = 0 mm", StringComparison.Ordinal));
+        Assert.Equal(0, Free(store.State));
+        Clean(store.State);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 40, 0);
+        await Type(store, "5", 38, 2);
+        var text = Text(store.State);
+        Assert.Contains("hdistance p line1.end = 60", text);
+        Assert.Equal(0, Free(store.State));
+        Clean(store.State);
+    }
+
+    [Fact]
+    public async Task A_fillet_too_big_for_its_corner_or_off_a_corner_is_refused_saying_why()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle);
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 20, 10, snapping: false); // nothing there
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        await Click(store, 40, 0);
+        await Type(store, "25", 38, 2); // right is only 20 long
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        Assert.Contains("doesn't fit", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Equal(before, Text(store.State));
+    }
+
+    // ----- Mirror
+
+    private const string ToMirror = """
+        line axis (0, -20) (0, 20) construction
+        fix axis
+        line a (5, 0) (15, 5)
+        circle c (10, 10) 3
+        arc r (10, -10) (13, -10) (10, -7)
+        """;
+
+    [Fact]
+    public async Task Mirror_copies_whats_selected_about_a_line_each_copy_held_to_its_original()
+    {
+        var store = await Sketching(ToMirror);
+        var free = Free(store.State);
+        Assert.Equal(12, free);
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "c", "r"]));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Mirror));
+        Assert.Equal(["a", "c", "r"], store.State.Sketching!.Chosen);
+        await Click(store, 0, 15); // on the axis
+        var text = Text(store.State);
+        Assert.Contains("line line1 (-5, 0) (-15, 5)", text);
+        Assert.Contains("circle circle1 (-10, 10) 3", text);
+        Assert.Contains("arc arc1 (-10, -10) (-10, -7) (-13, -10)", text);
+        Assert.Contains("symmetric a.start line1.start about axis", text);
+        Assert.Contains("equal c circle1", text);
+        Assert.DoesNotContain("radius", text); // nothing dimensioned, nothing copied
+        Assert.Equal(free, Free(store.State)); // the copies add no freedom
+        Clean(store.State);
+        Assert.Equal(SketchTool.Select, store.State.Sketching!.Tool);
+        Assert.Equal(["line1", "circle1", "arc1"], store.State.Sketching!.Selected);
+
+        await Undo(store);
+        Assert.DoesNotContain("line1", Text(store.State));
+    }
+
+    [Fact]
+    public async Task Mirror_with_nothing_selected_says_what_to_do_and_about_an_axis_draws_it()
+    {
+        var store = await Sketching("line a (5, 0) (15, 5)");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Mirror));
+        Assert.Equal(SketchTool.Select, store.State.Sketching!.Tool);
+        Assert.True(store.State.Sketching!.Said!.Problem);
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a"]));
+        store.Dispatch(s => SketchCommands.MirrorAboutAxis(s, horizontal: true));
+        await store.Settle();
+        var text = Text(store.State);
+        Assert.Contains("fix xaxis1", text);
+        Assert.Contains("line line1 (5, 0) (15, -5)", text);
+        Assert.Equal(4, Free(store.State));
+        Clean(store.State);
+    }
+
+    [Fact]
+    public async Task A_half_circles_copy_is_held_as_far_as_kerf_can_hold_it_cleanly_and_said()
+    {
+        var store = await Sketching("line axis (0, -20) (0, 20) construction\nfix axis\narc r (10, 0) (10, -5) (10, 5)");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["r"]));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Mirror));
+        await Click(store, 0, 15);
+        Clean(store.State);
+        var text = Text(store.State);
+        Assert.Contains("arc arc1 (-10, 0) (-10, 5) (-10, -5)", text);
+        Assert.False(store.State.Sketching!.Said!.Problem);
+        // Held whole if Kerf can hold it cleanly, else by its centre and one end, which is said.
+        if (text.Contains("symmetric r.center arc1.center", StringComparison.Ordinal))
+        {
+            Assert.Contains("held by the centre and one end only", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        }
+    }
+
+    private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+}

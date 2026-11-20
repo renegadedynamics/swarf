@@ -71,6 +71,32 @@ public sealed class SketchSymbolTests
         }
     }
 
+    /// <summary>The tools' names, keys and hints in the bar (the app's own text), for every tool and every step of it, the
+    /// polygon's and the fillet's words included, are in the typeface the browser has (the hint's − is U+2212).</summary>
+    [AvaloniaFact]
+    public void Every_tools_name_key_and_hint_is_in_the_apps_typeface()
+    {
+        var inter = new Typeface(new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")).GlyphTypeface;
+        foreach (var (tool, label, _, _, keys) in Views.ModelView.SketchTools)
+        {
+            Shown(inter, $"{label} ({keys})", "A tool's button");
+            foreach (var round in new[] { false, true })
+            {
+                for (var clicks = 0; clicks < 3; clicks++)
+                {
+                    var m = new SketchMode(Core.Graphs.NodeId.New(), tool, [.. Enumerable.Repeat(new SketchClick(new Kerf.Geometry.Point2D(0, 0), null), clicks)], [], false)
+                    {
+                        Circumscribed = round, Chosen = clicks == 2 ? ["a", "b"] : [],
+                    };
+                    Shown(inter, m.Hint, "A tool's hint");
+                    Shown(inter, SketchCommands.SizeLabel(m) ?? "", "A size's label");
+                }
+            }
+        }
+
+        Shown(inter, new SketchLost("Trim", ["Length: a = 40 mm", "Coincident: a.end and b.start"], Core.Graphs.Graph.Empty).Text, "What a tool took away");
+    }
+
     [AvaloniaFact]
     public void Every_constraints_symbol_and_label_is_in_the_apps_typeface()
     {

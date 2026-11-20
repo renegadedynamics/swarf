@@ -22,10 +22,6 @@ public static class PaletteAbsent
             "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
             ["Open…", "Open the guide"]),
-        new(["trim", "extend"],
-            "Swarf's sketches have no trim or extend tool: draw lines and arcs to where they end, held by constraints. " +
-            "Regions makes faces of what crossing curves enclose, without trimming them.",
-            ["sketch.regions"]),
         new(["spline", "splines", "bezier", "nurbs"],
             "Swarf's sketches have no splines: lines, arcs and circles only. Loft makes a smooth solid through " +
             "several sketches.",

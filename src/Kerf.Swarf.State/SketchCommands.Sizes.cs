@@ -19,15 +19,25 @@ public static partial class SketchCommands
     public static string? SizeField(SketchMode m) => (m.Tool, m.Clicks.Count) switch
     {
         (SketchTool.Line, 1) => "Length",
-        (SketchTool.Rectangle, 1) => m.Size is { Kept.Count: > 0 } ? "Height" : "Width",
+        (SketchTool.Rectangle or SketchTool.CentreRectangle, 1) => m.Size is { Kept.Count: > 0 } ? "Height" : "Width",
         (SketchTool.Circle, 1) => "Diameter",
         (SketchTool.Arc, 1) => "Radius",
+        (SketchTool.ThreePointArc, 2) => "Radius",
+        // A polygon's number of sides, typed before its centre is placed; then its size, the diameter of its circle.
+        (SketchTool.Polygon, 0) => "Sides",
+        (SketchTool.Polygon, 1) => "Diameter",
+        (SketchTool.Fillet, _) when m.Chosen.Count == 2 => "Radius",
         _ => null,
     };
 
-    /// <summary>What a typed size's box says before it: the field, and a rectangle's width once it's kept.</summary>
-    public static string? SizeLabel(SketchMode m) =>
-        SizeField(m) is not { } field ? null : m.Size is { Kept: [var width] } ? $"Width {width} · {field}" : field;
+    /// <summary>What a typed size's box says before it: the field, a rectangle's width once it's kept, and which way a
+    /// polygon's diameter goes.</summary>
+    public static string? SizeLabel(SketchMode m) => SizeField(m) switch
+    {
+        null => null,
+        "Diameter" when m.Tool == SketchTool.Polygon => m.Circumscribed ? "Diameter across the flats" : "Diameter across the corners",
+        var field => m.Size is { Kept: [var width] } ? $"Width {width} · {field}" : field,
+    };
 
     /// <summary>Text typed while a shape is drawn: a size started (it starts only on a number, so a tool's letter still
     /// chooses the tool until one is typed), or carried on (then letters are part of it: 25 mm, 1 in).</summary>
@@ -70,7 +80,7 @@ public static partial class SketchCommands
         : s;
 
     /// <summary>Tab in a rectangle's width: kept, and its height typed next.</summary>
-    public static AppState SizeTab(AppState s) => s.Sketching is { Tool: SketchTool.Rectangle, Size: { Kept.Count: 0 } size } m && size.Text.Trim().Length > 0
+    public static AppState SizeTab(AppState s) => s.Sketching is { Tool: SketchTool.Rectangle or SketchTool.CentreRectangle, Size: { Kept.Count: 0 } size } m && size.Text.Trim().Length > 0
         ? s with { Sketching = m with { Size = new SketchSize("", [size.Text]) } }
         : s;
 
@@ -86,6 +96,20 @@ public static partial class SketchCommands
         if (s.Sketching is not { Size: not null } m)
         {
             return s;
+        }
+
+        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 })
+        {
+            // A number of sides, a whole number, before the centre is placed: nothing is drawn yet.
+            return int.TryParse(m.Size.Text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var sides) &&
+                   sides is >= FewestSides and <= MostSides
+                ? Sides(s, sides)
+                : s with { Sketching = m with { Size = m.Size with { Problem = $"Sides must be a whole number from {FewestSides} to {MostSides}: \"{m.Size.Text}\" isn't." } } };
+        }
+
+        if (m is { Tool: SketchTool.Fillet })
+        {
+            return FilletTyped(s, m);
         }
 
         var (at, held, problem) = Sized(s, m, pointer, snapping);
@@ -115,7 +139,7 @@ public static partial class SketchCommands
         var read = new List<(Argument Argument, double Millimetres)>();
         for (var i = 0; i < texts.Count; i++)
         {
-            var name = m.Tool == SketchTool.Rectangle ? (i == 0 ? "Width" : "Height") : field;
+            var name = m.Tool is SketchTool.Rectangle or SketchTool.CentreRectangle ? (i == 0 ? "Width" : "Height") : field;
             var (argument, value, problem) = Length(s, m.Node, texts[i]);
             if (problem is not null)
             {
@@ -128,6 +152,25 @@ public static partial class SketchCommands
             }
 
             read.Add((argument!, value));
+        }
+
+        if (m.Tool == SketchTool.ThreePointArc)
+        {
+            // Through both ends at that radius, the shorter way round, bulging to the pointer's side: its middle the
+            // sagitta, R − √(R² − (c/2)²), from the middle of the chord.
+            var (a, b) = (m.Clicks[0].At, m.Clicks[1].At);
+            var half = Distance(a, b) / 2;
+            var radius = read[0].Millimetres;
+            if (radius < half)
+            {
+                return (null, [], $"Radius must be at least half the distance between the ends, {s.Graph.Settings.ShowLength(half)}: {texts[0]} isn't.");
+            }
+
+            var middle = new Point2D((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            var (nx, ny) = (-(b.Y - a.Y) / (2 * half), (b.X - a.X) / (2 * half));
+            var side = (pointer.X - middle.X) * nx + (pointer.Y - middle.Y) * ny < 0 ? -1 : 1;
+            var sagitta = radius - Math.Sqrt(Math.Max(radius * radius - half * half, 0));
+            return (new Point2D(middle.X + side * nx * sagitta, middle.Y + side * ny * sagitta), [("radius@0", read[0].Argument)], null);
         }
 
         var from = m.Clicks[0].At;
@@ -148,18 +191,25 @@ public static partial class SketchCommands
                 return (Along(read[0].Millimetres / 2), [("diameter@0", read[0].Argument)], null);
             case SketchTool.Arc:
                 return (Along(read[0].Millimetres), [("radius@0", read[0].Argument)], null);
+            case SketchTool.Polygon:
+                // Its circle's diameter: a corner (or, round the circle, a side's middle) that far from the centre, towards
+                // the pointer. Round it, the circle the sides touch is the second drawn.
+                return (Along(read[0].Millimetres / 2), [(m.Circumscribed ? "diameter@1" : "diameter@0", read[0].Argument)], null);
             default:
             {
-                // A rectangle: its corner on the pointer's side, its height the pointer's until one is typed.
+                // A rectangle: its corner on the pointer's side, its height the pointer's until one is typed. About its
+                // centre, the corner is half the width and half the height away.
                 var (sx, sy) = (dx < 0 ? -1 : 1, dy < 0 ? -1 : 1);
-                var height = read.Count > 1 ? read[1].Millimetres : Math.Abs(dy);
+                var centred = m.Tool == SketchTool.CentreRectangle;
+                var height = read.Count > 1 ? read[1].Millimetres : Math.Abs(dy) * (centred ? 2 : 1);
                 if (height < 1e-6)
                 {
                     return (null, [], "Move the pointer to where the height goes, or press Tab and type it.");
                 }
 
+                var part = centred ? 0.5 : 1;
                 IReadOnlyList<(string, Argument)> held = read.Count > 1 ? [("length@0", read[0].Argument), ("length@1", read[1].Argument)] : [("length@0", read[0].Argument)];
-                return (new Point2D(from.X + sx * read[0].Millimetres, from.Y + sy * height), held, null);
+                return (new Point2D(from.X + sx * read[0].Millimetres * part, from.Y + sy * height * part), held, null);
             }
         }
     }
@@ -193,9 +243,9 @@ public static partial class SketchCommands
     /// </summary>
     public static string? SizeWarning(AppState s, SketchMode m, double? bed = null)
     {
-        if (m.Size is not { } size)
+        if (m.Size is not { } size || SizeField(m) == "Sides")
         {
-            return null;
+            return null; // a number of sides is no size
         }
 
         var largest = 0.0;

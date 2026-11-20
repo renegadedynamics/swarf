@@ -210,7 +210,6 @@ public sealed class PaletteSearchTests
     [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
     [InlineData("import", new[] { "Open…", "Open the guide" })]
     [InlineData("step import", new[] { "Open…", "Open the guide" })]
-    [InlineData("trim", new[] { "Regions" })]
     [InlineData("spline", new[] { "Loft" })]
     [InlineData("ellipse", new[] { "Slot" })]
     [InlineData("assembly", new[] { "List", "Group" })]
