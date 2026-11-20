@@ -1161,6 +1161,11 @@ public static class Commands
             _ => "",
         };
 
+        Selector Kept(Selector selector) => selector.Following(inner =>
+            inner is Selector nested ? Kept(nested)
+            : Uses(inner) ? new Missing(NodeText.Argument(graph, Registry.Default, null, inner), $"the input {Removed(inner)}")
+            : inner);
+
         ISchematiqDictionary<string, Argument> Without(Node node, Operation? operation, ISchematiqDictionary<string, Argument> arguments, bool top)
         {
             var result = arguments;
@@ -1175,9 +1180,10 @@ public static class Commands
                 if (a is Selector selector)
                 {
                     // What it took from the input (its shape, a number a step takes) is never left out (D4, D5): it
-                    // says what it was, and that the input went. Anything else it refers to stays.
-                    now = selector.Following(inner =>
-                        Uses(inner) ? new Missing(NodeText.Argument(graph, Registry.Default, null, inner), $"the input {Removed(inner)}") : inner);
+                    // says what it was, and that the input went. Anything else it refers to stays. A selector inside its
+                    // steps (an "of" step's faces) is kept so too, at any depth: never replaced whole by a missing input,
+                    // which no file can hold where a selector goes.
+                    now = Kept(selector);
                 }
                 else if (a is Call call && Literals.IsVector(call))
                 {
@@ -1661,7 +1667,7 @@ public static class Commands
             return s;
         }
 
-        var updated = Selectors.Make(selector.Selects, selector.Steps, new NodeReference(shape));
+        var updated = Selectors.OfAnother(selector, new NodeReference(shape));
         return Edit(s, Names.OnDemand(s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!), registry));
     }
 

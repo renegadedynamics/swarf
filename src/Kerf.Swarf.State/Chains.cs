@@ -226,8 +226,18 @@ public static class Chains
             return node.WithArgument(parameter.Name, reference);
         }
 
-        return node.Arguments.GetValueOrDefault(parameter.Name) is Selector selector ? node.WithArgument(parameter.Name, selector.Following(inner => ReferenceEquals(inner, selector.Of) ? reference : inner)) : null;
+        return node.Arguments.GetValueOrDefault(parameter.Name) is Selector selector ? node.WithArgument(parameter.Name, Rebased(selector, selector.Of, reference)) : null;
     }
+
+    /// <summary>
+    /// A selector given another shape by following its reference (a splice's base), with every selector written inside
+    /// its steps that was of the same shape (an "of" step's faces, D5, as deep as they go) given it too: they select of
+    /// one solid, and one left on the old shape would be the node's error.
+    /// </summary>
+    public static Selector Rebased(Selector selector, Argument was, Argument now) =>
+        selector.Following(inner => ReferenceEquals(inner, selector.Of) ? now
+            : inner is Selector nested && Core.Operations.Literals.Same(nested.Of, was) ? Rebased(nested, was, now)
+            : inner);
 
     /// <summary>
     /// A reference's own chain (D2, rule 2): what it refers to, that node's base, that one's base, and so on: the nodes

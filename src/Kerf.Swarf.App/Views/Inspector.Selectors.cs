@@ -69,7 +69,7 @@ public sealed partial class Inspector
             Argument? of = chosen is { Node: { } root, Path: { Count: > 0 } steps } ? new PathReference(new NodeReference(root), steps.ToSchematiqList()) : chosen.Make?.Invoke();
             if (of is not null)
             {
-                var updated = Selectors.Make(selector.Selects, selector.Steps, of);
+                var updated = Selectors.OfAnother(selector, of);
                 _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.With(place.Node, parameter, updated) is { } changed
                     ? Commands.SetArgument(s, node.Id, holder, changed.Arguments[holder], Registry)
                     : s);

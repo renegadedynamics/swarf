@@ -136,6 +136,16 @@ public static class Selectors
         new(selects, shape, steps, steps is null ? null : expect);
 
     /// <summary>
+    /// A selector's rule, of another shape chosen (the inspector's Of): another selector, owed anew. Every selector
+    /// written inside its steps that was of the same shape (an "of" step's faces, D5, at any depth) is of the new one
+    /// too, and owed anew: they select of one solid, and one left on the old shape would be the node's error.
+    /// </summary>
+    public static Selector OfAnother(Selector selector, Argument shape) => Make(selector.Selects, StepsOf(selector, selector.Of, shape), shape);
+
+    private static SelectorSteps? StepsOf(Selector selector, Argument was, Argument now) =>
+        selector.Steps?.With(inner => inner is Selector nested && Literals.Same(nested.Of, was) ? Make(nested.Selects, StepsOf(nested, was, now), now) : inner);
+
+    /// <summary>
     /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: no rule yet, of the nearest
     /// shape above it that the input can work on, by reference (D1 of docs/format-4.md). The nearest, as a new node's
     /// lead is found (<see cref="Chains.Above"/>), not simply the node before: a Number or a selection there is stepped
