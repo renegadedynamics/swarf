@@ -79,7 +79,7 @@ public static class Moves
         }
 
         var (moved, refused) = CarryStep(s.Graph, place, by);
-        return moved is null ? new MoveOutcome(s, refused, []) : Finish(s, moved, id, "there");
+        return moved is null ? new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} {refused}.", []) : Finish(s, moved, id, "there");
     }
 
     /// <summary>
@@ -127,11 +127,13 @@ public static class Moves
 
         if (ReferenceEquals(graph, s.Graph))
         {
-            return new MoveOutcome(s, stopped ?? $"{Capital(Called(s.Graph, id))} can't be carried there.", []);
+            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} {stopped ?? "can't be carried there"}.", []);
         }
 
+        // Said of "it", the node moved: by its place, a note would number it where it stopped, not where the maker
+        // took it from (the review of F4).
         var outcome = Finish(s, graph, id, "there");
-        return stopped is null || !outcome.Moved ? outcome : outcome with { Note = $"Carried as far as it could go: {stopped}" };
+        return stopped is null || !outcome.Moved ? outcome : outcome with { Note = $"Carried as far as it could go: it {stopped}." };
     }
 
     /// <summary>
@@ -293,14 +295,20 @@ public static class Moves
         {
             var (user, target) = lost[0];
             return new MoveOutcome(s, $"{name} can't move {where}: {Called(graph, user)} uses {Called(graph, target)}, {Lost(moved, user, target)}." +
-                                      (target == id ? Hint(graph, id) : ""), []);
+                                      (target == id ? Hint(graph, id, moved) : ""), []);
         }
 
         var outcome = Finish(s, rewritten, id, where);
         var others = moving.Where(m => m != id).ToList();
-        return outcome.Moved && others.Count > 0
-            ? outcome with { Carried = others, Note = $"Moved with it: {string.Join(", ", others.Take(5).Select(c => Called(graph, c)))}{(others.Count > 5 ? ", …" : "")}." }
-            : outcome;
+        if (!outcome.Moved || others.Count == 0)
+        {
+            return outcome;
+        }
+
+        // Read after the move, beside the list as it is now: a node with no name is numbered where it now is, and says so.
+        var now = outcome.State.Graph;
+        var numbered = others.Take(5).Any(c => now.Find(c)?.Node.Name is null) ? " (numbered where they are now)" : "";
+        return outcome with { Carried = others, Note = $"Moved with it: {string.Join(", ", others.Take(5).Select(c => Called(now, c)))}{(others.Count > 5 ? ", …" : "")}{numbered}." };
     }
 
     /// <summary>Nodes put in a block, or among the top nodes or a function's, just before a node there (or at the end).</summary>
@@ -486,7 +494,7 @@ public static class Moves
     private static MoveOutcome Finish(AppState s, Graph moved, NodeId id, string where)
     {
         var name = Capital(Called(s.Graph, id));
-        if (Invalid(moved) is { } bad)
+        if (Invalid(moved, s.Graph) is { } bad)
         {
             return new MoveOutcome(s, $"{name} can't move {where}: {bad}.", []);
         }
@@ -495,12 +503,12 @@ public static class Moves
         if (changed.Count > 0)
         {
             var who = string.Join(", ", changed.Take(3).Select(c => Called(s.Graph, c)));
-            return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}." + Hint(s.Graph, id), []);
+            return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}." + Hint(s.Graph, id, moved), []);
         }
 
         var owners = Owners(s.Graph, moved, Registry);
-        var graph = Names.OnDemand(moved, Registry);
         var told = owners.Count > 0 ? new Told { Moved = id, Owners = owners } : null;
+        var graph = Mentioned(Names.OnDemand(moved, Registry), told);
         var state = Commands.Edit(s, graph, id, told);
         return new MoveOutcome(state, null, [.. owners.Select(o => o.Owner).OfType<NodeId>()])
         {
@@ -508,15 +516,56 @@ public static class Moves
         };
     }
 
-    /// <summary>What to try where a plain move is refused for what uses the node: a splice, where it can be spliced.</summary>
-    private static string Hint(Graph graph, NodeId id) =>
+    /// <summary>
+    /// The graph with every node a move's question or account is about named, where it has no name, as a reference to
+    /// it would name it (<see cref="Graph.EnsureNamed"/>): a place would number it where it is after the move, which a
+    /// question, asked before, would get wrong, and which the list it was asked beside doesn't show (the review of F4).
+    /// In the move's own undo step.
+    /// </summary>
+    private static Graph Mentioned(Graph graph, Told? told)
+    {
+        if (told is null)
+        {
+            return graph;
+        }
+
+        IEnumerable<NodeId> Targets(Argument? argument) => argument is null ? [] : Named([argument]);
+        var ids = new List<NodeId>();
+        ids.AddRange(told.Moved is { } m ? [m] : []);
+        ids.AddRange(told.Inputs.SelectMany(c => (IEnumerable<NodeId>)[c.Node, .. Targets(c.Now), .. Targets(c.Was)]));
+        ids.AddRange(told.Owners.SelectMany(o => new[] { o.Owner, o.Now }.OfType<NodeId>()));
+        ids.AddRange(told.Unused);
+        foreach (var id in ids.Distinct())
+        {
+            if (graph.Find(id) is { Node: { Name: null } node })
+            {
+                graph = graph.EnsureNamed(id, Commands.OperationOf(graph, Registry, node.Operation)?.NameStem ?? "node");
+            }
+        }
+
+        return graph;
+    }
+
+    /// <summary>
+    /// What to try where a plain move is refused for what uses the node: a splice, where it can be spliced; where it
+    /// can't (it has no base: a Box, a Number), no gesture takes it into a block whose nodes can't be seen from where
+    /// its users are, so what to do instead (the review of F4). The assistants' move says the same in their tools' words.
+    /// </summary>
+    /// <param name="graph">The graph before the move.</param>
+    /// <param name="id">The node moved.</param>
+    /// <param name="moved">The graph the move would have made.</param>
+    private static string Hint(Graph graph, NodeId id, Graph moved) =>
         graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is not null
             ? " Hold Shift to splice it: what uses it is handed what it works on, and it works on what is before it there."
-            : "";
+            : moved.Find(id) is { } now && now.Owners.Any(o => !References.Holds(graph, o.Owner.Id, id)) ? Instead : "";
+
+    /// <summary>What to do instead, where a node with no base can't be moved into a block for what uses it.</summary>
+    public const string Instead = " To have one inside, copy it and paste the copy there; or first change what uses it.";
 
     // ----- Carry, within a block: the node past the nearest node it doesn't need (up) or that doesn't need it (down).
 
-    /// <summary>One step of a plain move within a block: the graph after it, or why it can't be made.</summary>
+    /// <summary>One step of a plain move within a block: the graph after it, or why it can't be made, said of the node
+    /// without naming it ("is as high as what it uses lets it go"), as its caller names it.</summary>
     private static (Graph? Graph, string? Refused) CarryStep(Graph graph, NodePlace place, int by)
     {
         var nodes = place.Nodes;
@@ -536,7 +585,6 @@ public static class Moves
         }
 
         var mine = place.Index;
-        var name = Capital(Called(graph, place.Node.Id));
         var order = Enumerable.Range(0, nodes.Count).ToList();
         if (by < 0)
         {
@@ -545,7 +593,7 @@ public static class Moves
             var past = Enumerable.Range(0, mine).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
             if (past < 0)
             {
-                return (null, $"{name} is as high as what it uses lets it go.");
+                return (null, "is as high as what it uses lets it go");
             }
 
             order.Remove(past);
@@ -558,7 +606,7 @@ public static class Moves
             var past = Enumerable.Range(mine + 1, nodes.Count - mine - 1).FirstOrDefault(u => !needing.Contains(u), -1);
             if (past < 0)
             {
-                return (null, $"{name} is as low as what uses it lets it go.");
+                return (null, "is as low as what uses it lets it go");
             }
 
             order.Remove(past);
@@ -569,7 +617,7 @@ public static class Moves
         if (References.InputsChanged(graph, moved).Count > 0 || Invalid(moved) is not null)
         {
             // Can't happen by the rules above; if it does, say so rather than change the graph.
-            return (null, $"{name} couldn't be carried without changing what a node uses, so it wasn't moved.");
+            return (null, "couldn't be carried without changing what a node uses, so it wasn't moved");
         }
 
         return (moved, null);
@@ -598,7 +646,10 @@ public static class Moves
         var operation = Commands.OperationOf(graph, Registry, place.Node.Operation);
         if (operation is null || Chains.BaseOf(graph, Registry, place.Node) is not var (parameter, _))
         {
-            return new MoveOutcome(s, $"{name} can't be spliced: it doesn't carry on a shape it works on, so there is nothing to hand on. Move it without Shift.", []);
+            // Into a block it isn't in, a plain move is refused too where anything uses it: say what to do instead.
+            var into = owner is { } inside && !References.Holds(graph, inside, id) && new Dependencies(graph).UsedBy(id).Count > 0;
+            return new MoveOutcome(s, $"{name} can't be spliced: it doesn't carry on a shape it works on, so there is nothing to hand on." +
+                                      (into ? Instead : " Move it without Shift."), []);
         }
 
         if (owner is { } o && (o == id || References.Holds(graph, id, o)))
@@ -643,7 +694,7 @@ public static class Moves
         }
 
         var (placed, below) = Chains.TakePlace(moved.Replace(node), Registry, id);
-        if (Invalid(placed) is { } bad)
+        if (Invalid(placed, s.Graph) is { } bad)
         {
             return new MoveOutcome(s, $"{name} can't be spliced {where}: {bad}.", []);
         }
@@ -667,7 +718,7 @@ public static class Moves
         }
         else
         {
-            placed = placed.EnsureNamed(id, operation.NameStem ?? "node"); // a message names it
+            placed = Mentioned(placed, told);
         }
 
         var graphAfter = Names.OnDemand(placed, Registry);
@@ -800,20 +851,21 @@ public static class Moves
     /// it, and nothing else goes there but Number nodes. So no move takes a line out of its sketch, or a
     /// box into one.
     /// </summary>
-    public static string? SketchProblem(Graph graph)
+    public static string? SketchProblem(Graph graph, Graph? names = null)
     {
+        names ??= graph;
         foreach (var node in Tree.AllNodes(graph))
         {
             var place = graph.Find(node.Id)!;
             var inSketch = place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.Sketch;
             if (Core.Sketching.SketchNodes.InSketchOnly(node.Operation) && !inSketch)
             {
-                return $"{Called(graph, node.Id)} is part of a sketch, and can't be anywhere else";
+                return $"{Called(names, node.Id)} is part of a sketch, and can't be anywhere else";
             }
 
             if (inSketch && !Core.Sketching.SketchNodes.Allowed(node.Operation))
             {
-                return $"only a sketch's own geometry, constraints and dimensions, and Number nodes, go in a sketch, not {Called(graph, node.Id)}";
+                return $"only a sketch's own geometry, constraints and dimensions, and Number nodes, go in a sketch, not {Called(names, node.Id)}";
             }
         }
 
@@ -822,9 +874,13 @@ public static class Moves
 
     /// <summary>Why a graph is invalid (a reference to a node it can't see, such as one below it, or a loop's variable
     /// outside that loop), or null.</summary>
-    public static string? Invalid(Graph graph)
+    /// <param name="graph">The graph.</param>
+    /// <param name="names">The graph its nodes are called from, where they have no name: the graph before a move, so a
+    /// refusal numbers every node where the maker sees it, not where the move would have put it.</param>
+    public static string? Invalid(Graph graph, Graph? names = null)
     {
-        if (SketchProblem(graph) is { } sketch)
+        names ??= graph;
+        if (SketchProblem(graph, names) is { } sketch)
         {
             return sketch;
         }
@@ -836,7 +892,7 @@ public static class Moves
             {
                 if (!visible.Contains(target) && graph.Find(target) is not null)
                 {
-                    return $"{Called(graph, node.Id)} uses {Called(graph, target)}, which would be {(Below(graph, node.Id, target) ? "below it" : "out of its sight")}";
+                    return $"{Called(names, node.Id)} uses {Called(names, target)}, which would be {(Below(graph, node.Id, target) ? "below it" : "out of its sight")}";
                 }
             }
 
@@ -844,7 +900,7 @@ public static class Moves
             {
                 if (!References.Holds(graph, loop, node.Id) && graph.Find(loop) is not null)
                 {
-                    return $"{Called(graph, node.Id)} uses the count of {Called(graph, loop)}, and would be outside it";
+                    return $"{Called(names, node.Id)} uses the count of {Called(names, loop)}, and would be outside it";
                 }
             }
         }

@@ -98,6 +98,9 @@ how to use it all.
   another node's block, or a loop's count outside that loop, and a file holding one is refused on opening, naming where.
 - **The assistants' `move` never changes an input.** Its reply says "No input changed." and lists what moved with it;
   to change an input, an assistant sets it.
+- **A move refused names nodes where the maker sees them,** and a Box or a Number used outside can't be moved into an
+  If or a loop by any gesture, so its refusal says what to do instead: "To have one inside, copy it and paste the copy
+  there; or first change what uses it."
 - **Reordering the parameters is said.** The C# export's method takes them in the graph's order, so an edit that puts
   them in another order says so: "The exported method's arguments are now holes, length."
 - **No edit can leave a graph that can't be saved.** Swarf checks each edit before making it, and an assistant's

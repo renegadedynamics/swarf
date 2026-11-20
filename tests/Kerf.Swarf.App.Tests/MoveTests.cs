@@ -196,6 +196,46 @@ public sealed class MoveTests
     }
 
     [Fact]
+    public void A_node_with_no_base_used_outside_cant_go_into_an_if_and_is_told_what_to_do_instead()
+    {
+        // No gesture moves it in (the plan: a splice needs a base), so the refusal says what to do instead (the review).
+        var test = Node.Create(Flow.If, 1, ("condition", new Literal(new BooleanValue(true)))).WithName("test").WithBlocks(Block.Of("then"), Block.Of("else"));
+        var plate = Box("plate");
+        var user = Named(Move(plate), "user");
+        var s = State(test, plate, user);
+        foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
+        {
+            var refused = Moves.In(s, plate.Id, mode);
+            Assert.False(refused.Moved);
+            Assert.Contains("To have one inside, copy it and paste the copy there; or first change what uses it.", refused.Refused, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_moves_words_never_mix_places_from_before_and_after_it()
+    {
+        // The review of F4's find: "Node 3, then 1 can't move there: node 1 uses eased", the first numbered before the
+        // move and the second after it; and "Carried as far as it could go: Node 10 …" for what was node 8.
+        var s = AppState.Empty with { Graph = EditSweepTests.Program() };
+        var ease = s.Graph.Nodes.Single(n => n.Name == "eased").Blocks[0].Nodes[0];
+        var refused = Moves.Into(s, ease.Id, new Slot(null, null, 0), MoveMode.Carry);
+        Assert.Equal("Node 3, then 1 can't move there: node 3, then 1 uses eased, which would be below it.", refused.Refused);
+
+        // Carried up as far as it goes, then stopped: the note says why of "it", the node moved, by no place at all.
+        var plate = Box("plate");
+        var fillet = Fillet(plate);
+        var carried = Moves.To(State(plate, Cylinder(), fillet), fillet.Id, 0, MoveMode.Carry);
+        Assert.True(carried.Moved, carried.Refused);
+        Assert.Equal(fillet.Id, carried.State.Graph.Nodes[1].Id);
+        Assert.Equal("Carried as far as it could go: it is as high as what it uses lets it go.", carried.Note);
+
+        // A question asked before a move names the nodes it is about, never by a place they are about to leave.
+        var question = Moves.Out(s, ease.Id, MoveMode.Splice).Question;
+        Assert.NotNull(question);
+        Assert.DoesNotContain("node ", question, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_move_that_reorders_the_parameters_says_the_exported_methods_arguments_are_now_in_another_order()
     {
         // The review of F4's find: the C# export's method takes the parameters in the graph's order, so moving holes

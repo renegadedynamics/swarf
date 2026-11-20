@@ -592,9 +592,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             };
             if (outcome.Refused is { } refused)
             {
-                // Shift is the app's; an assistant changes an input by setting it.
+                // Shift is the app's; an assistant changes an input by setting it. Copy and paste are the app's too: an
+                // assistant duplicates.
                 var shift = refused.IndexOf(" Hold Shift", StringComparison.Ordinal);
-                throw new AssistException(shift < 0 ? refused : refused[..shift] + " A move never changes an input: to change one, set it.");
+                var instead = refused.IndexOf(Moves.Instead, StringComparison.Ordinal);
+                throw new AssistException(
+                    shift >= 0 ? refused[..shift] + " A move never changes an input: to change one, set it."
+                    : instead >= 0 ? refused[..instead] + " To have one inside, duplicate it and move the copy in; or first set what uses it to something else."
+                    : refused);
             }
 
             carried = outcome.Carried;

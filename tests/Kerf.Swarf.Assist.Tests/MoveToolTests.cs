@@ -44,4 +44,16 @@ public sealed class MoveToolTests
         var reply = await new AssistantTools(w).Move("holes", "up", Token);
         Assert.Contains("The exported method's arguments are now holes, length.", reply);
     }
+
+    [Fact]
+    public async Task A_node_with_no_base_used_outside_refused_going_into_an_if_is_told_to_duplicate_it_or_set_its_user()
+    {
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("flow.if", Args(("condition", "true")), name: "test", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@plate")), name: "user", cancellationToken: Token);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Move("plate", "in", Token));
+        Assert.Contains("To have one inside, duplicate it and move the copy in; or first set what uses it to something else.", refused.Message);
+    }
 }
