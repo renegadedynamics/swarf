@@ -1369,12 +1369,7 @@ public sealed class Renderer
 
         var c = s.Colours;
         var px = (float)s.Scale;
-        var rect = EntryLayout.Rect(box, at, s.Scale);
-        rect = rect with
-        {
-            X = MathF.Round(Math.Clamp(rect.X, 4 * px, Math.Max(4 * px, s.Width - rect.Width - 4 * px))),
-            Y = MathF.Round(Math.Clamp(rect.Y, 4 * px, Math.Max(4 * px, s.Height - rect.Height - 4 * px))),
-        };
+        var rect = EntryLayout.Placed(box, at, s.Scale, s.Width, s.Height); // where a press in it is found, too (ViewerSession.EntryAt)
         var muted = Vector3.Lerp(c.CubeText, c.CubeFace, 0.45f);
         var edge = box.Problem is null ? c.Accent : c.Error;
         // A heavier edge than a note's, so it reads as the box being typed in.
@@ -1400,7 +1395,7 @@ public sealed class Renderer
         var text = box.Text;
         var (from, to) = box.Selected ? (0, text.Length) : box.Selection is var (f, t) ? (Math.Clamp(f, 0, text.Length), Math.Clamp(t, 0, text.Length)) : (0, 0);
         (from, to) = (Math.Min(from, to), Math.Max(from, to));
-        var start = MathF.Round(x);
+        var start = EntryLayout.TextStart(box, rect, s.Scale); // x, as the label left it
         var whole = MathF.Round(EntryLayout.Width(text + "  ") * px);
         OverlayRect(s, new PixelRect(start, rect.Y, whole, rect.Height), c.CubeFace, 0);
         foreach (var (a, b, tinted) in new[] { (0, from, false), (from, to, true), (to, text.Length, false) })

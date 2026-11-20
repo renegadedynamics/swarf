@@ -73,12 +73,20 @@ public static partial class SketchCommands
 
     /// <summary>
     /// The dimension's box left (a click or the focus elsewhere): closed as Esc closes it, applying nothing; if something
-    /// had been typed, the bar says nothing was changed, so leaving it isn't taken for keeping it.
+    /// had been typed, the bar says nothing was changed, so leaving it isn't taken for keeping it. Left by a press on the
+    /// view (<paramref name="pressed"/>), what's said outlasts the click that press begins, the commonest way out of the box.
     /// </summary>
-    public static AppState EditLeave(AppState s) => s.Sketching switch
+    public static AppState EditLeave(AppState s, bool pressed = false) => s.Sketching switch
     {
         { Editing: { } e } m when e.Opened is { } opened && e.Text.Trim() != opened.Trim() =>
-            s with { Sketching = m with { Editing = null, Said = new SketchSaid($"Nothing was changed: \"{e.Text}\" wasn't kept. Press Enter in the box to keep what you type.", Problem: false) } },
+            s with
+            {
+                Sketching = m with
+                {
+                    Editing = null,
+                    Said = new SketchSaid($"Nothing was changed: \"{e.Text}\" wasn't kept. Press Enter in the box to keep what you type.", Problem: false) { OutlastsClick = pressed },
+                },
+            },
         { Editing: not null } m => s with { Sketching = m with { Editing = null } },
         _ => s,
     };

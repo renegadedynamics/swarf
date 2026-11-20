@@ -291,9 +291,10 @@ public static partial class SketchCommands
         }
 
         // A click anywhere leaves a dimension being typed over as it was, what the bar said, and a size being typed: the
-        // click is where the shape goes.
+        // click is where the shape goes. What the press it began with said (closing the dimension's box) is kept, once.
+        var said = sketching.Said is { OutlastsClick: true } kept ? kept with { OutlastsClick = false } : null;
         var m = sketching.Editing is null && sketching.Said is null && sketching.Size is null ? sketching
-            : sketching with { Editing = null, Said = null, Size = null };
+            : sketching with { Editing = null, Said = said, Size = null };
         s = ReferenceEquals(m, sketching) ? s : s with { Sketching = m };
         var view = SketchView.Of(s, m.Node);
         if (m.Tool == SketchTool.Select)

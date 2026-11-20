@@ -324,7 +324,9 @@ public sealed partial class ModelView : UserControl
 
         // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
         // typed next (a size, a tool's letter) are the view's, never an inspector box's still holding the focus.
-        Session.Pressed += _ => FocusView();
+        Session.Pressed += _ => FocusView(pressed: true);
+        // A press in the box drawn in the view is the box's: it stays open, the caret where it was pressed.
+        Session.EntryPressed += EntryPressed;
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();

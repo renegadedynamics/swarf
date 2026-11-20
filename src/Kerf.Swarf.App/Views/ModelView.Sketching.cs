@@ -141,17 +141,56 @@ public sealed partial class ModelView
         }
 
         _entryFor = null;
-        _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditLeave(st) : SketchCommands.SizeDrop(st));
+        var pressed = _pressing;
+        _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditLeave(st, pressed) : SketchCommands.SizeDrop(st));
     }
+
+    // Whether the focus is being taken to the view by a press on it, whose click is still to come.
+    private bool _pressing;
 
     /// <summary>The view takes the keyboard's focus (a press on it, or the box being typed in closed), away from any text
     /// box: so the keys typed next are the view's and the sketch's, never a box's elsewhere.</summary>
-    private void FocusView()
+    private void FocusView(bool pressed = false)
     {
         if (_viewer is { IsFocused: false } viewer)
         {
-            viewer.Focus();
+            _pressing = pressed;
+            try
+            {
+                viewer.Focus();
+            }
+            finally
+            {
+                _pressing = false;
+            }
         }
+    }
+
+    /// <summary>A press in the box drawn in the view: it stays open, its caret put where it was pressed (between the
+    /// characters nearest, by the typeface's own measure of the text, as it's drawn), and nothing selected.</summary>
+    private void EntryPressed(int caret)
+    {
+        if (_entry is not { } box || _entryFor is null)
+        {
+            return;
+        }
+
+        if (!box.IsFocused)
+        {
+            _entrySetting = true;
+            try
+            {
+                box.Focus();
+            }
+            finally
+            {
+                _entrySetting = false;
+            }
+        }
+
+        box.ClearSelection();
+        box.CaretIndex = Math.Clamp(caret, 0, box.Text?.Length ?? 0);
+        _store.Dispatch(st => SketchCommands.EditSelect(st, whole: false));
     }
 
     /// <summary>

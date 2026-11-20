@@ -71,6 +71,45 @@ public static class EntryLayout
             : new PixelRect(MathF.Round(at.X - w / 2), MathF.Round(at.Y - h / 2), w, h);
     }
 
+    /// <summary>The box's rectangle as it's drawn, in device pixels: <see cref="Rect"/> kept inside a view of a size, a few
+    /// pixels from its edges.</summary>
+    public static PixelRect Placed(EntryBox box, Vector2 at, double scale, double width, double height)
+    {
+        var px = (float)scale;
+        var rect = Rect(box, at, scale);
+        return rect with
+        {
+            X = MathF.Round(Math.Clamp(rect.X, 4 * px, Math.Max(4 * px, (float)width - rect.Width - 4 * px))),
+            Y = MathF.Round(Math.Clamp(rect.Y, 4 * px, Math.Max(4 * px, (float)height - rect.Height - 4 * px))),
+        };
+    }
+
+    /// <summary>Where the box's text starts, in device pixels across: after its padding and its label, as it's drawn.</summary>
+    public static float TextStart(EntryBox box, PixelRect rect, double scale)
+    {
+        var px = (float)scale;
+        var x = rect.X + MathF.Round(Padding * px);
+        return MathF.Round(box.Label is { } label ? x + MathF.Round(Width(label) * px) + Gap * px : x);
+    }
+
+    /// <summary>The place between characters nearest a point across the box's text, as a count of characters: where a
+    /// press there puts the caret. Before the text, its start; after it, its end.</summary>
+    public static int CaretAt(EntryBox box, PixelRect rect, double x, double scale)
+    {
+        var start = TextStart(box, rect, scale);
+        var text = box.Text;
+        var best = 0;
+        for (var i = 1; i <= text.Length; i++)
+        {
+            if (Math.Abs(start + Into(text, i, scale) - x) < Math.Abs(start + Into(text, best, scale) - x))
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>A problem's words in lines of about so many characters, broken between words.</summary>
     public static List<string> Lines(string text, int most)
     {

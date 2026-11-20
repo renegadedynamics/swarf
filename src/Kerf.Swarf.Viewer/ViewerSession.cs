@@ -1281,9 +1281,37 @@ public sealed class ViewerSession
     /// held (Alt+Tab).</summary>
     public Modifiers PointerKeys { get; private set; }
 
+    /// <summary>
+    /// A press in the box of text drawn in the view (<see cref="Entry"/>): where in its text, as a count of characters, for
+    /// the host to put its caret there. The press is the box's alone: it isn't told as <see cref="Pressed"/> (the host would
+    /// take the focus from the box it types into, closing it), nor picks, orbits or draws.
+    /// </summary>
+    public event Action<int>? EntryPressed;
+
+    /// <summary>Where in the entry box's text a point is, as a count of characters (its nearest place between them), if
+    /// the point is in the box as it's drawn; else null.</summary>
+    public int? EntryAt(double x, double y)
+    {
+        if (_entry is not { } box || Camera.Project(box.At, Width, Height) is not { } at)
+        {
+            return null;
+        }
+
+        var rect = EntryLayout.Placed(box, at, Scale, Width, Height);
+        return rect.Contains(x, y) ? EntryLayout.CaretAt(box, rect, x, Scale) : null;
+    }
+
     public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
         PointerKeys = modifiers;
+        if (button == PointerButton.Left && _button is null && EntryAt(x, y) is { } caret)
+        {
+            // Held as a press on nothing of the toolbar's, so the move and the release after it do nothing either.
+            (_button, _toolbarDown) = (button, "");
+            EntryPressed?.Invoke(caret);
+            return;
+        }
+
         Pressed?.Invoke(modifiers);
         if (_button is not null)
         {

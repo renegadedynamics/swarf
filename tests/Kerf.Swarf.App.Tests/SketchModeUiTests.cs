@@ -427,6 +427,78 @@ public sealed class SketchModeUiTests
     }
 
     /// <summary>
+    /// The commonest way out of the dimension's box, a click on the view, keeps the bar's "Nothing was changed": the press
+    /// closes the box and says so, and the click it begins mustn't take that away at once (it did). The click after it
+    /// does, as any click takes away what the bar said.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_click_on_the_view_closing_the_box_keeps_the_bar_saying_nothing_was_changed()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Type(window, Key.D7, PhysicalKey.Digit7, "7");
+        await Settle(view);
+
+        // Clear of the rectangle and its box: at (0, 60) on the sketch's plane, nothing is drawn.
+        var session = view.Model.Session;
+        var empty = session.Camera.Project(new System.Numerics.Vector3(0, 60, 0), session.Width, session.Height)!.Value;
+        Assert.Null(session.EntryAt(empty.X, empty.Y));
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Editing);
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch));
+        Assert.StartsWith("Nothing was changed: \"7\" wasn't kept.", view.Store.State.Sketching.Said?.Text);
+        Assert.StartsWith("Nothing was changed", Find<TextBlock>(view, "SketchHint").Text);
+
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Said);
+        window.Close();
+    }
+
+    /// <summary>
+    /// A press on the box drawn in the view is the box's: it stays open with what was typed (it closed, dropping it, as
+    /// nothing hit-tested the box), the caret where it was pressed, between the characters nearest; and the click after it
+    /// places nothing.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_press_on_the_drawn_box_keeps_it_open_and_puts_the_caret_there()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Type(window, Key.D4, PhysicalKey.Digit4, "4");
+        Type(window, Key.D5, PhysicalKey.Digit5, "5"); // "45", the caret at its end
+        await Settle(view);
+
+        var session = view.Model.Session;
+        var entry = session.Entry!;
+        var rect = Kerf.Swarf.Viewer.EntryLayout.Placed(entry, session.Camera.Project(entry.At, session.Width, session.Height)!.Value, session.Scale, session.Width, session.Height);
+        var start = Kerf.Swarf.Viewer.EntryLayout.TextStart(entry, rect, session.Scale);
+        var (x, y) = (start + 1, rect.Y + rect.Height / 2); // just inside the text's start: before the 4
+        Assert.Equal(0, session.EntryAt(x, y));
+        session.PointerDown(x, y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(x, y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Sketching!.Editing);
+        Assert.Equal(("45", 0), (session.Entry!.Text, session.Entry.Caret));
+        Assert.Null(view.Store.State.Sketching.Said);
+
+        Type(window, Key.D1, PhysicalKey.Digit1, "1"); // where the caret was put: "145"
+        await Settle(view);
+        Assert.Equal("145", session.Entry!.Text);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Contains("length bottom = 145 mm", Text(view, sketch));
+        window.Close();
+    }
+
+    /// <summary>
     /// A press on the view takes the keyboard's focus from a text box elsewhere (the inspector's), in both heads: the press
     /// is told by the viewer's session, which is all the browser's canvas tells. So the keys typed after a click on the
     /// view are the sketch's (a tool's letter, a size), never the inspector box's, whose value is left alone.

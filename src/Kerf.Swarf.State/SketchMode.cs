@@ -65,7 +65,12 @@ public sealed record SketchEdit(string Dimension, string Text, bool Whole, strin
 
 /// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
 /// its icon) or only telling.</summary>
-public sealed record SketchSaid(string Text, bool Problem);
+public sealed record SketchSaid(string Text, bool Problem)
+{
+    /// <summary>Whether it outlasts the next click on the view: it was said because of the press that click began with (a
+    /// press on the view closing the dimension's box, "Nothing was changed"), so the click mustn't take it away at once.</summary>
+    public bool OutlastsClick { get; init; }
+}
 
 /// <summary>A size being typed while a shape is drawn: the text as it stands, the sizes already typed for it (a
 /// rectangle's width, kept with Tab while its height is typed), and why what was typed couldn't be taken.</summary>

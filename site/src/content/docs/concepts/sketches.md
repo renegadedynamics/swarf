@@ -116,7 +116,7 @@ it shows changes nothing, so a driven dimension stays driven. Type a value into 
 the bar says so. If the sketch can't be solved with the new value, or the value would only repeat a size the sketch
 already holds, the box says why, and nothing changes. The box takes the keys a text box does (the arrows, **Home**,
 **End**, **Shift** to select, **Delete**, paste), and your keyboard's own way of typing; **Ctrl+S** (**Cmd+S**) still
-saves, and undo closes the box and undoes. It's drawn in the view, so a mouse can't select within it: use the keys.
+saves, and undo closes the box and undoes. It's drawn in the view: a click in it puts the caret there, and to select within it, use the keys.
 
 ![The rectangle's bottom length being typed over in its box, where it's drawn.](../../../assets/generated/screens/sketch-dimension.png)
 
