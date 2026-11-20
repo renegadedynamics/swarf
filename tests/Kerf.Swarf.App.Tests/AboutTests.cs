@@ -22,7 +22,7 @@ public sealed class AboutTests
         // The version Directory.Build.props gives every build (a release's tag replaces it), and no raw "+commit".
         Assert.StartsWith("0.2.0", About.Version, StringComparison.Ordinal);
         Assert.StartsWith("Swarf ", About.Text, StringComparison.Ordinal);
-        Assert.Contains("on Kerf 0.8.0", About.Text, StringComparison.Ordinal);
+        Assert.Contains("on Kerf 0.9.0", About.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("+", About.Version, StringComparison.Ordinal);
     }
 
