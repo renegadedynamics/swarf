@@ -30,7 +30,7 @@ public sealed class DeleteAndDuplicateTests
 
     private static Node Box(string name) => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName(name);
 
-    private static Selector TopEdges(Argument of) => Selectors.Make(SelectorOf.Edges, Selectors.Top, of);
+    private static Selector TopEdges(Argument of) => Selectors.Make(Selects.Edges, Selectors.Top, of);
 
     private static AppState Of(params Node[] nodes) => AppState.Empty with { Graph = Graph.Of(nodes) };
 
@@ -75,7 +75,7 @@ public sealed class DeleteAndDuplicateTests
         var plate = Box("plate");
         var rounded = N("op.fillet", ("edges", TopEdges(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
-        var raised = N("op.extrude", ("faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
+        var raised = N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
                        ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(rounded))).WithName("raised");
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(rounded))).WithName("choice")
             .WithBlocks(Block.Of("then"), Block.Of("else"));
@@ -159,7 +159,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_feature_that_joined_hands_on_its_target_and_one_that_made_a_new_solid_hands_on_nothing()
     {
         var plate = Box("plate");
-        Node Raised(string result) => N("op.extrude", ("faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
+        Node Raised(string result) => N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
                                         ("result", new Literal(new ChoiceValue(result))), ("target", Ref(plate))).WithName("raised");
         Node Moved(Node of) => N("op.move", ("shape", Ref(of)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
 
@@ -337,7 +337,7 @@ public sealed class DeleteAndDuplicateTests
     {
         var plate = Box("plate");
         var remembered = new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]);
-        var rounded = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(plate), remembered)), ("radius", Mm(1)))
+        var rounded = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(plate), remembered)), ("radius", Mm(1)))
             .WithName("rounded") with { ByAssistant = true };
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, rounded, moved);
@@ -450,7 +450,8 @@ public sealed class DeleteAndDuplicateTests
         var moved = N("op.move", ("shape", Ref(loop)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
         var s = Of(plate, loop.WithBlocks(Block.Of("body", moved)));
         var after = Saves(Commands.Duplicate(s, Registry, moved.Id));
-        Assert.Equal("Each pass of loop now gives moved2.", Said(after));
+        // And the original is passed over: the copy works on the running result as it does, and is what each pass gives.
+        Assert.Equal("Each pass of loop now gives moved2. Nothing uses moved now: moved2 works on loop's running result, as moved does.", Said(after));
         Assert.Equal(Ref(loop), Named(after, "moved2").Arguments["shape"]); // a reference to its owner, outside the copy: kept
 
         // In a list, the copy is one more item.

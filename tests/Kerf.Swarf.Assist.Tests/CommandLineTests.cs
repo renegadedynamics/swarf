@@ -70,8 +70,8 @@ public sealed class CommandLineTests : IDisposable
     public async Task A_selector_is_written_with_what_it_selected_and_a_file_holding_none_is_filled_by_an_edit_and_never_written_by_a_read()
     {
         // D6 of docs/format-4.md: a selector is never stored without what it selected when made, or the word that it
-        // holds none; and the first good result fills that in. A command that only reads works it out for its reply and
-        // says the file still holds none, but never writes the file it read; the next edit saves it filled.
+        // holds none; and the graph it is owed by fills that in. A fill is not an edit, so a command that only reads
+        // never writes the file it read: it says the file still holds none, and that the next edit saves it filled.
         var graph = File("rounded.swarf");
         await Program.Run(["new", graph]);
         await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
@@ -95,7 +95,8 @@ public sealed class CommandLineTests : IDisposable
         {
             var said = await Program.Run([read, graph]);
             Assert.Contains("NOTE 1 selector in this file holds nothing of what it selected when made (\"expect\": \"unset\")", said);
-            Assert.Contains("this command only reads", said);
+            Assert.Contains("this command only reads, so the file still holds it unset", said);
+            Assert.Contains("what it will remember once the file is next edited and saved", said);
             Assert.Equal(unset, await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken));
         }
 
@@ -106,6 +107,25 @@ public sealed class CommandLineTests : IDisposable
         var filled = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
         Assert.Equal(4, Assert.IsType<Selector>(filled.Nodes[1].Arguments["edges"]).Expect!.Count);
         Assert.DoesNotContain("NOTE", await Program.Run(["check", graph]));
+
+        // One that can't be worked out is said to be just that: nothing was "worked out for this reply". Here the
+        // fillet is far too large, so a chamfer of its edges has nothing to select of.
+        await Program.Run(["set", graph, "rounded", "radius=50 mm"]);
+        await Program.Run(["add", graph, "op.chamfer", "edges=edges(above: .GroupBy(Axis.Z).Last())", "length=1 mm", "--name", "eased"]);
+        var failing = await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken);
+        Assert.Contains("\"expect\": \"unset\"", failing);
+        var checkedFailing = await Program.Run(["check", graph]);
+        Assert.Contains("NOTE 1 selector in this file holds nothing of what it selected when made, and what it selects can't be worked out as the graph stands", checkedFailing);
+        Assert.DoesNotContain("worked out for this reply", checkedFailing);
+        Assert.DoesNotContain("is in this reply", checkedFailing);
+        Assert.Equal(failing, await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken));
+        await Program.Run(["delete", graph, "eased"]);
+        await Program.Run(["set", graph, "rounded", "radius=3 mm"]);
+
+        // Remembering anew has its own command, and says what changed.
+        await Program.Run(["set", graph, "plate", "height=200 mm"]);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, spanning 40 × 30 × 200 mm instead of 40 × 30 × 10 mm.", await Program.Run(["remember", graph, "rounded"]));
+        Assert.Contains("swarf remember FILE NODE [PARAM]", Program.Usage);
 
         // A file with a selector that has no "expect" at all is refused, saying so.
         var none = System.Text.RegularExpressions.Regex.Replace(unset, ",\\s*\"expect\": \"unset\"", "");

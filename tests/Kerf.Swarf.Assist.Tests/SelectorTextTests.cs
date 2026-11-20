@@ -177,7 +177,7 @@ public sealed class SelectorTextTests
         var (w, tools) = await Scene(NumberUnit.Millimetre);
         await tools.Set("rounded", Args(("edges", "edges(@block: .Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(ShapeKey.Length)[^2])")), Token);
         var selector = Assert.IsType<Selector>(Stored(w, "rounded", "edges"));
-        Assert.Equal(SelectorOf.Edges, selector.Selects);
+        Assert.Equal(Selects.Edges, selector.Selects);
         Assert.Equal(new NodeReference(Named(w, "block").Id), selector.Of);
         Assert.Equal(
             [new TypeStep(GeomType.Line), new ParallelStep(SelectorStep.Axis("Z")), GroupStep.ByMeasure(ShapeKey.Length, -2)],
@@ -226,12 +226,14 @@ public sealed class SelectorTextTests
         {
             var added = await Assert.ThrowsAsync<AssistException>(() => tools.Add(operation, Args(("shape", "@block")), cancellationToken: Token));
             Assert.Contains("has no shape of its own", added.Message, StringComparison.Ordinal);
-            Assert.Contains($"{input}={word}(@plate: .GroupBy(Axis.Z).Last())", added.Message, StringComparison.Ordinal);
+            // The habit it teaches is the step before; an earlier solid is the exception, and it says what that costs.
+            Assert.Contains($"{input}={word}(above: .GroupBy(Axis.Z).Last())", added.Message, StringComparison.Ordinal);
         }
 
         var set = await Assert.ThrowsAsync<AssistException>(() => tools.Set("rounded", Args(("shape", "@bore")), Token));
-        Assert.Equal("Fillet has no shape of its own: it works on the solid its edges are selected of. Name that solid in the selector, as " +
-                     "edges=edges(@plate: .GroupBy(Axis.Z).Last()); its parameters are edges, radius.", set.Message);
+        Assert.Equal("Fillet has no shape of its own: it works on the solid its edges are selected of, which is the step before unless you say " +
+                     "otherwise: edges=edges(above: .GroupBy(Axis.Z).Last()), or leave edges out. Naming an earlier solid (edges(@plate: …)) works " +
+                     "on that one, and leaves every step after it out of the result; its parameters are edges, radius.", set.Message);
         Assert.Same(before, w.State.Graph); // nothing dropped quietly, nothing changed
 
         // An operation that does have a shape still takes one; and an unknown parameter is still said plainly.
@@ -266,32 +268,182 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
-    public async Task A_selector_an_assistant_writes_holds_what_it_selects_and_setting_it_again_remembers_anew()
+    public async Task A_selector_set_again_as_printed_keeps_what_it_remembers_and_remember_is_how_a_changed_selection_is_accepted()
     {
         var (w, tools) = await Scene(NumberUnit.Millimetre);
-        var said = await tools.Set("rounded", Args(("edges", "edges(@block: .ParallelTo(Axis.Z))")), Token);
-        var made = Assert.IsType<Selector>(Stored(w, "rounded", "edges"));
-        Assert.Equal(4, made.Expect!.Count);
-        Assert.Equal(["line"], made.Expect.Types);
+        // Another rule is another selector: the reply says what it selects, and it remembers that.
+        var said = await tools.Set("rounded", Args(("edges", "edges(@block)")), Token);
+        Assert.Contains("edges selects 12 edges, and remembers them.", said, StringComparison.Ordinal);
+        Assert.Equal(12, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
         Assert.DoesNotContain(BuiltIn.NotRemembered, said, StringComparison.Ordinal);
         Assert.DoesNotContain(BuiltIn.NotRemembered, await tools.Check(Token), StringComparison.Ordinal);
 
-        // The block grows a hole down through it: the selector now selects the block's uprights still, but a selector of
-        // every edge would select more, and says so until it is set again, which is how an assistant accepts the change.
-        await tools.Set("rounded", Args(("edges", "edges(@block)")), Token);
-        Assert.Equal(12, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
-        await tools.Set("block", Args(("height", "200 mm")), Token); // the same edges, far larger: the box round them moved by more than its size
-        var check = await tools.Check(Token);
-        Assert.Contains($"WARNING at {Addresses.Of(w.State.Graph, Named(w, "rounded").Id)} (rounded): Edges: This selector now selects", check, StringComparison.Ordinal);
-        Assert.Contains($"({BuiltIn.SelectionChanged})", check, StringComparison.Ordinal);
+        // The same edges, far larger: the box round them moved by more than its size, and the node warns.
+        await tools.Set("block", Args(("height", "200 mm")), Token);
+        var warning = $"WARNING at {Addresses.Of(w.State.Graph, Named(w, "rounded").Id)} (rounded): Edges: This selector now selects";
+        Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
 
-        await tools.Set("rounded", Args(("edges", await Printed(tools, "rounded", "edges"))), Token);
-        Assert.DoesNotContain("(rounded): Edges: This selector now selects", await tools.Check(Token), StringComparison.Ordinal);
+        // Sent again exactly as it is printed, to change the radius beside it: the selector is the one it was, and keeps
+        // what it remembers. Before the review of F5 this accepted the changed selection without a word.
+        var again = await tools.Set("rounded", Args(("edges", await Printed(tools, "rounded", "edges")), ("radius", "2 mm")), Token);
+        Assert.DoesNotContain("edges selects", again, StringComparison.Ordinal); // it wasn't set: nothing to say of it
+        Assert.Contains(warning, await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+
+        // Remembering anew is its own act, and says what changed.
+        var remembered = await tools.Remember("rounded", cancellationToken: Token);
+        Assert.Contains("edges: remembered anew: 12 edges where it remembered the same number, spanning 30 × 20 × 200 mm instead of 30 × 20 × 10 mm.", remembered, StringComparison.Ordinal);
+        Assert.DoesNotContain(warning, await tools.Check(Token), StringComparison.Ordinal);
         Assert.Equal(200, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+        // Again, there is nothing to do, and it says so; no undo step is made of nothing.
+        var undos = w.State.History.Undo.Count;
+        Assert.Contains("edges: nothing to remember anew: it remembers exactly what it selects, 12 edges.", await tools.Remember("rounded", "edges", Token), StringComparison.Ordinal);
+        Assert.Equal(undos, w.State.History.Undo.Count);
 
-        // One undo step for the set, with what it remembered: back to the selector that warned.
+        // One undo step for the remembering: back to the selector that warned.
         w.Apply(Commands.Undo);
         Assert.Equal(10, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Size[2], 6);
+
+        // What can't be remembered says why; an input that holds no selector, and a node with none, are refused.
+        Assert.Contains("edges: nothing is chosen yet (edges(…: unset)), so there is nothing to remember.",
+            await Then(() => tools.Set("bevelled", Args(("edges", "edges(@block: unset)")), Token), () => tools.Remember("bevelled", cancellationToken: Token)), StringComparison.Ordinal);
+        Assert.Contains("isn't a selector; its selectors are edges", (await Assert.ThrowsAsync<AssistException>(() => tools.Remember("rounded", "radius", Token))).Message, StringComparison.Ordinal);
+        Assert.Contains("holds no selector to remember", (await Assert.ThrowsAsync<AssistException>(() => tools.Remember("block", cancellationToken: Token))).Message, StringComparison.Ordinal);
+
+        static async Task<string> Then(Func<Task<string>> first, Func<Task<string>> second)
+        {
+            await first();
+            return await second();
+        }
+    }
+
+    [Fact]
+    public async Task A_fill_belongs_to_the_graph_it_was_owed_by_so_a_cut_added_before_the_results_warns_and_isnt_remembered()
+    {
+        // The confirmed fault (the review of F5). A block, a bore, and a fillet of the block's top edges whose file holds
+        // nothing remembered. A Cut added after the bore takes the block's place (D2, rule 3), so the fillet now rounds
+        // the cut and selects five edges: the four it selected, and the hole's rim. The four are what it is owed, by the
+        // graph as it was opened, however soon the edit comes. Before, the reply said "No errors or warnings" and the
+        // file was saved remembering five.
+        var block = Node.Create("part.box", 1, ("length", Literal.Number(30, NumberUnit.Millimetre)), ("width", Literal.Number(20, NumberUnit.Millimetre)),
+            ("height", Literal.Number(10, NumberUnit.Millimetre))).WithName("block");
+        var bore = Node.Create("part.cylinder", 1, ("radius", Literal.Number(2, NumberUnit.Millimetre)), ("height", Literal.Number(30, NumberUnit.Millimetre))).WithName("bore");
+        var rounded = Node.Create("op.fillet", 1,
+            ("edges", new Selector(Selects.Edges, new NodeReference(block.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)),
+            ("radius", Literal.Number(1, NumberUnit.Millimetre))).WithName("rounded");
+        var w = new FileWorkspace(GraphFile.Read(GraphFile.Write(Graph.Of(block, bore, rounded))));
+        var tools = new AssistantTools(w);
+
+        // The very first call is the edit: nothing has been worked out yet.
+        var said = await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), after: "bore", cancellationToken: Token);
+        Assert.Contains("4 (rounded)'s edges was edges(@block: .GroupBy(Axis.Z).Last()), is edges(@cut1: .GroupBy(Axis.Z).Last())", said, StringComparison.Ordinal);
+        Assert.Contains("5 edges instead of 4", said, StringComparison.Ordinal);
+        Assert.Contains($"({BuiltIn.SelectionChanged})", await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Equal(4, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
+        // And in the file as it would be saved: four, never five.
+        Assert.Equal(4, Assert.IsType<Selector>(GraphFile.Read(GraphFile.Write(w.State.Graph)).Nodes[3].Arguments["edges"]).Expect!.Count);
+
+        // Undo takes back the cut and leaves the fillet remembering: the fill belongs to the graph before the edit too,
+        // so nothing is there to be filled again from another graph.
+        w.Apply(Commands.Undo);
+        Assert.Equal(4, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
+        Assert.Equal(new NodeReference(block.Id), Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Of);
+
+        // The assistant looked, and five is right: it says so, and is told what changed.
+        w.Apply(Commands.Redo);
+        var remembered = await tools.Remember("rounded", cancellationToken: Token);
+        Assert.Contains("edges: remembered anew: 5 edges where it remembered 4.", remembered, StringComparison.Ordinal);
+        Assert.Contains("No errors or warnings", remembered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_step_that_works_on_an_earlier_solid_says_what_it_left_with_nothing_using_it()
+    {
+        // The confirmed fault: a plate, a bore, and the bore cut from the plate; then a fillet of the plate's edges. The
+        // result is the plate rounded, with no hole, and the reply used to say only "No errors or warnings".
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        var bored = await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", cancellationToken: Token);
+        Assert.DoesNotContain("Nothing uses", bored, StringComparison.Ordinal); // a new solid begun: nothing was passed over
+        await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@plate")), name: "drilled", cancellationToken: Token);
+
+        var said = await tools.Add("op.fillet", Args(("edges", "edges(@plate: .ParallelTo(Axis.Z))"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        Assert.Contains("Nothing uses 3 (drilled) now: 4 (rounded) works on 1 (plate), the step before it.", said, StringComparison.Ordinal);
+
+        // Set to the step before, as a new node's is, nothing is left out and nothing is said.
+        var mended = await tools.Set("rounded", Args(("edges", "edges(above: .ParallelTo(Axis.Z))")), Token);
+        Assert.DoesNotContain("Nothing uses", mended, StringComparison.Ordinal);
+        Assert.Equal(new NodeReference(Named(w, "drilled").Id), Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Of);
+
+        // A fillet given no edges takes the step before, and says nothing of the kind.
+        var plain = await tools.Add("op.fillet", Args(("radius", "0.5 mm")), name: "eased", cancellationToken: Token);
+        Assert.Equal(new NodeReference(Named(w, "rounded").Id), Assert.IsType<Selector>(Stored(w, "eased", "edges")).Of);
+        Assert.DoesNotContain("Nothing uses", plain, StringComparison.Ordinal);
+
+        // And set back to the plate, an input set to something else, it is said again, with what to look at.
+        var back = await tools.Set("rounded", Args(("edges", "edges(@plate: .ParallelTo(Axis.Z))")), Token);
+        Assert.Contains("Nothing uses 3 (drilled) now: 4 (rounded) works on 1 (plate), the step before it.", back, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_a_loops_body_a_selector_is_filled_and_remembered_from_its_last_pass()
+    {
+        // The confirmed fault: a selector in a loop's body, of the loop's running result, was filled from the first
+        // pass and remembered anew from the first pass (both worked it out again from the loop's From), whatever the
+        // last pass, the one the maker sees, selected. Here each pass bevels the top edges, so the top face is 2 mm
+        // smaller each way every pass: 30 × 20 before the first, 28 × 18 before the second, 26 × 16 before a third.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("flow.repeat", Args(("count", "2"), ("from", "@block")), name: "stepped", cancellationToken: Token);
+        var said = await tools.Add("op.chamfer", Args(("edges", "edges(@stepped: .GroupBy(Axis.Z).Last())"), ("length", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
+        Assert.Contains("edges selects 4 edges, and remembers them.", said, StringComparison.Ordinal);
+        Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
+        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size); // the last pass's, not the first's 30 × 20
+
+        // One more pass: what the last pass selects is a little smaller again, within what a selector lets pass; and
+        // remembering anew takes the last pass's, saying so.
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
+        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Size);
+    }
+
+    [Fact]
+    public async Task Which_group_a_step_takes_is_written_and_read_as_a_number_is_anywhere()
+    {
+        var (w, tools) = await Scene(NumberUnit.Millimetre);
+        await tools.Add("value.number", Args(("kind", "number"), ("value", "1")), after: "bore", name: "which", cancellationToken: Token);
+
+        // A number node, an expression of it, and in a loop's body the loop's pass: each read, stored as the argument it
+        // is, and printed so that it reads back to the same.
+        await RoundTrip(w, tools, "uprights", "select", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[@which])", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[@which])");
+        var group = Assert.IsType<GroupStep>(Assert.IsType<Selector>(Stored(w, "uprights", "select")).Steps!.Steps[^1]);
+        Assert.Equal(new NodeReference(Named(w, "which").Id), group.Take);
+        Assert.Equal(2, Assert.IsAssignableFrom<SelectionValue>(w.ResultOf(Named(w, "uprights").Id)).Count);
+
+        // An expression is printed as the graph shows one anywhere (a true minus sign), and reads back.
+        await RoundTrip(w, tools, "uprights", "select", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[which - 1])", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[which − 1])");
+        await RoundTrip(w, tools, "eased", "edges", "edges(@stepped: .ParallelTo(Axis.Z).GroupBy(Axis.Z)[pass(@stepped)])", "edges(@stepped: .ParallelTo(Axis.Z).GroupBy(Axis.Z)[pass(@stepped)])");
+        Assert.Equal(new LoopVariable(Named(w, "stepped").Id), Assert.IsType<GroupStep>(Assert.IsType<Selector>(Stored(w, "eased", "edges")).Steps!.Steps[^1]).Take);
+
+        // What can't be a place is refused where it is read, saying what one is.
+        async Task<string> Refused(string text) =>
+            (await Assert.ThrowsAsync<AssistException>(() => tools.Set("uprights", Args(("select", text)), Token))).Message;
+        Assert.Contains("A group's place", await Refused("edges(@block: .GroupBy(Axis.X)[2 mm])"), StringComparison.Ordinal);
+        Assert.Contains("isn't a node", await Refused("edges(@block: .GroupBy(Axis.X)[@nowhere])"), StringComparison.Ordinal);
+        Assert.Contains("isn't a loop", await Refused("edges(@block: .GroupBy(Axis.X)[pass(@block)])"), StringComparison.Ordinal);
+
+        // Deleting the number leaves the step saying what it was, the selector kept; printed, it reads back as it is.
+        await tools.Set("uprights", Args(("select", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[@which])")), Token);
+        var deleted = await tools.Delete("which", Token);
+        Assert.Contains("Left missing (1 input)", deleted, StringComparison.Ordinal);
+        Assert.Equal("edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X)[(missing: was which)])", await Printed(tools, "uprights", "select"));
+        Assert.Contains("A group's place needs a plain number: which was deleted.", await tools.Check(Token), StringComparison.Ordinal);
+        var before = w.State.Graph;
+        await tools.Set("uprights", Args(("select", await Printed(tools, "uprights", "select"))), Token);
+        Assert.Same(before, w.State.Graph);
+        GraphFile.Read(GraphFile.Write(w.State.Graph));
     }
 
     [Fact]
@@ -328,7 +480,7 @@ public sealed class SelectorTextTests
         // As a file written by hand might be: a selector with "expect": "unset" over a good solid.
         var box = Node.Create("part.box", 1).WithName("block");
         var fillet = Node.Create("op.fillet", 1,
-            ("edges", new Selector(SelectorOf.Edges, new NodeReference(box.Id), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)),
+            ("edges", new Selector(Selects.Edges, new NodeReference(box.Id), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)),
             ("radius", Literal.Number(1, NumberUnit.Millimetre))).WithName("rounded");
         var w = new FileWorkspace(GraphFile.Read(GraphFile.Write(Graph.Of(box, fillet))));
         var tools = new AssistantTools(w);
@@ -392,9 +544,17 @@ public sealed class SelectorTextTests
         var edges = tools.Operations("select.edges");
         Assert.Contains("    select: edges;", edges, StringComparison.Ordinal);
 
-        foreach (var needed in new[] { "edges(@plate: .ParallelTo(Axis.Z))", "no shape of their own", "unset", "swarf.nothing-chosen", "swarf.selection-changed", "select=" })
+        foreach (var needed in new[]
+                 {
+                     "edges(@plate: .ParallelTo(Axis.Z))", "no shape of their own", "unset", "swarf.nothing-chosen", "swarf.selection-changed", "select=",
+                     // The habit is the step before; remembering is its own tool; a group's place may come from elsewhere.
+                     "edges(above: .ParallelTo(Axis.Z))", "`remember`", "remembered anew: 5 edges where", "[pass(@holes)]", "can't be spliced",
+                 })
         {
             Assert.Contains(needed, McpTools.Instructions, StringComparison.Ordinal);
         }
+
+        // Nothing still says that setting a selector again accepts a changed selection: it doesn't.
+        Assert.DoesNotContain("which remembers it anew", McpTools.Instructions, StringComparison.Ordinal);
     }
 }

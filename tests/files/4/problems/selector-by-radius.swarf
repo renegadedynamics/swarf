@@ -39,7 +39,9 @@
             {
               "step": "group",
               "by": "radius",
-              "take": -1
+              "take": {
+                "number": -1
+              }
             }
           ],
           "expect": "unset"

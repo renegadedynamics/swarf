@@ -11,10 +11,10 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// A selector above Core (D4, D6 and D7 of docs/format-4.md; pull request F5): it is never stored without what it
-/// selected when made where that can be worked out, and the first good result fills it where it couldn't; the four
-/// operations that work on a selection have one input to name, the selector, whose shape is their solid; a deleted
-/// shape is a missing input the node says; and a new node takes the nearest shape above it.
+/// A selector above Core (D4, D6 and D7 of docs/format-4.md; pull request F5): the four operations that work on a
+/// selection have one input to name, the selector, whose shape is their solid; a deleted shape is a missing input the
+/// node says; and a new node takes the nearest shape above it. What a selector is owed, and how it is paid, is
+/// <see cref="SelectorFillTests"/>'.
 /// </summary>
 public sealed class SelectorStateTests
 {
@@ -43,158 +43,7 @@ public sealed class SelectorStateTests
         return store;
     }
 
-    // ----- The first good result fills what a selector selected (D6)
-
-    [Fact]
-    public async Task A_file_opened_holding_unset_is_filled_at_the_first_good_result_with_no_undo_step_and_is_marked_changed()
-    {
-        var plate = Box("plate");
-        var fillet = N("op.fillet", ("edges", Sel.Edges(Ref(plate), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(2))).WithName("eased");
-        Assert.Null(Sel.In(fillet).Expect);
-        var store = await Opened(plate, fillet);
-
-        var s = store.State;
-        Assert.Equal(TopEdges, Sel.In(Named(s, "eased")).Expect);
-        Assert.False(s.CanUndo);  // not an edit: there is nothing to undo
-        Assert.True(s.Dirty);     // but the document is no longer what is on disk, and says so
-        Assert.False(s.Evaluating);
-        // Worked out again with what it remembers, the fillet no longer warns that it remembers nothing.
-        Assert.Empty(Assert.IsType<PartValue>(s.ResultOf(fillet.Id)).Warnings);
-        GraphFile.Read(GraphFile.Write(s.Graph));
-    }
-
-    [Fact]
-    public async Task Until_it_is_filled_a_selector_that_remembers_nothing_warns_and_the_store_goes_idle_only_once_it_is()
-    {
-        // The store's own queue, pumped by hand, so the moment it says it is idle can be looked at: by then the selector
-        // is filled and the graph worked out again, never the run before, whose results still warn.
-        var queue = new ConcurrentQueue<Action>();
-        var store = new AppStore(queue.Enqueue);
-        var plate = Box("plate");
-        var fillet = N("op.fillet", ("edges", Sel.Edges(Ref(plate), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(2))).WithName("eased");
-        var warned = false;
-        store.Changed += (_, after) => warned |= after.ResultOf(fillet.Id) is PartValue { Warnings: [{ Code: BuiltIn.NotRemembered }] };
-        store.Dispatch(_ => Commands.Opened(Graph.Of(plate, fillet), "selectors.swarf"));
-        var idle = store.Idle;
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!idle.IsCompleted)
-        {
-            while (queue.TryDequeue(out var action))
-            {
-                action();
-            }
-
-            Assert.True(DateTime.UtcNow < deadline, "The evaluation didn't finish.");
-            await Task.Delay(5, TestContext.Current.CancellationToken);
-        }
-
-        Assert.True(warned); // the first results said it: loud until it is remembered
-        Assert.NotNull(Sel.In(store.State.Graph[fillet.Id]).Expect);
-        Assert.False(store.State.Evaluating);
-        Assert.Empty(Assert.IsType<PartValue>(store.State.ResultOf(fillet.Id)).Warnings);
-        Assert.True(queue.IsEmpty); // and nothing more is on its way: it went idle once
-    }
-
-    [Fact]
-    public async Task Undo_and_redo_after_a_fill_go_to_the_graph_before_the_edit_and_back_to_the_filled_one()
-    {
-        // A box and its fillet added before any result is in: the fillet's selector can't say what it selects yet.
-        var store = new PumpedStore();
-        store.Dispatch(s => Commands.AddNode(Commands.AddNode(s, Registry, "part.box"), Registry, "op.fillet"));
-        var fillet = store.State.Graph.Nodes[1].Id;
-        Assert.Null(Sel.In(store.State.Graph[fillet]).Expect);
-        var undos = store.State.History.Undo.Count;
-        await store.Settle();
-
-        var filled = store.State.Graph;
-        Assert.NotNull(Sel.In(filled[fillet]).Expect);
-        Assert.Equal(undos, store.State.History.Undo.Count); // the fill added no step
-
-        store.Dispatch(Commands.Undo);
-        Assert.Single(store.State.Graph.Nodes); // the step before: the box alone, not the unfilled fillet
-        store.Dispatch(Commands.Redo);
-        await store.Settle();
-        Assert.Same(filled, store.State.Graph); // and back to the fillet as it was left, remembering what it selects
-    }
-
-    [Fact]
-    public async Task A_selector_whose_shape_failed_stays_unset_and_the_store_doesnt_go_round()
-    {
-        // A fillet too large for the plate fails; a chamfer of its edges can't say what it selects.
-        var plate = Box("plate");
-        var tooLarge = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("tooLarge");
-        var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("bevelled");
-        var graph = Graph.Of(plate, tooLarge, chamfer);
-        var store = new PumpedStore();
-        var changes = 0;
-        store.Store.Changed += (_, _) => changes++;
-        store.Dispatch(_ => Commands.Opened(graph, "selectors.swarf"));
-        await store.Settle(); // it settles: nothing to fill, so nothing to work out again
-
-        Assert.Same(graph, store.State.Graph);
-        Assert.False(store.State.Dirty);
-        Assert.Null(Sel.In(Named(store.State, "bevelled")).Expect);
-        Assert.True(Assert.IsType<ErrorValue>(store.State.ResultOf(chamfer.Id)).IsNotRun);
-        Assert.InRange(changes, 1, 12); // the results arriving, and no more
-
-        // Mended, the first good result fills it.
-        store.Dispatch(s => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2)));
-        await store.Settle();
-        Assert.NotNull(Sel.In(Named(store.State, "bevelled")).Expect);
-        Assert.Empty(Assert.IsType<PartValue>(store.State.ResultOf(chamfer.Id)).Warnings);
-    }
-
-    // ----- A command that sets a selector works out what it selects (D6)
-
-    [Fact]
-    public async Task Each_command_that_sets_a_selector_stores_what_it_selects_now()
-    {
-        var store = await Opened(Box("plate"));
-        var plate = store.State.Graph.Nodes[0].Id;
-        var settled = store.State with { Selected = plate };
-
-        // A new node from the palette: its default selector, of the plate before it.
-        var added = Commands.AddNode(settled, Registry, "op.fillet");
-        Assert.Equal(TopEdges, Sel.In(added.Graph.Nodes[1]).Expect);
-        var shelled = Commands.AddNode(settled, Registry, "op.shell");
-        Assert.Equal(new Expectation(1, ["plane"], [0, 0, 5], [40, 30, 0]) { FrameX = [1, 0, 0], FrameNormal = [0, 0, 1] }, Sel.In(shelled.Graph.Nodes[1], "openings").Expect);
-        var named = Commands.AddNode(settled, Registry, "select.edges");
-        Assert.Equal(12, Sel.In(named.Graph.Nodes[1], "select").Expect!.Count);
-
-        // Picks: with what the picks panel worked out, and without (worked out from the plate's result).
-        var upright = SelectorSteps.Parse(".ParallelTo(Axis.Z)");
-        var given = new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]);
-        Assert.Equal(given, Sel.In(Commands.AddForSelection(settled, Registry, "op.chamfer", SelectorOf.Edges, upright, given, plate).Graph.Nodes[1]).Expect);
-        Assert.Equal(given, Sel.In(Commands.AddForSelection(settled, Registry, "op.chamfer", SelectorOf.Edges, upright, null, plate).Graph.Nodes[1]).Expect);
-
-        // Use for an input, another rule, another shape: each remembers what the selector selects after it, from the
-        // results there are (so on a graph that has been worked out: before that, the first good result fills it).
-        store.Dispatch(_ => added);
-        await store.Settle();
-        var fillet = added.Graph.Nodes[1].Id;
-        var used = Commands.UseSelection(store.State, Registry, fillet, "edges", SelectorOf.Edges, upright, null, plate);
-        Assert.Equal(given, Sel.In(used.Graph[fillet]).Expect);
-        var stepped = Commands.SetSteps(store.State, fillet, "edges", SelectorSteps.Parse(".GroupBy(Axis.Z).First()"));
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, -5], [40, 30, 0]), Sel.In(stepped.Graph[fillet]).Expect);
-        Assert.Null(Sel.In(Commands.SetSteps(added, fillet, "edges", upright).Graph[fillet]).Expect); // not worked out yet: unset
-
-        var two = await Opened(Box("plate"), N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("cube"),
-            N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(store.State.Graph.Nodes[0].Id), TopEdges)), ("radius", Mm(1))).WithName("eased"));
-        var moved = Commands.SelectOf(two.State, Registry, Named(two.State, "eased").Id, "edges", Named(two.State, "cube").Id);
-        Assert.Equal(Ref(Named(two.State, "cube")), Sel.Of(Named(moved, "eased")));
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), Sel.In(Named(moved, "eased")).Expect);
-    }
-
-    [Fact]
-    public async Task A_selector_made_while_its_shape_has_failed_is_stored_unset_and_says_so_in_the_file()
-    {
-        var plate = Box("plate");
-        var tooLarge = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate), TopEdges)), ("radius", Mm(50))).WithName("tooLarge");
-        var store = await Opened(plate, tooLarge);
-        var s = Commands.AddNode(store.State with { Selected = tooLarge.Id }, Registry, "op.chamfer");
-        Assert.Null(Sel.In(s.Graph.Nodes[2]).Expect);
-        Assert.Contains("\"expect\": \"unset\"", GraphFile.Write(s.Graph), StringComparison.Ordinal);
-    }
+    // What a selector is owed, and how it is paid, is SelectorFillTests'.
 
     [Fact]
     public async Task Remember_this_selection_takes_what_it_selects_now_in_one_undo_step_and_the_warning_goes()
@@ -202,7 +51,7 @@ public sealed class SelectorStateTests
         // A fillet remembering eight edges where its rule now selects four: it warns, until that is accepted.
         var plate = Box("plate");
         var stale = TopEdges with { Count = 8 };
-        var fillet = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate), stale)), ("radius", Mm(2))).WithName("eased");
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate), stale)), ("radius", Mm(2))).WithName("eased");
         var store = await Opened(plate, fillet);
         Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(store.State.ResultOf(fillet.Id)!.Warnings).Code);
         Assert.Equal(stale, Sel.In(Named(store.State, "eased")).Expect); // never overwritten by the fill: it remembers something
@@ -223,10 +72,10 @@ public sealed class SelectorStateTests
         var plate = Box("plate");
         var steps = SelectorSteps.Parse(".ParallelTo(Axis.Z)");
         var given = new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]);
-        var fillet = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, steps, Ref(plate), given)), ("radius", Mm(2))).WithName("eased");
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, steps, Ref(plate), given)), ("radius", Mm(2))).WithName("eased");
         var top = N("select.faces", ("select", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()"))).WithName("top");
         var s = AppState.Empty with { Graph = Graph.Of(plate, fillet, top) };
-        Assert.Equal("Delete plate? eased will have nothing to round; top's selector will be missing.", Deleting.Question(s.Graph, Registry, Deleting.Plan(s.Graph, Registry, plate.Id)!));
+        Assert.Equal("Delete plate? eased will have nothing to round; top will have no shape to select of.", Deleting.Question(s.Graph, Registry, Deleting.Plan(s.Graph, Registry, plate.Id)!));
 
         s = Commands.DeleteNode(s, plate.Id, Registry);
         var edges = Sel.In(Named(s, "eased"));
@@ -252,14 +101,14 @@ public sealed class SelectorStateTests
     [Fact]
     public void Removing_a_functions_input_leaves_a_selector_of_it_missing_its_shape_and_keeping_its_rule()
     {
-        var round = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), new Input("shape"), TopEdges)), ("radius", Mm(1))).WithName("round");
+        var round = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), new Input("shape"), TopEdges)), ("radius", Mm(1))).WithName("round");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(1))], [round]);
         var s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] } };
         s = Commands.SetFunction(s, function with { Inputs = [function.Inputs[1]] }, Registry);
         var edges = Sel.In(s.Graph.Function("fn.ease")!.Body[0]);
         var missing = Assert.IsType<Missing>(edges.Of);
         Assert.Equal("the input shape", missing.Deleted);
-        Assert.Equal(".ParallelTo(Axis.Z)", Selectors.Text(edges.Steps));
+        Assert.Equal(".ParallelTo(Axis.Z)", Selectors.Text(Graph.Empty, null, edges.Steps));
         Assert.Equal(TopEdges, edges.Expect);
         GraphFile.Read(GraphFile.Write(s.Graph));
     }
@@ -425,7 +274,7 @@ public sealed class SelectorStateTests
         var store = await Opened(plate, cylinder, cut, moved);
         var before = Assert.IsType<PartValue>(store.State.ResultOf(moved.Id)).Part;
 
-        var fillet = N("op.fillet", ("edges", Selectors.Make(SelectorOf.Edges, null, Ref(cut))), ("radius", Mm(1))).WithName("fillet1");
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(cut))), ("radius", Mm(1))).WithName("fillet1");
         store.Dispatch(s =>
         {
             var graph = s.Graph.InsertAfter(cut.Id, fillet);
@@ -472,9 +321,9 @@ public sealed class SelectorStateTests
     {
         // Anywhere nothing carries the selector's shape on, no rule is the missing input it would be with no selector.
         var plate = Box("plate");
-        var raised = N("op.extrude", ("faces", Selectors.Make(SelectorOf.Faces, null, Ref(plate))), ("distance", Mm(2))).WithName("raised");
-        var edges = N("select.edges", ("select", Selectors.Make(SelectorOf.Edges, null, Ref(plate)))).WithName("edges");
-        var split = N("op.split", ("shape", Ref(plate)), ("plane", Selectors.Make(SelectorOf.Faces, null, Ref(plate)))).WithName("split");
+        var raised = N("op.extrude", ("faces", Selectors.Make(Selects.Faces, null, Ref(plate))), ("distance", Mm(2))).WithName("raised");
+        var edges = N("select.edges", ("select", Selectors.Make(Selects.Edges, null, Ref(plate)))).WithName("edges");
+        var split = N("op.split", ("shape", Ref(plate)), ("plane", Selectors.Make(Selects.Faces, null, Ref(plate)))).WithName("split");
         var store = await Opened(plate, raised, edges, split);
         foreach (var node in new[] { raised, edges, split })
         {

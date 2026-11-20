@@ -64,12 +64,12 @@ public sealed class RowTextTests
     public void A_row_that_works_on_the_node_before_by_its_lead_alone_still_leaves_it_out()
     {
         var plate = Plate(null);
-        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(plate.Id))), ("radius", Mm(1)));
+        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(plate.Id))), ("radius", Mm(1)));
         Assert.Equal("Fillet: top edges, 1 mm", Row(Graph.Of(plate, fillet), fillet));
 
         // Edges of a solid that isn't the node before: which solid is said. (Until F5 a fillet could round one solid
         // with another's edges, and the row named both; a selection now knows its solid, so there is one to name.)
-        var round = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(Cylinder.Id))), ("radius", Mm(1)));
+        var round = Node.Create("op.fillet", 1, ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(Cylinder.Id))), ("radius", Mm(1)));
         Assert.Equal("Fillet: top edges of cyl, 1 mm", Row(Graph.Of(Cylinder, plate, round), round));
     }
 

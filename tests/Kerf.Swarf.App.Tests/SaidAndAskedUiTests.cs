@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
@@ -90,7 +91,7 @@ public sealed class SaidAndAskedUiTests
         Click(Find<Button>(view, "PutBack.fillet1"));
         await Settle(view);
         Assert.Equal(new NodeReference(Id(view, "plate")), Sel.Of(view.Store.State.Graph[Id(view, "fillet1")]));
-        Assert.Equal("Nothing uses cut1.", Find<TextBlock>(view, "ToldText").Text);
+        Assert.Equal("Nothing uses cut1 now: fillet1 works on plate, the step before it.", Find<TextBlock>(view, "ToldText").Text);
         Assert.Null(Maybe<Control>(view, "Changed4"));
         view.Store.Dispatch(Commands.Undo);
         await Settle(view);
@@ -99,9 +100,10 @@ public sealed class SaidAndAskedUiTests
         // Undone, the account of the add is back with the graph it made, the button with it.
         Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
 
-        // It stays through a selection and an edit that says nothing; changed since, its button says so.
+        // It stays through a selection and an edit that says nothing (another rule for the fillet's edges, still of the
+        // cut); changed since, its button says so.
         view.Store.Dispatch(s => Commands.Select(s, Id(view, "plate")));
-        view.Store.Dispatch(s => Commands.SelectOf(s, view.Store.Registry, Id(view, "fillet1"), "edges", Id(view, "plate")));
+        view.Store.Dispatch(s => Commands.SetSteps(s, Id(view, "fillet1"), "edges", SelectorSteps.Parse(".ParallelTo(Axis.Z)")));
         await Settle(view);
         Assert.Equal("1 input now uses cut1: fillet1.", Find<TextBlock>(view, "ToldText").Text);
         Assert.False(Find<Button>(view, "PutBack.fillet1").IsEnabled);
@@ -304,7 +306,7 @@ public sealed class SaidAndAskedUiTests
         view.Store.Dispatch(s => Commands.DeleteNode(s, Id(view, "size"), registry));
         view.Store.Dispatch(s => Commands.Select(s, Id(view, "plate")));
         await Settle(view);
-        Assert.Equal("Length is missing: size was deleted. It was size.", Find<TextBlock>(view, "Missing.length").Text);
+        Assert.Equal("Length is missing: size was deleted.", Find<TextBlock>(view, "Missing.length").Text);
         Assert.Equal("Length needs a length: size was deleted.", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(Id(view, "plate"))).Message);
         window.Close();
     }

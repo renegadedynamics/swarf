@@ -176,7 +176,9 @@ public sealed class AddDeleteDuplicateToolTests
         Assert.Contains("1 error", gone, StringComparison.Ordinal);
         var check = await tools.Check(Token);
         Assert.Contains("ERROR at 2 (pin): Radius needs a length: size was deleted. (swarf.missing-input)", check, StringComparison.Ordinal);
-        Assert.Contains("Try: It was size. Give Radius something else, or undo the delete.", check, StringComparison.Ordinal);
+        // Said once: what it was is the node that went, so "It was size" would only repeat it.
+        Assert.Contains("Try: Give Radius something else, or undo the delete.", check, StringComparison.Ordinal);
+        Assert.DoesNotContain("It was size", check, StringComparison.Ordinal);
         Assert.Contains("2 pin [yours, not yet looked over]: Cylinder: (missing: was size), 20 mm", await tools.Show(Token), StringComparison.Ordinal);
 
         // The file it leaves opens: nothing in it refers to a node that isn't there.

@@ -175,7 +175,7 @@ public sealed class InputsByIdTests
         var (box, first, second) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.SetArgument(s, second, "shape", Ref(box)); // also the box, from further away
         var steps = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        s = Commands.AddForSelection(s, Registry, "op.fillet", SelectorOf.Edges, steps, null, box);
+        s = Commands.AddForSelection(s, Registry, "op.fillet", Selects.Edges, steps, null, box);
         var fillet = s.Graph.Nodes[1];
         Assert.Equal("op.fillet", fillet.Operation);
         Assert.False(fillet.Arguments.ContainsKey("shape")); // no shape of its own (D4): its edges are the box's
@@ -193,7 +193,7 @@ public sealed class InputsByIdTests
         var s = Add(AppState.Empty, "part.box", "op.fillet");
         var (box, fillet) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         var inputs = Inputs(s.Graph)[fillet];
-        s = Commands.AddForSelection(s, Registry, "select.edges", SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, box);
+        s = Commands.AddForSelection(s, Registry, "select.edges", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, box);
         Assert.Equal("select.edges", s.Graph.Nodes[1].Operation);
         Assert.Equal(Ref(box), Sel.Of(s.Graph.Nodes[1], "select"));
         Assert.Equal(inputs, Inputs(s.Graph)[fillet]);

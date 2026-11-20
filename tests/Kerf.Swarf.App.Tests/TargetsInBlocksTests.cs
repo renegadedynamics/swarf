@@ -79,7 +79,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, "sketch.place", loop, "body");
         var placed = s.Graph[loop].Blocks[0].Nodes[1].Id;
         Assert.Equal(Ref(sketch), s.Graph[placed].Arguments["sketch"]);
-        s = Commands.SetArgument(s, placed, "plane", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(loop)));
+        s = Commands.SetArgument(s, placed, "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(loop)));
         return (Commands.Select(s, placed), loop, placed);
     }
 
@@ -140,7 +140,7 @@ public sealed class TargetsInBlocksTests
         s = Commands.AddInto(s, Registry, "op.extrude", loop, "body");
         var extrusion = s.Graph[loop].Blocks[0].Nodes[1].Id;
         s = Commands.SetArgument(s, extrusion, "target", null);
-        s = Commands.SetArgument(s, extrusion, "faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(loop)), Registry);
+        s = Commands.SetArgument(s, extrusion, "faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(loop)), Registry);
         Assert.Equal(Ref(loop), s.Graph[extrusion].Arguments["target"]);
         Assert.NotNull(s.Graph[loop].Name);
     }

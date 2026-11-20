@@ -34,8 +34,8 @@ public sealed class MissingReferenceTests
     private static Graph Dangling()
     {
         var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
-        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(SelectorOf.Edges, Selectors.Top, Ref(Gone))), ("radius", Mm(1)));
-        var extrusion = Node.Create("op.extrude", 1, ("faces", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(plate.Id))), ("distance", Mm(5)),
+        var fillet = Node.Create("op.fillet", 1, ("edges", Selectors.Make(Selects.Edges, Selectors.Top, Ref(Gone))), ("radius", Mm(1)));
+        var extrusion = Node.Create("op.extrude", 1, ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(plate.Id))), ("distance", Mm(5)),
                                     ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(Gone)));
         var cut = Node.Create("op.cut", 1, ("target", Ref(plate.Id)), ("tool", Ref(Gone)));
         var test = Node.Create(Flow.If, 1, (Flow.From, Ref(Gone))).WithBlocks(Block.Of("then"), Block.Of("else"));

@@ -171,7 +171,7 @@ public sealed class WorkedCaseTests
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "part");
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "part").Arguments["target"]); // joined to the solid its sketch is on (C22)
         Assert.Equal(Choice("join"), Named(s, "part").Arguments["result"]);
@@ -247,7 +247,7 @@ public sealed class WorkedCaseTests
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
         s = Add(s, "sketch.place", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Make(Selects.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "post");
         s = Commands.SetArgument(s, Id(s, "post"), "result", Choice("new"));
 

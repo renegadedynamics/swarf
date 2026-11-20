@@ -1,0 +1,93 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 8,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "vjkrfs98pp",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "tdxm7pryar",
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "number": -1
+        },
+        "kind": {
+          "choice": "number"
+        }
+      }
+    },
+    {
+      "id": "ve5rvtdum5",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "vjkrfs98pp"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "X"
+              },
+              "take": {
+                "node": "tdxm7pryar"
+              }
+            }
+          ],
+          "expect": {
+            "count": 2,
+            "types": [
+              "line"
+            ],
+            "box": {
+              "centre": [
+                15,
+                0,
+                0
+              ],
+              "size": [
+                0,
+                20,
+                10
+              ]
+            }
+          }
+        },
+        "radius": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

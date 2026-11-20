@@ -41,7 +41,9 @@
               "along": {
                 "axis": "Z"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             }
           ],
           "expect": {

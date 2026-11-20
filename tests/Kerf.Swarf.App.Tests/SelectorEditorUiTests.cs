@@ -178,7 +178,7 @@ public sealed class SelectorEditorUiTests
         await Settle(view);
 
         Assert.IsType<Missing>(Edges(view, fillet).Of);
-        Assert.Equal("Its shape is missing: post was deleted. It was post. Choose another to select of.", Find<TextBlock>(view, "Missing.edges.shape").Text);
+        Assert.Equal("Its shape is missing: post was deleted. Choose another to select of.", Find<TextBlock>(view, "Missing.edges.shape").Text);
         Assert.Equal("It has no shape to select of.", Find<TextBlock>(view, "Count.edges").Text);
         Assert.Equal("swarf.missing-input", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(fillet)).Code);
 
@@ -198,7 +198,7 @@ public sealed class SelectorEditorUiTests
         var (plate, _, fillet) = await PlatePostFillet(view);
         // The plate's top edges, remembered as eight of them.
         var stale = new Expectation(8, ["line"], [0, 0, 5], [10, 10, 0]);
-        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", State.Selectors.Make(SelectorOf.Edges, State.Selectors.Top, new NodeReference(plate), stale), view.Store.Registry));
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", State.Selectors.Make(Selects.Edges, State.Selectors.Top, new NodeReference(plate), stale), view.Store.Registry));
         await Settle(view);
 
         Assert.Equal(stale, Edges(view, fillet).Expect); // given, so kept: neither the command nor the fill overwrites it
@@ -268,6 +268,188 @@ public sealed class SelectorEditorUiTests
         Assert.Equal("Selects 12 edges.", Find<TextBlock>(view, "Count.steps").Text);
         Assert.Equal(12, Assert.IsType<EdgesValue>(view.Store.State.ResultOf(node)).Edges.Count);
         Assert.Empty(view.Store.State.ResultOf(node)!.Warnings);
+    }
+
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    [AvaloniaFact]
+    public async Task Steps_typed_that_cant_be_read_stay_with_what_was_wrong_until_they_are_mended_or_given_up()
+    {
+        var (window, view) = Open();
+        var (plate, _, fillet) = await PlatePostFillet(view);
+        Type(window, Find<TextBox>(view, "StepsText.edges"), ".Sideways()");
+        await Settle(view);
+        var problem = Find<TextBlock>(view, "StepsText.edges.problem");
+        Assert.True(problem.IsVisible);
+        Assert.Equal("Can't read the selector from \".Sideways()\".", problem.Text);
+        var before = Edges(view, fillet);
+
+        // The inspector is built again (another node changed, results arrived): what was typed, and why it couldn't be
+        // read, are still there. Before, both were lost to the next rebuild.
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate, "length", Mm(12)));
+        await Settle(view);
+        Assert.Equal(".Sideways()", Find<TextBox>(view, "StepsText.edges").Text);
+        Assert.True(Find<TextBlock>(view, "StepsText.edges.problem").IsVisible);
+        Assert.Equal("Can't read the selector from \".Sideways()\".", Find<TextBlock>(view, "StepsText.edges.problem").Text);
+        Assert.Equal(before, Edges(view, fillet)); // and nothing was changed by text that couldn't be read
+
+        // Mended, the steps are set and the problem goes.
+        Type(window, Find<TextBox>(view, "StepsText.edges"), ".Where(GeomType.Circle)");
+        await Settle(view);
+        Assert.Equal(".Where(GeomType.Circle)", Sel.Steps(view.Store.State.Graph[fillet]));
+        Assert.False(Find<TextBlock>(view, "StepsText.edges.problem").IsVisible);
+        Assert.Equal(".Where(GeomType.Circle)", Find<TextBox>(view, "StepsText.edges").Text);
+
+        // Given up (the steps as they are typed back), the problem goes and nothing changes.
+        Type(window, Find<TextBox>(view, "StepsText.edges"), ".Nonsense(");
+        await Settle(view);
+        Assert.True(Find<TextBlock>(view, "StepsText.edges.problem").IsVisible);
+        Type(window, Find<TextBox>(view, "StepsText.edges"), ".Where(GeomType.Circle)");
+        await Settle(view);
+        Assert.False(Find<TextBlock>(view, "StepsText.edges.problem").IsVisible);
+        Assert.Equal(".Where(GeomType.Circle)", Sel.Steps(view.Store.State.Graph[fillet]));
+
+        // "unset" is no rule in any case, by the rule the tools' text reads by.
+        Type(window, Find<TextBox>(view, "StepsText.edges"), "Unset");
+        await Settle(view);
+        Assert.Null(Edges(view, fillet).Steps);
+    }
+
+    [AvaloniaFact]
+    public async Task The_of_list_shows_a_selector_of_a_functions_input_and_of_the_loop_it_is_in()
+    {
+        // In a function's body, of the function's input.
+        var (_, view) = Open();
+        var round = Node.Create("op.fillet", 1, ("edges", new Selector(Selects.Edges, new Input("shape"), State.Selectors.Top, null)), ("radius", Mm(1)));
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part)], [round]);
+        var plate = Node.Create("part.box", 1).WithName("plate");
+        var call = Node.Create("fn.ease", 1, ("shape", new NodeReference(plate.Id)));
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, call) with { Functions = [function] }, "ease.swarf"));
+        view.Store.Dispatch(s => Commands.Select(Commands.EditFunction(s, function.Id), round.Id));
+        await Settle(view);
+        var of = Find<ComboBox>(view, "Source.edges.shape");
+        Assert.NotNull(of.SelectedItem);
+        Assert.Contains("shape", of.SelectedItem!.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.edges").Text); // of the plate the call gives it
+        Assert.Equal(4, Sel.In(view.Store.State.Graph.Functions[0].Body[0]).Expect!.Count);
+
+        // In a loop's body, of the loop itself: its running result.
+        var (_, looped) = Open();
+        var block = Node.Create("part.box", 1).WithName("block");
+        var loop = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", new NodeReference(block.Id))).WithName("stepped");
+        var chamfer = Node.Create("op.chamfer", 1, ("edges", new Selector(Selects.Edges, new NodeReference(loop.Id), State.Selectors.Top, null)), ("length", Mm(1)));
+        looped.Store.Dispatch(_ => Commands.Opened(Graph.Of(block, loop.WithBlocks(Block.Of("body", chamfer))), "stepped.swarf"));
+        looped.Store.Dispatch(s => Commands.Select(s, chamfer.Id));
+        await Settle(looped);
+        var own = Find<ComboBox>(looped, "Source.edges.shape");
+        Assert.Equal("↑ stepped: its running result (node 2)", own.SelectedItem!.ToString());
+        Assert.Equal("Selects 4 edges.", Find<TextBlock>(looped, "Count.edges").Text);
+        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Size); // the last pass's: the top after one bevel
+    }
+
+    [AvaloniaFact]
+    public async Task For_a_fillet_a_selector_is_of_the_nearest_solid_and_its_of_list_offers_solids_only()
+    {
+        // A box, then a sketch, then a Fillet with no edges: "A selector" must make one of the box, never of the sketch
+        // (confirmed: it did, and the fillet failed, saying its edges were a sketch's).
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        var plate = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.drawn"));
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddNode(SketchCommands.Exit(s), registry, "op.fillet"));
+        var fillet = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.SetArgument(s, fillet, "edges", null));
+        await Settle(view);
+        var source = Find<ComboBox>(view, "Source.edges");
+        source.SelectedItem = source.Items.Cast<object>().Single(i => i.ToString() == "A selector");
+        await Settle(view);
+        Assert.Equal(new NodeReference(plate), Sel.Of(view.Store.State.Graph[fillet]));
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet)); // it works, as the changelog says it always does
+
+        var of = Find<ComboBox>(view, "Source.edges.shape");
+        Assert.Equal("Choose a solid…", of.PlaceholderText);
+        Assert.DoesNotContain(of.Items.Cast<object>(), i => i.ToString()!.Contains("Sketch", StringComparison.OrdinalIgnoreCase));
+        Assert.Single(of.Items.Cast<object>());
+
+        // An Extrude's faces may be a sketch's regions: there the sketch is offered, and the list says so.
+        view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, sketch), registry, "op.extrude"));
+        await Settle(view);
+        var faces = Find<ComboBox>(view, "Source.faces.shape");
+        Assert.Equal("Choose a solid or a sketch…", faces.PlaceholderText);
+        Assert.Equal(2, faces.Items.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task A_harmless_change_asks_nothing_of_the_maker_and_a_warning_has_one_button()
+    {
+        var (_, view) = Open();
+        var (plate, _, fillet) = await PlatePostFillet(view);
+        view.Store.Dispatch(s => Commands.SelectOf(s, view.Store.Registry, fillet, "edges", plate));
+        await Settle(view);
+
+        // The box made taller: its top edges are the same four, higher up. Before, every selector's editor then said
+        // "Not exactly what it selected when it was made, though near enough not to warn." with a button to press.
+        view.Store.Dispatch(s => Commands.SetArgument(Commands.Select(s, fillet), plate, "height", Mm(14)));
+        await Settle(view);
+        Assert.NotEqual(Sel.In(view.Store.State.Graph[fillet]).Expect, Assert.IsAssignableFrom<SelectionValue>(State.Selectors.Selection(view.Store.State, fillet, "edges")).Now);
+        Assert.Empty(view.Store.State.ResultOf(fillet)!.Warnings);
+        Assert.False(Has<TextBlock>(view, "Remembered.edges"));
+        Assert.False(Has<Button>(view, "Remember.edges"));
+
+        // A real change warns, with one button to accept it: beside the selector, not a second under the result.
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate, "height", Mm(200)));
+        await Settle(view);
+        Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(view.Store.State.ResultOf(fillet)!.Warnings).Code);
+        var buttons = view.GetVisualDescendants().OfType<Button>().Where(b => b.Name is { } name && name.StartsWith("Remember", StringComparison.Ordinal)).ToList();
+        Assert.Equal("Remember.edges", Assert.Single(buttons).Name);
+        Assert.True(buttons[0].IsEnabled);
+        Click(buttons[0]);
+        await Settle(view);
+        Assert.Empty(view.Store.State.ResultOf(fillet)!.Warnings);
+    }
+
+    [AvaloniaFact]
+    public async Task The_selector_editors_controls_have_names_for_assistive_technology()
+    {
+        var (_, view) = Open();
+        var (plate, _, fillet) = await PlatePostFillet(view);
+        view.Store.Dispatch(s => Commands.Rename(Commands.SelectOf(s, view.Store.Registry, fillet, "edges", plate), fillet, "rounded"));
+        view.Store.Dispatch(s => Commands.SetSteps(s, fillet, "edges", SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()")));
+        await Settle(view);
+        static string? Name(Control control) => Avalonia.Automation.AutomationProperties.GetName(control);
+
+        Assert.Equal("rounded's edges: the solid it selects edges of", Name(Find<ComboBox>(view, "Source.edges.shape")));
+        Assert.Equal("rounded's edges: its steps, as text", Name(Find<TextBox>(view, "StepsText.edges")));
+        Assert.Equal("rounded's edges: add a step", Name(Find<ComboBox>(view, "AddStep.edges")));
+        // Each Remove button says which step it removes.
+        Assert.Equal("Remove step 1: parallel to Z", Name(Find<Button>(view, "Remove.edges.1")));
+        Assert.Equal("Remove step 2: the last along X", Name(Find<Button>(view, "Remove.edges.2")));
+    }
+
+    [AvaloniaFact]
+    public async Task A_fillet_of_a_named_selection_says_which_solid_it_works_on_and_where_to_change_it()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        var plate = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.Rename(s, plate, "plate"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "select.edges"));
+        var edges = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.Rename(s, edges, "uprights"));
+        // A Fillet added after an Edges node takes that node as its edges (D2, rule 1).
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
+        var fillet = view.Store.State.Selected!.Value;
+        await Settle(view);
+        Assert.Equal(new NodeReference(edges), view.Store.State.Graph[fillet].Arguments["edges"]);
+        Assert.Equal("It works on the solid uprights selects of: plate. To work on another solid, change uprights's Of.", Find<TextBlock>(view, "Via.edges").Text);
+
+        // And it can't be spliced, which the refusal says in words a newcomer can follow, with what to do instead.
+        var refused = Moves.Step(view.Store.State, fillet, -1, MoveMode.Splice).Refused;
+        Assert.NotNull(refused);
+        Assert.StartsWith("Node 3 can't be spliced: its edges come from uprights, and uprights says which solid they are of. To work on another solid, change uprights's Of.", refused, StringComparison.Ordinal);
     }
 
     /// <summary>Screenshots of the selector editor, light and dark: a fillet's edges with their shape, steps and count;

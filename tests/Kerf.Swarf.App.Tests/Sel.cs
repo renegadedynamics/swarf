@@ -20,16 +20,16 @@ internal static class Sel
     public static Argument Of(Node node, string parameter = "edges") => In(node, parameter).Of;
 
     /// <summary>The steps a node's selector has, as the tools write them (<c>unset</c> for no rule).</summary>
-    public static string Steps(Node node, string parameter = "edges") => Selectors.Text(In(node, parameter).Steps);
+    public static string Steps(Node node, string parameter = "edges") => Selectors.Text(Graph.Empty, null, In(node, parameter).Steps);
 
     /// <summary>Edges of a shape, by steps written as the tools write them; nothing remembered unless filled.</summary>
-    public static Selector Edges(Argument of, string steps) => Selectors.Make(SelectorOf.Edges, SelectorSteps.Parse(steps), of);
+    public static Selector Edges(Argument of, string steps) => Selectors.Make(Selects.Edges, SelectorSteps.Parse(steps), of);
 
     /// <summary>Faces of a shape, by steps written as the tools write them.</summary>
-    public static Selector Faces(Argument of, string steps) => Selectors.Make(SelectorOf.Faces, SelectorSteps.Parse(steps), of);
+    public static Selector Faces(Argument of, string steps) => Selectors.Make(Selects.Faces, SelectorSteps.Parse(steps), of);
 
     /// <summary>A graph with every selector's expectation filled from a first evaluation, as the store fills the
     /// app's at the first good result (D6).</summary>
     public static Task<Graph> Remembered(Graph graph, Evaluator? evaluator = null) =>
-        Selectors.Remembered(graph, evaluator ?? new Evaluator(), TestContext.Current.CancellationToken);
+        Selectors.Filled(graph, evaluator ?? new Evaluator(), TestContext.Current.CancellationToken);
 }

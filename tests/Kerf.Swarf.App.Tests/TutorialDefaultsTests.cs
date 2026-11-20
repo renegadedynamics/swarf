@@ -39,7 +39,7 @@ public sealed class TutorialDefaultsTests
     {
         // Steps 1 to 7: the plate, and its four upright edges picked and filleted.
         var s = Add(AppState.Empty, "part.box", "plate", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(8)));
-        s = Commands.AddForSelection(s, Registry, "op.fillet", SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, s.Graph.Nodes[0].Id);
+        s = Commands.AddForSelection(s, Registry, "op.fillet", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, s.Graph.Nodes[0].Id);
         s = Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(6));
 
         // Steps 8 to 10: the boss, moved up, and a Join with nothing chosen.

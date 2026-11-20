@@ -67,7 +67,7 @@ public sealed class SelectorUiTests
     {
         var (_, view) = Open();
         var (box, part) = await Box(view);
-        var top = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+        var top = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
         Pick(view, box, ElementKind.Edge, top);
         await Settle(view, () => Has<RadioButton>(view, "Suggestion1"));
 
@@ -79,7 +79,7 @@ public sealed class SelectorUiTests
         Assert.Equal("op.fillet", fillet.Operation);
         var edges = Sel.In(fillet);
         Assert.Equal(new NodeReference(box.Id), edges.Of); // the solid the picks were made on: the fillet's own solid
-        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(edges.Steps));
+        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(Graph.Empty, null, edges.Steps));
         // What it selected when made, worked out from the picks' solid as the selector is made (D6): never left out.
         Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), edges.Expect);
         var result = Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet.Id));
@@ -94,7 +94,7 @@ public sealed class SelectorUiTests
         var (box, part) = await Box(view);
         // Three edges no selector of up to three steps selects alone, found by trying.
         var awkward = Enumerable.Range(0, 12).SelectMany(a => Enumerable.Range(a + 1, 11 - a).SelectMany(b => Enumerable.Range(b + 1, 11 - b).Select(c => new[] { a, b, c })))
-            .First(set => SelectorSearch.Suggest(part, SelectorOf.Edges, set, count: 1).Count == 0);
+            .First(set => SelectorSearch.Suggest(part, Selects.Edges, set, count: 1).Count == 0);
         Pick(view, box, ElementKind.Edge, awkward);
         await Settle(view, () => Has<RadioButton>(view, "Suggestion1"));
 
@@ -117,7 +117,7 @@ public sealed class SelectorUiTests
         var (box, part) = await Box(view);
         view.Model.Session.Resize(950, 860, 1);
         view.Model.Session.FitAll(animate: false);
-        var vertical = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
+        var vertical = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
         Pick(view, box, ElementKind.Edge, vertical);
         await Settle(view);
 
@@ -140,7 +140,7 @@ public sealed class SelectorUiTests
     {
         var (_, view) = Open();
         var (box, part) = await Box(view);
-        var vertical = SelectorSearch.Selected(part, SelectorOf.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
+        var vertical = SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"));
         Pick(view, box, ElementKind.Edge, [vertical[0]]);
         await Settle(view, () => Has<Button>(view, "Action.Select similar"));
         Click(Find<Button>(view, "Action.Select similar"));

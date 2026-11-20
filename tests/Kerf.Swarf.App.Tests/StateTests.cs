@@ -12,31 +12,48 @@ namespace Kerf.Swarf.App.Tests;
 internal sealed class PumpedStore
 {
     private readonly ConcurrentQueue<Action> _queue = new();
+    // Released once for each action posted, so settling waits for the store's own work and never for the clock.
+    private readonly SemaphoreSlim _posted = new(0);
 
-    public PumpedStore() => Store = new AppStore(_queue.Enqueue);
+    public PumpedStore() => Store = new AppStore(action =>
+    {
+        _queue.Enqueue(action);
+        _posted.Release();
+    });
 
     public AppStore Store { get; }
     public AppState State => Store.State;
 
     public void Dispatch(Func<AppState, AppState> command) => Store.Dispatch(command);
 
-    /// <summary>Runs posted work until the latest evaluation has finished.</summary>
+    /// <summary>How many posted actions are waiting to be run: results that have arrived and not yet been taken.</summary>
+    public int Waiting => _queue.Count;
+
+    /// <summary>Runs the posted work there is now, and no more: what a UI thread would have done by this moment.</summary>
+    public void Pump()
+    {
+        while (_queue.TryDequeue(out var action))
+        {
+            action();
+        }
+    }
+
+    /// <summary>Runs posted work until the store is idle: the latest evaluation finished, and nothing owed one. It
+    /// waits on the store's own posts, not on time; the minute is only so a store that never settles fails the test.</summary>
     public async Task Settle()
     {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!Store.Idle.IsCompleted || !_queue.IsEmpty)
+        while (true)
         {
-            while (_queue.TryDequeue(out var action))
+            Pump();
+            if (Store.Idle.IsCompleted && _queue.IsEmpty)
             {
-                action();
+                return;
             }
 
-            if (DateTime.UtcNow > deadline)
+            if (!await _posted.WaitAsync(TimeSpan.FromSeconds(60)))
             {
                 throw new TimeoutException("The evaluation didn't finish.");
             }
-
-            await Task.Delay(5);
         }
     }
 }
@@ -70,9 +87,9 @@ public sealed class CommandsTests
         var fillet = s.Graph.Nodes[1];
         Assert.False(fillet.Arguments.ContainsKey("shape")); // no shape of its own (D4): its lead is its selector
         var edges = Sel.In(fillet); // the top edges of the node before
-        Assert.Equal(Core.Selection.SelectorOf.Edges, edges.Selects);
+        Assert.Equal(Core.Selection.Selects.Edges, edges.Selects);
         Assert.Equal(new NodeReference(box.Id), edges.Of);
-        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(edges.Steps));
+        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(Graph.Empty, null, edges.Steps));
         Assert.Null(box.Name);
 
         // A Join takes the node before as its tool, and as its target the nearest solid above the tool that isn't on
@@ -95,7 +112,7 @@ public sealed class CommandsTests
         var withFaces = Add(AppState.Empty, "part.box", "select.faces", "op.extrude").Graph;
         Assert.Equal(new NodeReference(withFaces.Nodes[1].Id), withFaces.Nodes[2].Arguments["faces"]);
         var afterSolid = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
-        Assert.Equal(Core.Selection.SelectorOf.Faces, Sel.In(afterSolid, "faces").Selects);
+        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(afterSolid, "faces").Selects);
     }
 
     [Fact]
@@ -121,7 +138,7 @@ public sealed class CommandsTests
         var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.place");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
-            Selectors.Make(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
+            Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         return Add(s, "op.extrude-sketch");
     }
 
@@ -144,7 +161,7 @@ public sealed class CommandsTests
         var s = Add(AppState.Empty, "part.box", "sketch.drawn", "sketch.place");
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
-            Selectors.Make(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
+            Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         var hole = Add(s, "op.hole").Graph.Nodes[^1];
         Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
         Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["sketch"]); // its lead: the placed sketch before it
@@ -174,12 +191,12 @@ public sealed class CommandsTests
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
         var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.SelectorOf.Faces, steps, null, box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.shell", Kerf.Swarf.Core.Selection.Selects.Faces, steps, null, box));
         await store.Settle();
         var shell = store.State.Graph.Nodes[1];
         Assert.Equal("op.shell", shell.Operation);
         Assert.Equal(new NodeReference(box), Sel.Of(shell, "openings")); // the solid it hollows is the one its openings are of
-        Assert.Equal(Core.Selection.SelectorOf.Faces, Sel.In(shell, "openings").Selects);
+        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(shell, "openings").Selects);
         // The new node's 10 mm box, walls 2 mm in, open at the top.
         Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
     }
@@ -191,7 +208,7 @@ public sealed class CommandsTests
         store.Dispatch(s => Add(s, "part.box"));
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
-        var of = Kerf.Swarf.Core.Selection.SelectorOf.Faces;
+        var of = Kerf.Swarf.Core.Selection.Selects.Faces;
 
         // The 10 mm box's four sides, tilted 3° about z = 0: narrower at the top, wider at the bottom.
         var sides = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]");
@@ -229,11 +246,11 @@ public sealed class CommandsTests
         await store.Settle();
         var box = store.State.Graph.Nodes[0].Id;
         var steps = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
-        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.SelectorOf.Edges, steps, null, box));
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.sweep", Kerf.Swarf.Core.Selection.Selects.Edges, steps, null, box));
         await store.Settle();
         var sweep = store.State.Graph.Nodes[1];
         Assert.Equal("op.sweep", sweep.Operation);
-        Assert.Equal(Kerf.Swarf.Core.Selection.SelectorOf.Edges, Sel.In(sweep, "path").Selects);
+        Assert.Equal(Kerf.Swarf.Core.Selection.Selects.Edges, Sel.In(sweep, "path").Selects);
         Assert.False(sweep.Arguments.ContainsKey("sketch"));
         Assert.IsType<ErrorValue>(store.State.ResultOf(sweep.Id));
     }

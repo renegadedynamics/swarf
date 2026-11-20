@@ -47,14 +47,18 @@
               "along": {
                 "axis": "Z"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             },
             {
               "step": "group",
               "along": {
                 "axis": "Y"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             }
           ],
           "expect": {
@@ -107,14 +111,18 @@
               "along": {
                 "axis": "Z"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             },
             {
               "step": "group",
               "along": {
                 "axis": "X"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             }
           ],
           "expect": {
@@ -167,14 +175,18 @@
               "along": {
                 "axis": "X"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             },
             {
               "step": "group",
               "along": {
                 "axis": "Y"
               },
-              "take": -1
+              "take": {
+                "number": -1
+              }
             }
           ],
           "expect": {

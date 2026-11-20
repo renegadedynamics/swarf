@@ -74,12 +74,13 @@ public sealed class EditSweepTests
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "planed" => Planed(),
         "selected" => Selected(),
+        "driven" => Driven(),
         "bracket" => Examples.Bracket(),
         "sketched-link" => Examples.SketchedLink(),
         "constrained-link" => Examples.ConstrainedLink(),
@@ -227,6 +228,60 @@ public sealed class EditSweepTests
         return Graph.Of(plate, corners, eased, bevelled, tray, hollow, aside, block, drafted, top, raised, lifted, stacked, whole);
     }
 
+    /// <summary>
+    /// What the review of F5 found no graph here held: a selector whose step takes a reference (which group, from a
+    /// number node); an Edges node used by two operations, one of them a branch; a selector in a loop's body, of the
+    /// loop's running result; and a selector in a function's body, of the function's input. So every edit is swept
+    /// over references inside a selector's steps, over a selection shared by two nodes, and over selectors whose
+    /// shape is what a block works on.
+    /// </summary>
+    public static Graph Driven()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        // The function: round the bottom edges of what it is given.
+        var soften = new Function("fn.soften", "Soften", [new FunctionInput("shape", ValueKind.Part)],
+            [N("op.fillet", ("edges", Sel.Edges(new Input("shape"), ".GroupBy(Axis.Z).First()")), ("radius", Mm(0.5)))]);
+
+        var which = N("value.number", ("kind", new Literal(new ChoiceValue("number"))), ("value", Plain(1))).WithName("which");
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        // One end's upright edges, the end the number says: a step that takes a reference.
+        var uprights = new Selector(Core.Selection.Selects.Edges, Ref(plate),
+            Core.Selection.SelectorSteps.Of([new Core.Selection.ParallelStep(Core.Selection.SelectorStep.Axis("Z")),
+                                             Core.Selection.GroupStep.AlongAxis(Core.Selection.SelectorStep.Axis("X"), Ref(which))]), null);
+        var corners = N("select.edges", ("select", uprights)).WithName("corners");
+        // Two operations take the one selection: the chain's fillet, and a lighter one that branches off and is moved aside.
+        var eased = N("op.fillet", ("edges", Ref(corners)), ("radius", Mm(3))).WithName("eased");
+        var lighter = N("op.fillet", ("edges", Ref(corners)), ("radius", Mm(1))).WithName("lighter");
+        var aside = N("op.move", ("shape", Ref(lighter)), ("by", Literals.Vector(0, 50, 0))).WithName("aside");
+        // Each pass raises the top face of the running result by a millimetre.
+        var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(eased))).WithName("stepped");
+        loop = loop.WithBlocks(Block.Of("body", N("op.extrude", ("faces", Sel.Faces(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(1)),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(loop))).WithName("pass")));
+        var soft = N("fn.soften", ("shape", Ref(loop))).WithName("soft");
+        var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
+        var last = N("op.move", ("shape", Ref(whole)), ("by", Literals.Vector(0, 0, 1)));
+        return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
+    }
+
+    [Fact]
+    public async Task The_driven_graph_works_and_every_selector_in_it_remembers_what_it_selects()
+    {
+        var graph = await Sel.Remembered(Driven());
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+        Assert.All(graph.Nodes.Where(n => n.Operation != "op.join"), n => Assert.Empty(results[n.Id].Warnings));
+        // In the graph, in the loop's body and in the function's body: none is left owed.
+        Assert.Equal(3, Selectors.All(graph).Count());
+        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 6, not the plate's 5.
+        Assert.Equal([0, 0, 6], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Centre);
+    }
+
     [Fact]
     public async Task The_selected_graph_works_and_has_each_of_the_four_operations_and_both_selector_nodes()
     {
@@ -368,7 +423,18 @@ public sealed class EditSweepTests
         {
             edits++;
             Assert.NotSame(graph, after.Graph);
-            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
+            IReadOnlyList<string> problems;
+            int nodes;
+            try
+            {
+                (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
+            }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException)
+            {
+                // What the sweep was doing when it couldn't go on, so a failure deep in a measure names its edit.
+                throw new Xunit.Sdk.XunitException($"{name}, {edit}: {e.Message}");
+            }
+
             compared += nodes;
             failures.AddRange(problems.Select(p => $"{edit}: {p}"));
 

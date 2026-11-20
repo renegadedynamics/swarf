@@ -1,0 +1,522 @@
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Schematiq.Collections;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// What a selector that remembers nothing is owed, and how the store pays it (D6 of docs/format-4.md; the review of
+/// F5). The rules, each held here by a test that fails without it:
+/// <list type="number">
+/// <item>A fill belongs to the graph it was owed by: the earliest graph in which the selector gives a good selection
+/// pays it, from its own evaluation, whatever is dispatched before its results arrive.</item>
+/// <item>Filling is not an edit: no undo step, the document no more changed than it was, the count of edits untouched,
+/// what the last edit said left as it was.</item>
+/// <item>Undo and redo never undo a fill: it reaches the selector in every graph the history holds.</item>
+/// <item>No warning while the answer is on its way: a selector waiting to be paid is shown as being worked out, and
+/// warns only once its graph has settled without paying it.</item>
+/// <item>Remembering anew is a deliberate act: nothing else replaces what a selector remembers.</item>
+/// <item>In a loop's body, the last pass.</item>
+/// </list>
+/// The store's posted work is run by hand (<see cref="PumpedStore"/>), so "before the results arrive" is exact: no
+/// result has reached the state until the test runs the queue.
+/// </summary>
+public sealed class SelectorFillTests
+{
+    private static readonly Registry Registry = Registry.Default;
+
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static NodeReference Ref(Node node) => new(node.Id);
+
+    private static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+    private static Node Box(string name) => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName(name);
+
+    private static Node Bore(string name) => N("part.cylinder", ("radius", Mm(3)), ("height", Mm(40))).WithName(name);
+
+    private static Node Named(AppState s, string name) => s.Graph.EveryNode().Single(n => n.Name == name);
+
+    private static Node Named(Graph graph, string name) => graph.EveryNode().Single(n => n.Name == name);
+
+    /// <summary>A fillet of a shape's top edges that remembers nothing: as a file written elsewhere holds one.</summary>
+    private static Node Fillet(Node of, string name = "rounded", string steps = ".GroupBy(Axis.Z).Last()") =>
+        N("op.fillet", ("edges", Sel.Edges(Ref(of), steps)), ("radius", Mm(1))).WithName(name);
+
+    /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
+    private static readonly Expectation TopEdges = new(4, ["line"], [0, 0, 5], [40, 30, 0]);
+
+    private static PumpedStore Open(params Node[] nodes)
+    {
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(nodes), "selectors.swarf"));
+        return store;
+    }
+
+    private static bool WarnsNotRemembered(Value? value) => value?.Warnings.Any(w => w.Code == BuiltIn.NotRemembered) == true;
+
+    private static string? Changed(AppState s, string node) => Changed(s, Named(s, node).Id);
+
+    private static string? Changed(AppState s, NodeId node) =>
+        s.ResultOf(node)?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Message;
+
+    // ----- 2. Filling is not an edit; 4. no warning while the answer is on its way
+
+    [Fact]
+    public async Task A_file_only_opened_is_filled_from_its_own_results_and_is_no_more_changed_than_it_was()
+    {
+        var plate = Box("plate");
+        var store = Open(plate, Fillet(plate));
+        var opened = store.State.Graph;
+        Assert.Null(Sel.In(Named(opened, "rounded")).Expect);
+        var (warned, held) = (false, false);
+        store.Store.Changed += (_, after) =>
+        {
+            warned |= WarnsNotRemembered(after.ResultOf(Named(after, "rounded").Id));
+            // Shown as being worked out, like any stale result: the plate has its result, the fillet none yet.
+            held |= after.Evaluating && after.ResultOf(plate.Id) is not null && after.ResultOf(Named(after, "rounded").Id) is null;
+        };
+        await store.Settle();
+
+        var s = store.State;
+        Assert.Equal(TopEdges, Sel.In(Named(s, "rounded")).Expect);
+        Assert.False(s.CanUndo);         // not an edit: there is nothing to undo
+        Assert.False(s.Dirty);           // and the maker only opened it: no mark in the title, no copy kept, no question on closing
+        Assert.Same(s.Graph, s.Saved);
+        Assert.Equal("selectors.swarf – Swarf", s.Title);
+        Assert.Equal(1, s.Edits);        // opening it was the one change of graph; the fill counted none
+        Assert.False(s.Evaluating);
+        Assert.False(warned);            // never said it remembers nothing: the answer was on its way
+        Assert.True(held);
+        Assert.Empty(Assert.IsType<PartValue>(s.ResultOf(Named(s, "rounded").Id)).Warnings);
+        // The file on disk is as it was; the next save writes what is remembered.
+        Assert.Contains("\"expect\": \"unset\"", GraphFile.Write(opened), StringComparison.Ordinal);
+        Assert.DoesNotContain("unset", GraphFile.Write(s.Graph), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_routine_add_never_warns_that_nothing_is_remembered()
+    {
+        // Rewritten from the test that asserted the warning appeared after an add (the review of F5): a box and a fillet
+        // from the palette, added before any result is in, so the fillet's selector can't yet say what it selects.
+        var store = new PumpedStore();
+        var warned = false;
+        store.Store.Changed += (_, after) => warned |= after.Results.Values.Any(WarnsNotRemembered);
+        store.Dispatch(s => Commands.AddNode(Commands.AddNode(s, Registry, "part.box"), Registry, "op.fillet"));
+        var fillet = store.State.Graph.Nodes[1].Id;
+        Assert.Null(Sel.In(store.State.Graph[fillet]).Expect);
+        var undos = store.State.History.Undo.Count;
+        await store.Settle();
+
+        Assert.False(warned);
+        Assert.NotNull(Sel.In(store.State.Graph[fillet]).Expect);
+        Assert.Equal(undos, store.State.History.Undo.Count); // the fill added no step
+        Assert.True(store.State.Dirty);                      // the add was an edit; the fill changed nothing about that
+        Assert.Empty(store.State.ResultOf(fillet)!.Warnings);
+    }
+
+    [Fact]
+    public async Task A_selector_that_cant_be_paid_stays_owed_says_so_once_settled_and_is_paid_by_the_graph_that_mends_it()
+    {
+        // A fillet too large for the plate fails; a chamfer of its edges has nothing to select of.
+        var plate = Box("plate");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("tooLarge");
+        var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("bevelled");
+        var graph = Graph.Of(plate, tooLarge, chamfer);
+        var store = new PumpedStore();
+        var changes = 0;
+        store.Store.Changed += (_, _) => changes++;
+        store.Dispatch(_ => Commands.Opened(graph, "selectors.swarf"));
+        await store.Settle(); // it settles: nothing to pay, so nothing to work out again, and it doesn't go round
+
+        Assert.Same(graph, store.State.Graph);
+        Assert.False(store.State.Dirty);
+        Assert.True(Sel.In(Named(store.State, "bevelled")).IsOwed);
+        Assert.True(Assert.IsType<ErrorValue>(store.State.ResultOf(chamfer.Id)).IsNotRun);
+        Assert.InRange(changes, 1, 12); // the results arriving, and no more
+
+        // Mended, the graph that first gives it a good selection pays it.
+        store.Dispatch(s => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2)));
+        await store.Settle();
+        Assert.NotNull(Sel.In(Named(store.State, "bevelled")).Expect);
+        Assert.Empty(Assert.IsType<PartValue>(store.State.ResultOf(chamfer.Id)).Warnings);
+    }
+
+    [Fact]
+    public async Task Once_the_graph_has_settled_a_selector_still_owed_warns_and_remembering_is_the_makers_to_do()
+    {
+        // A function with no defaults, called twice: first with a sketch, whose edges none of them stand upright, so the
+        // body's selector selects nothing there; then with a solid. What is owed is paid from the first call (the same
+        // whichever call is looked at), which can't pay it. Looked at with the second call, the selector gives a good
+        // selection and still remembers nothing: now it says so, the graph having settled, and the maker can remember it.
+        var sketch = Node.Create("sketch.drawn", 1).WithName("outline");
+        sketch = Core.Sketching.SketchNodes.WithText(sketch, Core.Sketching.Drawing.Rectangle).Sketch!;
+        var plate = Box("plate");
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Any)], [round]);
+        var first = N("fn.ease", ("shape", Ref(sketch))).WithName("flat");
+        var second = N("fn.ease", ("shape", Ref(plate))).WithName("solid");
+        var store = new PumpedStore();
+        var early = false;
+        store.Store.Changed += (_, after) => early |= after.Evaluating && WarnsNotRemembered(after.ResultOf(round.Id));
+        store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, plate, first, second) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = second.Id });
+        await store.Settle();
+
+        var s = store.State;
+        Assert.False(early); // not while the answer was on its way
+        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
+        Assert.True(WarnsNotRemembered(s.ResultOf(round.Id))); // settled, and still nothing remembered: said
+        Assert.False(s.Dirty);
+
+        // Remembering it is an edit, the maker's own.
+        Assert.Null(Commands.CanRemember(s, round.Id, "edges"));
+        store.Dispatch(state => Commands.Remember(state, round.Id, "edges"));
+        await store.Settle();
+        Assert.Equal(4, Sel.In(Named(store.State, "eased")).Expect!.Count);
+        Assert.True(store.State.Dirty);
+        Assert.Single(store.State.History.Undo);
+        Assert.False(WarnsNotRemembered(store.State.ResultOf(round.Id)));
+    }
+
+    // ----- 1. A fill belongs to the graph it was owed by
+
+    [Fact]
+    public async Task An_edit_dispatched_before_the_first_results_arrive_cant_get_in_ahead_of_the_fill()
+    {
+        // The confirmed fault, in the app: a block, a bore, and a fillet of the block's top edges that remembers
+        // nothing. Before any result has arrived, a Cut is added after the bore: it takes the block's place (D2, rule
+        // 3), so the fillet rounds the cut and selects five edges, the hole's rim among them. The fillet is owed what
+        // it selected in the graph as it was opened, four; filled from the edit's graph it would remember five and say
+        // nothing.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        Assert.Empty(store.State.Results); // nothing has arrived: the queue hasn't been run
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        var cut = store.State.Graph.Nodes[2];
+        Assert.Equal(Ref(cut), Sel.Of(Named(store.State, "rounded"))); // the edit moved the fillet onto the cut
+        Assert.True(Sel.In(Named(store.State, "rounded")).IsOwed);
+        await store.Settle();
+
+        var s = store.State;
+        Assert.Equal(TopEdges, Sel.In(Named(s, "rounded")).Expect); // the opened graph's four
+        Assert.Contains("5 edges instead of 4", Changed(s, "rounded"), StringComparison.Ordinal);
+        // The opened graph, now an undo step, was paid too, and is what undo goes back to.
+        var before = Assert.Single(s.History.Undo).Graph;
+        Assert.Equal(TopEdges, Sel.In(Named(before, "rounded")).Expect);
+        Assert.Equal(Ref(block), Sel.Of(Named(before, "rounded")));
+        Assert.Equal(2, s.Edits); // the open and the add: the fill counted none
+    }
+
+    [Fact]
+    public async Task Fills_are_paid_in_the_order_the_graphs_were_made_each_from_the_earliest_that_gives_a_good_selection()
+    {
+        // A fillet too large fails, so a chamfer of its top edges is owed and can't be paid by the graph as opened.
+        var plate = Box("plate");
+        var bore = Bore("bore");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("eased");
+        var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5))).WithName("bevelled");
+        var store = Open(plate, bore, tooLarge, chamfer);
+        await store.Settle();
+        Assert.True(Sel.In(Named(store.State, "bevelled")).IsOwed);
+
+        // Two edits, the second before the first's results: the fillet mended (the chamfer now selects the eight top
+        // edges of the eased plate), then a Cut of the bore from it put between, which takes its place below (D2, rule
+        // 3), so the chamfer moves onto the cut (nine, with the hole's rim).
+        store.Dispatch(s => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2)));
+        var cut = N("op.cut", ("target", Ref(tooLarge)), ("tool", Ref(bore))).WithName("drilled");
+        store.Dispatch(s => Commands.TakePlace(Commands.Edit(s, s.Graph.InsertAfter(tooLarge.Id, cut)), Registry, cut.Id));
+        Assert.Equal(Ref(cut), Sel.Of(Named(store.State, "bevelled")));
+        await store.Settle();
+
+        var remembered = Sel.In(Named(store.State, "bevelled")).Expect;
+        Assert.Equal(8, remembered!.Count); // the mended graph's, the earliest that could pay: never the cut's nine
+        Assert.Contains("9 edges instead of 8", Changed(store.State, "bevelled"), StringComparison.Ordinal);
+    }
+
+    // ----- 3. Undo and redo never undo a fill
+
+    [Fact]
+    public async Task Undo_and_redo_never_bring_back_a_selector_to_be_filled_again_from_another_graph()
+    {
+        // Add a fillet, let it fill, insert a cut above it (it warns), undo twice, redo twice: the warning is as it
+        // was and nothing was remembered anew.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore);
+        await store.Settle();
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.fillet"));
+        var fillet = store.State.Graph.Nodes[2].Id;
+        store.Dispatch(s => Commands.SelectOf(s, Registry, fillet, "edges", block.Id));
+        await store.Settle();
+        var four = Sel.In(store.State.Graph[fillet]).Expect;
+        Assert.Equal(TopEdges, four);
+
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        await store.Settle();
+        var warning = Changed(store.State, fillet);
+        Assert.Contains("5 edges instead of 4", warning, StringComparison.Ordinal);
+        var cutGraph = store.State.Graph;
+
+        store.Dispatch(Commands.Undo);
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.True(store.State.Graph.Find(fillet) is null || Sel.In(store.State.Graph[fillet]).Expect is not null);
+        store.Dispatch(Commands.Redo);
+        Assert.Equal(four, Sel.In(store.State.Graph[fillet]).Expect); // back at once: remembered in the history, not filled again
+        store.Dispatch(Commands.Redo);
+        await store.Settle();
+
+        Assert.Same(cutGraph, store.State.Graph);
+        Assert.Equal(four, Sel.In(store.State.Graph[fillet]).Expect);
+        Assert.Equal(warning, Changed(store.State, fillet));
+    }
+
+    [Fact]
+    public async Task A_fill_reaches_its_graph_where_it_sits_in_the_history_even_undone_before_its_results_arrived()
+    {
+        var block = Box("block");
+        var store = Open(block);
+        await store.Settle();
+        // A fillet added and undone before any of its results arrive: its graph is a redo step when it is paid.
+        store.Dispatch(s => Commands.AddNode(s, Registry, "op.fillet"));
+        var fillet = store.State.Graph.Nodes[1].Id;
+        store.Dispatch(Commands.Undo);
+        Assert.True(Sel.In(Assert.Single(store.State.History.Redo).Graph[fillet]).IsOwed);
+        await store.Settle();
+        Assert.Equal(TopEdges, Sel.In(Assert.Single(store.State.History.Redo).Graph[fillet]).Expect);
+        Assert.False(store.State.CanUndo && store.State.Graph.Find(fillet) is not null);
+
+        // Redone, it is there remembering, at once: nothing is owed, so nothing can be paid by a later graph.
+        store.Dispatch(Commands.Redo);
+        Assert.Equal(TopEdges, Sel.In(store.State.Graph[fillet]).Expect);
+        await store.Settle();
+    }
+
+    [Fact]
+    public async Task A_graph_that_turns_up_holding_a_selector_already_paid_is_given_what_was_paid_on_the_way_in()
+    {
+        // A node copied while its selector was owed (the clipboard keeps it as it was), pasted after the block has
+        // been made far taller: it would be paid by the later graph, remembering a selection 200 mm up. The store's
+        // ledger pays it what the selector was paid, before the graph it arrives in is anything's.
+        var block = Box("block");
+        var store = Open(block, Fillet(block));
+        var copied = Sel.In(Named(store.State, "rounded")); // as it was copied: owed
+        Assert.True(copied.IsOwed);
+        await store.Settle();
+        store.Dispatch(s => Commands.SetArgument(s, block.Id, "height", Mm(200)));
+        await store.Settle();
+
+        var pasted = N("op.chamfer", ("edges", copied), ("length", Mm(1))).WithName("pasted");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Append(pasted)));
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "pasted")).Expect); // at once, from the ledger: never from this graph
+        await store.Settle();
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "pasted")).Expect);
+        Assert.NotNull(Changed(store.State, "pasted")); // and it warns: the edges it remembers are no longer where they were
+    }
+
+    // ----- 2. Filling is not an edit, to anything else either
+
+    [Fact]
+    public async Task What_the_last_edit_said_is_untouched_by_a_fill_and_its_changes_can_still_be_put_back()
+    {
+        // The cut's account names the fillet's input, whose selector is then paid: the account is the same object (a
+        // message the maker dismissed stays dismissed), and its change still applies, so it can still be put back.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut"));
+        var told = store.State.Told;
+        Assert.NotNull(told);
+        var change = Assert.Single(told.Changes);
+        Assert.True(Assert.IsType<Selector>(change.Now).IsOwed);
+        await store.Settle();
+
+        Assert.Same(told, store.State.Told);
+        Assert.NotNull(Sel.In(Named(store.State, "rounded")).Expect);
+        Assert.True(Commands.Applies(store.State.Graph, change));
+        store.Dispatch(s => Commands.PutBack(s, Registry, change.Node, [change.Parameter]));
+        await store.Settle();
+        Assert.Equal(Ref(block), Sel.Of(Named(store.State, "rounded")));
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect); // put back as it was, and paid as it was
+    }
+
+    [Fact]
+    public async Task A_drag_begun_before_a_fill_is_dropped_after_it_and_takes_nothing_back()
+    {
+        // What the graph panel does: the drag starts from a state, previews a graph made from it, and drops that. A
+        // fill arriving between is not an edit, so the drop isn't refused; and the preview, made before the fill, is
+        // given what was paid before it is dropped.
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        var start = store.State;
+        var preview = Moves.Step(start, bore.Id, -1, MoveMode.Carry).State.Graph; // the bore dragged above the block
+        Assert.True(Sel.In(Named(preview, "rounded")).IsOwed);
+        await store.Settle(); // the fill arrives mid-drag
+
+        Assert.NotSame(start.Graph, store.State.Graph);
+        Assert.Equal(start.Edits, store.State.Edits); // not an edit: the drag goes on
+        var filled = store.Store.Filled(preview);
+        Assert.Equal(TopEdges, Sel.In(Named(filled, "rounded")).Expect);
+        store.Dispatch(s => Moves.Dropped(s, bore.Id, filled, MoveMode.Carry).State);
+        Assert.Equal(["bore", "block", "rounded"], store.State.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect);
+
+        // An edit while dragging is still an edit, and the drop would be refused on it.
+        var again = store.State;
+        store.Dispatch(s => Commands.SetArgument(s, block.Id, "height", Mm(12)));
+        Assert.NotEqual(again.Edits, store.State.Edits);
+        await store.Settle();
+    }
+
+    // ----- 5. Remembering anew is a deliberate act
+
+    [Fact]
+    public async Task A_selector_given_again_as_it_is_keeps_what_it_remembers_and_another_rule_or_shape_is_another_selector()
+    {
+        var (block, bore) = (Box("block"), Bore("bore"));
+        var store = Open(block, bore, Fillet(block));
+        await store.Settle();
+        var s = store.State;
+        var fillet = Named(s, "rounded");
+        var held = Sel.In(fillet);
+
+        // The same shape and steps, with nothing remembered (as the tools' text gives one): nothing changes.
+        Assert.Same(s, Commands.SetArgument(s, fillet.Id, "edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")));
+        Assert.Same(s, Commands.SetSteps(s, fillet.Id, "edges", SelectorSteps.Parse(".GroupBy(Axis.Z).Last()")));
+        Assert.Same(s, Commands.SelectOf(s, Registry, fillet.Id, "edges", block.Id));
+        Assert.Same(s, Commands.Remember(s, fillet.Id, "edges")); // it remembers exactly what it selects
+
+        // Another rule, or another shape, is another selector: it remembers nothing of the old one, and is owed its own.
+        var stepped = Sel.In(Commands.SetSteps(s, fillet.Id, "edges", SelectorSteps.Parse(".ParallelTo(Axis.Z)")).Graph[fillet.Id]);
+        Assert.True(stepped.IsOwed);
+        Assert.NotSame(held.Owed, stepped.Owed);
+        var moved = Sel.In(Commands.SelectOf(s, Registry, fillet.Id, "edges", bore.Id).Graph[fillet.Id]);
+        Assert.True(moved.IsOwed);
+        Assert.NotSame(held.Owed, moved.Owed);
+        // Picks know what they select, having been made on the solid in the view: that is remembered at once.
+        var picked = new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]);
+        Assert.Equal(picked, Sel.In(Commands.SetSteps(s, fillet.Id, "edges", SelectorSteps.Parse(".ParallelTo(Axis.Z)"), picked).Graph[fillet.Id]).Expect);
+        Assert.Equal(picked, Sel.In(Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), picked, block.Id).Graph[fillet.Id]).Expect);
+
+        // A step taking the block's place keeps the selector, and what it remembers: only its shape's reference moves.
+        var cut = Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut");
+        Assert.Equal(TopEdges, Sel.In(Named(cut, "rounded")).Expect);
+        Assert.Same(held.Owed, Sel.In(Named(cut, "rounded")).Owed);
+    }
+
+    [Fact]
+    public async Task Remember_this_selection_says_why_it_cant_while_the_result_isnt_in_and_takes_the_result_when_it_is()
+    {
+        // A fillet remembering eight edges where its rule selects four: it warns, until that is accepted.
+        var plate = Box("plate");
+        var stale = TopEdges with { Count = 8 };
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate), stale)), ("radius", Mm(2))).WithName("eased");
+        var store = Open(plate, fillet);
+
+        // Not worked out yet: pressed now it would do nothing, so it says to wait, and changes nothing.
+        Assert.Equal("Wait for the model to be worked out.", Commands.CanRemember(store.State, fillet.Id, "edges"));
+        Assert.Same(store.State, Commands.Remember(store.State, fillet.Id, "edges"));
+
+        await store.Settle();
+        Assert.Equal(BuiltIn.SelectionChanged, Assert.Single(store.State.ResultOf(fillet.Id)!.Warnings).Code);
+        Assert.Equal(stale, Sel.In(Named(store.State, "eased")).Expect); // never overwritten by a fill: it remembers something
+        Assert.Null(Commands.CanRemember(store.State, fillet.Id, "edges"));
+
+        store.Dispatch(s => Commands.Remember(s, fillet.Id, "edges"));
+        await store.Settle();
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "eased")).Expect);
+        Assert.Single(store.State.History.Undo); // an edit like any other, undone like any other
+        Assert.Empty(store.State.ResultOf(fillet.Id)!.Warnings);
+
+        // No rule, and a rule that selects nothing, each say why there is nothing to remember.
+        store.Dispatch(s => Commands.SetSteps(s, fillet.Id, "edges", null));
+        await store.Settle();
+        Assert.Equal("Nothing is chosen yet, so there is nothing to remember.", Commands.CanRemember(store.State, fillet.Id, "edges"));
+        store.Dispatch(s => Commands.SetSteps(s, fillet.Id, "edges", SelectorSteps.Parse(".Where(GeomType.Circle)")));
+        await store.Settle();
+        Assert.Equal("It selects nothing that can be remembered: see the node's message.", Commands.CanRemember(store.State, fillet.Id, "edges"));
+    }
+
+    // ----- 6. In a loop's body, the last pass
+
+    [Fact]
+    public async Task In_a_loops_body_a_selector_is_paid_and_remembered_from_its_last_pass()
+    {
+        // Each pass bevels the top edges of the running result, so the top face is 2 mm smaller each way every pass:
+        // 40 × 30 before the first pass, 38 × 28 before the second, 36 × 26 before a third. Filled from the loop's From
+        // (as it was, working the selector out again), it remembered the first pass's 40 × 30 whatever the last selected.
+        var block = Box("block");
+        var loop = N(Flow.Repeat, ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(block))).WithName("stepped");
+        var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("eased");
+        var store = Open(block, loop.WithBlocks(Block.Of("body", chamfer)));
+        await store.Settle();
+        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Size);
+        Assert.Equal(4, Assert.IsAssignableFrom<SelectionValue>(Selectors.Selection(store.State, chamfer.Id, "edges")).Count);
+
+        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", new Literal(new NumberValue(3, Dimension.None))));
+        await store.Settle();
+        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Size); // kept: a little smaller isn't a change to warn of
+        store.Dispatch(s => Commands.Remember(s, chamfer.Id, "edges"));
+        Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Size); // the last pass's, as the maker sees it
+        await store.Settle();
+    }
+
+    // ----- What an edit leaves with nothing using it (D2, rule 4, for every edit)
+
+    [Fact]
+    public void A_step_that_works_on_an_earlier_solid_says_what_it_passed_over_and_a_new_solid_says_nothing()
+    {
+        var (plate, bore) = (Box("plate"), Bore("bore"));
+        var s = AppState.Empty with { Graph = Graph.Of(plate) };
+        // A new solid after the plate begins something else: nothing was taken from the plate, and nothing is said.
+        s = Commands.Edit(s, s.Graph.Append(bore));
+        Assert.Null(s.Told);
+        s = Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.cut");
+        var cut = s.Graph.Nodes[2];
+        Assert.Equal((Ref(bore), Ref(plate)), (cut.Arguments["tool"], cut.Arguments["target"]));
+
+        // A fillet added after the cut rounds the cut. Set to round the plate instead, the cut is passed over: said,
+        // by name, with the step that did it and what that step works on.
+        s = Commands.AddNode(s with { Selected = cut.Id }, Registry, "op.fillet");
+        var fillet = s.Graph.Nodes[3];
+        Assert.Equal(Ref(cut), Sel.Of(fillet));
+        s = Commands.SelectOf(s, Registry, fillet.Id, "edges", plate.Id);
+        Assert.Equal([cut.Id], s.Told!.Unused);
+        Assert.Equal($"Nothing uses {Telling.Name(s.Graph, cut.Id)} now: {Telling.Name(s.Graph, fillet.Id)} works on plate, the step before it.", Telling.Text(s.Graph, Registry, s.Told));
+
+        // Put back onto the cut, nothing is unused, and nothing of the kind is said.
+        s = Commands.SelectOf(s, Registry, fillet.Id, "edges", cut.Id);
+        Assert.Null(Telling.Text(s.Graph, Registry, s.Told!));
+    }
+
+    // ----- New selectors, and the nearest shape a new one may select of
+
+    [Fact]
+    public void A_selector_of_the_inspectors_making_is_of_the_nearest_solid_for_the_four_and_of_a_sketch_only_where_one_will_do()
+    {
+        // A plate, then a sketch: "A selector" on a Fillet after the sketch must not select of the sketch (confirmed:
+        // it did, and the fillet then failed, saying its edges were a sketch's).
+        var plate = Box("plate");
+        var sketch = Node.Create("sketch.drawn", 1).WithName("outline");
+        sketch = Core.Sketching.SketchNodes.WithText(sketch, Core.Sketching.Drawing.Rectangle).Sketch!;
+        foreach (var (operation, parameter) in new[] { ("op.fillet", "edges"), ("op.chamfer", "edges"), ("op.shell", "openings"), ("op.draft", "faces") })
+        {
+            var node = Node.Create(operation, 1);
+            var s = AppState.Empty with { Graph = Graph.Of(plate, sketch, node) };
+            var made = Selectors.New(s, Registry, node.Id, Registry.Find(operation)!.Parameter(parameter)!);
+            Assert.Equal(Ref(plate), made!.Of);
+            Assert.True(made.IsOwed); // owed what it selects by the graph it is put in: nothing is worked out here
+        }
+
+        // An Extrude's faces may be a sketch's: the nearest shape, which is the sketch.
+        var extrude = Node.Create("op.extrude", 1);
+        var state = AppState.Empty with { Graph = Graph.Of(plate, sketch, extrude) };
+        Assert.Equal(Ref(sketch), Selectors.New(state, Registry, extrude.Id, Registry.Find("op.extrude")!.Parameter("faces")!)!.Of);
+        // With only a sketch above, a Fillet has no solid to select of: there is no selector to make.
+        var alone = Node.Create("op.fillet", 1);
+        Assert.Null(Selectors.New(AppState.Empty with { Graph = Graph.Of(sketch, alone) }, Registry, alone.Id, Registry.Find("op.fillet")!.Parameter("edges")!));
+    }
+}
