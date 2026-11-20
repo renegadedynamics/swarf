@@ -10,7 +10,7 @@ board.
 
 ## Steps
 
-1. Open the palette (**Ctrl+K**, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
+1. Open the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac, or **Space**) and add a **Box**. Set its Length to 60 mm, Width to 40 mm and Height
    to 25 mm.
 2. With the box's node selected, add a **Shell** from the palette. A new Shell node takes the node before it as its Shape and
    the top face of that solid as its Openings, so it already makes an open box.
@@ -36,7 +36,7 @@ inside corners follow.
 
 ## If it goes wrong
 
-- **"The thick solid is wrong … The offset failed"** means the walls are too thick for the shape: in this 40 mm wide
+- **"The shell couldn't be made with walls 21 mm thick"** means the walls are too thick for the shape: in this 40 mm wide
   box, walls over 20 mm leave no room for a cavity. Make the walls thinner.
 - **Nodes below say "Not run"** when the Shell node fails. Fix the Shell node and they work again.
 - **A selector warning** ("picked by number") means no selector picks exactly those faces, so the faces are stored by

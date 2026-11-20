@@ -76,7 +76,8 @@ as `30°` in a length's box or `1 in` in a millimetre document, shows in the box
 2.5 inches. In an expression a comma separates what a function takes (`min(2, 5)`), so write the decimal with a point
 there. `1,234` could be either, and is refused, saying so. Swarf always shows numbers with a point.
 
-Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's.
+Every operation has a page in the [reference](/swarf/reference/operations/), and **F1** opens the selected node's
+([every key](/swarf/reference/shortcuts/)).
 
 ## What a node works on
 
@@ -98,9 +99,10 @@ The node before, if it has no name, is
 written "the node before": `Extrude: top faces, 5 mm, joined to the node before`. The inspector always names it, with an arrow (↑)
 beside the node before. If a node that now has to be named has no name, Swarf gives it one (`box1`) in the same step.
 
-Nodes joined by the rail form a **run**, and a run moves together. The rail turns purple for the run of the node
-you're on. A short bar at the top of a rail means the run's first node works on what its block starts from (inside a
-loop, the loop's running result), so it stays first in its block.
+Nodes joined by the rail form a **run**. The rail is only a picture of the references: a run doesn't move as one, and
+moving a node never changes what it uses ([moving nodes](#moving-nodes)). While you drag, the run you hold is drawn
+purple. A short bar at the top of a rail means the run's first node works on what its block works on (an If's or a
+loop's **From**; inside a loop, the loop's running result).
 
 ## Adding a node
 
@@ -281,8 +283,9 @@ to export that instead.
 ## Errors and warnings on nodes
 
 A node that fails shows its **error** in red in its output column, in plain words: a fillet too large for its edges says
-so, naming them, with what to try and Kerf's own words (the most that fits) beneath, in the inspector or on hover. Nodes that depend on it don't run; they say "Not run" and which input failed, in a
-quieter grey, so the red node is the one to fix.
+so, naming them, with what to try and Kerf's own words (the most that fits) beneath, in the inspector or on hover. Nodes that depend on it don't run; they say what they wait on, by name ("Not
+run: waits on round"), in a quieter grey, with **Go to round** in the inspector, so the red node is the one to fix.
+The count at the left of the view's status line ("1 error", "No problems") opens the list of every problem.
 
 A node that worked but deserves a look shows a **warning** in amber: a selector that now picks something quite
 different, say, or a join that didn't touch what it joined. The result is there, but Swarf won't let it pass quietly.

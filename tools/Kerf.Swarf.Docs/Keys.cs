@@ -1,0 +1,295 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Theme;
+
+namespace Kerf.Swarf.Docs;
+
+/// <summary>
+/// The guide's page of every key (reference/shortcuts), grouped by where each works. No one place in the code knows
+/// them all: the palette knows its commands' shortcuts, and the rest are cases in the key handlers (MainView's OnKey,
+/// the palette's, the problems list's, naming in the graph, text boxes). So the page is written here by hand, taking
+/// each palette command's keys and title from the palette itself, and two checks keep it in step, failing the guide's
+/// build: every palette command with a shortcut is on the page, and every key a handler under src/ acts on is on the
+/// page, in the section for where it works. A key added to the code and not here stops the build, saying which.
+/// </summary>
+public static class Keys
+{
+    /// <summary>A row: the keys (" or " between alternatives), the Mac's where they differ from the usual
+    /// translation (Ctrl to Cmd, Alt to Option), and what they do. A row from the palette names its command's title.</summary>
+    private sealed record Row(string? Keys, string What, string? Palette = null, string? Mac = null);
+
+    private sealed record Section(string Heading, string Intro, Row[] Rows, string? After = null);
+
+    private static Row P(string title, string? what = null, string? keys = null, string? mac = null) => new(keys, what ?? title, title, mac);
+
+    private static Row H(string keys, string what, string? mac = null) => new(keys, what, null, mac);
+
+    private static readonly Section[] Sections =
+    [
+        new("Anywhere in the window",
+            "These work wherever the focus is, except while you're typing in a box, which keeps its own keys: there, only " +
+            "**Ctrl+K**, **F1**, **Ctrl+N**, **Ctrl+O** and **Ctrl+S** still act.",
+            [
+                H("Ctrl+K or Space", "Open the palette, to add a node or run any command."),
+                P("Open the guide", "Open this guide: the selected node's operation page, if a node is selected."),
+                P("New graph"), P("Open…"), P("Save"), P("Save as…"),
+                P("Undo"),
+                P("Redo", keys: "Ctrl+Y or Ctrl+Shift+Z", mac: "Cmd+Shift+Z or Cmd+Y"),
+                P("Next problem", "Select the next problem's node and frame its places on the model."),
+                P("Previous problem", "Select the previous problem's node."),
+            ],
+            "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
+            "place of Cmd on a Mac too. A Mac's **Delete** key is the one other keyboards call Backspace; deleting a node " +
+            "takes **fn+Delete** there."),
+        new("In the graph",
+            "The selected node is the one these act on.",
+            [
+                H("Up or Down", "Select the node above or below."),
+                P("Expand the node", "Expand the selected node, showing its blocks."),
+                P("Collapse the node", "Collapse the selected node, or, if it's collapsed, select the node holding it."),
+                H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same."),
+                // A Mac's delete key is Backspace to the app; deleting forwards, the Delete key, is fn+delete there.
+                P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "fn+Delete"),
+                P("Duplicate the node", "A copy directly below, which nothing uses yet."),
+                P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
+                P("Move the node up", "Move the node up, taking what it uses along. No input changes."),
+                P("Move the node down", "Move the node down, pushing what uses it along. No input changes."),
+                P("Move the node into the block above"), P("Move the node out of its block"),
+                P("Splice the node up", "Splice the node up: out of its chain and into the one above. Asked first."),
+                P("Splice the node down", "Splice the node down. Asked first."),
+                P("Splice the node into the block above"), P("Splice the node out of its block"),
+                H("Shift", "While dragging a node: splice it rather than move it. It can be pressed or let go mid-drag."),
+                H("Esc", "While dragging a node: cancel the drag, as letting go on the Cancel strip at the left does."),
+            ]),
+        new("In the view",
+            "Keys for the view act on what's under the pointer, or on the view as a whole.",
+            [
+                P("Fit the model in the view"),
+                P("Previous view", "Back to the view before the last orbit, pan, zoom or fit."),
+                P("Next view", "Forward again."),
+                P("Orthographic or perspective"),
+                P("Peel the face under the cursor", "Peel away the face under the pointer, to see behind it."),
+                P("Isolate the picked faces", "Show only the picked faces."),
+                P("Show all faces and shapes", "Show the faces peeled away, and every shape round a focused one."),
+                P("Focus on the selected shape", "Focus on the shape under the pointer (or the selected one) among several; again to show them all."),
+                P("List everything under the cursor", "List everything under the pointer, to pick one that's hidden; the wheel with Alt steps through it."),
+                H("Esc", "Close that list; then let go of the picks; then stop focusing on a shape."),
+            ],
+            "With the mouse: drag with the left button to orbit, the right or middle to pan, and turn the wheel to zoom " +
+            "towards the pointer. Click a face or an edge to pick it, **Shift**+click to add or remove one, and " +
+            "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
+            "surface to look straight at it. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
+            "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
+        new("Sketch mode",
+            "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
+            "of what they do in the view.",
+            [
+                H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("C", "Circle"), H("A", "Arc"),
+                H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"), H("U", "Rounded rectangle"),
+                H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
+                H("Esc", "Step back: forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode."),
+            ],
+            "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +
+            "click. **Shift**+click adds to the selection or takes from it. In sketch mode **Ctrl+C**, **Ctrl+X**, " +
+            "**Ctrl+V**, **Ctrl+D** and naming a node with **F2** or **Enter** are off. See " +
+            "[a constrained sketch](/swarf/tutorials/a-constrained-sketch/)."),
+        new("In the palette",
+            "Type to search; see [finding things in the palette](/swarf/start/the-window/#finding-things-in-the-palette).",
+            [
+                H("Up or Down", "Move the highlight."),
+                H("Enter", "Run the highlighted item."),
+                H("Esc", "Close the palette."),
+            ]),
+        new("In the problems list",
+            "Opening the list (the count at the left of the view's status line, or **Problems, shown or hidden** in the " +
+            "palette) gives it the focus, on the selected node's problem or the first. Then:",
+            [
+                H("Up or Down", "Move between problems."),
+                H("Right or Left", "Show or fold the nodes waiting on a failure."),
+                H("Enter or Space", "Choose the problem: select its node and frame its places."),
+                H("Esc", "Give the focus back to where it was."),
+            ]),
+        new("In boxes and the chat panel",
+            "",
+            [
+                H("Enter", "Keep what you typed in a box. In a switch's new case box, add the case."),
+                H("Ctrl+Enter", "In a box of several lines, such as a sketch's text: keep it (**Enter** starts a new line there). Leaving the box keeps it too."),
+                H("Enter", "In the chat panel: send. **Shift+Enter** starts a new line."),
+            ]),
+    ];
+
+    /// <summary>The page's body, checked against the palette and the key handlers in <paramref name="source"/> (the src
+    /// folder). Throws, naming what's missing, if either has a key the page hasn't.</summary>
+    public static string Page(IReadOnlyList<PaletteItem> palette, string source)
+    {
+        var shortcuts = palette.Where(c => c.Shortcut is not null).GroupBy(c => c.Title).ToDictionary(g => g.Key, g => g.First().Shortcut!);
+        var missing = new List<string>();
+        var text = new StringBuilder();
+        text.Append("Every key Swarf has, by where it works. Most commands are also in the palette, with their keys beside " +
+                    "them. On a Mac, Ctrl is **Cmd** and Alt is **Option**; the second column says so where it matters.\n");
+        var sectionText = new Dictionary<string, string>();
+        foreach (var section in Sections)
+        {
+            var part = new StringBuilder($"\n## {section.Heading}\n\n");
+            if (section.Intro.Length > 0)
+            {
+                part.Append(section.Intro).Append("\n\n");
+            }
+
+            part.Append("| Keys | On a Mac | What it does |\n| --- | --- | --- |\n");
+            foreach (var row in section.Rows)
+            {
+                var keys = row.Keys;
+                if (row.Palette is { } title)
+                {
+                    if (!shortcuts.TryGetValue(title, out var shortcut))
+                    {
+                        missing.Add($"The keys page names the palette's \"{title}\", which has no shortcut or isn't in the palette.");
+                        continue;
+                    }
+
+                    if (keys is not null && !Split(keys).Contains(shortcut))
+                    {
+                        missing.Add($"The keys page gives \"{title}\" as {keys}, but the palette's shortcut is {shortcut}.");
+                    }
+
+                    keys ??= shortcut;
+                }
+
+                var mac = row.Mac ?? string.Join(" or ", Split(keys!).Select(k => Ui.Keys(k, cmd: true)));
+                part.Append($"| {Bold(keys!)} | {Bold(mac)} | {row.What} |\n");
+            }
+
+            if (section.After is { } after)
+            {
+                part.Append('\n').Append(after).Append('\n');
+            }
+
+            sectionText[section.Heading] = part.ToString();
+            text.Append(part);
+        }
+
+        // Every palette command with a shortcut is on the page.
+        var named = Sections.SelectMany(s => s.Rows).Select(r => r.Palette).OfType<string>().ToHashSet();
+        missing.AddRange(shortcuts.Keys.Where(t => !named.Contains(t))
+                                  .Select(t => $"The palette's \"{t}\" has the shortcut {shortcuts[t]}, which the keys page doesn't list."));
+
+        // Every key a handler acts on is on the page, in the section for where it works.
+        foreach (var (file, key, sketching) in Handled(source))
+        {
+            var where = sketching ? ["Sketch mode"] : SectionsFor(file);
+            if (where is null)
+            {
+                missing.Add($"{file} handles {key}, and the keys page doesn't know where that works: add it to Keys.SectionsFor.");
+            }
+            else if (!where.Any(h => sectionText[h].Contains($"**{key}**", StringComparison.Ordinal)))
+            {
+                missing.Add($"{file} handles {key}, which the keys page doesn't list under {string.Join(" or ", where)}.");
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new KeysOutOfStepException("The keys page (tools/Kerf.Swarf.Docs/Keys.cs) is out of step with the code:\n  " +
+                                                string.Join("\n  ", missing.Distinct()));
+        }
+
+        return text.ToString();
+    }
+
+    private static string[] Split(string keys) => keys.Split(" or ", StringSplitOptions.TrimEntries);
+
+    private static string Bold(string keys) => string.Join(" or ", Split(keys).Select(k => $"**{k.Replace("|", "\\|", StringComparison.Ordinal)}**"));
+
+    /// <summary>Where the keys a file handles work: the page's sections they must be in, or null for a file the page
+    /// doesn't know (a new key handler), which fails the build until it's added here.</summary>
+    private static string[]? SectionsFor(string file) => Path.GetFileName(file) switch
+    {
+        "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view"],
+        "MainView.cs" or "GraphPanel.Naming.cs" or "GraphPanel.Push.cs" => ["In the graph"],
+        "Palette.cs" => ["In the palette"],
+        "ProblemsPanel.cs" => ["In the problems list"],
+        "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
+        _ => null,
+    };
+
+    private static readonly Regex Tuple = new(@"\((?<keys>Key\.\w+(?:\s+or\s+Key\.\w+)*),\s*(?<ctrl>[^,]+),\s*(?<shift>[^,]+),\s*(?<alt>[^,]+),\s*(?<typing>[^)]+)\)", RegexOptions.Compiled);
+
+    private static readonly Regex AnyKey = new(@"(?<![\w])(?:Avalonia\.Input\.)?Key\.(?<key>\w+)", RegexOptions.Compiled);
+
+    /// <summary>Each key the handlers under <paramref name="source"/> act on, as the page writes it ("Ctrl+Shift+S"),
+    /// with whether it's sketch mode's. MainView's switch says its modifiers in each case's tuple (key, ctrl, shift, alt,
+    /// typing): true needs it, a variable takes it either way, so both are listed. Elsewhere a key is listed on its own.</summary>
+    private static IEnumerable<(string File, string Key, bool Sketching)> Handled(string source)
+    {
+        var names = Enum.GetNames<Avalonia.Input.Key>().ToHashSet();
+        foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var code = File.ReadAllText(file);
+            if (!code.Contains("KeyEventArgs", StringComparison.Ordinal) && !code.Contains("KeyDown", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var relative = Path.GetRelativePath(Path.GetDirectoryName(source)!, file).Replace('\\', '/');
+            foreach (var line in code.Split('\n'))
+            {
+                var tuples = Tuple.Matches(line);
+                if (tuples.Count > 0)
+                {
+                    var sketching = Regex.IsMatch(line, @"when\s+sketching\b");
+                    foreach (Match t in tuples)
+                    {
+                        foreach (var key in t.Groups["keys"].Value.Split(" or ", StringSplitOptions.TrimEntries).Select(k => k["Key.".Length..]))
+                        {
+                            foreach (var shift in Either(t.Groups["shift"].Value))
+                            {
+                                var label = (Needs(t.Groups["ctrl"].Value) ? "Ctrl+" : "") + (Needs(t.Groups["alt"].Value) ? "Alt+" : "") +
+                                            (shift ? "Shift+" : "") + Label(key);
+                                yield return (relative, label, sketching);
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
+                foreach (Match m in AnyKey.Matches(line))
+                {
+                    var key = m.Groups["key"].Value;
+                    if (names.Contains(key))
+                    {
+                        yield return (relative, Label(key), false);
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool Needs(string flag) => flag.Trim() == "true";
+
+    private static IEnumerable<bool> Either(string flag) => flag.Trim() switch
+    {
+        "true" => [true],
+        "false" or "_" => [false],
+        _ => [false, true], // a variable: the case acts with Shift or without
+    };
+
+    /// <summary>A key as the page writes it.</summary>
+    private static string Label(string key) => key switch
+    {
+        "Escape" => "Esc",
+        "Back" => "Backspace",
+        "Return" => "Enter",
+        "OemQuotes" => "'",
+        "OemOpenBrackets" => "[",
+        "OemCloseBrackets" => "]",
+        "LeftShift" or "RightShift" => "Shift",
+        "D5" or "NumPad5" => "5",
+        _ => key,
+    };
+}
+
+/// <summary>The keys page and the code disagree: the message says how.</summary>
+public sealed class KeysOutOfStepException(string message) : Exception(message);

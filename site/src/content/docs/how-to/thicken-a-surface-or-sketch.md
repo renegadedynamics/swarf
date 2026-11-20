@@ -10,7 +10,7 @@ solid's faces, curved ones included.
 
 ## A sketch made a plate
 
-1. Add a sketch, such as a **Rectangle** from the palette (**Ctrl+K**), its `width` 40 mm and `height` 30 mm.
+1. Add a sketch, such as a **Rectangle** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), its `width` 40 mm and `height` 30 mm.
 2. Add a **Thicken**. A new Thicken node selects the top faces of the node before it, which for a flat sketch is all of it.
 3. Set Thickness, say 2 mm, and choose a Direction:
    - **Out**: up from the sketch, along its normal (the sketch's Z).
@@ -43,8 +43,7 @@ to 6 mm.
   check the selector after a change above.
 - **"The thickening doesn't touch the target: the result is 2 separate solids"** (a warning, with Join): the target is
   the wrong solid, or the faces aren't on it.
-- **Thickening a curved face inwards, keep the thickness less than its radius.** A cylinder of radius 5 mm thickened
-  6 mm in has nothing left to fill; Swarf 0.1 doesn't yet warn about this, so check the result's volume in the
-  inspector.
+- **"The faces couldn't be thickened by 6 mm":** thickening a curved face inwards, keep the thickness less than its
+  radius. A cylinder of radius 5 mm thickened 6 mm in has nothing left to fill, so it fails, saying so.
 
 The [Thicken reference](/swarf/reference/operations/features/op-thicken/) lists every parameter.
