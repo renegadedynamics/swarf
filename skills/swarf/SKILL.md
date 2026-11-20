@@ -73,7 +73,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `yes`, `no` | yes or no |
 | `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
 | `XY`, `XY + 5 mm`, `XZ - 2 mm` | a plane: a standard one, moved along its normal; or `@plane1`, or a selector of one flat face |
-| `Z`, `X` | an axis through the origin; or `@axis1`, or a selector of one straight edge or one round face |
+| `Z`, `X`, `Z through (10 mm, 0 mm, 0 mm)` | an axis through the origin, or moved through a point; or `@axis1`, or a selector of one straight edge or one round face |
 | `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
 | `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
@@ -212,6 +212,9 @@ radius left = 8 mm                            # or a value written here
   `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,
   `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle` and `sketch.place` take one: `op.mirror plane=faces(@part:
   .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
+  A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
+  for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
+  negative angle (Rotate, Revolve and Pattern round a circle all take one).
 - **Join, cut or intersect in the same node:** `op.extrude`, `op.extrude-sketch` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

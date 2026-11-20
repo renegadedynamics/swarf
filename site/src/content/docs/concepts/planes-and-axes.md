@@ -37,6 +37,19 @@ Several operations work about a plane or an axis: [Mirror](/swarf/reference/oper
   [Axis through a point](/swarf/reference/operations/planes-and-axes/axis-through/), which moves an axis, keeping its
   direction, to pass through a point.
 
+### Which way an axis points
+
+A turn about an axis goes anticlockwise, seen from the axis's tip, for a positive angle. X, Y and Z point along +X, +Y
+and +Z. An axis taken from an edge or a round face points by one rule, never by how the model happened to be built (a
+hole drilled down and one drilled up have the same axis):
+
+- **up**, the way along the line that climbs (+Z);
+- for a level line, **towards +X**;
+- for a line along Y, **towards +Y**.
+
+The inspector says which way: "the axis of the cylinder face of bore, pointing up (+Z)". To turn the other way, give a
+negative angle: Rotate, Revolve and Pattern round a circle all take one.
+
 What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
 circle's edge where an axis goes, a flat face where an axis goes.
 
@@ -53,8 +66,10 @@ gives every face the same frame, by one rule, so a sketch lands where you expect
 
 So a box's top, front and right faces are XY, XZ and YZ, moved out to the faces. Making the face bigger or smaller, or
 rounding its edges, doesn't move its frame: only moving the face's plane does. A face tilted a little stays on the
-first rule; the frame changes rule only where a face crosses 45°, and if a change upstream makes it do that, the
-selector of the face warns that its frame has turned.
+first rule; the frame changes rule only where a face crosses 45°. A face at 45° itself, such as a chamfer's, is taken
+as nearer flat, so resizing the chamfer never turns a sketch on it. If a change upstream makes a face cross 45°, the
+selector of the face warns that its frame has turned; if it makes the face face another way (flipped over, or tipped by
+more than 30°), it warns of that.
 
 For a sketch at the face's own centre instead, put a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/)
 with its Origin at **The face's centre** between them.

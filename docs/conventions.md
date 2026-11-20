@@ -510,6 +510,24 @@ A face stands for a plane by **one frame**, Swarf's (C20), and the C# export wri
 `FaceAxis`, `AxisThrough`; `Planes.ExportedCode`, C9). A plane reads `XY + 5 mm` where it is a standard one moved along
 its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm`.
 
+- **The literals' keys are upper case, a stated exception.** Every other key Swarf stores is lower case and hyphenated
+  (C11's choice keys); a plane's and an axis's are `XY`, `XZ`, `YZ`, `X`, `Y` and `Z`, as Kerf names them (`Plane.XY`,
+  `Axis.Z`) and as D10 writes them. They are literals of their own kind, not choices, so C11's rule doesn't reach them;
+  the file refuses any other spelling (`xy`, `-Z`), and the tools read either case and write upper case.
+- **An axis taken from geometry points one stated way** (`Planes.Pointed`), never the way the model's history built it:
+  of the two ways along the line, the one going up (+Z); for a level line (within 1e-9), the one towards +X; failing
+  that, +Y. So a hole drilled down and one drilled up, a cylinder and its mirror image, and an edge whichever way its
+  curve runs, give the same axis. A positive angle turns anticlockwise seen from the axis's tip, as about X, Y and Z;
+  Rotate, Revolve and Pattern round a circle take a negative angle for the other way (Revolve's and the pattern's
+  from −360° to 360°, not 0). No axis Swarf makes points along −X, −Y or −Z, and none is written so: an axis reads
+  `Z`, `Z through (5, 0, 0) mm` or in words, and the inspector says which way a derived one points ("the axis of the
+  cylinder face of bore, pointing up (+Z)"). The export's `Pointed` helper does the same.
+- **What the tools print of a plane or an axis, they read back to the same argument:** `XY - (1 mm + 2 mm)`, `work + 3
+  mm` (a node by its bare name, as they print it, or `@work`), `faces(@block: .GroupBy(Axis.X).Last())` (in the tools'
+  text a plane's or an axis's selector is written as they read it; the graph's row says it in words), and `Z through
+  (10 mm, 0 mm, 0 mm)`, an inline `axis.through`, which also reads as an axis's result shows it, `Z through (10, 0, 0)
+  mm`.
+
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
 
@@ -534,7 +552,8 @@ lists operations of its own. A function defined in a sheet registers like any ot
   changing any file, and Text's "Center" is now shown "Centre". `OnlyWhen` names options by key. The registry refuses
   a key that isn't lower case and hyphenated, a key or name used twice, and a default or an `OnlyWhen` that isn't one
   of the keys, so a wrong key fails when Swarf starts, not in a maker's file. (A choice still can't be driven by
-  another node: that half of D15 comes later.)
+  another node: that half of D15 comes later.) The one stated exception is a plane's and an axis's literal (`XY`,
+  `Z`): upper case, as Kerf names them, since they are values of their own kind, not choices (C10).
 - **Every operation is at version 1** again, the selectors' version 2 included, and the code for older versions has
   gone. A version rises only from 1.0, when an operation's meaning changes, with a migration (C13).
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the input a new node fills from the node before is the operation's **lead**
@@ -1058,14 +1077,17 @@ sketch and a plane (C10), which may be a standard plane moved along its normal, 
 replaces the bullet "Planes" above: an offset is a plane's Distance (`XY + 5 mm`), and a face is no longer placed at its
 centre, turned as Kerf chooses. **A face's frame** (`Planes.FrameOf`, one function in Core) is the plane Swarf gives Kerf
 wherever a face stands for one, never Kerf's `new Plane(face)`: its normal is the face's, out of the solid; its origin
-the model's origin dropped onto the plane; on a face nearer flat than upright (|n · Z| ≥ cos 45°) X is the model's X
+the model's origin dropped onto the plane; on a face nearer flat than upright (|n · Z| ≥ cos 45°, less 1e-9, so a face
+at 45°, an ordinary chamfer, is always on this side, whatever its last bit and so whatever the chamfer's size) X is the model's X
 dropped onto the plane and Y = n × X, and on any other Y is the model's Z dropped onto the plane and X = Y × n. A box's
 top, front and right faces are XY, XZ and YZ moved along their normals; every side face stands upright; resizing or
 filleting a face doesn't move its frame, only moving its plane does; there is no knife-edge at a level or upright face,
 and the frame changes rule only where a face crosses 45°. **A frame that turns warns:** a selection of one flat face
 remembers its frame's X and normal with what it selected when made (`fx`, `fn` in the fingerprint, until F5 gives
-`expect` its own form); if, after the old frame is carried onto the new normal by the smallest turn, X has turned by more
-than 30°, the selector warns as any changed selection does. So **sketches placed on faces land differently** from
+`expect` its own form). If the normal has turned by more than 30° (the face flipped over, or tipped), the selector warns
+that the face now faces another way; otherwise, if after the old frame is carried onto the new normal by the smallest
+turn X has turned by more than 30°, it warns that the frame has turned in its plane; either as any changed selection
+does. So **sketches placed on faces land differently** from
 before: over the model's origin, not the face's centre, which Plane of a face's `centre` origin gives where wanted.
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude

@@ -141,8 +141,14 @@ how to use it all.
 - **A face stands for a plane by one rule,** Swarf's, the one Kerf is given: its normal out of the solid, its origin the
   model's origin dropped onto it, X along the model's X on a face nearer flat than upright, else Y up the model's Z. A
   box's top, front and right faces are XY, XZ and YZ; every side face stands upright; a face that is resized doesn't
-  move it. A selection of one flat face remembers its frame, and warns if the frame turns by more than 30° (a face
-  tilted past 45°, where the rule changes).
+  move it. A face at 45°, such as a chamfer's, always follows the first rule, so resizing a chamfer never turns a sketch
+  on it. A selection of one flat face remembers its frame, and warns if the frame turns by more than 30° (a face
+  tilted past 45°, where the rule changes), or if the face now faces another way (flipped over, or tipped).
+- **An axis from an edge or a round face points one stated way:** up (+Z); for a level one, towards +X; else +Y; never
+  the way the model happened to be built, so a hole drilled down and one drilled up turn a part the same way. A positive
+  angle turns anticlockwise seen from the axis's tip, and the inspector says which way the axis points ("the axis of the
+  cylinder face of bore, pointing up (+Z)"). For the other way, give a negative angle: Revolve and Pattern round a
+  circle now take one too, from −360° to 360°.
 - **Place on a plane and Place on a face are one Place** (`sketch.place`), taking a sketch and a plane, which may be a
   face. **Sketches placed on faces land differently:** by the rule above, so a sketch drawn about the origin sits over
   the model's origin, not at the face's centre, and a sketch on a side face stands upright. For the face's centre, use
@@ -150,7 +156,9 @@ how to use it all.
   middle, 1.6 mm from where it was; the part is otherwise the same.
 - The inspector has a plane editor and an axis editor: what is set in words ("XY, 5 mm up", "the top face of plate"),
   a list of standard ones, faces, edges and nodes, a plane's distance along its normal, and what it refuses. The
-  assistants read and write planes as `XY`, `XY + 5 mm` or a selector, and axes as `Z` or a selector. The C# export
+  assistants read and write planes as `XY`, `XY + 5 mm` or a selector, and axes as `Z`, `Z through (10 mm, 0 mm, 0 mm)`
+  or a selector, and read back whatever they print. Choosing "picked in the view" waits for a pick, saying what to
+  pick, rather than starting with a guess that is at once an error. The C# export
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
 
