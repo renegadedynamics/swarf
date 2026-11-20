@@ -171,23 +171,49 @@ nodes of a group or a sketch keep their names, which belong to the group or sket
 inside an If or a loop share the names around them, so each takes its next free number too. A parameter's copy is a
 parameter.
 
+## Cut, copy and paste
+
+**Ctrl+C** (**Cmd+C** on a Mac) copies the selected node, with everything in its blocks; **Ctrl+X** copies it and then
+deletes it, as **Delete** would (asked first if others use it); **Ctrl+V** pastes a copy after the selected node. A
+paste is a duplicate made somewhere else: every node in it is new, whatever referred to a node inside it refers to
+that node's copy, and nothing uses it until you give it to a node. A name free where it lands is kept, so a node cut
+and pasted keeps its name; a name already taken there takes its next free number.
+
+What the copy used from outside it stays where it can still be seen from its new place. What can't be seen there (a
+node below it, a node inside another's block, or, pasted into another graph you've opened since, a node that isn't in
+it) is taken away, and Swarf says so: "1 input is missing, as what it used can't be seen where it was pasted: box2's
+height." That input then says what it needs, never using a default in its place.
+
 ## Moving nodes
 
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
-changes what any node uses, so the model stays exactly as it was. Instead, what has to move with the node comes too:
-going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes that use it; and the
-nodes joined to it by the rail come either way.
+changes what any node uses: every input stays as it was. A node can't sit above what it uses, so what has to move
+with it comes too: going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes
+that use it. The rail is only a picture of which nodes work on the one before: put a node between two that it joins,
+and the rail between them goes while the lower node's input stays what it was, now named in its row.
 
-Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to move the node **on its own**, one place. A node that worked
-on the node before it then works on whichever node is before it now: its input is changed to that node, so results may
-change. If any would, Swarf asks first, naming them; tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette
-turns the question back on. If nothing changes, it just moves.
+What a block gives is its last node (an If's branch, a loop's body, a function), its last shape (a group), or its
+items in order (a list). A move that changes that asks first, naming it: "Move box2? test's then branch will give
+eased instead."
+
+**Splicing.** Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to **splice** the node instead: take it out of
+its chain and put it into the chain where it lands. Taken out, what used it is handed what it worked on, as deleting
+it would; put in, it works on the node before its new place, and takes that node's place for everything below it, as
+adding it there would. Swarf asks first, naming every input that changes:
+
+> Splice fillet1? fillet1 will round plate; cut1 will cut from fillet1.
+
+Tick **Don't ask again** if you'd rather it didn't, and **Ask again before surprises** in the palette turns the question
+back on; then what changed is said afterwards instead. Only a node that carries a shape on (a Fillet, a Move, a Cut,
+an Extrude that joins) can be spliced; a Box or a Number has nothing to hand on, and Swarf says so. Nor can a node be
+spliced where nothing above it gives what it works on.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a
 little push to get past each node. While you drag, the nodes it's related to are tinted: **purple** for the nodes
 joined to it by the rail, **blue** for what else it uses, **green** for what uses it, fainter when that's through
-other nodes. If it can't go further, the node in the way turns red and a note at the bottom says why.
+other nodes. A block whose result would change turns **amber**, and Swarf asks about it when you let go. If it can't
+go further, the node in the way turns red and a note at the bottom says why.
 
 - **Into a block:** pushing past an expanded node takes it inside. To go into a collapsed one, move the pointer over
   the output column and hold it there for a moment: it opens, and the next push goes in. If you go past instead, it
@@ -199,21 +225,19 @@ other nodes. If it can't go further, the node in the way turns red and a note at
 - **Long runs fold** while you drag, to their first and last nodes and a row saying how many are between, so what you
   hold stays small. The legend under the graph says what each colour means.
 
-Dragged into a group, the nodes that come with it go in too. Hold **Shift** while dragging (you can press or let go
-of it at any point) to move the node **on its own**: nodes that would take a different input turn **amber**, and
-Swarf asks about them when you let go. Any other reference still can't end up below what it names, so that's where
-it stops, in red.
+Hold **Shift** while dragging (you can press or let go of it at any point) to splice the node where you let go: the
+nodes whose input would change turn **amber**, and Swarf asks about them when you let go.
 
 **Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
-to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to move it
-on its own. References keep working: a node moved into a group is reached from outside as
-`group.node` (Swarf names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain
-again. Moving into or out of a list, an if or a loop changes what that node makes, so it's refused unless you hold
-**Shift** to move it on its own. Inside an if or a loop there's no way to reach a node from outside, so nodes
-outside that used it use the if's or the loop's output instead, which Swarf asks about first.
+to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to splice it
+in or out instead. References keep working: a node moved into a group is reached from outside as `group.node` (Swarf
+names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain again. Inside an
+If or a loop there's no way to reach a node from outside, so a plain move that would leave a node outside unable to
+reach it is refused, saying which; splice it in instead, and what used it is handed what it worked on.
 
-No move can put a node below a node that uses it from further away: that would leave the graph unable to work out, so
-it's refused whichever keys you use.
+No move ever leaves a node using something it can't see: a node below it, a node inside another's block, or a loop's
+count outside that loop. Such a move is refused, saying why, whichever keys you use, and a file holding such a
+reference is refused on opening.
 
 ## Names and references
 

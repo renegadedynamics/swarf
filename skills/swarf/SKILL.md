@@ -50,7 +50,10 @@ with no name by its place, `node 3`), so check each node works on what you meant
     size.` A missing input never falls back to a default: it fails (`Radius needs a length: size was deleted.`) until
     you `swarf set` it. Nothing is asked.
   - **The last node of a block is its owner's result** (an if's branch, a loop's body, a function, a group's shape),
-    so adding, deleting or duplicating it says what the owner now gives.
+    so adding, deleting, duplicating or moving it says what the owner now gives.
+- **`move`** (up, down, in, out) **never changes an input**: what the node uses comes up with it and what uses it goes
+  down with it, and the reply says `No input changed. Moved with it: …`. A move that can't keep every input (into an
+  if or a loop, past what it uses) is refused, saying why. To change what a node uses, `swarf set` it.
 - **`duplicate`** copies a node with its blocks, directly below it; references inside the copy point inside the copy,
   and nothing uses the copy until you `set` an input to it.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes

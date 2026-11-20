@@ -50,7 +50,7 @@ how to use it all.
   or a loop, a new extrusion, hole or other feature is joined to what the block works on (in a loop, each pass's
   result), not to the solid the first pass started from. The inspector always names an input, with an arrow at the node before:
   "The node above" is no longer in its lists. A reference to the node directly before now counts as joined however it
-  was made, so such nodes move together, and moved on their own (Shift) follow the new order, asked first as before.
+  was made, and the rail joins them.
 - **Adding a step says what it took over.** A new node is given the nearest node above it that gives what it takes: a
   Number or a selector node in the way is stepped over, the first node of a group looks above the group, and one in a
   function's body takes the function's first input. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude
@@ -73,6 +73,28 @@ how to use it all.
   **removing a function's input is said,** naming each use and call, and asked first where a call gives it.
 - **A sketch dimension driven by a deleted number fails, naming it,** where it went on solving with one more degree of
   freedom.
+- **A move never changes what a node uses.** Alt+Up, Alt+Down, Alt+Right, Alt+Left and dragging keep every input as it
+  was: what a node uses comes up with it and what uses it goes down with it, worked out from what each node really
+  uses. Nodes joined by the rail no longer move as one; the rail is a picture of the references, and a node put
+  between two of them leaves the lower one's input as it was, now named in its row. A first node that works on what its
+  block starts from is no longer held first. A move that changes what a block gives (an if's branch, a loop's body, a
+  function, a group's shape, a list's items) is asked first: "Move box2? test's then branch will give eased instead."
+  (Until now such moves were refused without Shift, and a group's shape changed with no word.)
+- **Shift splices.** In place of moving a node on its own, re-linking whatever worked on the node before, Shift takes
+  the node out of its chain as deleting it would (what used it is handed what it worked on) and puts it in where it
+  lands as adding it there would (it works on the node before its new place and takes that node's place below). It is
+  asked first, naming every input that changes: "Splice fillet1? fillet1 will round plate; cut1 will cut from fillet1."
+  Only a node that carries a shape on can be spliced. A splice to the top of a block no longer removes an If's or a
+  loop's From in silence.
+- **Cut, copy and paste:** Ctrl+X, Ctrl+C and Ctrl+V (Cmd on a Mac) cut, copy and paste a node with its blocks, within
+  a graph or into another opened since. A paste is a duplicate: new ids, references inside it pointing inside it, and a
+  name kept where it's free. What it used that can't be seen where it lands is taken away and said ("1 input is
+  missing, as what it used can't be seen where it was pasted: box2's height"); such an input's error says so, not that
+  something was deleted.
+- **No node can use what it can't see.** No move, splice or paste leaves a reference to a node below its user, inside
+  another node's block, or a loop's count outside that loop, and a file holding one is refused on opening, naming where.
+- **The assistants' `move` never changes an input.** Its reply says "No input changed." and lists what moved with it;
+  to change an input, an assistant sets it.
 - **No edit can leave a graph that can't be saved.** Swarf checks each edit before making it, and an assistant's
   `input(name)` outside a function, or for an input its function hasn't got, is refused saying which inputs there are.
 - **An input whose node was deleted says what it was,** and never falls back to its default: a box whose length was
@@ -155,18 +177,16 @@ how to use it all.
 ### Exploring a large graph
 
 - **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
-  going up it collects what it uses, going down it pushes along what uses it, and nodes joined to it, each working on
-  the one before, come too. Add Shift to move it on its own, re-linking: nodes that work on the node before them work
-  on the new one, after a question naming them (none if nothing changes). No move can put a node below one that uses it
-  by name. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
+  going up it collects what it uses, going down it pushes along what uses it. Add Shift to splice it instead (see
+  "Shift splices" above), after a question naming what changes. No move can put a node below one that uses it. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
   Nodes can be **dragged** too, into and out of blocks, with the same keys held.
 - **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,
   whatever has to come with it comes along, and the nodes it's related to are tinted (what it uses, what uses it, and
   what's joined to it). Pushing back puts things back where they were; letting go on the Cancel strip
   at the left edge, or Esc, cancels. A collapsed node opens if you hold the pointer over its output column for a
   moment.
-- **Shift moves a node on its own,** dragging or with Alt and the arrows, re-linking as needed: while dragging, the
-  nodes that would take a different input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
+- **Shift splices a node,** dragging or with Alt and the arrows: while dragging, the nodes that would take a different
+  input turn amber, and you're asked about them on release. Ctrl (Cmd) is no longer
   needed to move anything. Shift can be pressed or let go mid-drag.
 - **A sketch's drawing is nodes.** Constrained sketch is now **Sketch**, and its lines, arcs, circles and points,
   each constraint and each dimension are nodes under it, with any numbers its dimensions use. A new sketch starts
@@ -191,7 +211,7 @@ how to use it all.
 - **`parent` and `root` in references.** Inside a group, a name the group's own nodes hide is written `parent.body`
   (one group out) or `root.body` (the top of the graph), wherever it shows; assistants and the command line can write
   them too. `parent` and `root` can no longer be names.
-- **Runs show.** Nodes each working on the one before, which always move together, are joined by a rail in the graph's gutter.
+- **Runs show.** Nodes each working on the one before are joined by a rail in the graph's gutter.
   While dragging, each run is drawn as one card, and long runs fold to their ends; the graph scrolls to keep two rows
   in sight beyond what you hold, and the legend explains the colours.
 - **Move nodes into and out of blocks** with Alt+Right and Alt+Left, references kept working: a node moved into a
