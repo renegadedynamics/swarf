@@ -338,7 +338,10 @@ public sealed class RecoveryEdgeTests : IDisposable
         store.BeforeMove = () =>
         {
             File.WriteAllText(Path.Combine(folder!, "ready"), "");
-            Thread.Sleep(Timeout.Infinite);
+            // Killed here, at once, by the test that started it. Not waiting for ever, so a test that stopped before
+            // killing it (a failure, a cancelled run) can't leave it behind for good; ending this way moves nothing.
+            Thread.Sleep(TimeSpan.FromMinutes(5));
+            throw new TimeoutException("Never killed: the test that started this one must have stopped.");
         };
         store.Write(key, "second");
     }
@@ -354,21 +357,55 @@ public sealed class RecoveryEdgeTests : IDisposable
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
         };
         start.Environment[ChildFolder] = _folder;
-        using var child = System.Diagnostics.Process.Start(start)!;
-        var ready = Path.Combine(_folder, "ready");
-        var deadline = DateTime.UtcNow.AddSeconds(90);
-        while (!File.Exists(ready))
+        using var child = new System.Diagnostics.Process { StartInfo = start };
+        // Read as it comes, never at the end: a child whose output filled the pipe would block, and reading to the end
+        // of a child that's still running never finishes.
+        var said = new StringBuilder();
+        void Said(object _, System.Diagnostics.DataReceivedEventArgs e)
         {
-            if (child.HasExited || DateTime.UtcNow > deadline)
+            lock (said)
             {
-                throw new Xunit.Sdk.XunitException($"The child didn't get to the move: {await child.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken)}");
+                said.AppendLine(e.Data);
             }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
         }
 
-        child.Kill(entireProcessTree: true);
-        await child.WaitForExitAsync(TestContext.Current.CancellationToken);
+        child.OutputDataReceived += Said;
+        child.ErrorDataReceived += Said;
+        child.Start();
+        child.BeginOutputReadLine();
+        child.BeginErrorReadLine();
+        try
+        {
+            // The child says when it's between the write and the move; the time limit is only so that a child that
+            // never gets there fails the test rather than hanging it (starting a test host takes seconds, not minutes).
+            var ready = Path.Combine(_folder, "ready");
+            var waiting = System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(ready))
+            {
+                if (child.HasExited || waiting.Elapsed > TimeSpan.FromSeconds(90))
+                {
+                    string output;
+                    lock (said)
+                    {
+                        output = said.ToString();
+                    }
+
+                    throw new Xunit.Sdk.XunitException($"The child didn't get to the move: {output}");
+                }
+
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            // Killed whatever happened above, so this test never leaves a process behind.
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+            }
+
+            await child.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
 
         // The copy is the first, whole; the second's temporary file is left, and goes as the next run starts, which
         // offers the first (the system let go of the killed run's lock).
