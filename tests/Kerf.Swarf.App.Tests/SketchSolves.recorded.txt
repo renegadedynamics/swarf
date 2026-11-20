@@ -396,7 +396,7 @@ left geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." 
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #1 where []
 results for 13 nodes
 == starter Rectangle: sketch 1
-sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(20, -10, 0), length=40 Length, start=(-20, -10, 0)}, height=20 Length, left={end=(-20, -10, 0), length=20 Length, start=(-20, 10, 0)}, right={end=(20, 10, 0), length=20 Length, start=(20, -10, 0)}, top={end=(-20, 10, 0), length=40 Length, start=(20, 10, 0)}, width=40 Length]
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(20, -10, 0), length=40 Length, start=(-20, -10, 0)}, centre={at=(0, 0, 0)}, height=20 Length, left={end=(-20, -10, 0), length=20 Length, start=(-20, 10, 0)}, right={end=(20, 10, 0), length=20 Length, start=(20, -10, 0)}, top={end=(-20, 10, 0), length=40 Length, start=(20, 10, 0)}, width=40 Length]
 bottom geometry.line: {end=(20, -10, 0), length=40 Length, start=(-20, -10, 0)}
 right geometry.line: {end=(20, 10, 0), length=20 Length, start=(20, -10, 0)}
 top geometry.line: {end=(-20, 10, 0), length=40 Length, start=(20, 10, 0)}
@@ -409,10 +409,12 @@ left geometry.line: {end=(-20, -10, 0), length=20 Length, start=(-20, 10, 0)}
 - constraint.horizontal: True
 - constraint.vertical: True
 - constraint.vertical: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 width dimension.length: 40 Length
 height dimension.length: 20 Length
-results for 15 nodes
+results for 17 nodes
 == starter Circle: sketch 1
 sketch: sketch 1 faces, 1 edges, area 314.1592653589793, "sketch, 1 face, 314.1593 mm²" parts [circle={center=(0, 0, 0), radius=10 Length}, diameter=20 Length]
 circle geometry.circle: {center=(0, 0, 0), radius=10 Length}
@@ -450,7 +452,7 @@ side6 geometry.line: {end=(-9.999999999999998, -17.320508075688775, 0), length=2
 radius dimension.radius: 20 Length
 results for 27 nodes
 == starter Slot: sketch 1
-sketch: sketch 1 faces, 4 edges, area 841.0619298297468, "sketch, 1 face, 841.0619 mm²" parts [bottom={end=(-20, -8, 0), length=40 Length, start=(20, -8, 0)}, centres=40 Length, left={angle=180 Angle, center=(-20, 0, 0), end=(-20, -8, 0), radius=8 Length, start=(-20, 8, 0)}, radius=8 Length, right={angle=180 Angle, center=(20, 0, 0), end=(20, 8, 0), radius=8 Length, start=(20, -8, 0)}, top={end=(20, 8, 0), length=40 Length, start=(-20, 8, 0)}]
+sketch: sketch 1 faces, 4 edges, area 841.0619298297468, "sketch, 1 face, 841.0619 mm²" parts [bottom={end=(-20, -8, 0), length=40 Length, start=(20, -8, 0)}, centre={at=(0, 0, 0)}, centres=40 Length, left={angle=180 Angle, center=(-20, 0, 0), end=(-20, -8, 0), radius=8 Length, start=(-20, 8, 0)}, radius=8 Length, right={angle=180 Angle, center=(20, 0, 0), end=(20, 8, 0), radius=8 Length, start=(20, -8, 0)}, top={end=(20, 8, 0), length=40 Length, start=(-20, 8, 0)}]
 top geometry.line: {end=(20, 8, 0), length=40 Length, start=(-20, 8, 0)}
 right geometry.arc: {angle=180 Angle, center=(20, 0, 0), end=(20, 8, 0), radius=8 Length, start=(20, -8, 0)}
 bottom geometry.line: {end=(-20, -8, 0), length=40 Length, start=(20, -8, 0)}
@@ -464,13 +466,15 @@ left geometry.arc: {angle=180 Angle, center=(-20, 0, 0), end=(-20, -8, 0), radiu
 - constraint.tangent: True
 - constraint.tangent: True
 - constraint.equal: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 - constraint.horizontal: True
 centres dimension.distance: 40 Length
 radius dimension.radius: 8 Length
-results for 17 nodes
+results for 19 nodes
 == starter Rounded rectangle: sketch 1
-sketch: sketch 1 faces, 8 edges, area 786.265482457437, "sketch, 1 face, 786.2655 mm²" parts [bottom={end=(16, -10, 0), length=32 Length, start=(-16, -10, 0)}, corner1={angle=90 Angle, center=(16, -6, 0), end=(20, -6, 0), radius=4 Length, start=(16, -10, 0)}, corner2={angle=90 Angle, center=(16, 6, 0), end=(16, 10, 0), radius=4 Length, start=(20, 6, 0)}, corner3={angle=90 Angle, center=(-16, 6, 0), end=(-20, 6, 0), radius=4 Length, start=(-16, 10, 0)}, corner4={angle=90 Angle, center=(-16, -6, 0), end=(-16, -10, 0), radius=4 Length, start=(-20, -6, 0)}, height=20 Length, left={end=(-20, -6, 0), length=12 Length, start=(-20, 6, 0)}, radius=4 Length, right={end=(20, 6, 0), length=12 Length, start=(20, -6, 0)}, top={end=(-16, 10, 0), length=32 Length, start=(16, 10, 0)}, width=40 Length]
+sketch: sketch 1 faces, 8 edges, area 786.265482457437, "sketch, 1 face, 786.2655 mm²" parts [bottom={end=(16, -10, 0), length=32 Length, start=(-16, -10, 0)}, centre={at=(0, 0, 0)}, corner1={angle=90 Angle, center=(16, -6, 0), end=(20, -6, 0), radius=4 Length, start=(16, -10, 0)}, corner2={angle=90 Angle, center=(16, 6, 0), end=(16, 10, 0), radius=4 Length, start=(20, 6, 0)}, corner3={angle=90 Angle, center=(-16, 6, 0), end=(-20, 6, 0), radius=4 Length, start=(-16, 10, 0)}, corner4={angle=90 Angle, center=(-16, -6, 0), end=(-16, -10, 0), radius=4 Length, start=(-20, -6, 0)}, height=20 Length, left={end=(-20, -6, 0), length=12 Length, start=(-20, 6, 0)}, radius=4 Length, right={end=(20, 6, 0), length=12 Length, start=(20, -6, 0)}, top={end=(-16, 10, 0), length=32 Length, start=(16, 10, 0)}, width=40 Length]
 bottom geometry.line: {end=(16, -10, 0), length=32 Length, start=(-16, -10, 0)}
 corner1 geometry.arc: {angle=90 Angle, center=(16, -6, 0), end=(20, -6, 0), radius=4 Length, start=(16, -10, 0)}
 right geometry.line: {end=(20, 6, 0), length=12 Length, start=(20, -6, 0)}
@@ -502,11 +506,13 @@ corner4 geometry.arc: {angle=90 Angle, center=(-16, -6, 0), end=(-16, -10, 0), r
 - constraint.equal: True
 - constraint.equal: True
 - constraint.equal: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 width dimension.distance: 40 Length
 height dimension.distance: 20 Length
 radius dimension.radius: 4 Length
-results for 35 nodes
+results for 37 nodes
 == starter Polygon, 3 sides: sketch 1
 sketch: sketch 1 faces, 3 edges, area 519.6152422706632, "sketch, 1 face, 519.6152 mm²" parts [radius=20 Length, rim={center=(-2.461324910380079E-26, 4.721539593735376E-26, 0), radius=20 Length}, side1={end=(17.32050807568877, -10.000000000000002, 0), length=34.64101615137754 Length, start=(-17.32050807568877, -10.000000000000002, 0)}, side2={end=(1.1226711603698282E-15, 20, 0), length=34.64101615137755 Length, start=(17.32050807568877, -10.000000000000002, 0)}, side3={end=(-17.32050807568877, -10.000000000000002, 0), length=34.64101615137755 Length, start=(1.1226711603737697E-15, 20, 0)}]
 rim geometry.circle: {center=(-2.461324910380079E-26, 4.721539593735376E-26, 0), radius=20 Length}
@@ -644,7 +650,7 @@ side12 geometry.line: {end=(-5.17638090205041, -19.318516525781366, 0), length=1
 radius dimension.radius: 20 Length
 results for 51 nodes
 == example sketched-link: outline
-sketch: sketch 1 faces, 4 edges, area 1314.1592653589794, "sketch, 1 face, 1314.1593 mm²" parts [bottom={end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}, centres=50 Length, left={angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radius=10 Length, start=(-25, 10, 0)}, radius=10 Length, right={angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}, top={end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}]
+sketch: sketch 1 faces, 4 edges, area 1314.1592653589794, "sketch, 1 face, 1314.1593 mm²" parts [bottom={end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}, centre={at=(0, 0, 0)}, centres=50 Length, left={angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radius=10 Length, start=(-25, 10, 0)}, radius=10 Length, right={angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}, top={end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}]
 top geometry.line: {end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}
 right geometry.arc: {angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}
 bottom geometry.line: {end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}
@@ -658,11 +664,13 @@ left geometry.arc: {angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radi
 - constraint.tangent: True
 - constraint.tangent: True
 - constraint.equal: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 - constraint.horizontal: True
 centres dimension.distance: 50 Length
 radius dimension.radius: 10 Length
-results for 17 nodes
+results for 19 nodes
 == example sketched-link: circle
 sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
 circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
@@ -670,7 +678,7 @@ circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
 diameter dimension.diameter: 10 Length
 results for 3 nodes
 == example sketched-link: boss
-sketch: sketch 1 faces, 8 edges, area 132.27433388230816, "sketch, 1 face, 132.2743 mm²" parts [bottom={end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}, corner1={angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}, corner2={angle=90 Angle, center=(4, 2, 0), end=(4, 5, 0), radius=3 Length, start=(7, 2, 0)}, corner3={angle=90 Angle, center=(-4, 2, 0), end=(-7, 2, 0), radius=3 Length, start=(-4, 5, 0)}, corner4={angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radius=3 Length, start=(-7, -2, 0)}, height=10 Length, left={end=(-7, -2, 0), length=4 Length, start=(-7, 2, 0)}, radius=3 Length, right={end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}, top={end=(-4, 5, 0), length=8 Length, start=(4, 5, 0)}, width=14 Length]
+sketch: sketch 1 faces, 8 edges, area 132.27433388230816, "sketch, 1 face, 132.2743 mm²" parts [bottom={end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}, centre={at=(1.0159072441108314E-58, 1.994184692713346E-58, 0)}, corner1={angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}, corner2={angle=90 Angle, center=(4, 2, 0), end=(4, 5, 0), radius=3 Length, start=(7, 2, 0)}, corner3={angle=90 Angle, center=(-4, 2, 0), end=(-7, 2, 0), radius=3 Length, start=(-4, 5, 0)}, corner4={angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radius=3 Length, start=(-7, -2, 0)}, height=10 Length, left={end=(-7, -2, 0), length=4 Length, start=(-7, 2, 0)}, radius=3 Length, right={end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}, top={end=(-4, 5, 0), length=8 Length, start=(4, 5, 0)}, width=14 Length]
 bottom geometry.line: {end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}
 corner1 geometry.arc: {angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}
 right geometry.line: {end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}
@@ -702,11 +710,13 @@ corner4 geometry.arc: {angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radi
 - constraint.equal: True
 - constraint.equal: True
 - constraint.equal: True
+centre geometry.point: {at=(1.0159072441108314E-58, 1.994184692713346E-58, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 width dimension.distance: 14 Length
 height dimension.distance: 10 Length
 radius dimension.radius: 3 Length
-results for 35 nodes
+results for 37 nodes
 == example constrained-link: outline
 sketch: sketch 1 faces, 4 edges, area 1001.0619298297468, "sketch, 1 face, 1001.0619 mm²" parts [bottom={end=(0, -8, 0), length=50 Length, start=(50, -8, 0)}, left={angle=180 Angle, center=(0, 0, 0), end=(0, -8, 0), radius=8 Length, start=(0, 8, 0)}, right={angle=180 Angle, center=(50, 0, 0), end=(50, 8, 0), radius=8 Length, start=(50, -8, 0)}, top={end=(50, 8, 0), length=50 Length, start=(0, 8, 0)}]
 top geometry.line: {end=(50, 8, 0), length=50 Length, start=(0, 8, 0)}
@@ -867,7 +877,7 @@ c geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "
 - constraint.perpendicular: error sketching.conflicting "The sketch's constraints can't all hold: angle1 and perpendicular1 conflict." try "Remove or change one of the constraints named, or make one of the dimensions driven." detail "The constraints 'angle1' and 'perpendicular1' conflict: they can't all hold. Where 'perpendicular1' holds, 'angle1' is 1.736 mm from holding and can't be brought nearer without breaking it; remove or change one of them." cause #4 where [sketch angle1, sketch perpendicular1]
 results for 5 nodes
 == kept 4/sketched-link.swarf: outline
-sketch: sketch 1 faces, 4 edges, area 1314.1592653589794, "sketch, 1 face, 1314.1593 mm²" parts [bottom={end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}, centres=50 Length, left={angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radius=10 Length, start=(-25, 10, 0)}, radius=10 Length, right={angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}, top={end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}]
+sketch: sketch 1 faces, 4 edges, area 1314.1592653589794, "sketch, 1 face, 1314.1593 mm²" parts [bottom={end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}, centre={at=(0, 0, 0)}, centres=50 Length, left={angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radius=10 Length, start=(-25, 10, 0)}, radius=10 Length, right={angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}, top={end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}]
 top geometry.line: {end=(25, 10, 0), length=50 Length, start=(-25, 10, 0)}
 right geometry.arc: {angle=180 Angle, center=(25, 0, 0), end=(25, 10, 0), radius=10 Length, start=(25, -10, 0)}
 bottom geometry.line: {end=(-25, -10, 0), length=50 Length, start=(25, -10, 0)}
@@ -881,11 +891,13 @@ left geometry.arc: {angle=180 Angle, center=(-25, 0, 0), end=(-25, -10, 0), radi
 - constraint.tangent: True
 - constraint.tangent: True
 - constraint.equal: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 - constraint.horizontal: True
 centres dimension.distance: 50 Length
 radius dimension.radius: 10 Length
-results for 17 nodes
+results for 19 nodes
 == kept 4/sketched-link.swarf: circle
 sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
 circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
@@ -893,7 +905,7 @@ circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
 diameter dimension.diameter: 10 Length
 results for 3 nodes
 == kept 4/sketched-link.swarf: boss
-sketch: sketch 1 faces, 8 edges, area 132.27433388230816, "sketch, 1 face, 132.2743 mm²" parts [bottom={end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}, corner1={angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}, corner2={angle=90 Angle, center=(4, 2, 0), end=(4, 5, 0), radius=3 Length, start=(7, 2, 0)}, corner3={angle=90 Angle, center=(-4, 2, 0), end=(-7, 2, 0), radius=3 Length, start=(-4, 5, 0)}, corner4={angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radius=3 Length, start=(-7, -2, 0)}, height=10 Length, left={end=(-7, -2, 0), length=4 Length, start=(-7, 2, 0)}, radius=3 Length, right={end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}, top={end=(-4, 5, 0), length=8 Length, start=(4, 5, 0)}, width=14 Length]
+sketch: sketch 1 faces, 8 edges, area 132.27433388230816, "sketch, 1 face, 132.2743 mm²" parts [bottom={end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}, centre={at=(1.0159072441108314E-58, 1.994184692713346E-58, 0)}, corner1={angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}, corner2={angle=90 Angle, center=(4, 2, 0), end=(4, 5, 0), radius=3 Length, start=(7, 2, 0)}, corner3={angle=90 Angle, center=(-4, 2, 0), end=(-7, 2, 0), radius=3 Length, start=(-4, 5, 0)}, corner4={angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radius=3 Length, start=(-7, -2, 0)}, height=10 Length, left={end=(-7, -2, 0), length=4 Length, start=(-7, 2, 0)}, radius=3 Length, right={end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}, top={end=(-4, 5, 0), length=8 Length, start=(4, 5, 0)}, width=14 Length]
 bottom geometry.line: {end=(4, -5, 0), length=8 Length, start=(-4, -5, 0)}
 corner1 geometry.arc: {angle=90 Angle, center=(4, -2, 0), end=(7, -2, 0), radius=3 Length, start=(4, -5, 0)}
 right geometry.line: {end=(7, 2, 0), length=4 Length, start=(7, -2, 0)}
@@ -925,11 +937,13 @@ corner4 geometry.arc: {angle=90 Angle, center=(-4, -2, 0), end=(-4, -5, 0), radi
 - constraint.equal: True
 - constraint.equal: True
 - constraint.equal: True
+centre geometry.point: {at=(1.0159072441108314E-58, 1.994184692713346E-58, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 width dimension.distance: 14 Length
 height dimension.distance: 10 Length
 radius dimension.radius: 3 Length
-results for 35 nodes
+results for 37 nodes
 == kept 4/forms/cut-two-sketches.swarf: sketch 1
 sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
 bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
@@ -1102,15 +1116,15 @@ results for 3 nodes
 sketch: sketch 0 faces, 0 edges, area 0, "an empty sketch" parts []
 results for 0 nodes
 == kept 4/forms/sketch-on-a-face.swarf: sketch 1
-sketch: sketch 1 faces, 8 edges, area 232.27433388230816, "sketch, 1 face, 232.2743 mm²" parts [bottom={end=(7.000000000000001, -6, 0), length=14.000000000000002 Length, start=(-7.000000000000001, -6, 0)}, corner1={angle=90 Angle, center=(7.000000000000001, -3, 0), end=(10, -3, 0), radius=3 Length, start=(7.000000000000001, -6, 0)}, corner2={angle=90 Angle, center=(7.000000000000001, 3, 0), end=(7.000000000000001, 6, 0), radius=2.999999999999999 Length, start=(10, 3, 0)}, corner3={angle=90 Angle, center=(-7.000000000000001, 3, 0), end=(-10.000000000000002, 3, 0), radius=3 Length, start=(-7.000000000000001, 6, 0)}, corner4={angle=90 Angle, center=(-7.000000000000001, -3, 0), end=(-7.000000000000001, -6, 0), radius=3.000000000000001 Length, start=(-10.000000000000002, -3, 0)}, height=12 Length, left={end=(-10.000000000000002, -3, 0), length=6 Length, start=(-10.000000000000002, 3, 0)}, radius=3 Length, right={end=(10, 3, 0), length=6 Length, start=(10, -3, 0)}, top={end=(-7.000000000000001, 6, 0), length=14.000000000000002 Length, start=(7.000000000000001, 6, 0)}, width=20 Length]
-bottom geometry.line: {end=(7.000000000000001, -6, 0), length=14.000000000000002 Length, start=(-7.000000000000001, -6, 0)}
-corner1 geometry.arc: {angle=90 Angle, center=(7.000000000000001, -3, 0), end=(10, -3, 0), radius=3 Length, start=(7.000000000000001, -6, 0)}
-right geometry.line: {end=(10, 3, 0), length=6 Length, start=(10, -3, 0)}
-corner2 geometry.arc: {angle=90 Angle, center=(7.000000000000001, 3, 0), end=(7.000000000000001, 6, 0), radius=2.999999999999999 Length, start=(10, 3, 0)}
+sketch: sketch 1 faces, 8 edges, area 232.27433388230816, "sketch, 1 face, 232.2743 mm²" parts [bottom={end=(7.000000000000001, -5.999999999999999, 0), length=14.000000000000002 Length, start=(-7.000000000000001, -5.999999999999999, 0)}, centre={at=(-1.4213865265227716E-26, 7.102342759866445E-27, 0)}, corner1={angle=90 Angle, center=(7.000000000000001, -2.9999999999999996, 0), end=(10, -2.9999999999999996, 0), radius=2.9999999999999996 Length, start=(7.000000000000001, -5.999999999999999, 0)}, corner2={angle=90 Angle, center=(7.000000000000001, 2.9999999999999996, 0), end=(7.000000000000001, 6, 0), radius=2.999999999999999 Length, start=(10, 2.9999999999999996, 0)}, corner3={angle=90 Angle, center=(-7.000000000000001, 2.9999999999999996, 0), end=(-10.000000000000002, 2.9999999999999996, 0), radius=3.0000000000000004 Length, start=(-7.000000000000001, 6, 0)}, corner4={angle=90 Angle, center=(-7.000000000000001, -2.9999999999999996, 0), end=(-7.000000000000001, -5.999999999999999, 0), radius=3.000000000000001 Length, start=(-10.000000000000002, -2.9999999999999996, 0)}, height=12 Length, left={end=(-10.000000000000002, -2.9999999999999996, 0), length=5.999999999999999 Length, start=(-10.000000000000002, 2.9999999999999996, 0)}, radius=2.9999999999999996 Length, right={end=(10, 2.9999999999999996, 0), length=5.999999999999999 Length, start=(10, -2.9999999999999996, 0)}, top={end=(-7.000000000000001, 6, 0), length=14.000000000000002 Length, start=(7.000000000000001, 6, 0)}, width=20 Length]
+bottom geometry.line: {end=(7.000000000000001, -5.999999999999999, 0), length=14.000000000000002 Length, start=(-7.000000000000001, -5.999999999999999, 0)}
+corner1 geometry.arc: {angle=90 Angle, center=(7.000000000000001, -2.9999999999999996, 0), end=(10, -2.9999999999999996, 0), radius=2.9999999999999996 Length, start=(7.000000000000001, -5.999999999999999, 0)}
+right geometry.line: {end=(10, 2.9999999999999996, 0), length=5.999999999999999 Length, start=(10, -2.9999999999999996, 0)}
+corner2 geometry.arc: {angle=90 Angle, center=(7.000000000000001, 2.9999999999999996, 0), end=(7.000000000000001, 6, 0), radius=2.999999999999999 Length, start=(10, 2.9999999999999996, 0)}
 top geometry.line: {end=(-7.000000000000001, 6, 0), length=14.000000000000002 Length, start=(7.000000000000001, 6, 0)}
-corner3 geometry.arc: {angle=90 Angle, center=(-7.000000000000001, 3, 0), end=(-10.000000000000002, 3, 0), radius=3 Length, start=(-7.000000000000001, 6, 0)}
-left geometry.line: {end=(-10.000000000000002, -3, 0), length=6 Length, start=(-10.000000000000002, 3, 0)}
-corner4 geometry.arc: {angle=90 Angle, center=(-7.000000000000001, -3, 0), end=(-7.000000000000001, -6, 0), radius=3.000000000000001 Length, start=(-10.000000000000002, -3, 0)}
+corner3 geometry.arc: {angle=90 Angle, center=(-7.000000000000001, 2.9999999999999996, 0), end=(-10.000000000000002, 2.9999999999999996, 0), radius=3.0000000000000004 Length, start=(-7.000000000000001, 6, 0)}
+left geometry.line: {end=(-10.000000000000002, -2.9999999999999996, 0), length=5.999999999999999 Length, start=(-10.000000000000002, 2.9999999999999996, 0)}
+corner4 geometry.arc: {angle=90 Angle, center=(-7.000000000000001, -2.9999999999999996, 0), end=(-7.000000000000001, -5.999999999999999, 0), radius=3.000000000000001 Length, start=(-10.000000000000002, -2.9999999999999996, 0)}
 - constraint.coincident: True
 - constraint.tangent: True
 - constraint.coincident: True
@@ -1134,11 +1148,13 @@ corner4 geometry.arc: {angle=90 Angle, center=(-7.000000000000001, -3, 0), end=(
 - constraint.equal: True
 - constraint.equal: True
 - constraint.equal: True
+centre geometry.point: {at=(-1.4213865265227716E-26, 7.102342759866445E-27, 0)}
+- constraint.coincident: True
 - constraint.symmetric: True
 width dimension.distance: 20 Length
 height dimension.distance: 12 Length
-radius dimension.radius: 3 Length
-results for 35 nodes
+radius dimension.radius: 2.9999999999999996 Length
+results for 37 nodes
 == kept 4/forms/sketch-with-its-origin-moved.swarf: sketch 1
 sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [c={center=(2.671034838794462E-58, 1.7804630117643026E-58, 0), radius=5 Length}]
 c geometry.circle: {center=(2.671034838794462E-58, 1.7804630117643026E-58, 0), radius=5 Length}

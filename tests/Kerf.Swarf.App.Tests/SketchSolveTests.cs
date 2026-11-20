@@ -364,8 +364,11 @@ public sealed partial class SketchSolveTests
     // The solves through the text form, recorded while both ways were in the code and agreed to the last bit on every
     // sketch here (S1): what solving from the nodes must give. Never written again; a new case is added to it by hand,
     // from a solve checked by hand. (F11 changed the starters, which hold themselves to the sketch's origin where they
-    // fixed a construction point, and the empty sketch: those cases, and the kept files and example drawn from them,
-    // were written again, each checked to differ only by that point and its fix, its geometry the same to the bit.)
+    // fixed a point, and the empty sketch: those cases, and the kept files and example drawn from them, were written
+    // again, each checked by hand to differ only in how it is held. The geometry is the same to the bit but for the
+    // polygons: held to the origin by coincident, the solver lands their corners a few units in the last place away,
+    // so the triangle's area is 519.6152422706632 where it was 519.6152422706633 and a corner at y = -10 is
+    // -10.000000000000002. Well within what the kept files are held to, and recorded as it is now.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
