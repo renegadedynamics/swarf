@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
-  "settings": {},
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "icm8eperj2",
@@ -23,8 +27,7 @@
       "operation": "value.number",
       "arguments": {
         "value": {
-          "number": 5,
-          "unit": ""
+          "number": 5
         }
       }
     },
@@ -41,9 +44,6 @@
             },
             "b": {
               "node": "dq3u2f2s5v"
-            },
-            "bare": {
-              "text": ""
             }
           }
         }
@@ -61,11 +61,7 @@
               "node": "icm8eperj2"
             },
             "b": {
-              "number": 2,
-              "unit": ""
-            },
-            "bare": {
-              "text": "b"
+              "number": 2
             }
           }
         }
@@ -120,27 +116,17 @@
                               "loop": "qtw4vfskp4"
                             },
                             "b": {
-                              "number": 0.5,
-                              "unit": ""
-                            },
-                            "bare": {
-                              "text": "b"
+                              "number": 0.5
                             }
                           }
                         },
                         "b": {
                           "node": "fxxnjm6cbc"
-                        },
-                        "bare": {
-                          "text": ""
                         }
                       }
                     },
                     "b": {
                       "node": "t28fg7pdbc"
-                    },
-                    "bare": {
-                      "text": ""
                     }
                   }
                 }
@@ -181,12 +167,21 @@
           "name": "at",
           "kind": "vector",
           "default": {
-            "vector": [
-              0,
-              0,
-              0
-            ],
-            "unit": "mm"
+            "call": "value.vector",
+            "arguments": {
+              "x": {
+                "number": 0,
+                "unit": "mm"
+              },
+              "y": {
+                "number": 0,
+                "unit": "mm"
+              },
+              "z": {
+                "number": 0,
+                "unit": "mm"
+              }
+            }
           }
         },
         {
