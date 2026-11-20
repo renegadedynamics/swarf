@@ -36,6 +36,12 @@ skipped quietly, since a file read with a part left out would be a different mod
 A choice, such as an extrusion's Result, is kept by a short key (`"choice": "join"`) rather than the words you see
 (*Join*), so the words can change without breaking any file.
 
+A number is kept as you typed it, with its unit: `{"number": 1.5, "unit": "in"}`, and a plain number, such as a count,
+with none. A number typed without a unit was given one as you typed it, so the file never holds a number that could be
+read as two different sizes. The document's length unit is in its `"settings"`. A vector is three numbers, each kept as
+a number is, so any of them can be an expression; a sketch's points, where you drew them, are two numbers in
+millimetres on its plane.
+
 A file saved by a newer Swarf than yours says so, and asks you to update, rather than opening wrongly.
 
 ## Saving
@@ -98,6 +104,9 @@ double width = 40.0;
 Part basePlate = new Box(width, 20.0, 10.0);
 ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();
 ```
+
+Numbers are in millimetres and degrees, as Kerf takes them, whatever unit you typed: a length typed as `2 in` is written
+`50.8 /* 2 in */`, with what you typed beside it.
 
 The code gives the same result as the graph, and a node that fails in the graph fails the same way in the code. Use it
 to learn Kerf, to put a part into a program of your own, or to generate many variants. Swarf can't read C# back into a
