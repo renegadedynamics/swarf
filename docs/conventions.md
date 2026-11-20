@@ -1266,11 +1266,13 @@ takes.
   that order (the joins, then the direction): one that would make a solved sketch fail, or add a redundant constraint,
   is neither shown nor added (`SketchCommands.Admitted`, asked once a graph and shape, as where the pointer is doesn't
   change the answer). The preview shows what the click will add as a note each, a symbol and a word ("● End", "M
-  Midpoint", "∈ On", "+ Origin", "⊥ Perpendicular"), and the click adds exactly those. A single point dragged and let go
+  Midpoint", "On", "+ Origin", "_| Perpendicular"), and the click adds exactly those. A single point dragged and let go
   where a click would snap is held there the same way, in the move's undo step. **Alt** held infers nothing.
 - **Every constraint from the canvas.** One table (`SketchCommands.Relations`) holds every constraint and dimension
   Kerf's solver supports that a drawing can say (all but the ellipse's radii, as a drawing has no ellipses), each with
-  the selections it applies to, its name and the symbol the view marks it with; the toolbar beside the selection offers
+  the selections it applies to, its name and the symbol the view marks it with (`SketchView.Symbols`, each in the app's
+  typeface, the only one the browser has: ∥, ⊥, ◎, ∈, ⚓ and ⌀, which Inter hasn't got and the browser drew as empty
+  boxes, are now //, _|, ○, On, Fix and Ø; a test keeps every symbol drawable); the toolbar beside the selection offers
   each that fits, as its symbol and its name, and the palette lists them all while a sketch is drawn ("Constrain:
   Parallel", "Dimension: Arc angle"), which is their keyboard route. Added by this: symmetric (two points about a line or
   a point), the horizontal and vertical distances, the arc angle, a midpoint on an arc. One that doesn't fit what's

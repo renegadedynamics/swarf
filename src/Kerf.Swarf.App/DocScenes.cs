@@ -105,6 +105,7 @@ public static class DocScenes
             v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(40, 20), 0.5, snapping: true, adding: false));
             await Settled(v);
             v.Store.Dispatch(s => SketchCommands.SizeType(SketchCommands.SizeType(s, "1"), "5"));
+            v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3(-5, -5, 0), new System.Numerics.Vector3(60, 35, 0)), animate: false);
             v.Model.Point(new System.Numerics.Vector3(52, 31, 0));
         },
         ["sketch-inference"] = async v =>
@@ -114,6 +115,7 @@ public static class DocScenes
             await Settled(v);
             v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(30, 30), 0.5, snapping: true, adding: false));
             await Settled(v);
+            v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3(-5, -5, 0), new System.Numerics.Vector3(50, 35, 0)), animate: false);
             v.Model.Point(new System.Numerics.Vector3(42, 18.3f, 0));
         },
         ["sketch-free"] = async v =>

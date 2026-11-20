@@ -122,7 +122,7 @@ public static partial class SketchCommands
 
     /// <summary>
     /// What a click there would infer, as the preview shows it before the click: each a few words with its symbol
-    /// ("● End", "M Midpoint", "⊥ Perpendicular") and where to show it; only those the click would add, since a shape that
+    /// ("● End", "M Midpoint", "_| Perpendicular") and where to show it; only those the click would add, since a shape that
     /// the click finishes is asked whether each holds without over-constraining, as the click asks.
     /// </summary>
     public static IReadOnlyList<(string Words, Point2D At)> Inferred(AppState s, Point2D pointer, double tolerance, bool snapping)
@@ -164,8 +164,8 @@ public static partial class SketchCommands
             var words = line.Split(' ');
             var direction = words[0] switch
             {
-                "horizontal" => "H Horizontal", "vertical" => "V Vertical", "perpendicular" => "⊥ Perpendicular",
-                "parallel" => "∥ Parallel", "tangent" => "T Tangent", _ => null,
+                "horizontal" => "H Horizontal", "vertical" => "V Vertical", "perpendicular" => "_| Perpendicular",
+                "parallel" => "// Parallel", "tangent" => "T Tangent", _ => null,
             };
             if (direction is not null)
             {
@@ -194,11 +194,15 @@ public static partial class SketchCommands
         _ => line.StartsWith($"coincident {c.Reference} ", StringComparison.Ordinal),
     };
 
+    /// <summary>Every word the preview says of what a click will infer, for checking they can all be drawn.</summary>
+    public static IReadOnlyList<string> InferenceWords { get; } =
+        ["M Midpoint", "On", "+ Origin", "● Centre", "● End", "● Point", "H Horizontal", "V Vertical", "_| Perpendicular", "// Parallel", "T Tangent"];
+
     /// <summary>What a click is inferred to be on, in a few words with its symbol, or null if it's on nothing.</summary>
     private static string? Word(SketchClick c) => c switch
     {
         { Relation: "midpoint" } => "M Midpoint",
-        { Relation: "on" } => "∈ On",
+        { Relation: "on" } => "On",
         { Relation: "origin" } => "+ Origin",
         { Reference: { } r } when r.EndsWith(".center", StringComparison.Ordinal) => "● Centre",
         { Reference: { } r } when r.Contains('.', StringComparison.Ordinal) => "● End",

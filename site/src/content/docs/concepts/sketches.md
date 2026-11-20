@@ -72,7 +72,7 @@ be drawn in one go; click the same point twice to stop.
 origin, or a line or a curve, a click snaps to it and the new point is held there: joined, at the middle, at the
 origin, or on the line. A line you draw is made horizontal or vertical when it's nearly so, or perpendicular, parallel
 or tangent to the line or arc it starts from, or to a line nearby. Before you click, the view shows what will be added,
-a mark and a word beside the pointer such as **M Midpoint** or **⊥ Perpendicular**, and the click adds just that, so
+a mark and a word beside the pointer such as **M Midpoint** or **_| Perpendicular**, and the click adds just that, so
 it holds afterwards. Nothing is offered that would over-constrain the sketch. Hold **Alt** (**Option** on a Mac) to
 draw exactly where you click. Drag a point onto another and let go, and they're joined the same way.
 

@@ -23,7 +23,8 @@ twenty minutes.
 
 ![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-rectangle.png)
 
-Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal),
+Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal, // for
+parallel, _| for perpendicular),
 and each dimension as a line with its value.
 
 ## What's free
@@ -71,8 +72,8 @@ Try it: remove **equal** from the drawing's constraints, and the right arc's siz
 In sketch mode, choose **Line** and click where it starts, then type `30`: the size shows beside the pointer. Press
 **Enter** and the line is 30 mm long, towards the pointer, with a **Length** dimension that holds it. A rectangle takes
 its width, then **Tab** and its height; a circle its diameter. As the pointer nears an end, a middle or a line, the view
-says what a click will hold the new point to (**● End**, **M Midpoint**, **∈ On**), and a line nearly level, upright,
-square to the one before or along another says **H**, **V**, **⊥** or **∥**: click, and it's held so. Hold **Alt**
+says what a click will hold the new point to (**● End**, **M Midpoint**, **On**), and a line nearly level, upright,
+square to the one before or along another says **H**, **V**, **_|** or **//**: click, and it's held so. Hold **Alt**
 (**Option** on a Mac) to draw exactly where you click.
 
 ## Good habits

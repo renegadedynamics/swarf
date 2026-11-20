@@ -282,22 +282,7 @@ public sealed record SketchView(
                 continue;
             }
 
-            string? symbol = c.Kind switch
-            {
-                SketchConstraintKind.Horizontal => "H",
-                SketchConstraintKind.Vertical => "V",
-                SketchConstraintKind.Parallel => "∥",
-                SketchConstraintKind.Perpendicular => "⊥",
-                SketchConstraintKind.Collinear => "—",
-                SketchConstraintKind.Tangent => "T",
-                SketchConstraintKind.Equal => "=",
-                SketchConstraintKind.Concentric => "◎",
-                SketchConstraintKind.Midpoint => "M",
-                SketchConstraintKind.Symmetric => "S",
-                SketchConstraintKind.Fix => "⚓",
-                SketchConstraintKind.On => "∈",
-                _ => null, // coincident: the joins show it
-            };
+            var symbol = Symbols.GetValueOrDefault(c.Kind); // coincident has none: the joins show it
             if (symbol is null)
             {
                 continue;
@@ -336,7 +321,7 @@ public sealed record SketchView(
             var text = c.IsDriven ? $"({number})" : named is not null ? $"{named} {number}" : number;
             if (c.Kind == SketchConstraintKind.Diameter)
             {
-                text = "⌀" + text;
+                text = DiameterMark + text;
             }
 
             // The middle of what it measures, which a label placed by hand is kept relative to, so it follows the
@@ -456,6 +441,30 @@ public sealed record SketchView(
             : $"{solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left: not fully constrained.";
         return new SketchView(lines, notes, state, entities, states);
     }
+
+    /// <summary>
+    /// The symbol the view marks each constraint with (coincident has none: the joins show it), and the toolbar's buttons
+    /// show beside its name. Each is in the app's typeface (Inter), the only one the browser has: ∥, ⊥, ◎, ∈ and ⚓,
+    /// which it hasn't got, were drawn there as empty boxes.
+    /// </summary>
+    public static IReadOnlyDictionary<SketchConstraintKind, string> Symbols { get; } = new Dictionary<SketchConstraintKind, string>
+    {
+        [SketchConstraintKind.Horizontal] = "H",
+        [SketchConstraintKind.Vertical] = "V",
+        [SketchConstraintKind.Parallel] = "//",
+        [SketchConstraintKind.Perpendicular] = "_|",
+        [SketchConstraintKind.Collinear] = "—",
+        [SketchConstraintKind.Tangent] = "T",
+        [SketchConstraintKind.Equal] = "=",
+        [SketchConstraintKind.Concentric] = "○",
+        [SketchConstraintKind.Midpoint] = "M",
+        [SketchConstraintKind.Symmetric] = "S",
+        [SketchConstraintKind.Fix] = "Fix",
+        [SketchConstraintKind.On] = "On",
+    };
+
+    /// <summary>What a diameter's value starts with: Ø, which the app's typeface has (⌀ it hasn't).</summary>
+    public const string DiameterMark = "Ø";
 
     // The constraint's id as the drawing gives it: built the same way the drawing does, so they match.
     private static string Id(SketchDrawing drawing, SketchDrawing.Line line) => drawing.IdOf(line);

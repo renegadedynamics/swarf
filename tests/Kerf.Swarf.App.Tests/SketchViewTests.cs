@@ -40,7 +40,7 @@ public sealed class SketchViewTests
         Assert.Equal(4, texts.Count(t => t == "T")); // four tangents
         Assert.Equal(2, texts.Count(t => t == "=")); // equal: on both arcs
         Assert.Contains("H", texts);
-        Assert.Contains("⚓", texts);
+        Assert.Contains("Fix", texts);
         Assert.All(view.Entities, e => Assert.Empty(e.Free));
     }
 

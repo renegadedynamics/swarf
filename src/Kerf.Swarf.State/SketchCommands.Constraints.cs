@@ -22,8 +22,9 @@ public static partial class SketchCommands
     /// </summary>
     public sealed record SketchRelation(string Id, string Name, string Symbol, bool IsDimension, string[][] Fits, string Needs)
     {
-        /// <summary>Its label on the toolbar and in the palette: its symbol, then its name.</summary>
-        public string Label => $"{Symbol} {Name}";
+        /// <summary>Its label on the toolbar and in the palette: its symbol, then its name; just its name where the symbol is
+        /// a word of it (On, Fix), which the view shows on the sketch.</summary>
+        public string Label => Symbol == "·" ? Name : $"{Symbol} {Name}";
     }
 
     /// <summary>
@@ -36,25 +37,25 @@ public static partial class SketchCommands
         new("coincident", "Coincident", "●", false, [["point", "point"]], "two points"),
         new("horizontal", "Horizontal", "H", false, [["line"], ["point", "point"]], "a line, or two points to put level"),
         new("vertical", "Vertical", "V", false, [["line"], ["point", "point"]], "a line, or two points to put one above the other"),
-        new("parallel", "Parallel", "∥", false, [["line", "line"]], "two lines"),
-        new("perpendicular", "Perpendicular", "⊥", false, [["line", "line"]], "two lines"),
+        new("parallel", "Parallel", "//", false, [["line", "line"]], "two lines"),
+        new("perpendicular", "Perpendicular", "_|", false, [["line", "line"]], "two lines"),
         new("collinear", "Collinear", "—", false, [["line", "line"]], "two lines"),
         new("equal", "Equal", "=", false, [["line", "line"], ["curve", "curve"]], "two lines, or two circles or arcs"),
         new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"]], "a line and a circle or an arc, or two circles or arcs"),
-        new("concentric", "Concentric", "◎", false, [["curve", "curve"]], "two circles or arcs"),
-        new("on", "On", "∈", false, [["point", "line"], ["point", "curve"]], "a point and a line, a circle or an arc"),
+        new("concentric", "Concentric", "○", false, [["curve", "curve"]], "two circles or arcs"),
+        new("on", "On", "·", false, [["point", "line"], ["point", "curve"]], "a point and a line, a circle or an arc"),
         new("midpoint", "Midpoint", "M", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
         new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"]],
             "two points, then the line or the point to mirror them about"),
-        new("fix", "Fix", "⚓", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
+        new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
         new("length", "Length", "↔", true, [["line"]], "a line"),
         new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"]], "two points, or a point and a line"),
         new("hdistance", "Horizontal distance", "↔", true, [["point", "point"]], "two points"),
         new("vdistance", "Vertical distance", "↕", true, [["point", "point"]], "two points"),
         new("radius", "Radius", "R", true, [["curve"]], "a circle or an arc"),
-        new("diameter", "Diameter", "⌀", true, [["curve"]], "a circle or an arc"),
-        new("angle", "Angle", "∠", true, [["line", "line"]], "two lines"),
-        new("arc-angle", "Arc angle", "∠", true, [["arc"]], "an arc"),
+        new("diameter", "Diameter", "Ø", true, [["curve"]], "a circle or an arc"),
+        new("angle", "Angle", "°", true, [["line", "line"]], "two lines"),
+        new("arc-angle", "Arc angle", "°", true, [["arc"]], "an arc"),
     ];
 
     // Whether a kind of thing selected is what a selection asks for: a circle or an arc is a curve.
@@ -112,7 +113,7 @@ public static partial class SketchCommands
             // what holds the drawing can be deleted, as Delete does, but nothing fits it as it fits a line or a point.
             // One dimension can have its value typed over, in its box where it's drawn.
             var dimension = kinds is ["constraint"] && view.Solution.Sketch.Constraints.First(c => c.Id == m.Selected[0]).IsDimension;
-            return kinds.All(k => k == "constraint") ? dimension ? [("edit", "✎ Change value"), ("delete", "Delete")] : [("delete", "Delete")] : [];
+            return kinds.All(k => k == "constraint") ? dimension ? [("edit", "Change value"), ("delete", "Delete")] : [("delete", "Delete")] : [];
         }
 
         var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is not null).Select(r => (r.Id, r.Label)).ToList();

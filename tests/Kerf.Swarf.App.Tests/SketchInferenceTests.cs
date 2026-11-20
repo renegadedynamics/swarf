@@ -48,7 +48,7 @@ public sealed class SketchInferenceTests
         await Click(store, 20.3, 0.4);
         Assert.Contains("midpoint point1 a", Text(store.State));
 
-        Assert.Contains("∈ On", Words(store, 9, 0.5));
+        Assert.Contains("On", Words(store, 9, 0.5));
         await Click(store, 9, 0.5);
         Assert.Contains("on point2 a", Text(store.State));
     }
@@ -68,7 +68,7 @@ public sealed class SketchInferenceTests
     {
         var store = await Drawing(SketchTool.Line, Fixed45);
         await Click(store, 30.2, 29.9); // a's end
-        Assert.Contains("⊥ Perpendicular", Words(store, 40, 20.3));
+        Assert.Contains("_| Perpendicular", Words(store, 40, 20.3));
         await Click(store, 40, 20.3);
         var text = Text(store.State);
         Assert.Contains("coincident a.end line1.start", text);
@@ -80,7 +80,7 @@ public sealed class SketchInferenceTests
     {
         var store = await Drawing(SketchTool.Line, Fixed45);
         await Click(store, 10, 2);
-        Assert.Contains("∥ Parallel", Words(store, 28, 21));
+        Assert.Contains("// Parallel", Words(store, 28, 21));
         await Click(store, 28, 21);
         Assert.Contains("parallel line1 a", Text(store.State));
     }
