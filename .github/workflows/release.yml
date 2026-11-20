@@ -10,6 +10,8 @@
 #                 Swarf-osx-x64-Setup.pkg, Swarf-osx-x64-Portable.zip and releases.osx-x64.json (a channel of its own);
 #   linux         the Linux package (Velopack): Swarf.AppImage and the files its updates read (releases.linux.json),
 #                 started under a virtual display to prove it draws;
+# Start-up checks: Windows and Linux run the full one (the window shown, the graph worked out, the view drawn with
+# OpenGL); the Macs run a weaker one, which doesn't check the view at all, as GitHub's Macs have no OpenGL, and says so.
 #   attach        all of it on the GitHub release for the tag, made as a draft and published once filled (releases
 #                 here are immutable); a tag with a hyphen (-rc.1) is a prerelease.
 # Run by hand, it builds everything and attaches nothing, as a check; the macOS installer is then signed only if the
@@ -141,8 +143,8 @@ jobs:
           test -f publish/Swarf.exe && test -f publish/guide/index.html && test -f publish/cli/swarf.exe && test -f publish/cli/skill/swarf/SKILL.md
           ! find publish -name '*.pdb' | grep -q .
           ./publish/cli/swarf.exe ops box
-      # The program the installer packs, started with a graph to open, proving it makes its window and draws the view
-      # (StartupCheck in the desktop head: it quits by itself, 0 if it drew, 1 if not).
+      # The FULL start-up check: the program the installer packs, started with a graph to open, proving it makes its
+      # window and draws the view (StartupCheck in the desktop head: it quits by itself, 0 if it drew, 1 if not).
       - name: Check it starts and draws
         shell: pwsh
         timeout-minutes: 5
@@ -254,10 +256,29 @@ jobs:
       - name: Remove the signing keychain
         if: always() && env.SWARF_KEYCHAIN != ''
         run: security delete-keychain "$SWARF_KEYCHAIN"
-      # No start-up check here, unlike Windows and Linux: GitHub's macOS runners are virtual machines whose window
-      # server gives Avalonia no OpenGL ("Compositor backend doesn't support GPU interop"), so the view can't get a
-      # context there on any build, and the check would fail for the runner's sake, not Swarf's (runs 44719486709, on
-      # both kinds of Mac). The Mac's view is proved on a real Mac (release-0.1.0.md, "The platforms").
+      # A WEAKER start-up check than Windows' and Linux's, and named so: GitHub's macOS runners are virtual machines
+      # whose window server gives Avalonia no OpenGL ("Compositor backend doesn't support GPU interop"), so the view
+      # can't get a context there on any build (run 44719486709, on both kinds of Mac). So this asks nothing of the view
+      # (SWARF_STARTUP_CHECK_WITHOUT_VIEW): the packed app (the portable zip's, which the installer holds) is started
+      # with a graph, as this kind of Mac's program (the Intel one under Rosetta 2), and passes if it starts, shows its
+      # window and works the graph out. Its report begins "STARTED; the view was not checked: this runner has no
+      # OpenGL", and the step fails unless it does. The Mac's view is proved only on a real Mac (release-0.1.0.md,
+      # "The platforms").
+      - name: Check it starts (the view not checked; this runner has no OpenGL)
+        timeout-minutes: 5
+        env:
+          SWARF_STARTUP_CHECK: ${{ runner.temp }}/startup.txt
+          SWARF_STARTUP_CHECK_WITHOUT_VIEW: 1
+        run: |
+          portable=$(ls releases/*-Portable.zip)
+          ditto -x -k "$portable" "$RUNNER_TEMP/started"
+          program="$RUNNER_TEMP/started/Swarf.app/Contents/MacOS/Swarf"
+          if [ "${{ matrix.rid }}" = osx-x64 ]; then [ "$(lipo -archs "$program")" = x86_64 ]; fi
+          status=0
+          ${{ matrix.run }} "$program" "$PWD/tests/files/4/bracket.swarf" || status=$?
+          cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
+          [ "$status" = 0 ] || exit $status
+          grep -q '^STARTED; the view was not checked: this runner has no OpenGL' "$SWARF_STARTUP_CHECK"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
@@ -311,10 +332,12 @@ jobs:
           test -x "$bin/Swarf" && test -f "$bin/guide/index.html" && test -x "$bin/cli/swarf" && test -f "$bin/cli/skill/swarf/SKILL.md" && test -x "$bin/UpdateNix"
           grep -q '<channel>linux</channel>' "$bin/sq.version"
           "$bin/cli/swarf" ops box
-      # The AppImage itself, started as a maker would start it, under a virtual display with software OpenGL, with a
-      # graph to open: it must make its window, open and work out the graph, and draw it, then quit by itself
-      # (StartupCheck in the desktop head; 0 if it drew, 1 if not). Runners have no FUSE, so the AppImage extracts
-      # itself and runs (APPIMAGE_EXTRACT_AND_RUN), which sets $APPIMAGE as a mounted one does.
+      # The FULL start-up check, as Windows': the AppImage itself, started as a maker would start it, under a virtual
+      # display with software OpenGL, with a graph to open: it must make its window, open and work out the graph, and
+      # draw it, then quit by itself (StartupCheck in the desktop head; 0 if it drew, 1 if not). Runners have no FUSE, so
+      # the AppImage extracts itself and runs (APPIMAGE_EXTRACT_AND_RUN), which sets $APPIMAGE and $APPDIR as a mounted
+      # one does; the report must name this AppImage as the one Swarf runs from (RunningAppImage), which the menu
+      # entry and updates rely on.
       - name: Check it starts and draws
         timeout-minutes: 5
         env:
@@ -325,7 +348,8 @@ jobs:
           status=0
           xvfb-run -a -s "-screen 0 1600x1000x24" ./releases/Swarf.AppImage "$PWD/tests/files/4/bracket.swarf" || status=$?
           cat "$SWARF_STARTUP_CHECK" || { echo "Swarf left no report: it didn't get as far as its window (exit $status)."; exit 1; }
-          exit $status
+          [ "$status" = 0 ] || exit $status
+          grep -q "; AppImage: $PWD/releases/Swarf.AppImage\$" "$SWARF_STARTUP_CHECK" || { echo "Swarf didn't take itself for this AppImage."; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: swarf-linux
