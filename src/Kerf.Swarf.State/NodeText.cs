@@ -343,7 +343,9 @@ public static class NodeText
     /// was only given, so they're never read as the ones that failed (D17).
     /// </summary>
     public static string WhereLabel(IReadOnlyList<Place> where) =>
-        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "Given (Kerf named none)" : "Where";
+        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "Given (Kerf named none)"
+        : where.Count > 0 && where.All(p => p.Source is PlaceSource.WasSelected or PlaceSource.NowSelected or PlaceSource.Candidate) ? "Then and now"
+        : "Where";
 
     /// <summary>
     /// How Kerf's words are labelled: "Kerf", or where they number a fillet's edges among those it was given while the

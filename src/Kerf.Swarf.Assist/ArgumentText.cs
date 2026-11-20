@@ -271,7 +271,7 @@ public static partial class ArgumentText
         SelectorSteps? steps;
         try
         {
-            steps = Selectors.Read(stepsText, written => GroupPlace(graph, written, from, from is { } at ? graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) : null));
+            steps = Selectors.Read(stepsText, (written, given) => StepArgument(graph, written, given, from, from is { } at ? graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) : null));
         }
         catch (SelectorException e)
         {
@@ -291,18 +291,31 @@ public static partial class ArgumentText
     /// <param name="text">What is written between the square brackets.</param>
     /// <param name="from">The node the selector is written in.</param>
     /// <param name="current">What the input holds now, where a missing number may be found.</param>
-    public static Argument GroupPlace(Graph graph, string text, NodeId? from, Argument? current)
+    public static Argument GroupPlace(Graph graph, string text, NodeId? from, Argument? current) =>
+        StepArgument(graph, text, SelectorStep.TakeParameter, from, current);
+
+    /// <summary>
+    /// What a selector's step is given, where it isn't a plain number written in (D5 of docs/format-4.md), read as that
+    /// kind of argument is read anywhere: which group (<c>[@count]</c>, <c>[pass(@holes)]</c>); an axis from a node
+    /// (<c>.ParallelTo(@axis1)</c>); an <c>of</c> step's faces, a selector of its own (<c>.OuterEdgesOf(faces(@plate:
+    /// .GroupBy(Axis.Z).Last()))</c>); a point (<c>.Near(10, 0, 5)</c>, a bare length in the document's unit); how many
+    /// it keeps. What was deleted is read back only as the missing one the selector already has, as a missing shape is.
+    /// For the tools' text, and the inspector's steps box, which shows the same.
+    /// </summary>
+    public static Argument StepArgument(Graph graph, string text, Parameter parameter, NodeId? from, Argument? current)
     {
         if (text.StartsWith("(missing:", StringComparison.OrdinalIgnoreCase))
         {
             return (current is null ? null : Nested.All([current]).OfType<Missing>().FirstOrDefault(m => $"(missing: was {m.Was})" == text))
-                   ?? throw new AssistException($"{text} says a number that was deleted, which can't be given: write which group, as [2] or [@count].");
+                   ?? throw new AssistException($"{text} says something that was deleted, which can't be given: write what the step takes, as [2] or [@count].");
         }
 
-        var given = Parse(graph, SelectorStep.TakeParameter, text, from);
+        var given = Parse(graph, parameter, text, from);
         return given.Target is { } target
             ? given.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
-            : given.Argument ?? throw new AssistException($"A group's place is a whole number, or what gives one ([2], [^1], [@count], [pass(@holes)]); not \"{text}\".");
+            : given.Argument ?? throw new AssistException(ReferenceEquals(parameter, SelectorStep.TakeParameter)
+                ? $"A group's place is a whole number, or what gives one ([2], [^1], [@count], [pass(@holes)]); not \"{text}\"."
+                : $"{parameter.DisplayName}: \"{text}\" can't be read as one.");
     }
 
     // What is inside a selector's brackets, as its shape and its steps: "@plate: .Where(…)" is plate and the steps;

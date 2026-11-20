@@ -53,7 +53,7 @@ public sealed class CommandLineTests : IDisposable
         var cut = await Program.Run(["add", graph, "Cut", "--name", "bored"]);
         Assert.Contains("Added 3 bored [yours, not yet looked over]: Cut: target plate, tool pin", cut);
         Assert.Equal((byte)'{', (await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken))[0]);
-        await Program.Run(["add", graph, "op.fillet", "radius=1 mm", "--name", "rounded"]);
+        await Program.Run(["add", graph, "op.fillet", "edges=edges(above: .GroupBy(Axis.Z).Last())", "radius=1 mm", "--name", "rounded"]);
 
         var copy = await Program.Run(["duplicate", graph, "bored"]);
         Assert.Contains("Duplicated, as 4 bored2", copy);
@@ -124,7 +124,8 @@ public sealed class CommandLineTests : IDisposable
 
         // Remembering anew has its own command, and says what changed.
         await Program.Run(["set", graph, "plate", "height=200 mm"]);
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number, around (0, 0, 100) instead of (0, 0, 5), spanning 40 × 30 × 200 mm instead of 40 × 30 × 10 mm.", await Program.Run(["remember", graph, "rounded"]));
+        // The same edges, only taller, don't warn (D6), but they are remembered anew all the same, and that is said.
+        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same, a little differently placed.", await Program.Run(["remember", graph, "rounded"]));
         Assert.Contains("swarf remember FILE NODE [PARAM]", Program.Usage);
 
         // A file with a selector that has no "expect" at all is refused, saying so.

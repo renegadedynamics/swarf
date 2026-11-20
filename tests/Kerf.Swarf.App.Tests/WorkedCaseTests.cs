@@ -67,7 +67,7 @@ public sealed class WorkedCaseTests
     private static AppState PlateAndFillet()
     {
         var s = Sized(Add(AppState.Empty, "part.box", "plate"), "plate");
-        return Add(s, "op.fillet", "fillet1");
+        return Sel.Ruled(Add(s, "op.fillet", "fillet1")); // its rule chosen at once: none is chosen for the maker (D7)
     }
 
     // ----- 1. A Number between a Box and its Fillet
@@ -404,7 +404,7 @@ public sealed class WorkedCaseTests
         s = Add(s, "op.cut", "cut1");
         s = Add(s, "op.fillet", "fillet1");
         var steps = SelectorSteps.Parse(".Where(GeomType.Circle)");
-        var remembered = new Expectation(2, ["circle"], [0, 0, 0], [10, 10, 10]);
+        var remembered = Selectors.Picked(new Kerf.Modeling.Box(40, 30, 10).Subtract(new Kerf.Modeling.Cylinder(5, 10)).Value, Selects.Edges, steps)!;
         s = Commands.SetSteps(s, Id(s, "fillet1"), "edges", steps, remembered);
         var before = Sel.In(Named(s, "fillet1"));
         Assert.Equal(remembered, before.Expect);

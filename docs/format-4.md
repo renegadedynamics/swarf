@@ -27,7 +27,7 @@ modes, and a plain-text file.
 | D3 | If, Switch and the loops take an input, **From**: what an empty branch passes through and what a loop starts with. |
 | D4 | A selector is an argument of its own kind; the selection it gives knows the shape it came from. Fillet, Chamfer, Shell and Draft lose their separate Shape. |
 | D5 | Selector steps are Swarf's own set, stored as data. Four are Kerf's; four are new: of these faces, tangent chain, nearest a point, and made by a node. |
-| D6 | A selector always stores what it selected when made, element by element, each with its own margin, so a swap to a look-alike nearby is noticed and the old selection can be drawn. |
+| D6 | A selector always stores what it selected when made, element by element (each one's type, place and size), and is checked against the shape as it is now, so a swap to a look-alike nearby is noticed and the old selection can be drawn. |
 | D7 | No selection is ever chosen for the maker. A new Fillet rounds nothing, and says so, until edges are picked or a rule chosen. |
 | D8 | A number is stored with the unit it was typed in (mm, cm, m, in, ft, degrees); a bare number is never stored. A document has a length unit. A decimal comma is read in the app's single-number fields. |
 | D9 | A vector is three numbers, each an expression. Vector literals leave the file. |
@@ -320,7 +320,7 @@ take the selector alone.
   node is in. When what it refers to is deleted and nothing can be handed on in its place (D2), it becomes
   `{"missing": {…}}`, saying what it was, and the selector **keeps its steps and its `expect`**: the node's error
   says what went, and choosing another shape puts the same rule to work again.
-- In the file (the form as F5 built it; `elements` is F7's to add, beside these):
+- In the file (the form as F5 built it; F7 changed `expect` to the shape's box and each element, as D6 now says):
 
   ```json
   "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
@@ -375,22 +375,57 @@ as it reaches one written straight into an input.
 | numbered | `{"step":"numbered","numbers":[3,7]}` | by number, alone, always warning (C14's last resort) | `.Numbered(3, 7)` |
 | **of** | `{"step":"of","faces":{…a selector…},"loop":"outer"}` | the edges round those faces: all, the outer boundary, or the holes | `.OuterEdgesOf(faces(…))` |
 | **chain** | `{"step":"chain"}` | each edge carried on along the edges that meet it smoothly | `.Chain()` |
-| **near** | `{"step":"near","point":{…a vector…},"count":1}` | the nearest to a point | `.Near(10, 0, 5)` |
+| **near** | `{"step":"near","point":{…a vector…},"count":{"number":1}}` | the nearest to a point | `.Near(10, 0, 5)` |
 | **made by** | `{"step":"made-by","node":{"node":"…"}}` | what that node's operation made or changed | `.MadeBy(@cut1)` |
 
 "Top edges, but not the hole's rim" is now `of` the top face with the outer loop.
 
 A `take` that isn't a whole plain number is the selector's error, saying what it was given (2.5, a length); one past
-the last group selects nothing, which is an error as ever. A step's **axis** is an argument in the file too, but for
-now only a standard axis written in is accepted, by the check, the editor and the tools, and anything else is refused
-saying so: taking it from an axis node is F7's (the work table).
+the last group selects nothing, which is an error as ever. A step's **axis** is an argument in the file too: F5
+accepted only a standard axis written in; since F7 it may be any argument that gives an axis (an axis node, a path, an
+inline `axis.through`, a function's input), and an edge or a round face given there stands for its axis. A selector
+written straight into a step's axis is refused: a selection within a selection's axis.
+
+*As built in F7* (where the table above left it open): an `of` step's `loop` is one of three keys, `all`, `outer` and
+`holes`, written in the text as `.EdgesOf(…)`, `.OuterEdgesOf(…)` and `.HoleEdgesOf(…)`. For several faces they are
+defined by **the region the faces make together**, not face by face (with the review of F7): `all` is every edge of
+every selected face, each once; `outer` is the edges on the outside boundary of the region (an edge between two
+selected faces, or a face's own seam, is inside the region, so in neither `outer` nor `holes`); `holes` is the edges
+round the openings inside it. The region's boundary is the edges of just one selected face, in loops that meet end to
+end; a loop with no edge of a face's own outer boundary is an opening, and so is one, among those that have one, whose
+box lies inside a larger one's of the same region (a ring of faces round a gap). So a box's top and one side taken
+together have six outer edges, not eight, and their shared edge only in `all`; and a cylinder's side has both rims
+outer and no opening.
+
+*As changed with the second review of F7* (by reading: end points shared merged a hole that touches the outside at a
+corner into it, and boxes compared in 3D made a hole's bottom rim "outer" where a plate's top and the hole's wall are
+taken together): the loops are decided **from the topology**, and the outside by a rule that holds on a region that
+isn't flat. An edge is on the region's boundary where exactly one selected face has it, once (an edge two of the faces
+share, or a face's seam, which its face has twice, is inside). The boundary's loops follow the vertices its edges
+share, but a vertex where two loops touch joins them only where the faces round it say so: two edges of one face join
+there only if they are of the same wire of it, and two of different faces only if those faces meet at that vertex
+through edges between selected faces. Then, in each region (faces joined by edges between them), **the loop of
+greatest extent** (the diagonal of the box round it) **is the outside**, and so is any of the same extent (both rims
+of a cylinder's side, the top and bottom of a band of faces); the rest are openings. So a diamond hole whose corner
+touches the plate's edge is still the top face's opening, and the hole's bottom rim is the opening of the top taken
+with the hole's wall. Its `faces` is a selector of
+its own, with its own `expect`, owed, paid and remembered at its own place within the outer selector's
+(`edges/steps/0/faces`); what it warns is said on the outer one, and remembering the outer one remembers it too. Of
+and chain are for a selector of edges only. A near step's `count` is required in the file, a plain whole number, 1 or
+more; the text writes it only where it isn't 1, `.Near(10, 0, 5, 2)`, and its point as three numbers (or one
+argument that gives a vector, `.Near(@spot)`). Two edges meet smoothly, for chain, where they share an end and leave
+it in opposite directions to within 10⁻⁵ radian: Kerf 0.9.0 has no test of its own (a request to Kerf is made). Two at
+the same distance where near keeps only one is the selector's error.
 
 The first four are applied by Kerf and exported as Kerf's text, as now. One thing differs in the export: edges or faces
 picked by number are written `.Where((_, i) => i is 3 or 7).ToShapeList()`, since Kerf has no `Numbered`; and a `take`
 that isn't written in is exported through a small helper, `GroupPlace`, that counts as the graph does. The others are
 applied by Swarf over Kerf's topology, and exported as small helpers written into the exported class when used, as
 `HoleLocations` is. If Kerf's `Selector` gains them, the export becomes Kerf's text and nothing in the file changes.
-Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first.
+Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first: the edges round one face and a
+chain. (Amended with F7: the nearest a point comes after Kerf's, not before. The point is anchored in space: it stays
+where it is while the part moves or grows, so after a change above, a near rule may select another element, which is
+why Kerf itself ranks distance from the origin last; by number stays the last resort.)
 
 **Made by, for now, only of the selector's own shape.** Kerf's history answers one question: what did this shape's
 own last operation make (`Select.New`, `ModelHistory.Generated` and `Modified`)? Following cut1's edges through a
@@ -422,19 +457,132 @@ when the count or type changes or the box moves by more than its own size (`:81`
 stored with an empty fingerprint and can never warn (`Selectors.cs:28`; run). On a box narrowed from 20 to 14 mm,
 sixteen pairs of numbered picks accept a different edge in silence (run).
 
-**The change.** `expect` holds the count, the types, and up to 64 elements. Each element has:
+**The change.** `expect` holds the count, the types, the box round the shape it was of, and up to 64 elements.
 
-- its type;
-- its centre and size **relative to the shape's bounding box**, so a box made taller doesn't warn;
-- its **margin**: half the relative distance, when recorded, to the nearest element it *wasn't* (same type, size
-  within a half), and at most a tenth of the box. An element with a look-alike 15 mm away on a 200 mm plate has a
-  margin of 7.5 mm, not 20;
-- its centre in millimetres, so the app can mark where the old selection was, beside the new one.
+*As changed with the review of F7 (owner, 20 November 2026).* The first build gave each element its place and size as
+fractions of the shape's box and a **margin**, half the distance to its nearest look-alike when it was made, and
+warned when an element, matched nearest first, moved more than its margin. The review found, by running it, that a
+different selection passed in silence four ways (two elements at one centre, the inside corner and the outer edge at a
+stepped shaft's shoulder; a look-alike added later, 12 mm from a remembered hole on a 200 mm plate; a plate grown from
+200 to 600 mm, which shrinks every fraction against margins stored for the old size, so a numbered pick moved to the
+neighbouring hole; and anything past the 64th element), and that it warned falsely at ordinary changes (a row of holes
+dimensioned from an end, the plate made longer; holes 40 mm either side of the centre, the plate made wider than they
+are apart; a plate's top edges, the plate under a boss made taller), saying that elements moved that hadn't. The root
+was the margin: a thing derived once, against the neighbours there were then, in a frame every unrelated feature moves.
+So nothing derived is stored, and the check is made **against the shape as it is now**:
 
-It warns when the count or types differ, or when the elements, matched nearest first, include one that moved by more
-than its margin or changed size by more than a half. Tests fix the behaviour: the sixteen pairs above must warn; a
-pick that swaps to an identical hole 15 mm away on a 200 mm plate must warn (it is nearer to another old element's
-place than to its own); a box made taller, wider or moved must not.
+- **Stored, for each element, only what it was:** its type, `at` (the centre of its box) and `size` (that box's extent
+  along X, Y and Z), both in millimetres. Once, the box round the shape the selector was of, `shape`, so that a place
+  can be compared as a fraction of the shape too. In the whole of `expect`, `at` is always a box's centre and `size`
+  always its extent, in millimetres. Each element is written on one line: `{"type": "circle", "at": [0, 0, 2.5],
+  "size": [6, 6, 0]}`. Size is what tells two elements at one place apart (a shoulder's two circles); nothing more
+  intrinsic (a circle's radius) is stored, since size tells them apart wherever radius would.
+- **The check.** The selection is the same if, for every remembered element, the element of the shape now that best
+  matches it, among *all* the shape's elements of its kind and type, selected or not, is one now selected; those best
+  matches all different, and so exactly the selection. The best match is the one nearest the place the remembered
+  element maps to; of several at that one place (within a thousandth of a millimetre), the nearest in size; of those
+  alike in size too, a selected one; and to count, it must be **alike in size** to what it maps to (within a half: a
+  bottom face a third the size of the one that was there is another face, though it is still "the bottom"). So a
+  look-alike added later, or one that shares a centre, is seen, because the comparison is with everything the shape
+  has now.
+- **Frames.** A remembered place is mapped into the shape now in more than one frame, and if in **any** frame every
+  remembered element's best match is its selected counterpart, the selection is the same and nothing warns:
+  - in **millimetres as they are**, and **as fractions of the shape's box** (then and now; distances are then taken in
+    millimetres in the box as it is). In these two the best match must also be **plain**: no other like it within twice
+    its distance. A change that moves every like element together leaves each still plainly nearest its own old place
+    (a fillet's radius changed); one that moves them by about the distance between them doesn't, and is not taken as
+    the same (a row of five holes, the plate made three times as long: as fractions, the hole at 45 mm lands nearer 60
+    than 45, and a pick moved to 60 would pass);
+  - **exact frames**, which count only where they carry every remembered element onto a place where one like it is
+    (within a thousandth of a millimetre): along each axis, the box's low end kept, its centre, its high end, or its
+    fraction, one choice for each axis (a hole dimensioned 30 mm from the plate's left end; the plate's top edges, the
+    plate made taller under a boss); and, **where the shape's box has the sizes it had but in another order**, each of
+    the quarter turns about the box's centre that carries them so.
+- **Turned parts.** A part moved as a whole keeps every fraction of its box. A part turned as a whole moves every place
+  in millimetres and turns its box, so neither of the first two frames gives its elements back; and a turn is
+  invisible to a box but for its sizes changing order. So a **quarter turn** (the common one: a part laid flat to
+  print, or stood up) is recognised wherever the box's sizes change order, and the same elements, carried with the
+  part, are quiet. A rule that, on the turned part, selects other elements (its top edges, now that another face is on
+  top) is a different selection, and warns, as it should: the result is no longer the old part turned. A turn **by
+  any other angle** warns, loudly, and is remembered anew; and a half turn about an axis of the box, which leaves the
+  box as it was, warns too, since on a part with that symmetry it is indistinguishable from a swap.
+- **Count and types** are compared first. **More than 64 elements:** none is held; the selection is remembered by its
+  count, its types and `box`, the box round it all (`at` and `size`), and it warns when that box isn't what it was in
+  any frame, each side to within a hundredth of the shape's size that way (F5's rule, a box moving by its own size,
+  let the 65th to 70th of 70 hole rims swap to the holes' bottom rims in silence). An `expect` holds `elements` or
+  `box`, never both and never neither: nothing is written that isn't read.
+- **What it says is what is so:** for each remembered element whose best match isn't selected, where it was and what is
+  selected in its place ("the circle at (12, 0, 2.5) mm in place of the one at (0, 0, 2.5) mm"; at one place, by
+  their sizes), in the frame that gives most back; never that an element moved. The view's marks and the inspector's
+  "Then and now" show those pairs.
+
+Tests fix the behaviour (`ElementTests`, the review's cases kept exactly): the four silent cases warn (the shoulder in
+both directions, and a counterbore's floor rim against its hole's mouth); the false warnings are quiet, and so are a
+row of 12 holes at a 15 mm pitch from one end on a plate made 210 or 260 mm (at 260 each hole has moved two pitches,
+onto the place of the one two along), holes at ±40 mm on a plate from 100 to 150 mm, a plate's four top edges with the
+plate under a boss from 20 to 60 mm tall, one hole 30 mm from an end on a plate from 100 to 200 mm, a plate's top
+edges at any length, a plate made wider, the bracket's fillets' edges with its plate or its boss made taller (and an L
+bracket's corner and wall-top edges, the wall made taller), and a part moved, or turned a quarter about each axis, for
+every element and every pair of faces. A box made taller, wider or moved doesn't warn; on a 20 mm cube narrowed to
+14 mm, every pair of numbered edges remembered, against every other pair selected, warns, and the same pair never does.
+The "sixteen pairs" this section first named could not be found again as the run that counted them had them; every
+pair against every other stands in their place, with the harder cases above.
+
+*As changed with the second review of F7 (owner, 20 November 2026).* The review ran the rule above against new cases and
+found two families of silent swap and a family of false warnings. "Any one frame will do" resolved ambiguity to
+silence: a row of 12 holes at a 15 mm pitch from one end, the plate made 215, 230 or 260 mm, passed a pick on the hole
+one or two along (keeping the left end gives one hole back, the centre or the right end another); so did a centred
+pattern that gained holes, a 4 × 4 grid from a corner grown both ways, 64 rims of a grid lengthened by a pitch, and
+any edge, face or rim of a part turned a quarter where the turn could be told no other way (44 single edges of the test
+plate, 56 of 56 rims of a square plate with a hole at each corner). And an element known only by its type and its box
+warned at a feature's commonest edits: a boss's rims when its radius went from 5 to 8 or 12 (the half-size limit), a
+box filleted all round when the radius went from 1 to 3, a chamfer's lower edges from 1 to 3, a pocket made longer or
+wider ("another like it is about as near": the line where a fillet meets the top and the one where it meets the side
+looked alike). So:
+
+- **Each element is stored as what it is:** `type`; `at`, **a point on it** (an edge's midpoint by length; for a face,
+  the point of the face nearest the centre of its box), where the centre of its box need not lie on it; `size`, its
+  box's extent along X, Y and Z, as before; `measure`, its length (an edge, mm) or area (a face, mm²); and `facing`, the
+  ways it faces: a face's outward normal at `at`, or the outward normals at `at` of the faces an edge lies between, each
+  once (a seam lies on one face; a sketch's edge on none), in order. Facing is what tells the line where a fillet meets
+  the top from the line where it meets the side, whatever the radius. `shape` holds the shape's box, `centre` and
+  `size`, and `mean`, the mean of its vertices' places. Each name means one thing throughout `expect`: `centre` a box's
+  centre, `size` a box's extent, `at` a point on an element. One element is one line:
+  `{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}`.
+  The reader is strict about every field: each is required, nothing else is allowed, a facing's directions are of
+  length 1, and a face faces one way.
+- **The cap is 256** elements (it was 64). Measured: 256 remembered rims of a plate of 3,000 edges cost about 50 ms to
+  remember and 60 to 150 ms to compare (the more frames the change allows, the more), on a machine other work shares;
+  a shape's elements are measured once, and only as many as a comparison looks at.
+- **Like** is the same type and the same facing (within 10°, once turned with the frame). Among those like it, the
+  best match is the nearest in place, and of several at one place the nearest in `measure`; **size is no veto** (a
+  feature resized is still that feature) and only breaks what measure leaves tied. The match must be **clear** in the
+  frames that look for the nearest: along the line between it and any other like it, the place is less than half as
+  far from it as from the other, so what both moved by together (a radius, a pocket's side) doesn't count, and one
+  with no other like it is the only one that could be meant.
+- **Every frame is worked out**, not the first that agrees. A frame **explains** the change where it carries every
+  remembered element onto a like element, each a different one (exactly, in an exact frame; clearly, in the other two).
+  If no frame explains it, it warns. If those that explain it all name the same elements, it is the same exactly when
+  those are what is selected; if they aren't, it warns, saying what is selected in place of what. **If frames that each
+  explain the change name different elements, it warns that this can't be told:** "This may not be what was chosen: the
+  part changed in a way that fits more than one of its edges, so which was meant can't be told (the circle that was
+  through … could now be the one through … or the one through …)", and the view marks each element it could be
+  (`PlaceSource.Candidate`) beside where it was. A quarter turn counts under the same test: **every turn that fits**
+  must name the same elements. A turn fits where it carries the box's sizes and the **mean of the part's vertices**
+  (stored in `shape`): a part with one way round fits one turn, and the same elements carried with it are quiet; a part
+  the same each way round fits several, and warns. Where a turn fits, the part was turned as a whole, and the turns
+  that fit are the only frames.
+- **Known and deliberate warnings.** Geometry can't tell which hole was meant where the change fits more than one: the
+  row of 12 holes on a plate made 260 mm warns for each hole picked alone, the right one too (keeping the left end gives
+  each back, the centre the hole two along); the whole row, which only the left end gives back, is quiet. A part the
+  same each way round turned a quarter warns for each of its rims, and a plain box turned a quarter about Z for its top
+  face (turned about Z, or turned over as well, fit alike). That is the rule, loud where it can't tell, not a fault.
+
+The review's cases are the tests (`ElementTests`): each silent case warns; the false warnings are quiet (and the boss
+from 5 to 6); every silent case of the first review still warns (the shoulder both ways and the counterbore's rims, by
+facing and place now, not size; the identical hole added 12 mm away; the neighbouring hole on a plate made 600 mm;
+the post joined under the Draft's plate, whose own bottom face is still there and is the best match). Every other
+case kept its result.
 
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
 `"expect": "unset"`. The file reader refuses a selector with no `expect`.
@@ -500,9 +648,9 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    owed what it selects by the graph that makes it (and the tools' reply says what it selects, and what the one it
    replaced remembered where that differs: "…, and remembers them, where it remembered 4"). Picks know what they
    select, having been made on the solid in the view, and are remembered at once.
-6. **In a loop's body, the last pass** (below): filled and remembered from the selector's own last-pass selection,
-   which the evaluation reports for every selector by where it is written, never by working the selector out again
-   from its shape.
+6. **In a loop's body, the pass it was remembered at** (below): filled and remembered from the selector's own last-pass
+   selection, which the evaluation reports for every selector by where it is written, never by working the selector
+   out again from its shape; and `expect` says which pass that was.
 7. **Where it can't be remembered, that is said.** The app's button stands beside the warning it answers, and that
    warning is there only once the result is in, so there is nothing to press while the model is being worked out;
    should it ever stand where there is no selection to accept, it is unavailable with the reason beside it ("Wait for
@@ -542,32 +690,54 @@ again before that, the selector is owed afresh and paid by the opened graph, whi
 same answer, unless the file was changed elsewhere meanwhile. Nothing is quietly wrong, but the file holds less than
 memory did.
 
-**Its form until F7.** `expect` is `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
-and `normal`): one box round the whole selection, with the thresholds below as weak as "Today" says. The elements,
-their margins and the tests above are F7's, added as a further part, `elements`.
+**Its form until F7.** `expect` was `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
+and `normal`): one box round the whole selection, with thresholds as weak as "Today" says. Since F7 it is `count`,
+`types`, `shape` (the shape's box and its vertices' mean), `elements` (or `box` beyond 256), `frame` and, in a loop's
+body, `pass`: `{"count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0], "size": [80, 50, 8], "mean": [0, 0, 0]},
+"elements": [{"type": "line", "at": [-40, -25, 0], "size": [0, 0, 8], "measure": 8, "facing": [[-1, 0, 0], [0, -1,
+0]]}, …]}`. The old selection's marks are the changed selection's warning's places (D17):
+where each remembered element not given back was (a point) and what is selected now in its place.
 
 **Which evaluation, where a node runs more than once.** The check is part of the selector's own evaluation, so it is
 pure and runs wherever the selector does. What matters is where `expect` is recorded from and where its warning is
 shown:
 
-- **In a loop's body:** the last pass. It is the result the app keeps and shows (`Evaluator.cs:150`), and so the one
-  the maker picks on. Earlier passes' warnings aren't shown, as today, since only the last pass's value is kept.
+- **In a loop's body:** the pass it was remembered at. *As changed with the second review of F7:* checked at the last
+  pass, a Repeat given one more pass, the commonest edit a loop has, warned by construction (the selection remembered
+  was the old last pass's, compared with another pass's). So `expect` records **which pass it was remembered at**,
+  `"pass"`, counted from 0 as a loop's own pass is, present only in a loop's body (the innermost loop round it). Fill and
+  *Remember this selection* store the pass the maker is looking at, the last, as shown. The selector is checked **at
+  that pass**: a pass before it is checked in its own right (where the loop now runs fewer, the last is one of these),
+  that pass is checked, and every later pass says what that pass said, so the last pass, the one shown, does; the
+  warning names the pass it speaks of ("Edges: In pass 2, where it was remembered, this selector now selects …"; "In
+  pass 1, the last the loop runs (it was remembered in pass 3), …"), with no marks where that pass's shape isn't the
+  one shown. A selector moved out of a loop keeps its pass, which is then not read (a move doesn't change what a
+  selector remembers); it is checked as any other, and remembering it anew drops the pass.
 - **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)
-  `expect` is always worked out from the reference case, whichever call is being previewed. The warning is shown only
-  when the preview is the reference case. Calls don't show it: a body's results aren't reported from a call today, and a
-  function called with other inputs can't warn falsely. A function with no defaults and no call can't be worked out at
-  all, so its `unset` shows nowhere until a call exists, and is then filled from it.
+  `expect` is always worked out from the reference case, whichever call is being previewed. Its warning is shown on the
+  body's node **whichever call is previewed**, saying which case it speaks of (changed with the review of F7: the rule
+  that it is shown only when the preview is the reference case hid it in the common case, a function with defaults that
+  is called, whose preview is the call). The call previewed doesn't warn of its own: compared with what the reference
+  case selected, a call with other inputs would warn falsely. A function with no defaults and no call can't be worked out at
+  all, so its `unset` shows nowhere until a call exists, and is then filled from it. Nor can one whose first call the
+  graph's run doesn't reach (it sits in a branch not taken, or a loop that runs no passes), when it is the reference
+  case: it has no inputs, and its defaults, some missing, are another case. *As changed with the second review of F7*
+  (by reading: that case was worked out with the defaults and named as the call): it is said on the body's selectors,
+  whichever call is previewed ("As Ease is first called, by flat, it can't be worked out: the graph doesn't reach that
+  call …", `swarf.selection-unchecked`), they aren't checked against what they remember, and nothing is paid or
+  remembered from it.
 
-  *This is F7's* (the work table), and **must be settled before F13 freezes the format**: what a kept file's `expect`
-  holds for a body's selector is what its reference case selected, so changing the case afterwards would make kept files
-  warn, or quietly hold the other case's answer. Until then a body's selector is paid from the function's first call, or
-  its defaults where nothing calls it, whichever call is being looked at: the reverse order to the reference case, but
-  one fixed choice, the same in the app and the tools. What that leaves is loud, never quietly wrong: looked at with
-  another call, a body's selector that selects something else there warns that the selection changed (a false alarm the
-  reference case will end); and one the first call can't pay, though the call being looked at gives it a good selection,
-  warns that nothing is remembered once the graph has settled, with *Remember this selection* beside it.
+  *Settled in F7,* before F13 freezes the format: a body's selector is paid from the reference case (`Tree.ReferenceCall`),
+  and floats only to a shown run that previews it. Looked at with another call, the reference case is worked out
+  beside the preview, and what it says of remembering is said on the body's nodes in place of what the call would say
+  ("Edges: With Ease's defaults, this selector now selects …", "As Ease is first called, by flat, this selector gives
+  no selection, so what it selects isn't recorded …"; `Selectors.Relayed`), without marks, which would be of another
+  shape than the one shown. *Remember this selection* there remembers the reference case's selection, and says so
+  beside the button ("It remembers what it selects with Ease's defaults, whichever call is previewed."), as the tool
+  `remember` says it in its reply. (F5 paid it from the first call, or the defaults where nothing called it, the reverse
+  order, which warned falsely at another call.)
 - A selector that selects nothing is an error in every pass and every call, as now.
 
 **Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),
@@ -589,11 +759,23 @@ an error. So the new node has its base at once and takes its place in the chain 
   rule." Nothing below it breaks or changes shape, and the solid is there in the view to pick on. This is the rule
   C22 already has for a cut that removes nothing: right, and loud. Anywhere else a selector with no rule is the
   missing input it is today ("Needs faces").
+- *With F10's one Extrude (D12), settled with the review of F7:* an Extrude or a Thicken added **after a sketch** takes
+  the sketch, since no selection is involved; added **after a solid**, its faces are a selector of it with no rule,
+  the top faces offered first. Where such a node carries a shape on (joined, cut or intersected with its target), no
+  rule chosen gives that shape unchanged with `swarf.nothing-chosen` ("No faces chosen yet: nothing is extruded."), as
+  a Fillet does; as a new solid it has nothing to carry on, and is the error that says what to choose.
 - The view goes straight to picking for that parameter, and the operation's rules are offered with what each would
   select ("Outer top edges · 4", "All edges · 12").
 - `Parameter.DefaultSteps` becomes `Parameter.Suggestions`; `Selectors.Top` as a default goes. A node made from picks
   takes the picks' rule, as now. An assistant that gives no selector gets the same node and the same warning from
   `check`. The examples are rewritten to say what they mean.
+
+*As built in F7:* the rules offered are `Parameter.Suggestions` (a Draft's sides) and then, for edges, the outer edges
+of the top faces, the top edges, the upright ones and all of them; for faces, the top, the bottom, the sides and all of
+them, each with its count, and one that would select nothing here not offered. An Edges or a Faces node, and the
+inspector's "A selector", start with no rule too. The bracket's second fillet is the boss's outer top edge. The view
+going straight to picking for the parameter is not built: the rules are offered in the inspector. It is no change to
+the file, so it is a row of its own in the work table, V1, and may land after the freeze.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
@@ -947,13 +1129,20 @@ An example, a filleted plate with a boss drawn on its top face and a hole whose 
       "arguments": { "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
                                 "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
                                 "expect": { "count": 4, "types": ["line"],
-                                            "box": { "centre": [0, 0, 0], "size": [80, 50.8, 8] } } },
+                                            "shape": {"at": [0, 0, 0], "size": [80, 50.8, 8]},
+                                            "elements": [
+                                              {"type": "line", "at": [-40, -25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [-40, 25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [40, -25.4, 0], "size": [0, 0, 8]},
+                                              {"type": "line", "at": [40, 25.4, 0], "size": [0, 0, 8]}
+                                            ] } },
                      "radius": { "number": 6, "unit": "mm" } } },
     { "id": "q8w2n5k7xr", "name": "boss", "operation": "sketch.drawn",
       "arguments": { "plane": { "select": "faces", "of": { "node": "j6dfdd3zv5" },
                                 "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "number": -1 } } ],
                                 "expect": { "count": 1, "types": ["plane"],
-                                            "box": { "centre": [0, 0, 4], "size": [80, 50.8, 0] },
+                                            "shape": {"at": [0, 0, 0], "size": [80, 50.8, 8]},
+                                            "elements": [ {"type": "plane", "at": [0, 0, 4], "size": [80, 50.8, 0]} ],
                                             "frame": { "x": [1, 0, 0], "normal": [0, 0, 1] } } } },
       "blocks": [ { "name": "nodes", "nodes": [] } ] },
     { "id": "t4y9c3h6ps", "name": "part", "operation": "op.extrude",
@@ -1134,7 +1323,7 @@ autosave. The inspector's "A selector" and "Unknown selector" faults go with D4 
 
 ## The work
 
-Eighteen pull requests in Swarf and one in Kerf, each on a branch from `main`, each mergeable on its own, none
+Nineteen pull requests in Swarf (V1 added with the review of F7) and one in Kerf, each on a branch from `main`, each mergeable on its own, none
 stacked. Each updates the examples, the kept files (by regenerating), the guide's pages, the tools and conventions.md
 for what it changes, and raises `draft`. "Beside" names pull requests that may be open at the same time and says who
 rebases; anything not named there waits.
@@ -1153,16 +1342,17 @@ rebases; anything not named there waits.
 | F4 | **Moves on dependencies**: plain move, splice in place of the kept Relink, rails as a picture; paste | D2 (move, paste) | Shell | `Moves.cs`, `Relations.cs`, `GraphPanel.Push`, `MainView.Messages` | F3b | F9 | M |
 | F9 | **Planes and axes**: the kinds, the operations, the conversions, the frame; Rotate, Mirror, Split, Draft, Pattern round a circle and Place converted; Place merged | D10, D12 (Place) | Core | `Value.cs` (kinds), `BuiltIn.Planes.cs`, `BuiltIn.Patterns.cs`, `BuiltIn.Shaping.cs`, Rotate, Place, a plane and an axis editor | F6, F3b | F4 | L |
 | F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9), each field a maker might drive an argument (`take` is; an axis is in the file, and for now only X, Y or Z written in is accepted); `expect` required, `unset`, and a selector with no rule; what a selector is owed, and filling it (D6's rules 1 to 8), in a loop from its last pass; the tool `remember`; what any edit leaves unused is said (D2.4) | D2 (rule 4, for every edit), D4, D5 (form), D6 (never absent; remembering), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
-| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element with margins (`elements`, beside F5's `count`, `types`, `box` and `frame`); **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
+| F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5) | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M |
+| V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M |
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then
-F5; then F7 with F10; then F11 with F12; then F13. F14 follows Kerf. At most three are open at once, and the Core lane
+F5; then F7 with F10; then F11 with F12; then F13. F14 follows Kerf; V1 follows F7, and changes no file. At most three are open at once, and the Core lane
 (F1, F2, F3a, F3b, F9, F5, F10) is the critical path. Nothing but F14 waits on Kerf. Lanes not named in a row are free
 for work outside this document (the desktop's safety nets, the palette, the view's grid and origin), which after P0
 touches none of the files owned above except `MainView.Messages`.
@@ -1178,7 +1368,7 @@ touches none of the files owned above except `MainView.Messages`.
 | C10 | Planes and axes built; numbers stored with their typed unit, never bare; vectors are three expressions; errors and warnings are data; the kind Curve (D8, D9, D10, D14, D17) |
 | C11 | Lead replaces "takes the row above", and the base is new; `OutputFollows`; choices by key, and driven; versions back to 1 (D1, D12, D15, D16) |
 | C13 | Format 4, read strictly; settings and tables in the document; the promise from 1.0 and the kept files (D16, D18) |
-| C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element with margins and never absent; no selection chosen for the maker (D4 to D7) |
+| C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element (what each is: a point on it, its size, its measure and which ways it faces), checked against the shape as it is now in every frame that explains the change, loud where those disagree, at the pass it was remembered at in a loop, and never absent; no selection chosen for the maker (D4 to D7) |
 | C15, and the rule on asking first | Adding a step is said, with what now uses it, not asked; deleting or splicing what others use is asked (D2) |
 | C20 | A Sketch takes a plane, holds references, has an origin, starts empty; its id; the solve from nodes; shapes no longer "drawn centred on the origin, then moved"; one frame for a face, Swarf's (D10, D11, D13) |
 | C21 | The tools' shorthand `above`; `move` never changes an input; structured errors; units (D19) |

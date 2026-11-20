@@ -1093,11 +1093,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var path = place.Path;
             var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+            var (why, from) = (done.First(d => d.Place == place).Why, done.First(d => d.Place == place).From);
+            // In a function's body previewed with another call, what is remembered is the reference case's (D6): said.
+            var whence = from is null ? "" : $" {from}";
             said.Add((selector, selection, remembered) switch
             {
+                _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
-                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
-                (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects, {Counted(now.Count, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects{whence}, {Counted(now.Count, what)}.",
                 (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
                 (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
                 _ => $"{path}: not remembered: what it selects isn't worked out (nothing reaches it, or the model is still being worked out after a change).",
@@ -1113,10 +1117,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
     // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
     private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
-        was is null ? "nothing"
-        : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
-        : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
-        : "the same, a little differently placed";
+        (was is null ? "nothing"
+            : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
+            : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
+            : "the same, a little differently placed") +
+        // In a loop's body, the pass it was remembered at, where that has changed (D6).
+        (was?.Pass is { } then && now.Pass is { } pass && then != pass ? $" (at pass {then + 1}; now at pass {pass + 1}, the one shown)" : "");
 
     // ----- Seeing
 

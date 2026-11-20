@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 9,
+  "draft": 10,
   "settings": {
     "units": {
       "length": "mm"
@@ -38,47 +38,8 @@
           "of": {
             "node": "c4ctxyzy73"
           },
-          "steps": [
-            {
-              "step": "group",
-              "along": {
-                "axis": "Z"
-              },
-              "take": {
-                "number": -1
-              }
-            }
-          ],
-          "expect": {
-            "count": 1,
-            "types": [
-              "plane"
-            ],
-            "box": {
-              "centre": [
-                0,
-                0,
-                10
-              ],
-              "size": [
-                10,
-                10,
-                0
-              ]
-            },
-            "frame": {
-              "x": [
-                1,
-                0,
-                0
-              ],
-              "normal": [
-                0,
-                0,
-                1
-              ]
-            }
-          }
+          "steps": "unset",
+          "expect": "unset"
         },
         "thickness": {
           "number": 2,

@@ -619,13 +619,20 @@ public sealed partial class ModelView : UserControl
             System.Numerics.Vector3 Colour(Core.Values.Place p, ProblemKind kind)
             {
                 var full = Tokens.ViewerColour(kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning, ActualThemeVariant);
-                return p.Source == Core.Values.PlaceSource.Given ? System.Numerics.Vector3.Lerp(full, muted, 0.3f) : full;
+                // Where a selection was when made (D6) is quieter still than what was only given: a memory, not the model.
+                return p.Source switch
+                {
+                    Core.Values.PlaceSource.Given => System.Numerics.Vector3.Lerp(full, muted, 0.3f),
+                    Core.Values.PlaceSource.WasSelected => System.Numerics.Vector3.Lerp(full, muted, 0.6f),
+                    _ => full,
+                };
             }
 
             var off = new List<(Core.Values.Place Place, ProblemKind Kind)>();
             foreach (var (place, kind) in places)
             {
-                var index = shape is null ? null : State.Shown.IndexIn(shape, place);
+                // Where a selection was when made is a point in space, drawn there, never looked for on the shape.
+                var index = shape is null || place.Source == Core.Values.PlaceSource.WasSelected ? null : State.Shown.IndexIn(shape, place);
                 var at = place.At is { } a ? new System.Numerics.Vector3((float)a.X, (float)a.Y, (float)a.Z) : (System.Numerics.Vector3?)null;
                 if (index is null && at is null)
                 {
@@ -633,7 +640,9 @@ public sealed partial class ModelView : UserControl
                     continue;
                 }
 
-                if (index is null)
+                // A changed selection's places (D6) are of the shape it selects of, not always the one shown (a
+                // fillet shows its result): where one isn't there, it is drawn at its point, which is where it is.
+                if (index is null && place.Source is not (Core.Values.PlaceSource.WasSelected or Core.Values.PlaceSource.NowSelected or Core.Values.PlaceSource.Candidate))
                 {
                     off.Add((place, kind));
                 }
@@ -641,7 +650,7 @@ public sealed partial class ModelView : UserControl
                 markOf.Add(marks.Count);
                 placeOf.Add(markOf.Count - 1);
                 var element = index is { } i ? new ElementRef(_item!.Id, place.Kind switch { "edge" => ElementKind.Edge, "face" => ElementKind.Face, _ => ElementKind.Vertex }, i) : (ElementRef?)null;
-                marks.Add(new ProblemMark(at ?? System.Numerics.Vector3.Zero, Colour(place, kind), place.Source == Core.Values.PlaceSource.Given)
+                marks.Add(new ProblemMark(at ?? System.Numerics.Vector3.Zero, Colour(place, kind), place.Source is Core.Values.PlaceSource.Given or Core.Values.PlaceSource.WasSelected)
                 {
                     Element = element, Label = labelled ? Label(place) : null,
                 });
@@ -685,9 +694,13 @@ public sealed partial class ModelView : UserControl
                 (ProblemKind.Error, Core.Values.PlaceSource.Named) => $"where Kerf says the {noun} failed",
                 (ProblemKind.Error, _) => $"given to the {noun}; Kerf didn't say which failed",
                 (_, Core.Values.PlaceSource.Named) => "what Kerf warns of",
+                (_, Core.Values.PlaceSource.NowSelected) => "what its selector selects now, unlike when it was made",
+                (_, Core.Values.PlaceSource.WasSelected) => "where that selection was when its selector was made",
+                (_, Core.Values.PlaceSource.Candidate) => "what the change fits as well: which was meant can't be told",
                 _ => $"given to the {noun} (a warning)",
             };
-            lines.Add(new LegendLine($"{Things(places)}: {what}", colour(places[0], group.Key.Kind), group.Key.Source == Core.Values.PlaceSource.Given));
+            lines.Add(new LegendLine($"{Things(places)}: {what}", colour(places[0], group.Key.Kind),
+                group.Key.Source is Core.Values.PlaceSource.Given or Core.Values.PlaceSource.WasSelected));
         }
 
         if (off.Count > 0)
