@@ -94,6 +94,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool FilledFromSketch { get; init; }
 
+    /// <summary>
+    /// For a plane: a new node moves its default plane along its normal to the middle of the solid its lead gives, where
+    /// that solid is known, so it starts through the part (a split's plane). Left as the default, a standard plane through
+    /// the origin is the bottom face of every primitive standing on the bed, and cuts nothing.
+    /// </summary>
+    public bool StartsThroughMiddle { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 

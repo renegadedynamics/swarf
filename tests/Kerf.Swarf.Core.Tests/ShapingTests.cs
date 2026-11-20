@@ -2,6 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -115,6 +116,27 @@ public sealed class ShapingTests
         var box = Box(20, 20, 10);
         var value = await Last(box, SplitNode(50, "top"));
         Assert.Equal("Nothing of the solid is on the top side of the plane.", Assert.IsType<ErrorValue>(value).Message);
+    }
+
+    [Theory]
+    [InlineData("top")]
+    [InlineData("both")]
+    public async Task A_split_whose_plane_misses_the_solid_says_so(string keep)
+    {
+        // A box standing on the bed, split at XY, its bottom face: the whole box comes back, or one piece where both
+        // sides were asked for. Right, but never what a split is for, so it warns, naming the plane (D13's review).
+        var box = Node("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10)));
+        var split = Node("op.split", ("shape", Ref(box)), ("plane", PlaneOf("XY")), ("keep", Choice(keep)));
+        var value = Assert.IsType<PartValue>(await Last(box, split));
+        Assert.Equal(4000, value.Part.Volume, 6);
+        var warning = Assert.Single(value.Warnings);
+        Assert.Equal(BuiltIn.SplitNothing, warning.Code);
+        Assert.StartsWith("The plane, XY, doesn't cross the solid", warning.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Move the plane through the part", warning.Try, StringComparison.Ordinal);
+
+        // Through the middle, it splits, and says nothing.
+        var through = Node("op.split", ("shape", Ref(box)), ("plane", PlaneOf("XY", 5)), ("keep", Choice(keep)));
+        Assert.Empty(Assert.IsType<PartValue>(await Last(box, through)).Warnings);
     }
 
     [Fact]

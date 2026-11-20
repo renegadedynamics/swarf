@@ -105,15 +105,16 @@ public static class Commands
     /// build in, the body, then the tool, then Cut. The rest are the parameters' defaults; and a flow node's blocks.
     /// What nothing above fits is left missing, and the node says what it needs.
     /// </summary>
-    private static Node NewNode(Graph graph, Registry registry, Operation op, Spot spot)
+    private static Node NewNode(AppState s, Registry registry, Operation op, Spot spot)
     {
+        var graph = s.Graph;
         var lead = Chains.Lead(graph, registry, op, spot);
         var arguments = new List<(string Name, Argument Argument)>();
         foreach (var p in op.Parameters)
         {
             if (DefaultArgument(op, p, lead) is { } argument)
             {
-                arguments.Add((p.Name, argument));
+                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
         }
 
@@ -131,6 +132,24 @@ public static class Commands
 
         // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
         return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
+    }
+
+    /// <summary>
+    /// A plane that starts through the middle of the solid the new node works on (<see cref="Parameter.StartsThroughMiddle"/>:
+    /// a split's), moved along its normal from the parameter's default to there, as an ordinary plane argument the maker
+    /// sees and can change (XY + 5 mm). Worked out from the lead's result as it is shown; null where that isn't known
+    /// yet, and the default stands (the split then says if its plane misses the solid).
+    /// </summary>
+    private static Argument? ThroughMiddle(AppState s, Parameter p, Chains.Candidate? lead)
+    {
+        if (!p.StartsThroughMiddle || p.Default is not PlaneValue { Key: not null } plane || lead?.Node is not { } node ||
+            s.ResultOf(node) is not PartValue { Part: var part } || BuiltIn.ThroughMiddle(plane.Plane, part) is not { } along)
+        {
+            return null;
+        }
+
+        // To a hundredth of a millimetre: a figure a maker reads at a glance, and well inside any part's middle.
+        return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
     }
 
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
@@ -166,12 +185,12 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place)
         {
-            var node = NewNode(s.Graph, registry, op, Spot.AfterNode(place));
+            var node = NewNode(s, registry, op, Spot.AfterNode(place));
             return Added(s, registry, s.Graph.InsertAfter(selected.Id, node), node, settle, stem);
         }
 
         var nodes = Tree.Nodes(s);
-        var added = NewNode(s.Graph, registry, op, new Spot(nodes, nodes.Count - 1, [], Tree.Editing(s)));
+        var added = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [], Tree.Editing(s)));
         var graph = s.Editing is { } f ? s.Graph.InsertIntoFunction(f, nodes.Count, added) : s.Graph.Append(added);
         return Added(s, registry, graph, added, settle, stem);
     }
@@ -385,7 +404,7 @@ public static class Commands
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
-        var node = NewNode(s.Graph, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
+        var node = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
     }
 

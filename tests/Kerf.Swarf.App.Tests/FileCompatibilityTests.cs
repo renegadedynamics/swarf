@@ -115,6 +115,11 @@ public sealed class FileCompatibilityTests
         Assert.Equal("2", chain.RootElement.GetProperty("4").GetProperty("cause").GetString());
         using var apart = JsonDocument.Parse(Read("join-apart"));
         Assert.Equal("swarf.join-apart", apart.RootElement.GetProperty("4").GetProperty("warnings")[0].GetString());
+        foreach (var name in new[] { "split-nothing", "split-into-one-piece" })
+        {
+            using var split = JsonDocument.Parse(Read(name));
+            Assert.Equal(BuiltIn.SplitNothing, split.RootElement.GetProperty("2").GetProperty("warnings")[0].GetString());
+        }
         using var font = JsonDocument.Parse(Read("font-not-installed"));
         Assert.Equal("font.substituted", font.RootElement.GetProperty("1").GetProperty("warnings")[0].GetString());
         using var call = JsonDocument.Parse(Read("failure-in-a-function"));
@@ -300,6 +305,9 @@ public sealed class FileCompatibilityTests
                 } is { } first)
             {
                 s = Commands.AddNode(s, registry, first);
+                // With the first node's result shown, as a maker's view has it when they add the next: a new node may
+                // start from the shape it works on (a split's plane through the middle of the solid).
+                s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
             }
 
             s = Commands.AddNode(s, registry, op.Id);
@@ -540,6 +548,15 @@ public sealed class FileCompatibilityTests
             var box = Box();
             var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
             yield return ("tool-of-the-other-kind", Graph.Of(box, sketch, N("op.cut", ("target", Ref(box)), ("tool", Ref(sketch)))));
+        }
+
+        {
+            // A split at XY of a box standing on the bed, its bottom face (F10's review): the whole box back, keeping the
+            // top or both, and a warning naming the plane, never the box shown as though it were split.
+            var box = Box();
+            var xy = new Literal(PlaneValue.Named("XY")!);
+            yield return ("split-nothing", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("top"))))));
+            yield return ("split-into-one-piece", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("both"))))));
         }
 
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));

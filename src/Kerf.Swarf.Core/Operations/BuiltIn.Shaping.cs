@@ -139,20 +139,22 @@ public static partial class BuiltIn
 
     /// <summary>
     /// A solid cut in two by a plane, keeping one side or both: Kerf's Split. Nothing on the side kept is an error, not
-    /// an empty solid.
+    /// an empty solid; a plane that doesn't cross the solid at all is a warning, as the whole solid comes back.
     /// </summary>
     private static Operation Split() => new()
     {
         Id = "op.split", DisplayName = "Split", Category = "Features", Icon = "scissors", NameStem = "split",
         Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face) and keeps " +
                         "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y " +
-                        "for XZ, +X for YZ, out of the solid for a face.",
+                        "for XZ, +X for YZ, out of the solid for a face. A new Split's plane starts through the middle of the solid.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
             PlaneInput("plane", "Plane", "XY") with
             {
-                Documentation = "The plane that cuts it: XY moved up (XY + 2 mm) cuts a lid off a box; a plane node, or a flat face, cuts there.",
+                Documentation = "The plane that cuts it: XY moved up (XY + 18 mm cuts the top 2 mm off a 20 mm tall box standing on the bed); " +
+                                "a plane node, or a flat face, cuts there. A new node's starts through the middle of the solid.",
+                StartsThroughMiddle = true,
             },
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
         ],
@@ -161,12 +163,61 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var keep = KeepOf(i.Choice("keep"));
-            var part = Kerf.Modeling.Operations.Split(i.Part("shape"), i.Plane("plane"), keep);
+            var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
+            var part = Kerf.Modeling.Operations.Split(shape, plane, keep);
             // A plane that misses the solid on the side kept leaves nothing: say so rather than show an empty solid.
-            return part.Solids().Count == 0
-                ? new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
+            if (part.Solids().Count == 0)
+            {
+                return new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
+                {
+                    Try = MoveThePlane,
+                };
+            }
+
+            // A plane that doesn't cross the solid gives it back whole: right, but never what a split is for. Both keeps
+            // every piece, so it is told by the pieces; one side, by what is left (D13's review: XY is the bottom face of
+            // every primitive standing on the bed, and a split there gave the whole box back without a word).
+            static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+            var missed = keep == Keep.Both ? part.Solids().Count <= shape.Solids().Count : Same(part.Volume, shape.Volume);
+            return missed
+                ? new PartValue(part)
+                {
+                    Warnings =
+                    [
+                        new Notice(SplitNothing, $"The plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, doesn't cross the solid, so nothing was split off: " +
+                                                 (keep == Keep.Both ? "it is still one piece, not two." : "the whole solid is kept."))
+                        {
+                            Try = MoveThePlane,
+                        },
+                    ],
+                }
                 : new PartValue(part);
         },
         Export = e => $"Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
     };
+
+    /// <summary>The warning of a split whose plane doesn't cross the solid, so the whole of it comes back.</summary>
+    public const string SplitNothing = "swarf.split-nothing";
+
+    private const string MoveThePlane =
+        "Move the plane through the part: XY is the bottom of a part standing on the bed, and XY + 5 mm goes through the middle of one " +
+        "10 mm tall. Or pick a plane node or a face to cut along.";
+
+    /// <summary>
+    /// How far a plane must be moved along its normal to pass through the middle of a solid, across its extent along the
+    /// normal: where a new split's plane starts (<see cref="Parameter.StartsThroughMiddle"/>), as the view's section
+    /// starts through the middle of the model. Null for a solid with nothing in it.
+    /// </summary>
+    public static double? ThroughMiddle(Plane plane, Part part)
+    {
+        var box = part.Shape.Bounds();
+        if (box.IsEmpty)
+        {
+            return null;
+        }
+
+        var (n, o) = (plane.ZDir, plane.Origin);
+        var centre = box.Centre;
+        return (centre.X - o.X) * n.X + (centre.Y - o.Y) * n.Y + (centre.Z - o.Z) * n.Z;
+    }
 }
