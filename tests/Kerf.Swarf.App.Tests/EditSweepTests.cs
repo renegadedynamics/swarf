@@ -75,6 +75,15 @@ public sealed class EditSweepTests
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
     ];
 
+    /// <summary>The graphs whose runs can't move, and why: the sweep says so of them rather than pass by counting moves
+    /// that were refused (the review of #186). <c>Middle</c> is where only the runs long enough to have a middle can't.</summary>
+    private static readonly Dictionary<string, (bool Middle, string Why)> RunsStayPut = new()
+    {
+        ["constrained-link"] = (false, "its one run, the outline and its extrusion, needs the length above it and is last"),
+        ["hole-plate"] = (false, "the plate and its loop need every number above them and are last, and the hole's body is one run filling its function"),
+        ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
+    };
+
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "merged"];
 
     private static Graph GraphOf(string name) => name switch
@@ -395,7 +404,6 @@ public sealed class EditSweepTests
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
         var (moved, spliced, pasted, refused, reasoned) = (0, 0, 0, 0, 0);
         var (heads, middles, tails) = (0, 0, 0); // runs moved whole, by the node held
-        var held = new HashSet<string>(); // where in a run the nodes were that the sweep tried moving with their run
         var failures = new List<string>();
 
         // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
@@ -486,13 +494,23 @@ public sealed class EditSweepTests
         // The constrained link has nothing to splice: its sketch and its extrusion each make something of their own.
         Assert.True(moved > 0 && pasted > 0 && (spliced > 0 || name == "constrained-link"), $"{name}: {moved} moves, {spliced} splices, {pasted} pastes.");
         TestContext.Current.TestOutputHelper?.WriteLine($"{name}: runs moved whole by their head {heads}, middle {middles} and tail {tails} times.");
-        // Every graph with a run of two or more has it tried by its head and its tail, and one of three or more by its
-        // middle. Where a run is all there is to its block, it has nowhere to go; the graphs made for the sweep have runs
-        // with somewhere to go, and move them by all three.
+        // Every graph with a run of two or more has it moved, not just tried, by its head and its tail, and one of three or
+        // more by its middle: a move counts once it has happened. A graph whose runs have nowhere to go is named, with
+        // why, and held to that: none of them moves, so the list can't outlive its reason.
         var runs = Tree.AllNodes(graph).Where(n => Tree.SketchOf(graph, n.Id) is null).Select(n => Moves.Run(graph, n.Id).Count).DefaultIfEmpty(1).Max();
-        Assert.True(runs < 2 || (held.Contains("head") && held.Contains("tail") && (runs < 3 || held.Contains("middle"))), $"{name}: runs of up to {runs}, tried by {string.Join(", ", held)}.");
-        Assert.True(name is not ("program" or "selected" or "merged" or "switched") || (heads > 0 && middles > 0 && tails > 0),
-                    $"{name}: runs moved by their head {heads}, middle {middles}, tail {tails} times.");
+        if (RunsStayPut.TryGetValue(name, out var stay) && !stay.Middle)
+        {
+            Assert.True(heads + middles + tails == 0, $"{name} is said to have no run that can move ({stay.Why}), but runs moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
+        else if (stay.Middle)
+        {
+            Assert.True(heads > 0 && tails > 0 && middles == 0, $"{name} is said to have no run with a middle that can move ({stay.Why}), but runs moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
+        else
+        {
+            Assert.True(runs < 2 || (heads > 0 && tails > 0 && (runs < 3 || middles > 0)),
+                        $"{name}: runs of up to {runs}, moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
                          IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null,
@@ -577,11 +595,6 @@ public sealed class EditSweepTests
             var run = Moves.Run(graph, node.Id);
             foreach (var mode in new[] { MoveMode.Carry, MoveMode.Run, MoveMode.Splice })
             {
-                if (mode == MoveMode.Run && run.Count > 1)
-                {
-                    held.Add(run[0] == node.Id ? "head" : run[^1] == node.Id ? "tail" : "middle");
-                }
-
                 // Each with where the node alone would go (null where there is nowhere: first already, no block above).
                 var outcomes = new List<(string What, MoveOutcome Outcome, Slot? Alone)>();
                 foreach (var slot in Slots(graph, node.Id))
