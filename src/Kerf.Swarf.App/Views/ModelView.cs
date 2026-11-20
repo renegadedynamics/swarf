@@ -325,6 +325,7 @@ public sealed partial class ModelView : UserControl
         // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
         // typed next (a size, a tool's letter) are the view's, never an inspector box's still holding the focus.
         Session.Pressed += _ => FocusView();
+        Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
@@ -1262,7 +1263,9 @@ public sealed partial class ModelView : UserControl
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,
         };
-        _sketchMarks = [.. Styled(view.Lines, Colour), .. FreeArrows(view, Colour(SketchMark.Selected))];
+        _sketchLines = [.. Styled(view.Lines, Colour)];
+        (_freeView, _freeColour) = (view, Colour(SketchMark.Selected));
+        _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
         _sketchLegend = SketchLegend(view, Colour);
         ShowLegend();
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
@@ -1296,9 +1299,26 @@ public sealed partial class ModelView : UserControl
         ToolTip.SetTip(_free, freedom.Tip);
     }
 
+    // The sketch's lines as marks, and the view and colour its arrows of what's free were drawn from: the arrows are drawn
+    // again as the camera moves, so they keep their size on screen.
+    private IReadOnlyList<Mark> _sketchLines = [];
+    private SketchView? _freeView;
+    private System.Numerics.Vector3 _freeColour;
+
+    // The camera moved: the arrows of what's free, if they're shown, drawn again at their size on screen.
+    private void ResizeArrows()
+    {
+        if (_store.State.Sketching is { ShowingFree: true } && _freeView is { } view && _grab is null && _labelGrab is null)
+        {
+            _sketchMarks = [.. _sketchLines, .. FreeArrows(view, _freeColour)];
+            ShowPreview();
+        }
+    }
+
     /// <summary>
     /// While what's free is shown (the bar's count clicked), a double-headed arrow at each point along each way Kerf says
-    /// it can move, a fixed size on screen: its form says "free to move this way", not its colour.
+    /// it can move, a fixed size on screen (drawn again as the camera moves): its form says "free to move this way", not
+    /// its colour.
     /// </summary>
     private IEnumerable<Mark> FreeArrows(SketchView view, System.Numerics.Vector3 colour)
     {

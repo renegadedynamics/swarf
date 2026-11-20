@@ -280,4 +280,56 @@ public sealed class SketchEditingTests
         Assert.NotEqual("0.031", text);
         Assert.Equal(0.03125, double.Parse(text, System.Globalization.CultureInfo.InvariantCulture), 12);
     }
+
+    /// <summary>A sketch with nothing drawn, or only a point held where it is, says so: "Fully constrained" would read as
+    /// done to a newcomer who hasn't begun.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("point origin (0, 0)\nfix origin")]
+    public async Task A_sketch_with_nothing_drawn_says_so_not_fully_constrained(string drawing)
+    {
+        var store = await Sketching(drawing);
+        var freedom = SketchCommands.Freedom(SketchView.Of(store.State, store.State.Sketching!.Node)!);
+        Assert.Equal(("Nothing drawn yet", false), (freedom.Label, freedom.Problem));
+        store.Dispatch(SketchCommands.ShowFree);
+        Assert.StartsWith("Nothing drawn yet: draw with Line", store.State.Sketching!.Said!.Text);
+    }
+
+    /// <summary>Esc doesn't spend a press on a passing notice: it goes with the next step back. A refusal (why something
+    /// wasn't done) is dismissed first, so it's been seen.</summary>
+    [Fact]
+    public async Task Esc_takes_a_notice_with_the_next_step_and_dismisses_a_refusal_first()
+    {
+        var store = await Sketching();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["top"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "length")); // "Length added driven": a notice
+        await store.Settle();
+        Assert.False(store.State.Sketching!.Said!.Problem);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Null(store.State.Sketching!.Said);
+        Assert.Empty(store.State.Sketching.Selected); // the selection let go of, in the same press
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "vertical")); // refused: a problem
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        store.Dispatch(SketchCommands.Escape);
+        Assert.Null(store.State.Sketching!.Said);
+        Assert.Equal(["bottom"], store.State.Sketching.Selected); // only the refusal dismissed
+    }
+
+    /// <summary>While what's free is shown, it's drawn in the free style (the legend's Free), told as selected by its grips
+    /// alone, not in the selection's colour.</summary>
+    [Fact]
+    public async Task What_is_free_is_drawn_as_free_with_grips_once_shown()
+    {
+        var store = await Sketching(Drawings.Without(Core.Sketching.Drawing.Rectangle, "length bottom"));
+        store.Dispatch(SketchCommands.ShowFree);
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        Assert.Contains("right", store.State.Sketching!.Selected);
+        Assert.Contains(view.Lines, l => l.Kind == SketchMark.Free);
+        // Only the grips (small squares at the free entities' points) are in the selection's style.
+        var selected = view.Lines.Where(l => l.Kind == SketchMark.Selected).ToList();
+        Assert.NotEmpty(selected);
+        Assert.All(selected, l => Assert.True(System.Numerics.Vector3.Distance(l.From, l.To) < 10, "a selected line longer than a grip's side"));
+    }
 }

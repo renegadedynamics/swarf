@@ -94,7 +94,9 @@ public sealed record SketchView(
         var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
             : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
             : [];
-        var which = string.Join('\n', selected.Order(StringComparer.Ordinal));
+        // While what's free is shown, what's selected is what's free: drawn in the free style, told as selected by its grips.
+        var showingFree = s.Sketching is { ShowingFree: true } shown && shown.Node == id;
+        var which = string.Join('\n', selected.Order(StringComparer.Ordinal)) + (showingFree ? "\nfree" : "");
         var known = Views.GetOrCreateValue(s.Graph);
         lock (known)
         {
@@ -104,7 +106,7 @@ public sealed record SketchView(
             }
         }
 
-        var view = Solve(s, node, selected);
+        var view = Solve(s, node, selected, showingFree);
         lock (known)
         {
             if (known.Count >= 16)
@@ -121,9 +123,8 @@ public sealed record SketchView(
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Graphs.Graph,
         List<(IReadOnlyDictionary<NodeId, Value> Results, Core.Graphs.Graph ResultsOf, NodeId Node, string Selected, SketchView? View)>> Views = new();
 
-    private static SketchView? Solve(AppState s, Core.Graphs.Node node, HashSet<string> selected)
+    private static SketchView? Solve(AppState s, Core.Graphs.Node node, HashSet<string> selected, bool showingFree)
     {
-
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
         if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
@@ -146,7 +147,7 @@ public sealed record SketchView(
 
         // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
+        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
@@ -160,8 +161,10 @@ public sealed record SketchView(
         return e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message;
     }
 
+    // showingFree: what's selected is what "N free" selected, drawn as it stands (free, light) with its grips, so the
+    // legend's Free is what's seen on it, not the selection's colour.
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
-                                   IReadOnlySet<string> selected, NumberUnit length)
+                                   IReadOnlySet<string> selected, NumberUnit length, bool showingFree = false)
     {
         var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
@@ -182,7 +185,7 @@ public sealed record SketchView(
 
         var lines = new List<SketchStroke>();
         SketchMark KindOf(string entity) =>
-            selected.Contains(entity) ? SketchMark.Selected
+            selected.Contains(entity) && !showingFree ? SketchMark.Selected
             : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
             : construction.Contains(entity) ? SketchMark.Construction
@@ -444,15 +447,16 @@ public sealed record SketchView(
 
     /// <summary>
     /// The symbol the view marks each constraint with (coincident has none: the joins show it), and the toolbar's buttons
-    /// show beside its name. Each is in the app's typeface (Inter), the only one the browser has: ∥, ⊥, ◎, ∈ and ⚓,
-    /// which it hasn't got, were drawn there as empty boxes.
+    /// show beside its name. Each is in the app's typeface (Inter), the only one the browser has, or is one the viewer
+    /// draws as lines (⊥ and ∥, AvaloniaLabels.DrawnSymbols): ◎, ∈ and ⚓, which Inter hasn't got, were drawn there as
+    /// empty boxes, and ⊥ and ∥ were too until the viewer drew them.
     /// </summary>
     public static IReadOnlyDictionary<SketchConstraintKind, string> Symbols { get; } = new Dictionary<SketchConstraintKind, string>
     {
         [SketchConstraintKind.Horizontal] = "H",
         [SketchConstraintKind.Vertical] = "V",
-        [SketchConstraintKind.Parallel] = "//",
-        [SketchConstraintKind.Perpendicular] = "_|",
+        [SketchConstraintKind.Parallel] = "∥",
+        [SketchConstraintKind.Perpendicular] = "⊥",
         [SketchConstraintKind.Collinear] = "—",
         [SketchConstraintKind.Tangent] = "T",
         [SketchConstraintKind.Equal] = "=",

@@ -250,6 +250,13 @@ public sealed class SketchModeUiTests
         Assert.Contains("right", view.Store.State.Sketching!.Selected);
         Assert.StartsWith("1 degree of freedom left:", Find<TextBlock>(view, "SketchHint").Text);
         Assert.True(view.Model.Session.Marks.Count > marks); // the arrows
+
+        // The arrows keep their size on screen as the view zooms: shorter in the sketch's millimetres, zoomed in.
+        static float Arrow(MainView v) => v.Model.Session.Marks.Where(m => m.Width == 2.5f).Max(m => System.Numerics.Vector3.Distance(m.From, m.To));
+        var before = Arrow(view);
+        view.Model.Session.Wheel(view.Model.Session.Width / 2.0, view.Model.Session.Height / 2.0, 3);
+        await Settle(view);
+        Assert.True(Arrow(view) < before * 0.8f, $"The arrows were {before} long and are {Arrow(view)} zoomed in.");
         window.Close();
     }
 
