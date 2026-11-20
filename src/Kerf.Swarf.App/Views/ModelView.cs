@@ -215,9 +215,7 @@ public sealed class ModelView : UserControl
             ItemsAlignment = WrapPanelItemsAlignment.End,
             Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
         };
-        var barContent = new DockPanel { Name = "ViewBar" };
-        DockPanel.SetDock(options, Dock.Right);
-        barContent.Children.Add(options);
+        var barContent = new StatusBarPanel { Name = "ViewBar" };
         // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
         // in reach).
         Problems = new ProblemsPanel(store, FrameProblem);
@@ -227,12 +225,11 @@ public sealed class ModelView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "ProblemsCount",
         };
         _count.Click += (_, _) => Problems.Toggle();
-        DockPanel.SetDock(_count, Dock.Left);
         barContent.Children.Add(_count);
         barContent.Children.Add(_status);
+        barContent.Children.Add(options);
         Problems.Changed += ShowCount;
         ShowCount();
-        barContent.SizeChanged += (_, e) => options.MaxWidth = Math.Max(200, e.NewSize.Width - StatusRoom);
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
@@ -421,8 +418,6 @@ public sealed class ModelView : UserControl
 
     public ViewerSession Session { get; }
 
-    /// <summary>How much of the bar the status line always keeps, in device-independent pixels.</summary>
-    private const double StatusRoom = 220;
 
     // ----- The places a failure concerns (the roadmap's "Legible failure")
 
@@ -621,7 +616,8 @@ public sealed class ModelView : UserControl
         _count.Content = p.Items.Count > 0
             ? new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.CircleAlert, 12, colour), label } }
             : label;
-        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys("F8")} steps to the next, {Ui.Keys("Shift+F8")} the previous)");
+        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
+                               $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
     }
 
     // ----- What's drawn round the model

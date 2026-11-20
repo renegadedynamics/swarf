@@ -219,6 +219,122 @@ public sealed class LegibleFailureUiTests
     }
 
     [AvaloniaFact]
+    public async Task Shift_F8_from_a_node_waiting_on_a_failure_goes_to_the_failure_as_F8_does()
+    {
+        var (window, view) = await Failing("failure-chain");
+        Assert.Equal(Named(view, "placed").Id, view.Store.State.Selected);
+        window.KeyPress(Key.F8, RawInputModifiers.Shift, PhysicalKey.F8, null);
+        Assert.Equal(Named(view, "round").Id, view.Store.State.Selected);
+    }
+
+    [AvaloniaFact]
+    public async Task F8_does_nothing_while_a_text_box_is_typed_in_and_Ctrl_quote_steps_too()
+    {
+        var (window, view) = await Failing("failure-several");
+        var round = Named(view, "round").Id;
+        view.Store.Dispatch(s => Commands.Select(s, round));
+        Layout(window);
+        // Typing in the palette's search box (a text box, as the inspector's are).
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        Layout(window);
+        Assert.True(Theme.Ui.Typing(window));
+        window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+        window.KeyPress(Key.OemQuotes, RawInputModifiers.Control, PhysicalKey.Quote, null);
+        Assert.Equal(round, view.Store.State.Selected); // the edit isn't pulled out from under the maker
+
+        view.Graph.Focus();
+        Layout(window);
+        Assert.False(Theme.Ui.Typing(window));
+        window.KeyPress(Key.OemQuotes, RawInputModifiers.Control, PhysicalKey.Quote, null);
+        Assert.Equal(Named(view, "hollow").Id, view.Store.State.Selected);
+        window.KeyPress(Key.OemQuotes, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Quote, null);
+        Assert.Equal(round, view.Store.State.Selected);
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_is_used_by_keyboard_and_Escape_takes_the_focus_back()
+    {
+        var (window, view) = await Failing("failure-several");
+        var hollow = Named(view, "hollow").Id;
+        view.Store.Dispatch(s => Commands.Select(s, hollow));
+        view.Model.Problems.IsVisible = false;
+        view.Graph.Focus();
+        Layout(window);
+        var before = TopLevel.GetTopLevel(view)!.FocusManager!.GetFocusedElement();
+        Assert.NotNull(before);
+
+        // Opened by its palette command: the focus goes to the selected node's entry.
+        view.PaletteCommands().Single(c => c.Title == "Problems, shown or hidden").Run();
+        Layout(window);
+        var focused = () => TopLevel.GetTopLevel(view)!.FocusManager!.GetFocusedElement() as Control;
+        Assert.Equal("Problem.1", focused()?.Name);
+
+        // Up and Down move between the entries; Enter chooses one, as a click does.
+        window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        Layout(window);
+        Assert.Equal("Problem.0", focused()?.Name);
+        Assert.Equal(hollow, view.Store.State.Selected); // moving isn't choosing
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Layout(window);
+        Assert.Equal(Named(view, "round").Id, view.Store.State.Selected);
+        Assert.Equal("Problem.0", focused()?.Name); // still there, the list built again round it
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Layout(window);
+        Assert.Equal("Problem.2", focused()?.Name);
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+        Layout(window);
+        Assert.Equal(Named(view, "missed").Id, view.Store.State.Selected);
+
+        // Escape: the focus goes back to where it was before the list was opened.
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Layout(window);
+        Assert.False(view.Model.Problems.IsKeyboardFocusWithin);
+        Assert.Same(before, TopLevel.GetTopLevel(view)!.FocusManager!.GetFocusedElement());
+    }
+
+    [AvaloniaFact]
+    public async Task Right_unfolds_what_waits_on_a_failure_and_the_arrows_reach_it()
+    {
+        var (window, view) = await Failing("failure-chain");
+        view.Model.Problems.IsVisible = false;
+        view.Model.Problems.Toggle();
+        Layout(window);
+        var focused = () => TopLevel.GetTopLevel(view)!.FocusManager!.GetFocusedElement() as Control;
+        Assert.Equal("Problem.0", focused()?.Name);
+        Assert.False(Has<Button>(view, "WaitingNode.0.0"));
+        window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+        Layout(window);
+        Assert.True(Has<Button>(view, "WaitingNode.0.2"));
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Layout(window);
+        Assert.Equal("WaitingNode.0.0", focused()?.Name);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Layout(window);
+        Assert.Equal(Named(view, "lifted").Id, view.Store.State.Selected);
+        window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+        Layout(window);
+        Assert.False(Has<Button>(view, "WaitingNode.0.0"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_shows_Kerf_s_words_folded_where_what_to_try_points_to_them()
+    {
+        var (window, view) = await Failing("failure-named");
+        view.Model.Problems.IsVisible = true;
+        Layout(window);
+        Assert.Contains("Kerf's words below", Find<TextBlock>(view, "ProblemMessage.0").FindAncestorOfType<StackPanel>()!
+            .Children.OfType<TextBlock>().Select(t => t.Text).First(t => t?.StartsWith("Try:", StringComparison.Ordinal) == true));
+        Assert.False(Has<SelectableTextBlock>(view, "ProblemDetail.0"));
+        Click(Find<Button>(view, "ProblemKerf.0"));
+        Layout(window);
+        Assert.StartsWith("The fillet", Find<SelectableTextBlock>(view, "ProblemDetail.0").Text, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public async Task Check_the_model_lists_the_problems_and_says_what_check_says_beside_them()
     {
         var (window, view) = await Failing("failure-several");
@@ -231,8 +347,8 @@ public sealed class LegibleFailureUiTests
         var said = Find<TextBlock>(view, "ProblemsChecked").Text!;
         Assert.StartsWith("Checked: 2 errors and 1 warning.", said, StringComparison.Ordinal);
         Assert.Contains("The graph's result (node 7) is", said);
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8");
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8");
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8 or Ctrl+'");
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8 or Ctrl+Shift+'");
     }
 
     [AvaloniaFact]
@@ -304,6 +420,38 @@ public sealed class LegibleFailureUiTests
             .Select(t => text.IndexOf(t, StringComparison.Ordinal)).ToList();
         Assert.All(order, i => Assert.True(i >= 0));
         Assert.Equal(order.Order(), order);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1280, 800)]
+    [InlineData(900, 700)]
+    public async Task The_status_line_gives_its_sentence_room_and_hides_nothing(int width, int height)
+    {
+        var (window, view) = await Failing("failure-chain");
+        window.Width = width;
+        window.Height = height;
+        Layout(window);
+        var status = Find<TextBlock>(view, "ViewStatus");
+        var bar = Find<Views.StatusBarPanel>(view, "ViewBar");
+        // The sentence on a line of its own above the options when it doesn't fit beside them, and then on one line (or
+        // two at most in a narrow window), never squeezed into three or four short ones.
+        Assert.True(bar.Stacked);
+        var line = status.FontSize * 1.6;
+        Assert.True(status.Bounds.Height <= (width >= 1280 ? 1 : 2) * line, $"{status.Bounds.Height} for \"{status.Text}\"");
+        Assert.True(status.Bounds.Width >= bar.Bounds.Width * 0.6, $"{status.Bounds.Width} of {bar.Bounds.Width}");
+        // Every option is still there, inside the bar.
+        foreach (var option in new[] { "Filter", "Section", "Orthographic", "HiddenEdges", "Grid", "Origin", "Bed" })
+        {
+            var control = Find<Control>(view, option);
+            var at = control.TranslatePoint(default, bar)!.Value;
+            Assert.True(control.IsEffectivelyVisible && at.X >= 0 && at.X + control.Bounds.Width <= bar.Bounds.Width + 0.5, option);
+        }
+
+        Assert.True(Find<Button>(view, "ProblemsCount").IsEffectivelyVisible);
+        var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+        Directory.CreateDirectory(folder);
+        using var frame = window.CaptureRenderedFrame()!;
+        frame.Save(Path.Combine(folder, $"status-{width}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
     // ----- Screenshots, in both themes, for looking at (the view stays empty headless; tools/web/guide-screens.mjs
