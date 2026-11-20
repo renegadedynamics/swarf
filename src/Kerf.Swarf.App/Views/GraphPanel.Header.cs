@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App.Views;
@@ -52,7 +53,7 @@ public sealed partial class GraphPanel
 
         for (var i = 0; i < function.Inputs.Count; i++)
         {
-            _function.Children.Add(InputEditor(function, i, Set));
+            _function.Children.Add(InputEditor(_store.State.Graph, function, i, Set));
         }
 
         var addInput = Ui.Button("Add an input", () =>
@@ -63,7 +64,7 @@ public sealed partial class GraphPanel
                 n++;
             }
 
-            Set(function with { Inputs = function.Inputs.Push(new FunctionInput($"input{n}", ValueKind.Number, Dimension.Length, new NumberValue(10, Dimension.Length))) });
+            Set(function with { Inputs = function.Inputs.Push(new FunctionInput($"input{n}", ValueKind.Number, Dimension.Length, Literal.Number(10, _store.State.Graph.Settings.Length))) });
         });
         addInput.Name = "AddInput";
         addInput.HorizontalAlignment = HorizontalAlignment.Left;
@@ -117,12 +118,12 @@ public sealed partial class GraphPanel
         return panel;
     }
 
-    private static Control InputEditor(Function function, int index, Action<Function> set)
+    private static Control InputEditor(Graph graph, Function function, int index, Action<Function> set)
     {
         var input = function.Inputs[index];
         void SetInput(FunctionInput changed) => set(function with { Inputs = function.Inputs.SetItem(index, changed) });
 
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,80,Auto"), ColumnSpacing = Tokens.SpaceXs };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,96,Auto"), ColumnSpacing = Tokens.SpaceXs };
         var inputName = new TextBox { Text = input.Name, Name = $"InputName{index + 1}" };
         Ui.OnCommit(inputName, () =>
         {
@@ -145,43 +146,53 @@ public sealed partial class GraphPanel
         {
             if (kind.SelectedIndex >= 0 && InputKinds[kind.SelectedIndex] is var k && (k.Kind != input.Kind || k.Dimension != input.Dimension))
             {
-                // A default of another kind would be wrong, so it goes; a number keeps its value in the new unit.
-                Value? keep = k.Kind == ValueKind.Number && input.Default is NumberValue n ? new NumberValue(n.Number, k.Dimension ?? Dimension.None) : null;
+                // A default of another kind would be wrong, so it goes; a number keeps its number in the new kind's unit
+                // (a length in the document's).
+                Argument? keep = k.Kind == ValueKind.Number && input.Default is Literal { Value: NumberValue } n
+                    ? Literal.Number(n.Written.Number, k.Dimension switch { Dimension.Length => graph.Settings.Length, Dimension.Angle => NumberUnit.Degree, _ => null })
+                    : null;
                 SetInput(new FunctionInput(input.Name, k.Kind, k.Dimension, keep));
             }
         };
         Grid.SetColumn(kind, 1);
         grid.Children.Add(kind);
 
-        if (input.Kind == ValueKind.Number)
+        var problem = Editors.Problem($"InputProblem{index + 1}");
+        if (input.Kind is ValueKind.Number or ValueKind.Vector)
         {
-            var unit = input.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
-            string Shown() => input.Default is NumberValue d ? NumberValue.Format(d.Number) : "";
+            // A default is any argument that refers to nothing (D9 of docs/format-4.md): a number with its unit, an
+            // expression of numbers, or for a vector three of them, (0, 0, 5 mm). Read as the inspector's boxes read
+            // them, with nothing to name; what can't be read is said, and the default stays as it was.
+            var shown = input.Default is null ? "" : Expressions.Write(graph, null, input.Default);
             var value = new TextBox
             {
-                Text = Shown(), PlaceholderText = "default", Name = $"InputDefault{index + 1}",
-                InnerRightContent = Ui.Text(unit, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0)),
+                Text = shown, PlaceholderText = input.Kind == ValueKind.Vector ? "(0, 0, 0)" : "default", Name = $"InputDefault{index + 1}",
             };
             Ui.OnCommit(value, () =>
             {
-                if (string.IsNullOrWhiteSpace(value.Text))
+                var text = value.Text?.Trim() ?? "";
+                if (text.Length == 0)
                 {
+                    Editors.Say(problem, null);
                     if (input.Default is not null)
                     {
                         SetInput(input with { Default = null });
                     }
+
+                    return;
                 }
-                else if (double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x))
+
+                var (read, why) = input.Kind == ValueKind.Vector ? VectorDefault(graph, text) : Number(graph, text, input.Dimension);
+                if (read is null)
                 {
-                    var parsed = new NumberValue(x, input.Dimension ?? Dimension.None);
-                    if (!Equals(parsed, input.Default))
-                    {
-                        SetInput(input with { Default = parsed });
-                    }
+                    Editors.Say(problem, $"\"{text}\" can't be read: {why} The default is still {(shown.Length == 0 ? "none" : shown)}.");
+                    return;
                 }
-                else
+
+                Editors.Say(problem, null);
+                if (Expressions.Write(graph, null, read) != shown)
                 {
-                    value.Text = Shown(); // not a number: put it back
+                    SetInput(input with { Default = read });
                 }
             });
             Grid.SetColumn(value, 2);
@@ -191,6 +202,32 @@ public sealed partial class GraphPanel
         var remove = Ui.IconButton(Icons.X, $"Remove the input {input.Name}", () => set(function with { Inputs = function.Inputs.RemoveAt(index) }), $"RemoveInput{index + 1}");
         Grid.SetColumn(remove, 3);
         grid.Children.Add(remove);
-        return grid;
+        return new StackPanel { Spacing = 2, Children = { grid, problem } };
+    }
+
+    private static (Argument?, string?) Number(Graph graph, string text, Dimension? dimension) =>
+        Expressions.ParseField(graph, null, text, dimension) is var parsed && parsed.Argument is { } read ? (read, null) : (null, parsed.Problem);
+
+    // A vector's default: three numbers or expressions in brackets, each a length; in a list a comma separates.
+    private static (Argument?, string?) VectorDefault(Graph graph, string text)
+    {
+        if (text.Length < 2 || text[0] != '(' || text[^1] != ')' || text[1..^1].Split(',') is not { Length: 3 } parts)
+        {
+            return (null, "a vector's default is three numbers in brackets, (0, 0, 5 mm); a decimal is written with a point here, since commas separate.");
+        }
+
+        var xyz = new List<Argument>();
+        foreach (var (part, axis) in parts.Zip("xyz"))
+        {
+            var parsed = Expressions.Parse(graph, null, part.Trim(), Dimension.Length);
+            if (parsed.Argument is not { } read)
+            {
+                return (null, $"{axis}: {parsed.Problem}");
+            }
+
+            xyz.Add(read);
+        }
+
+        return (Literals.Vector(xyz[0], xyz[1], xyz[2]), null);
     }
 }

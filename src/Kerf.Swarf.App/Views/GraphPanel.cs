@@ -307,35 +307,42 @@ public sealed partial class GraphPanel : UserControl
         _parameters.Children.Add(title);
         foreach (var node in parameters)
         {
-            if (!node.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n })
+            if (!node.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n } literal)
             {
                 continue; // a parameter worked out from other nodes has no value to type here
             }
 
-            var unit = n.Dimension switch { Dimension.Length => "mm", Dimension.Angle => "°", _ => "" };
+            // As typed, in its own unit (D8 of docs/format-4.md). A length in the document's unit, an angle or a plain
+            // number shows its unit beside the box, since a bare number typed over it gets that same unit; a length in
+            // another unit shows it in the box, so typing over it can't change its unit unseen.
+            var (typed, unit) = literal.Written;
+            var beside = unit is null || unit == NumberUnit.Degree || unit == Shown.Graph.Settings.Length;
             var box = new TextBox
             {
-                Text = NumberValue.Format(n.Number), MinWidth = 64, Name = $"Parameter.{node.Name}",
+                Text = beside ? NumberValue.Format(typed) : Expressions.Number(literal), MinWidth = 64, Name = $"Parameter.{node.Name}",
                 InnerLeftContent = Ui.Text(node.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
-                InnerRightContent = Ui.Text(unit, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
-                Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs),
+                InnerRightContent = Ui.Text(beside ? unit?.Written.Trim() ?? "" : "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
             };
+            var problem = Editors.Problem($"ParameterProblem.{node.Name}");
+            problem.MaxWidth = 240;
             var id = node.Id;
             Ui.OnCommit(box, () =>
             {
-                if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x))
+                var text = box.Text ?? "";
+                var parsed = Expressions.ParseField(Shown.Graph, id, text, n.Dimension);
+                if (parsed.Argument is not { } given)
                 {
-                    if (x != n.Number)
-                    {
-                        _store.Dispatch(st => Commands.SetArgument(st, id, "value", new Literal(n with { Number = x })));
-                    }
+                    Editors.Say(problem, $"\"{text}\" can't be read: {parsed.Problem} {node.Name} is still {Expressions.Number(literal)}.");
+                    return;
                 }
-                else
+
+                Editors.Say(problem, null);
+                if (!Equals(given, literal))
                 {
-                    box.Text = NumberValue.Format(n.Number); // not a number: put it back, changing nothing
+                    _store.Dispatch(st => Commands.SetArgument(st, id, "value", given));
                 }
             });
-            _parameters.Children.Add(box);
+            _parameters.Children.Add(new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs), Children = { box, problem } });
         }
     }
 
@@ -457,7 +464,7 @@ public sealed partial class GraphPanel : UserControl
         operation.Children.Add(Ui.Text(text));
         ToolTip.SetTip(operation, text);
         AddCell(grid, 2, operation);
-        AddCell(grid, 3, Output(s.ResultOf(node.Id), node.Operation));
+        AddCell(grid, 3, Output(s.ResultOf(node.Id), node.Operation, s.Graph.Settings));
 
         var bar = new Border
         {
@@ -604,7 +611,7 @@ public sealed partial class GraphPanel : UserControl
         }
     }
 
-    private static Control Output(Value? value, string? operation = null)
+    private static Control Output(Value? value, string? operation, Settings settings)
     {
         switch (value)
         {
@@ -624,12 +631,12 @@ public sealed partial class GraphPanel : UserControl
                 var mark = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
-                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
+                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
                 ToolTip.SetTip(warned, string.Join('\n', value.Warnings));
                 return warned;
             default:
-                var text = Ui.Text(NodeText.Output(value, operation), Tokens.TextSmall, Tokens.Muted);
-                ToolTip.SetTip(text, value.Summary);
+                var text = Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted);
+                ToolTip.SetTip(text, settings.Show(value));
                 return text;
         }
     }

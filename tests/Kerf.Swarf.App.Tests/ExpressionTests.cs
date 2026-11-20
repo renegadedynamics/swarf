@@ -33,7 +33,7 @@ public sealed class ExpressionTests
 
     [Theory]
     [InlineData("inputs.length - 2 * wall", "inputs.length − 2 × wall")]
-    [InlineData("wall + 2", "wall + 2")]
+    [InlineData("wall + 2", "wall + 2 mm")] // a bare number beside a length is given the document's unit as it's read
     [InlineData("(wall + 1 mm) * count", "(wall + 1 mm) × count")]
     [InlineData("wall - (count - 1) * 2 mm", "wall − (count − 1) × 2 mm")]
     [InlineData("inputs.length - wall - wall", "inputs.length − wall − wall")]
@@ -44,11 +44,13 @@ public sealed class ExpressionTests
     [InlineData("-wall * 2", "−wall × 2")]
     [InlineData("sin(30°) * pi", "sin(30°) × pi")]
     [InlineData("@wall * 3", "wall × 3")]
-    [InlineData("wall > 1 and count < 5", "wall > 1 and count < 5")]
-    [InlineData("not (wall = 2 or count >= 4)", "not (wall = 2 or count ≥ 4)")]
+    [InlineData("wall > 1 and count < 5", "wall > 1 mm and count < 5")]
+    [InlineData("not (wall = 2 or count >= 4)", "not (wall = 2 mm or count ≥ 4)")]
     [InlineData("wall <= 3 mm or not yes", "wall ≤ 3 mm or not yes")]
-    [InlineData("(wall > 1 or count > 1) and wall != 2", "(wall > 1 or count > 1) and wall ≠ 2")]
-    [InlineData("wall + 1 > count * 1 mm", "wall + 1 > count × 1 mm")]
+    [InlineData("(wall > 1 or count > 1) and wall != 2", "(wall > 1 mm or count > 1) and wall ≠ 2 mm")]
+    [InlineData("wall + 1 > count * 1 mm", "wall + 1 mm > count × 1 mm")]
+    [InlineData("2 in + 3 mm", "2 in + 3 mm")]
+    [InlineData("1 ft - 2 cm + 0.5 m", "1 ft − 2 cm + 0.5 m")]
     public void Read_and_written_back_as_the_graph_shows_it(string typed, string written)
     {
         var (graph, at) = Graph();
@@ -70,7 +72,8 @@ public sealed class ExpressionTests
 
     [Theory]
     [InlineData("inputs.length - 2 * wall", 56, Dimension.Length)]
-    [InlineData("wall + 2", 4, Dimension.Length)] // a bare number beside a length is millimetres
+    [InlineData("wall + 2", 4, Dimension.Length)] // a bare number beside a length is in the document's unit, here mm
+    [InlineData("2 in + 3 mm", 53.8, Dimension.Length)]
     [InlineData("floor(inputs.length / 15 mm)", 4, Dimension.None)]
     [InlineData("sin(30°)", 0.5, Dimension.None)]
     [InlineData("atan2(1, 1)", 45, Dimension.Angle)]
@@ -84,7 +87,7 @@ public sealed class ExpressionTests
     }
 
     [Theory]
-    [InlineData("wall > 1", true)] // the bare 1 is millimetres, beside a length
+    [InlineData("wall > 1", true)] // the bare 1 is in the document's unit, beside a length
     [InlineData("count != 4", false)]
     [InlineData("inputs.width / 3 = 10", true)]
     [InlineData("0.1 + 0.2 = 0.3", true)] // equal to within a billionth, so a sum's last bits don't matter
