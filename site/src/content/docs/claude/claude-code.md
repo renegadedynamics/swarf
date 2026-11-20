@@ -35,7 +35,7 @@ with your Claude account. Check it works by running `claude` in a terminal.
 runs commands such as `swarf show` and `swarf add`. It needs no .NET installed.
 
 **If you have the desktop app,** you already have it: it's in the `cli` folder inside the folder Swarf is installed in
-(`cli/swarf.exe` on Windows, `cli/swarf` elsewhere).
+(`cli/swarf.exe` on Windows; on a Mac, `Swarf.app/Contents/MacOS/cli/swarf`).
 
 **Otherwise,** download it on its own from the
 [GitHub releases](https://github.com/renegadedynamics/swarf/releases): `swarf-win-x64.zip`, `swarf-osx-arm64.tar.gz`
@@ -55,7 +55,7 @@ It should print the Box operation and its parameters. `swarf help` lists every c
 
 With this, Claude works on the graph open in the desktop app, and you watch its nodes appear.
 
-1. Start Swarf and open the palette (Ctrl+K, or Cmd+K on a Mac).
+1. Start Swarf and open the palette ([Ctrl+K](/swarf/reference/shortcuts/), or Cmd+K on a Mac).
 2. Run **Use Swarf in Claude Code**. Swarf shows the exact command for your install. It has this form, with the path
    to the `swarf` program in Swarf's `cli` folder (in quotes if the path has spaces):
 
@@ -86,7 +86,7 @@ With this, Claude Code runs `swarf` commands on `.swarf` files, as it would any 
 teaches it how: nodes and what each works on, names and references, selectors, blocks and functions, and the habit of
 checking and drawing the model after every few edits. The skill helps the live way too.
 
-1. Get the skill: it's in the desktop app's install, in `cli/skill/swarf`, and each
+1. Get the skill: it's in the desktop app's install, in `cli/skill/swarf` beside the `swarf` program, and each
    [release](https://github.com/renegadedynamics/swarf/releases) has it as `swarf-skill.zip`, which unpacks to a
    `swarf` folder.
 2. Copy the `swarf` folder (the one holding `SKILL.md`) into Claude Code's skills folder:

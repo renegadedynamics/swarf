@@ -6,13 +6,14 @@ sidebar:
 ---
 
 Swarf writes the graph's result to a file for a slicer, another CAD program, or your own code. Every export is in the
-palette (**Ctrl+K**, or **Space**).
+palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac, or **Space**).
 
 ## Which result is exported
 
 The **selected node's** result, when it's a solid (or, for STEP, a sketch too): select a part on the way to the graph's
 result, or one of several parts the graph makes, and export it. Otherwise, with no node selected or a node selected that
-isn't a shape, the graph's result: the **last node** of the graph, at the top level. The banner names the node it wrote,
+isn't a shape, the graph's result: the **last node** of the graph, at the top level. A selected list or group writes
+what the view shows for it: a list's shapes together, a group's shape. The banner names the node it wrote,
 as in "Exported Bracket's result as Bracket.stl.", so you can tell which one it was.
 
 ## For 3D printing: STL or 3MF
@@ -32,7 +33,8 @@ curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a 
 
 Run **Export as C#…**. Swarf writes the graph as one C# class over Kerf.Modeling (on nuget.org), named after the file:
 each node a statement, named as the node is, and a method that returns the last node's result. The graph's parameters
-become the method's parameters. The C# gives the same result as the graph, which the tests check. The
+become the method's parameters, in the graph's order. Lengths are written in millimetres, with what you typed beside
+any other unit (`50.8 /* 2 in */`). The C# gives the same result as the graph, which the tests check. The
 [reference](/swarf/reference/operations/) shows each operation's C#.
 
 ## From the command line
@@ -48,5 +50,5 @@ become the method's parameters. The C# gives the same result as the graph, which
   too.
 - **"… is still being worked out; try again when it's done":** a node is still running. Wait for it, then export again.
 - **"The graph has no nodes, so there's nothing to export."**
-- **"Kerf warns: …"** after the file's name: the file was written, but Kerf found something worth checking, such as a
-  mesh it had trouble with. Look at the file before printing.
+- **A warning after the file's name**, with Kerf's own words after "Kerf:": the file was written, but Kerf found
+  something worth checking, such as a mesh it had trouble with. Look at the file before printing.

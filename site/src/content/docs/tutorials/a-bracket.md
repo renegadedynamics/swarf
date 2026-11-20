@@ -11,7 +11,7 @@ graph is the palette's **Example: a bracket**, if you want to compare.
 
 ## The plate
 
-1. Press **Ctrl+K** (or **Space**) to open the palette, type `box`, and press **Enter**. A node appears: a 10 mm cube.
+1. Press **Ctrl+K** (**Cmd+K** on a Mac), or **Space**, to open the palette, type `box`, and press **Enter**. A node appears: a 10 mm cube.
 2. In the inspector, set **Length** to `80`, **Width** to `50` and **Height** to `8`. A length without a unit is in the
    document's unit, millimetres to begin with; type `1 in` or `2 cm` for another, and it keeps it.
 3. In the graph, double-click the box's name (a faint *name*, or press **F2**), type `plate` and press **Enter**. Names
@@ -78,7 +78,7 @@ The finished bracket is **32,311 mm³**.
 ## Try changing it
 
 Select the plate and set its **Length** to `100`. Every node after it follows: the corners are still rounded (the
-fillet's rule finds the new edges), and the boss and slot stay in place. Undo with **Ctrl+Z**.
+fillet's rule finds the new edges), and the boss and slot stay in place. Undo with **Ctrl+Z** ([every key](/swarf/reference/shortcuts/)).
 
 Now add a step in the middle. Select the first fillet (node 2) and add a **Chamfer**. It bevels the top edges of the
 rounded plate, and because it carries that solid on, it takes its place for what comes after: a message says
@@ -91,6 +91,7 @@ the bracket back as it was.
 ## Print it
 
 Save the graph with **Ctrl+S**: a `.swarf` file keeps every node, so you can change it later. To print it, use the
-palette's **Export as STL** or **Export as 3MF**: they write the graph's result, the last node's.
+palette's **Export as STL** or **Export as 3MF**: with `bracket` selected they write it, and the message says which
+node was written. (With a node selected that has no solid, they write the graph's result, the last node's.)
 
 **Next:** [a link from a sketch](/swarf/tutorials/a-link-from-a-sketch/), where the shape starts as a drawing.

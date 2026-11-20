@@ -23,14 +23,16 @@ The more of these a report has, the quicker it can be fixed:
 1. **The version of Swarf**: open the palette and choose **About Swarf**. It shows Swarf's version, the commit it was
    built from, and Kerf's version, as text you can copy, with a **Report a problem** button that opens the issues
    page. It also links to the source at that commit, to Kerf's source at its version, and to the licences.
-2. **Your platform**: Windows, macOS or Linux, and its version; for the web app, which browser and its version.
+2. **Your platform**: for the desktop app, Windows or macOS and its version; for the web app, which browser and its
+   version, and on which system; for the command line, which system.
 3. **The `.swarf` file**, if the problem is with a graph. GitHub doesn't accept every kind of file, so either zip it,
    or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your graph's nodes, which
    you can read in any text editor before you share it.
 4. **The steps**: what you did, from opening the file, one step a line.
 5. **What you expected, and what happened instead.**
-6. **The exact message**, if there was one. Hover over a node's error to see all of it, with its code in brackets,
-   such as `(modeling.fillet-failed)`; copying the words is better than retyping them.
+6. **The exact message**, if there was one. Select the node and click **Copy** beside its error in the inspector: it
+   copies the whole message, Kerf's words and its code (such as `modeling.fillet-failed`) too, which is better than
+   retyping it.
 7. **A screenshot**, if the problem is something you can see.
 
 A small graph that shows the problem is the most useful thing of all. If you can, delete nodes until the problem only

@@ -7,12 +7,13 @@ sidebar:
 
 ![Swarf with the bracket example open: the graph of nodes at the top left, the selected node's inspector below it, and the bracket in the view on the right.](../../../assets/generated/screens/window.png)
 
-Swarf's window has four parts.
+Swarf's window has these parts.
 
 - **The graph,** top left: your model as a list of nodes. Each node is one step (a box, a fillet, a cut), with its
   name if it has one, its operation, and its result: a solid's volume, a sketch's area, a number. Nodes work top to
   bottom, and most work on the node before them. Click a node to select it; **Up** and **Down** move
-  between nodes.
+  between nodes, and **F2** or **Enter** names the selected one. Adding a node in the middle says which nodes now use
+  it, and deleting one that others use asks first.
 - **The inspector,** below the graph: the selected node's parameters, each with what it means. Type a value and press
   **Enter**; a length without a unit is in the document's unit, millimetres unless you choose inches (**Lengths in
   inches** in the palette; the status line says which). The **?** beside the operation's name opens its page in this
@@ -30,7 +31,8 @@ Swarf's window has four parts.
 ![The palette searching for "fillet", with Fillet highlighted and its description under the list.](../../../assets/generated/screens/palette.png)
 
 A new node goes after the selected node. Every change can be undone: **Ctrl+Z** undoes, **Ctrl+Y** redoes
-(**Cmd+Z** and **Cmd+Shift+Z** on a Mac).
+(**Cmd+Z** and **Cmd+Shift+Z** on a Mac). [Keyboard shortcuts](/swarf/reference/shortcuts/) lists every key, by
+where it works.
 
 ## Finding things in the palette
 
@@ -70,7 +72,7 @@ and descriptions last.
 Click a face or an edge to pick it; **Shift**+click adds or removes one, and **Shift**+drag picks everything in a
 box. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
 shell faces, and more. A long press shows a list of everything under the pointer, to pick one that's hidden. The
-first list under the view chooses what picking finds: faces, edges, or both.
+first list under the view chooses what picking finds: faces, edges and vertices, or one of them.
 
 **Focus on one shape among several.** A list shows all its shapes together, and a click on one selects it, shown on
 its own. To see it among the others instead, point at it and press **Q**: it stays solid, for picking on, and the rest

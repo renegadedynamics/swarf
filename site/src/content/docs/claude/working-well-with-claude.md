@@ -28,8 +28,8 @@ datasheet you give it is still the surer source.
 
 ## Ask it to check with pictures
 
-Claude can draw the model with Swarf's own renderer, from any side, and look at the picture, and it can measure sizes and
-volumes. It's asked to do this as it goes, but it helps to ask outright: "render it from the top and check the holes are
+Claude can draw the model with Swarf's own renderer, from any side, and look at the picture, and it reads each node's sizes and
+volume from its result. It's asked to do this as it goes, but it helps to ask outright: "render it from the top and check the holes are
 5 mm from the corners", "check the wall is 2 mm thick everywhere".
 
 A picture from the front or top often shows a mistake the isometric view hides. Every error and warning Swarf gives
@@ -73,7 +73,7 @@ The marks are saved with the graph, so you can leave a review for later.
 
 ## Undo freely
 
-Each of Claude's edits is one undo step, so undo (Ctrl+Z, or Cmd+Z on a Mac) takes its work back one tool call at a
+Each of Claude's edits is one undo step, so undo ([Ctrl+Z](/swarf/reference/shortcuts/), or Cmd+Z on a Mac) takes its work back one tool call at a
 time, and redo (Ctrl+Y, or Cmd+Shift+Z on a Mac) puts it back. In the chat panel, **Stop** ends a message that's going
 the wrong way; the nodes it made stay until you undo them. A graph Claude changed on disk, reloaded in Swarf, comes back
 with one undo.

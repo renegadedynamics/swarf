@@ -10,13 +10,13 @@ open curves (lines and arcs that enclose nothing), a helix, or edges picked on a
 
 ## A bent pipe
 
-1. Add a **Circle** from the palette (**Ctrl+K**) and set its `diameter` to 6 mm (expand it in the graph to find
+1. Add a **Circle** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac) and set its `diameter` to 6 mm (expand it in the graph to find
    it). This is the profile. It's on XY about the origin, as for an extrusion; the sweep moves it to the path's start
    and turns it to face along the path.
 2. Add a **Sketch**, click **Draw in the view**, and delete the rectangle it starts with. Draw a **Line** from (0, 0)
    to (40, 0), carry on with a **Tangent arc** to (60, 20), then a line to (60, 60), and **Finish**. Don't close it:
    lines and arcs that enclose nothing stay open curves, and the sketch's output says **sketch, 3 open curves**.
-3. Add a **Sweep**. Its Path is the sketch above. Set its Sketch to the circle (it shows as missing until you do).
+3. Add a **Sweep**. Its Path is the sketch before it. Set its Sketch to the circle (it shows as missing until you do).
 
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
 pipe, make the profile a **Sketch cut** of a 4 mm circle from the 6 mm one before sweeping.

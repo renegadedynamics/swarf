@@ -9,12 +9,13 @@ Claude Desktop, Anthropic's app for Windows and macOS, can work on the graph ope
 Desktop, and the nodes appear in Swarf as Claude adds them. It runs on your Claude plan, so there's no API key to set up
 and nothing paid per use.
 
-Claude Desktop isn't made for Linux. On Linux, use [Claude Code](/swarf/claude/claude-code/) instead.
+This needs Swarf's desktop app, for Windows or a Mac. Claude Desktop isn't made for Linux, and Swarf has no Linux
+desktop package: on Linux, use [Claude Code](/swarf/claude/claude-code/) with the `swarf` command line instead.
 
 ## Add Swarf to Claude Desktop
 
 1. Install [Claude Desktop](https://claude.ai/download) and sign in, if you haven't.
-2. In Swarf, open the palette (Ctrl+K, or Cmd+K on a Mac) and run **Add Swarf to Claude Desktop**.
+2. In Swarf, open the palette ([Ctrl+K](/swarf/reference/shortcuts/), or Cmd+K on a Mac) and run **Add Swarf to Claude Desktop**.
 3. Swarf asks first, naming the file it will change. Click **Add**.
 4. Swarf says what it did. **Restart Claude Desktop**, so it reads its settings again: quit it fully rather than only
    closing its window.
@@ -66,7 +67,7 @@ account can open.
 
 ## Removing it
 
-Run **Remove Swarf from Claude Desktop** from the palette (**Ctrl+K**). Swarf asks first, then takes its `swarf` entry
+Run **Remove Swarf from Claude Desktop** from the palette (**Ctrl+K**, or **Cmd+K** on a Mac). Swarf asks first, then takes its `swarf` entry
 out of `mcpServers`, keeping everything else in the file as it is now, and the banner says so. Restart Claude Desktop.
 
 The `.before-swarf` copy is the file as it was before Swarf was first added. You can put it back instead, but only if

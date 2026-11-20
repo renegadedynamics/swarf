@@ -10,13 +10,13 @@ its top.
 
 ## Steps
 
-1. Add a **Box** from the palette (**Ctrl+K**), 30 × 20 × 10 mm.
+1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 30 × 20 × 10 mm.
 2. With the box's node selected, click one upright edge in the view, then **Shift**+click the other three
    (**Shift**+click a picked edge to unpick it). Orbit to reach the back ones.
 3. The panel lists the selectors that pick exactly those edges, simplest first, such as "parallel to Z". Choose one:
    a selector describes the edges, so it still finds them after you change the box.
 4. Choose **Fillet**. The new node is inserted straight after the box, and the nodes that used the box now use the
-   rounded one.
+   rounded one: Swarf says which, and each can be put back from the message.
 5. Set Radius, say 3 mm.
 6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with the top edges of the
    node before it, so this one bevels the top all round. Set Length to 1 mm: how far the bevel cuts back along each face.

@@ -5,13 +5,14 @@ sidebar:
   order: 2
 ---
 
-A name is how one node finds another. Names are optional: most nodes in a chain need none, because they take the node
-above. Name a node when something further down will use it, or when it's a size you'll want to find and change.
+A name is how one node finds another. Names are optional: most nodes in a chain need none, because they're given the
+node before them when you add them. Name a node when something further down will use it, or when it's a size you'll
+want to find and change. (A node further up that something uses is shown by name, and Swarf names it if it had none.)
 
 ## Names
 
 Name a node in the graph, in its row: double-click where its name goes (or select it and press **F2** or **Enter**),
-type, and press **Enter**. **Esc** leaves it as it was. A selected node with no name shows a faint *name* there. A name:
+type, and press **Enter**. **Esc** leaves it as it was ([every key](/swarf/reference/shortcuts/)). A selected node with no name shows a faint *name* there. A name:
 
 - is unique where it lives. Two nodes in the same place can't share one, and Swarf says in the row which node already
   has it.
