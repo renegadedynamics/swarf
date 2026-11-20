@@ -51,7 +51,7 @@ public static partial class SketchCommands
         new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
         new("length", "Length", "↔", true, [["line"]], "a line"),
         new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"], ["line", "line"]],
-            "two points, a point and a line, or two lines (the gap between parallel lines)"),
+            "two points, a point and a line, or two parallel lines (the gap between them)"),
         new("hdistance", "Horizontal distance", "↔", true, [["point", "point"]], "two points"),
         new("vdistance", "Vertical distance", "↕", true, [["point", "point"]], "two points"),
         new("radius", "Radius", "R", true, [["curve"]], "a circle or an arc"),
@@ -118,7 +118,7 @@ public static partial class SketchCommands
             return kinds.All(k => k == "constraint") ? dimension ? [("edit", "Change value"), ("delete", "Delete")] : [("delete", "Delete")] : [];
         }
 
-        var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is not null).Select(r => (r.Id, r.Label)).ToList();
+        var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is { } ordered && Unfit(view, r, ordered) is null).Select(r => (r.Id, r.Label)).ToList();
 
         // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
         if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)))
@@ -152,13 +152,36 @@ public static partial class SketchCommands
         }
 
         var kinds = m.Selected.Select(id => KindOf(view, id)).ToList();
-        if (Ordered(r, m.Selected, kinds) is not null)
+        if (Ordered(r, m.Selected, kinds) is { } ordered)
         {
-            return null;
+            return Unfit(view, r, ordered);
         }
 
         var had = m.Selected.Count == 0 ? "nothing is selected" : $"{Said(kinds)} {(m.Selected.Count == 1 ? "is" : "are")} selected";
         return $"{r.Name} needs {r.Needs} selected, and {had}. Click them with Select; Shift adds to the selection.";
+    }
+
+    /// <summary>
+    /// Why a relation that fits what's selected by its kinds can't be put on it as it lies, in words for the bar (null if it
+    /// can). Distance between two lines is the gap between parallel lines: Kerf's Distance(L₁, L₂) is L₁'s start from L₂'s
+    /// infinite line, so between lines that aren't parallel it depends on which was picked first, and is no gap a maker
+    /// would know (between lines that cross, it's a number with no meaning at all). So it's for lines that are parallel now,
+    /// within the solver's tolerance; held so or not (<see cref="Dimension"/> holds them so if nothing does).
+    /// </summary>
+    private static string? Unfit(SketchView view, SketchRelation r, IReadOnlyList<string> ordered) =>
+        r.Id == "distance" && ordered is [var a, var b] && view.Solution.Entities.FirstOrDefault(e => e.Id == a) is SketchLine l1 &&
+        view.Solution.Entities.FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
+            ? $"Distance between two lines is the gap between parallel lines, and {a} and {b} aren't parallel. Make them parallel first " +
+              "(select both and choose Parallel), or select an end of one line and the other line for the distance from that end."
+            : null;
+
+    // Whether two lines are parallel within the solver's tolerance: each one's far end is no further from the other's line,
+    // measured from its own start, than Kerf counts as the same place.
+    private static bool Parallel(SketchLine l1, SketchLine l2)
+    {
+        var (u, v) = ((X: l1.End.X - l1.Start.X, Y: l1.End.Y - l1.Start.Y), (X: l2.End.X - l2.Start.X, Y: l2.End.Y - l2.Start.Y));
+        var shorter = Math.Min(Math.Sqrt(u.X * u.X + u.Y * u.Y), Math.Sqrt(v.X * v.X + v.Y * v.Y));
+        return shorter > 0 && Math.Abs(u.X * v.Y - u.Y * v.X) / shorter <= ConstrainedSketch.Tolerance;
     }
 
     // What's selected, in words: "a line", "a line and a point", "3 points".
@@ -357,7 +380,7 @@ public static partial class SketchCommands
 
         if (after.Solution.DegreesOfFreedom >= before.Solution.DegreesOfFreedom)
         {
-            return ($"it already holds, as what's there holds it, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message}", false);
+            return ($"{AlreadyHolds}, as what's there holds it, so it would only repeat it. Kerf: {NewRedundancies(before, after).Last.Message}", false);
         }
 
         return (null, true);
@@ -375,6 +398,9 @@ public static partial class SketchCommands
     private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said);
 
     private const string Redundancy = "sketching.redundant";
+
+    // How a refusal starts when what's added would only repeat what holds the sketch already.
+    private const string AlreadyHolds = "it already holds";
 
     // How a refusal starts when the sketch with the change wouldn't solve; Kerf's words follow.
     private const string CantSolve = "the sketch couldn't be solved with it. ";
@@ -447,7 +473,8 @@ public static partial class SketchCommands
                 value = relation.Id == "radius" ? radius : 2 * radius;
                 break;
             case "distance" when b is not null && KindOf(view, a) == "line" && KindOf(view, b) == "line" && view.Solution.Entity(a) is SketchLine l1 && view.Solution.Entity(b) is SketchLine l2:
-                // Between two lines, as Kerf measures it: the first's start from the second's infinite line.
+                // Between two lines, as Kerf measures it: the first's start from the second's infinite line, which for the
+                // parallel lines it's offered on (Unfit) is the gap between them, whichever was picked first.
                 value = Math.Abs(((l2.End.X - l2.Start.X) * (l1.Start.Y - l2.Start.Y)) - ((l2.End.Y - l2.Start.Y) * (l1.Start.X - l2.Start.X))) / Math.Max(Distance(l2.Start, l2.End), 1e-12);
                 break;
             case "distance" when b is not null:
@@ -487,6 +514,25 @@ public static partial class SketchCommands
             };
         }
 
+        // The gap between two lines is a gap only while they're parallel (Unfit lets only parallel lines through): if
+        // nothing holds them so, Parallel is added with it, in the same step, and said, so dragging one doesn't quietly
+        // turn the gap into the distance of one line's start from the other.
+        IReadOnlyList<string> with = [];
+        string? alongside = null;
+        if (relation.Id == "distance" && b is not null && KindOf(view, a) == "line" && KindOf(view, b) == "line")
+        {
+            var parallel = $"parallel {a} {b}";
+            switch (Judge(s, node, [], [], parallel).Refused)
+            {
+                case null:
+                    with = [parallel];
+                    alongside = $"with Parallel, as nothing held {a} and {b} parallel and the gap between them is only a gap while they are";
+                    break;
+                case { } refused when !refused.StartsWith(AlreadyHolds, StringComparison.Ordinal):
+                    return s with { Sketching = s.Sketching! with { Said = new SketchSaid($"{relation.Name} wasn't added: Parallel, to hold the lines parallel, {refused}", Problem: true) } };
+            }
+        }
+
         // Typed into the new dimension at what it measures now, unnamed: the maker names it, to use it elsewhere, in the
         // graph (docs/sketch-nodes.md: a sketch's sizes are its named dimensions).
         var angle = relation.Id is "angle" or "arc-angle";
@@ -494,19 +540,20 @@ public static partial class SketchCommands
         var what = string.Join(' ', r);
         var driving = $"{relation.Id} {what} = {measured}";
         // A dimension is one equation, so it's redundant wholly or not at all.
-        if (Judge(s, node, [], [], driving).Refused is null)
+        if (Judge(s, node, [], with, driving) is { Refused: null } judged)
         {
-            var added = Add(s, node, [driving]);
-            return added.Sketching is { } after ? added with { Sketching = after with { Said = null } } : added;
+            var added = Add(s, node, [.. with, driving]);
+            var words = alongside is null ? judged.Said is { } w ? $"{relation.Name} added{w}" : null : $"{relation.Name} added {alongside}{judged.Said ?? "."}";
+            return added.Sketching is { } after ? added with { Sketching = after with { Said = words is null ? null : new SketchSaid(words, Problem: false) } } : added;
         }
 
-        var driven = Add(s, node, [$"{relation.Id} {what}"]);
+        var driven = Add(s, node, [.. with, $"{relation.Id} {what}"]);
         return driven.Sketching is { } m
             ? driven with
             {
                 Sketching = m with
                 {
-                    Said = new SketchSaid($"{relation.Name} added driven, in brackets: it measures what the sketch already holds, " +
+                    Said = new SketchSaid($"{relation.Name} added driven, in brackets{(alongside is null ? "" : $", {alongside}")}: it measures what the sketch already holds, " +
                                           "so a value would only hold it twice. Type a value into it once you've taken away what holds it now.", Problem: false),
                 },
             }

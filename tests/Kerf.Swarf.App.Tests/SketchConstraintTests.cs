@@ -75,11 +75,13 @@ public sealed class SketchConstraintTests
         (SketchConstraintKind.Sweep, "arc-angle", ["arc"]),
     ];
 
-    // Two of each kind, nothing holding them, for the selections above: the lines parallel, so the gap between them is a
-    // distance that holds.
+    // Two of each kind, nothing holding them, for the selections above. Lines a and b are parallel, so the gap between them
+    // is a distance (it's offered only between parallel lines); a and h aren't, for what turns one line to another
+    // (Perpendicular from lines exactly parallel is a solve Kerf can't start, as it can't tell which way to turn).
     private const string TwoOfEach = """
         line a (0, 0) (30, 3)
-        line b (0, 10) (30, 14)
+        line b (0, 10) (30, 13)
+        line h (0, 20) (30, 26)
         circle c (60, 10) 5
         circle e (80, 10) 3
         arc d (110, 10) (115, 10) (105, 10)
@@ -118,7 +120,7 @@ public sealed class SketchConstraintTests
                 // Near what it goes on, so the solve moves little: on a line, p; on an arc, s, over its middle.
                 ("point", 1) => selection.Contains("arc", StringComparison.Ordinal) && !selection.Contains("line", StringComparison.Ordinal) ? "s" : "p",
                 ("point", 2) => "q", ("point", _) => "r",
-                ("line", 1) => "a", ("line", _) => "b",
+                ("line", 1) => "a", ("line", _) => relation == "distance" ? "b" : "h",
                 ("circle", 1) => "c", ("circle", _) => "e",
                 ("arc", 1) => "d", (_, _) => "g",
             };
@@ -298,6 +300,51 @@ public sealed class SketchConstraintTests
         Assert.False(said.Problem);
         Assert.StartsWith("Length added driven", said.Text);
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>
+    /// Distance between two lines is the gap between parallel lines. Kerf measures the first line's start from the second's
+    /// line, so between lines that cross it's a number that depends on which was picked first and means nothing (this pair
+    /// wrote "distance a b = 8.944 mm", saying nothing): it isn't offered, and chosen from the palette it says the lines
+    /// must be parallel and how to make them so, adding nothing.
+    /// </summary>
+    [Fact]
+    public async Task Distance_between_lines_that_are_not_parallel_is_not_offered_and_says_they_must_be()
+    {
+        var store = await Sketching(Loose); // a and b cross
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "b"]));
+        Assert.DoesNotContain(SketchCommands.Offers(store.State), o => o.Id == "distance");
+        Assert.Contains(SketchCommands.Offers(store.State), o => o.Id == "parallel");
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.True(said.Problem);
+        Assert.StartsWith("Distance between two lines is the gap between parallel lines, and a and b aren't parallel. Make them parallel first", said.Text);
+        Assert.Equal(before, Text(store.State));
+    }
+
+    /// <summary>Two lines parallel as drawn, but held so by nothing: the gap is held with Parallel added in the same step,
+    /// said, so dragging one can't quietly turn the gap into the distance of one line's start from the other.</summary>
+    [Fact]
+    public async Task Distance_between_parallel_lines_nothing_holds_parallel_adds_Parallel_with_it()
+    {
+        var store = await Sketching("line a (0, 0) (30, 3)\nline b (0, 10) (30, 13)");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "b"]));
+        Assert.Contains(SketchCommands.Offers(store.State), o => o.Id == "distance");
+        var undos = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
+        await store.Settle();
+        Assert.EndsWith("\nparallel a b\ndistance a b = 9.95 mm", Text(store.State));
+        Assert.Equal(undos + 1, store.State.History.Undo.Count);
+        Assert.StartsWith("Distance added with Parallel", store.State.Sketching!.Said!.Text);
+
+        // Held parallel already: only the distance.
+        store = await Sketching("line a (0, 0) (30, 3)\nline b (0, 10) (30, 13)\nparallel a b");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["b", "a"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
+        await store.Settle();
+        Assert.EndsWith("\nparallel a b\ndistance b a = 9.95 mm", Text(store.State));
+        Assert.Null(store.State.Sketching!.Said);
     }
 
     [Fact]

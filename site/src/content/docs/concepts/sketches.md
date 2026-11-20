@@ -99,8 +99,10 @@ says why in the bar above the view: what it needs selected, or that it would cla
 already holds. One that only partly holds already still takes something away, so it's added: **Collinear** on two
 lines joined end to end is added as **Parallel**, which with the join puts them in line, and a **Fix** on a point
 held on a fixed line takes the place of the **On** it makes unneeded; the bar says what was done. A **Distance**
-between two lines is the gap between them, and **On, within its ends** keeps a point between a line's or an arc's
-ends. A dimension of a size the sketch already holds is added **driven**, in brackets: it measures. A click
+between two lines is the gap between parallel lines: it's offered only for lines that are parallel, and if nothing holds
+them so, **Parallel** is added with it and the bar says so. For lines that aren't parallel, make them so first, or
+select an end of one and the other line for the distance from that end. **On, within its ends** keeps a point between
+a line's or an arc's ends. A dimension of a size the sketch already holds is added **driven**, in brackets: it measures. A click
 near a line's end selects just that point, to fix it, join it to another point or dimension the distance between two
 points; deleting a selected end deletes its line. With the select tool you can drag points and lines, and the rest moves
 as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to put its label somewhere
