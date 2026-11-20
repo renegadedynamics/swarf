@@ -206,8 +206,48 @@ public static class Moves
             return new MoveOutcome(start, "There's no such node to move.", []);
         }
 
-        return mode == MoveMode.Splice ? Into(start, id, SlotOf(start.Graph, id, preview), mode)
-            : Said(Finish(start, preview, id, "there"), id, Holding(start.Graph, id, mode, held), []);
+        if (mode == MoveMode.Splice)
+        {
+            return Into(start, id, SlotOf(start.Graph, id, preview), mode);
+        }
+
+        held = Holding(start.Graph, id, mode, held);
+        return Said(Finish(start, preview, id, "there"), id, held, mode == MoveMode.Run ? CarriedBetween(start.Graph, preview, held) : []);
+    }
+
+    /// <summary>
+    /// What came along with the nodes held, from one graph to the other (a drag's start and its drop), as the steps
+    /// that made it would have said: the nodes they passed are those now on the other side of them; what came with them
+    /// is what is now on the other side of a node they passed, or in another block, though they themselves didn't pass
+    /// it. Each is named once, as a whole: not what is inside a node that came, or inside those held.
+    /// </summary>
+    private static List<NodeId> CarriedBetween(Graph before, Graph after, IReadOnlyList<NodeId> held)
+    {
+        var was = Places(before);
+        var now = Places(after);
+        var heldSet = held.ToHashSet();
+        bool Inside(Graph graph, NodeId n, IReadOnlySet<NodeId> set) => graph.Find(n)?.Owners.Any(o => set.Contains(o.Owner.Id)) == true;
+        bool Flipped(NodeId x, NodeId y) => was[x].Order < was[y].Order != now[x].Order < now[y].Order;
+
+        var others = was.Keys.Where(n => now.ContainsKey(n) && !heldSet.Contains(n) && !Inside(before, n, heldSet)).ToList();
+        var passed = others.Where(n => Flipped(n, held[0])).ToHashSet();
+        var with = others.Where(n => !passed.Contains(n) && (was[n].Parent != now[n].Parent || passed.Any(p => Flipped(n, p)))).ToHashSet();
+        var outer = new HashSet<NodeId>([.. with, .. heldSet]);
+        return [.. with.Where(n => !Inside(after, n, outer)).OrderBy(n => now[n].Order)];
+
+        // Each node's place in reading order, and the block it is in.
+        static Dictionary<NodeId, (int Order, (NodeId?, string?, string?) Parent)> Places(Graph graph)
+        {
+            var places = new Dictionary<NodeId, (int, (NodeId?, string?, string?))>();
+            foreach (var node in Tree.AllNodes(graph))
+            {
+                var place = graph.Find(node.Id)!;
+                var parent = place.Owners.Count > 0 ? ((NodeId?)place.Owners[^1].Owner.Id, place.Owners[^1].Block, place.Function?.Id) : (null, null, place.Function?.Id);
+                places[node.Id] = (places.Count, parent);
+            }
+
+            return places;
+        }
     }
 
     /// <summary>Where a node is in a graph shaped as another but for where the node is (a drag's preview), as a slot in

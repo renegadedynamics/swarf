@@ -354,6 +354,24 @@ public sealed class RunMoveTests
     }
 
     [Fact]
+    public void A_drop_names_what_it_carried_as_a_step_does()
+    {
+        // The cut works on the plate, a fork: not in the run, but pushed down with it.
+        var plate = Box("plate");
+        var eased = Fillet("eased", plate);
+        var cut = Cut("cut", plate);
+        var boss = Box("boss");
+        var s = State(plate, eased, cut, boss);
+        var step = Moves.Step(s, eased.Id, 1, MoveMode.Run);
+        Assert.StartsWith("Moved 3 nodes: the run eased is in (plate, eased) and, with it, cut.", step.Note);
+
+        var dropped = Moves.Dropped(s, eased.Id, step.State.Graph, MoveMode.Run, [plate.Id, eased.Id]);
+        Assert.True(dropped.Moved, dropped.Refused);
+        Assert.Equal(step.Note, dropped.Note);
+        Assert.Equal(step.Carried, dropped.Carried);
+    }
+
+    [Fact]
     public async Task The_assistants_move_moves_the_one_node_it_names_and_says_what_came_with_it()
     {
         var (plate, eased, softened, boss) = Run3();
