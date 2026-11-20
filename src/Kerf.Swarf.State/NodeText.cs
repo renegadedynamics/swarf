@@ -129,11 +129,21 @@ public static class NodeText
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
-        // The node before, which the rail joins this row to where an input works on it (Tree.Joins): that input is left
-        // out of the text, as a chain needs no wiring (vision.md). Every other input is named.
+        // The node before, which the rail joins this row to where an input works on it (Tree.Joins). Only the lead is
+        // left out of the text when it works on that node, as a chain needs no wiring (vision.md); every other input is
+        // written, so two rows that read alike use the same nodes the same way. Where an operation takes two shapes (a
+        // cut's target and tool), each is labelled with its parameter's name, so neither can be read as the other.
         var before = Tree.Before(graph, node.Id);
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
+        var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
+        var lead = op.Parameters.FirstOrDefault(p => p.Lead);
+        var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
+        {
+            NodeReference r => r.Node == before,
+            Call c when Selectors.OfOperation(c.Operation) is not null => c.Arguments.GetValueOrDefault("shape") is NodeReference r && r.Node == before,
+            _ => false,
+        };
         foreach (var p in op.Parameters)
         {
             if (p.Name == combining || !op.Uses(p, node.Arguments))
@@ -149,7 +159,7 @@ public static class NodeText
                     "join" => "joined to", "cut" => "cut from", "intersect" => "intersected with",
                     _ => (op.Parameter(when.Choice)?.Option(choice)?.Name ?? choice).ToLowerInvariant(),
                 };
-                var to = node.Arguments.TryGetValue(p.Name, out var t) ? Argument(graph, registry, node.Id, t) : "no target yet";
+                var to = node.Arguments.TryGetValue(p.Name, out var t) ? BeforeText(graph, before, t, nameBefore) ?? Argument(graph, registry, node.Id, t) : "no target yet";
                 parts.Add($"{how} {to}");
                 continue;
             }
@@ -170,14 +180,22 @@ public static class NodeText
                 continue;
             }
 
-            if (!nameBefore && a is NodeReference r && r.Node == before && Tree.Joins(p))
+            if (!nameBefore && a is NodeReference r && r.Node == before && p.Lead)
             {
                 continue; // joined by the rail
             }
-            else if (Argument(graph, registry, node.Id, a, p, nameBefore) is { Length: > 0 } text)
+
+            // A selector's solid is left out only where it is the node before and so is what the row's lead works on
+            // ("Fillet: top edges"); otherwise "top edges" could be read as edges of the lead's solid.
+            var text = a is Call call && Selectors.OfOperation(call.Operation) is not null
+                ? Selector(graph, registry, node.Id, call, nameBefore, quiet: p.Lead || leadOnBefore)
+                : BeforeText(graph, before, a, nameBefore) ?? Argument(graph, registry, node.Id, a, p, nameBefore);
+            if (text.Length > 0)
             {
                 // What an if or a loop works on reads as that, not as one more value: "If: wide, from plate".
-                parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}" : text);
+                parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}"
+                    : labelled && p.OnlyWhen is null && Tree.Joins(p) ? $"{p.DisplayName.ToLowerInvariant()} {text}"
+                    : text);
             }
         }
 
@@ -277,16 +295,28 @@ public static class NodeText
 
     /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
     /// from, unless that is the node before, which the rail shows.</summary>
-    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call, bool nameBefore = false)
+    /// <param name="quiet">Whether the node before may be left out: where it is what the row's lead works on.</param>
+    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call, bool nameBefore = false, bool quiet = true)
     {
         var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
         var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
-        if (!call.Arguments.TryGetValue("shape", out var shape) ||
-            !nameBefore && shape is NodeReference r && from is { } at && Tree.Before(graph, at) == r.Node)
+        if (!call.Arguments.TryGetValue("shape", out var shape))
+        {
+            return $"{text} of (no solid)"; // taken away when its solid was deleted: it selects nothing, and says so
+        }
+
+        var before = from is { } at ? Tree.Before(graph, at) : null;
+        if (!nameBefore && quiet && shape is NodeReference r && r.Node == before)
         {
             return text; // of the node before, which the rail shows
         }
 
-        return Argument(graph, registry, from, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
+        return (BeforeText(graph, before, shape, nameBefore) ?? Argument(graph, registry, from, shape)) is { Length: > 0 } s ? $"{text} of {s}" : text;
     }
+
+    // A plain reference to the node before, written where it has no name: "the node before", never its place in the list,
+    // which a node put between would make wrong (D1 of docs/format-4.md gives names on demand to avoid places). The
+    // rail shows which node it is. Null for anything else, which is written as it is.
+    private static string? BeforeText(Graph graph, NodeId? before, Argument argument, bool nameBefore) =>
+        !nameBefore && argument is NodeReference r && r.Node == before && graph.Find(r.Node) is { Node.Name: null } ? "the node before" : null;
 }

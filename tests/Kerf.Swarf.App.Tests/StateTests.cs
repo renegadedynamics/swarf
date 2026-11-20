@@ -467,13 +467,14 @@ public sealed class NodeTextTests
         string Text(int i) => NodeText.Describe(graph, Registry.Default, graph.Nodes[i]);
         Assert.Equal("Box: 80 × 50 × 8 mm", Text(0));
         Assert.Equal("Fillet: edges › parallel to Z, 6 mm", Text(1));
-        // The tool is the node before, joined by the rail, so the row names only the target (D1 of docs/format-4.md).
-        Assert.Equal("Join: node 2", Text(4));
+        // The tool is the node before, joined by the rail; only the lead is left out of the text, and a Join's lead is
+        // its target, so both are written, labelled, and the unnamed node before isn't written by its place.
+        Assert.Equal("Join: target node 2, tool the node before", Text(4));
         Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
-        Assert.Equal("Cut: node 8", Text(10));
+        Assert.Equal("Cut: target node 8, tool the node before", Text(10));
 
         // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.
-        Assert.Equal("Cut: node 8, node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));
+        Assert.Equal("Cut: target node 8, tool node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));
         Assert.Equal("Fillet: plate, edges › parallel to Z of plate, 6 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[1], nameBefore: true));
     }
 

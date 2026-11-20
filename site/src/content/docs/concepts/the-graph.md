@@ -56,7 +56,10 @@ deleted node says that the node has gone, rather than quietly going back to its 
 
 Where a node works on the node directly before it, the list joins the two with a thin **rail** in the left gutter and
 the node's text leaves that input out: `Fillet: top edges, 2 mm`. Where it works on a node further up, there's no rail
-and the text names the node: `Fillet: plate, top edges of plate, 2 mm`. The inspector always names it, with an arrow (↑)
+and the text names the node: `Fillet: plate, top edges of plate, 2 mm`. Only what the node mainly works on is left
+out; anything else it uses is written, even the node before. A node that takes two shapes says which is which: a Cut
+whose target is the node before and whose tool is `cyl` reads `Cut: tool cyl`. The node before, if it has no name, is
+written "the node before": `Extrude: top faces, 5 mm, joined to the node before`. The inspector always names it, with an arrow (↑)
 beside the node before. If a node that now has to be named has no name, Swarf gives it one (`box1`) in the same step.
 
 Nodes joined by the rail form a **run**, and a run moves together. The rail turns purple for the run of the node

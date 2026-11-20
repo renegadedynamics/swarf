@@ -343,7 +343,7 @@ public sealed class InputsByIdTests
         var s = await Settled(AppState.Empty with { Graph = graph });
         Assert.Equal(6000 - 3 * Math.PI * 4 * 5, Assert.IsType<PartValue>(s.ResultOf(loop.Id)).Part.Volume, 3);
         Assert.Equal("Repeat: 3", Row(s, loop.Id)); // from the plate, the node before: joined by the rail
-        Assert.Equal("Cut: holes", Row(s, hole.Id)); // the running result, by the loop's name; the tool is the node before
+        Assert.Equal("Cut: target holes, tool the node before", Row(s, hole.Id)); // the running result, by the loop's name
         var read = Core.Files.GraphFile.Read(Core.Files.GraphFile.Write(graph));
         Assert.Equal(Ref(plate.Id), read[loop.Id].Arguments["from"]);
         Assert.Equal(Ref(loop.Id), read[hole.Id].Arguments["target"]);
