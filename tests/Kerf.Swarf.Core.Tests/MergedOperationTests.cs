@@ -251,4 +251,18 @@ public sealed class MergedOperationTests
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal($"node 1: the operation \"{old}\" is gone: {name} (\"{now}\") does its work now.", e.Message);
     }
+
+    [Theory]
+    [InlineData("part.cone", "bottom", "bottom is now diameter: the diameter at the bottom, twice the radius bottom once was.")]
+    [InlineData("part.cone", "top", "top is now tip: the diameter at the top, twice the radius top once was; 0 comes to a point.")]
+    [InlineData("part.torus", "ring", "ring is now diameter: the outside diameter, as callipers measure it: the ring diameter through the tube's middle plus the tube's diameter.")]
+    [InlineData("part.cylinder", "radius", "radius is now diameter: the diameter, twice the radius.")]
+    public void A_file_holding_a_parameter_renamed_is_refused_saying_what_it_is_now(string operation, string old, string said)
+    {
+        // A size that changed its meaning changed its name (F10's review), so a file or text holding the old one is
+        // refused, never read as half the size.
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
+        Assert.EndsWith($"has no parameter \"{old}\". {said}", e.Message, StringComparison.Ordinal);
+    }
 }

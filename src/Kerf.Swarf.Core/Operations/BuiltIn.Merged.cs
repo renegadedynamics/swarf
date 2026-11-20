@@ -22,6 +22,82 @@ public static partial class BuiltIn
         ["op.union"] = "op.join",
     };
 
+    /// <summary>The display names of the operations that went with D12, each with the id that went: an assistant or a maker
+    /// may still have the old name in hand, and is told what does its work now (<see cref="Gone"/>).</summary>
+    public static IReadOnlyDictionary<string, string> MergedNames { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Extrude sketch"] = "op.extrude-sketch", ["Move sketch"] = "sketch.move", ["Union"] = "op.union", ["Sketch union"] = "sketch.union",
+        ["Union all"] = "op.union-all", ["Sketch cut"] = "sketch.cut", ["Cut all"] = "op.cut-all", ["Sketch intersection"] = "sketch.intersect",
+        ["Offset sketch"] = "sketch.offset",
+    };
+
+    // How what each operation that went was given is given now, in the tools' terms.
+    private static readonly Dictionary<string, string> MergedForms = new(StringComparer.Ordinal)
+    {
+        ["op.extrude-sketch"] = "profile: the sketch; extent: symmetric for what was Both ways, with the distance the whole length, twice what " +
+                                "each way went",
+        ["sketch.move"] = "shape: the sketch; by: the vector",
+        ["op.union"] = "target and tool: the two solids or the two sketches",
+        ["sketch.union"] = "target and tool: the two sketches",
+        ["op.union-all"] = "target: the first solid; tool: a list of the rest",
+        ["sketch.cut"] = "target: the sketch cut from; tool: the sketch cut",
+        ["op.cut-all"] = "target: the solid; tool: a list of the solids cut from it",
+        ["sketch.intersect"] = "target and tool: the two sketches",
+        ["sketch.offset"] = "shape: the sketch; distance",
+    };
+
+    /// <summary>
+    /// What to say of an operation that went with D12, by its old id or its old display name: the one that does its work
+    /// now and how it is given, such as "Union all (op.union-all) is gone: Join (op.join) does its work now; give target:
+    /// the first solid; tool: a list of the rest." Null for anything else.
+    /// </summary>
+    public static string? Gone(string idOrName, Func<string, Operation?> find)
+    {
+        var id = Merged.ContainsKey(idOrName) ? idOrName
+            : Merged.Keys.FirstOrDefault(k => string.Equals(k, idOrName, StringComparison.OrdinalIgnoreCase)) ?? MergedNames.GetValueOrDefault(idOrName);
+        if (id is null || find(Merged[id]) is not { } now)
+        {
+            return null;
+        }
+
+        var name = MergedNames.FirstOrDefault(n => n.Value == id).Key;
+        return $"{(name is null ? id : $"{name} ({id})")} is gone: {now.DisplayName} ({now.Id}) does its work now; give {MergedForms[id]}.";
+    }
+
+    /// <summary>The old names merged into an operation (D12), its ids and display names, for a search to find it by them.</summary>
+    public static IEnumerable<string> OldNamesOf(string id) =>
+        Merged.Where(m => m.Value == id).SelectMany(m => new[] { m.Key }.Concat(MergedNames.Where(n => n.Value == m.Key).Select(n => n.Key)));
+
+    // Parameters renamed in format 4's drafts, by operation: a name that went, or one whose meaning changed and so took a
+    // new name (F10's review: a Cone's bottom and top were radii, then diameters under the same names, so any text still
+    // holding them made half the size). Each old name is refused, saying what it is now.
+    private static readonly Dictionary<(string Operation, string Parameter), (string Now, string Said)> Renamed = new()
+    {
+        [("part.cylinder", "radius")] = ("diameter", "the diameter, twice the radius"),
+        [("part.sphere", "radius")] = ("diameter", "the diameter, twice the radius"),
+        [("curve.helix", "radius")] = ("diameter", "the diameter, twice the radius"),
+        [("part.cone", "bottom")] = ("diameter", "the diameter at the bottom, twice the radius bottom once was"),
+        [("part.cone", "top")] = ("tip", "the diameter at the top, twice the radius top once was; 0 comes to a point"),
+        [("part.torus", "ring")] = ("diameter", "the outside diameter, as callipers measure it: the ring diameter through the tube's middle plus the tube's diameter"),
+        [("part.torus", "major")] = ("diameter", "the outside diameter, as callipers measure it: twice the major radius plus twice the minor"),
+        [("part.torus", "minor")] = ("tube", "the tube's diameter, twice the minor radius"),
+        [("op.extrude", "both")] = ("extent", "a choice: symmetric goes half the distance each side of the profile, so the distance is the whole length, twice what both went each way"),
+        [("op.extrude", "sketch")] = ("profile", "the sketch, or faces of a solid, to extrude"),
+        [("op.join", "shape")] = ("target", "the solid or sketch the tool is joined to"),
+        [("op.cut", "shape")] = ("target", "the solid or sketch the tool is cut from"),
+        [("op.intersect", "shape")] = ("target", "one of the two shapes; the tool is the other"),
+        [("op.offset", "sketch")] = ("shape", "the sketch to grow or shrink"),
+        [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
+    };
+
+    /// <summary>What to say of a parameter an operation hasn't got because it was renamed in format 4's drafts: "radius is
+    /// now diameter: the diameter, twice the radius." Null for any other name.</summary>
+    public static string? RenamedParameter(string operation, string parameter) =>
+        Renamed.FirstOrDefault(r => r.Key.Operation == operation && string.Equals(r.Key.Parameter, parameter, StringComparison.OrdinalIgnoreCase)) is
+            { Key.Parameter: not null } found
+            ? $"{found.Key.Parameter} is now {found.Value.Now}: {found.Value.Said}."
+            : null;
+
     /// <summary>A solid or a sketch, for what works on either (D12): the result is of its kind.</summary>
     private static Parameter Shape(string name, string display) => new(name, display, ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 

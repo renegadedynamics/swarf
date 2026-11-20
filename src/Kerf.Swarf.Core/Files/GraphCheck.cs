@@ -191,7 +191,8 @@ internal static class GraphCheck
             foreach (var (name, argument) in arguments)
             {
                 var here = Places.Argument(where, name);
-                var parameter = operation.Parameter(name) ?? throw new GraphFileException($"{here}: {operation.DisplayName} has no parameter \"{name}\".");
+                var parameter = operation.Parameter(name) ?? throw new GraphFileException(
+                    $"{here}: {operation.DisplayName} has no parameter \"{name}\".{(BuiltIn.RenamedParameter(operation.Id, name) is { } renamed ? " " + renamed : "")}");
                 // An Edges or a Faces node is a named selector (D4), as a Number node is a named number: it holds one.
                 if (BuiltIn.IsSelectorNode(operation.Id) && argument is not Selector)
                 {
