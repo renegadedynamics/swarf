@@ -171,6 +171,26 @@ public static class Problems
         return root;
     }
 
+    /// <summary>
+    /// The places a node's result's problems concern, in the order the inspector lists them: its failure's, then each
+    /// warning's; with whether each is a warning's. The view's marks are numbered in this order, so a mark and its mention
+    /// in the inspector are the same place. None for a node that didn't run, or hasn't been worked out.
+    /// </summary>
+    public static IReadOnlyList<(Place Place, ProblemKind Kind)> PlacesOf(Value? value) => value switch
+    {
+        null or ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } => [],
+        ErrorValue e => [.. e.Where.Select(p => (p, ProblemKind.Error)), .. e.Warnings.SelectMany(w => w.Where).Select(p => (p, ProblemKind.Warning))],
+        _ => [.. value.Warnings.SelectMany(w => w.Where).Select(p => (p, ProblemKind.Warning))],
+    };
+
+    /// <summary>A place as the message names it, for its label in the view: "edge 9", "the tool's face 2"; null where it
+    /// has no number.</summary>
+    public static string? Short(Place place) =>
+        place.Number is not { } n ? null
+        : place.Kind is "edge" or "face" ? $"{(place.Input is { } input ? $"{input}'s " : "")}{place.Kind} {n}"
+        : place.Kind == "vertex" ? $"{(place.Input is { } i ? $"{i}'s " : "")}corner {n}"
+        : null;
+
     /// <summary>"waits on this", for a count of nodes: "3 nodes wait on this".</summary>
     public static string WaitingText(int count) => count == 1 ? "1 node waits on this" : $"{count} nodes wait on this";
 }

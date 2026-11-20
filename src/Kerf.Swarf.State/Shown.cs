@@ -95,6 +95,19 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 return new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), null);
         }
 
+        // A failure with places (D17): the shape it was given that holds them, so they can be drawn where they are, on
+        // what the node had to work with (the failed node has no result of its own).
+        if (value is ErrorValue { Where.Count: > 0 } failed)
+        {
+            foreach (var (node, owner) in Tree.Visible(graph, target.Id))
+            {
+                if (!owner && ShapeOf(s.ResultOf(node.Id)) is { } given && Holds(given, failed.Where))
+                {
+                    return new Shown(node.Id, given, [], [], $"{label} failed; showing {Tree.Label(graph, node.Id)}, the shape it was given.");
+                }
+            }
+        }
+
         // The nearest shape above (C7: the nodes it can see, nearest first), with the reason this node isn't shown.
         foreach (var (node, owner) in Tree.Visible(graph, target.Id))
         {
@@ -103,6 +116,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 var why = value switch
                 {
                     null => $"{label} is being worked out",
+                    ErrorValue { IsNotRun: true } => $"{label} didn't run, as an input failed", // it didn't fail itself
                     ErrorValue => $"{label} failed",
                     _ => $"{label} is {value.Summary}, not a shape",
                 };
@@ -294,6 +308,39 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         return new Part(items.Select(i => (Kerf.Topology.Shape)i.Shape.Shape));
+    }
+
+    /// <summary>Whether a shape has any of the places' own edges, faces or corners.</summary>
+    public static bool Holds(ModelShape shape, IReadOnlyList<Place> places) => places.Any(p => IndexIn(shape, p) is not null);
+
+    /// <summary>A place's number in a shape's own edges, faces or vertices (the viewer's numbering, C17), found by Kerf's
+    /// shape, not by the number the message gives, which counts in whichever input holds it; null if the shape hasn't it.</summary>
+    public static int? IndexIn(ModelShape shape, Place place)
+    {
+        if (place.Shape is not { } wanted)
+        {
+            return null;
+        }
+
+        IEnumerable<Kerf.Topology.Shape> all = place.Kind switch
+        {
+            "edge" => shape.Edges().Select(e => e.AsShape()),
+            "face" => shape.Faces().Select(f => f.AsShape()),
+            "vertex" => shape.Vertices().Select(v => v.AsShape()),
+            _ => [],
+        };
+        var i = 0;
+        foreach (var one in all)
+        {
+            if (one.IsSame(wanted))
+            {
+                return i;
+            }
+
+            i++;
+        }
+
+        return null;
     }
 
     /// <summary>Where each selected subshape is in the solid's list (the same subshape, whatever its orientation).</summary>
