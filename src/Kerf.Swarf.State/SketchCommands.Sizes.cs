@@ -170,7 +170,16 @@ public static partial class SketchCommands
             var (nx, ny) = (-(b.Y - a.Y) / (2 * half), (b.X - a.X) / (2 * half));
             var side = (pointer.X - middle.X) * nx + (pointer.Y - middle.Y) * ny < 0 ? -1 : 1;
             var sagitta = radius - Math.Sqrt(Math.Max(radius * radius - half * half, 0));
-            return (new Point2D(middle.X + side * nx * sagitta, middle.Y + side * ny * sagitta), [("radius@0", read[0].Argument)], null);
+            var through = new Point2D(middle.X + side * nx * sagitta, middle.Y + side * ny * sagitta);
+            if (ThreePoint(a, b, through) is null)
+            {
+                // So flat that its middle is in line with its ends as the click checks it (a radius over about 125 times
+                // the chord): said, rather than the size quietly dropped and the click waited for.
+                return (null, [], $"Radius: {texts[0]} is too large for ends {s.Graph.Settings.ShowLength(2 * half)} apart, as the arc would be all but straight. " +
+                                  $"Type one under about {s.Graph.Settings.ShowLength(250 * half)}, or draw a line instead.");
+            }
+
+            return (through, [("radius@0", read[0].Argument)], null);
         }
 
         var from = m.Clicks[0].At;

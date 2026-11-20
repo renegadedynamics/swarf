@@ -96,6 +96,27 @@ public sealed class SketchToolsTests
         Clean(store.State);
     }
 
+    [Fact]
+    public async Task A_three_point_arcs_radius_too_large_for_its_ends_is_said_beside_the_pointer()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.ThreePointArc));
+        await Click(store, 0, 0, snapping: false);
+        await Click(store, 20, 0, snapping: false);
+        // 3000 over a chord of 20: its middle 20²/(8 × 3000) ≈ 0.017 off the chord, in line with the ends as a click is checked.
+        await Type(store, "3000", 10, 3);
+        var m = store.State.Sketching!;
+        Assert.Contains("too large for ends 20 mm apart", m.Size!.Problem, StringComparison.Ordinal);
+        Assert.Equal(2, m.Clicks.Count);
+        Assert.Empty(m.Held); // the size typed isn't kept to hold an arc drawn later
+        Assert.Equal("", Text(store.State).Trim());
+
+        store.Dispatch(s => SketchCommands.SizeDrop(s));
+        await Type(store, "2000", 10, 3); // 100 times the chord: drawn
+        Assert.Contains("radius arc1 = 2000", Text(store.State));
+        Clean(store.State);
+    }
+
     // ----- A rectangle from its centre
 
     [Fact]
