@@ -12,6 +12,10 @@ public static class ViewerControls
 {
     public static Func<ViewerSession, Control> Create { get; set; } = session => new DesktopViewer(session);
 
-    /// <summary>A new session with the view cube's labels drawn by Avalonia.</summary>
-    public static ViewerSession NewSession() => new(AvaloniaLabels.Draw);
+    /// <summary>A new session with the view cube's labels drawn by Avalonia, and an entry box's text measured by it.</summary>
+    public static ViewerSession NewSession()
+    {
+        EntryLayout.Measure = AvaloniaLabels.Measure;
+        return new(AvaloniaLabels.Draw);
+    }
 }

@@ -22,7 +22,13 @@ public sealed class BrowserViewer : NativeControlHost
     private BrowserGl? _gl;
     private bool _ready;
 
-    public BrowserViewer(ViewerSession session) => _session = session;
+    public BrowserViewer(ViewerSession session)
+    {
+        _session = session;
+        // Focusable, as the desktop's view is, so a press on the view can take the keyboard's focus from a text box
+        // (ViewerSession.Pressed): the press itself reaches only the canvas, never Avalonia.
+        Focusable = true;
+    }
 
     public ViewerSession Session => _session;
 
@@ -132,7 +138,7 @@ public sealed class BrowserViewer : NativeControlHost
                 _session.PointerDown(x, y, button, (Modifiers)((code >> 8) & 0xF));
                 break;
             case 1:
-                _session.PointerMove(x, y);
+                _session.PointerMove(x, y, (Modifiers)((code >> 8) & 0xF));
                 break;
             case 2:
                 _session.PointerUp(x, y, button, (Modifiers)((code >> 8) & 0xF));

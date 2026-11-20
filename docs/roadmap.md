@@ -363,7 +363,7 @@ is done, what is under way and what is still to do. The phases below say what ea
 |---|---|
 | F7, the new selector rules, what a selector selected element by element, no selection chosen for the maker | being built |
 | F10, one operation per idea, primitives on the bed and by diameter, the empty intersection an error | being built, beside F7 |
-| Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | #179: built and reviewed twice; the second review's fixes being made |
+| Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | #179: built and reviewed twice; the second review's fixes made, in review |
 
 **Still to do in format 4**, after F7 and F10, in order ([format-4.md](format-4.md) has each): F11 what a Sketch
 takes (a plane or a face, references to model edges, an origin, starting empty); F12 holes, tables and choices a
@@ -388,12 +388,10 @@ depth also cuts the same depth above it.
   builds; a tangent join (`JoinKind.Tangent`) is not built: in 2D it quietly gives mitres, and in 3D it fails without
   saying why (Kerf's decision 1960 leaves it to the owner).
 - The keys: arrow keys, single-letter shortcuts and F2 still go to the graph whatever has the focus, so a slider's
-  arrows are taken from it; in the browser the view can't take the focus, so a click on it leaves the keys where they
-  were (#179 gives the view the focus on a press); deleting a sketch's Number or dimension in sketch mode doesn't ask
-  first.
+  arrows are taken from it; deleting a sketch's Number or dimension in sketch mode doesn't ask first. (A click on the
+  view now takes the focus in the browser too, C15; that is tested headless, not yet in a real browser.)
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
-- The measure tool's ⌀ draws as an empty box in the browser, whose font lacks it (#179 mends it).
 - Kerf: one recipe of chamfers and fillets on a box makes a solid whose volume Kerf can't confirm (to be written up
   as a request); a tilted hole started on a narrow flat face cuts whatever lies under that face's plane.
 - Controls have no names for assistive technology, across the app.

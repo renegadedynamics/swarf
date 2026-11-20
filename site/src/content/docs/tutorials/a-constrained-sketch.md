@@ -23,7 +23,8 @@ twenty minutes.
 
 ![Sketch mode: the bar of tools above the view, the sketch from above with its constraint symbols and dimensions, and its nodes in the graph.](../../../assets/generated/screens/sketch-rectangle.png)
 
-Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal),
+Each constraint shows as a symbol by what it holds (H for horizontal, V for vertical, T for tangent, = for equal, ∥ for
+parallel, ⊥ for perpendicular),
 and each dimension as a line with its value.
 
 ## What's free
@@ -32,8 +33,9 @@ and each dimension as a line with its value.
    one that reads **Length: bottom = 40 mm**, and press **Delete**.
 
 The sketch is no longer finished: the node warns **Not fully constrained: 1 degree of freedom left**, and the lines
-that can still move turn **blue**. With **Select**, drag the right-hand side: the rectangle stretches, and nothing
-else moves, because the constraints hold it.
+that can still move turn **blue**, drawn lighter than the rest. The bar above the view says **1 free**: click it, and
+what can still move is selected, with arrows showing it can only move across. With **Select**, drag the right-hand side:
+the rectangle stretches, and nothing else moves, because the constraints hold it.
 
 ![A sketch with something free: the free geometry drawn blue, and the node's warning in the graph.](../../../assets/generated/screens/sketch-rectangle-free.png)
 
@@ -46,8 +48,9 @@ A **Length** dimension appears at the end of the sketch's nodes, set to the line
 again, and the warning has gone. If its value sits in the way, drag it somewhere clearer with **Select**: the dimension
 line follows it, and it stays there.
 
-6. In the graph, select the new **Length** node, the last in the sketch. Set its
-   **Value** to `length`: type the name in the box. The sketch is now 50 mm wide. Name it `width` if
+6. Double-click the new dimension's value in the view (or click it and press **Enter**): a box opens on it, its value
+   selected. Type `length` and press **Enter**. The sketch is now 50 mm wide. The box reads what you type as the
+   inspector does, so you could set the new **Length** node's **Value** there instead. Name the node `width` if
    you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside if the sketch is named `outline`.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
 
@@ -63,6 +66,15 @@ the lines tangent to the arcs, the arcs equal, the left arc's centre fixed, and 
 
 Try it: remove **equal** from the drawing's constraints, and the right arc's size becomes free; put it back with
 **Equal**, selecting both arcs.
+
+## Drawing at a size
+
+In sketch mode, choose **Line** and click where it starts, then type `30`: the size shows beside the pointer. Press
+**Enter** and the line is 30 mm long, towards the pointer, with a **Length** dimension that holds it. A rectangle takes
+its width, then **Tab** and its height; a circle its diameter. As the pointer nears an end, a middle or a line, the view
+says what a click will hold the new point to (**● End**, **M Midpoint**, **On**), and a line nearly level, upright,
+square to the one before or along another says **H**, **V**, **⊥** or **∥**: click, and it's held so. Hold **Alt**
+(**Option** on a Mac) to draw exactly where you click.
 
 ## Good habits
 

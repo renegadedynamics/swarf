@@ -42,6 +42,9 @@ public sealed record ViewerColours
     /// <summary>The printer's bed and build volume; and the warning colour, for a model that doesn't fit it.</summary>
     public Vector3 Bed { get; init; } = new(0.42f, 0.45f, 0.5f);
     public Vector3 Warning { get; init; } = new(0.66f, 0.42f, 0f);
+
+    /// <summary>The error colour: why what's typed into an entry box can't be taken.</summary>
+    public Vector3 Error { get; init; } = new(0.8f, 0.15f, 0.15f);
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
@@ -126,6 +129,9 @@ public sealed record FrameState(
 
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
+
+    /// <summary>A box of text being typed in the view (sketch mode's dimension or size), or none.</summary>
+    public EntryBox? Entry { get; init; }
 }
 
 /// <summary>
@@ -603,6 +609,10 @@ public sealed class Renderer
 
     // The hovered and highlighted edges and vertices, rebuilt when what they show changes.
     private int _overlayLines, _overlayLineCount, _overlayPoints, _overlayPointCount;
+
+    // The host's marks as thick-line triangles, and a run of them for each weight and dash.
+    private int _markLines;
+    private (float Width, float Dash, int First, int Count)[] _markRuns = [];
     private object? _overlayKey;
 
     /// <summary>Compiles the shaders and makes the fixed geometry. <paramref name="labels"/> draws the view cube's
@@ -798,6 +808,20 @@ public sealed class Renderer
             ThickProgram(s, mvp, Matrix4x4.Identity, 3, Vector3.One, clip);
             _gl.BindVertexArray(_overlayLines);
             _gl.DrawArrays(Gl.Triangles, 0, _overlayLineCount);
+        }
+
+        // The host's marks, a run for each weight and dash, as each is drawn in its own (C16: never colour alone).
+        if (_markLines != 0)
+        {
+            _gl.BindVertexArray(_markLines);
+            foreach (var (width, dash, first, count) in _markRuns)
+            {
+                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
+                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
+                _gl.DrawArrays(Gl.Triangles, first, count);
+            }
+
+            _gl.Uniform1f(_uThickDashed, 0);
         }
 
         if (_overlayPointCount > 0)
@@ -1236,7 +1260,7 @@ public sealed class Renderer
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null && s.Measures is null)
+            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null)
         {
             return;
         }
@@ -1321,8 +1345,106 @@ public sealed class Renderer
             }
         }
 
+        if (s.Entry is { } entry)
+        {
+            DrawEntry(s, entry);
+        }
+
         _gl.Disable(Gl.Blend);
         _gl.Enable(Gl.DepthTest);
+    }
+
+    /// <summary>
+    /// A box of text being typed (sketch mode's dimension, or a size while drawing), over everything else: its label
+    /// muted, the text with a bar where the next key goes and what's selected on the accent's tint (all of it when it
+    /// opens, so the next key replaces it), the unit after it, and under it, why it can't be taken in the error colour, or
+    /// what's worth a look in the warning colour. Kept inside the view.
+    /// </summary>
+    private void DrawEntry(FrameState s, EntryBox box)
+    {
+        if (s.Camera.Project(box.At, s.Width, s.Height) is not { } at)
+        {
+            return; // behind the camera
+        }
+
+        var c = s.Colours;
+        var px = (float)s.Scale;
+        var rect = EntryLayout.Placed(box, at, s.Scale, s.Width, s.Height); // where a press in it is found, too (ViewerSession.EntryAt)
+        var muted = Vector3.Lerp(c.CubeText, c.CubeFace, 0.45f);
+        var edge = box.Problem is null ? c.Accent : c.Error;
+        // A heavier edge than a note's, so it reads as the box being typed in.
+        OverlayRect(s, rect with { X = rect.X - 2 * px, Y = rect.Y - 2 * px, Width = rect.Width + 4 * px, Height = rect.Height + 4 * px }, edge, 6 * px);
+        OverlayRect(s, rect, c.CubeFace, 4 * px);
+        var x = rect.X + MathF.Round(EntryLayout.Padding * px);
+        void Part(string text, Vector3 colour, bool tinted = false)
+        {
+            var cell = new PixelRect(MathF.Round(x), rect.Y, MathF.Round(EntryLayout.Width(text) * px), rect.Height);
+            var texture = _problemTextures.Get([text], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale, left: true);
+            OverlayRect(s, cell, tinted ? Vector3.Lerp(c.CubeFace, c.Accent, 0.35f) : c.CubeFace, tinted ? 3 * px : 0, texture, 0, 1, text: colour);
+            x += cell.Width + EntryLayout.Gap * px;
+        }
+
+        if (box.Label is { } label)
+        {
+            Part(label, muted);
+        }
+
+        // The text in up to three runs, before, in and after what's selected, each at the typeface's own measure of what's
+        // before it, so they read as one; the selected run on the accent's tint; and the caret, a bar where the next key
+        // goes, when nothing is selected.
+        var text = box.Text;
+        var (from, to) = box.Selected ? (0, text.Length) : box.Selection is var (f, t) ? (Math.Clamp(f, 0, text.Length), Math.Clamp(t, 0, text.Length)) : (0, 0);
+        (from, to) = (Math.Min(from, to), Math.Max(from, to));
+        var start = EntryLayout.TextStart(box, rect, s.Scale); // x, as the label left it
+        var whole = MathF.Round(EntryLayout.Width(text + "  ") * px);
+        OverlayRect(s, new PixelRect(start, rect.Y, whole, rect.Height), c.CubeFace, 0);
+        foreach (var (a, b, tinted) in new[] { (0, from, false), (from, to, true), (to, text.Length, false) })
+        {
+            if (b <= a)
+            {
+                continue;
+            }
+
+            var left = start + EntryLayout.Into(text, a, s.Scale);
+            var width = MathF.Max(1, start + EntryLayout.Into(text, b, s.Scale) - left);
+            var cell = new PixelRect(left, rect.Y + 2 * px, MathF.Round(width + (b == text.Length ? 2 * px : 0)), rect.Height - 4 * px);
+            var texture = _problemTextures.Get([text[a..b]], (int)cell.Width, (int)cell.Height, NoteLayout.TextSize * s.Scale, left: true);
+            OverlayRect(s, cell, tinted ? Vector3.Lerp(c.CubeFace, c.Accent, 0.35f) : c.CubeFace, 0, texture, 0, 1, text: c.CubeText);
+        }
+
+        if (from == to)
+        {
+            var caret = start + EntryLayout.Into(text, box.Caret ?? text.Length, s.Scale);
+            OverlayRect(s, new PixelRect(caret, rect.Y + 4 * px, MathF.Max(1, MathF.Round(px)), rect.Height - 8 * px), c.CubeText, 0);
+        }
+
+        x = start + whole + EntryLayout.Gap * px;
+        if (box.Suffix is { } suffix)
+        {
+            Part(suffix, muted);
+        }
+
+        if ((box.Problem ?? box.Warning) is { } problem)
+        {
+            var colour = box.Problem is null ? c.Warning : c.Error;
+            var lines = EntryLayout.Lines(problem, 48);
+            var line = MathF.Round(EntryLayout.ProblemLine * px);
+            var width = MathF.Round(MathF.Min(EntryLayout.ProblemWidth, lines.Max(l => l.Length) * 6.4f + 16) * px);
+            var panel = new PixelRect(rect.X, rect.Y + rect.Height + 6 * px, width, lines.Count * line + 6 * px);
+            panel = panel with { X = MathF.Round(Math.Clamp(panel.X, 4 * px, Math.Max(4 * px, s.Width - panel.Width - 4 * px))) };
+            if (panel.Y + panel.Height > s.Height - 4 * px)
+            {
+                panel = panel with { Y = rect.Y - panel.Height - 6 * px }; // above the box, near the view's foot
+            }
+
+            OverlayPanel(s, panel, colour, c.CubeFace, 4 * px);
+            var cellWidth = (int)(panel.Width - 12 * px);
+            var texture = _problemTextures.Get(lines, cellWidth, (int)line, NoteLayout.TextSize * s.Scale, left: true);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                OverlayRect(s, new PixelRect(panel.X + 6 * px, panel.Y + 3 * px + i * line, cellWidth, line), c.CubeFace, 0, texture, i, lines.Count, text: colour);
+            }
+        }
     }
 
     /// <summary>The labels' text size, in device-independent pixels: the app's body text (Tokens.TextBody).</summary>
@@ -1613,11 +1735,33 @@ public sealed class Renderer
             (_overlayPoints, _overlayPointCount) = (0, 0);
         }
 
-        var lines = new List<float>();
-        foreach (var mark in s.Marks)
+        if (_markLines != 0)
         {
-            AddThick(lines, mark.From, mark.To, mark.Colour);
+            _gl.DeleteVertexArray(_markLines);
+            (_markLines, _markRuns) = (0, []);
         }
+
+        // The marks by how they're drawn, each run drawn at its own weight and dash.
+        var marked = new List<float>();
+        var runs = new List<(float, float, int, int)>();
+        foreach (var style in s.Marks.GroupBy(m => (m.Width, m.Dash)))
+        {
+            var first = marked.Count / ThickStride;
+            foreach (var mark in style)
+            {
+                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
+            }
+
+            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+        }
+
+        if (marked.Count > 0)
+        {
+            _markLines = _gl.VertexArray(Bytes([.. marked]), [], ThickLayout);
+            _markRuns = [.. runs];
+        }
+
+        var lines = new List<float>();
 
         foreach (var (e, colour) in Emphasised(s, ElementKind.Edge))
         {
@@ -1895,7 +2039,28 @@ public sealed class Renderer
         {
             var top = panel.Y + pad + i * line;
             var bar = new PixelRect(panel.X + pad, MathF.Round(top + line / 2 - 2 * px), swatch, MathF.Round(4 * px));
-            if (legend[i].Swatch)
+            if (legend[i].Swatch && legend[i].Width is { } weight)
+            {
+                // Drawn as the line it stands for is: its weight, its dashes, and grips at its ends if it has them.
+                var h = MathF.Max(px, MathF.Round(weight * px));
+                var y = MathF.Round(top + line / 2 - h / 2);
+                var dash = legend[i].Dash * px;
+                for (var x = bar.X; x < bar.X + swatch; x += dash > 0 ? dash * 1.8f : swatch)
+                {
+                    var length = MathF.Min(dash > 0 ? dash : swatch, bar.X + swatch - x);
+                    OverlayRect(s, new PixelRect(MathF.Round(x), y, MathF.Max(px, MathF.Round(length)), h), legend[i].Colour, 0);
+                }
+
+                if (legend[i].Ends)
+                {
+                    var grip = MathF.Round(6 * px);
+                    foreach (var x in new[] { bar.X, bar.X + swatch - grip })
+                    {
+                        OverlayRect(s, new PixelRect(MathF.Round(x), MathF.Round(top + line / 2 - grip / 2), grip, grip), legend[i].Colour, 0);
+                    }
+                }
+            }
+            else if (legend[i].Swatch)
             {
                 OverlayRect(s, bar, legend[i].Colour, 0, dashed: legend[i].Given);
             }

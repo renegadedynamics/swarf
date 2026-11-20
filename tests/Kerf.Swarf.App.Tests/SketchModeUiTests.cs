@@ -46,6 +46,27 @@ public sealed class SketchModeUiTests
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    // A key that types, as a real keyboard gives it: the key pressed, then its text.
+    private static void Type(Window window, Key key, PhysicalKey physical, string text)
+    {
+        window.KeyPress(key, RawInputModifiers.None, physical, text);
+        window.KeyTextInput(text);
+        window.KeyRelease(key, RawInputModifiers.None, physical, text);
+    }
+
+    // A sketch to draw in, opened in sketch mode with the Rectangle starter's drawing.
+    private static async Task<(Window Window, MainView View, Kerf.Swarf.Core.Graphs.NodeId Sketch)> Rectangle()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Kerf.Swarf.Core.Sketching.Drawing.Rectangle);
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        return (window, view, sketch.Id);
+    }
+
+    private static string Text(MainView view, Kerf.Swarf.Core.Graphs.NodeId sketch) => Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text;
+
     [AvaloniaFact]
     public async Task In_from_the_inspector_the_bar_shows_keys_choose_tools_and_Delete_leaves_the_node_alone()
     {
@@ -133,6 +154,475 @@ public sealed class SketchModeUiTests
         await Settle(view);
         Assert.NotNull(view.Store.State.Graph.Find(sketch));
         Assert.Null(view.Store.State.Graph.Find(horizontal.Id));
+        window.Close();
+    }
+
+    /// <summary>
+    /// A dimension typed over in the view (C20): Enter with it selected opens its box on the dimension, drawn by the viewer;
+    /// keys typed go into it, never to the tools (L isn't Line meanwhile), and Enter keeps the value; a value that can't be
+    /// read is said in the box, in the view, with the sketch left as it was.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Enter_on_a_selected_dimension_opens_its_box_in_the_view_and_the_keys_typed_go_into_it()
+    {
+        var (window, view) = Open();
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        await Settle(view);
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Settle(view);
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [bottom]));
+        await Settle(view);
+
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        var entry = Assert.IsType<Kerf.Swarf.Viewer.EntryBox>(view.Model.Session.Entry);
+        Assert.Equal(("40", true, "mm"), (entry.Text, entry.Selected, entry.Suffix));
+        // At the dimension's value, where it's drawn.
+        Assert.Contains(view.Model.Session.Notes, n => n.At == entry.At && n.Text == "40");
+
+        // The keys go into the text box the value is typed in, out of sight, which the viewer draws.
+        Assert.Equal("SketchEntry", Assert.IsType<TextBox>(TopLevel.GetTopLevel(view)!.FocusManager!.GetFocusedElement()).Name);
+        Type(window, Key.D6, PhysicalKey.Digit6, "6");
+        Type(window, Key.L, PhysicalKey.L, "l");
+        await Settle(view);
+        Assert.Equal(SketchTool.Select, view.Store.State.Sketching!.Tool); // L typed into the box, not the Line tool
+        Assert.Equal("6l", view.Model.Session.Entry!.Text);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.StartsWith("\"6l\" can't be read", view.Model.Session.Entry!.Problem);
+
+        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+        Type(window, Key.D0, PhysicalKey.Digit0, "0");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Null(view.Model.Session.Entry);
+        Assert.Contains("length bottom = 60 mm", Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text);
+        window.Close();
+    }
+
+    /// <summary>Every constraint is in the palette while a sketch is drawn, so each is reachable from the keyboard; one
+    /// chosen that doesn't fit what's selected says what it needs in the bar above the view, with its icon.</summary>
+    [AvaloniaFact]
+    public async Task Every_constraint_is_in_the_palette_and_one_that_cant_be_added_says_why_in_the_bar()
+    {
+        var (window, view) = Open();
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Empty, "Example");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "sketch.drawn"));
+        await Settle(view);
+        Assert.DoesNotContain(view.PaletteCommands(), c => c.Title == "Constrain: Parallel"); // only while drawing a sketch
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Settle(view);
+        var titles = view.PaletteCommands().Select(c => c.Title).ToList();
+        foreach (var r in SketchCommands.Relations)
+        {
+            Assert.Contains($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", titles);
+        }
+
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        await Settle(view);
+        view.PaletteCommands().Single(c => c.Title == "Constrain: Parallel").Run();
+        await Settle(view);
+        Assert.StartsWith("Parallel needs two lines selected", Find<TextBlock>(view, "SketchHint").Text);
+        Assert.True(Find<Control>(view, "SketchSaidIcon").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_bars_count_of_what_is_free_is_a_button_that_selects_it()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Drawings.Without(Kerf.Swarf.Core.Sketching.Drawing.Rectangle, "length bottom"));
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        var free = Find<Button>(view, "SketchFree");
+        Assert.True(free.IsVisible);
+        Assert.Contains(free.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "1 free");
+        Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", ToolTip.GetTip(free) as string);
+
+        var marks = view.Model.Session.Marks.Count;
+        Click(free);
+        await Settle(view);
+        Assert.Contains("right", view.Store.State.Sketching!.Selected);
+        Assert.StartsWith("1 degree of freedom left:", Find<TextBlock>(view, "SketchHint").Text);
+        Assert.True(view.Model.Session.Marks.Count > marks); // the arrows
+
+        // The arrows keep their size on screen as the view zooms: shorter in the sketch's millimetres, zoomed in.
+        static float Arrow(MainView v) => v.Model.Session.Marks.Where(m => m.Width == 2.5f).Max(m => System.Numerics.Vector3.Distance(m.From, m.To));
+        var before = Arrow(view);
+        view.Model.Session.Wheel(view.Model.Session.Width / 2.0, view.Model.Session.Height / 2.0, 3);
+        await Settle(view);
+        Assert.True(Arrow(view) < before * 0.8f, $"The arrows were {before} long and are {Arrow(view)} zoomed in.");
+        window.Close();
+    }
+
+    /// <summary>
+    /// Sketch mode's legend (C24's pattern): a line in the view for each kind of the sketch's lines drawn now, its swatch
+    /// drawn as those lines are, with its words; and no kind is told from another by colour alone, as each is drawn at a
+    /// weight, with dashes or with grips of its own, in either theme.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public async Task Sketch_mode_has_a_legend_and_no_kind_of_line_is_told_by_colour_alone(string theme)
+    {
+        var (window, view) = Open();
+        window.RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Drawings.Without(Kerf.Swarf.Core.Sketching.Drawing.Rectangle, "length bottom") +
+                                                                 "\nline helper (0, 0) (40, 20) construction");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        await Settle(view);
+        Assert.Empty(view.Model.Session.Legend); // only in sketch mode
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["right"]));
+        await Settle(view);
+
+        var legend = view.Model.Session.Legend;
+        string Words(SketchMark kind) => Kerf.Swarf.App.Views.ModelView.Meanings.Single(m => m.Kind == kind).Words;
+        foreach (var kind in new[] { SketchMark.Fixed, SketchMark.Free, SketchMark.Construction, SketchMark.Selected, SketchMark.Dimension })
+        {
+            var line = Assert.Single(legend, l => l.Text == Words(kind));
+            var (width, dash) = Kerf.Swarf.App.Views.ModelView.Style(kind);
+            Assert.Equal((width, dash, kind == SketchMark.Selected), (line.Width!.Value, line.Dash, line.Ends));
+        }
+
+        // Drawn as the legend says: the free lines lighter than the held ones, the construction line dashed.
+        var marks = view.Model.Session.Marks;
+        Assert.Contains(marks, m => m.Width == Kerf.Swarf.App.Views.ModelView.Style(SketchMark.Free).Width);
+        Assert.Contains(marks, m => m.Dash > 0);
+
+        // Every kind is drawn in a way of its own besides its colour: weight, dashes, or grips.
+        var ways = Kerf.Swarf.App.Views.ModelView.Meanings.Select(m => (Kerf.Swarf.App.Views.ModelView.Style(m.Kind), m.Kind == SketchMark.Selected)).ToList();
+        Assert.Equal(ways.Count, ways.Distinct().Count());
+
+        // Drawing: what the next click makes, dotted.
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Settle(view);
+        Assert.Contains(view.Model.Session.Legend, l => l.Text == Words(SketchMark.Preview));
+        window.Close();
+    }
+
+    /// <summary>A size typed while drawing (C20): a figure starts it, beside the pointer; letters typed then are part of it,
+    /// not tools; Enter places the line at that length with the dimension that holds it.</summary>
+    [AvaloniaFact]
+    public async Task A_size_typed_while_drawing_is_shown_in_the_view_and_its_keys_are_not_tools()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("point origin (0, 0)\nfix origin");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        window.KeyPress(Key.L, RawInputModifiers.None, PhysicalKey.L, "l");
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 1, true, false));
+        await Settle(view);
+
+        Type(window, Key.D2, PhysicalKey.Digit2, "2"); // its text, after the key that started the size, isn't typed twice
+        Type(window, Key.R, PhysicalKey.R, "r");
+        await Settle(view);
+        Assert.Equal(SketchTool.Line, view.Store.State.Sketching!.Tool); // R typed into the size, not the Rectangle tool
+        var entry = Assert.IsType<Kerf.Swarf.Viewer.EntryBox>(view.Model.Session.Entry);
+        Assert.Equal(("2r", "Length"), (entry.Text, entry.Label));
+
+        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+        Type(window, Key.D5, PhysicalKey.Digit5, "5"); // not orthographic: a figure of the size
+        await Settle(view);
+        Assert.Equal("mm", view.Model.Session.Entry!.Suffix);
+        Assert.False(view.Store.State.View.Orthographic);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Null(view.Model.Session.Entry);
+        Assert.Contains("length line1 = 25 mm", Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch.Id]).Text);
+
+        // Esc lets go of a size first, then the shape.
+        Type(window, Key.D3, PhysicalKey.Digit3, "3");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Size);
+        Assert.NotEmpty(view.Store.State.Sketching.Clicks);
+        window.Close();
+    }
+
+    /// <summary>
+    /// The dimension's box behaves as a text box does: the arrows and Home move the caret, Shift selects, Delete deletes
+    /// forwards, and paste pastes; the viewer draws the caret and the selection where the text box has them.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_dimensions_box_moves_its_caret_deletes_forwards_and_pastes()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Assert.True(view.Model.Session.Entry!.Selected);
+
+        window.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null); // "40", the caret at its end
+        window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+        Type(window, Key.D5, PhysicalKey.Digit5, "5"); // "450"
+        await Settle(view);
+        Assert.Equal(("450", 2), (view.Model.Session.Entry!.Text, view.Model.Session.Entry.Caret));
+
+        window.KeyPress(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null); // forwards: "50"
+        await Settle(view);
+        Assert.Equal(("50", 0), (view.Model.Session.Entry!.Text, view.Model.Session.Entry.Caret));
+
+        window.KeyPress(Key.Right, RawInputModifiers.Shift, PhysicalKey.ArrowRight, null);
+        await Settle(view);
+        Assert.Equal((0, 1), view.Model.Session.Entry!.Selection);
+
+        await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(TopLevel.GetTopLevel(view)!.Clipboard!, "3");
+        window.KeyPress(Key.V, RawInputModifiers.Control, PhysicalKey.V, null); // the selected 5 replaced: "30"
+        await Settle(view);
+        Assert.Equal("30", view.Model.Session.Entry!.Text);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Contains("length bottom = 30 mm", Text(view, sketch));
+        window.Close();
+    }
+
+    /// <summary>
+    /// While the dimension's box is open, the window's chords it has no use for still act: Save saves; undo closes the box
+    /// first, then undoes. A click in the graph closes it, applying nothing, and says nothing was changed.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task With_the_box_open_save_saves_undo_undoes_and_a_click_elsewhere_closes_it()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var files = (FakeFiles)view.Files;
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["top"]));
+        view.Store.Dispatch(s => SketchCommands.Apply(s, view.Store.Registry, "vertical")); // something to undo: refused, so nothing
+        view.Store.Dispatch(s => SketchCommands.Apply(s, view.Store.Registry, "length")); // a driven length of the top, to undo
+        await Settle(view);
+        Assert.EndsWith("\nlength top", Text(view, sketch));
+
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, null);
+        await Settle(view);
+        Assert.NotNull(files.Saved);
+
+        Type(window, Key.D9, PhysicalKey.Digit9, "9");
+        window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, null);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Editing);
+        Assert.DoesNotContain("length top", Text(view, sketch)); // undone
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch)); // nothing typed was kept
+
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Type(window, Key.D7, PhysicalKey.Digit7, "7");
+        await Settle(view);
+        view.GetVisualDescendants().OfType<Kerf.Swarf.App.Views.GraphPanel>().First().Focus(); // a click in the graph
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Editing);
+        Assert.Null(view.Model.Session.Entry);
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch));
+        Assert.StartsWith("Nothing was changed", view.Store.State.Sketching.Said!.Text);
+        window.Close();
+    }
+
+    /// <summary>
+    /// A constraint taken away because the one chosen holds what it held is said in the banner, named by what it held, and
+    /// the banner keeps it, past clicks on the view that take away what the bar said, until it's dismissed; its button puts
+    /// the constraint back, and what that did is said in its place.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_constraint_taken_away_waits_in_the_banner_and_can_be_put_back()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("line l (0, 0) (20, 0)\nfix l\npoint p (5, 0)\non p l");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        view.Store.Dispatch(s => SketchCommands.Apply(s, view.Store.Registry, "fix"));
+        await Settle(view);
+        Assert.DoesNotContain("on p l", Text(view, sketch.Id));
+        Assert.StartsWith("On: p on l was taken away when you added Fix", Find<TextBlock>(view, "BannerText").Text);
+
+        var session = view.Model.Session;
+        var empty = session.Camera.Project(new System.Numerics.Vector3(10, 40, 0), session.Width, session.Height)!.Value;
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Said); // the bar's words go at the click; the banner's stay
+        Assert.True(Find<Border>(view, "Banner").IsVisible);
+        Assert.StartsWith("On: p on l was taken away", Find<TextBlock>(view, "BannerText").Text);
+
+        Click(Find<Button>(view, "SketchPutBack"));
+        await Settle(view);
+        Assert.Contains("\non p l", Text(view, sketch.Id));
+        Assert.StartsWith("On: p on l was put back.", Find<TextBlock>(view, "BannerText").Text);
+        window.Close();
+    }
+
+    /// <summary>
+    /// The commonest way out of the dimension's box, a click on the view, keeps the bar's "Nothing was changed": the press
+    /// closes the box and says so, and the click it begins mustn't take that away at once (it did). The click after it
+    /// does, as any click takes away what the bar said.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_click_on_the_view_closing_the_box_keeps_the_bar_saying_nothing_was_changed()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Type(window, Key.D7, PhysicalKey.Digit7, "7");
+        await Settle(view);
+
+        // Clear of the rectangle and its box: at (0, 60) on the sketch's plane, nothing is drawn.
+        var session = view.Model.Session;
+        var empty = session.Camera.Project(new System.Numerics.Vector3(0, 60, 0), session.Width, session.Height)!.Value;
+        Assert.Null(session.EntryAt(empty.X, empty.Y));
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Editing);
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch));
+        Assert.StartsWith("Nothing was changed: \"7\" wasn't kept.", view.Store.State.Sketching.Said?.Text);
+        Assert.StartsWith("Nothing was changed", Find<TextBlock>(view, "SketchHint").Text);
+
+        session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Said);
+        window.Close();
+    }
+
+    /// <summary>
+    /// A press on the box drawn in the view is the box's: it stays open with what was typed (it closed, dropping it, as
+    /// nothing hit-tested the box), the caret where it was pressed, between the characters nearest; and the click after it
+    /// places nothing.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_press_on_the_drawn_box_keeps_it_open_and_puts_the_caret_there()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, bottom));
+        await Settle(view);
+        Type(window, Key.D4, PhysicalKey.Digit4, "4");
+        Type(window, Key.D5, PhysicalKey.Digit5, "5"); // "45", the caret at its end
+        await Settle(view);
+
+        var session = view.Model.Session;
+        var entry = session.Entry!;
+        var rect = Kerf.Swarf.Viewer.EntryLayout.Placed(entry, session.Camera.Project(entry.At, session.Width, session.Height)!.Value, session.Scale, session.Width, session.Height);
+        var start = Kerf.Swarf.Viewer.EntryLayout.TextStart(entry, rect, session.Scale);
+        var (x, y) = (start + 1, rect.Y + rect.Height / 2); // just inside the text's start: before the 4
+        Assert.Equal(0, session.EntryAt(x, y));
+        session.PointerDown(x, y, Kerf.Swarf.Viewer.PointerButton.Left);
+        session.PointerUp(x, y, Kerf.Swarf.Viewer.PointerButton.Left, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Sketching!.Editing);
+        Assert.Equal(("45", 0), (session.Entry!.Text, session.Entry.Caret));
+        Assert.Null(view.Store.State.Sketching.Said);
+
+        Type(window, Key.D1, PhysicalKey.Digit1, "1"); // where the caret was put: "145"
+        await Settle(view);
+        Assert.Equal("145", session.Entry!.Text);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Contains("length bottom = 145 mm", Text(view, sketch));
+        window.Close();
+    }
+
+    /// <summary>
+    /// A press on the view takes the keyboard's focus from a text box elsewhere (the inspector's), in both heads: the press
+    /// is told by the viewer's session, which is all the browser's canvas tells. So the keys typed after a click on the
+    /// view are the sketch's (a tool's letter, a size), never the inspector box's, whose value is left alone.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_press_on_the_view_takes_the_focus_from_a_text_box_so_the_keys_after_are_the_sketchs()
+    {
+        var (window, view, sketch) = await Rectangle();
+        var bottom = SketchView.Of(view.Store.State, sketch)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [bottom])); // the inspector shows its value's box
+        await Settle(view);
+        var inspectorBox = view.GetVisualDescendants().OfType<Kerf.Swarf.App.Views.Inspector>().Single()
+                               .GetVisualDescendants().OfType<TextBox>().First(b => b.IsEffectivelyVisible);
+        inspectorBox.Focus();
+        await Settle(view);
+        var before = inspectorBox.Text;
+
+        // The press, as either head's viewer reports it to its session (the browser's canvas tells Avalonia nothing).
+        view.Model.Session.PointerDown(5, 5, Kerf.Swarf.Viewer.PointerButton.Middle, Kerf.Swarf.Viewer.Modifiers.None);
+        view.Model.Session.PointerUp(5, 5, Kerf.Swarf.Viewer.PointerButton.Middle, Kerf.Swarf.Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.False(inspectorBox.IsFocused);
+
+        Type(window, Key.L, PhysicalKey.L, "l"); // the Line tool, not an l in the box
+        await Settle(view);
+        Assert.Equal(SketchTool.Line, view.Store.State.Sketching!.Tool);
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(60, 0), 1, true, false));
+        await Settle(view);
+        Assert.Single(view.Store.State.Sketching!.Clicks);
+        Type(window, Key.D3, PhysicalKey.Digit3, "3");
+        Type(window, Key.D0, PhysicalKey.Digit0, "0");
+        await Settle(view);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Equal(before, inspectorBox.Text);
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch));
+        Assert.Contains("length line1 = 30 mm", Text(view, sketch));
+        window.Close();
+    }
+
+    /// <summary>
+    /// The preview's Alt is the pointer's, as the click's is: a latch left set by an Alt pressed before the window lost
+    /// the focus (Alt+Tab: its release never seen) is put right by the pointer's next move, and let go of when the window
+    /// loses the focus.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_preview_takes_Alt_from_the_pointer_as_the_click_does()
+    {
+        var (window, view, _) = await Rectangle();
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point));
+        await Settle(view);
+        window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null); // then away with Alt+Tab
+        await Settle(view);
+        Assert.True(view.Model.AltHeld);
+
+        var session = view.Model.Session;
+        var origin = session.Camera.Project(System.Numerics.Vector3.Zero, session.Width, session.Height)!.Value;
+        session.PointerMove(origin.X + 2, origin.Y, Kerf.Swarf.Viewer.Modifiers.None); // back, Alt no longer held
+        await Settle(view);
+        Assert.False(view.Model.AltHeld);
+        Assert.Contains(session.Notes, n => n.Text == "● End"); // the corner there would be joined, as the click would join it
+
+        session.PointerMove(origin.X + 2, origin.Y, Kerf.Swarf.Viewer.Modifiers.Alt);
+        Assert.True(view.Model.AltHeld);
+        view.Model.LetGoOfKeys(); // the window lost the focus
+        Assert.False(view.Model.AltHeld);
+        window.Close();
+    }
+
+    /// <summary>A size typed far bigger than the document makes sense of is warned of beside the pointer, in the warning
+    /// colour, and can still be placed.</summary>
+    [AvaloniaFact]
+    public async Task A_size_with_no_sense_to_it_is_warned_of_beside_the_pointer()
+    {
+        var (window, view, sketch) = await Rectangle();
+        window.KeyPress(Key.L, RawInputModifiers.None, PhysicalKey.L, "l");
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(60, 0), 1, true, false));
+        await Settle(view);
+        foreach (var c in "1e9")
+        {
+            Type(window, c == 'e' ? Key.E : c == '1' ? Key.D1 : Key.D9, c == 'e' ? PhysicalKey.E : c == '1' ? PhysicalKey.Digit1 : PhysicalKey.Digit9, c.ToString());
+        }
+
+        await Settle(view);
+        var entry = view.Model.Session.Entry!;
+        Assert.Null(entry.Problem);
+        Assert.StartsWith("That's 1000000000 mm: far bigger than what's drawn (40 mm across).", entry.Warning);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Contains("length line1 = 1e9", Text(view, sketch).Replace("1000000000 mm", "1e9", StringComparison.Ordinal));
         window.Close();
     }
 }

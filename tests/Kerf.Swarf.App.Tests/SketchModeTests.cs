@@ -138,7 +138,9 @@ public sealed class SketchModeTests
     [Fact]
     public async Task Selecting_offers_what_fits_and_a_dimension_becomes_a_node_at_what_it_measures()
     {
-        var store = await Sketching();
+        // The rectangle with its width free, so a length on the bottom holds it (one already held is added driven:
+        // SketchConstraintTests).
+        var store = await Sketching(Drawings.Without(Core.Sketching.Drawing.Rectangle, "length bottom"));
         await Click(store, 20, 0.3); // the bottom line
         Assert.Equal(["bottom"], store.State.Sketching!.Selected);
 
@@ -159,8 +161,7 @@ public sealed class SketchModeTests
         Assert.Equal(new NumberValue(40, Dimension.Length), ((Literal)added.Arguments["value"]).Value);
         Assert.EndsWith("length bottom = 40 mm", Text(store.State));
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
-        // A redundant dimension now (the drawing had length bottom = 40 mm): said, not hidden.
-        Assert.Contains(store.State.ResultOf(sketch.Id)!.Warnings, w => w.Code == "sketching.redundant");
+        Assert.Empty(store.State.ResultOf(sketch.Id)!.Warnings); // finished again
     }
 
     [Fact]
@@ -233,8 +234,8 @@ public sealed class SketchModeTests
         await Click(store, 40, 20); // the top right corner
         var (strokes, notes) = SketchCommands.Preview(store.State, new Point2D(60.2, 20.5), 1, snapping: true);
         Assert.Single(strokes);
-        Assert.Contains(notes, n => n.Text == "H");
+        Assert.Contains(notes, n => n.Text == "H Horizontal");
         (_, notes) = SketchCommands.Preview(store.State, new Point2D(0.3, 0.2), 1, snapping: true);
-        Assert.Contains(notes, n => n.Text == "●"); // over the origin corner: it would join it
+        Assert.Contains(notes, n => n.Text == "● End"); // over the origin corner: it would join it
     }
 }

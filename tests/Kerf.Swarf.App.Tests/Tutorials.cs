@@ -328,6 +328,13 @@ internal static class Tutorials
         Assert.Null(s.Graph.Find(bottom.Id));
         at["4"] = s;
         page.Freedom((await Warnings(s.Graph, sketch)).Single(w => w.Message.StartsWith("Not fully constrained", StringComparison.Ordinal)).Message);
+        // The bar's count of what's free, clicked: what can still move selected, and only across.
+        var results = s with { Results = await Evaluate(s.Graph), ResultsOf = s.Graph };
+        var free = SketchCommands.Freedom(SketchView.Of(results, sketch)!);
+        page.States($"The bar above the view says {free.Label}: click it, and what can still move is selected, with arrows showing it can only move across.");
+        var shown = SketchCommands.ShowFree(results);
+        Assert.Contains("right", shown.Sketching!.Selected);
+        Assert.All(SketchCommands.FreeWays(SketchView.Of(shown, sketch)!), w => Assert.Equal(new Kerf.Geometry.Point2D(1, 0), w.Direction));
 
         // Step 5: the bottom line selected, and Length clicked: a dimension at the end of the sketch's nodes, finished again.
         s = SketchCommands.Selecting(s, s.Sketching!, ["bottom"]);
@@ -339,8 +346,15 @@ internal static class Tutorials
         Assert.Empty(await Warnings(s.Graph, sketch));
         page.States("A Length dimension appears at the end of the sketch's nodes, set to the line's length now. The sketch is finished again, and the warning has gone.");
 
-        // Step 6: its Value typed as length: the sketch as wide as length.
-        s = Type(s, dimension.Id, "value", "length");
+        // Step 6: its value double-clicked in the view and typed over with length, read as the inspector reads it: the
+        // sketch as wide as length.
+        var kerf = SketchText.Ids(s.Graph, s.Graph[sketch]).Single(kv => kv.Value == dimension.Id).Key;
+        s = SketchCommands.EditDimension(s, Registry, kerf);
+        Assert.True(s.Sketching!.Editing!.Whole);
+        s = SketchCommands.EditApply(SketchCommands.EditType(s, "length"), Registry);
+        Assert.Null(s.Sketching!.Editing);
+        Assert.Equal(length, Assert.IsType<NodeReference>(s.Graph[dimension.Id].Arguments["value"]).Node);
+        page.States("Type length and press Enter. The sketch is now");
         at["6"] = s;
         bounds = (await SketchOf(s.Graph, sketch)).Bounds();
         page.States($"The sketch is now {Mm(Math.Round(bounds.Max.X - bounds.Min.X, 9))} wide.");
@@ -370,6 +384,19 @@ internal static class Tutorials
         s = SketchCommands.Apply(s, Registry, "equal");
         Assert.Empty(await Warnings(s.Graph, outline));
         page.States("remove equal from the drawing's constraints, and the right arc's size becomes free; put it back with Equal, selecting both arcs.");
+
+        // Drawing at a size: a line started, 30 typed and Enter: 30 mm long, towards the pointer, held by a Length.
+        s = SketchCommands.Tool(s, SketchTool.Line);
+        s = SketchCommands.Click(s, new Kerf.Geometry.Point2D(-40, -40), 0.1, snapping: true, adding: false);
+        s = SketchCommands.SizeType(SketchCommands.SizeType(s, "3"), "0");
+        s = SketchCommands.SizeApply(s, new Kerf.Geometry.Point2D(-40, 0), 0.1, snapping: true);
+        var drawn = SketchNodes.NodesOf(s.Graph[outline]);
+        var held = drawn[^1];
+        Assert.Equal("dimension.length", held.Operation);
+        Assert.Equal(30, Assert.IsType<NumberValue>(Assert.IsType<Literal>(held.Arguments["value"]).Value).Number);
+        var line = drawn.Last(n => n.Operation == "geometry.line");
+        Assert.Equal(new VectorValue(-40, -10, 0), Assert.IsType<Literal>(line.Arguments["end"]).Value); // straight up, towards the pointer
+        page.States("Press Enter and the line is 30 mm long, towards the pointer, with a Length dimension that holds it.");
         return at;
     }
 

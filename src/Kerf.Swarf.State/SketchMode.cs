@@ -9,6 +9,25 @@ namespace Kerf.Swarf.State;
 /// </summary>
 public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<SketchClick> Clicks, IReadOnlyList<string> Selected, bool Construction)
 {
+    /// <summary>A dimension's value being typed over in the view (double-click it, or Enter with it selected), or none.</summary>
+    public SketchEdit? Editing { get; init; }
+
+    /// <summary>What sketch mode has to say that the hint can't: why a constraint wasn't added, what's free. Said in the
+    /// bar above the view until the next thing done there.</summary>
+    public SketchSaid? Said { get; init; }
+
+    /// <summary>A size being typed while a shape is drawn (a line's length; a rectangle's width, then its height; a
+    /// circle's diameter; an arc's radius), shown beside the pointer, or none.</summary>
+    public SketchSize? Size { get; init; }
+
+    /// <summary>Sizes typed for the shape being drawn that wait for its last click to be held by their dimensions (an
+    /// arc's radius, typed after its centre): the dimension's kind, and the value as typed.</summary>
+    public IReadOnlyList<(string Kind, Argument Value)> Held { get; init; } = [];
+
+    /// <summary>Whether the view shows which ways what's selected is still free to move: set by the bar's count of what's
+    /// free, and let go of when the selection changes.</summary>
+    public bool ShowingFree { get; init; }
+
     /// <summary>What to do next, in words, for the view's hint.</summary>
     public string Hint => (Tool, Clicks.Count) switch
     {
@@ -35,3 +54,34 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
+
+/// <summary>A dimension's value being typed over in the view: the dimension's id, the text as it stands, whether all of
+/// it is selected (as it is when the box opens, so typing replaces it), and why what was typed couldn't be taken.</summary>
+public sealed record SketchEdit(string Dimension, string Text, bool Whole, string? Problem = null)
+{
+    /// <summary>The text the box opened with: Enter with it unchanged changes nothing.</summary>
+    public string? Opened { get; init; }
+}
+
+/// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
+/// its icon) or only telling.</summary>
+public sealed record SketchSaid(string Text, bool Problem)
+{
+    /// <summary>Whether it outlasts the next click on the view: it was said because of the press that click began with (a
+    /// press on the view closing the dimension's box, "Nothing was changed"), so the click mustn't take it away at once.</summary>
+    public bool OutlastsClick { get; init; }
+
+    /// <summary>Constraints taken away by what was done, for the app to say until the maker dismisses it, with a way to put
+    /// each back (<see cref="SketchCommands.PutBack"/>): what's said in the bar goes at the next click.</summary>
+    public IReadOnlyList<SketchTaken> Taken { get; init; } = [];
+}
+
+/// <summary>A constraint taken away because one added holds what it held: its sketch, what it held in words ("On: p on
+/// l", never Kerf's id, which another constraint has once it's gone), its line of the drawing to put back, and the name of
+/// the constraint added ("Fix").</summary>
+public sealed record SketchTaken(NodeId Sketch, string Held, string Line, string Added);
+
+/// <summary>A size being typed while a shape is drawn: the text as it stands, the sizes already typed for it (a
+/// rectangle's width, kept with Tab while its height is typed), and why what was typed couldn't be taken.</summary>
+public sealed record SketchSize(string Text, IReadOnlyList<string> Kept, string? Problem = null);
+

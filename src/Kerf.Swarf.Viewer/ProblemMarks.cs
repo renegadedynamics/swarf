@@ -28,6 +28,16 @@ public sealed record LegendLine(string Text, Vector3 Colour, bool Given)
 {
     /// <summary>Whether the line has a swatch: not one that says nothing is drawn.</summary>
     public bool Swatch { get; init; } = true;
+
+    /// <summary>The weight of the line the swatch stands for, in device-independent pixels, to draw it so (a sketch's
+    /// lines); none for the problem marks' bar.</summary>
+    public float? Width { get; init; }
+
+    /// <summary>The length of its dashes, in device-independent pixels, with <see cref="Width"/>; none for solid.</summary>
+    public float Dash { get; init; }
+
+    /// <summary>Whether the swatch has a small square at each end, as a selected line has its grips.</summary>
+    public bool Ends { get; init; }
 }
 
 /// <summary>Where problem marks' labels and the legend go on screen: shared by the drawing and by hovering.</summary>
