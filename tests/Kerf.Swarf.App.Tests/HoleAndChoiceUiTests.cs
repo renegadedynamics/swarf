@@ -185,4 +185,13 @@ public sealed class HoleAndChoiceUiTests
         await Settle(view);
         Assert.Equal(0.02, view.Store.State.Graph.Settings.Export.Millimetres);
     }
+
+    [AvaloniaFact]
+    public async Task A_figure_that_gives_away_a_slip_is_said_under_the_row()
+    {
+        var (window, view, _, _) = await Drilled();
+        Type(window, Find<TextBox>(view, "Row.clearance"), "34 mm");
+        await Settle(view);
+        Assert.Equal("M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.", Find<TextBlock>(view, "RowDoubt").Text);
+    }
 }

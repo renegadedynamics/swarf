@@ -44,6 +44,10 @@ public static partial class BuiltIn
     /// <summary>The error of a size that isn't a row of the document's table, or a table the document hasn't got.</summary>
     public const string NoRow = "swarf.no-row";
 
+    /// <summary>The warning of a hole whose row's figures look like a slip (<see cref="TableKind.Doubts"/>): drilled as
+    /// they are, and said, since the figures may be meant.</summary>
+    public const string RowFigures = "swarf.row-figures";
+
     private static Operation Hole() => new()
     {
         Id = "op.hole", DisplayName = "Hole", Category = "Features", Icon = "circle-dot", NameStem = "holes",
@@ -176,8 +180,24 @@ public static partial class BuiltIn
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();
         var result = Checked("op.cut", target, hole, Results.From(target.Subtract(tools)), "hole", "solid",
                              "Are the points on the solid, and the depth right?");
-        return result is PartValue && CutsBehind(target, hole, locations!, points) is { } behind
-            ? result with { Warnings = [.. result.Warnings, behind] }
+        if (result is not PartValue)
+        {
+            return result;
+        }
+
+        if (CutsBehind(target, hole, locations!, points) is { } behind)
+        {
+            result = result with { Warnings = [.. result.Warnings, behind] };
+        }
+
+        return i["size"] is ChoiceValue { Row: { } row } && TableKind.Screws.Doubts(row) is { Count: > 0 } doubts
+            ? result with
+            {
+                Warnings = [.. result.Warnings, new Notice(RowFigures, string.Join(" ", doubts))
+                {
+                    Try = $"Check {row.Key}'s figures in the document's screw table (select a hole of that size), and mend any typed wrongly.",
+                }],
+            }
             : result;
     }
 

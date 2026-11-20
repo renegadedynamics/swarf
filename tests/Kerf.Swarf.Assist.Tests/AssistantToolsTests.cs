@@ -500,5 +500,9 @@ public sealed class AssistantToolsTests
         Assert.Equal(3.5, w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Number("clearance"));
         var unknown = Assert.Throws<AssistException>(() => tools.Table("M7", new Dictionary<string, string> { ["clearance"] = "7.6 mm" }));
         Assert.Contains("every figure is needed", unknown.Message);
+
+        // 34 typed for 3.4: set, as asked, and the reply warns.
+        Assert.Contains("Warning: M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.",
+                        tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "34 mm" }));
     }
 }

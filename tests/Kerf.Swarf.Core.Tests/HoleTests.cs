@@ -110,6 +110,18 @@ public sealed class HoleTests
     }
 
     [Fact]
+    public async Task A_row_whose_figures_look_like_a_slip_drills_as_written_and_warns()
+    {
+        // 34 typed for 3.4 in the document's M3: drilled at 34 mm as the row says (it may be meant), and said, naming it.
+        var graph = Screwed(Linked(Drilled("point a (0, 0)\nfix a", ("ends", Choice("to-depth")), ("depth", Mm(1)))));
+        var slip = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", Mm(34));
+        var value = await Last(graph.WithRow(TableKind.Screws, slip));
+        var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.RowFigures);
+        Assert.StartsWith("M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.", warning.Message);
+        Assert.DoesNotContain((await Last(graph)).Warnings, w => w.Code == BuiltIn.RowFigures);
+    }
+
+    [Fact]
     public async Task A_size_the_document_has_no_row_for_is_an_error_naming_it()
     {
         // The document has M3 only; M5 is Swarf's, so the error says where to find it, and Swarf's row isn't read in its place.

@@ -141,6 +141,15 @@ public sealed partial class Inspector
             panel.Children.Add(Field(column.Name, new StackPanel { Spacing = 2, Children = { box, problem } }, null));
         }
 
+        // Figures that give away a slip (34 typed for 3.4) are said here, where they are mended, as the hole says them.
+        foreach (var doubt in table.Doubts(row))
+        {
+            var said = Ui.Text(doubt, Tokens.TextSmall, Tokens.Warning);
+            said.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+            said.Name = "RowDoubt";
+            panel.Children.Add(said);
+        }
+
         if (KeepRow is { } keep)
         {
             var mine = Ui.Button("Keep as my own row", () => keep(table, row));

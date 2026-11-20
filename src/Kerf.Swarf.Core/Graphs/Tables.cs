@@ -49,6 +49,38 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
 
     /// <summary>The choice that isn't a row: sizes typed by hand.</summary>
     public const string Custom = "custom";
+
+    /// <summary>
+    /// What looks wrong with a row's figures, each in a sentence, or none: a slip of the keyboard that the figures
+    /// themselves give away (34 typed for 3.4), said wherever the row is shown or read, since a maker drills to these. For
+    /// screws: a clearance hole no wider than the tapping hole, or a counterbore or a countersink no wider than the
+    /// clearance hole.
+    /// </summary>
+    public IReadOnlyList<string> Doubts(TableRow row)
+    {
+        if (this != Screws)
+        {
+            return [];
+        }
+
+        var doubts = new List<string>();
+        void Wider(string wide, string narrow)
+        {
+            if (row.Values.TryGetValue(wide, out var w) && row.Values.TryGetValue(narrow, out var n) &&
+                w.Value is NumberValue a && n.Value is NumberValue b && !(a.Number > b.Number))
+            {
+                doubts.Add($"{row.Key}'s {Column(wide)!.Name.ToLowerInvariant()}, {Shown(w)}, isn't wider than its {Column(narrow)!.Name.ToLowerInvariant()}, {Shown(n)}.");
+            }
+        }
+
+        Wider("clearance", "tap");
+        Wider("counterbore", "clearance");
+        Wider("countersink", "clearance");
+        return doubts;
+    }
+
+    // A figure as it was written: its number and its unit.
+    private static string Shown(Literal literal) => literal.Written is var (n, unit) ? NumberValue.Format(n) + (unit?.Written ?? " mm") : "";
 }
 
 /// <summary>

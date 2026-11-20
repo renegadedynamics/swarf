@@ -758,6 +758,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         foreach (var r in held)
         {
             lines.Add($"  {r.Key}: {string.Join(", ", kind.Columns.Select(c => $"{c.Key} {Expressions.Number(r.Values[c.Key])}"))}. From {r.Source}.");
+            // A slip the figures give away (34 typed for 3.4), said with the row: every hole of the size drills to it.
+            lines.AddRange(kind.Doubts(r).Select(d => $"  Warning: {d}"));
         }
 
         var more = workspace.State.Library.Rows(kind).Where(r => held.All(h => h.Key != r.Key)).Select(r => r.Key).ToList();
