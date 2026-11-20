@@ -272,7 +272,7 @@ public sealed class AssistantToolsTests
 
         // Each node as the graph shows it: the sketch says what's in it, a line its length, a constraint that it holds.
         var shown = await tools.Show(Token);
-        Assert.Contains("Sketch: 2 lines, 2 arcs; 11 constraints, 2 dimensions", shown);
+        Assert.Contains("Sketch: 2 lines, 2 arcs, 1 point; 12 constraints, 2 dimensions", shown);
         Assert.Contains("2.nodes.1 top [yours, not yet looked over]: Line: (-25, 8) to (25, 8) -> 60 mm long", shown);
         Assert.Contains("Coincident: top.end, right.end -> holds", shown);
     }

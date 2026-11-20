@@ -485,10 +485,12 @@ public sealed class SketchModeUiTests
         Assert.Equal(-1, plane.Normal.Y, 5);
         Assert.Equal(-10, -plane.D / plane.Normal.Y, 5);
 
-        // The circle's marks are on the face: every point at y = −10, its centre 5 mm up the model's Z.
-        var marks = session.Marks.SelectMany(m => new[] { m.From, m.To }).ToList();
+        // The circle's marks are on the face: every point at y = −10, its centre 5 mm up the model's Z. (The sketch's
+        // origin is marked too, on the face at the model's origin dropped onto it: left out of the circle's average.)
+        Assert.All(session.Marks.SelectMany(m => new[] { m.From, m.To }), p => Assert.Equal(-10, p.Y, 4));
+        var marks = session.Marks.Where(m => System.Numerics.Vector3.Distance((m.From + m.To) / 2, new System.Numerics.Vector3(0, -10, 0)) > 1e-3)
+            .SelectMany(m => new[] { m.From, m.To }).ToList();
         Assert.NotEmpty(marks);
-        Assert.All(marks, p => Assert.Equal(-10, p.Y, 4));
         Assert.Equal(5, marks.Average(p => p.Z), 1);
 
         // The camera is turned to look at the face, along +Y: headless, nothing draws the move's frames, so it is finished.
